@@ -201,12 +201,12 @@ async fn run(seed: u64, cycles: usize) {
     fixture.settled_read(1).await;
     progress.at("bootstrap_settled", 0);
     let (owner, authority) = super::super::fixture(MembershipRole::Member);
-    grants(&authority, &nessa_types::permissions::work_and(&["server.read"]));
+    grants(&authority, &nessa_types::permissions::work_and(&["machines.read", "agents.read"]));
     let owner = owner.with_conversations(fixture.service.clone());
     let owner_session = authenticate(&owner).await;
 
     let fixture = fixture.with_devices(this_device(true));
-    grants(&fixture.authority, &["conversation.read", "server.read"]);
+    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
     fixture
         .grant_to(ShareGrantTransition::Grant(ShareAccess::read()))
         .await;

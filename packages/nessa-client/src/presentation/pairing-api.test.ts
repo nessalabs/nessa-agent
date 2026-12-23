@@ -20,7 +20,7 @@ const status = {
   generation: 1,
   class: "gateway-conversation-read",
   grant: {
-    action: "conversation.read",
+    action: "sessions.history",
     resource: { organizationId: "personal", id: "gateway" },
   },
   createdAtMs: 1_000,

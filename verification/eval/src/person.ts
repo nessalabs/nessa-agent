@@ -13,12 +13,12 @@ import type {
 } from "./api.ts"
 import { NotReachedError, UndeclaredError } from "./api.ts"
 import { personClients, type PersonClients } from "./people.ts"
-import { workPermissions } from "./permissions.ts"
+import { readPermissions, workPermissions } from "./permissions.ts"
 import type { Timer } from "./time.ts"
 import { desktopHost, openHostPage } from "./host-window.ts"
 import type { Windows } from "./window.ts"
 
-export const MEMBER_GRANTS = ["server.read", "conversation.read", ...workPermissions]
+export const MEMBER_GRANTS = [...readPermissions, ...workPermissions]
 
 export const roleOf = (spec: PersonSpec): PersonRole => spec.role
 

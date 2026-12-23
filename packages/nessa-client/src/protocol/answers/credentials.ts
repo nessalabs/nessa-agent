@@ -21,7 +21,7 @@ export function credentialPrecedes(first: string, second: string): boolean {
 }
 
 export function credentialPage(
-  page: { credentials: ProductCredentialMetadata[]; next?: string },
+  page: { credentials: ProductCredentialMetadata[]; outdated?: string[]; next?: string },
   after: string | undefined,
 ): void {
   let previous = after
@@ -31,6 +31,9 @@ export function credentialPage(
       throw new Error("credential list returned an invalid continuation order")
     previous = item.id
   }
+  const listed = new Set(page.credentials.map(({ id }) => id))
+  if (page.outdated?.some((id) => !listed.has(id)))
+    throw new Error("credential list names an outdated credential it does not list")
   if (page.next !== undefined && page.next !== page.credentials.at(-1)?.id)
     throw new Error("credential list returned an invalid continuation")
 }

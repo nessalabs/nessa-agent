@@ -25,7 +25,11 @@ function refusesSubmit(socket: WebSocketRoute): void {
           type: "res",
           id: (frame as { id?: unknown }).id,
           ok: false,
-          error: { code: "invalid_request", message: "simulated send refusal" },
+          error: {
+            code: "invalid_request",
+            message: "simulated send refusal",
+            applied: "no",
+          },
         }),
       )
       return

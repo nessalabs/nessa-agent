@@ -5,8 +5,7 @@ use crate::application::{
 };
 use crate::infrastructure::outbox::{audit, retirement, stop::SavedStop};
 use nessa_auth::application::{
-    credential_admin::{CredentialAdmin, RevokeCredentialOutcome},
-    dto::CredentialMetadataDto,
+    credential_admin::{CredentialAdmin, CredentialListing, RevokeCredentialOutcome},
     ports::{AccessAdmission, AccessHold, AccessReader, AccessSnapshot, PortFuture},
 };
 use nessa_auth::domain::Credential;
@@ -1036,7 +1035,7 @@ impl CredentialAdmin for RevokeAfterIssue<'_> {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
         self.0.list(request)
     }
     fn revoke<'a>(

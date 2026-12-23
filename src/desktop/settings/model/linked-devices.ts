@@ -45,13 +45,6 @@ export interface WaitingDevice {
   readonly introduced?: IntroducedPhone
 }
 
-/**
- * A linked device: a non-revoked credential that is not this session's and
- * whose only grant is `conversation.read`. The wire's credential list has no
- * device marker, so a credential issued by hand with only that grant looks
- * the same. The fingerprint is joined from an enrollment that still names
- * the credential, which a finished one usually does not.
- */
 export interface LinkedDevice extends LinkedCredential {
   readonly fingerprint?: string
 }

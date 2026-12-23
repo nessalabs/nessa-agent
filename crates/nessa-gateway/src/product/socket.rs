@@ -2042,8 +2042,7 @@ mod tests {
     };
     use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
     use nessa_auth::adapters::offer_policy::cedar::CedarOfferPolicyEvaluator;
-    use nessa_auth::application::credential_admin::CredentialAdmin;
-    use nessa_auth::application::dto::CredentialMetadataDto;
+    use nessa_auth::application::credential_admin::{CredentialAdmin, CredentialListing};
     use nessa_auth::application::ports::{
         AccessReader, AccessSnapshot, Clock, CredentialVerifier, PolicyEvaluator, PortFuture,
         VerifiedCredential,
@@ -2648,7 +2647,7 @@ mod tests {
         };
 
         let read_only = member_sees(
-            &["server.read"],
+            &["machines.read", "agents.read"],
             Arc::new(UnpairedBinding),
             foreign.clone(),
             Arc::new(GrantedConversation(id_a.into())),
@@ -2674,7 +2673,7 @@ mod tests {
         );
 
         let owner_surface = member_sees(
-            &["server.read", "credential.manage"],
+            &["machines.read", "agents.read", "credential.manage"],
             Arc::new(UnpairedBinding),
             foreign.clone(),
             Arc::new(GrantedConversation(id_a.into())),
@@ -2690,7 +2689,7 @@ mod tests {
         assert_eq!(tools, ["Bash", "Write"]);
 
         let one_grant = member_sees(
-            &["conversation.read"],
+            &["sessions.history", "artifacts.read"],
             Arc::new(DeviceBinding),
             foreign.clone(),
             Arc::new(GrantedConversation(id_a.into())),
@@ -2702,7 +2701,7 @@ mod tests {
         assert_eq!(one_grant.reviews[0].tool, "Bash");
 
         let paired_admin = member_sees(
-            &["conversation.read", "credential.manage"],
+            &["sessions.history", "artifacts.read", "credential.manage"],
             Arc::new(DeviceBinding),
             foreign,
             Arc::new(GrantedConversation(id_a.into())),
@@ -3170,7 +3169,7 @@ mod tests {
         *authority.snapshot.lock().unwrap() = snapshot_with(
             MembershipRole::Member,
             MembershipStatus::Active,
-            &["server.read"],
+            &["machines.read", "agents.read"],
         );
         assert!(
             notice_snapshot(board, state, session)
@@ -3224,7 +3223,8 @@ mod tests {
                 .unwrap()
                 .unwrap();
             assert_eq!(policy.asked(), 0, "metadata has not reached review policy");
-            *authority.snapshot.lock().unwrap() = snapshot_with(role, status, &["server.read"]);
+            *authority.snapshot.lock().unwrap() =
+                snapshot_with(role, status, &["machines.read", "agents.read"]);
             release.send(()).unwrap();
             if status == MembershipStatus::Disabled {
                 assert_eq!(
@@ -3427,7 +3427,7 @@ mod tests {
         *authority.snapshot.lock().unwrap() = snapshot_with(
             MembershipRole::Member,
             MembershipStatus::Active,
-            &["conversation.read"],
+            &["sessions.history", "artifacts.read"],
         );
         let state = state.with_passive_read(
             Arc::new(DeviceBinding),
@@ -3747,7 +3747,7 @@ mod tests {
         fn list<'a>(
             &'a self,
             _: ListCredentialsRequest,
-        ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+        ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
             Box::pin(async { Err(self.0) })
         }
         fn revoke<'a>(
@@ -3764,7 +3764,7 @@ mod tests {
             "principal": {"id": "reader", "kind": "integration"},
             "membership": {"id": "reader", "principalId": "reader",
                 "organizationId": "organization", "role": "member", "state": "active"},
-            "grants": [{"action": "server.read",
+            "grants": [{"action": "machines.read",
                 "resource": {"organizationId": "organization", "id": "gateway-resource"}}]
         })
     }
@@ -3834,7 +3834,7 @@ mod tests {
                 100,
                 200,
                 vec![Grant::new(
-                    Action::new("conversation.read").unwrap(),
+                    Action::new("sessions.history").unwrap(),
                     Resource::new(organization, ResourceId::new("gateway-resource").unwrap()),
                 )],
             )
@@ -3935,7 +3935,7 @@ mod tests {
                 100,
                 200,
                 vec![Grant::new(
-                    Action::new("conversation.read").unwrap(),
+                    Action::new("sessions.history").unwrap(),
                     Resource::new(
                         OrganizationId::new("organization").unwrap(),
                         ResourceId::new("gateway-resource").unwrap(),
@@ -4059,7 +4059,7 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
             MembershipRole::Member,
             MembershipStatus::Active,
-            &["server.read", "credential.manage"],
+            &["machines.read", "agents.read", "credential.manage"],
         );
         let session = authenticate(&state).await;
         for method in ["server.drain", "server.reopen"] {
@@ -4075,7 +4075,7 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
             MembershipRole::Admin,
             MembershipStatus::Active,
-            &["server.read", "credential.manage"],
+            &["machines.read", "agents.read", "credential.manage"],
         );
         let session = authenticate(&state).await;
         let idle = json!({
@@ -4120,7 +4120,7 @@ mod tests {
         }
         assert_eq!(
             action_for_method("agents.runtimeStatus"),
-            Some("server.read")
+            Some("agents.read")
         );
         for (role, reached) in [
             (MembershipRole::Member, false),
@@ -4133,7 +4133,7 @@ mod tests {
                 .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
                 role,
                 MembershipStatus::Active,
-                &["server.read", "credential.manage"],
+                &["machines.read", "agents.read", "credential.manage"],
             );
             let session = authenticate(&state).await;
             for (method, params) in &commands {
@@ -4208,7 +4208,7 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
             MembershipRole::Member,
             MembershipStatus::Active,
-            &["server.read", "credential.manage"],
+            &["machines.read", "agents.read", "credential.manage"],
         );
         let session = authenticate(&state).await;
         let (ok, answer) = mcp_servers_call(&state, &session, "server.activity", json!({})).await;
@@ -4222,7 +4222,7 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
             MembershipRole::Admin,
             MembershipStatus::Active,
-            &["server.read", "credential.manage"],
+            &["machines.read", "agents.read", "credential.manage"],
         );
         let session = authenticate(&state).await;
         let (ok, answer) = mcp_servers_call(&state, &session, "server.activity", json!({})).await;
@@ -4243,8 +4243,6 @@ mod tests {
         assert_eq!(answer["code"], "invalid_request");
     }
 
-    /// `devices.list` answers the hub's machine, in the protocol's words,
-    /// under `server.read`; a gateway that lists no devices says so.
     #[tokio::test]
     async fn devices_list_names_the_hub() {
         use nessa_gateway_machines::devices::application::{Devices, MachineProbe};
@@ -4426,8 +4424,6 @@ mod tests {
         );
     }
 
-    /// `nessa call` and `nessa mcp` prepare this same request. Without
-    /// `server.read`, Cedar refuses it before the health handler runs.
     #[tokio::test]
     async fn a_surface_call_without_the_grant_is_forbidden_by_cedar() {
         let (state, authority) = fixture(MembershipRole::Member);
@@ -4442,7 +4438,7 @@ mod tests {
                 100,
                 200,
                 vec![Grant::new(
-                    Action::new("conversation.read").unwrap(),
+                    Action::new("sessions.history").unwrap(),
                     Resource::new(organization, ResourceId::new("gateway-resource").unwrap()),
                 )],
             )
@@ -4572,7 +4568,11 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
             MembershipRole::Member,
             MembershipStatus::Active,
-            &nessa_types::permissions::work_and(&["server.read", "credential.manage"]),
+            &nessa_types::permissions::work_and(&[
+                "machines.read",
+                "agents.read",
+                "credential.manage",
+            ]),
         );
         let state = state.with_native_hooks(preferences);
         let session = authenticate(&state).await;
@@ -5771,7 +5771,7 @@ mod tests {
                 100,
                 200,
                 vec![Grant::new(
-                    Action::new("conversation.read").unwrap(),
+                    Action::new("sessions.history").unwrap(),
                     Resource::new(
                         OrganizationId::new("organization").unwrap(),
                         ResourceId::new("gateway-resource").unwrap(),
@@ -6064,7 +6064,7 @@ mod tests {
             "producer readiness must satisfy its published schema: {} methods",
             value["methods"].as_array().unwrap().len()
         );
-        assert_eq!(value["grants"].as_array().unwrap().len(), 2);
+        assert_eq!(value["grants"].as_array().unwrap().len(), 3);
         assert!(value["methods"]
             .as_array()
             .unwrap()
@@ -6078,7 +6078,11 @@ mod tests {
         *authority.snapshot.lock().unwrap() = snapshot_with(
             MembershipRole::Admin,
             MembershipStatus::Active,
-            &nessa_types::permissions::work_and(&["server.read", "credential.manage"]),
+            &nessa_types::permissions::work_and(&[
+                "machines.read",
+                "agents.read",
+                "credential.manage",
+            ]),
         );
         let session = authenticate(&state).await;
         let snapshot = current_snapshot(&state, &session).await.unwrap();
@@ -6207,7 +6211,7 @@ mod tests {
         *authority.snapshot.lock().unwrap() = snapshot_with(
             MembershipRole::Admin,
             MembershipStatus::Active,
-            &vec!["server.read"; 2048],
+            &vec!["machines.read"; 2048],
         );
         let (socket, mut peer) = test_socket(None);
         let task = tokio::spawn(run_authenticated(socket, state, session.clone()));
@@ -7047,9 +7051,9 @@ mod tests {
         );
         let session = authenticate(&state).await;
         for grant in [
-            r#"{"action":"admin.write","action":"server.read","resource":{"organizationId":"organization","id":"gateway-resource"}}"#,
-            r#"{"action":"server.read","action":"admin.write","resource":{"organizationId":"organization","id":"gateway-resource"}}"#,
-            r#"{"action":"server.read","action":"server.read","resource":{"organizationId":"organization","id":"gateway-resource"}}"#,
+            r#"{"action":"admin.write","action":"machines.read","resource":{"organizationId":"organization","id":"gateway-resource"}}"#,
+            r#"{"action":"machines.read","action":"admin.write","resource":{"organizationId":"organization","id":"gateway-resource"}}"#,
+            r#"{"action":"machines.read","action":"machines.read","resource":{"organizationId":"organization","id":"gateway-resource"}}"#,
         ] {
             let (socket, mut peer) = test_socket(None);
             let task = tokio::spawn(run_authenticated(socket, state.clone(), session.clone()));
@@ -7188,10 +7192,10 @@ mod tests {
                 Err("credential_conflict"),
             ),
             (
-                issue("admin", "server.read", "admin"),
+                issue("admin", "machines.read", "admin"),
                 Err("credential_conflict"),
             ),
-            (issue("read", "server.read", "member"), Ok(())),
+            (issue("read", "machines.read", "member"), Ok(())),
         ] {
             let (socket, mut peer) = test_socket(None);
             let task = tokio::spawn(run_authenticated(socket, state.clone(), session.clone()));
@@ -7268,11 +7272,7 @@ mod tests {
                 id: "gateway".into(),
             },
         };
-        let owner = nessa_types::permissions::work_and(&[
-            "server.read",
-            "conversation.read",
-            "credential.manage",
-        ]);
+        let owner = nessa_types::permissions::person_and(&["credential.manage"]);
         let owner_grants: Vec<_> = owner.iter().map(|action| grant(action)).collect();
         store
             .bootstrap(BootstrapRequest {
@@ -8510,7 +8510,7 @@ mod tests {
             state_with(
                 directory,
                 role,
-                &nessa_types::permissions::work_and(&["server.read"]),
+                &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
                 Arc::new(nessa_gateway_machines::agents::application::NoAccountKeys),
             )
         }
@@ -8757,7 +8757,7 @@ mod tests {
             let state = state_with(
                 directory.path(),
                 MembershipRole::Member,
-                &nessa_types::permissions::work_and(&["server.read"]),
+                &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
                 keys.clone(),
             );
             let made = call(
@@ -8833,7 +8833,7 @@ mod tests {
             let state = state_with(
                 directory.path(),
                 MembershipRole::Member,
-                &nessa_types::permissions::work_and(&["server.read"]),
+                &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
                 Arc::new(Keys::default()),
             );
             let mut made = std::collections::BTreeMap::new();
@@ -8906,7 +8906,7 @@ mod tests {
             let state = state_with(
                 directory.path(),
                 MembershipRole::Member,
-                &nessa_types::permissions::work_and(&["server.read"]),
+                &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
                 Arc::new(Keys::default()),
             );
             let made = call(

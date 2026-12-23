@@ -78,10 +78,11 @@ use nessa_auth::{
     },
     application::{
         credential_admin::{
-            CredentialAdmin, CredentialAdminError, IssueCredentialOutcome, IssueCredentialRequest,
-            ListCredentialsRequest, RevokeCredentialOutcome, RevokeCredentialRequest,
+            CredentialAdmin, CredentialAdminError, CredentialListing, IssueCredentialOutcome,
+            IssueCredentialRequest, ListCredentialsRequest, RevokeCredentialOutcome,
+            RevokeCredentialRequest,
         },
-        dto::{CredentialMetadataDto, OrganizationInputDto},
+        dto::OrganizationInputDto,
         group_admin::{OwnerWorkStores, WorkStore},
         pairing::PairingStore,
         ports::{AccessError, Clock, PortFuture},
@@ -3257,10 +3258,10 @@ impl CredentialAdmin for LocalAdmin {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
         let store = self.store.clone();
         Box::pin(async move {
-            nessa_telemetry::blocking(move || store.list_sync(&request))
+            nessa_telemetry::blocking(move || store.listing_sync(&request))
                 .await
                 .map_err(|_| CredentialAdminError::Unavailable)?
                 .map_err(CredentialAdminError::from)

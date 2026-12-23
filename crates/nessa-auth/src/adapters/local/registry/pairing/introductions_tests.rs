@@ -39,7 +39,7 @@ fn introductions() -> Introductions {
     let directory = tempfile::tempdir().unwrap();
     let store = Arc::new(open_store(directory.path().join("native/credentials.v1.json")).unwrap());
     let mut request = bootstrap();
-    for action in nessa_types::permissions::work_and(&["conversation.read", "server.read"]) {
+    for action in nessa_types::permissions::person_and(&[]) {
         request.grants.push(grant("org-1", action));
     }
     let bootstrap = store.bootstrap(request).unwrap();

@@ -219,7 +219,7 @@ async fn owner_route_create_orders_code_after_commit() {
     );
     assert_eq!(
         status["grant"],
-        json!({"action": "conversation.read", "resource": {"organizationId": "org", "id": "gateway"}})
+        json!({"action": "sessions.history", "resource": {"organizationId": "org", "id": "gateway"}})
     );
 }
 
@@ -245,7 +245,7 @@ async fn owner_route_creates_a_peer_gateway_invitation() {
     for created in [&peer, &device] {
         assert_eq!(
             created["status"]["grant"],
-            json!({"action": "conversation.read", "resource": {"organizationId": "org", "id": "gateway"}})
+            json!({"action": "sessions.history", "resource": {"organizationId": "org", "id": "gateway"}})
         );
     }
     let id: [u8; 16] = serde_json::from_value(invitation(&peer["status"])).unwrap();
@@ -362,7 +362,7 @@ async fn owner_route_refuses_a_member_before_disclosure() {
             issued_at: 100,
             expires_at: None,
             grants: vec![CredentialGrantDto {
-                action: "conversation.read".into(),
+                action: "sessions.history".into(),
                 resource: ResourceDto {
                     organization_id: "org".into(),
                     id: "gateway".into(),
@@ -505,7 +505,11 @@ async fn owner_route_hides_another_owners_invitation() {
             "second-owner",
             "second-owner-request".into(),
             "second-owner-credential".into(),
-            vec!["credential.manage".into(), "conversation.read".into()],
+            vec![
+                "credential.manage".into(),
+                "sessions.history".into(),
+                "artifacts.read".into(),
+            ],
             100,
             None,
         )
@@ -882,7 +886,11 @@ async fn same_person_choice_requires_an_authoritative_human_not_an_admin_surface
             "pairing-admin",
             "pairing-admin-request".into(),
             "pairing-admin-credential".into(),
-            vec!["credential.manage".into(), "conversation.read".into()],
+            vec![
+                "credential.manage".into(),
+                "sessions.history".into(),
+                "artifacts.read".into(),
+            ],
             100,
             None,
         )
