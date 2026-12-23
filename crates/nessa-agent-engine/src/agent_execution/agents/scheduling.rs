@@ -2801,9 +2801,6 @@ impl Agent {
             ),
             _ => (SchedulingCause::RunnerStopped, None),
         };
-        // Capture a retry only while this scheduler has no in-flight
-        // transaction. A close waiting behind first cancellation joins
-        // its receipt, rather than spending a second audit deadline.
         let retry_before = match self.inner.scheduler.try_lock() {
             Ok(_owner) => {
                 self.inner
@@ -2871,8 +2868,6 @@ impl Agent {
                 .owned_gate()
                 .and_then(|gate| gate.cleanup_scope())
             {
-                // The same atomic writer publishes cancellation writes and
-                // this actual owner's proof together; failed ACK stays retained.
                 let proof = self
                     .inner
                     .lifecycle
@@ -2887,7 +2882,6 @@ impl Agent {
                 scheduling = super::closing::join_acknowledgements(scheduling, proof);
             }
         }
-        // This separate phase cannot block or acknowledge the SDK receipt above.
         let decline = self.retry_declined_turns().await;
         Ok::<_, AgentError>(AgentCloseReport::new(cleanup, scheduling).with_decline(decline))
     }

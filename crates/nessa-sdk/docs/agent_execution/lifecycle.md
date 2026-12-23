@@ -759,6 +759,12 @@ retry. `Close::Now` ends the work for good, `Close::ForRestart` leaves it owed, 
 the transaction continues on the owning Tokio runtime. The outer error means
 that transaction did not return a report.
 
+A close tries an unacknowledged cancellation receipt again only when no other
+transaction holds the scheduler. One that waits behind the first cancellation joins
+its receipt and spends no second audit deadline. The cancellation records and the
+owner's cleanup proof are saved together; a proof that is not acknowledged is kept
+for the next close.
+
 Read `cleanup()` for the full lifecycle `CleanupReport`, and `scheduling()` for
 pending-work cancellation persistence and audit. Confirmed resources can coexist
 with failed audit or completion. `ResourceCleanup::ReleasePending` confirms
