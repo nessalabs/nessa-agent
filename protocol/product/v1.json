@@ -1597,7 +1597,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 372,
+          "maxItems": 385,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -11159,7 +11159,7 @@
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
           "items": { "$ref": "#/$defs/AppRight" },
-          "maxItems": 12,
+          "maxItems": 14,
           "uniqueItems": true,
           "description": "What the app asks to do in Nessa, in a fixed order. Empty for an app that asks for nothing. Installing the app approves exactly these: apps.issueCredential issues a credential that holds them and nothing else."
         },
@@ -11251,9 +11251,11 @@
         "artifacts.change",
         "records.read",
         "records.change",
-        "workspace.change"
+        "workspace.change",
+        "usage.read.everywhere",
+        "usage.change.everywhere"
       ],
-      "description": "One right an app may hold: a group of methods, whether it may read or change there, and how far it reaches. Which methods a group holds is the right each method names in manifest.json. A right to change includes reading. Without everywhere a right covers the app's own work: the chats it started and those in its project, its project's issues, and its own records. With everywhere it covers all of that kind its person has, and is critical: off until the person turns it on. chats.change.everywhere includes chats whose agent has full access to this computer, and starting one so."
+      "description": "One right an app may hold: a group of methods, whether it may read or change there, and how far it reaches. Which methods a group holds is the right each method names in manifest.json. A right to change includes reading. Without everywhere a right covers the app's own work: the chats it started and those in its project, its project's issues, and its own records. With everywhere it covers all of that kind its person has. A group with nothing that is the app's own, such as usage, reaches only everywhere. Such a right is critical: off until the person turns it on. chats.change.everywhere includes chats whose agent has full access to this computer, and starting one so."
     },
     "AppRecordCursor": {
       "type": "object",
@@ -11616,7 +11618,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 14,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts. Absent turns nothing off."
@@ -11766,7 +11768,7 @@
         "requested": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 14,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "What the installed package asks for, in a fixed order. Empty for an app that asks for nothing."
@@ -11774,7 +11776,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 14,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "Which of those the person turned off."
@@ -11828,7 +11830,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 14,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "Every permission now turned off."
         }
@@ -11897,7 +11899,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 14,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts. Absent turns nothing off. Without reviewedDigest it is refused as invalid_request: what was off stays off."
@@ -11922,7 +11924,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 14,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "When the version asks again, what the person has turned off now that it still requests."
@@ -11930,7 +11932,7 @@
         "added": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 14,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "When the version asks again, what it requests that the installed version did not."
@@ -12015,7 +12017,7 @@
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
           "items": { "$ref": "#/$defs/AppRight" },
-          "maxItems": 12,
+          "maxItems": 14,
           "uniqueItems": true,
           "description": "What the version asks to do in Nessa, in a fixed order."
         },
@@ -12325,7 +12327,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AppRight" },
           "minItems": 1,
-          "maxItems": 12,
+          "maxItems": 14,
           "uniqueItems": true,
           "description": "What the credential lets the app do, in a fixed order."
         }
@@ -27652,6 +27654,567 @@
           "description": "False when teams were left out because the answer would not fit one frame."
         }
       }
+    },
+    "ComputeCloud": {
+      "type": "string",
+      "enum": ["modal", "lambda"],
+      "description": "A provider that rents GPU machines."
+    },
+    "ComputeErrorCode": {
+      "type": "string",
+      "enum": [
+        "compute_not_configured",
+        "compute_not_connected",
+        "compute_already_connected",
+        "compute_in_use",
+        "compute_key_refused",
+        "compute_account_refused",
+        "compute_quota",
+        "compute_no_room",
+        "compute_shape_not_offered",
+        "compute_out_of_bounds",
+        "compute_group_differs",
+        "compute_job_differs",
+        "compute_rejected",
+        "compute_not_found",
+        "compute_unavailable",
+        "compute_uncertain",
+        "compute_left_running",
+        "compute_unrecorded",
+        "compute_storage_unavailable",
+        "vault_locked"
+      ],
+      "description": "Why a compute method did not do what was asked. compute_not_configured: this gateway rents no machines. compute_not_connected: no account of that provider is saved. compute_already_connected: disconnect the saved account first. compute_in_use: the account still has machines of Nessa's, or something is starting there, so it cannot be disconnected yet. compute_key_refused, compute_account_refused, compute_quota, compute_no_room, compute_rejected: the provider said no, and nothing was changed. compute_shape_not_offered: the provider has no such machine. compute_out_of_bounds: a size, time or script outside the limits. compute_group_differs, compute_job_differs: the name is in use for something else. compute_not_found: no such group, machine or job. compute_unavailable: nothing was changed; ask again. compute_uncertain: it may have happened; asking the same again is safe for every method but compute.run. compute_left_running: the start failed and machines of it may still run; stop the group. compute_unrecorded: the record could not be kept. Nothing new was started; what was asked to end may have ended. compute_storage_unavailable: the vault could not save or delete the account; compute.accounts says whether it is saved. vault_locked: unlock Nessa first."
+    },
+    "ComputeAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Whether a provider's account is connected. The keys are never returned.",
+      "properties": {
+        "cloud": { "$ref": "#/$defs/ComputeCloud", "description": "The provider." },
+        "connected": {
+          "type": "boolean",
+          "description": "Whether an account is saved in the gateway's vault."
+        },
+        "sweepProblem": {
+          "type": "string",
+          "maxLength": 600,
+          "description": "Why Nessa could not end machines whose time is up when it last tried, a minute ago or less. They may still run and cost money. Left out when it could, and when the provider does it itself."
+        },
+        "endsMachinesItself": {
+          "type": "boolean",
+          "description": "Whether the provider ends a machine when its time is up. When false, only a running, unlocked gateway does, and a machine costs money until then."
+        }
+      },
+      "required": ["cloud", "connected", "endsMachinesItself"]
+    },
+    "ComputeAccounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Every provider and whether it is connected (compute.accounts, compute.connect, compute.disconnect).",
+      "properties": {
+        "accounts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ComputeAccount" },
+          "maxItems": 8,
+          "description": "One entry for each provider."
+        },
+        "complete": {
+          "type": "boolean",
+          "const": true,
+          "description": "Every provider is included."
+        }
+      },
+      "required": ["accounts", "complete"]
+    },
+    "ComputeConnectParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Check a provider's key and save it in the gateway's vault (compute.connect).",
+      "properties": {
+        "cloud": { "$ref": "#/$defs/ComputeCloud", "description": "The provider." },
+        "keyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[!-~]+$",
+          "description": "Modal's token ID. Left out for Lambda, whose key has no ID."
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[!-~]+$",
+          "description": "Modal's token secret, or Lambda's API key."
+        }
+      },
+      "required": ["cloud", "key"]
+    },
+    "ComputeDisconnectParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Forget a provider's account (compute.disconnect). Refused with compute_in_use while it has machines of Nessa's.",
+      "properties": {
+        "cloud": { "$ref": "#/$defs/ComputeCloud", "description": "The provider." },
+        "leaveMachines": {
+          "type": "boolean",
+          "description": "Forget the account even though the provider refuses its key or the account itself, so that Nessa cannot tell whether machines still run there and cost money. Left out, that is refused with the provider's reason."
+        }
+      },
+      "required": ["cloud"]
+    },
+    "ComputeCloudParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Names one provider.",
+      "properties": {
+        "cloud": { "$ref": "#/$defs/ComputeCloud", "description": "The provider." }
+      },
+      "required": ["cloud"]
+    },
+    "ComputeOffer": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A shape of machine a provider rents.",
+      "properties": {
+        "shape": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The name compute.start takes."
+        },
+        "gpu": {
+          "type": "string",
+          "description": "The GPU. Left out for a machine without one."
+        },
+        "gpus": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many GPUs one machine has."
+        },
+        "centsPerHour": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Price of one machine in US cents an hour. Left out when the provider does not say."
+        },
+        "regions": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Regions with room now. Left out when the provider does not say."
+        }
+      },
+      "required": ["shape", "gpus"]
+    },
+    "ComputeOffers": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What a provider rents now (compute.offers).",
+      "properties": {
+        "offers": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ComputeOffer" },
+          "description": "The shapes."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when some were left out because the answer would not fit one frame."
+        }
+      },
+      "required": ["offers", "complete"]
+    },
+    "ComputeMachineState": {
+      "type": "string",
+      "enum": ["starting", "ready", "stopping", "broken"],
+      "description": "broken: the machine failed, or Nessa's labels on it cannot be read. It still costs money until it is stopped."
+    },
+    "ComputeMachine": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One rented machine.",
+      "properties": {
+        "machine": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "Its place in the group, from 0. 65535 when its labels cannot be read."
+        },
+        "id": { "type": "string", "description": "The provider's own ID." },
+        "shape": { "type": "string", "description": "Its shape." },
+        "region": { "type": "string", "description": "Its region, when known." },
+        "state": {
+          "$ref": "#/$defs/ComputeMachineState",
+          "description": "Its state now."
+        },
+        "endsAt": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "When its time is up, in Unix seconds. 0 when its labels cannot be read."
+        }
+      },
+      "required": ["machine", "id", "shape", "state", "endsAt"]
+    },
+    "ComputeGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A group of equal machines, read from the provider.",
+      "properties": {
+        "group": { "type": "string", "description": "Its name." },
+        "ready": { "type": "boolean", "description": "Whether every machine is ready." },
+        "machines": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ComputeMachine" },
+          "description": "Its machines, in order."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when some were left out because the answer would not fit one frame."
+        }
+      },
+      "required": ["group", "ready", "machines", "complete"]
+    },
+    "ComputeGroupSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A group without its machines.",
+      "properties": {
+        "group": { "type": "string", "description": "Its name." },
+        "machines": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many machines it has."
+        },
+        "ready": { "type": "boolean", "description": "Whether every machine is ready." },
+        "endsAt": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "When the first of them runs out of time, in Unix seconds."
+        }
+      },
+      "required": ["group", "machines", "ready", "endsAt"]
+    },
+    "ComputeGroups": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The groups that run at a provider (compute.groups).",
+      "properties": {
+        "groups": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ComputeGroupSummary" },
+          "description": "By name."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when some were left out because the answer would not fit one frame."
+        }
+      },
+      "required": ["groups", "complete"]
+    },
+    "ComputeGroupParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Names one group.",
+      "properties": {
+        "cloud": { "$ref": "#/$defs/ComputeCloud", "description": "The provider." },
+        "group": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+          "description": "The group: up to 40 lower-case letters, digits and dashes."
+        }
+      },
+      "required": ["cloud", "group"]
+    },
+    "ComputeStartParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Start a group of equal machines, whole or not at all (compute.start). Asking the same again answers the same group. It costs the account's money until the group is stopped or its time is up.",
+      "properties": {
+        "cloud": { "$ref": "#/$defs/ComputeCloud", "description": "The provider." },
+        "group": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+          "description": "The group: up to 40 lower-case letters, digits and dashes."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64,
+          "description": "How many machines."
+        },
+        "shape": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "A shape from compute.offers."
+        },
+        "region": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "A region. Left out, one with room is taken."
+        },
+        "image": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "What the machine starts with: a container image at Modal, an image family at Lambda. Left out, the provider's usual one."
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 2592000,
+          "description": "How long the machines may run. Modal allows a day, Lambda 30 days."
+        }
+      },
+      "required": ["cloud", "group", "size", "shape", "seconds"]
+    },
+    "ComputeStopResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A stopped group (compute.stop).",
+      "properties": {
+        "stopped": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many machines were stopped. 0 when the group did not run."
+        }
+      },
+      "required": ["stopped"]
+    },
+    "ComputeAddresses": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The addresses a group's machines reach each other by (compute.addresses).",
+      "properties": {
+        "addresses": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ComputeAddress" },
+          "maxItems": 64,
+          "description": "In the order of the machines."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when some were left out because the answer would not fit one frame."
+        }
+      },
+      "required": ["addresses", "complete"]
+    },
+    "ComputeAddress": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One machine's private address.",
+      "properties": {
+        "machine": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 63,
+          "description": "The machine's place in its group, from 0."
+        },
+        "address": {
+          "type": "string",
+          "description": "An IP address. Left out when the machine has none."
+        }
+      },
+      "required": ["machine"]
+    },
+    "ComputeRunParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Run a short script on one machine and wait for its end (compute.run). Longer work is a job.",
+      "properties": {
+        "cloud": { "$ref": "#/$defs/ComputeCloud", "description": "The provider." },
+        "group": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+          "description": "The group: up to 40 lower-case letters, digits and dashes."
+        },
+        "machine": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 63,
+          "description": "The machine's place in its group, from 0."
+        },
+        "script": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "description": "A POSIX shell script."
+        },
+        "input": {
+          "type": "string",
+          "maxLength": 32768,
+          "contentEncoding": "base64",
+          "description": "Bytes for the script's standard input, base64: at most 24 KiB of them."
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600,
+          "description": "How long the script may take."
+        }
+      },
+      "required": ["cloud", "group", "machine", "script", "seconds"]
+    },
+    "ComputeRunResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How a script ended.",
+      "properties": {
+        "code": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
+          "description": "Its exit code."
+        },
+        "stdout": {
+          "type": "string",
+          "maxLength": 32768,
+          "contentEncoding": "base64",
+          "description": "The start of what it wrote to standard output, base64."
+        },
+        "stderr": {
+          "type": "string",
+          "maxLength": 16384,
+          "contentEncoding": "base64",
+          "description": "The start of what it wrote to standard error, base64."
+        },
+        "cut": { "type": "boolean", "description": "Whether some of either is left out." }
+      },
+      "required": ["code", "stdout", "stderr", "cut"]
+    },
+    "ComputeStartJobParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Start a long script on one machine and return at once (compute.startJob). Asking the same again answers the same run.",
+      "properties": {
+        "cloud": { "$ref": "#/$defs/ComputeCloud", "description": "The provider." },
+        "group": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+          "description": "The group: up to 40 lower-case letters, digits and dashes."
+        },
+        "machine": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 63,
+          "description": "The machine's place in its group, from 0."
+        },
+        "job": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+          "description": "The job's name on that machine: up to 40 lower-case letters, digits and dashes."
+        },
+        "script": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32768,
+          "description": "A POSIX shell script."
+        }
+      },
+      "required": ["cloud", "group", "machine", "job", "script"]
+    },
+    "ComputeReadJobParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read a job's state and a part of its output (compute.readJob).",
+      "properties": {
+        "cloud": { "$ref": "#/$defs/ComputeCloud", "description": "The provider." },
+        "group": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+          "description": "The group: up to 40 lower-case letters, digits and dashes."
+        },
+        "machine": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 63,
+          "description": "The machine's place in its group, from 0."
+        },
+        "job": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+          "description": "The job's name on that machine: up to 40 lower-case letters, digits and dashes."
+        },
+        "from": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The first byte of output to answer."
+        }
+      },
+      "required": ["cloud", "group", "machine", "job", "from"]
+    },
+    "ComputeJobParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Names one job.",
+      "properties": {
+        "cloud": { "$ref": "#/$defs/ComputeCloud", "description": "The provider." },
+        "group": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+          "description": "The group: up to 40 lower-case letters, digits and dashes."
+        },
+        "machine": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 63,
+          "description": "The machine's place in its group, from 0."
+        },
+        "job": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+          "description": "The job's name on that machine: up to 40 lower-case letters, digits and dashes."
+        }
+      },
+      "required": ["cloud", "group", "machine", "job"]
+    },
+    "ComputeJobState": {
+      "type": "string",
+      "enum": ["running", "ended", "stopped", "lost"],
+      "description": "lost: it ended without saying how, for example because the machine restarted."
+    },
+    "ComputeJobRead": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A job's state and a part of its output.",
+      "properties": {
+        "state": { "$ref": "#/$defs/ComputeJobState", "description": "Its state now." },
+        "code": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
+          "description": "Its exit code, once ended."
+        },
+        "output": {
+          "type": "string",
+          "maxLength": 32768,
+          "contentEncoding": "base64",
+          "description": "Output from the byte asked for, base64. Ask again from the next byte for more."
+        },
+        "outputBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How much output there is so far."
+        }
+      },
+      "required": ["state", "output", "outputBytes"]
     }
   }
 }
