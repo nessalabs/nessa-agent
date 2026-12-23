@@ -17,6 +17,7 @@ use super::workspaces::{Settings, Workspaces};
 use crate::workspaces::domain::{BoatConnection, BoatGrant, Cloud, CloudConnection, Failure};
 use async_trait::async_trait;
 use base64::Engine as _;
+use nessa_telemetry::Run;
 use sha2::Digest as _;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
@@ -239,7 +240,7 @@ impl BoatSignIn {
                 true
             }
         };
-        let task = tokio::spawn(async move {
+        let task = tokio::spawn(Run::here().carry(async move {
             let outcome = wait(
                 &mut *pending,
                 &*oauth,
@@ -260,7 +261,7 @@ impl BoatSignIn {
                     Err(failure) => SignInState::Failed(failure),
                 };
             }
-        });
+        }));
         attempt.task = Some(task.abort_handle());
         Ok(url)
     }

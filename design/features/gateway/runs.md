@@ -91,12 +91,14 @@ records. A fact may be lost and never stops anything.
 | Event | Raised when | Details |
 | --- | --- | --- |
 | `page.change_requested`, `page.changed`, `page.change_failed`, `page.person_asked`, `page.person_answered` | a page is published, changed or deleted | `act`, `request`, `page`, `change`, `cause` |
-| `cloud.event` | the sign-in to Nessa Cloud, a webhook, a phone's introduction or the list of gateways changes | `act`, `cause` (what started it), `failure`, `request` |
+| `cloud.event` | the sign-in to Nessa Cloud, a webhook, a phone's introduction or the list of gateways changes | `act`, `cause` (what started it), `failure`, `request`, `hook` (its first 12 characters), `seq` |
 | `account_key.change_requested`, `account_key.changed`, `account_key.change_failed` | the account key, its devices or an artifact's key changes | `act`, `request`, `cause` |
 | `vault.event` | the vault opens, locks or changes | `act`, `cause`, `result`, `after` |
 
 `request` is the `operationId` of the audit records, without the word in front of
 it. They have the rest. The vault's journal is in order and has no such id.
+A webhook delivery has its hook and number instead. A sign-out that failed has
+no `failure`: its audit record doesn't say why either.
 
 ## Reading the records
 

@@ -64,7 +64,7 @@ impl Settings for VaultSettings {
     async fn read(&self) -> Result<CloudConnection, Failure> {
         let generation = self.generation()?;
         let vault = self.0.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let bytes = vault
                 .read_in(generation, &entry())
                 .map_err(failed)?
@@ -89,7 +89,7 @@ impl Settings for VaultSettings {
             return Err(Failure::InvalidInput);
         };
         let vault = self.0.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let token = std::str::from_utf8(connection.account.token.as_slice())
                 .map_err(|_| Failure::InvalidInput)?;
             let grant = match &connection.grant {
@@ -118,7 +118,7 @@ impl Settings for VaultSettings {
     async fn clear(&self) -> Result<(), Failure> {
         let generation = self.generation()?;
         let vault = self.0.clone();
-        tokio::task::spawn_blocking(move || vault.delete_in(generation, &entry()).map_err(failed))
+        nessa_telemetry::blocking(move || vault.delete_in(generation, &entry()).map_err(failed))
             .await
             .map_err(|_| Failure::Storage)?
     }

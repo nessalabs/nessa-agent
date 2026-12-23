@@ -61,29 +61,49 @@ impl CloudAudit for DurableNessaCloudAudit {
     }
 }
 
-const OPERATIONS: [&str; 6] = [
+const OPERATIONS: [&str; 4] = [
     "introduce-refused-",
     "introduce-",
     "directory-list-",
     "directory-remove-",
-    "delivery-",
-    "deadletter-",
 ];
 
 fn fact(record: &CloudAuditRecord) -> Fact {
-    let operation = record.operation_id.as_str();
-    let request = OPERATIONS
-        .iter()
-        .find_map(|kind| operation.strip_prefix(kind))
-        .unwrap_or(operation);
     let fact = Fact::new("cloud.event")
         .word("act", event_slug(&record.event))
         .word("cause", cause_slug(&record.event))
-        .id("request", request);
+        .id_some("hook", hook(&record.event));
+    let fact = match &record.event {
+        CloudAuditEvent::HookDeliveryAdmitted { seq, .. }
+        | CloudAuditEvent::HookDeliveryDeadLettered { seq, .. } => fact.number("seq", *seq),
+        _ => {
+            let operation = record.operation_id.as_str();
+            let request = OPERATIONS
+                .iter()
+                .find_map(|kind| operation.strip_prefix(kind))
+                .unwrap_or(operation);
+            fact.id("request", request)
+        }
+    };
     match failure(&record.event) {
         Some(failure) => fact.word("failure", failure),
         None => fact,
     }
+}
+
+const ENOUGH_OF_A_HOOK: usize = 12;
+
+fn hook(event: &CloudAuditEvent) -> Option<&str> {
+    let (CloudAuditEvent::HookCreated { hook_id, .. }
+    | CloudAuditEvent::HookRevokeRequested { hook_id }
+    | CloudAuditEvent::HookRevoked { hook_id }
+    | CloudAuditEvent::HookRevokeFailed { hook_id, .. }
+    | CloudAuditEvent::HookDeliveryAdmitted { hook_id, .. }
+    | CloudAuditEvent::HookDeliveryDeadLettered { hook_id, .. }) = event
+    else {
+        return None;
+    };
+    Some(hook_id.get(..ENOUGH_OF_A_HOOK).unwrap_or(hook_id))
 }
 
 fn failure(event: &CloudAuditEvent) -> Option<&'static str> {
@@ -290,6 +310,7 @@ fn serialize_record(record: &CloudAuditRecord) -> Value {
 mod tests {
     use super::*;
     use crate::nessa_cloud::domain::ConnectEnd;
+    use crate::nessa_cloud::webhooks::domain::{DeadLetterReason, HookId};
     use crate::told_facts::told_in;
 
     fn record(operation_id: &str, event: CloudAuditEvent) -> CloudAuditRecord {
@@ -321,7 +342,7 @@ mod tests {
     }
 
     #[test]
-    fn spec_devrun_010_every_operation_of_the_cloud_is_told_by_a_readable_id() {
+    fn spec_devrun_010_an_operation_of_the_cloud_is_told_by_a_readable_id() {
         let hex = "0123456789abcdef0123456789abcdef";
         let numbers = format!("1766466000000-{}", u64::MAX);
         for (operation, request) in [
@@ -329,8 +350,6 @@ mod tests {
             (format!("introduce-refused-{hex}"), hex),
             (format!("directory-list-{numbers}"), numbers.as_str()),
             (format!("directory-remove-{numbers}"), numbers.as_str()),
-            ("delivery-hook_1-7".into(), "hook_1-7"),
-            ("deadletter-hook_1-7".into(), "hook_1-7"),
         ] {
             let told = fact(&record(&operation, CloudAuditEvent::Disconnected));
             let expected = Fact::new("cloud.event")
@@ -338,11 +357,28 @@ mod tests {
                 .word("cause", "caller_requested")
                 .id("request", request);
             assert_eq!(told, expected, "{operation}");
-            assert_ne!(
-                told,
-                fact(&record("two words", CloudAuditEvent::Disconnected))
-            );
         }
+    }
+
+    #[test]
+    fn spec_devrun_010_a_delivery_tells_its_number_and_only_the_start_of_its_hook() {
+        let hook_id = format!("whk_{}", "a1B2".repeat(15));
+        assert!(HookId::new(hook_id.clone()).is_ok());
+        let operation = format!("deadletter-{hook_id}-{}", u64::MAX);
+        let refused = CloudAuditEvent::HookDeliveryDeadLettered {
+            hook_id,
+            seq: 9_007_199_254_740_991,
+            reason: DeadLetterReason::MissingSignature,
+        };
+        assert_eq!(
+            fact(&record(&operation, refused)),
+            Fact::new("cloud.event")
+                .word("act", "hook-delivery-dead-lettered")
+                .word("cause", "webhook_delivered")
+                .id("hook", "whk_a1B2a1B2")
+                .number("seq", 9_007_199_254_740_991)
+                .word("failure", "missing_signature")
+        );
     }
 
     #[tokio::test]

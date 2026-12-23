@@ -27,6 +27,7 @@ const HOUR_MS: u64 = 3_600_000;
 /// made to fail.
 #[derive(Default)]
 struct Memory {
+    saved_in: Mutex<Option<nessa_telemetry::RunId>>,
     saved: Mutex<Option<CloudConnection>>,
     locked: std::sync::atomic::AtomicBool,
     failing_saves: AtomicU64,
@@ -71,6 +72,7 @@ impl Settings for Memory {
         }
         self.saves.fetch_add(1, Ordering::SeqCst);
         *self.saved.lock().unwrap() = Some(connection);
+        *self.saved_in.lock().unwrap() = nessa_telemetry::Run::current().map(|run| run.id());
         Ok(())
     }
     async fn clear(&self) -> Result<(), Failure> {
@@ -298,6 +300,22 @@ async fn settled(sign_in: &BoatSignIn) -> SignInState {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
     sign_in.state()
+}
+
+#[tokio::test]
+async fn spec_devrun_010_a_sign_in_is_saved_in_the_run_that_asked_for_it() {
+    let rig = rig(FakeBoat::new());
+    let run = nessa_telemetry::Run::here();
+    let url = run.carry(rig.sign_in.start()).await.unwrap();
+    let approved = CallbackQuery {
+        code: Some("code-1".into()),
+        state: Some(query_of(&url, "state")),
+        iss: Some("https://boat.test".into()),
+        error: None,
+    };
+    assert_eq!(visit(&rig, approved).await, CallbackPage::Connected);
+    assert_eq!(settled(&rig.sign_in).await, SignInState::Idle);
+    assert_eq!(*rig.vault.saved_in.lock().unwrap(), Some(run.id()));
 }
 
 #[tokio::test]
