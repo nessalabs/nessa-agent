@@ -422,6 +422,11 @@ pub struct ProductDependencies {
     pub agent_probe: Arc<dyn AgentProbe>,
 }
 
+fn name_of(stores: uuid::Uuid) -> nessa_gateway_follows::GatewayName {
+    nessa_gateway_follows::GatewayName::new(stores.simple().to_string())
+        .expect("an id has letters and digits")
+}
+
 impl ProductRouteState {
     /// Begin host cleanup: every authenticated socket closes
     /// `temporary_unavailable` ([`Self::closed`]).
@@ -462,10 +467,7 @@ impl ProductRouteState {
             runs: Runs::default(),
             areas: Arc::new(super::areas::none_set_up()),
             admission: Admission::new(limits),
-            follow_name: Arc::new(
-                nessa_gateway_follows::GatewayName::new(uuid::Uuid::new_v4().simple().to_string())
-                    .expect("a random name has letters and digits"),
-            ),
+            follow_name: Arc::new(name_of(uuid::Uuid::new_v4())),
             closing: Arc::new(tokio::sync::watch::Sender::new(false)),
             drains: Arc::new(tokio::sync::Mutex::new(())),
             gateway: Resource::new(gateway_organization_id, gateway_id),
@@ -897,6 +899,11 @@ impl ProductRouteState {
         journal: Arc<dyn nessa_auth::application::session::SessionJournal>,
     ) -> Self {
         self.accounts.sessions = Some(journal);
+        self
+    }
+
+    pub fn with_store_incarnation(mut self, store: nessa_deployment::StoreIncarnation) -> Self {
+        self.follow_name = Arc::new(name_of(uuid::Uuid::from_bytes(*store.as_bytes())));
         self
     }
 

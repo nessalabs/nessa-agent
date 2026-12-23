@@ -411,16 +411,17 @@ async fn spec_model_033_s18_request_conflict() {
             ..c.actor.clone()
         };
         assert!(matches!(
-            c.service
-                .set_model(
-                    c.id.clone(),
-                    actor,
-                    Some(agent),
-                    ConversationModelId::new(model).unwrap()
-                )
-                .await,
-            Err(ConversationError::RequestConflict)
-        ));
+                   c.service
+                       .set_model(
+                           c.id.clone(),
+                           actor,
+                           Some(agent),
+                           ConversationModelId::new(model).unwrap()
+                       )
+                       .await,
+                   Err(ConversationError::AfterItBegan(cause))
+        if matches!(*cause, ConversationError::RequestConflict)
+               ));
     }
     assert!(matches!(
         c.service
@@ -431,7 +432,8 @@ async fn spec_model_033_s18_request_conflict() {
                 ConversationModelId::new("second-model").unwrap()
             )
             .await,
-        Err(ConversationError::RequestConflict)
+        Err(ConversationError::AfterItBegan(cause))
+            if matches!(*cause, ConversationError::RequestConflict)
     ));
     c.service.shutdown().await.unwrap();
 }

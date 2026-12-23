@@ -4882,8 +4882,13 @@ mod tests {
                     | ProductMethod::ReferenceOpen
                     | ProductMethod::ProvidersCloseIssue
             );
+            let no_chats_here = code == "conversations_not_configured"
+                && ((method.as_str().starts_with("conversation.")
+                    && !method.as_str().starts_with("conversation.webhook."))
+                    || method.as_str().starts_with("mcp."));
             if !method.changes()
                 || only_for_apps
+                || no_chats_here
                 || refused_by_its_area
                 || stopped_before.contains(&code.as_str())
             {

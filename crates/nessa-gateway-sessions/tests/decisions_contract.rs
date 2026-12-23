@@ -112,12 +112,12 @@ impl DecisionsHarness for StandIn {
 }
 
 #[tokio::test]
-async fn spec_sessarea_021_contract_on_the_stand_in() {
+async fn spec_sessarea_022_contract_on_the_stand_in() {
     decisions_contract(&StandIn::default()).await;
 }
 
 #[tokio::test]
-async fn spec_sessarea_021_contract_on_the_service() {
+async fn spec_sessarea_022_contract_on_the_service() {
     let (service, _, summaries) = fixture_with_summaries(ConversationLimits::default());
     let real = Real {
         decisions: ServiceDecisions(service.clone()),

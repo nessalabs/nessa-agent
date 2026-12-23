@@ -7,7 +7,7 @@ use nessa_issues::domain::{
     AgentMove, CommentBody, Description, Entry, EntryId, Intent, Issue, IssueId, Priority, Role,
     ThreadId, Title,
 };
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
+use nessa_sdk::sessions::SessionId;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::OwnerAsk;
 use serde::Deserialize;
@@ -16,8 +16,7 @@ use std::sync::{Arc, OnceLock};
 use tokio::sync::watch;
 
 const SERVER_NAME: &str = "nessa-issues";
-const MAX_RESULT_BYTES: usize =
-    nessa_sdk::domain::agent_execution::tools::MAX_STRUCTURED_RESULT_BYTES;
+const MAX_RESULT_BYTES: usize = nessa_sdk::tools::MAX_STRUCTURED_RESULT_BYTES;
 const READ_ENTRIES: usize = 20;
 const DESCRIPTION_PREVIEW_BYTES: usize = 2 * 1024;
 const READ_ENTRY_BUDGET_BYTES: usize = 20 * 1024;
@@ -473,10 +472,10 @@ impl BuiltInServer for IssueTools {
         vec!["issues/1".into()]
     }
 
-    fn skills(&self) -> Option<&nessa_sdk::domain::mcp_skills::SkillCatalog> {
-        static SKILLS: OnceLock<nessa_sdk::domain::mcp_skills::SkillCatalog> = OnceLock::new();
+    fn skills(&self) -> Option<&nessa_sdk::mcp_skills::SkillCatalog> {
+        static SKILLS: OnceLock<nessa_sdk::mcp_skills::SkillCatalog> = OnceLock::new();
         Some(SKILLS.get_or_init(|| {
-            use nessa_sdk::domain::mcp_skills::{SkillCatalog, SkillDefinition, SkillFile};
+            use nessa_sdk::mcp_skills::{SkillCatalog, SkillDefinition, SkillFile};
             SkillCatalog::new(vec![SkillDefinition {
                 skill_path: SERVER_NAME.to_owned(),
                 files: vec![SkillFile::markdown("SKILL.md", SKILL)],

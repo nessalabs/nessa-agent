@@ -320,7 +320,7 @@ async fn status(setup: &Setup) -> Result<bool, Refused<VoiceStatusError>> {
 }
 
 #[tokio::test]
-async fn spec_sessarea_016_let_in() {
+async fn spec_sessarea_017_let_in() {
     let setup = open();
     let call = about(&setup, CHAT).await.expect("a call");
     assert!(call.secret_handed_over);
@@ -347,7 +347,7 @@ async fn spec_sessarea_016_let_in() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_016_shut() {
+async fn spec_sessarea_017_shut() {
     let shared = Refused::Shared;
     let because = Refused::Because;
     for (why, told) in [
@@ -379,7 +379,7 @@ async fn spec_sessarea_016_shut() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_016_one_thing_to_talk_about() {
+async fn spec_sessarea_017_one_thing_to_talk_about() {
     let setup = open();
     let decisions = Some(VoiceCallPlace::Decisions);
     for (id, place) in [
@@ -397,7 +397,7 @@ async fn spec_sessarea_016_one_thing_to_talk_about() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_017_only_readable_chats() {
+async fn spec_sessarea_018_only_readable_chats() {
     let setup = setup(StandInCallDoor::closed_to(chat(OTHER_CHAT)));
     asks(&setup, CHAT, 'a');
     asks(&setup, OTHER_CHAT, 'b');
@@ -409,7 +409,7 @@ async fn spec_sessarea_017_only_readable_chats() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_017_paused_once_started() {
+async fn spec_sessarea_018_paused_once_started() {
     let setup = open();
     let call = over_decisions(&setup).await.expect("a call");
     assert!(call.grant_id.is_some() && call.lease_expires_at.is_some());
@@ -420,7 +420,7 @@ async fn spec_sessarea_017_paused_once_started() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_017_not_started_not_paused() {
+async fn spec_sessarea_018_not_started_not_paused() {
     let setup = open();
     *setup.provider.refuses.lock().unwrap() = Some(MintFailure::Rejected);
     assert_eq!(
@@ -431,7 +431,7 @@ async fn spec_sessarea_017_not_started_not_paused() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_017_a_grant_not_recorded() {
+async fn spec_sessarea_018_a_grant_not_recorded() {
     let setup = open();
     *setup.audit.room_for.lock().unwrap() = Some(2);
     assert_eq!(
@@ -443,7 +443,7 @@ async fn spec_sessarea_017_a_grant_not_recorded() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_018_answered_and_recorded() {
+async fn spec_sessarea_019_answered_and_recorded() {
     let setup = open();
     asks(&setup, CHAT, 'a');
     let grant_id = grant(&setup).await;
@@ -477,7 +477,7 @@ async fn spec_sessarea_018_answered_and_recorded() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_018_each_tool_reads_what_it_names() {
+async fn spec_sessarea_019_each_tool_reads_what_it_names() {
     let setup = open();
     asks(&setup, CHAT, 'a');
     let grant_id = grant(&setup).await;
@@ -543,7 +543,7 @@ async fn spec_sessarea_018_each_tool_reads_what_it_names() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_018_no_live_grant() {
+async fn spec_sessarea_019_no_live_grant() {
     let setup = open();
     asks(&setup, CHAT, 'a');
     let grant_id = grant(&setup).await;
@@ -563,7 +563,7 @@ async fn spec_sessarea_018_no_live_grant() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_018_nothing_to_read() {
+async fn spec_sessarea_019_nothing_to_read() {
     let not_waiting = VoiceReadError::DecisionNotWaiting;
     let not_found = VoiceReadError::ConversationNotFound;
     let shared = SharedRefusal::Unavailable;
@@ -596,7 +596,7 @@ async fn spec_sessarea_018_nothing_to_read() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_018_a_chat_not_theirs_to_read() {
+async fn spec_sessarea_019_a_chat_not_theirs_to_read() {
     let setup = setup(StandInCallDoor::shut(Shut::Because(
         "conversation_not_found",
     )));
@@ -616,7 +616,7 @@ async fn spec_sessarea_018_a_chat_not_theirs_to_read() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_018_not_recorded_not_answered() {
+async fn spec_sessarea_019_not_recorded_not_answered() {
     let setup = open();
     asks(&setup, CHAT, 'a');
     let grant_id = grant(&setup).await;
@@ -628,7 +628,7 @@ async fn spec_sessarea_018_not_recorded_not_answered() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_018_a_read_that_makes_no_sense() {
+async fn spec_sessarea_019_a_read_that_makes_no_sense() {
     let setup = open();
     asks(&setup, CHAT, 'a');
     let grant_id = grant(&setup).await;
@@ -670,7 +670,7 @@ async fn spec_sessarea_018_a_read_that_makes_no_sense() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_019_only_who_began_it() {
+async fn spec_sessarea_020_only_who_began_it() {
     let setup = open();
     let grant_id = grant(&setup).await;
     let not_renewed = Err(Refused::Because(VoiceRenewCallError::VoiceGrantUnknown));
@@ -700,7 +700,7 @@ fn stamps(setup: &Setup) -> usize {
 }
 
 #[tokio::test]
-async fn spec_sessarea_019_the_last_call_ends_the_pause() {
+async fn spec_sessarea_020_the_last_call_ends_the_pause() {
     let setup = open();
     let first = grant(&setup).await;
     let second = grant(&setup).await;
@@ -712,7 +712,7 @@ async fn spec_sessarea_019_the_last_call_ends_the_pause() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_019_a_lost_stamp_is_left_for_the_sweeper() {
+async fn spec_sessarea_020_a_lost_stamp_is_left_for_the_sweeper() {
     let setup = open();
     let grant_id = grant(&setup).await;
     setup.decisions.loses_the_next_stamp();
@@ -726,7 +726,7 @@ async fn spec_sessarea_019_a_lost_stamp_is_left_for_the_sweeper() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_019_an_end_that_is_not_recorded() {
+async fn spec_sessarea_020_an_end_that_is_not_recorded() {
     let setup = open();
     let grant_id = grant(&setup).await;
     *setup.audit.room_for.lock().unwrap() = Some(0);
@@ -738,7 +738,7 @@ async fn spec_sessarea_019_an_end_that_is_not_recorded() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_020_the_key_is_kept_and_forgotten() {
+async fn spec_sessarea_021_the_key_is_kept_and_forgotten() {
     let setup = open();
     assert_eq!(forget(&setup).await, Ok(false));
     assert_eq!(status(&setup).await, Ok(false));
@@ -757,7 +757,7 @@ async fn spec_sessarea_020_the_key_is_kept_and_forgotten() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_020_locked() {
+async fn spec_sessarea_021_locked() {
     let setup = open();
     *setup.secret.refuses.lock().unwrap() = Some(SecretUnavailable::Locked);
     assert_eq!(
@@ -779,7 +779,7 @@ async fn spec_sessarea_020_locked() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_020_storage_gone() {
+async fn spec_sessarea_021_storage_gone() {
     let setup = open();
     *setup.secret.refuses.lock().unwrap() = Some(SecretUnavailable::Unavailable);
     assert_eq!(
@@ -805,7 +805,7 @@ async fn spec_sessarea_020_storage_gone() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_020_a_change_not_recorded() {
+async fn spec_sessarea_021_a_change_not_recorded() {
     let setup = open();
     *setup.audit.room_for.lock().unwrap() = Some(1);
     assert_eq!(
@@ -822,7 +822,7 @@ async fn spec_sessarea_020_a_change_not_recorded() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_020_a_call_that_may_have_been_made() {
+async fn spec_sessarea_021_a_call_that_may_have_been_made() {
     let setup = open();
     *setup.audit.room_for.lock().unwrap() = Some(1);
     assert_eq!(

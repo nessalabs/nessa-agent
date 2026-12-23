@@ -24,10 +24,26 @@ use a temporary folder where the real store needs one.
   where they are.
 - The door names the person the work is done as. A person a share let in works
   as the chat's owner, so a handler never works that out from the connection.
-- The conversation service says why it refused, not whether it had begun. Which
-  refusals can only come before the first write was read from its code, and
-  the shared test runs against the service itself. Every other refusal is
-  "unknown", also when nothing happened.
+- The conversation service says why it refused. `refused_command` in
+  nessa-conversation says, once for each command, whether it did nothing.
+  Which refusals can only come before the first write was read from the
+  service's code. Every other refusal is "unknown", also when nothing happened.
+- For a new chat, "nothing happened" means that nothing was said in it. A chat
+  whose agent did not start may be on record, and the same request opens it.
+- The same word can come before or after the work. "Deleted" from a send is a
+  refusal, but a send that was already taken can end with it too, when the chat
+  is deleted meanwhile. Only the service knows which, so it marks a failure that
+  came after the work began (`AfterItBegan`). The word sent stays the same.
+- An answer speaks of its own call, never of an earlier try of the same request.
+  A repeat that is refused at the door says that nothing happened, and that is
+  true of the repeat. A caller that lost an earlier answer still doesn't know
+  about that try, and only the caller knows that there was one. Until a repeat
+  succeeds or the chat is read, it has to keep saying so.
+- A mode, model or agent choice that finds its request id on record for another
+  choice counts as begun: the service can't tell there whose record it is.
+- Setting a chat's profile, resetting its sandbox, holding back an auto pick,
+  settling a decision and changing a project rule are not listed yet. Nobody
+  has read where each of them first writes, so they answer "unknown" as before.
 - Deleting writes a mark first and cleans up after. Not found
   comes before any write, and a reused request finds the mark already there and
   leaves it as it is. A bad request can also
@@ -71,20 +87,22 @@ use a temporary folder where the real store needs one.
 
 - **SESSAREA-015**: A deletion is answered with its own result for as long as one may take, which is longer than other methods get, because the chat's agent is stopped and asked to delete its session first. One that never ends is refused as unknown before the client stops waiting.
   Required scenarios: the-longest-deletion, a-deletion-without-end, before-the-client-gives-up
+- **SESSAREA-016**: The live gateway and this area give one answer to whether a refused chat command happened, from one place, for that command. It says that nothing happened only for a refusal that comes before that command's work, or that the work itself reports as not applied. A command that isn't listed there can't tell.
+  Required scenarios: refused-before-the-work, cannot-tell, same-words-after-the-work, said-by-the-work-itself, a-method-that-is-not-listed-cannot-tell, a-send-whose-chat-is-deleted-as-it-is-taken-may-have-happened, an-accepted-send-that-cannot-be-described-may-have-happened, a-repeat-refused-by-a-deleted-chat-speaks-of-itself-only, a-steer-that-fails-after-it-was-saved-may-have-happened, a-start-fresh-that-stopped-the-agent-and-opened-none-may-have-happened, the-live-gateway-says-what-the-service-knows
 
-- **SESSAREA-016**: A voice call about a chat starts only after the door lets the caller in. Until then nothing is asked of the provider and nothing recorded, and the refusal says that nothing happened. A request names either one chat or the waiting decisions.
+- **SESSAREA-017**: A voice call about a chat starts only after the door lets the caller in. Until then nothing is asked of the provider and nothing recorded, and the refusal says that nothing happened. A request names either one chat or the waiting decisions.
   Required scenarios: let-in, shut, one-thing-to-talk-about
-- **SESSAREA-017**: A call about the waiting decisions is told only the decisions of chats the caller may read. The automatic pick is paused once the call has started, and not before; from then until it ends, the conversation service itself knows that a call is live.
+- **SESSAREA-018**: A call about the waiting decisions is told only the decisions of chats the caller may read. The automatic pick is paused once the call has started, and not before; from then until it ends, the conversation service itself knows that a call is live.
   Required scenarios: only-readable-chats, paused-once-started, not-started-not-paused, a-grant-not-recorded, the-service-knows-the-call
-- **SESSAREA-018**: A read during a call needs the caller's own live grant, a decision that waits, and a chat they may read. Every read with a well-formed grant and decision is recorded with what it named and how it ended. One that can't be recorded isn't answered.
+- **SESSAREA-019**: A read during a call needs the caller's own live grant, a decision that waits, and a chat they may read. Every read with a well-formed grant and decision is recorded with what it named and how it ended. One that can't be recorded isn't answered.
   Required scenarios: answered-and-recorded, each-tool-reads-what-it-names, no-live-grant, nothing-to-read, a-chat-not-theirs-to-read, not-recorded-not-answered, a-read-that-makes-no-sense
-- **SESSAREA-019**: Only the person who began a call renews or ends it. The end of their last call ends the pause. An end that isn't written down is unknown and is left for the sweeper, and so is one that isn't recorded.
+- **SESSAREA-020**: Only the person who began a call renews or ends it. The end of their last call ends the pause. An end that isn't written down is unknown and is left for the sweeper, and so is one that isn't recorded.
   Required scenarios: only-who-began-it, the-last-call-ends-the-pause, a-lost-stamp-is-left-for-the-sweeper, an-end-that-is-not-recorded
-- **SESSAREA-020**: A refused voice key or call says that nothing happened only when that is certain: it was refused before a key or a call was tried, the vault is locked, there is no key, the key could not be read for a call, or the provider refused it. Saving or forgetting a key that the vault or the record did not answer is unknown, also when only the first read failed, and so is a call that the provider or the record did not answer.
+- **SESSAREA-021**: A refused voice key or call says that nothing happened only when that is certain: it was refused before a key or a call was tried, the vault is locked, there is no key, the key could not be read for a call, or the provider refused it. Saving or forgetting a key that the vault or the record did not answer is unknown, also when only the first read failed, and so is a call that the provider or the record did not answer.
   Required scenarios: the-key-is-kept-and-forgotten, locked, storage-gone, a-change-not-recorded, a-call-that-may-have-been-made
-- **SESSAREA-021**: Waiting decisions do the same through the stand-in and through the conversation service: one waits for the person it was asked of and for nobody else, one not shown yet and a request for more access aren't told, a read needs the decision to wait in that chat, and the end of a pause never moves back.
+- **SESSAREA-022**: Waiting decisions do the same through the stand-in and through the conversation service: one waits for the person it was asked of and for nobody else, one not shown yet and a request for more access aren't told, a read needs the decision to wait in that chat, and the end of a pause never moves back.
   Required scenarios: contract-on-the-stand-in, contract-on-the-service
-- **SESSAREA-022**: Through a running gateway, a person's app saves a voice key, talks about a chat and about a waiting decision, reads for it, and ends the call.
+- **SESSAREA-023**: Through a running gateway, a person's app saves a voice key, talks about a chat and about a waiting decision, reads for it, and ends the call.
   Required scenarios: a-voice-call-from-key-to-end
 
 ## Plan
@@ -98,7 +116,8 @@ use a temporary folder where the real store needs one.
   handlers. Further groups follow the same shape: creating, sending, reviewing,
   sharing, moving, ending, reading, tools.
 - `conversation_service`: the only folder that knows `ConversationService`. One
-  public method of the service per call, and what a refusal of it means.
+  public method of the service per call. What a refusal of it means comes from
+  `refused_command::applied`, which the live gateway asks too.
 - `reply_styles`: `ReplyStyleChoices` (read, choose) and its two handlers. They
   touch no chat, so they ask no door. Cedar still decides about a channel inside
   the service.
@@ -154,9 +173,10 @@ use a temporary folder where the real store needs one.
 | SESSAREA-013 | `tests/upkeep_contract.rs` |
 | SESSAREA-015 | `tests/deletion_deadline.rs`, against `protocol/defaults/agent-startup-budgets.json` |
 | SESSAREA-014 | `verification/eval/turns/stories/sessarea-a-chat-from-name-to-deletion.ts` |
-| SESSAREA-016 to 020 | `tests/voice.rs`, `tests/voice_pause.rs`; the door behind them in `crates/nessa-gateway/tests/product/socket/voice.rs` |
-| SESSAREA-021 | `tests/decisions_contract.rs` |
-| SESSAREA-022 | `verification/eval/turns/stories/sessarea-a-voice-call-from-key-to-end.ts` |
+| SESSAREA-016 | `crates/nessa-conversation/tests/conversation/refused_command.rs`, `mutation_commands.rs`, `handoffs.rs`, `crates/nessa-gateway/tests/conversation/gateway_refusals.rs` |
+| SESSAREA-017 to 021 | `tests/voice.rs`, `tests/voice_pause.rs`; the door behind them in `crates/nessa-gateway/tests/product/socket/voice.rs` |
+| SESSAREA-022 | `tests/decisions_contract.rs` |
+| SESSAREA-023 | `verification/eval/turns/stories/sessarea-a-voice-call-from-key-to-end.ts` |
 
 ## Adversarial review
 

@@ -61,7 +61,7 @@ async function listenAsVoice() {
 
 export default story(
   {
-    rule: "SESSAREA-022",
+    rule: "SESSAREA-023",
     scenario: "a-voice-call-from-key-to-end",
     needs: ["world.local", "agent.mock"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
