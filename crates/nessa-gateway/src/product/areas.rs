@@ -131,6 +131,19 @@ answered_by_areas! {
     CloudAwsAgain
     CloudAwsClose
     CloudAwsGateway
+    ComputeAccounts
+    ComputeConnect
+    ComputeDisconnect
+    ComputeOffers
+    ComputeGroups
+    ComputeGroup
+    ComputeAddresses
+    ComputeStart
+    ComputeStop
+    ComputeRun
+    ComputeStartJob
+    ComputeReadJob
+    ComputeStopJob
 }
 
 pub(super) use answered_by_an_area;

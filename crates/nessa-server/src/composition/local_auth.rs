@@ -1041,7 +1041,7 @@ pub(super) async fn product_state(
     if let Some(github) = github {
         product = product.with_github(github.routes);
     }
-    product = product.with_compute(compute);
+    product = product.with_areas(super::machines_area::rented_machines(compute));
     if let Some(voice) = voice {
         product = product.with_voice(voice);
     }

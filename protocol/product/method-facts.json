@@ -2,7 +2,11 @@
   "timeLimits": { "ordinarySeconds": 25, "travelSeconds": 5 },
   "sharedErrorDetails": { "revision_moved": "GroupRevisionConflictDetails" },
   "errorDetails": {
-    "enterprise_refused": { "shape": "EnterpriseRefusedDetails", "always": true }
+    "enterprise_refused": { "shape": "EnterpriseRefusedDetails", "always": true },
+    "compute_account_refused": { "shape": "ComputeReasonDetails", "always": true },
+    "compute_rejected": { "shape": "ComputeReasonDetails", "always": true },
+    "compute_unavailable": { "shape": "ComputeReasonDetails", "always": true },
+    "compute_uncertain": { "shape": "ComputeReasonDetails", "always": true }
   },
   "methods": {
     "session.authenticate": { "changes": true, "repeat": "once" },
@@ -1236,22 +1240,256 @@
     "accountKey.unlocks": { "changes": false, "repeat": "safe" },
     "nessaCloud.usage": { "changes": false, "repeat": "safe" },
     "workspace.read": { "changes": false, "repeat": "safe" },
-    "compute.accounts": { "changes": false, "repeat": "safe", "answeredWithin": 150 },
-    "compute.offers": { "changes": false, "repeat": "safe", "answeredWithin": 150 },
-    "compute.groups": { "changes": false, "repeat": "safe", "answeredWithin": 150 },
-    "compute.group": { "changes": false, "repeat": "safe", "answeredWithin": 150 },
-    "compute.addresses": { "changes": false, "repeat": "safe", "answeredWithin": 2700 },
-    "compute.readJob": { "changes": false, "repeat": "safe", "answeredWithin": 150 },
-    "compute.connect": { "changes": true, "repeat": "once", "answeredWithin": 150 },
-    "compute.disconnect": { "changes": true, "repeat": "once", "answeredWithin": 150 },
-    "compute.start": { "changes": true, "repeat": "once", "answeredWithin": 2700 },
-    "compute.stop": { "changes": true, "repeat": "once", "answeredWithin": 150 },
+    "compute.accounts": {
+      "errors": ["compute_storage_unavailable", "vault_locked"],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 150
+    },
+    "compute.offers": {
+      "errors": [
+        "compute_account_refused",
+        "compute_key_refused",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_connected",
+        "compute_not_found",
+        "compute_quota",
+        "compute_rejected",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "vault_locked"
+      ],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 150
+    },
+    "compute.groups": {
+      "errors": [
+        "compute_account_refused",
+        "compute_key_refused",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_connected",
+        "compute_not_found",
+        "compute_quota",
+        "compute_rejected",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "vault_locked"
+      ],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 150
+    },
+    "compute.group": {
+      "errors": [
+        "compute_account_refused",
+        "compute_key_refused",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_connected",
+        "compute_not_found",
+        "compute_quota",
+        "compute_rejected",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "vault_locked"
+      ],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 150
+    },
+    "compute.addresses": {
+      "errors": [
+        "compute_account_refused",
+        "compute_key_refused",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_connected",
+        "compute_not_found",
+        "compute_quota",
+        "compute_rejected",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "vault_locked"
+      ],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 2700
+    },
+    "compute.readJob": {
+      "errors": [
+        "compute_account_refused",
+        "compute_key_refused",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_connected",
+        "compute_not_found",
+        "compute_out_of_bounds",
+        "compute_quota",
+        "compute_rejected",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "vault_locked"
+      ],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 150
+    },
+    "compute.connect": {
+      "errors": [
+        "compute_account_refused",
+        "compute_already_connected",
+        "compute_in_use",
+        "compute_key_refused",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_found",
+        "compute_quota",
+        "compute_rejected",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "compute_unrecorded",
+        "vault_locked"
+      ],
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150
+    },
+    "compute.disconnect": {
+      "errors": [
+        "compute_account_refused",
+        "compute_in_use",
+        "compute_key_refused",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_found",
+        "compute_quota",
+        "compute_rejected",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "compute_unrecorded",
+        "vault_locked"
+      ],
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150
+    },
+    "compute.start": {
+      "errors": [
+        "compute_account_refused",
+        "compute_group_differs",
+        "compute_key_refused",
+        "compute_left_running",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_connected",
+        "compute_not_found",
+        "compute_out_of_bounds",
+        "compute_quota",
+        "compute_rejected",
+        "compute_shape_not_offered",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "compute_unrecorded",
+        "vault_locked"
+      ],
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 2700
+    },
+    "compute.stop": {
+      "errors": [
+        "compute_account_refused",
+        "compute_key_refused",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_connected",
+        "compute_not_found",
+        "compute_quota",
+        "compute_rejected",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "compute_unrecorded",
+        "vault_locked"
+      ],
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150
+    },
     "compute.run": {
+      "errors": [
+        "compute_account_refused",
+        "compute_key_refused",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_connected",
+        "compute_not_found",
+        "compute_out_of_bounds",
+        "compute_quota",
+        "compute_rejected",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "compute_unrecorded",
+        "vault_locked"
+      ],
       "changes": true,
       "repeat": "once",
       "answeredWithin": { "limit": 150, "plus": "seconds" }
     },
-    "compute.startJob": { "changes": true, "repeat": "once", "answeredWithin": 150 },
-    "compute.stopJob": { "changes": true, "repeat": "once", "answeredWithin": 150 }
+    "compute.startJob": {
+      "errors": [
+        "compute_account_refused",
+        "compute_job_differs",
+        "compute_key_refused",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_connected",
+        "compute_not_found",
+        "compute_out_of_bounds",
+        "compute_quota",
+        "compute_rejected",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "compute_unrecorded",
+        "vault_locked"
+      ],
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150
+    },
+    "compute.stopJob": {
+      "errors": [
+        "compute_account_refused",
+        "compute_key_refused",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_connected",
+        "compute_not_found",
+        "compute_out_of_bounds",
+        "compute_quota",
+        "compute_rejected",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "compute_unrecorded",
+        "vault_locked"
+      ],
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150
+    }
   }
 }

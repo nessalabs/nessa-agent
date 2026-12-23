@@ -12333,6 +12333,11 @@ export type TabErrorCode = (typeof TabErrorCode)[keyof typeof TabErrorCode]
 /** A provider that rents GPU machines. */
 export const ComputeCloud = { Modal: "modal", Lambda: "lambda" } as const
 export type ComputeCloud = (typeof ComputeCloud)[keyof typeof ComputeCloud]
+/** Attached to a refusal coded compute_account_refused, compute_rejected, compute_unavailable or compute_uncertain. */
+export interface ComputeReasonDetails {
+  /** Why, in the provider's own words where it gave any. At most 600 characters. */
+  reason: string
+}
 /** Why a compute method did not do what was asked. compute_not_configured: this gateway rents no machines. compute_not_connected: no account of that provider is saved. compute_already_connected: disconnect the saved account first. compute_in_use: the account still has machines of Nessa's, or something is starting there, so it cannot be disconnected yet. compute_key_refused, compute_account_refused, compute_quota, compute_no_room, compute_rejected: the provider said no, and nothing was changed. compute_shape_not_offered: the provider has no such machine. compute_out_of_bounds: a size, time or script outside the limits. compute_group_differs, compute_job_differs: the name is in use for something else. compute_not_found: no such group, machine or job. compute_unavailable: nothing was changed; ask again. compute_uncertain: it may have happened; asking the same again is safe for every method but compute.run. compute_left_running: the start failed and machines of it may still run; stop the group. compute_unrecorded: the record could not be kept. Nothing new was started; what was asked to end may have ended. compute_storage_unavailable: the vault could not save or delete the account; compute.accounts says whether it is saved. vault_locked: unlock Nessa first. */
 export const ComputeErrorCode = {
   ComputeNotConfigured: "compute_not_configured",

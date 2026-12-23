@@ -8,8 +8,8 @@ use nessa_protocol::product::methods::{
 };
 use zeroize::Zeroizing;
 
-use super::refusals::already_changed;
 use super::CloudAccountsArea;
+use crate::refusing::already_changed;
 use crate::workspaces::domain::{Cloud, CloudConnection, Failure};
 
 impl CloudAccountsArea {

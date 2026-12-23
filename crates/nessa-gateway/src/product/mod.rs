@@ -87,7 +87,6 @@ mod channel;
 mod chat_access;
 mod cloud_account;
 mod cloud_boxes;
-mod compute;
 mod conversation;
 mod directory;
 mod github;

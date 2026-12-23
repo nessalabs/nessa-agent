@@ -1,0 +1,391 @@
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use base64::{engine::general_purpose::STANDARD, Engine};
+use nessa_compute::{
+    application::Compute,
+    domain::{ComputeCloud, ComputeError, Refusal},
+    infrastructure::memory::{Fault, MemoryAudit, MemoryProvider, SHAPE},
+};
+use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
+use nessa_gateway_frame::{Caller, Handle};
+use nessa_gateway_machines::compute::application::{
+    AccountAudit, AccountEvent, AccountMaker, ComputeAccount, ComputeDesk, OfferedKey,
+};
+use nessa_gateway_machines::RentedMachinesArea;
+use nessa_product_values::Method;
+use nessa_protocol::product::methods::{
+    ComputeAccounts, ComputeAddresses, ComputeConnect, ComputeDisconnect, ComputeGroup,
+    ComputeGroups, ComputeOffers, ComputeReadJob, ComputeRun, ComputeStart, ComputeStartJob,
+    ComputeStop, ComputeStopJob,
+};
+use nessa_vault::application::{SecretStore, SecretUnavailable};
+use serde_json::{json, Value};
+use zeroize::Zeroizing;
+
+const KEY: &str = "lambda-route-key";
+
+#[derive(Default)]
+struct Entry(Mutex<Option<Vec<u8>>>, Mutex<Option<SecretUnavailable>>);
+
+impl Entry {
+    fn fails(&self, problem: SecretUnavailable) {
+        *self.1.lock().unwrap() = Some(problem);
+    }
+
+    fn works(&self) {
+        *self.1.lock().unwrap() = None;
+    }
+
+    fn answers(&self) -> Result<(), SecretUnavailable> {
+        self.1.lock().unwrap().map_or(Ok(()), Err)
+    }
+}
+
+impl SecretStore for Entry {
+    fn read(&self) -> Result<Option<Zeroizing<Vec<u8>>>, SecretUnavailable> {
+        self.answers()?;
+        Ok(self.0.lock().unwrap().clone().map(Zeroizing::new))
+    }
+    fn write(&self, bytes: &[u8]) -> Result<(), SecretUnavailable> {
+        self.answers()?;
+        *self.0.lock().unwrap() = Some(bytes.to_vec());
+        Ok(())
+    }
+    fn delete(&self) -> Result<(), SecretUnavailable> {
+        self.answers()?;
+        *self.0.lock().unwrap() = None;
+        Ok(())
+    }
+}
+
+struct Taken;
+
+#[async_trait::async_trait]
+impl AccountMaker for Taken {
+    async fn make(&self, offered: OfferedKey) -> Result<Zeroizing<Vec<u8>>, ComputeError> {
+        Ok(Zeroizing::new(offered.key.as_bytes().to_vec()))
+    }
+}
+
+#[async_trait::async_trait]
+impl AccountAudit for Taken {
+    async fn record(&self, _event: AccountEvent) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+type Answer = Result<Value, Said>;
+
+struct Rented {
+    area: RentedMachinesArea,
+    provider: Arc<MemoryProvider>,
+    audit: Arc<MemoryAudit>,
+    entry: Arc<Entry>,
+    _homes: tempfile::TempDir,
+}
+
+fn rented() -> Rented {
+    let homes = tempfile::tempdir().unwrap();
+    let provider = Arc::new(MemoryProvider::new(homes.path().to_owned()));
+    let audit = Arc::new(MemoryAudit::default());
+    let entry = Arc::new(Entry::default());
+    let account = ComputeAccount {
+        cloud: ComputeCloud::Lambda,
+        ends_machines_itself: false,
+        compute: Compute::new(provider.clone(), audit.clone()),
+        entry: entry.clone(),
+        maker: Arc::new(Taken),
+    };
+    Rented {
+        area: RentedMachinesArea {
+            desk: Arc::new(ComputeDesk::new(vec![account], Arc::new(Taken))),
+        },
+        provider,
+        audit,
+        entry,
+        _homes: homes,
+    }
+}
+
+fn caller() -> Caller {
+    owner(person("ada", "o1"))
+}
+
+fn nothing(code: &'static str) -> Answer {
+    Err((Happened::Nothing, code, None))
+}
+
+fn unknown(code: &'static str) -> Answer {
+    Err((Happened::Unknown, code, None))
+}
+
+fn because(reason: &str) -> Option<Value> {
+    Some(json!({ "reason": reason }))
+}
+
+impl Rented {
+    async fn ask<M: Method>(&self, params: Value) -> Answer
+    where
+        RentedMachinesArea: Handle<M>,
+    {
+        ask::<M>(&self.area, &caller(), params).await
+    }
+
+    async fn ok<M: Method>(&self, params: Value) -> Value
+    where
+        RentedMachinesArea: Handle<M>,
+    {
+        self.ask::<M>(params).await.unwrap()
+    }
+
+    async fn connect(&self) -> Value {
+        self.ok::<ComputeConnect>(json!({ "cloud": "lambda", "key": KEY }))
+            .await
+    }
+}
+
+fn start() -> Value {
+    json!({ "cloud": "lambda", "group": "g", "size": 1, "shape": SHAPE, "seconds": 600 })
+}
+
+fn text(value: &Value) -> String {
+    String::from_utf8(STANDARD.decode(value.as_str().unwrap()).unwrap()).unwrap()
+}
+
+fn on_first(more: Value) -> Value {
+    let mut params = json!({ "cloud": "lambda", "group": "g", "machine": 0 });
+    params
+        .as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
+    params
+}
+
+#[tokio::test]
+async fn spec_compute_020_a_key_is_never_answered_and_odd_params_change_nothing() {
+    let rented = rented();
+    let before = rented.ok::<ComputeAccounts>(json!({})).await;
+    assert_eq!(before["accounts"][0]["connected"], false);
+    assert_eq!(before["accounts"][0]["endsMachinesItself"], false);
+    for params in [
+        json!({ "cloud": "lambda", "key": "has a space" }),
+        json!({ "cloud": "lambda", "key": "" }),
+        json!({ "cloud": "lambda", "key": "k".repeat(257) }),
+        json!({ "cloud": "lambda", "key": KEY, "keyId": "ak" }),
+        json!({ "cloud": "modal", "key": KEY }),
+    ] {
+        assert_eq!(
+            rented.ask::<ComputeConnect>(params).await,
+            nothing("invalid_request")
+        );
+    }
+    assert!(rented.entry.0.lock().unwrap().is_none());
+    assert_eq!(
+        rented.ask::<ComputeStart>(start()).await,
+        nothing("compute_not_connected")
+    );
+    let connected = rented.connect().await;
+    assert_eq!(connected["accounts"][0]["connected"], true);
+    assert!(!connected.to_string().contains(KEY));
+    let odd = nothing("invalid_request");
+    for params in [
+        json!({ "cloud": "lambda", "group": "Not Plain", "size": 1, "shape": SHAPE, "seconds": 600 }),
+        json!({ "cloud": "lambda", "group": "g", "size": 65536, "shape": SHAPE, "seconds": 600 }),
+        json!({ "cloud": "lambda", "group": "g", "size": 1, "shape": "s".repeat(129), "seconds": 600 }),
+        json!({ "cloud": "lambda", "group": "g", "size": 1, "shape": SHAPE, "region": "", "seconds": 600 }),
+        json!({ "cloud": "lambda", "group": "g", "size": 1, "shape": SHAPE, "image": "i".repeat(257), "seconds": 600 }),
+    ] {
+        assert_eq!(rented.ask::<ComputeStart>(params).await, odd);
+    }
+    for params in [
+        on_first(json!({ "script": "true", "input": "?", "seconds": 5 })),
+        on_first(json!({ "script": "s".repeat(16 * 1024 + 1), "seconds": 5 })),
+        on_first(
+            json!({ "script": "true", "input": STANDARD.encode("i".repeat(24 * 1024 + 1)), "seconds": 5 }),
+        ),
+    ] {
+        assert_eq!(rented.ask::<ComputeRun>(params).await, odd);
+    }
+    for params in [
+        on_first(json!({ "job": "a/b", "from": 0 })),
+        json!({ "cloud": "lambda", "group": "g", "machine": 64, "job": "a", "from": 0 }),
+    ] {
+        assert_eq!(rented.ask::<ComputeReadJob>(params).await, odd);
+    }
+    for params in [on_first(
+        json!({ "job": "a", "script": "s".repeat(32 * 1024 + 1) }),
+    )] {
+        assert_eq!(rented.ask::<ComputeStartJob>(params).await, odd);
+    }
+    assert!(rented.provider.calls().is_empty());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_compute_020_a_group_is_rented_used_and_given_back() {
+    let rented = rented();
+    rented.connect().await;
+    let lambda = json!({ "cloud": "lambda" });
+    let group = json!({ "cloud": "lambda", "group": "g" });
+    let offers = rented.ok::<ComputeOffers>(lambda.clone()).await;
+    assert_eq!(offers["offers"][0]["shape"], SHAPE);
+    let started = rented.ok::<ComputeStart>(start()).await;
+    assert_eq!(started["ready"], true);
+    assert_eq!(rented.ok::<ComputeStart>(start()).await, started);
+    let groups = rented.ok::<ComputeGroups>(lambda.clone()).await;
+    assert_eq!(groups["groups"][0]["machines"], 1);
+    let addresses = rented.ok::<ComputeAddresses>(group.clone()).await;
+    assert_eq!(addresses["addresses"][0]["address"], "10.0.0.0");
+    assert_eq!(
+        rented.ask::<ComputeDisconnect>(lambda.clone()).await,
+        nothing("compute_in_use")
+    );
+
+    rented.provider.change(|held| {
+        let mut unreadable = held[0].clone();
+        unreadable.index = u16::MAX;
+        held.push(unreadable);
+    });
+    let addresses = rented.ok::<ComputeAddresses>(group.clone()).await;
+    assert_eq!(addresses["addresses"].as_array().unwrap().len(), 1);
+    rented.provider.change(|held| held.truncate(1));
+
+    let script = json!({ "script": "cat; echo no >&2; exit 3", "input": STANDARD.encode("hi"), "seconds": 20 });
+    let ran = rented.ok::<ComputeRun>(on_first(script)).await;
+    assert_eq!((&ran["code"], &ran["cut"]), (&json!(3), &json!(false)));
+    assert_eq!(
+        (text(&ran["stdout"]), text(&ran["stderr"])),
+        ("hi".into(), "no\n".into())
+    );
+    let long = json!({ "script": "head -c 200000 /dev/zero; head -c 200000 /dev/zero >&2", "seconds": 20 });
+    let long = rented.ok::<ComputeRun>(on_first(long)).await;
+    assert_eq!(long["cut"], true);
+    assert_eq!(text(&long["stdout"]).len(), 24 * 1024);
+
+    let job = json!({ "job": "train", "script": "head -c 30000 /dev/zero | tr '\\0' x; exit 4" });
+    rented.ok::<ComputeStartJob>(on_first(job)).await;
+    let mut output = String::new();
+    let ended = loop {
+        let from = json!({ "job": "train", "from": output.len() });
+        let read = rented.ok::<ComputeReadJob>(on_first(from)).await;
+        output += &text(&read["output"]);
+        if read["state"] == "ended" && read["outputBytes"] == output.len() {
+            break read;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    assert_eq!((output.len(), &ended["code"]), (30_000, &json!(4)));
+    rented
+        .ok::<ComputeStopJob>(on_first(json!({ "job": "train" })))
+        .await;
+    let nobody =
+        json!({ "cloud": "lambda", "group": "g", "machine": 5, "script": "true", "seconds": 5 });
+    assert_eq!(
+        rented.ask::<ComputeRun>(nobody).await,
+        nothing("compute_not_found")
+    );
+
+    let stopped = rented.ok::<ComputeStop>(group.clone()).await;
+    assert_eq!(stopped["stopped"], 1);
+    assert_eq!(
+        rented.ask::<ComputeGroup>(group).await,
+        nothing("compute_not_found")
+    );
+    let gone = rented.ok::<ComputeDisconnect>(lambda).await;
+    assert_eq!(gone["accounts"][0]["connected"], false);
+}
+
+#[tokio::test]
+async fn spec_compute_020_a_refusal_says_why_and_whether_it_may_have_happened() {
+    let rented = rented();
+    rented.connect().await;
+    let lambda = json!({ "cloud": "lambda" });
+    let detail = || "no route".to_owned();
+    let nothing_done =
+        |code, reason: Option<&str>| (Happened::Nothing, code, reason.and_then(because));
+    let perhaps_done =
+        |code, reason: Option<&str>| (Happened::Unknown, code, reason.and_then(because));
+    let left = ComputeError::LeftRunning {
+        cause: Box::new(ComputeError::NotFound),
+        cleanup: Box::new(ComputeError::NotFound),
+    };
+    for (error, refusal) in [
+        (
+            ComputeError::Unavailable(detail()),
+            nothing_done("compute_unavailable", Some("no route")),
+        ),
+        (
+            ComputeError::Uncertain(detail()),
+            perhaps_done("compute_uncertain", Some("no route")),
+        ),
+        (
+            Refusal::Account(detail()).into(),
+            nothing_done("compute_account_refused", Some("no route")),
+        ),
+        (
+            Refusal::Rejected(detail()).into(),
+            nothing_done("compute_rejected", Some("no route")),
+        ),
+        (
+            Refusal::KeyRefused.into(),
+            nothing_done("compute_key_refused", None),
+        ),
+        (Refusal::Quota.into(), nothing_done("compute_quota", None)),
+        (
+            Refusal::NoRoom.into(),
+            nothing_done("compute_no_room", None),
+        ),
+        (
+            ComputeError::NotFound,
+            nothing_done("compute_not_found", None),
+        ),
+        (left, perhaps_done("temporarily_unavailable", None)),
+    ] {
+        let call = rented.provider.calls().len();
+        rented.provider.fail(call, Fault::Before(error));
+        let refused = rented.ask::<ComputeOffers>(lambda.clone()).await;
+        assert_eq!(refused, Err(refusal));
+    }
+}
+
+#[tokio::test]
+async fn spec_compute_020_an_unrecorded_change_may_have_happened() {
+    let rented = rented();
+    rented.connect().await;
+    rented.audit.fail(true);
+    let unrecorded = rented.ask::<ComputeStart>(start()).await;
+    assert_eq!(unrecorded, unknown("compute_unrecorded"));
+    rented.audit.fail(false);
+    rented.ok::<ComputeStart>(start()).await;
+    rented.audit.fail(true);
+    let group = json!({ "cloud": "lambda", "group": "g" });
+    let unrecorded = rented.ask::<ComputeStop>(group).await;
+    assert_eq!(unrecorded, unknown("compute_unrecorded"));
+    assert!(rented.provider.machines().is_empty());
+}
+
+#[tokio::test]
+async fn spec_compute_020_an_account_whose_vault_fails_may_have_changed() {
+    let rented = rented();
+    let key = || json!({ "cloud": "lambda", "key": KEY });
+    let lambda = || json!({ "cloud": "lambda" });
+    rented.entry.fails(SecretUnavailable::Locked);
+    let locked = rented.ask::<ComputeAccounts>(json!({})).await;
+    assert_eq!(locked, nothing("vault_locked"));
+    let locked = rented.ask::<ComputeStart>(start()).await;
+    assert_eq!(locked, nothing("vault_locked"));
+    let locked = rented.ask::<ComputeConnect>(key()).await;
+    assert_eq!(locked, unknown("vault_locked"));
+    rented.entry.fails(SecretUnavailable::Unavailable);
+    let lost = rented.ask::<ComputeDisconnect>(lambda()).await;
+    assert_eq!(lost, unknown("compute_storage_unavailable"));
+    rented.entry.works();
+    rented.connect().await;
+    let again = rented.ask::<ComputeConnect>(key()).await;
+    assert_eq!(again, nothing("compute_already_connected"));
+    let modal = rented
+        .ask::<ComputeOffers>(json!({ "cloud": "modal" }))
+        .await;
+    assert_eq!(modal, nothing("compute_not_configured"));
+}

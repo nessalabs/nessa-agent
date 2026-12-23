@@ -1742,21 +1742,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::CloudBoxesDelete => {
             Box::pin(async move { super::cloud_boxes::dispatch(state, session, frame).await })
         }
-        ProductMethod::ComputeAccounts
-        | ProductMethod::ComputeConnect
-        | ProductMethod::ComputeDisconnect
-        | ProductMethod::ComputeOffers
-        | ProductMethod::ComputeGroups
-        | ProductMethod::ComputeGroup
-        | ProductMethod::ComputeStart
-        | ProductMethod::ComputeStop
-        | ProductMethod::ComputeAddresses
-        | ProductMethod::ComputeRun
-        | ProductMethod::ComputeStartJob
-        | ProductMethod::ComputeReadJob
-        | ProductMethod::ComputeStopJob => {
-            Box::pin(async move { super::compute::dispatch(state, session, frame).await })
-        }
         ProductMethod::VaultStatus
         | ProductMethod::VaultSetup
         | ProductMethod::VaultUnlock

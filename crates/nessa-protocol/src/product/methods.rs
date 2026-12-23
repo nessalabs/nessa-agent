@@ -155,11 +155,6 @@ impl ErrorCode for dto::TabErrorCode {
         self.as_str()
     }
 }
-impl ErrorCode for dto::ComputeErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
 #[derive(Serialize)]
 #[serde(untagged)]
 pub enum CredentialIssueAnswer {
@@ -1712,6 +1707,570 @@ impl ErrorCode for FolderDeleteError {
             Self::FolderNotFound => "folder_not_found",
             Self::RequestConflict => "request_conflict",
             Self::LibraryStorageUnavailable => "library_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComputeAccountsError {
+    ComputeStorageUnavailable,
+    VaultLocked,
+}
+impl ErrorCode for ComputeAccountsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeConnectError {
+    ComputeAccountRefused(dto::ComputeReasonDetails),
+    ComputeAlreadyConnected,
+    ComputeInUse,
+    ComputeKeyRefused,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotFound,
+    ComputeQuota,
+    ComputeRejected(dto::ComputeReasonDetails),
+    ComputeStorageUnavailable,
+    ComputeUnavailable(dto::ComputeReasonDetails),
+    ComputeUncertain(dto::ComputeReasonDetails),
+    ComputeUnrecorded,
+    VaultLocked,
+}
+impl ErrorCode for ComputeConnectError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeAlreadyConnected => "compute_already_connected",
+            Self::ComputeInUse => "compute_in_use",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::ComputeUnrecorded => "compute_unrecorded",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeDisconnectError {
+    ComputeAccountRefused(dto::ComputeReasonDetails),
+    ComputeInUse,
+    ComputeKeyRefused,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotFound,
+    ComputeQuota,
+    ComputeRejected(dto::ComputeReasonDetails),
+    ComputeStorageUnavailable,
+    ComputeUnavailable(dto::ComputeReasonDetails),
+    ComputeUncertain(dto::ComputeReasonDetails),
+    ComputeUnrecorded,
+    VaultLocked,
+}
+impl ErrorCode for ComputeDisconnectError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeInUse => "compute_in_use",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::ComputeUnrecorded => "compute_unrecorded",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeOffersError {
+    ComputeAccountRefused(dto::ComputeReasonDetails),
+    ComputeKeyRefused,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotConnected,
+    ComputeNotFound,
+    ComputeQuota,
+    ComputeRejected(dto::ComputeReasonDetails),
+    ComputeStorageUnavailable,
+    ComputeUnavailable(dto::ComputeReasonDetails),
+    ComputeUncertain(dto::ComputeReasonDetails),
+    VaultLocked,
+}
+impl ErrorCode for ComputeOffersError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotConnected => "compute_not_connected",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeGroupsError {
+    ComputeAccountRefused(dto::ComputeReasonDetails),
+    ComputeKeyRefused,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotConnected,
+    ComputeNotFound,
+    ComputeQuota,
+    ComputeRejected(dto::ComputeReasonDetails),
+    ComputeStorageUnavailable,
+    ComputeUnavailable(dto::ComputeReasonDetails),
+    ComputeUncertain(dto::ComputeReasonDetails),
+    VaultLocked,
+}
+impl ErrorCode for ComputeGroupsError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotConnected => "compute_not_connected",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeGroupError {
+    ComputeAccountRefused(dto::ComputeReasonDetails),
+    ComputeKeyRefused,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotConnected,
+    ComputeNotFound,
+    ComputeQuota,
+    ComputeRejected(dto::ComputeReasonDetails),
+    ComputeStorageUnavailable,
+    ComputeUnavailable(dto::ComputeReasonDetails),
+    ComputeUncertain(dto::ComputeReasonDetails),
+    VaultLocked,
+}
+impl ErrorCode for ComputeGroupError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotConnected => "compute_not_connected",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeStartError {
+    ComputeAccountRefused(dto::ComputeReasonDetails),
+    ComputeGroupDiffers,
+    ComputeKeyRefused,
+    ComputeLeftRunning,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotConnected,
+    ComputeNotFound,
+    ComputeOutOfBounds,
+    ComputeQuota,
+    ComputeRejected(dto::ComputeReasonDetails),
+    ComputeShapeNotOffered,
+    ComputeStorageUnavailable,
+    ComputeUnavailable(dto::ComputeReasonDetails),
+    ComputeUncertain(dto::ComputeReasonDetails),
+    ComputeUnrecorded,
+    VaultLocked,
+}
+impl ErrorCode for ComputeStartError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeGroupDiffers => "compute_group_differs",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeLeftRunning => "compute_left_running",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotConnected => "compute_not_connected",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeOutOfBounds => "compute_out_of_bounds",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeShapeNotOffered => "compute_shape_not_offered",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::ComputeUnrecorded => "compute_unrecorded",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeStopError {
+    ComputeAccountRefused(dto::ComputeReasonDetails),
+    ComputeKeyRefused,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotConnected,
+    ComputeNotFound,
+    ComputeQuota,
+    ComputeRejected(dto::ComputeReasonDetails),
+    ComputeStorageUnavailable,
+    ComputeUnavailable(dto::ComputeReasonDetails),
+    ComputeUncertain(dto::ComputeReasonDetails),
+    ComputeUnrecorded,
+    VaultLocked,
+}
+impl ErrorCode for ComputeStopError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotConnected => "compute_not_connected",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::ComputeUnrecorded => "compute_unrecorded",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeAddressesError {
+    ComputeAccountRefused(dto::ComputeReasonDetails),
+    ComputeKeyRefused,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotConnected,
+    ComputeNotFound,
+    ComputeQuota,
+    ComputeRejected(dto::ComputeReasonDetails),
+    ComputeStorageUnavailable,
+    ComputeUnavailable(dto::ComputeReasonDetails),
+    ComputeUncertain(dto::ComputeReasonDetails),
+    VaultLocked,
+}
+impl ErrorCode for ComputeAddressesError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotConnected => "compute_not_connected",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeRunError {
+    ComputeAccountRefused(dto::ComputeReasonDetails),
+    ComputeKeyRefused,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotConnected,
+    ComputeNotFound,
+    ComputeOutOfBounds,
+    ComputeQuota,
+    ComputeRejected(dto::ComputeReasonDetails),
+    ComputeStorageUnavailable,
+    ComputeUnavailable(dto::ComputeReasonDetails),
+    ComputeUncertain(dto::ComputeReasonDetails),
+    ComputeUnrecorded,
+    VaultLocked,
+}
+impl ErrorCode for ComputeRunError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotConnected => "compute_not_connected",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeOutOfBounds => "compute_out_of_bounds",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::ComputeUnrecorded => "compute_unrecorded",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeStartJobError {
+    ComputeAccountRefused(dto::ComputeReasonDetails),
+    ComputeJobDiffers,
+    ComputeKeyRefused,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotConnected,
+    ComputeNotFound,
+    ComputeOutOfBounds,
+    ComputeQuota,
+    ComputeRejected(dto::ComputeReasonDetails),
+    ComputeStorageUnavailable,
+    ComputeUnavailable(dto::ComputeReasonDetails),
+    ComputeUncertain(dto::ComputeReasonDetails),
+    ComputeUnrecorded,
+    VaultLocked,
+}
+impl ErrorCode for ComputeStartJobError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeJobDiffers => "compute_job_differs",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotConnected => "compute_not_connected",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeOutOfBounds => "compute_out_of_bounds",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::ComputeUnrecorded => "compute_unrecorded",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeReadJobError {
+    ComputeAccountRefused(dto::ComputeReasonDetails),
+    ComputeKeyRefused,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotConnected,
+    ComputeNotFound,
+    ComputeOutOfBounds,
+    ComputeQuota,
+    ComputeRejected(dto::ComputeReasonDetails),
+    ComputeStorageUnavailable,
+    ComputeUnavailable(dto::ComputeReasonDetails),
+    ComputeUncertain(dto::ComputeReasonDetails),
+    VaultLocked,
+}
+impl ErrorCode for ComputeReadJobError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotConnected => "compute_not_connected",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeOutOfBounds => "compute_out_of_bounds",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeStopJobError {
+    ComputeAccountRefused(dto::ComputeReasonDetails),
+    ComputeKeyRefused,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotConnected,
+    ComputeNotFound,
+    ComputeOutOfBounds,
+    ComputeQuota,
+    ComputeRejected(dto::ComputeReasonDetails),
+    ComputeStorageUnavailable,
+    ComputeUnavailable(dto::ComputeReasonDetails),
+    ComputeUncertain(dto::ComputeReasonDetails),
+    ComputeUnrecorded,
+    VaultLocked,
+}
+impl ErrorCode for ComputeStopJobError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotConnected => "compute_not_connected",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeOutOfBounds => "compute_out_of_bounds",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::ComputeUnrecorded => "compute_unrecorded",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
         }
     }
 }
@@ -6610,7 +7169,7 @@ impl Method for ComputeAccounts {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = NoParams;
     type Answer = dto::ComputeAccounts;
-    type Error = dto::ComputeErrorCode;
+    type Error = ComputeAccountsError;
 }
 pub struct ComputeConnect;
 impl Method for ComputeConnect {
@@ -6621,7 +7180,7 @@ impl Method for ComputeConnect {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::ComputeConnectParams;
     type Answer = dto::ComputeAccounts;
-    type Error = dto::ComputeErrorCode;
+    type Error = ComputeConnectError;
 }
 pub struct ComputeDisconnect;
 impl Method for ComputeDisconnect {
@@ -6632,7 +7191,7 @@ impl Method for ComputeDisconnect {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::ComputeDisconnectParams;
     type Answer = dto::ComputeAccounts;
-    type Error = dto::ComputeErrorCode;
+    type Error = ComputeDisconnectError;
 }
 pub struct ComputeOffers;
 impl Method for ComputeOffers {
@@ -6643,7 +7202,7 @@ impl Method for ComputeOffers {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::ComputeCloudParams;
     type Answer = dto::ComputeOffers;
-    type Error = dto::ComputeErrorCode;
+    type Error = ComputeOffersError;
 }
 pub struct ComputeGroups;
 impl Method for ComputeGroups {
@@ -6654,7 +7213,7 @@ impl Method for ComputeGroups {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::ComputeCloudParams;
     type Answer = dto::ComputeGroups;
-    type Error = dto::ComputeErrorCode;
+    type Error = ComputeGroupsError;
 }
 pub struct ComputeGroup;
 impl Method for ComputeGroup {
@@ -6665,7 +7224,7 @@ impl Method for ComputeGroup {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::ComputeGroupParams;
     type Answer = dto::ComputeGroup;
-    type Error = dto::ComputeErrorCode;
+    type Error = ComputeGroupError;
 }
 pub struct ComputeStart;
 impl Method for ComputeStart {
@@ -6676,7 +7235,7 @@ impl Method for ComputeStart {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(2700000));
     type Params = dto::ComputeStartParams;
     type Answer = dto::ComputeGroup;
-    type Error = dto::ComputeErrorCode;
+    type Error = ComputeStartError;
 }
 pub struct ComputeStop;
 impl Method for ComputeStop {
@@ -6687,7 +7246,7 @@ impl Method for ComputeStop {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::ComputeGroupParams;
     type Answer = dto::ComputeStopResult;
-    type Error = dto::ComputeErrorCode;
+    type Error = ComputeStopError;
 }
 pub struct ComputeAddresses;
 impl Method for ComputeAddresses {
@@ -6698,7 +7257,7 @@ impl Method for ComputeAddresses {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(2700000));
     type Params = dto::ComputeGroupParams;
     type Answer = dto::ComputeAddresses;
-    type Error = dto::ComputeErrorCode;
+    type Error = ComputeAddressesError;
 }
 pub struct ComputeRun;
 impl Method for ComputeRun {
@@ -6709,7 +7268,7 @@ impl Method for ComputeRun {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Plus("seconds", Duration::from_millis(150000));
     type Params = dto::ComputeRunParams;
     type Answer = dto::ComputeRunResult;
-    type Error = dto::ComputeErrorCode;
+    type Error = ComputeRunError;
 }
 pub struct ComputeStartJob;
 impl Method for ComputeStartJob {
@@ -6720,7 +7279,7 @@ impl Method for ComputeStartJob {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::ComputeStartJobParams;
     type Answer = dto::EmptyResult;
-    type Error = dto::ComputeErrorCode;
+    type Error = ComputeStartJobError;
 }
 pub struct ComputeReadJob;
 impl Method for ComputeReadJob {
@@ -6731,7 +7290,7 @@ impl Method for ComputeReadJob {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::ComputeReadJobParams;
     type Answer = dto::ComputeJobRead;
-    type Error = dto::ComputeErrorCode;
+    type Error = ComputeReadJobError;
 }
 pub struct ComputeStopJob;
 impl Method for ComputeStopJob {
@@ -6742,5 +7301,5 @@ impl Method for ComputeStopJob {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::ComputeJobParams;
     type Answer = dto::EmptyResult;
-    type Error = dto::ComputeErrorCode;
+    type Error = ComputeStopJobError;
 }

@@ -4,8 +4,8 @@ use nessa_product_values::NoParams;
 use nessa_protocol::product::generated::{Cloud as WireCloud, CloudChoice, CloudChooseParams};
 use nessa_protocol::product::methods::{CloudChoose, CloudChooseError, CloudRead, CloudReadError};
 
-use super::refusals::already_changed;
 use super::CloudAccountsArea;
+use crate::refusing::already_changed;
 use crate::workspaces::domain::Cloud;
 
 fn chosen(cloud: Cloud) -> CloudChoice {

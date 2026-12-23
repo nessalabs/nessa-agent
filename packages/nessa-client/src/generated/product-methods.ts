@@ -2307,19 +2307,232 @@ export interface ProductMethods {
     result: AccountKeyUnlocksResult
   }
   "nessaCloud.usage": { params: Record<string, never>; result: CloudUsage }
-  "compute.accounts": { params: Record<string, never>; result: ComputeAccounts }
-  "compute.connect": { params: ComputeConnectParams; result: ComputeAccounts }
-  "compute.disconnect": { params: ComputeDisconnectParams; result: ComputeAccounts }
-  "compute.offers": { params: ComputeCloudParams; result: ComputeOffers }
-  "compute.groups": { params: ComputeCloudParams; result: ComputeGroups }
-  "compute.group": { params: ComputeGroupParams; result: ComputeGroup }
-  "compute.start": { params: ComputeStartParams; result: ComputeGroup }
-  "compute.stop": { params: ComputeGroupParams; result: ComputeStopResult }
-  "compute.addresses": { params: ComputeGroupParams; result: ComputeAddresses }
-  "compute.run": { params: ComputeRunParams; result: ComputeRunResult }
-  "compute.startJob": { params: ComputeStartJobParams; result: EmptyResult }
-  "compute.readJob": { params: ComputeReadJobParams; result: ComputeJobRead }
-  "compute.stopJob": { params: ComputeJobParams; result: EmptyResult }
+  "compute.accounts": {
+    params: Record<string, never>
+    result: ComputeAccounts
+    errors: "compute_storage_unavailable" | "vault_locked"
+  }
+  "compute.connect": {
+    params: ComputeConnectParams
+    result: ComputeAccounts
+    errors:
+      | "compute_account_refused"
+      | "compute_already_connected"
+      | "compute_in_use"
+      | "compute_key_refused"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_found"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "compute_unrecorded"
+      | "vault_locked"
+  }
+  "compute.disconnect": {
+    params: ComputeDisconnectParams
+    result: ComputeAccounts
+    errors:
+      | "compute_account_refused"
+      | "compute_in_use"
+      | "compute_key_refused"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_found"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "compute_unrecorded"
+      | "vault_locked"
+  }
+  "compute.offers": {
+    params: ComputeCloudParams
+    result: ComputeOffers
+    errors:
+      | "compute_account_refused"
+      | "compute_key_refused"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_connected"
+      | "compute_not_found"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "vault_locked"
+  }
+  "compute.groups": {
+    params: ComputeCloudParams
+    result: ComputeGroups
+    errors:
+      | "compute_account_refused"
+      | "compute_key_refused"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_connected"
+      | "compute_not_found"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "vault_locked"
+  }
+  "compute.group": {
+    params: ComputeGroupParams
+    result: ComputeGroup
+    errors:
+      | "compute_account_refused"
+      | "compute_key_refused"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_connected"
+      | "compute_not_found"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "vault_locked"
+  }
+  "compute.start": {
+    params: ComputeStartParams
+    result: ComputeGroup
+    errors:
+      | "compute_account_refused"
+      | "compute_group_differs"
+      | "compute_key_refused"
+      | "compute_left_running"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_connected"
+      | "compute_not_found"
+      | "compute_out_of_bounds"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_shape_not_offered"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "compute_unrecorded"
+      | "vault_locked"
+  }
+  "compute.stop": {
+    params: ComputeGroupParams
+    result: ComputeStopResult
+    errors:
+      | "compute_account_refused"
+      | "compute_key_refused"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_connected"
+      | "compute_not_found"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "compute_unrecorded"
+      | "vault_locked"
+  }
+  "compute.addresses": {
+    params: ComputeGroupParams
+    result: ComputeAddresses
+    errors:
+      | "compute_account_refused"
+      | "compute_key_refused"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_connected"
+      | "compute_not_found"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "vault_locked"
+  }
+  "compute.run": {
+    params: ComputeRunParams
+    result: ComputeRunResult
+    errors:
+      | "compute_account_refused"
+      | "compute_key_refused"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_connected"
+      | "compute_not_found"
+      | "compute_out_of_bounds"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "compute_unrecorded"
+      | "vault_locked"
+  }
+  "compute.startJob": {
+    params: ComputeStartJobParams
+    result: EmptyResult
+    errors:
+      | "compute_account_refused"
+      | "compute_job_differs"
+      | "compute_key_refused"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_connected"
+      | "compute_not_found"
+      | "compute_out_of_bounds"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "compute_unrecorded"
+      | "vault_locked"
+  }
+  "compute.readJob": {
+    params: ComputeReadJobParams
+    result: ComputeJobRead
+    errors:
+      | "compute_account_refused"
+      | "compute_key_refused"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_connected"
+      | "compute_not_found"
+      | "compute_out_of_bounds"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "vault_locked"
+  }
+  "compute.stopJob": {
+    params: ComputeJobParams
+    result: EmptyResult
+    errors:
+      | "compute_account_refused"
+      | "compute_key_refused"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_connected"
+      | "compute_not_found"
+      | "compute_out_of_bounds"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "compute_unrecorded"
+      | "vault_locked"
+  }
 }
 
 /** The codes any method may be refused with. */

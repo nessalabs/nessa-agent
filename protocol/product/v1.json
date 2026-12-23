@@ -31114,6 +31114,19 @@
       "enum": ["modal", "lambda"],
       "description": "A provider that rents GPU machines."
     },
+    "ComputeReasonDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reason"],
+      "description": "Attached to a refusal coded compute_account_refused, compute_rejected, compute_unavailable or compute_uncertain.",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "maxLength": 2400,
+          "description": "Why, in the provider's own words where it gave any. At most 600 characters."
+        }
+      }
+    },
     "ComputeErrorCode": {
       "type": "string",
       "enum": [

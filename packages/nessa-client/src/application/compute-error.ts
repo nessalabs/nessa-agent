@@ -21,21 +21,30 @@ function refusalOf(cause: unknown): ComputeRefusalCode | undefined {
     : undefined
 }
 
+function reasonOf(cause: unknown): string | undefined {
+  const details = cause instanceof NessaRpcError ? cause.details : undefined
+  if (typeof details !== "object" || details === null || !("reason" in details)) return
+  return typeof details.reason === "string" && details.reason ? details.reason : undefined
+}
+
 export class NessaComputeError extends Error {
   readonly refusal: ComputeRefusalCode | undefined
+  readonly reason: string | undefined
 
   constructor(
     readonly method: string,
     cause: unknown,
   ) {
     const refusal = refusalOf(cause)
+    const reason = reasonOf(cause)
     super(
       refusal
-        ? `${method} was refused (${refusal}): ${(cause as Error).message}`
+        ? `${method} was refused (${refusal})${reason ? `: ${reason}` : ""}`
         : `${method} failed`,
       { cause },
     )
     this.refusal = refusal
+    this.reason = reason
     this.name = "NessaComputeError"
   }
 }

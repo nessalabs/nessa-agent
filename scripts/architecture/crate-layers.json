@@ -737,11 +737,6 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-compute",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-conversation",
       "piece": "F"
     },

@@ -24,8 +24,7 @@ export interface RentedMachinesGateway {
 
 function refusedBy(cause: unknown): Refused {
   if (!(cause instanceof NessaComputeError) || cause.refusal === undefined) return {}
-  const reason = cause.cause instanceof Error ? cause.cause.message : undefined
-  return { refusal: cause.refusal, reason }
+  return { refusal: cause.refusal, reason: cause.reason }
 }
 
 export function rentedMachinesGateway(
