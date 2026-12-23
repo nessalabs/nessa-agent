@@ -205,7 +205,7 @@ remote endpoint to install.
 The adapter adds no lifecycle state, retries, authentication or policy. Configure
 the trusted gateway endpoint and authenticate the client in host composition
 using the [Connect prerequisites](#connect) above. Current `conversation.list`
-and `conversation.read` require the existing **`conversation.write`** grant;
+and `conversation.read` require the existing **`sessions.read`** permission;
 these tools do not enable credentials limited to read-only grants. Each gateway
 request still checks current access. `conversation.read` may open or restore
 provider state, including recovery of a pending approval-mode change; these are

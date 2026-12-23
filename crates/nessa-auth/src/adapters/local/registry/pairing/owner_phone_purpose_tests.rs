@@ -151,7 +151,7 @@ fn all_legacy_canonical_pairing_classes_remain_without_owner_phone_purpose() {
 fn all_coarse_grants_on_an_ordinary_issued_credential_never_make_owner_phone_purpose() {
     let f = signed_fixture();
     let mut request = ordinary_issue("all-coarse-reader");
-    request.grants = ["conversation.read", "conversation.write", "server.read"]
+    request.grants = nessa_types::permissions::work_and(&["conversation.read", "server.read"])
         .iter()
         .map(|a| grant("org-1", a))
         .collect();

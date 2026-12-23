@@ -17,7 +17,16 @@ const credential = (principalId: string, actions: string[]) => ({
 })
 
 it("never takes an outside app's key for a linked device, whatever its grants", () => {
-  const phone = ["conversation.read", "conversation.write", "server.read"]
+  const phone = [
+    "conversation.read",
+    "artifacts.change",
+    "issues.change",
+    "issues.read",
+    "projects.read",
+    "sessions.change",
+    "sessions.read",
+    "server.read",
+  ]
   expect(linkedDeviceOf(credential("person", phone), "mine")).toMatchObject({
     fullAccess: true,
   })

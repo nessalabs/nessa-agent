@@ -53,7 +53,7 @@ The agent catalog is followed the same way (issue 706, part I-3; row I10 in
   reads no conversation and registers no conversation source.
 - `agents.unsubscribe {subscriptionId}` stops it. It asks `server.read`, the
   grant `agents.subscribe` and `agents.list` ask, where
-  `conversation.unsubscribe` asks `conversation.write`; so each stops only
+  `conversation.unsubscribe` asks `sessions.read`; so each stops only
   what the subscribe beside it made, and answers `unknown_subscription` for
   the other's.
 - It ends with the same `conversation.subscriptionEnded`, with no
@@ -113,7 +113,7 @@ One task per subscription, owned by the connection
 2. Check access for this batch (`authorize_batch`: current session, the
    method's Cedar grant, browser presence) and read through the service, which
    checks ownership again. A paired device's view subscription is admitted on
-   `conversation.read`, the grant pairing mints, or on `conversation.write`
+   `conversation.read`, the grant pairing mints, or on `sessions.read`
    when that credential still holds it; which conversation it may follow is
    the share check (`admit_conversation`). A device's list uses that same method
    admission, then `grant.list` for the catalogue and `grant.read` for each row.

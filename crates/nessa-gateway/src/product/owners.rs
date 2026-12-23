@@ -2,9 +2,9 @@
 //! who reaches work an owner owns.
 //!
 //! ```text
-//! owner.choices ──▶ admitted as conversation.write ──▶ GroupAdmin::owners(caller)
+//! owner.choices ──▶ admitted as organization.read ──▶ GroupAdmin::owners(caller)
 //!   ──▶ { revision, owners: the caller, then each group they reach, deepest first }
-//! owner.people ──▶ admitted as conversation.write ──▶ Cedar `owner.list` on
+//! owner.people ──▶ admitted as organization.read ──▶ Cedar `owner.list` on
 //!   the owner's catalogue ── deny ──▶ forbidden
 //!   └ allow ──▶ GroupAdmin::owners(caller) ──▶ { people, the caller first, complete }
 //! ```

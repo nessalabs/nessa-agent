@@ -129,6 +129,17 @@ pub enum ConsentClass {
     /// approves for the exact key.
     OwnerPhoneReadWrite,
 }
+/// What an owner's phone holds of a person's own work: what the methods its
+/// app may call ask for, and nothing else.
+const OWNER_PHONE_WORK: [&str; 6] = [
+    "artifacts.change",
+    "issues.change",
+    "issues.read",
+    "projects.read",
+    "sessions.change",
+    "sessions.read",
+];
+
 impl ConsentClass {
     pub(crate) fn validate_same_person(self, same_person: bool) -> Result<(), PairingError> {
         if same_person && !self.is_peer() {
@@ -216,7 +227,7 @@ impl ConsentClass {
     pub fn grants(self, resource: Resource) -> Result<Vec<Grant>, PairingError> {
         let mut grants = vec![self.grant(resource.clone())?];
         if self == Self::OwnerPhoneReadWrite {
-            for action in ["conversation.write", "server.read"] {
+            for action in OWNER_PHONE_WORK.into_iter().chain(["server.read"]) {
                 grants.push(Grant::new(
                     Action::new(action).map_err(|_| PairingError::Invalid)?,
                     resource.clone(),

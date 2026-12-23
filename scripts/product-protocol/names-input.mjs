@@ -24,8 +24,10 @@ export function policyIn(policies) {
     const kind = /^(permit|forbid) \(/m.exec(head)?.[1]
     if (!kind) continue
     const body = bodies.join("").replace(/\s+/g, " ").trim()
-    const grant = /grants\.contains\(\{ action: "([^"]+)"/.exec(body)?.[1]
+    const named = /grants\.contains\(\{ action: "([^"]+)"/.exec(body)?.[1]
+    const itself = body.includes("grants.contains({ action: context.permission,")
     for (const [, action] of head.matchAll(/Action::"([^"]+)"/g)) {
+      const grant = itself ? action : named
       const rule = (actions[action] ??= { held: undefined, conditions: [] })
       if (kind === "permit" && grant) {
         if (rule.held && rule.held !== grant)

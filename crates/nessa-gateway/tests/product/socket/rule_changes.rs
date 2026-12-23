@@ -107,7 +107,7 @@ fn rule_change_authorized_fixture() -> (ProductRouteState, Arc<Authority>) {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
-        &["server.read", "conversation.write"],
+        &nessa_types::permissions::work_and(&["server.read"]),
     );
     (state, authority)
 }
@@ -494,7 +494,7 @@ async fn forward_rule_changes_stops_after_revocation_deactivation_or_browser_log
                 *authority.snapshot.lock().unwrap() = snapshot_with(
                     MembershipRole::Member,
                     MembershipStatus::Disabled,
-                    &["server.read", "conversation.write"],
+                    &nessa_types::permissions::work_and(&["server.read"]),
                 );
             }
             Invalidation::LogoutBrowserSession => {

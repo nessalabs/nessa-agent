@@ -73,7 +73,7 @@ nessa auth token | pbcopy  # macOS: paste into the browser sign-in form
 `auth token` authenticates as a CLI surface over `/session` and requests a new
 browser credential from the gateway. It never opens the live registry. Each
 invocation creates a distinct member principal with only `server.read` and
-`conversation.write` on the authenticated gateway and organization. Tokens have no expiry by default, capped by the CLI credential's expiry.
+[every permission of a person's own work](#what-a-credential-may-do) on the authenticated gateway and organization. Tokens have no expiry by default, capped by the CLI credential's expiry.
 Use `nessa auth token --ttl 12h` (positive `s`, `m`, `h`, or `d` duration)
 for temporary access, or `--no-expiry` to state the default explicitly. Only the secret goes to stdout;
 request and credential IDs go to stderr. Issuance is never automatically retried.
@@ -123,14 +123,39 @@ The gateway serves authenticated WebSocket sessions at `/session`. The panel use
 this protocol and automatically loads its own credential through the native host.
 `auth init` assigns it a distinct principal and private file at
 `auth/surfaces/nessa-panel.token`, with all currently implemented permissions:
-`server.read`, `conversation.read`, `conversation.write`, and `credential.manage`.
-The owner credential `auth init` writes carries the same four; `conversation.read`
+`server.read`, `conversation.read`, `credential.manage`, and every permission of a
+person's own work (below). The owner credential `auth init` writes carries the same; `conversation.read`
 is what lets it pair a device, whose consent is to read conversations. Credentials
 issued before keep the grants they were issued with: run `auth recover-owner` (below)
 to bring the owner credential to the current grants, and re-provision the panel with
 `auth provision-surface --local --surface-id nessa-panel`.
-Use `auth init --local --owner-token-file /absolute/new.token --chat-grants server.read,conversation.write`
+Use `auth init --local --owner-token-file /absolute/new.token --chat-grants server.read,sessions.read,sessions.change`
 to restrict initial chat access. Client metadata never grants permissions.
+
+## What a credential may do
+
+Everything a person works with has its own permission, `<what>.read` or
+`<what>.change`, and a credential holds each by itself: `sessions.read` does not
+come with `sessions.change`.
+
+| What | Permissions |
+| --- | --- |
+| Chats | `sessions.read`, `sessions.change` |
+| Projects | `projects.read`, `projects.change` |
+| Issues | `issues.read`, `issues.change` |
+| Artifacts, folders and uploads | `artifacts.change` |
+| Docs edited together | `docs.change` |
+| A plugin's own records | `records.change` |
+| Shares, offers and guests | `sharing.read`, `sharing.change` |
+| The organization and its people | `organization.read`, `organization.change` |
+| Coding agents and their accounts | `agents.change` |
+| MCP apps a chat shows | `plugins.change` |
+| Voice calls | `voice.change` |
+| The desktop window | `window.read`, `window.change` |
+
+`conversation.read` reads stored records, transcripts, artifacts and docs.
+`server.read` reads the gateway and its agents. `credential.manage` is for admins.
+A command that takes `--grants` refuses a name it does not know.
 
 ## Mint a restricted token
 
@@ -223,14 +248,14 @@ Stop the gateway, then provision or replace the credential assigned to a surface
 
 ```sh
 target/debug/nessa auth provision-surface --local --surface-id terminal --grants server.read
-target/debug/nessa auth provision-surface --local --surface-id nessa-panel --grants server.read,conversation.read,conversation.write,credential.manage
+target/debug/nessa auth provision-surface --local --surface-id nessa-panel
 target/debug/nessa auth provision-surface --local --surface-id nessa-mcp
 ```
 
 Each surface has a distinct principal, membership, and token. Reprovisioning revokes
 only that surface's prior credentials. Other surface names default to `server.read`;
-`nessa-panel` defaults to the owner set, and `nessa-mcp` defaults to
-`server.read`, `conversation.read`, and `conversation.write` (not `credential.manage`).
+`nessa-panel` defaults to the owner set, and `nessa-mcp` defaults to the same without
+`credential.manage`.
 `nessa server --provision-local` creates the MCP file when it is absent.
 `nessa mcp` signs in with it. Add `--expires-at` for temporary access. This is an offline OS-authorized operation, never a capability
 selected by remote `client.id` or `surface` metadata.
@@ -510,7 +535,8 @@ Tauri development retains its existing HTTP dev server. This does not add a
 remote gateway deployment or install a trusted CA automatically.
 
 Provision a dedicated browser surface token using the offline surface command
-above with `--surface-id nessa-browser --grants server.read,conversation.write`.
+above with `--surface-id nessa-browser --grants server.read,sessions.read,sessions.change,projects.read,issues.read`,
+or the [permissions](#what-a-credential-may-do) that browser needs.
 Its token file is `auth/surfaces/nessa-browser.token` under the selected namespace.
 Provisioning is an offline command: follow the existing gateway-stop requirement.
 Enter that token once. Do not use the owner token for normal browser sessions.

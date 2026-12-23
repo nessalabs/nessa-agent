@@ -3941,11 +3941,10 @@ mod tests {
         } = issue(
             "nessa-panel",
             "chat-one",
-            vec![
-                "server.read".into(),
-                "conversation.write".into(),
-                "credential.manage".into(),
-            ],
+            nessa_types::permissions::work_and(&["server.read", "credential.manage"])
+                .into_iter()
+                .map(Into::into)
+                .collect(),
         )
         else {
             panic!("new credential")
@@ -4052,19 +4051,18 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let store = open_store(root.path().join("owner/credentials.v1.json")).unwrap();
         let mut earlier = bootstrap();
-        earlier.grants = ["server.read", "conversation.write", "credential.manage"]
+        earlier.grants = nessa_types::permissions::work_and(&["server.read", "credential.manage"])
             .into_iter()
             .map(|action| grant("org-1", action))
             .collect();
         earlier.expires_at = None;
         let original = store.bootstrap(earlier).unwrap();
         let identity = store.identity().unwrap();
-        let current = [
+        let current = nessa_types::permissions::work_and(&[
             "server.read",
             "conversation.read",
-            "conversation.write",
             "credential.manage",
-        ];
+        ]);
         let recovered = store
             .recover_owner("owner-current".into(), &current, 150, None)
             .unwrap();
@@ -4113,7 +4111,7 @@ mod tests {
         let original = store.bootstrap(request).unwrap();
         let before = fs::read(&path).unwrap();
         for actions in [
-            &["server.read", "conversation.read", "conversation.write"][..],
+            &nessa_types::permissions::work_and(&["server.read", "conversation.read"])[..],
             &[],
         ] {
             assert!(matches!(

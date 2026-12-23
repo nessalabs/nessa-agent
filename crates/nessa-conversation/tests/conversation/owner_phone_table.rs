@@ -246,11 +246,17 @@ fn rows() -> Vec<Row<Ask>> {
         rows.push((published("administration-refused", name), Deny));
     }
     for (name, published_action) in [
-        ("conversation.recordsPage", Some("conversation.write")),
+        ("conversation.recordsPage", Some("sessions.read")),
+        ("conversation.send", Some("sessions.read")),
+        ("conversation.read", Some("sessions.change")),
+        ("attachment.begin", Some("sessions.change")),
+        ("channel.list", Some("sessions.read")),
+        ("issue.update", Some("issues.read")),
+        ("issue.read", Some("issues.change")),
         ("conversation.send", Some("conversation.read")),
         ("conversation.send", Some("server.read")),
         ("conversation.send", None),
-        ("agents.list", Some("conversation.write")),
+        ("agents.list", Some("sessions.read")),
         ("channel.list", Some("server.read")),
         ("auth.session", Some("server.read")),
     ] {
@@ -413,12 +419,18 @@ fn every_owner_phone_mutant_but_the_standing_remember_forbid_breaks_a_row() {
     assert_eq!(
         invalid,
         [
-            guard("owner-phone.chat-methods", method),
-            guard("owner-phone.chat-methods", published),
+            guard("owner-phone.chat-reads", method),
+            guard("owner-phone.chat-reads", published),
+            guard("owner-phone.chat-changes", method),
+            guard("owner-phone.chat-changes", published),
+            guard("owner-phone.uploads", method),
+            guard("owner-phone.uploads", published),
             guard("owner-phone.channel-list", method),
             guard("owner-phone.channel-list", published),
-            guard("owner-phone.tasks", method),
-            guard("owner-phone.tasks", published),
+            guard("owner-phone.task-reads", method),
+            guard("owner-phone.task-reads", published),
+            guard("owner-phone.task-changes", method),
+            guard("owner-phone.task-changes", published),
             guard("owner-phone.native-read-methods", method),
             guard("owner-phone.native-read-methods", published),
             guard("owner-phone.current-session", method),

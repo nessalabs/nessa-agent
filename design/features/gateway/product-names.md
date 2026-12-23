@@ -379,7 +379,7 @@ the place. `moving` in `names.json` lists them.
 ## What the rename script can't do alone
 
 - **Permissions** need new policy text and new rows in the policy's own tests.
-  Splitting `conversation.write` into 17 permissions is a change of code.
+  `conversation.write` is already 18 permissions; the read and admin ones follow.
 - **Rights that are already stored.** An installed plugin's package, what the person
   turned off, and credentials in use hold today's words. A credential with an old
   word admits nothing. The three new words need what main's own change needed: the

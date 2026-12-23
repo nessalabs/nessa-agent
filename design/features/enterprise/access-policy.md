@@ -17,8 +17,11 @@ Sources, each quoted where a rule below rests on it:
   principal kind can hold: "`hold.peer` lets a gateway hold
   `conversation.read` and [...] `environment.serve`, and nothing else;
   `hold.person` lets a person, agent or integration hold `server.read`,
-  `credential.manage`, `conversation.read` and `conversation.write`, never
-  `environment.serve`".
+  `credential.manage`, `conversation.read` and the permissions of a person's own
+  work, never `environment.serve`".
+- [Product names](../gateway/product-names.md#permissions): "No credential can do
+  more after the rename. Each new permission stands for one decision of today's
+  policy: the same grant, the same conditions, the same exceptions."
 - [Cedar primer](../../../docs/design/auth/cedar-primer.md) §6: "an issue over
   the product protocol cannot hand out an admin membership or the
   `credential.manage` grant, while the local operator's bootstrap, surface
@@ -58,13 +61,51 @@ Sources, each quoted where a rule below rests on it:
 - **AUTHZ-006**: An app calls only the methods its rights name. It never calls with an environment or linked-files ask, and with a full-access or channel ask only while it holds `chats.change.everywhere`. It stays within 10,000 conversations created and 32 running.
   Required scenarios: app-calls-its-right, app-method-without-a-right, app-asks-refused, app-within-limits
 
+- **AUTHZ-007**: Everything a person works with has its own permission, `<what>.read` or `<what>.change`. A method asks for one of them, and a credential that holds one can do that and nothing else.
+  Required scenarios: one-permission-one-thing, work-is-what-methods-ask
+- **AUTHZ-008**: A credential that does all of a person's own work holds every one of those permissions: the owner's, the desktop window's, `nessa mcp`'s, a browser's, a hosted person's and an outside app's key for chats. The owner's phone holds only what the methods its app may call ask for.
+  Required scenarios: holds-all-work, phone-holds-what-it-calls
+
+### Eighteen permissions in place of one
+
+`conversation.write` used to stand for all of a person's own work: 174 methods,
+from sending a message to renaming a colleague. It is gone, and an old credential
+that holds it can do none of that work. These are in its place. The list is
+`permissions` in `protocol/product/names.json`, the entries with
+`"holder": "work"`, and the generator writes it for Rust and TypeScript.
+
+| Permission | What it allows | Methods |
+| --- | --- | --- |
+| `agents.change` | Change the coding agents and their accounts. | 6 |
+| `artifacts.change` | Change artifacts and folders. | 17 |
+| `docs.change` | Change docs people edit together. | 2 |
+| `issues.change` | Change issues. | 13 |
+| `issues.read` | Read issues. | 8 |
+| `organization.change` | Change the organization and who is in it. | 22 |
+| `organization.read` | Read the organization and who is in it. | 13 |
+| `plugins.change` | Use the MCP apps a session shows: call their tools, send their messages. | 5 |
+| `projects.change` | Change projects. | 9 |
+| `projects.read` | Read projects. | 8 |
+| `records.change` | Change the plugin's own records. | 2 |
+| `sessions.change` | Change sessions. | 28 |
+| `sessions.read` | Read sessions. | 19 |
+| `sharing.change` | Change shares, offers and guests. | 5 |
+| `sharing.read` | Read shares, offers and guests. | 8 |
+| `voice.change` | Start, keep and end a voice call. | 3 |
+| `window.change` | Report what the window shows, and arrange it. | 5 |
+| `window.read` | Read the desktop window. | 1 |
+
+Nobody can do more, and nobody can do less. The whole table was compared: every
+method and every second question, for each kind of credential Nessa gives out, by
+the policy and contract before the split and after it.
+
 ## Expected outcomes
 
 Each row's answer follows from a source above. None needed a decision.
 
 | Row | Who asks what | Today | Source |
 | --- | --- | --- | --- |
-| A1 | A gateway holds `server.read`, `credential.manage` or `conversation.write` | refused | Peer gateways: "and nothing else" |
+| A1 | A gateway holds `server.read`, `credential.manage` or a permission of a person's own work | refused | Peer gateways: "and nothing else" |
 | A2 | A person holds `environment.serve` | refused | Peer gateways: "never `environment.serve`" |
 | A3 | An admin credential issued over the product path | refused | Cedar primer: "cannot hand out an admin membership" |
 | A4 | `credential.manage` held on the product path | refused | Cedar primer: "or the `credential.manage` grant" |
@@ -85,7 +126,7 @@ top-level operand and each member of a set literal. Six mutants survive and are
 declared equivalent:
 
 - **The role conjuncts** of `server.read`, `conversation.read`,
-  `conversation.write` and `issue.admin`. `MembershipRole` has no third role,
+  `work.permission` and `issue.admin`. `MembershipRole` has no third role,
   and `issue.member` already issues a member on every admin path.
 - **The kind and action operands of `hold.app_identity`**, which repeat
   `hold.app_only`. That forbid refuses everything on the app path except an

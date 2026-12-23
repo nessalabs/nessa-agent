@@ -1,7 +1,7 @@
 //! `channel.create` and `channel.list`: the person's channels on the wire.
 //!
 //! ```text
-//! channel.create ──▶ admitted as `conversation.write` (a paired session is refused)
+//! channel.create ──▶ admitted as `projects.change` (a paired session is refused)
 //!   ──▶ params ──▶ ChannelRequest (each value checked; a bad one is invalid_request)
 //!   ──▶ ConversationService::create_channel ──▶ { channel } | its ChannelErrorCode
 //! channel.list ──▶ ConversationService::list_channels

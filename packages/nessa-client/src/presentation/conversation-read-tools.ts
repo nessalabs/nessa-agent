@@ -98,7 +98,7 @@ function argumentsObject(
 /**
  * Expose list/read as tools using an injected client API. The trusted host owns
  * endpoint selection, authentication and connection lifecycle. The gateway's
- * existing list/read methods require conversation.write; this adapter grants
+ * existing list/read methods require sessions.read; this adapter grants
  * no authority and does not enable read-only credentials.
  */
 export function createConversationReadTools({

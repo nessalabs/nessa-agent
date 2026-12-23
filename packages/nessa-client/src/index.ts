@@ -384,6 +384,7 @@ export {
   AppsErrorCode,
   AppRight,
   appRightsIncluded,
+  workPermissions,
   type AppCatalogueEntry,
   type AppPackage,
   type AppPackageAsset,

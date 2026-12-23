@@ -142,11 +142,13 @@ async fn answers(
     code_of(dispatch(state, session, asked(method, params)).await)
 }
 
-const CONVERSATIONS: [&str; 2] = ["conversation.read", "conversation.write"];
+fn conversations() -> Vec<&'static str> {
+    nessa_types::permissions::work_and(&["conversation.read"])
+}
 
 #[tokio::test]
 async fn every_unbuilt_method_answers_not_available_yet() {
-    let (state, session) = signed_in(MembershipRole::Member, &CONVERSATIONS).await;
+    let (state, session) = signed_in(MembershipRole::Member, &conversations()).await;
     for (method, params) in library_and_docs() {
         assert_eq!(
             answers(&state, &session, method, params).await,
@@ -168,11 +170,7 @@ async fn every_unbuilt_method_answers_not_available_yet() {
 async fn an_unbuilt_method_refuses_params_it_does_not_declare() {
     let (state, session) = signed_in(
         MembershipRole::Admin,
-        &[
-            "conversation.read",
-            "conversation.write",
-            "credential.manage",
-        ],
+        &nessa_types::permissions::work_and(&["conversation.read", "credential.manage"]),
     )
     .await;
     for (method, params) in library_and_docs().into_iter().chain(nessa_cloud()) {
@@ -190,12 +188,7 @@ async fn an_unbuilt_method_refuses_params_it_does_not_declare() {
 async fn an_unbuilt_method_is_refused_without_its_grant_before_its_params_are_read() {
     let (member, member_session) = signed_in(
         MembershipRole::Member,
-        &[
-            "server.read",
-            "conversation.read",
-            "conversation.write",
-            "credential.manage",
-        ],
+        &nessa_types::permissions::work_and(&["server.read", "conversation.read", "credential.manage"]),
     )
     .await;
     let (ungranted, ungranted_session) = signed_in(MembershipRole::Admin, &["server.read"]).await;
@@ -222,7 +215,7 @@ async fn an_unbuilt_method_is_refused_without_its_grant_before_its_params_are_re
 
 #[tokio::test]
 async fn a_paired_device_cannot_reach_the_library_or_live_docs() {
-    let (state, session) = signed_in(MembershipRole::Member, &CONVERSATIONS).await;
+    let (state, session) = signed_in(MembershipRole::Member, &conversations()).await;
     let state = state.with_passive_read(
         Arc::new(RecordBinding),
         repository_of(vec![]),

@@ -121,12 +121,11 @@ impl Fixture {
     /// it to their own phone.
     pub async fn phone_owner() -> Self {
         Self::build(
-            &[
+            &nessa_types::permissions::work_and(&[
                 "credential.manage",
                 "conversation.read",
-                "conversation.write",
                 "server.read",
-            ],
+            ]),
             OWNER_EXPIRES_S,
             |registry| registry,
             real_receivers,

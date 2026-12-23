@@ -17,6 +17,11 @@ import { rustWireShapes } from "./product-protocol/rust-wire-shapes.mjs"
 import { validateExternalRustTypes } from "./product-protocol/rust-types.mjs"
 import { eventMetadataRules } from "./product-protocol/event-metadata.mjs"
 import { pairingDirectory, productOutputs } from "./product-protocol/outputs.mjs"
+import {
+  permissionsRust,
+  permissionsTs,
+  workPermissions,
+} from "./product-protocol/permissions.mjs"
 import { buildSurfaceCatalog } from "./product-protocol/surface-catalog.mjs"
 import {
   answerShapes,
@@ -95,6 +100,10 @@ const manifest = JSON.parse(
 // `grant: null` is a declaration that another owner admits the method.
 const productMethods = methodCatalog(manifest.methods)
 const rights = appRights(manifest)
+const work = workPermissions(
+  JSON.parse(readFileSync(resolve(root, "protocol/product/names.json"), "utf8")),
+  manifest.methods,
+)
 if (
   typeof manifest.handshakeMethod !== "string" ||
   !Object.hasOwn(productMethods, manifest.handshakeMethod)
@@ -1300,11 +1309,12 @@ rs += actionForMethodRust()
 rs += methodEnumRust(productMethods, facts)
 rs += appRightConversionsRust(rights)
 ts += appRightsIncludedTs(rights)
+ts += permissionsTs(work)
 ts += `export const ProductHandshakeMethod = ${JSON.stringify(manifest.handshakeMethod)} as const
 export const productReadyMethods = ${JSON.stringify(readyMethods)} as const
 `
 ts += `${doc(
-  "The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. Writing to a conversation — an answer, an upload, an app's calls — asks for conversation.write; reading its records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage.",
+  "The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. What a person works with has a permission for each thing, such as sessions.change or issues.read; reading a chat's records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage.",
 )}export const productMethodGrants = ${JSON.stringify(methodGrants(productMethods))} as const\n`
 rs += `pub const PRODUCT_VERSION: u64 = ${manifest.version};\npub const PRODUCT_SESSION_PATH: &str = ${JSON.stringify(manifest.path)};\n`
 const productAnswerShapes = answerShapes(schema.$defs, productMethods, manifest.events)
@@ -1380,6 +1390,11 @@ const formattedRights = spawnSync("rustfmt", ["--edition", "2021"], {
   encoding: "utf8",
 })
 if (formattedRights.status !== 0) throw new Error(formattedRights.stderr)
+const formattedPermissions = spawnSync("rustfmt", ["--edition", "2021"], {
+  input: permissionsRust(work),
+  encoding: "utf8",
+})
+if (formattedPermissions.status !== 0) throw new Error(formattedPermissions.stderr)
 const formattedContract = spawnSync("rustfmt", ["--edition", "2021"], {
   input: contractRs,
   encoding: "utf8",
@@ -1437,6 +1452,7 @@ const outputs = [
   [productOutputs.rustMethods, formattedMethods.stdout],
   [productOutputs.rustValues, formattedValues.stdout],
   [productOutputs.appRights, formattedRights.stdout],
+  [productOutputs.permissions, formattedPermissions.stdout],
   [productOutputs.rustContract, formattedContract.stdout],
 ]
 for (const [path, contents] of outputs) {
@@ -1520,9 +1536,9 @@ function methodGrants(methods) {
 function actionForMethodRust() {
   return `/// The grant Cedar is asked for before this method is dispatched.
 ///
-/// Generated from \`protocol/product/manifest.json\`. Writing
-/// to a conversation, including answering its question, uploading into it, and
-/// an app's calls, asks for \`conversation.write\`. Reading its records or
+/// Generated from \`protocol/product/manifest.json\`. What a
+/// person works with has a permission for each thing and what is done to it,
+/// such as \`sessions.change\` or \`issues.read\`. Reading a chat's records or
 /// catalogue asks for \`conversation.read\`. Running a configured server with
 /// the gateway's authority, and enrolling a device, asks for
 /// \`credential.manage\`; Auth asks again for the exact consent. \`None\`

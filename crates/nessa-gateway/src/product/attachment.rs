@@ -1,7 +1,7 @@
 //! `attachment.begin` translates into the attachment service,
 //! `attachment.write` into its uploads in pieces, and `artifact.read` into its
 //! held reads. The socket has already checked current access and the method's
-//! grant: `conversation.write` to upload, `conversation.read` to read back.
+//! grant: `artifacts.change` to upload, `conversation.read` to read back.
 use super::{
     socket::{failure, success},
     state::ProductRouteState,

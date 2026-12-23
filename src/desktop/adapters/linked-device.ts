@@ -3,9 +3,8 @@
  * by Settings › Linked devices (to list and revoke them) and by the share
  * dialog (to offer them as share targets). A linked device is a non-revoked
  * credential that is not this session's and whose grants are exactly a paired
- * device's: `conversation.read` alone, or the owner phone's
- * `conversation.read`, `conversation.write` and `server.read`, in the order
- * the gateway issues them. The wire's credential list has no device marker,
+ * device's: `conversation.read` alone, or exactly what the owner's phone
+ * holds, in the order the gateway issues it. The wire's credential list has no device marker,
  * so a credential issued by hand with the same grants looks the same. Whether a
  * share to it is admitted stays the gateway's to say
  * (`share_target_not_paired`); this only decides what is offered.
@@ -32,4 +31,13 @@ export function linkedDeviceOf(
 }
 
 /** The owner phone's grants, in the order the gateway issues them. */
-const OWNER_PHONE_ACTIONS = "conversation.read conversation.write server.read"
+const OWNER_PHONE_ACTIONS = [
+  "conversation.read",
+  "artifacts.change",
+  "issues.change",
+  "issues.read",
+  "projects.read",
+  "sessions.change",
+  "sessions.read",
+  "server.read",
+].join(" ")

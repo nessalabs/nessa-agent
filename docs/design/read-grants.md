@@ -545,11 +545,11 @@ Slice J2 of #707 admits a Drive grant's commands: `conversation.send`,
 `.receipt` for those commands. One function admits every socket request,
 `product::read_access::admit_request`:
 
-- **The owner's surfaces**, and every method outside Cedar's
-  `conversation.write`, are admitted by the method's grant exactly as
+- **The owner's surfaces**, and every method whose permission is not
+  one of a person's own work, are admitted by the method's grant exactly as
   before.
-- **A paired session** is refused `forbidden` every `conversation.write`
-  method, even when Cedar grants it that, except the reads, lists and
+- **A paired session** is refused `forbidden` every method of a
+  person's own work, even when Cedar grants it that permission, except the reads, lists and
   subscriptions that ask its grants again (rows G12, G13) and the Drive
   commands (row J12). So a device never acts as its owner beyond what a
   share admits; Drive never deletes, archives, exports, re-shares or changes
@@ -609,7 +609,7 @@ socket hands it to `submit_command`, and the turn is saved with it.
   attributed by their action context alone (the device's surface and the
   request id), as before.
 - **An app's message is the owner's.** An app's calls ask for
-  `conversation.write`, which no paired session is admitted for, so an app's
+  `plugins.change`, which no paired session is admitted for, so an app's
   message always comes from the owner's own surface.
 
 ```mermaid
@@ -639,7 +639,7 @@ sequenceDiagram
 Slice J3a of #707 adds `conversation.message`: a note left in a
 conversation, saved with who left it, that starts no turn and steers none.
 The owner's surfaces leave notes on the method's Cedar grant,
-`conversation.write`, like any other write. A paired session leaves one
+`sessions.change`, like any other write. A paired session leaves one
 when it holds a Comment or a Drive grant on the conversation it names
 (`conversation.comment` through `PairedAccess`, the same path a Drive
 command takes with `conversation.drive`);
@@ -932,7 +932,7 @@ row's tests are named by the row: the transitions in
 - **Rows G12 and G13 are defence in depth.** Pairing mints only
   `conversation.read`, so Cedar already refuses a real device the socket's
   `conversation.*` reads, lists and subscriptions; their tests give the device
-  `conversation.write` to reach the grant check behind Cedar.
+  the work permissions to reach the grant check behind Cedar.
 - **Existing paired devices see nothing after upgrade** until their owner
   shares conversations with them, from the share dialog above.
 - **The metadata file is version 6.** Replacing the role column with the
@@ -944,7 +944,7 @@ row's tests are named by the row: the transitions in
   no migration.
 - **An owner's write asks the receiver authority.** Telling a paired
   session from the owner's needs its receiver binding, so every
-  `conversation.write` request on a gateway that pairs reads it, as
+  request of a person's own work on a gateway that pairs reads it, as
   `conversation.read` already did; when it cannot be read the request is
   refused `temporarily_unavailable`.
 - **A driver shares its owner's request ids.** Receipts are keyed by
@@ -1017,7 +1017,7 @@ otherwise.
 | J35 | R1 is explicitly revoked; R2 and R3 of the same principal are independently granted, including no-ops; R1 is later granted again | R1's head moves on its own removal and stays there during later activity it cannot see. R2 and R3 keep their own rows. Regranting R1 moves its head and returns the row again. | `paired_catalogue_seeded_mock_agent_stress_seed_1`, `paired_catalogue_seeded_mock_agent_stress_seed_7`, `paired_catalogue_seeded_mock_agent_stress_seed_41`, `paired_catalogue_seeded_mock_agent_stress_under_load` (`tests/product/socket/subscriptions/paired_lists/stress.rs`) |
 | J10 | One page of `conversation.shares`: the page size of grants, each a Drive grant with the largest policy (both pattern lists full, 16 hosts of 253 bytes), every text at its longest, a cursor, and the catalogue revision at the largest safe integer | Fits one frame (`MAX_PAYLOAD_BYTES`); the schema states the page size, the grant cap, the host bounds the domain enforces, and the revision bound. A later page resumes after the cursor and names the same revision | `a_full_page_of_largest_grants_fits_one_frame`, `a_shares_page_resumes_after_its_cursor`, `the_schema_states_the_share_bounds_the_domain_enforces` (`tests/product/read_access.rs`); `shares_returns_one_page_and_refuses_a_page_size_past_its_bound` |
 | J11 | A paired session with pairing's `conversation.read` and a Drive grant sends, steers, stops, answers, cancels, or asks a receipt, naming the granted conversation; then naming another of the owner's | Admitted, and its message starts a turn there; the other is `conversation_not_found` | `a_drive_grant_drives_only_the_conversation_it_names` |
-| J12 | A paired session, holding `conversation.write` and a Drive grant, calls any other method whose grant is `conversation.write`; or, holding a Read or Comment grant, a Drive command. A peer holding Drive is admitted for a Drive command and refused delete, archive, and a model change | `forbidden` for the owner commands; the Drive command is admitted | `a_paired_session_writes_only_what_a_drive_grant_admits` |
+| J12 | A paired session, holding every work permission and a Drive grant, calls any other method that asks for one; or, holding a Read or Comment grant, a Drive command. A peer holding Drive is admitted for a Drive command and refused delete, archive, and a model change | `forbidden` for the owner commands; the Drive command is admitted | `a_paired_session_writes_only_what_a_drive_grant_admits` |
 | J13 | A Drive grant lowered to Read, then revoked; the device unpaired; or a device without pairing's `conversation.read` | The next command `forbidden`, `conversation_not_found`, `unauthorized`, and `forbidden` before its grant is read | `a_drive_grant_lowered_revoked_or_unpaired_drives_no_more` |
 | J14 | A driver's message, or receipt, naming an image or a linked file; a driver asking the receipt of a create | `forbidden` | `a_driver_sends_text_and_names_nothing_of_the_owners` |
 | J15 | The owner's turn, before and while devices are paired, from the owner's own unbound surface; a driver's sent and steered turns; the driver's retry of the same request, and its next turn, after the owner changed the grant's policy | Saved as the owner's; as the grant with the revision read for it, and no copy of its role; the retry answered from its receipt with the first revision kept, the next turn with the new revision; the owner's turns with tools not checked, the driver's checked. A grant initiation survives a record checkpoint and its restore | `a_turn_is_saved_with_who_started_it`; `a_grant_initiation_survives_a_checkpoint_and_its_restore` (`nessa-sdk` `transcript.rs`) |

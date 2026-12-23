@@ -5,6 +5,7 @@ import {
   PairingEnrollee,
   PairingRefusalCode,
   nessaRelay,
+  workPermissions,
   type ConnectionState,
 } from "@nessa/client"
 import { describe, expect, it, vi } from "vitest"
@@ -13,6 +14,15 @@ import {
   linkedDevicesGateway,
   type LinkedDevicesClient,
 } from "./linked-devices-gateway"
+
+const PHONE_WORK = [
+  "artifacts.change",
+  "issues.change",
+  "issues.read",
+  "projects.read",
+  "sessions.change",
+  "sessions.read",
+]
 
 const invitationId = Array.from({ length: 16 }, (_, index) => index)
 const deviceKey = Array.from({ length: 32 }, () => 1)
@@ -160,12 +170,13 @@ describe("linkedDevicesGateway", () => {
         credential("owner", ["conversation.read", "credential.manage"]),
         credential("revoked", ["conversation.read"], 10),
         credential("device-1", ["conversation.read"]),
-        credential("phone", ["conversation.read", "conversation.write", "server.read"]),
-        credential("reordered", [
-          "conversation.write",
+        credential("phone", ["conversation.read", ...PHONE_WORK, "server.read"]),
+        credential("everything", [
           "conversation.read",
+          ...workPermissions,
           "server.read",
         ]),
+        credential("reordered", [...PHONE_WORK, "conversation.read", "server.read"]),
       ],
     })
     const read = await gatewayFor(current).read()

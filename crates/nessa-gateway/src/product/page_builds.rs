@@ -210,7 +210,7 @@ pub(super) async fn dispatch(
     let id = frame.id.clone();
     let makes_an_artifact = matches!(frame.method.as_str(), "page.copy" | "page.checkOut");
     if makes_an_artifact {
-        if let Err(code) = admit_grant(state, session, "conversation.write").await {
+        if let Err(code) = admit_grant(state, session, "artifacts.change").await {
             return failure(&id, code);
         }
     }

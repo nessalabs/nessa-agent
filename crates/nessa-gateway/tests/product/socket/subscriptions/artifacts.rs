@@ -4,7 +4,7 @@ use nessa_protocol::product::generated::MAX_CONNECTION_ARTIFACT_SUBSCRIPTIONS;
 async fn library() -> SubscriptionFixture {
     let fixture = SubscriptionFixture::new().await;
     crate::conversation_test_support::bind_memory_artifacts(&fixture.service);
-    let allowed = ["conversation.read", "conversation.write", "server.read"];
+    let allowed = nessa_types::permissions::work_and(&["conversation.read", "server.read"]);
     grants(&fixture.authority, &allowed);
     fixture
 }
@@ -200,7 +200,7 @@ async fn spec_artstore_029_followed_once_and_at_most_eight() {
 
 #[tokio::test]
 async fn spec_artstore_029_a_paired_device_and_another_person_follow_nothing() {
-    let allowed = ["conversation.read", "conversation.write", "server.read"];
+    let allowed = nessa_types::permissions::work_and(&["conversation.read", "server.read"]);
     for (principal, paired, refused) in [
         ("someone-else", false, "artifact_not_found"),
         ("principal", true, "forbidden"),

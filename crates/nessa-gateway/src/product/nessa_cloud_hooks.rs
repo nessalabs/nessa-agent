@@ -129,7 +129,7 @@ async fn verify_writable_conversation(
     session: &AuthenticatedSession,
     conversation_id_raw: &str,
 ) -> Result<(), NessaCloudHooksErrorCode> {
-    if admit_grant(state, session, "conversation.write")
+    if admit_grant(state, session, "sessions.change")
         .await
         .is_err()
     {

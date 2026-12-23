@@ -201,7 +201,7 @@ async fn run(seed: u64, cycles: usize) {
     fixture.settled_read(1).await;
     progress.at("bootstrap_settled", 0);
     let (owner, authority) = super::super::fixture(MembershipRole::Member);
-    grants(&authority, &["conversation.write", "server.read"]);
+    grants(&authority, &nessa_types::permissions::work_and(&["server.read"]));
     let owner = owner.with_conversations(fixture.service.clone());
     let owner_session = authenticate(&owner).await;
 

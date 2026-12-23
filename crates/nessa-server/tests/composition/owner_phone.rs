@@ -36,12 +36,11 @@ fn credential(registry: &LocalCredentialStore) -> String {
             },
             issued_at: SystemClock.unix_seconds() - 1,
             expires_at: None,
-            grants: [
+            grants: nessa_types::permissions::work_and(&[
                 "server.read",
                 "credential.manage",
                 "conversation.read",
-                "conversation.write",
-            ]
+            ])
             .into_iter()
             .map(|action| CredentialGrantDto {
                 action: action.into(),

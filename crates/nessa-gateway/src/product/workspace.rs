@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! socket opens ──▶ WindowSlot for the session's principal
-//! workspace.publish ──▶ admitted as `conversation.write` (a paired session is refused)
+//! workspace.publish ──▶ admitted as `window.change` (a paired session is refused)
 //!   ──▶ window id a UUID, revision within 2^53 - 1
 //!   ──▶ wire window ──▶ WorkspaceWindow (refused `invalid_request` when not one)
 //!   ──▶ WindowSlot::publish(window id, revision, window) ──▶ { revision, applied }
@@ -16,7 +16,7 @@
 //! (`ConversationService::control_window`):
 //!
 //! ```text
-//! workspace.arrange / workspace.closePane ──▶ admitted as `conversation.write`
+//! workspace.arrange / workspace.closePane ──▶ admitted as `window.change`
 //!   ──▶ params ──▶ WindowAction (each kind with exactly its fields, else invalid_request)
 //!   ──▶ control_window(caller, Session, window named or newest, action)
 //!   ──▶ { windowId, revision, changed } | its code

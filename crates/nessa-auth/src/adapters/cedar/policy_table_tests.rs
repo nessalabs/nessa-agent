@@ -12,6 +12,7 @@ use nessa_types::app_rights::{
     AppMethodRight, AppRight, AppRightAccess as Access, AppRightGroup as Group,
     AppRightReach as Reach,
 };
+use nessa_types::permissions::{work_and, WORK};
 
 const ORG: &str = "organization-1";
 const GATEWAY: &str = "gateway-1";
@@ -251,10 +252,9 @@ fn deny(name: &str, ask: Ask) -> Row<Ask> {
     Row::new(name, ask, Table::Deny)
 }
 
-const GRANTED: [(&str, &[MembershipRole], &str); 19] = [
+const GRANTED: [(&str, &[MembershipRole], &str); 18] = [
     ("server.read", &[Member, Admin], "server.read"),
     ("conversation.read", &[Member, Admin], "conversation.read"),
-    ("conversation.write", &[Member, Admin], "conversation.write"),
     ("visitor.statement", &[Member, Admin], "server.read"),
     ("environment.serve", &[Member], "environment.serve"),
     ("credential.manage", &[Admin], "credential.manage"),
@@ -273,17 +273,18 @@ const GRANTED: [(&str, &[MembershipRole], &str); 19] = [
     ("accountKey.manage", &[Admin], "credential.manage"),
 ];
 
-const GRANTS: [&str; 6] = [
+const GRANTS: [&str; 5] = [
     "server.read",
     "conversation.read",
-    "conversation.write",
     "environment.serve",
     "credential.manage",
     "app.identity",
 ];
 
 fn granted_rows(rows: &mut Vec<Row<Ask>>) {
-    for (action, roles, grant) in GRANTED {
+    let either: &[MembershipRole] = &[Member, Admin];
+    let work = WORK.map(|permission| (permission, either, permission));
+    for (action, roles, grant) in GRANTED.into_iter().chain(work) {
         for role in [Member, Admin] {
             let ask = Ask::Actor(actor(role, &[grant]), action, gateway());
             rows.push(if roles.contains(&role) {
@@ -301,8 +302,10 @@ fn granted_rows(rows: &mut Vec<Row<Ask>>) {
             "inactive-refused",
             Ask::Actor(inactive, action, gateway()),
         ));
-        let others: Vec<&'static str> =
-            GRANTS.into_iter().filter(|other| *other != grant).collect();
+        let others: Vec<&'static str> = work_and(&GRANTS)
+            .into_iter()
+            .filter(|other| *other != grant)
+            .collect();
         rows.push(deny(
             "ungranted-refused",
             Ask::Actor(actor(role, &others), action, gateway()),
@@ -387,12 +390,7 @@ fn app_issue_rows(rows: &mut Vec<Row<Ask>>) {
 }
 
 const PERSON_KINDS: [PrincipalKind; 3] = [Human, Agent, Integration];
-const PERSON_HOLDS: [&str; 4] = [
-    "server.read",
-    "credential.manage",
-    "conversation.read",
-    "conversation.write",
-];
+const PERSON_HOLDS: [&str; 3] = ["server.read", "credential.manage", "conversation.read"];
 const ADMIN_PATHS: [IssuePath; 5] = [
     Bootstrap,
     SurfaceProvision,
@@ -412,7 +410,7 @@ fn hold_rows(rows: &mut Vec<Row<Ask>>) {
             Ask::Hold(kind, "environment.serve", Bootstrap),
         ));
     }
-    for action in PERSON_HOLDS {
+    for action in work_and(&PERSON_HOLDS) {
         rows.push(allow("person-holds", Ask::Hold(Human, action, Bootstrap)));
         if action != "conversation.read" {
             rows.push(deny("peer-holds", Ask::Hold(Gateway, action, Bootstrap)));
@@ -1155,7 +1153,7 @@ fn every_access_policy_mutant_breaks_a_row() {
     let equivalent = [
         ("server.read", dropped(either_role), ROLE_CLOSED),
         ("conversation.read", dropped(either_role), ROLE_CLOSED),
-        ("conversation.write", dropped(either_role), ROLE_CLOSED),
+        ("work.permission", dropped(either_role), ROLE_CLOSED),
         ("visitor.statement", dropped(either_role), ROLE_CLOSED),
         (
             "issue.admin",

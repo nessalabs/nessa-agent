@@ -99,7 +99,7 @@ async fn owner_phone_cedar_admits_published_chat_methods_and_default_denies_admi
             &f,
             OwnerPhoneOperation::ProductMethod {
                 method,
-                published_action: Some("conversation.write"),
+                published_action: Some("sessions.change"),
             },
             &f.receiver,
         ));
@@ -113,6 +113,34 @@ async fn owner_phone_cedar_admits_published_chat_methods_and_default_denies_admi
         },
         &f.receiver,
     ));
+}
+/// The phone's credential holds what the methods it may call ask for: none is
+/// missing, and none is held for nothing.
+#[tokio::test]
+async fn spec_authz_008_phone_holds_what_it_calls() {
+    use nessa_protocol::product::generated::{action_for_method, PRODUCT_READY_METHODS};
+    use std::collections::BTreeSet;
+    let f = fixture().await;
+    let e = CedarOwnerPhonePolicyEvaluator::new().unwrap();
+    let mut asked = BTreeSet::new();
+    for method in PRODUCT_READY_METHODS {
+        let published_action = action_for_method(method);
+        let operation = OwnerPhoneOperation::ProductMethod {
+            method,
+            published_action,
+        };
+        if matches!(
+            decide(&e, &f, operation, &f.receiver),
+            Ok(OwnerPhoneDecision::Allow { .. })
+        ) {
+            asked.extend(published_action);
+        }
+    }
+    let grants = nessa_auth::domain::pairing::ConsentClass::OwnerPhoneReadWrite
+        .grants(f.gateway.clone())
+        .unwrap();
+    let held: BTreeSet<_> = grants.iter().map(|grant| grant.action().as_str()).collect();
+    assert_eq!(asked, held);
 }
 #[tokio::test]
 async fn owner_phone_purpose_refuses_pairing_administration() {
@@ -163,7 +191,7 @@ async fn owner_phone_cedar_current_linkage_fails_closed_before_person_admission(
             &f,
             OwnerPhoneOperation::ProductMethod {
                 method: "conversation.send",
-                published_action: Some("conversation.write"),
+                published_action: Some("sessions.change"),
             },
             &receiver,
         ));
@@ -176,7 +204,7 @@ async fn owner_phone_cedar_current_linkage_fails_closed_before_person_admission(
         &f,
         OwnerPhoneOperation::ProductMethod {
             method: "conversation.send",
-            published_action: Some("conversation.write"),
+            published_action: Some("sessions.change"),
         },
         &maximum,
     ));
@@ -196,7 +224,7 @@ async fn owner_phone_cedar_evaluation_diagnostics_never_become_allow() {
             &f,
             OwnerPhoneOperation::ProductMethod {
                 method: "conversation.send",
-                published_action: Some("conversation.write")
+                published_action: Some("sessions.change")
             },
             &f.receiver
         ),
@@ -215,7 +243,7 @@ async fn owner_phone_cedar_real_bootstrap_context_cannot_replace_delegated_conte
         receiver: &f.receiver,
         operation: OwnerPhoneOperation::ProductMethod {
             method: "conversation.send",
-            published_action: Some("conversation.write"),
+            published_action: Some("sessions.change"),
         },
     }));
     let other = Resource::new(
@@ -229,7 +257,7 @@ async fn owner_phone_cedar_real_bootstrap_context_cannot_replace_delegated_conte
         receiver: &f.receiver,
         operation: OwnerPhoneOperation::ProductMethod {
             method: "conversation.send",
-            published_action: Some("conversation.write"),
+            published_action: Some("sessions.change"),
         },
     }));
 }
@@ -558,7 +586,7 @@ async fn owner_phone_remember_is_refused_and_a_once_answer_stays_admitted() {
         &f,
         OwnerPhoneOperation::ProductMethod {
             method: "conversation.answer",
-            published_action: Some("conversation.write"),
+            published_action: Some("sessions.change"),
         },
         &f.receiver,
     ));

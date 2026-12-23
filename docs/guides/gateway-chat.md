@@ -2,7 +2,8 @@
 
 The gateway owns one SDK Agent per conversation. The floating panel uses
 `NessaClient.conversation` over the existing authenticated `/session` connection.
-Each request checks current membership and the `conversation.write` grant;
+Each request checks current membership and the permission the method asks for, such as
+`sessions.change`;
 conversation metadata further limits access to its organization and creator.
 The credential identity supplies the verified surface attribution. Client metadata
 cannot impersonate another surface or principal.
@@ -616,7 +617,7 @@ action, so an old Close cannot stop newer work.
 A message names an image by reference; the bytes are uploaded first, on their own
 path, so the 64 KiB product socket never carries them.
 
-1. `attachment.begin` over the authenticated socket (grant `conversation.write`)
+1. `attachment.begin` over the authenticated socket (permission `artifacts.change`)
    describes the file: `conversationId`, `requestId`, `digest`
    (`sha256:<64 lowercase hex>`), `mimeType`, `size`. If this conversation already
    uploaded exactly that file the answer is `state: "stored"` with the stored
