@@ -34,7 +34,6 @@
     "listTargets": 2,
     "grantTargets": 1,
     "issueTargets": 4,
-    "artifactTargets": 8,
     "deliveryTimeoutMs": 10000
   },
   "x-followLimits": { "follows": 64, "readsAtOnce": 4, "askAgainMs": 60000 },
@@ -1599,7 +1598,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 458,
+          "maxItems": 457,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -4066,14 +4065,14 @@
     "ArtifactChanged": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One change to an artifact the session follows, by itself or in a conversation, with the artifact's change number. Several changes made close together may come as one event of each kind.",
+      "description": "One change to an artifact of a conversation the session follows, with the artifact's change number. Several changes made close together may come as one event of each kind.",
       "properties": {
         "conversationId": {
           "type": "string",
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "The followed conversation that holds the artifact, as a canonical lowercase hyphenated UUID. Absent when the artifact is followed by itself."
+          "description": "The followed conversation that holds the artifact, as a canonical lowercase hyphenated UUID."
         },
         "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
         "kind": { "$ref": "#/$defs/ArtifactChangeKind", "description": "What changed." },
@@ -4087,7 +4086,7 @@
           "description": "The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final."
         }
       },
-      "required": ["artifactId", "kind", "change"]
+      "required": ["conversationId", "artifactId", "kind", "change"]
     },
     "ConversationArtifactReference": {
       "type": "object",
@@ -14837,8 +14836,8 @@
     },
     "FollowErrorCode": {
       "type": "string",
-      "enum": ["follow_limit_reached"],
-      "description": "Refusals of an open beside the shared ones. follow_limit_reached: this connection follows as much as it may."
+      "enum": ["follow_limit_reached", "artifact_not_found"],
+      "description": "What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read."
     },
     "ConversationSetApprovalModeParams": {
       "type": "object",
@@ -28197,25 +28196,25 @@
       },
       "required": ["requestId", "artifactId", "conversationId"]
     },
-    "ArtifactSubscribeParams": {
+    "ArtifactFollowParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Follow one artifact by artifact.changed events on this connection, without following a chat.",
+      "description": "Follow one artifact, without following a chat. Where it stands is told at once and each time it changed. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended.",
       "properties": {
+        "followId": { "$ref": "#/$defs/FollowId" },
         "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." }
       },
-      "required": ["artifactId"]
+      "required": ["followId", "artifactId"]
     },
-    "ArtifactSubscribeResult": {
+    "ArtifactFollowed": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The subscription, and where the artifact stands as it starts.",
+      "description": "Where a followed artifact stands. Several changes made close together come as one.",
       "properties": {
-        "subscriptionId": {
-          "$ref": "#/$defs/ConversationSubscriptionId",
-          "description": "The subscription."
+        "version": {
+          "$ref": "#/$defs/ArtifactVersion",
+          "description": "Its newest version."
         },
-        "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
         "change": {
           "type": "integer",
           "minimum": 1,
@@ -28223,19 +28222,7 @@
           "description": "The artifact's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown."
         }
       },
-      "required": ["subscriptionId", "artifactId", "change"]
-    },
-    "ArtifactUnsubscribeParams": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "Stop following one artifact.",
-      "properties": {
-        "subscriptionId": {
-          "$ref": "#/$defs/ConversationSubscriptionId",
-          "description": "The subscription."
-        }
-      },
-      "required": ["subscriptionId"]
+      "required": ["version", "change"]
     },
     "ArtifactFolder": {
       "type": "object",
