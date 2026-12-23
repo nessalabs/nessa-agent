@@ -1650,26 +1650,27 @@ fn close_report_decline_and_sdk_evidence_are_independent_and_retry_keeps_both() 
 }
 
 #[tokio::test]
-async fn spec_embed_007_a_late_caller_of_a_finished_close_leaves_new_work_alone() {
+async fn spec_embed_007_an_agent_stays_closed_until_every_caller_of_the_close_is_done() {
     let audit = Arc::new(PausingSettlementAudit {
         settlements: Mutex::default(),
         gate: Mutex::default(),
     });
-    let agent = prepared(Arc::new(InMemoryStorage::new()), audit.clone()).await;
-    let attempt = agent.start_shutdown(SessionCloseRequest::Explicit(actor()));
-    let first = agent.finish_stop(attempt.clone()).await.unwrap();
-    assert!(first.cleanup().is_confirmed());
+    let agent = prepared(Arc::new(InMemoryStorage::new()), audit).await;
+    let (slow, attempt) = agent.inner.lifecycle.start_close(actor(), false);
+    let quick = tokio::spawn({
+        let agent = agent.clone();
+        async move { agent.close_report(Close::Now, actor()).await }
+    });
+    let slow_report = agent.finish_stop(attempt).await.unwrap();
+    for _ in 0..32 {
+        tokio::task::yield_now().await;
+    }
+    assert!(!quick.is_finished());
+    let early = agent.enqueue(request("early"), Submitter::owner(actor()));
+    assert!(matches!(early.await, Err(AgentError::Closed)));
 
-    let _running = agent.inner.invocation.lock().await;
-    let _next = agent
-        .enqueue(request("next"), Submitter::owner(actor()))
-        .await
-        .unwrap();
-    let late = tokio::time::timeout(Duration::from_secs(2), agent.finish_stop(attempt)).await;
-    assert_eq!(late.expect("the stop is over").unwrap(), first);
-    assert_eq!(
-        agent.queued_ids().await,
-        [ExecutionId::new("next").unwrap()]
-    );
-    assert!(audit.settlements.lock().unwrap().is_empty());
+    slow.leave().await;
+    assert_eq!(quick.await.unwrap().unwrap(), slow_report);
+    let next = agent.enqueue(request("next"), Submitter::owner(actor()));
+    assert!(next.await.is_ok());
 }

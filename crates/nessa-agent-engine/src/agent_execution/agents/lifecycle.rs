@@ -126,6 +126,8 @@ struct Drain {
 }
 struct State {
     draining: Option<Drain>,
+    /// How many callers are closing the agent ([`Closer`]).
+    closers: usize,
     work_generation: WorkGeneration,
     provider_generation: ProviderGeneration,
     // Only successful preparation enables controls for this provider generation.
@@ -240,9 +242,41 @@ pub(super) struct AttachmentStart {
     pub(super) open_control: ProviderOpenControl,
     pub(super) started_evidence: watch::Sender<Option<Result<(), AgentError>>>,
 }
+/// One caller's part in an explicit stop. The agent does not open again while
+/// any caller still settles that stop, so none of them meets newer work.
+pub(super) struct Closer(Arc<SessionLifecycle>);
+impl Closer {
+    fn enter(lifecycle: &Arc<SessionLifecycle>, state: &mut State) -> Self {
+        state.closers += 1;
+        Self(lifecycle.clone())
+    }
+    /// Leave the stop, and wait for the others that share it.
+    pub(super) async fn leave(self) {
+        let lifecycle = self.0.clone();
+        let mut changed = lifecycle.changed.subscribe();
+        drop(self);
+        loop {
+            {
+                let state = lifecycle.state.lock().expect("session lifecycle");
+                if state.closers == 0 || !SessionLifecycle::closing_explicitly(&state) {
+                    return;
+                }
+            }
+            let _ = changed.changed().await;
+        }
+    }
+}
+impl Drop for Closer {
+    fn drop(&mut self) {
+        let mut state = self.0.state.lock().expect("session lifecycle");
+        state.closers -= 1;
+        self.0.maybe_reopen(&mut state);
+        self.0.changed.send_replace(());
+    }
+}
 /// One caller's wait for the work already taken to end.
 pub(super) struct IdleStop {
-    lifecycle: Arc<SessionLifecycle>,
+    closer: Closer,
     changed: watch::Receiver<()>,
     stopped: watch::Receiver<Option<CloseAttempt>>,
 }
@@ -254,15 +288,18 @@ pub(super) enum IdleStep {
     NeedsStart,
 }
 impl IdleStop {
+    pub(super) fn into_closer(self) -> Closer {
+        self.closer
+    }
     pub(super) fn step(&mut self) -> IdleStep {
-        let mut state = self.lifecycle.state.lock().expect("session lifecycle");
+        let mut state = self.closer.0.state.lock().expect("session lifecycle");
         if let Some(attempt) = self.stopped.borrow_and_update().clone() {
             return IdleStep::Stopped(attempt);
         }
         if state.work.is_empty() {
             let drain = state.draining.as_ref().expect("a wait that was not ended");
             let request = SessionCloseRequest::Explicit(drain.actor.clone());
-            let attempt = self.lifecycle.start_stop_locked(&mut state, request, false);
+            let attempt = self.closer.0.start_stop_locked(&mut state, request, false);
             return IdleStep::Stopped(attempt);
         }
         let detached = matches!(
@@ -407,6 +444,7 @@ impl SessionLifecycle {
             resource_transition: AsyncMutex::new(()),
             state: Mutex::new(State {
                 draining: None,
+                closers: 0,
                 work_generation: WorkGeneration(0),
                 provider_generation: ProviderGeneration(0),
                 provider_ready: false,
@@ -533,16 +571,20 @@ impl SessionLifecycle {
             SchedulingCause::SessionClosed
         }
     }
-    /// [`Self::start_stop`] for the host's own shutdown: the first caller
-    /// close decides whether stopped work is owed or final.
-    pub(super) fn start_suspend(self: &Arc<Self>, actor: ActionContext) -> CloseAttempt {
-        let request = SessionCloseRequest::Explicit(actor);
-        self.seal_disposal_if_requested(&request);
+    /// [`Self::start_stop`] for a caller. The first caller close decides whether
+    /// stopped work is owed, for the host's own shutdown, or final.
+    pub(super) fn start_close(
+        self: &Arc<Self>,
+        actor: ActionContext,
+        for_restart: bool,
+    ) -> (Closer, CloseAttempt) {
         let mut state = self.state.lock().expect("session lifecycle");
-        if self.close.borrow().is_none() {
+        let closer = Closer::enter(self, &mut state);
+        if for_restart && self.close.borrow().is_none() {
             state.suspended = true;
         }
-        self.start_stop_locked(&mut state, request, false)
+        let request = SessionCloseRequest::Explicit(actor);
+        (closer, self.start_stop_locked(&mut state, request, false))
     }
     pub(super) fn attachment_status(&self) -> AttachmentStatus {
         let state = self.state.lock().expect("session lifecycle");
@@ -1730,6 +1772,7 @@ impl SessionLifecycle {
     pub(super) fn wait_to_stop(self: &Arc<Self>, actor: ActionContext) -> IdleStop {
         let changed = self.changed.subscribe();
         let mut state = self.state.lock().expect("session lifecycle");
+        let closer = Closer::enter(self, &mut state);
         let stopped = if Self::closing_explicitly(&state) {
             let request = SessionCloseRequest::Explicit(actor);
             let attempt = self.start_stop_locked(&mut state, request, false);
@@ -1742,31 +1785,10 @@ impl SessionLifecycle {
             drain.stopped.subscribe()
         };
         IdleStop {
-            lifecycle: self.clone(),
+            closer,
             changed,
             stopped,
         }
-    }
-    /// Whether `attempt` belongs to the stop in progress. Once it does not, the
-    /// agent is open again and its work is no longer that attempt's to end.
-    pub(super) fn is_stopping(&self, attempt: &CloseAttempt) -> bool {
-        match &self.state.lock().expect("session lifecycle").work_status {
-            WorkStatus::Open => false,
-            WorkStatus::Stopping(stop) | WorkStatus::Blocked(stop) => stop.ticket.id == attempt.id,
-        }
-    }
-    /// Wait until the stop of `attempt` is over, and answer what it released.
-    pub(super) async fn stop_over(&self, attempt: &CloseAttempt) -> CleanupReport {
-        let mut changed = self.changed.subscribe();
-        let mut result = attempt.result.clone();
-        while self.is_stopping(attempt) {
-            tokio::select! {
-                _ = changed.changed() => {}
-                Ok(()) = result.changed() => {}
-            }
-        }
-        let report = result.borrow().clone();
-        report.unwrap_or_else(|| CleanupReport::unconfirmed(AgentError::CleanupUncertain))
     }
     fn closing_explicitly(state: &State) -> bool {
         match &state.work_status {
@@ -2176,6 +2198,8 @@ impl SessionLifecycle {
         let ready = match &state.work_status {
             WorkStatus::Stopping(stop)
                 if stop.finalized
+                    && (state.closers == 0
+                        || !matches!(stop.recovery, RecoveryPolicy::ExplicitClose))
                     && matches!(
                         stop.recovery,
                         RecoveryPolicy::Automatic | RecoveryPolicy::ExplicitClose
