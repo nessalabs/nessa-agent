@@ -20,6 +20,7 @@ sources:
   - "crates/nessa-agent-ports/src/agent_execution/providers/close.rs"
   - "crates/nessa-agent-ports/src/agent_execution/providers/reports.rs"
   - "crates/nessa-conversation/src/application/service.rs"
+  - "crates/nessa-conversation/src/application/service/ending/close.rs"
   - "crates/nessa-sdk/docs/agent_execution/transport.md"
   - "crates/nessa-acp/tests/acp/process.rs"
   - "crates/nessa-agent-engine/tests/application/agent_execution/agents/conformance/automatic_cleanup.rs"
