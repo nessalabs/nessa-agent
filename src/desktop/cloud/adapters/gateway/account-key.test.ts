@@ -43,6 +43,7 @@ function gateway(first: AccountKeyStatus) {
   const world = {
     status: async () => first,
     pages: [[]] as AccountApproval[][],
+    numberPending: false,
     devices: [[]] as AccountDevice[][],
     refusal: undefined as unknown,
     visible: true,
@@ -63,7 +64,11 @@ function gateway(first: AccountKeyStatus) {
       },
       approvals: async (cursor) => {
         const { rows, ...next } = pageAt(world.pages, cursor)
-        return { approvals: rows, ...next }
+        return {
+          approvals: rows,
+          ...next,
+          ...(world.numberPending ? { numberPending: true } : {}),
+        }
       },
       devices: async (cursor) => {
         if (world.refusal) throw world.refusal
@@ -285,6 +290,22 @@ describe("the account key through the gateway", () => {
     world.pages = [[]]
     await pass(askedPollMs)
     expect(told).toHaveBeenCalledTimes(2)
+  })
+
+  it("[ACCOUNTKEY-009|test|number-pending] looks often from the moment a computer asks, before its number is known", async () => {
+    const { world, source, pass } = gateway(ready)
+    const told = vi.fn()
+    source.follow(told)
+    await source.standing()
+    world.numberPending = true
+    await pass(quietPollMs)
+    expect(told).not.toHaveBeenCalled()
+    world.numberPending = false
+    world.pages = [[approval("a")]]
+    await pass(askedPollMs)
+    expect(told).toHaveBeenCalledTimes(1)
+    expect(await source.standing()).toMatchObject({ requests: [{ requestId: "a" }] })
+    expect(world.reads).toBe(4)
   })
 
   it("[ACCOUNTKEY-009|test|asking-looks-often] looks often from the moment this computer asks", async () => {

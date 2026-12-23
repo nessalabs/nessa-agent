@@ -479,7 +479,10 @@ async fn shows_numbers(on: &Computer, new: &Computer) -> (String, String) {
     assert_eq!(request["confirmed"], false);
     assert!(request.get("number").is_none());
     let approval = request["approvalId"].as_str().unwrap().to_owned();
-    for _ in 0..4 {
+    let first = on.asks("accountKey.approvals", json!({})).await;
+    assert_eq!(first, json!({"approvals": [], "numberPending": true}));
+    new.state().await;
+    for _ in 0..3 {
         on.asks("accountKey.approvals", json!({})).await;
         new.state().await;
     }

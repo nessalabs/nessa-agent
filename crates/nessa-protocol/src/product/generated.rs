@@ -13602,6 +13602,8 @@ pub struct AccountKeyApprovalsResult {
     pub approvals: Vec<AccountApproval>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ListCursor>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number_pending: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
