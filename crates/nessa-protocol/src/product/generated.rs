@@ -215,6 +215,11 @@ impl EnterpriseAdminErrorCode {
         }
     }
 }
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseRefusedDetails {
+    pub refusal: String,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EnterpriseInviteIssuer {
