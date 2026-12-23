@@ -18,8 +18,8 @@ export type CommonConnectOptions = {
   /**
    * Trusted local endpoint publication source. Used only when `url` is omitted,
    * before credential loading, and consulted again for each retry or reconnect.
-   * Node supplies its private-file adapter automatically; native hosts inject
-   * their own boundary adapter.
+   * `@nessa/client/node` supplies one that finds the local gateway; other hosts
+   * inject their own.
    */
   endpointSource?: GatewayEndpointSource
   /** Caller role metadata; does not confer authorization. */
@@ -55,7 +55,7 @@ export type ProductConnectOptions = CommonConnectOptions & {
    * a native credential source.
    */
   auth?: { credential: string } | { browserCookie: true }
-  /** Host storage override. Node otherwise loads the assigned private surface file. */
+  /** Where the host keeps its credential. `@nessa/client/node` reads the assigned private surface file. */
   credentialSource?: CredentialSource
 }
 
