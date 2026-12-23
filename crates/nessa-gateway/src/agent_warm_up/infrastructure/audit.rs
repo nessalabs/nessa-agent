@@ -169,7 +169,7 @@ fn fact(record: &WarmUpAuditRecord) -> Fact {
     let named = |name| {
         Fact::new(name)
             .word("cause", record.cause.as_str())
-            .id("agent", record.runtime.provider())
+            .id("provider", record.runtime.provider())
     };
     match &record.failure {
         None => named("agent.warmed_up"),

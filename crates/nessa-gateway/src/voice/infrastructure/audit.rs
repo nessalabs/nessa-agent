@@ -198,13 +198,10 @@ fn fact(record: &VoiceRecord) -> Fact {
         VoiceEvent::KeyForgetFailed => named("voice.key_forget_failed"),
         VoiceEvent::CallRequested { .. } => named("voice.call_requested"),
         VoiceEvent::CallMinted { .. } => named("voice.call_allowed"),
-        VoiceEvent::CallRefused { reason, .. } => named("voice.call_refused").word(
-            "failure",
-            match reason {
-                MintFailure::Rejected => "key_rejected",
-                MintFailure::Unreachable => "unreachable",
-            },
-        ),
+        VoiceEvent::CallRefused { reason, .. } => match reason {
+            MintFailure::Rejected => named("voice.call_refused").word("failure", "key_rejected"),
+            MintFailure::Unreachable => named("voice.call_failed").word("failure", "unreachable"),
+        },
         VoiceEvent::DecisionGranted { grant_id } => {
             named("voice.decision_call_started").id("grant", grant_id)
         }

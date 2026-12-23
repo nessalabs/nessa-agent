@@ -123,7 +123,7 @@ async fn spec_devrun_010_a_warm_up_is_told_with_the_kind_of_its_failure() {
         super::fact(&failed()),
         Fact::new("agent.warm_up_failed")
             .word("cause", "automatic_runtime_warm_up")
-            .id("agent", "claude-acp")
+            .id("provider", "claude-acp")
             .id("failure", "transport")
     );
 }

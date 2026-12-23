@@ -402,7 +402,7 @@ fn fact(record: &AppsRecord) -> Fact {
             .word("permission", permission)
             .word("after", switch(if *stored { *on } else { *before })),
         AppsEvent::SetupStepped { step, .. } => {
-            named("app.setup_step_done").word("step", step_name(*step))
+            named("app.setup_step_reached").word("step", step_name(*step))
         }
         AppsEvent::SetupFailed { reason } => failed("app.setup_failed", reason),
         AppsEvent::RecordDeleteRequested { .. } => named("app.record_delete_requested"),

@@ -63,6 +63,7 @@ use nessa_protocol::protocol::{
     health_check_message, unique_envelope, EventFrame, OutgoingMessage, RequestFrame,
     ResponseFrame, MAX_PAYLOAD_BYTES,
 };
+use nessa_telemetry::Run;
 use nessa_timer::clock::{interval, timeout, timeout_at, Elapsed, Instant};
 use serde_json::json;
 use std::collections::{HashMap, VecDeque};
@@ -1821,7 +1822,8 @@ async fn serve_authenticated<S>(
             Ok(admitted) => admitted,
             Err(full) => {
                 note_limit(full.limit_id);
-                let response = failure(&full.request_id, "temporarily_unavailable");
+                refused(&state.runs, &full.frame, FULL);
+                let response = failure(&full.frame.id, FULL);
                 let queued = QueuedResponse {
                     message: WireResponse::ordinary(response),
                     _slot: slot,
@@ -3084,18 +3086,21 @@ async fn apply_launch_sources(
     let report: crate::core::self_restart::RestartReport = {
         let sources = sources.clone();
         let record = record.clone();
+        let run = Run::here();
         Box::new(move |end| {
             let phase = match end {
                 RestartEnd::Exec => LaunchSourceRestartPhase::Exec,
                 RestartEnd::ExecFailed => LaunchSourceRestartPhase::ExecFailed,
                 RestartEnd::Cancelled => LaunchSourceRestartPhase::Cancelled,
             };
-            if sources.record_restart(&record, phase).is_err() {
-                tracing::error!(
-                    phase = phase.name(),
-                    "the launch sources restart outcome was not audited"
-                );
-            }
+            run.within(|| {
+                if sources.record_restart(&record, phase).is_err() {
+                    tracing::error!(
+                        phase = phase.name(),
+                        "the launch sources restart outcome was not audited"
+                    );
+                }
+            });
         })
     };
     match restart.schedule_for(&command, report) {
@@ -8284,25 +8289,31 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn spec_devrun_001_a_read_that_ran_out_of_time_is_told_under_its_own_id() {
-        use nessa_telemetry::{Event, Runs, Shape, Sink, Telemetry};
-
-        #[derive(Clone, Default)]
-        struct Kept(Arc<Mutex<Vec<String>>>);
-        impl Sink for Kept {
-            fn emit(&self, event: &Event) {
-                if let Shape::Failed { run, failure, .. } = event.shape() {
-                    let told = format!("{run} {} {}", failure.step(), failure.problem());
-                    self.0.lock().unwrap().push(told);
-                }
+    #[derive(Clone, Default)]
+    struct FailuresTold(Arc<Mutex<Vec<String>>>);
+    impl nessa_telemetry::Sink for FailuresTold {
+        fn emit(&self, event: &nessa_telemetry::Event) {
+            if let nessa_telemetry::Shape::Failed { run, failure, .. } = event.shape() {
+                let told = format!("{run} {} {}", failure.step(), failure.problem());
+                self.0.lock().unwrap().push(told);
             }
         }
-        let kept = Kept::default();
-        let telemetry = Telemetry::new(vec![Box::new(kept.clone())], 8).unwrap();
+    }
+    impl FailuresTold {
+        fn told_by(&self, state: &mut ProductRouteState) -> nessa_telemetry::Telemetry {
+            let telemetry =
+                nessa_telemetry::Telemetry::new(vec![Box::new(self.clone())], 8).unwrap();
+            state.runs = nessa_telemetry::Runs::new(telemetry.clone());
+            telemetry
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_devrun_001_a_read_that_ran_out_of_time_is_told_under_its_own_id() {
+        let failures = FailuresTold::default();
         let (mut state, _) = fixture(MembershipRole::Member);
         let session = authenticate(&state).await;
-        state.runs = Runs::new(telemetry.clone());
+        let telemetry = failures.told_by(&mut state);
         let read = async |state: &ProductRouteState, id: &str, kind: &str| {
             let mut frame = request(id, "conversation.recordsHead");
             frame.kind = kind.into();
@@ -8320,7 +8331,7 @@ mod tests {
         read(&state, "0123456789AB", "req").await;
         assert!(telemetry.flush(Duration::from_secs(10)));
         assert_eq!(
-            *kept.0.lock().unwrap(),
+            *failures.0.lock().unwrap(),
             ["0123456789AB conversation.recordsHead read_timeout"]
         );
     }
@@ -10671,12 +10682,14 @@ mod tests {
                 AssignLimit::ChangeReads => ProductLane::ChangeReads,
             };
             state.admission.replace(lane, closed);
+            let failures = FailuresTold::default();
+            let telemetry = failures.told_by(&mut state);
             let session = authenticate(&state).await;
             let (socket, mut peer) = test_socket(None);
             let task = tokio::spawn(run_authenticated(socket, state, session));
             peer.input
                 .send(Ok(Message::Text(
-                    json!({"type": "req", "id": "busy", "method": method, "params": {}})
+                    json!({"type": "req", "id": "0123456789AB", "method": method, "params": {}})
                         .to_string()
                         .into(),
                 )))
@@ -10685,7 +10698,12 @@ mod tests {
                 panic!("refusal expected for {method}")
             };
             let value: Value = serde_json::from_str(&text).unwrap();
-            assert_eq!(value["id"], "busy");
+            assert_eq!(value["id"], "0123456789AB");
+            assert!(telemetry.flush(Duration::from_secs(10)));
+            assert_eq!(
+                *failures.0.lock().unwrap(),
+                [format!("0123456789AB {method} temporarily_unavailable")]
+            );
             assert_eq!(value["error"]["code"], "temporarily_unavailable");
             named(&captured, limit);
             task.abort();
@@ -11019,10 +11037,12 @@ mod tests {
         use crate::agents::infrastructure::LaunchSourcePreferences;
         use crate::core::self_restart::{Scheduled, SelfRestart};
         use nessa_protocol::agents::AgentId;
+        use nessa_telemetry::RunId;
 
         #[derive(Default)]
         struct Restarts {
             phases: Mutex<Vec<(String, LaunchSourceRestartPhase)>>,
+            runs: Mutex<Vec<RunId>>,
             refuse: AtomicBool,
         }
 
@@ -11047,6 +11067,7 @@ mod tests {
                 if self.refuse.load(Ordering::SeqCst) {
                     return Err(LaunchSourceAuditFailed);
                 }
+                self.runs.lock().unwrap().push(Run::here().id());
                 self.phases
                     .lock()
                     .unwrap()
@@ -11207,6 +11228,9 @@ mod tests {
                 phases(&setup).last(),
                 Some(&("r1".to_owned(), LaunchSourceRestartPhase::Exec))
             );
+            let runs = setup.audit.runs.lock().unwrap();
+            assert_eq!(runs.len(), 2);
+            assert_eq!(runs[0], runs[1]);
         }
 
         #[tokio::test]

@@ -54,7 +54,7 @@ impl DurableGithubAudit {
 fn fact(record: &GithubAuditRecord) -> Fact {
     let name = match &record.event {
         GithubAuditEvent::ConnectRequested => "github.connect_requested",
-        GithubAuditEvent::Connected { .. } => "github.connected",
+        GithubAuditEvent::Connected { .. } => "github.connect_approved",
         GithubAuditEvent::ConnectEnded { .. } => "github.connect_ended",
         GithubAuditEvent::ConnectCancelled { .. } => "github.connect_cancelled",
         GithubAuditEvent::DisconnectRequested { .. } => "github.disconnect_requested",
