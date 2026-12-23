@@ -2,7 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { HostedSignIn } from "@nessa/client"
+import { HostedSignIn } from "@nessa/client/internal"
 import { ClockProvider } from "../../../clock"
 import type { GatewayRegistryPort } from "../../workspace/application/gateway-registry"
 import type { HostedReturn } from "../adapters/hosted-return"
@@ -314,7 +314,7 @@ it("accepts only an address whose socket the registry keeps, before anyone signs
 
 it("tells the person when the provider refuses the app's return address", async () => {
   const { HostedSignInError, HOSTED_REDIRECT_REFUSED_MESSAGE } =
-    await import("@nessa/client")
+    await import("@nessa/client/internal")
   const probeRedirect = vi.fn(async () => null)
   const verifyRedirect = vi.fn(async () => {
     throw new HostedSignInError("redirect_refused", HOSTED_REDIRECT_REFUSED_MESSAGE)

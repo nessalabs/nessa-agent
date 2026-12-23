@@ -4,7 +4,7 @@ import type {
   ConversationPoint,
   ConversationTool,
   ConversationView,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 
 type Handoff = ConversationView["handoffs"][number]
 

@@ -6,7 +6,7 @@ import {
   type GatewayEndpointSource,
   type Stage,
   type SurfaceKind,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 
 import { host } from "../../../host"
 

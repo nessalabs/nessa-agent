@@ -9,7 +9,7 @@ use crate::application::{
 use crate::changes_wire as wire;
 use crate::mcp_servers::owner_ask::parse;
 use nessa_changes::application::{ChangesError, ChangesRead};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::watch;

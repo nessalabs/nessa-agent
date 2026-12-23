@@ -1,4 +1,4 @@
-import { NessaConnectionClosedError, NessaRpcError } from "@nessa/client"
+import { NessaConnectionClosedError, NessaRpcError } from "@nessa/client/internal"
 import { attemptFailure } from "./dev-session"
 
 export function isAuthenticationFailure(error: unknown): boolean {

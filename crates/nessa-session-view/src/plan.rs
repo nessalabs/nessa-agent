@@ -130,5 +130,5 @@ pub fn finished(steps: &[ConversationPlanStep]) -> bool {
 }
 
 #[cfg(test)]
-#[path = "../../tests/conversation/plan.rs"]
+#[path = "../tests/plan.rs"]
 mod tests;

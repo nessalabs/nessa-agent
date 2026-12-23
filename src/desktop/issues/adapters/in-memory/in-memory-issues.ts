@@ -1,4 +1,4 @@
-import { NessaRpcError, issueBounds } from "@nessa/client"
+import { NessaRpcError, issueBounds } from "@nessa/client/internal"
 import type {
   Issue,
   IssueCard,
@@ -7,7 +7,7 @@ import type {
   IssueEntry,
   IssueReadGithubResult,
   IssueSourceResult,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type {
   IssueFeed,
   IssueFeedEvents,

@@ -1,4 +1,4 @@
-import { prepareSubmission } from "@nessa/client"
+import { prepareSubmission } from "@nessa/client/internal"
 /**
  * The panel's archive and delete, row by row of the state table in
  * docs/adr/done/182-conversation-deletion.md ("In the panel"). Each `describe`

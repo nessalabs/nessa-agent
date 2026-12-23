@@ -1,4 +1,4 @@
-import { HostedSignIn, NessaClient, type HostedTokenStore } from "@nessa/client"
+import { HostedSignIn, NessaClient, type HostedTokenStore } from "@nessa/client/internal"
 import { hostedCredential, hostedTokensOf } from "./hosted-credential"
 
 type ConnectOptions = Omit<

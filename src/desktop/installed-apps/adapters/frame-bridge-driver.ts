@@ -6,7 +6,7 @@ import {
   pageMessages,
   type PageCommand,
   type PageContext,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { FrameBridgeLink } from "../../widgets/app/ui/sandboxed-document-frame"
 import { refuseFor } from "../../widgets/app/model/json-rpc"
 import { pendingLimit } from "../../widgets/app/application/bridge"

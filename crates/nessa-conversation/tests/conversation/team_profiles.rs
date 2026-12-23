@@ -9,8 +9,8 @@ use crate::infrastructure::agent_profiles::{TeamProfileStore, SCHEMA};
 use nessa_auth::domain::{GroupId, MembershipRole};
 use nessa_deployment_core::Revision;
 use nessa_mcp_authorization::application::team_connectors::TeamStoreError;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 
 struct Groups;
 
@@ -1179,8 +1179,7 @@ async fn spec_model_070_guarded_send_aligns_to_the_bound_profile_once() {
             .iter()
             .any(|row| {
                 row.execution_id == "on-first"
-                    && row.status
-                        == nessa_protocol::conversation::view::ConversationMessageStatus::Completed
+                    && row.status == nessa_session_view::view::ConversationMessageStatus::Completed
             })
         {
             tokio::task::yield_now().await;
@@ -1251,8 +1250,7 @@ async fn spec_model_070_guarded_send_aligns_to_the_bound_profile_once() {
             .iter()
             .any(|row| {
                 row.execution_id == "on-second"
-                    && row.status
-                        == nessa_protocol::conversation::view::ConversationMessageStatus::Completed
+                    && row.status == nessa_session_view::view::ConversationMessageStatus::Completed
             })
         {
             tokio::task::yield_now().await;

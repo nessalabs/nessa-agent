@@ -9,7 +9,7 @@ use tokio::sync::watch;
 use crate::agents::application::host_environment::CaptureGeneration;
 use crate::agents::application::ports::{AgentProbe, AgentProbeEvidence, ProbeFailure};
 use crate::agents::domain::SignInVersion;
-use nessa_protocol::agents::AgentId;
+use nessa_types::agents::AgentId;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StandardLaunch {

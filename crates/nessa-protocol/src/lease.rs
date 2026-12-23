@@ -278,7 +278,7 @@ impl<'de> Deserialize<'de> for Login {
 /// only in the one [`login_variable`] names for it; a host that sets any of
 /// them itself has its own login, and a gateway's is not used.
 #[must_use]
-pub fn login_variables(agent: crate::agents::AgentId) -> &'static [&'static str] {
+pub fn login_variables(agent: nessa_types::agents::AgentId) -> &'static [&'static str] {
     nessa_types::agents::vendors::compiled(agent)
         .map_or(&[], |descriptor| descriptor.launch.lease_login_variables)
 }
@@ -314,7 +314,7 @@ pub fn is_chatgpt_access_token(login: &Login) -> bool {
 /// A ChatGPT access token for Codex ([`is_chatgpt_access_token`]) is in no
 /// variable: it goes in a file ([`CHATGPT_TOKEN_FILE_VARIABLE`]).
 #[must_use]
-pub fn login_variable(agent: crate::agents::AgentId, login: &Login) -> Option<&'static str> {
+pub fn login_variable(agent: nessa_types::agents::AgentId, login: &Login) -> Option<&'static str> {
     let descriptor = nessa_types::agents::vendors::compiled(agent)?;
     descriptor
         .launch

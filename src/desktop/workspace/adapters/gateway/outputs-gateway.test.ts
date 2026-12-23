@@ -1,4 +1,4 @@
-import { NessaRpcError } from "@nessa/client"
+import { NessaRpcError } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import { artifactIn } from "../../model/artifacts"
 import { outputsGateway, type OutputsClient } from "./outputs-gateway"

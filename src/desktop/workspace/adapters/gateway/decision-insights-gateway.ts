@@ -9,7 +9,7 @@ import {
   type ProjectRuleRecord,
   type RuleChanged,
   type RuleChangeParams,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { DecisionInsightsSource, WorkspaceUpdate } from "../../application/ports"
 import {
   emptyHelperQueue,

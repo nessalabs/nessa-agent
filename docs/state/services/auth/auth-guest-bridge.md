@@ -107,7 +107,7 @@ L rewrites every close P sends into one of these, so a P code never reads as L's
 
 ## The window: one reach per gateway
 
-`guestReach` in `@nessa/client` is the one owner of this loop; the stress step and the desktop both use it. It opens bridged sessions with the window's bearer credential only: a browser-cookie window has no guest route yet, and `guestReaches` refuses it. A reach lives from the offers read that first reaches the gateway until one that no longer does; that span is its generation.
+`guestReaches` in `@nessa/client/internal` is the one owner of this loop; the stress step and the desktop both use it. It opens bridged sessions with the window's bearer credential only: a browser-cookie window has no guest route yet, and `guestReaches` refuses it. A reach lives from the offers read that first reaches the gateway until one that no longer does; that span is its generation.
 
 | Event | Reach | What happens |
 | --- | --- | --- |

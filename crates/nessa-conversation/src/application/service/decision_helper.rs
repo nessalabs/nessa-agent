@@ -11,16 +11,17 @@ use nessa_conversation_core::decision_helper::{
     SCREENING_TIMEOUT_MS,
 };
 use nessa_conversation_core::project_rules::normalize_topic_key;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId, ConversationSummary, SettledAsk,
-};
-use nessa_protocol::conversation::view::{
-    is_interaction_key, DecisionActor, OwnerAsk, OwnerAskKind, OwnerDecisionOutcome, HELPER_SURFACE,
-};
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::agents::AgentError;
 use nessa_sdk::application::agent_execution::commands::MutationFailure;
 use nessa_sdk::domain::agent_execution::executions::{ExecutionId, Resumption};
+use nessa_session_view::domain::{
+    ConversationApprovalMode, ConversationModelId, ConversationSummary, SettledAsk,
+};
+use nessa_session_view::view::{
+    is_interaction_key, DecisionActor, OwnerAsk, OwnerAskKind, OwnerDecisionOutcome, HELPER_SURFACE,
+};
+use nessa_types::agents::AgentId;
 use serde_json::{json, Value};
 
 use super::agent_tools::AnswerState;

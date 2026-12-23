@@ -6,7 +6,7 @@ use crate::application::{
     transcript::{ATTACHMENT, READ, SEARCH, WHOAMI},
     AgentToolRequest, ConversationService,
 };
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_protocol::product::generated::{
     ConversationReadAttachmentParams, ConversationReadTranscriptParams,
     ConversationSearchTranscriptParams,

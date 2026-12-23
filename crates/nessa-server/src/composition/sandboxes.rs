@@ -96,10 +96,8 @@ impl LateConversations {
     }
 }
 
-fn conversation_id(
-    conversation: &str,
-) -> Option<nessa_protocol::conversation::domain::ConversationId> {
-    nessa_protocol::conversation::domain::ConversationId::new(conversation).ok()
+fn conversation_id(conversation: &str) -> Option<nessa_session_view::domain::ConversationId> {
+    nessa_session_view::domain::ConversationId::new(conversation).ok()
 }
 
 #[async_trait]

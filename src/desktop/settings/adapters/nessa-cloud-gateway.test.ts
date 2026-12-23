@@ -6,7 +6,7 @@ import {
   NessaCloudTier,
   type NessaCloudApi,
   type NessaCloudStatus,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   NESSA_CLOUD_PROVIDERS,
   accountLabel,

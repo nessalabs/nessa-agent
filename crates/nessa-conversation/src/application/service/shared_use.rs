@@ -32,7 +32,7 @@ use nessa_auth::application::credential_admin::AuthRevisionSource;
 use nessa_auth::application::ports::RegistryFence;
 use nessa_auth::application::resource_shares::{ShareRows, SharedKind, SharedResource};
 use nessa_auth::domain::PrincipalId;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::agents::AttachmentPhase;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::providers::ApprovalMode as ProviderApprovalMode;

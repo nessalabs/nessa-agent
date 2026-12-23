@@ -5,7 +5,7 @@ import {
   type ConversationPermission,
   type ConversationView,
   type ConversationTool,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import { appWidget } from "../../../widgets/app/model/app-ref"
 import { fixtureListing } from "../in-memory/fixture-catalog"

@@ -11,15 +11,10 @@ use crate::conversation_test_support::{
     RecordingModeAudit, RecordingTurnOriginAudit, TestClock, Unlisted, DELETION_BUDGETS,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_conversation_core::ConversationId;
 use nessa_projection::tool_uis::McpToolUis;
 use nessa_projection::IntoView;
 use nessa_projection::{bound_view, Projection, MAX_VIEW_BYTES};
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
-use nessa_protocol::conversation::view::ConversationTranscriptState;
-use nessa_protocol::conversation::view::{
-    ConversationCapabilities, ConversationLifecyclePhase, ConversationMessageStatus,
-    ConversationView,
-};
 use nessa_sdk::application::agent_execution::agents::{AgentError, ProviderDiagnostic};
 use nessa_sdk::application::agent_execution::executions::{
     ExecutionEvent, ExecutionRequest, ExecutionUpdate, SubmissionMode as InvocationSubmissionMode,
@@ -47,6 +42,12 @@ use nessa_sdk::domain::agent_execution::tools::{
 use nessa_sdk::domain::mcp_apps::UiResourceUri;
 use nessa_sdk::infrastructure::session_storage::{
     InMemoryStorage, RecordStorage, RuntimeMessageCommitClock,
+};
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_session_view::view::ConversationTranscriptState;
+use nessa_session_view::view::{
+    ConversationCapabilities, ConversationLifecyclePhase, ConversationMessageStatus,
+    ConversationView,
 };
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};

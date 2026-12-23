@@ -5,7 +5,7 @@
  * shows the gateway's reason (`teams/ui/refusal-text.ts`) and reads again.
  * Nothing here decides whether a change is allowed.
  */
-import type { ProfileDraft as WireProfileDraft } from "@nessa/client"
+import type { ProfileDraft as WireProfileDraft } from "@nessa/client/internal"
 import { personName } from "../../../conversation"
 import {
   groupRefusal,
@@ -17,7 +17,7 @@ import {
   type ModelAccountApi,
   type PeopleApi,
   type TeamApi,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { sendTeamChange } from "../../teams/model/team-page"
 import type {
   InviteSent,

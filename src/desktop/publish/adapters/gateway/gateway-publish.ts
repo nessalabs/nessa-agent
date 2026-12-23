@@ -3,7 +3,7 @@ import {
   type NessaCloudUsage,
   type Page,
   type PagesApi,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { artifactRefKey, type ArtifactRef } from "../../../cloud/model/artifact-ref"
 import {
   CloudRefused,

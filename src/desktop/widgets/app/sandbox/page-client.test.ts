@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import script from "virtual:nessa-page-client"
 import { describe, expect, it, vi } from "vitest"
-import type { NessaPage } from "@nessa/client"
+import type { NessaPage } from "@nessa/client/internal"
 import { sandboxedDocument } from "../ui/sandboxed-document-frame"
 
 function openPage(theme: "light" | "dark") {

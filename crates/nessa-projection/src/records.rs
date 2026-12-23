@@ -1,9 +1,4 @@
 //! How one committed SDK record reads in a conversation view.
-//!
-//! The view's shapes are the protocol's (`nessa_protocol::conversation::view`);
-//! reading an SDK record into one is this crate's, so the protocol does not
-//! depend on the SDK. A conversion is [`ViewOf`] when it maps one value to one
-//! view value, and a function when it needs more than one record.
 use crate::view_of::{IntoView, ViewOf};
 use nessa_agent_domain::agent_execution::{
     executions::{AgentSource, Initiator},
@@ -23,7 +18,7 @@ use nessa_agent_engine::agent_execution::{
         NoteRetirementReason, NoteState, SessionSnapshot,
     },
 };
-use nessa_protocol::conversation::view::*;
+use nessa_session_view::view::*;
 
 impl ViewOf<CommittedViewState> for ConversationTranscriptState {
     fn view_of(state: CommittedViewState) -> Self {
@@ -267,7 +262,7 @@ pub(crate) fn side_of(snapshot: &SessionSnapshot) -> Option<&str> {
 /// `handoff` as a view shows it.
 pub fn handoff(handoff: &HandoffRecord) -> ConversationHandoff {
     let agent = |identity: &ProviderIdentity| ConversationHandoffAgent {
-        agent: nessa_protocol::agents::of_session_provider(identity.name())
+        agent: nessa_types::agents::vendors::of_session_provider(identity.name())
             .map(|agent| agent.name().into()),
         model: identity.model_id().into(),
     };

@@ -414,7 +414,7 @@ async fn a_built_in_server_with_skills_serves_sep2640_and_binds_its_digest() {
     let (served_server, expected_uri, expected_ref_uri, expected_ref_needle) = {
         use crate::mcp_servers::conversation_tools::ConversationTools;
         let agents: Arc<dyn BuiltInServer> = ConversationTools::new(std::sync::Arc::new(
-            nessa_protocol::agents::AgentRegistry::compiled(),
+            nessa_types::agents::AgentRegistry::compiled(),
         ));
         (
             agents,

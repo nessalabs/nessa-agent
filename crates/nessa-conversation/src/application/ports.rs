@@ -8,20 +8,21 @@ use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_conversation_core::decision_helper::EasyChoices;
 use nessa_conversation_core::selection::Cause;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId, ConversationSummary,
-};
-#[cfg(doc)]
-use nessa_protocol::conversation::view::MAX_DECISIONS_LISTED;
-use nessa_protocol::conversation::view::{
-    DecisionSettings, OwnerDecision, Settlement, DEFAULT_AUTO_PICK_SECONDS,
-};
+use nessa_conversation_core::ConversationId;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::sessions::PublishedFile;
 use nessa_sdk::domain::agent_execution::executions::ExecutionId;
 use nessa_sdk::domain::agent_execution::{prompts::ImageReference, sessions::ExecutionSessionId};
+use nessa_session_view::domain::{
+    ConversationApprovalMode, ConversationModelId, ConversationSummary,
+};
+#[cfg(doc)]
+use nessa_session_view::view::MAX_DECISIONS_LISTED;
+use nessa_session_view::view::{
+    DecisionSettings, OwnerDecision, Settlement, DEFAULT_AUTO_PICK_SECONDS,
+};
+use nessa_types::agents::AgentId;
 use std::{collections::HashMap, future::Future, num::NonZeroU64, pin::Pin};
 
 pub type ConversationFuture<'a, T> =
@@ -973,7 +974,7 @@ pub trait ConversationSummaries: Send + Sync {
     fn surface_screening_ask(
         &self,
         _update: SurfaceScreeningUpdate,
-    ) -> ConversationFuture<'_, Option<nessa_protocol::conversation::view::OwnerAsk>> {
+    ) -> ConversationFuture<'_, Option<nessa_session_view::view::OwnerAsk>> {
         Box::pin(async { Ok(None) })
     }
     fn record_screening_prediction(
@@ -1251,7 +1252,7 @@ pub struct DueScreeningAsk {
     pub conversation_id: ConversationId,
     pub organization_id: OrganizationId,
     pub project_id: String,
-    pub ask: nessa_protocol::conversation::view::OwnerAsk,
+    pub ask: nessa_session_view::view::OwnerAsk,
     pub deadline_ms: u64,
 }
 
@@ -1452,8 +1453,8 @@ pub struct StoredDecisionLogRow {
     pub organization_id: String,
     pub project_id: String,
     pub asked_of: Option<String>,
-    pub ask: nessa_protocol::conversation::view::OwnerAsk,
-    pub outcome: Option<nessa_protocol::conversation::view::OwnerDecisionOutcome>,
+    pub ask: nessa_session_view::view::OwnerAsk,
+    pub outcome: Option<nessa_session_view::view::OwnerDecisionOutcome>,
     pub settled_by_principal: Option<String>,
     pub settled_at_ms: Option<u64>,
     pub reason: Option<String>,
@@ -1471,10 +1472,10 @@ pub(crate) const HELPER_ANSWER_WORDS: &str = ". Answered for me by my decision h
 impl StoredDecisionLogRow {
     pub fn helper_answer(&self) -> Option<(&str, &str)> {
         match self.outcome.as_ref()? {
-            nessa_protocol::conversation::view::OwnerDecisionOutcome::Decided {
+            nessa_session_view::view::OwnerDecisionOutcome::Decided {
                 text,
                 choice: Some(choice),
-                settled_by: nessa_protocol::conversation::view::DecisionActor::Helper,
+                settled_by: nessa_session_view::view::DecisionActor::Helper,
                 ..
             } => {
                 let label = self.ask.choices.get(usize::from(*choice))?.label.trim();
@@ -1493,18 +1494,16 @@ impl StoredDecisionLogRow {
 }
 
 pub fn can_show_anyway(
-    outcome: Option<&nessa_protocol::conversation::view::OwnerDecisionOutcome>,
+    outcome: Option<&nessa_session_view::view::OwnerDecisionOutcome>,
     reopened: bool,
 ) -> bool {
     !reopened
         && matches!(
             outcome,
-            Some(
-                nessa_protocol::conversation::view::OwnerDecisionOutcome::Returned {
-                    settled_by: nessa_protocol::conversation::view::DecisionActor::Helper,
-                    ..
-                }
-            )
+            Some(nessa_session_view::view::OwnerDecisionOutcome::Returned {
+                settled_by: nessa_session_view::view::DecisionActor::Helper,
+                ..
+            })
         )
 }
 
@@ -1535,7 +1534,7 @@ pub struct WaitingPersonAsk {
     pub title: String,
     pub running: bool,
     pub updated_at_ms: u64,
-    pub ask: nessa_protocol::conversation::view::OwnerAsk,
+    pub ask: nessa_session_view::view::OwnerAsk,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1558,7 +1557,7 @@ pub struct WaitingAutoPick {
     pub conversation: ConversationId,
     pub organization: OrganizationId,
     pub owner: PrincipalId,
-    pub ask: nessa_protocol::conversation::view::OwnerAsk,
+    pub ask: nessa_session_view::view::OwnerAsk,
 }
 
 /// An image as a caller submitted it, before any of it has been checked.

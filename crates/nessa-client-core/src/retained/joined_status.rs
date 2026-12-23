@@ -8,7 +8,6 @@ use nessa_auth::{
 };
 use nessa_protocol::{
     clock::Clock,
-    conversation::read_scope::validate_passive_read_selector,
     pairing::{
         socket::{check_deadline, DeadlineStream, NativeDeadline, NativeSocket, WakeEndpoint},
         wire::{
@@ -19,6 +18,7 @@ use nessa_protocol::{
     },
     relay::{join_blocking, GatewayKey},
 };
+use nessa_session_view::read_scope::validate_passive_read_selector;
 #[cfg(feature = "test-support")]
 use nessa_sync::replication::domain::Page;
 use nessa_sync::replication::{

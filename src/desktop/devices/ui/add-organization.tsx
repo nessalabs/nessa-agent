@@ -1,6 +1,6 @@
 import { Button } from "@nessa-ui/react/button"
 import { Input } from "@nessa-ui/react/input"
-import { HostedSignIn } from "@nessa/client"
+import { HostedSignIn } from "@nessa/client/internal"
 import { useEffect, useId, useReducer, useRef, useState, type ReactNode } from "react"
 import { useClock } from "../../../clock"
 import { DesktopIcon } from "../../ui/icons"

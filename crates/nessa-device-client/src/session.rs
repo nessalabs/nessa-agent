@@ -36,13 +36,13 @@ use nessa_client_core::{
 };
 use nessa_protocol::{
     clock::Clock,
-    conversation::domain::ConversationId,
     nessa_cloud::fingerprint::short_fingerprint_of,
     pairing::wire::NativePairingStatus,
     product::generated::ConversationViewCursor,
     relay::{RelayAddress, RelayRefusal},
     tunnel::TunnelAddress,
 };
+use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::{catalogue::EntryKey, domain::Scope};
 use std::{
     error::Error,

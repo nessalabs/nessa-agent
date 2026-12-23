@@ -31,7 +31,7 @@
  * tells them in the order read): `ConversationView.revision` is for
  * equality, not order.
  */
-import type { ConversationTool, ConversationView } from "@nessa/client"
+import type { ConversationTool, ConversationView } from "@nessa/client/internal"
 import type { CallRead, McpAppCalls } from "../../application/ports"
 import { appWidget } from "../../model/app-ref"
 import { isObject, type Json, type JsonObject } from "../../model/json-rpc"
