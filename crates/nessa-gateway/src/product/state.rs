@@ -624,6 +624,12 @@ impl ProductRouteState {
         self
     }
 
+    #[cfg(test)]
+    pub(super) fn with_only_area(mut self, routes: nessa_gateway_frame::Routes) -> Self {
+        self.areas = Arc::new(super::areas::only(routes));
+        self
+    }
+
     /// Replace the gateway admission and the limits a socket reads.
     /// Called once, from composition, before anything is served.
     pub fn with_limits(mut self, limits: OperationalLimits) -> Self {

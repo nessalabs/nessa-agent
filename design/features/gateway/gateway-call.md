@@ -46,6 +46,8 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
   Required scenarios: read-too-large, change-too-large
 - **GWCALL-013**: Every method the manifest declares is answered in exactly one place: by an area through the way in, or by the older function. A server that starts has set up every method it leaves to an area.
   Required scenarios: every-method, nothing-waits-in-a-composed-server
+- **GWCALL-014**: An installed app and a visitor come in the same way as a person, each past its own checks: the app's rights, or the visitor's share. The handler is told which app and for whom, or that a share admitted the call. An app whose access ended or can't be read is disconnected instead of answered, once its call has a place in its lane. An app refused for lack of a right is in the session journal once, with what it asked for.
+  Required scenarios: an-app-comes-in-with-its-right, an-app-without-the-right, what-a-handler-refuses-an-app-is-journaled-once, a-blocked-app-ends-before-the-handler, a-handler-that-breaks-leaves-the-app-connected, a-full-lane-refuses-an-app, an-app-whose-access-cannot-be-read, a-visitor-by-the-share
 
 ## Plan
 
@@ -77,6 +79,15 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
 - The record-read lane stays with the socket. Its replies hold a socket slot, are
   timed from the moment the frame arrived and have a size of their own, which the
   way in doesn't have yet. `Routes` refuses such a method.
+- A person, an installed app and a visitor each have a `Gate` of their own over
+  the same routes: `product/areas.rs`, `product/app_session/way_in.rs` and
+  `product/visitor/way_in.rs`. An app's gate asks the app's rights and nothing
+  about the person's role; a visitor's asks the share. A call that no share had to admit, such as reading,
+  reaches its handler as `AdmittedAs::Visitor`, never as `Owner`: the handler's own
+  check decides it. Until every method has
+  moved, the older handlers of an app or a visitor are asked after the same
+  checks, from the same functions. An app and a visitor send one request at a
+  time, so only a method that has moved takes a place in a lane for them.
 - The gateway's side is `crates/nessa-gateway/src/product/areas.rs`: it asks
   today's session and Cedar checks and writes today's messages. Each end is one
   log line: the run, the method, the caller, how it ended, whether it happened
@@ -104,10 +115,12 @@ file in `crates/nessa-gateway/src/product` at a time.
    Neither can one that acts on its connection: its window, its terminals, its
    open documents, or closing itself (`Places` in `socket.rs`), nor one the
    socket treats specially around the call, such as `issue.list`. Then look for
-   other callers of the old function. Installed apps don't come through the way in:
-   `app_session.rs` calls the older functions for conversations, issues, records
-   and artifacts itself. Such a function stays until apps come through the
-   way in too. Don't write a second one: leave the method where it is.
+   other callers of the old function: `app_session.rs` for installed apps and
+   `visitor.rs` for visitors. Both take the way in for a method that an area
+   answers, so delete their arms with the old function. A handler that treats an
+   app apart reads `AdmittedAs::App`: the app, the person it acts for and its own
+   project. `AdmittedAs::Visitor` is a visitor nobody's share admitted yet: refuse what
+   the old function refused them, such as `artifact.*` calls that name no chat.
 2. **Name its errors.** Give the method its own list of errors in the contract,
    so its handler can refuse only with those.
 3. **Name what it needs.** Make one struct in the area's crate that holds the
@@ -173,6 +186,10 @@ no area sets up fails the test that composes a real server.
   join, a leave or an admin's change whose answer was lost says that it may have
   happened. When it isn't known whether an organization rule was saved, open
   visits are checked again.
+- An installed app or a visitor gets the same treatment for a method that has moved: a
+  deadline, an answer when the handler breaks, and `temporarily_unavailable` when the
+  gateway is full. A visitor's answer that is too large to send is refused as
+  `response_too_large`. They used to have none of these.
 - Everything else answers as before, with the same codes.
 
 ## Adversarial review
