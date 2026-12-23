@@ -60,6 +60,9 @@ export function recordedStateOf(state: CloudBoxState): CloudBoxRecordedState {
 
 export type CloudBoxAction = "tryAgain" | "connect" | "delete" | "takeOff"
 
+const MAY_EXIST = "A machine may exist and cost money."
+const ASKING = `No clear answer yet. ${MAY_EXIST}`
+
 function costs(box: CloudBox): string {
   return box.mayRun ? " It may still run and cost money." : ""
 }
@@ -82,7 +85,7 @@ function troubleOf(box: CloudBox, cloud: string): string | undefined {
     return `Made with another ${cloud} account, which isn’t connected.${costs(box)}`
   switch (box.state) {
     case "asking":
-      return "No clear answer yet. A machine may exist and cost money."
+      return ASKING
     case "setting_up":
       return `Nessa isn’t set up on its machine yet.${costs(box)}`
     case "refused":
@@ -120,7 +123,10 @@ export function connectedBoxDetail(
   note: string | undefined,
 ): string {
   const vague = detail === GONE_DETAIL || detail === REFUSED_BY_CLOUD_DETAIL
-  return [note && vague ? undefined : detail, note].filter(Boolean).join(" ")
+  const repeats = note === ASKING && detail?.includes(MAY_EXIST)
+  return [note && vague ? undefined : detail, repeats ? undefined : note]
+    .filter(Boolean)
+    .join(" ")
 }
 
 export function cloudBoxActions(box: CloudBox): readonly CloudBoxAction[] {
@@ -157,8 +163,7 @@ const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   cloud_box_no_funds:
     "The cloud account has no money or room left for this. A box that was running may still run. Check it on the cloud’s site.",
   cloud_box_account_not_ready: "The cloud account isn’t ready to make boxes. Try again.",
-  cloud_box_no_clear_answer:
-    "The cloud didn’t answer clearly. A machine may exist, and Nessa keeps looking. Try again, or delete the box.",
+  cloud_box_no_clear_answer: `The cloud didn’t answer clearly. ${MAY_EXIST} Nessa keeps looking. Try again, or delete the box.`,
   cloud_box_several_machines:
     "The cloud has more than one machine for this box, and each may cost money. Settings › Gateways shows them.",
   cloud_box_still_being_set_up: "The machine is still being set up. Try again.",
@@ -173,8 +178,7 @@ const REFUSAL_WORDS: Readonly<Record<string, string>> = {
     "The cloud no longer has the system Nessa starts boxes from. Update Nessa.",
   cloud_box_bootstrap_failed:
     "Nessa couldn’t set the box up. Its machine is there and costs money. Try again, or delete the box.",
-  cloud_box_storage_unavailable:
-    "Nessa couldn’t read or save its own records. A machine may exist. Try again.",
+  cloud_box_storage_unavailable: `Nessa couldn’t read or save its own records. ${MAY_EXIST} Try again.`,
 }
 
 const WORTH_ASKING_AGAIN: ReadonlySet<string> = new Set([

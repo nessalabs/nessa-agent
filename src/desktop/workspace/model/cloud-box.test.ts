@@ -5,6 +5,7 @@ import {
   cloudBoxNote,
   cloudBoxRefusalIsFinal,
   cloudBoxRefusalWords,
+  connectedBoxDetail,
   recordedStateOf,
   type CloudBox,
   type CloudBoxState,
@@ -128,6 +129,16 @@ describe("spec_boxmachine_009 the words for a refusal", () => {
     )
     for (const code of Object.values(CloudBoxErrorCode))
       expect(cloudBoxRefusalWords({ refusal: code }) ?? "").not.toMatch(/nothing/i)
+  })
+
+  it("says once that a machine may exist, and what it may cost", () => {
+    const asking = cloudBoxNote({ ...box, state: "asking" }, "Boat")
+    const failure = cloudBoxRefusalWords({
+      refusal: CloudBoxErrorCode.CloudBoxNoClearAnswer,
+    })
+    expect(failure).toContain("cost money")
+    expect(connectedBoxDetail(failure, asking)).toBe(failure)
+    expect(connectedBoxDetail("Offline.", asking)).toBe(`Offline. ${asking}`)
   })
 
   it("has no words for what isn't a refusal", () => {
