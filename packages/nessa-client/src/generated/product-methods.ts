@@ -396,10 +396,8 @@ import type {
   GithubRepositoriesResult,
   GithubUnreactCommentParams,
   GithubUnreactCommentResult,
-  GrantsPageParams,
-  GrantsSubscribeParams,
-  GrantsSubscribeResult,
-  GrantsUnsubscribeParams,
+  GrantFollowed,
+  GrantsFollowParams,
   GroupChangeResult,
   GroupCreateParams,
   GroupDeleteParams,
@@ -1474,11 +1472,11 @@ export interface ProductMethods {
   "remote.add": { params: RemoteAddParams; result: RemoteGateway }
   "remote.remove": { params: RemoteIdParams; result: RemoteGateway }
   "remote.credential": { params: RemoteIdParams; result: RemoteCredentialResult }
-  "grants.subscribe": { params: GrantsSubscribeParams; result: GrantsSubscribeResult }
-  "grants.page": { params: GrantsPageParams; result: unknown }
-  "grants.unsubscribe": {
-    params: GrantsUnsubscribeParams
-    result: ConversationSubscribeResult
+  "grants.follow": {
+    params: GrantsFollowParams
+    result: EmptyResult
+    change: GrantFollowed
+    errors: "follow_limit_reached"
   }
   "conversation.subscribe": {
     params: ConversationSubscribeParams

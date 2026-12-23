@@ -31,7 +31,6 @@
   "x-subscriptionLimits": {
     "conversationTargets": 8,
     "listTargets": 2,
-    "grantTargets": 1,
     "deliveryTimeoutMs": 10000
   },
   "x-followLimits": { "follows": 64, "readsAtOnce": 4, "askAgainMs": 60000 },
@@ -1610,7 +1609,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 459,
+          "maxItems": 457,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -17679,102 +17678,28 @@
       "required": ["subscriptionId", "reason"],
       "description": "The subscription's one terminal frame. Nothing of it follows."
     },
-    "GrantStreamCursor": {
+    "GrantsFollowParams": {
       "type": "object",
       "additionalProperties": false,
+      "required": ["followId"],
       "properties": {
-        "incarnation": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "description": "This receiver's grant log incarnation. A different one replaces the set. The empty log's incarnation is none."
-        },
-        "position": {
-          "type": "string",
-          "pattern": "^(0|[1-9][0-9]{0,19})$",
-          "maxLength": 20,
-          "description": "Decimal position in this receiver's grant log. Compare positions only within one incarnation."
-        }
-      },
-      "required": ["incarnation", "position"],
-      "description": "Where in this receiver's grant log a frame was read."
-    },
-    "GrantsSubscribeParams": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
+        "followId": { "$ref": "#/$defs/FollowId" },
         "after": {
-          "$ref": "#/$defs/GrantStreamCursor",
-          "description": "The cursor of the last complete grant frame this client applied. No record behind it in the same incarnation is sent."
-        },
-        "requestLivePage": {
-          "type": "boolean",
-          "description": "Ask whether this native gateway offers desktop LivePage to this enrolled peer. Absent preserves the ordinary subscription reply."
+          "$ref": "#/$defs/FollowPlace",
+          "description": "The place of the last change taken. Without it, or when it no longer counts, the follow begins with a fresh start."
         }
       },
-      "required": [],
-      "description": "Follow this receiver's grants. The reply comes after the first read, then grants.changed until grants.subscriptionEnded or grants.unsubscribe. One per connection."
+      "description": "Follow what is shared with this paired gateway. A fresh start has each session shared with it now; then each grant that is given, changed or taken away. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended."
     },
-    "GrantsSubscribeResult": {
+    "GrantHeld": {
       "type": "object",
       "additionalProperties": false,
+      "required": ["capabilities", "policyRevision"],
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
-        "livePage": {
-          "type": "boolean",
-          "description": "When requested, whether the authenticated native peer can attempt desktop LivePage. The selected record binding still requires its own current admission."
-        }
-      },
-      "required": ["subscriptionId"],
-      "description": "The admitted grant subscription on this connection."
-    },
-    "GrantsPageParams": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
-        "snapshotId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 20,
-          "pattern": "^[1-9][0-9]{0,19}$",
-          "description": "The snapshot the incomplete frame named."
-        },
-        "after": {
-          "$ref": "#/$defs/GrantStreamCursor",
-          "description": "The same after the subscription was opened with. An incomplete frame does not advance it."
-        }
-      },
-      "required": ["subscriptionId", "snapshotId"],
-      "description": "Continue one incomplete grant snapshot. A grant change since that snapshot replaces it."
-    },
-    "GrantsUnsubscribeParams": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" }
-      },
-      "required": ["subscriptionId"],
-      "description": "Stop the grant subscription on this connection. A frame already being written may arrive before the reply; none arrives after it."
-    },
-    "GrantFrameEntry": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "conversationId": {
-          "type": "string",
-          "minLength": 36,
-          "maxLength": 36,
-          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-        },
-        "absent": {
-          "type": "boolean",
-          "description": "True when this commit removed the grant. A tombstone. The stored capabilities are absent."
-        },
         "capabilities": {
           "type": "string",
-          "enum": ["read", "comment", "use"],
-          "description": "The capabilities that commit stored. Absent on a tombstone."
+          "enum": ["read", "read+comment", "read+comment+drive"],
+          "description": "What the grant allows."
         },
         "policyRevision": {
           "type": "string",
@@ -17783,38 +17708,25 @@
           "description": "The grant epoch that commit stored."
         }
       },
-      "required": ["conversationId", "absent"],
-      "description": "One grant commit for this receiver: added, revoked, or its epoch changed."
+      "description": "A grant as it is stored."
     },
-    "GrantsChanged": {
+    "GrantFollowed": {
       "type": "object",
       "additionalProperties": false,
+      "required": ["conversationId"],
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
-        "cursor": { "$ref": "#/$defs/GrantStreamCursor" },
-        "complete": {
-          "type": "boolean",
-          "description": "False when this frame is a prefix cut on a grant boundary. It does not advance after."
-        },
-        "replaces": {
-          "type": "boolean",
-          "description": "True when this frame, with the pages of its snapshot, replaces the set. False when it continues the log."
-        },
-        "snapshotId": {
+        "conversationId": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 20,
-          "pattern": "^[1-9][0-9]{0,19}$",
-          "description": "Set on an incomplete frame. grants.page names it, with the same after."
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
         },
-        "grants": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/GrantFrameEntry" },
-          "description": "The commits in this frame, in log order. A complete snapshot's pages together are the set."
+        "grant": {
+          "$ref": "#/$defs/GrantHeld",
+          "description": "The grant as it stands. Absent when it was taken away."
         }
       },
-      "required": ["subscriptionId", "cursor", "complete", "replaces", "grants"],
-      "description": "This receiver's grant commits since after, or a replacement of the set. Apply a complete frame. Stage an incomplete one."
+      "description": "One session whose grant to this gateway was given, changed or taken away."
     },
     "ConversationSubscriptionErrorCode": {
       "type": "string",
@@ -17822,11 +17734,9 @@
         "subscription_capacity",
         "subscription_duplicate",
         "unknown_subscription",
-        "cursor_ahead",
-        "incarnation_changed",
-        "grant_log_floor"
+        "cursor_ahead"
       ],
-      "description": "Refusals of subscribe and unsubscribe beside the conversation error codes a refused first read carries. subscription_capacity: the connection's published limit is full. subscription_duplicate: this connection already follows that target. unknown_subscription: no such live subscription on this connection. cursor_ahead: after names a position past the stored history. incarnation_changed: after names another grant-log incarnation. grant_log_floor: after is older than the oldest retained grant-log record."
+      "description": "Refusals of subscribe and unsubscribe beside the conversation error codes a refused first read carries. subscription_capacity: the connection's published limit is full. subscription_duplicate: this connection already follows that target. unknown_subscription: no such live subscription on this connection. cursor_ahead: after names a position past the stored history."
     },
     "ConversationMessageDelivery": {
       "type": "string",
@@ -25160,7 +25070,10 @@
           "x-utf8MaxBytes": 255,
           "description": "A relay's host:port."
         },
-        "subject": { "$ref": "#/$defs/OfferSubject" },
+        "subject": {
+          "$ref": "#/$defs/OfferSubject",
+          "description": "The person or team the work is shared with."
+        },
         "title": {
           "type": "string",
           "minLength": 1,
@@ -25416,7 +25329,10 @@
       "additionalProperties": false,
       "description": "Result of org.link and org.linkStatus.",
       "properties": {
-        "link": { "$ref": "#/$defs/OrgLinkView" },
+        "link": {
+          "$ref": "#/$defs/OrgLinkView",
+          "description": "The organization this gateway is linked to; absent when it is not linked."
+        },
         "gatewayKey": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$",
@@ -25897,6 +25813,7 @@
     "BudgetSetParams": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Set how much one scope may spend in each period, in place of the limit it had.",
       "required": ["requestId", "revision", "scope", "period", "limitMicros"],
       "properties": {
         "requestId": {
@@ -25912,9 +25829,18 @@
           "maximum": 9007199254740991,
           "description": "The revision budget.list last read; any other is refused revision_conflict."
         },
-        "scope": { "$ref": "#/$defs/BudgetScopeRef" },
-        "period": { "$ref": "#/$defs/BudgetPeriod" },
-        "limitMicros": { "$ref": "#/$defs/CostMicros" }
+        "scope": {
+          "$ref": "#/$defs/BudgetScopeRef",
+          "description": "Whose spend the limit caps."
+        },
+        "period": {
+          "$ref": "#/$defs/BudgetPeriod",
+          "description": "How often the spend counts from zero again."
+        },
+        "limitMicros": {
+          "$ref": "#/$defs/CostMicros",
+          "description": "The most the scope may spend in one period."
+        }
       }
     },
     "GithubAppReadParams": {
@@ -27232,15 +27158,24 @@
     "UsageSummaryParams": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Ask what model requests cost in a span of days, for each organization, team or person.",
       "required": ["from", "to", "by"],
       "properties": {
-        "from": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "from": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first UTC day counted."
+        },
         "to": {
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
           "description": "Exclusive. At most 366 days after from."
         },
-        "by": { "type": "string", "enum": ["organization", "team", "person"] },
+        "by": {
+          "type": "string",
+          "enum": ["organization", "team", "person"],
+          "description": "What each row stands for."
+        },
         "teamId": {
           "type": "string",
           "minLength": 1,
@@ -27258,10 +27193,17 @@
     "UsageSummaryResult": {
       "type": "object",
       "additionalProperties": false,
+      "description": "What model requests cost in the days asked for, one page of rows at a time.",
       "required": ["from", "to", "asOfMs", "reconciledThrough", "rows", "total"],
       "properties": {
-        "from": { "type": "string" },
-        "to": { "type": "string" },
+        "from": {
+          "type": "string",
+          "description": "The first UTC day counted, as asked for."
+        },
+        "to": {
+          "type": "string",
+          "description": "The first UTC day after those counted, as asked for."
+        },
         "asOfMs": {
           "type": "integer",
           "minimum": 0,
@@ -27279,9 +27221,13 @@
         "rows": {
           "type": "array",
           "maxItems": 1000,
-          "items": { "$ref": "#/$defs/UsageRow" }
+          "items": { "$ref": "#/$defs/UsageRow" },
+          "description": "One row for each subject with something to count."
         },
-        "total": { "$ref": "#/$defs/UsageRow" },
+        "total": {
+          "$ref": "#/$defs/UsageRow",
+          "description": "Everything counted, on every page."
+        },
         "next": {
           "type": "string",
           "minLength": 1,
