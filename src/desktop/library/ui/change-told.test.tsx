@@ -41,6 +41,7 @@ it("[LIBACT-004|test|refused-name-is-said] says the name that was typed when a f
     titleOf({
       kind: "rename",
       folder: { gatewayId: "local", folderId: "f" },
+      from: "Trips",
       name: "Lisbon",
     }),
   ).toBe("Couldn’t rename the folder to “Lisbon”")

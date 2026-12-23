@@ -32,7 +32,13 @@ import {
 } from "../model/library-place"
 import { useCopyFromLink, useOpenCopy } from "./copy-from-link"
 import { LibraryFilters, type LibraryLayout } from "./library-filters"
-import { FolderGrid, folderMaking, LibraryAdd, LibraryArea } from "./library-folders"
+import {
+  artifactMaking,
+  FolderGrid,
+  folderMaking,
+  LibraryAdd,
+  LibraryArea,
+} from "./library-folders"
 import { LibraryResults } from "./library-gallery"
 import { useLibraryPlace } from "./library-provider"
 import type { RowActions } from "./library-row-menu"
@@ -77,8 +83,15 @@ export function useTypedQuery(
 export function useRowActions(
   refresh: () => void,
   leave: () => void,
-  place?: Omit<LibraryPlace, "naming">,
-  question?: LibraryQuestion,
+  {
+    place,
+    question,
+    openAlone,
+  }: {
+    place?: Omit<LibraryPlace, "naming">
+    question?: LibraryQuestion
+    openAlone?: (row: LibraryRow) => void
+  } = {},
 ): RowActions {
   const dispatch = useWorkspaceDispatch()
   const show = useSidebarView()?.dispatch
@@ -98,11 +111,12 @@ export function useRowActions(
   const { openTab } = useContext(LibraryHost)
   return useMemo(
     () => ({
-      opens: (row: LibraryRow) => openTab !== null || sessionOf(row) !== undefined,
+      opens: (row: LibraryRow) =>
+        openTab !== null || openAlone !== undefined || sessionOf(row) !== undefined,
       open: (row: LibraryRow) => {
         const sessionId = sessionOf(row)
         if (openTab) openTab(row)
-        else if (sessionId === undefined) return
+        else if (sessionId === undefined) openAlone?.(row)
         else dispatch(openArtifact({ sessionId, artifactId: row.artifactId }))
         leave()
       },
@@ -123,7 +137,7 @@ export function useRowActions(
           }
         : {}),
     }),
-    [dispatch, openTab, refresh, leave, show, from],
+    [dispatch, openTab, openAlone, refresh, leave, show, from],
   )
 }
 
@@ -131,7 +145,7 @@ export function LibraryPage() {
   const gateways = useWorkspaceSelector(selectReadableGateways)
   const sidebar = useSidebarView()
   const channels = useWorkspaceSelector(selectChannels)
-  const { opening, openingTaken } = useContext(LibraryHost)
+  const { opening, openingTaken, openTab } = useContext(LibraryHost)
   const openedAt = sidebar?.state.library ?? opening
   const [question, setQuestion] = useState<LibraryQuestion>(
     openedAt?.question ?? everything,
@@ -173,7 +187,7 @@ export function LibraryPage() {
     () => sidebar?.dispatch({ type: "workspaceMoved" }),
     [sidebar],
   )
-  const actions = useRowActions(refresh, leave, place, question)
+  const actions = useRowActions(refresh, leave, { place, question })
   const projectName = channels.find((channel) => channel.id === project)?.name
   const folderName = shelf.folders.nameOf(folder)
   const openCopy = useOpenCopy(useArtifactPorts().source)
@@ -182,7 +196,11 @@ export function LibraryPage() {
     refresh()
     openCopy(copy)
   })
-  const making = { ...folderMaking(shelf, clear), ...copying.making }
+  const making = {
+    ...folderMaking(shelf, clear),
+    ...copying.making,
+    ...artifactMaking(shelf, openTab ?? undefined),
+  }
   return (
     <LibraryArea making={making}>
       <div className="library-page" data-library-page>

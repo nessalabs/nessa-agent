@@ -295,9 +295,14 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
                 }
             }
             AccessAction::ArtifactEdit
+            | AccessAction::ArtifactArrange
             | AccessAction::ArtifactDelete
             | AccessAction::ArtifactLink
             | AccessAction::ArtifactUnlink => AccessResource::Artifact {
+                owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+            },
+            AccessAction::LibraryRead | AccessAction::LibraryEdit => AccessResource::Library {
                 owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
                 app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             },
@@ -4669,7 +4674,26 @@ fn spec_artstore_011_only_the_owner_in_its_app_reads_and_edits_an_artifact() {
     for (action, id) in [
         (AccessAction::ArtifactRead, "owner.own_artifact_read"),
         (AccessAction::ArtifactEdit, "owner.artifact_edit"),
+        (AccessAction::ArtifactArrange, "owner.artifact_edit"),
+        (AccessAction::LibraryRead, "owner.library"),
+        (AccessAction::LibraryEdit, "owner.library"),
     ] {
+        fn resource<'a>(
+            action: AccessAction,
+            owner: &'a Owner,
+            app_namespace: &'a AppNamespace,
+        ) -> AccessResource<'a> {
+            match action {
+                AccessAction::LibraryRead | AccessAction::LibraryEdit => AccessResource::Library {
+                    owner,
+                    app_namespace,
+                },
+                _ => AccessResource::Artifact {
+                    owner,
+                    app_namespace,
+                },
+            }
+        }
         let ask = |organization, who: &str, through, owner: &Owner, app| {
             policy.evaluate(&AccessAsk {
                 subject: AccessSubject::Person {
@@ -4678,10 +4702,7 @@ fn spec_artstore_011_only_the_owner_in_its_app_reads_and_edits_an_artifact() {
                     app_namespace: through,
                 },
                 action,
-                resource: AccessResource::Artifact {
-                    owner,
-                    app_namespace: app,
-                },
+                resource: resource(action, owner, app),
                 held: None,
                 request: RequestShape::default(),
                 target: None,
@@ -4717,10 +4738,7 @@ fn spec_artstore_011_only_the_owner_in_its_app_reads_and_edits_an_artifact() {
         assert!(!allowed(&paired(
             &policy,
             action,
-            AccessResource::Artifact {
-                owner: &mine,
-                app_namespace: &nessa,
-            },
+            resource(action, &mine, &nessa),
             &Paired::default()
         )));
     }

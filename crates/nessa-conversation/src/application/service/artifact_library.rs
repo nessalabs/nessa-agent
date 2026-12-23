@@ -9,7 +9,7 @@ use nessa_artifacts::{
     application::{
         ArtifactOwner, FacetsBound, LibraryOrder, LibraryPlace, LibraryWalk, ListedArtifact,
     },
-    domain::FoldedName,
+    domain::{FoldedName, FolderId, Place, ProjectId},
 };
 use nessa_auth::domain::OwnerRef;
 use nessa_protocol::conversation::domain::ConversationId;
@@ -59,6 +59,7 @@ pub struct LibraryAsk {
     pub cursor: Option<LibraryCursor>,
     pub limit: usize,
     pub channel: Option<ChannelId>,
+    pub folder: Option<FolderId>,
     pub reach: Option<LibraryReach>,
     pub kind: Option<ArtifactKind>,
     pub app: Option<ExtensionAppId>,
@@ -71,7 +72,8 @@ pub struct LibraryRow {
     pub artifact: ListedArtifact,
     pub kind: ArtifactKind,
     pub reach: LibraryReach,
-    pub channel: Option<ChannelId>,
+    pub channel: Option<String>,
+    pub place: Option<Place>,
     pub title: Option<String>,
 }
 
@@ -131,10 +133,17 @@ impl Admissions {
     }
 }
 
+#[derive(Clone, Copy)]
+struct Kept<'a> {
+    owned: Reached,
+    folder: Option<FolderId>,
+    project: Option<&'a ProjectId>,
+}
+
 struct Shown {
     conversation: Option<ConversationId>,
     reach: LibraryReach,
-    channel: Option<ChannelId>,
+    channel: Option<String>,
     title: Option<String>,
 }
 
@@ -151,31 +160,42 @@ impl LibraryAsk {
         self.app.as_ref().is_none_or(|asked| Some(asked) == app)
     }
 
-    fn keeps_chat(&self, reach: LibraryReach, chat: Option<&Admitted>) -> bool {
+    fn keeps_place(
+        &self,
+        reach: LibraryReach,
+        folder: Option<FolderId>,
+        channel: Option<&str>,
+    ) -> bool {
         self.reach.is_none_or(|asked| asked == reach)
-            && self.channel.as_ref().is_none_or(|asked| {
-                chat.is_some_and(|chat| match &chat.channel {
-                    Some(held) => held == asked,
-                    None => asked.as_str() == ChannelId::DEFAULT,
-                })
-            })
+            && self.folder.is_none_or(|asked| folder == Some(asked))
+            && self
+                .channel
+                .as_ref()
+                .is_none_or(|asked| asked.as_str() == channel.unwrap_or(ChannelId::DEFAULT))
     }
 
     fn shown(
         &self,
-        owned: Reached,
+        kept: Kept<'_>,
         conversation: Option<&ConversationId>,
         admissions: &Admissions,
     ) -> Option<Shown> {
         let chat = conversation.and_then(|conversation| admissions.admitted(conversation));
-        let reach = match owned {
-            Reached::By(reach) => reach,
-            Reached::Not | Reached::Unsure => chat?.reach,
+        let (reach, folder, channel) = match kept.owned {
+            Reached::By(reach) => (reach, kept.folder, kept.project.map(ProjectId::as_str)),
+            Reached::Not | Reached::Unsure => {
+                let chat = chat?;
+                (
+                    chat.reach,
+                    None,
+                    chat.channel.as_ref().map(ChannelId::as_str),
+                )
+            }
         };
-        self.keeps_chat(reach, chat).then(|| Shown {
+        self.keeps_place(reach, folder, channel).then(|| Shown {
             conversation: chat.and(conversation).cloned(),
             reach,
-            channel: chat.and_then(|chat| chat.channel.clone()),
+            channel: channel.map(str::to_owned),
             title: chat.and_then(|chat| chat.title.clone()),
         })
     }
@@ -186,6 +206,11 @@ impl LibraryAsk {
         owned: Reached,
         admissions: &Admissions,
     ) -> Option<Shown> {
+        let kept = Kept {
+            owned,
+            folder: row.place.folder(),
+            project: row.project.as_ref(),
+        };
         let made_here = row
             .chats
             .iter()
@@ -196,9 +221,9 @@ impl LibraryAsk {
             .filter(|chat| row.made_in.as_ref() != Some(chat));
         made_here
             .chain(others)
-            .filter_map(|chat| self.shown(owned, Some(chat), admissions))
+            .filter_map(|chat| self.shown(kept, Some(chat), admissions))
             .find(|shown| shown.conversation.is_some())
-            .or_else(|| self.shown(owned, None, admissions))
+            .or_else(|| self.shown(kept, None, admissions))
     }
 }
 
@@ -270,7 +295,7 @@ impl ConversationService {
             for (position, row) in batch.rows.into_iter().enumerate() {
                 scanned += 1;
                 let more = batch.more || position + 1 < size;
-                let here = row.place;
+                let here = row.at;
                 below = Some(here);
                 let owned = self.owned_reach(caller, &row.owner, &mut admissions);
                 let shown = ask
@@ -281,10 +306,11 @@ impl ConversationService {
                     rows.push(LibraryRow {
                         conversation: shown.conversation,
                         kind: artifact_kind(row.file.media_type().as_str()),
-                        artifact: row,
                         reach: shown.reach,
                         channel: shown.channel,
+                        place: matches!(owned, Reached::By(_)).then(|| row.place.clone()),
                         title: shown.title,
+                        artifact: row,
                     });
                 }
                 if rows.len() == ask.limit || scanned >= LIBRARY_SCAN_BUDGET {
@@ -379,8 +405,13 @@ impl ConversationService {
                 if undecided || owned == Reached::Unsure {
                     return Ok(None);
                 }
+                let kept = Kept {
+                    owned,
+                    folder: facet.folder,
+                    project: facet.project.as_ref(),
+                };
                 if ask
-                    .shown(owned, facet.conversation.as_ref(), admissions)
+                    .shown(kept, facet.conversation.as_ref(), admissions)
                     .is_none()
                 {
                     continue;

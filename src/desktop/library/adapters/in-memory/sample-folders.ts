@@ -1,16 +1,29 @@
 import type { StandInPorts } from "../../../cloud/adapters/in-memory/stand-in"
 import { LOCAL_GATEWAY_ID } from "../../../workspace/model/gateway-id"
 import { tripArtifacts } from "../../../workspace/sample"
-import { inMemoryFolders, type InMemoryFolders } from "./in-memory-folders"
+import {
+  inMemoryFolders,
+  type FoldersArtifacts,
+  type InMemoryFolders,
+} from "./in-memory-folders"
 
-export function sampleFolders(ports: StandInPorts): InMemoryFolders {
+export function sampleFolders(
+  ports: StandInPorts,
+  artifacts: FoldersArtifacts,
+): InMemoryFolders {
   const gatewayId = LOCAL_GATEWAY_ID
   return inMemoryFolders(
     {
       folders: [
-        { gatewayId, folderId: "team", name: "Team" },
-        { gatewayId, folderId: "games", name: "Games" },
-        { gatewayId, folderId: "lisbon", name: "Lisbon", channelId: "trips" },
+        { gatewayId, folderId: "team", name: "Team", reach: "own" },
+        { gatewayId, folderId: "games", name: "Games", reach: "own" },
+        {
+          gatewayId,
+          folderId: "lisbon",
+          name: "Lisbon",
+          reach: "own",
+          channelId: "trips",
+        },
       ],
       holds: [
         {
@@ -24,5 +37,6 @@ export function sampleFolders(ports: StandInPorts): InMemoryFolders {
       ],
     },
     ports,
+    artifacts,
   )
 }

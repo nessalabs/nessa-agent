@@ -14,6 +14,8 @@ CREATE TABLE artifacts(
     app TEXT NOT NULL,
     name TEXT NOT NULL,
     name_folded TEXT NOT NULL,
+    folder TEXT,
+    project TEXT,
     made_in TEXT,
     created_at INTEGER NOT NULL,
     change INTEGER NOT NULL CHECK(change > 0),
@@ -24,6 +26,44 @@ CREATE TABLE artifacts(
 CREATE INDEX artifacts_by_recent ON artifacts(recent_at, seq);
 CREATE INDEX artifacts_by_owner ON artifacts(organization, owner_kind, owner, id);
 CREATE INDEX artifacts_by_chat ON artifacts(made_in);
+CREATE INDEX artifacts_by_folder ON artifacts(folder, id);
+CREATE TABLE folders(
+    id TEXT PRIMARY KEY,
+    organization TEXT NOT NULL,
+    owner_kind TEXT NOT NULL CHECK(owner_kind IN ('person', 'group')),
+    owner TEXT NOT NULL,
+    name TEXT NOT NULL,
+    inside TEXT,
+    project TEXT,
+    change INTEGER NOT NULL CHECK(change > 0),
+    seq INTEGER NOT NULL UNIQUE);
+CREATE INDEX folders_by_owner ON folders(organization, owner_kind, owner, id);
+CREATE INDEX folders_by_project ON folders(project, seq);
+CREATE TABLE library_receipts(
+    principal TEXT NOT NULL,
+    request TEXT NOT NULL,
+    ask TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    item TEXT NOT NULL,
+    name TEXT NOT NULL,
+    folder TEXT,
+    project TEXT,
+    change INTEGER NOT NULL,
+    applied INTEGER NOT NULL CHECK(applied IN (0, 1)),
+    PRIMARY KEY(principal, request),
+    UNIQUE(principal, position));
+CREATE TABLE folder_audit(
+    position INTEGER PRIMARY KEY,
+    folder TEXT NOT NULL,
+    change INTEGER NOT NULL,
+    action TEXT NOT NULL,
+    principal TEXT NOT NULL,
+    surface TEXT NOT NULL,
+    request TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    before_text TEXT,
+    after_text TEXT);
+CREATE INDEX folder_audit_by_folder ON folder_audit(folder, position);
 CREATE TABLE versions(
     artifact TEXT NOT NULL,
     number INTEGER NOT NULL CHECK(number > 0),
@@ -155,6 +195,8 @@ CREATE TABLE artifacts(
     app text NOT NULL,
     name text NOT NULL,
     name_folded text NOT NULL,
+    folder text,
+    project text,
     made_in text,
     created_at bigint NOT NULL,
     change bigint NOT NULL CHECK(change > 0),
@@ -165,6 +207,44 @@ CREATE TABLE artifacts(
 CREATE INDEX artifacts_by_recent ON artifacts(recent_at, seq);
 CREATE INDEX artifacts_by_owner ON artifacts(organization, owner_kind, owner, id);
 CREATE INDEX artifacts_by_chat ON artifacts(made_in);
+CREATE INDEX artifacts_by_folder ON artifacts(folder, id);
+CREATE TABLE folders(
+    id text PRIMARY KEY,
+    organization text NOT NULL,
+    owner_kind text NOT NULL CHECK(owner_kind IN ('person', 'group')),
+    owner text NOT NULL,
+    name text NOT NULL,
+    inside text,
+    project text,
+    change bigint NOT NULL CHECK(change > 0),
+    seq bigint NOT NULL UNIQUE);
+CREATE INDEX folders_by_owner ON folders(organization, owner_kind, owner, id);
+CREATE INDEX folders_by_project ON folders(project, seq);
+CREATE TABLE library_receipts(
+    principal text NOT NULL,
+    request text NOT NULL,
+    ask text NOT NULL,
+    position bigint NOT NULL,
+    item text NOT NULL,
+    name text NOT NULL,
+    folder text,
+    project text,
+    change bigint NOT NULL,
+    applied bigint NOT NULL CHECK(applied IN (0, 1)),
+    PRIMARY KEY(principal, request),
+    UNIQUE(principal, position));
+CREATE TABLE folder_audit(
+    position bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    folder text NOT NULL,
+    change bigint NOT NULL,
+    action text NOT NULL,
+    principal text NOT NULL,
+    surface text NOT NULL,
+    request text NOT NULL,
+    at bigint NOT NULL,
+    before_text text,
+    after_text text);
+CREATE INDEX folder_audit_by_folder ON folder_audit(folder, position);
 CREATE TABLE versions(
     artifact text NOT NULL,
     number bigint NOT NULL CHECK(number > 0),

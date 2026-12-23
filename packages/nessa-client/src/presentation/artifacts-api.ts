@@ -31,6 +31,7 @@ import {
 import { checkedRequests } from "./checked-requests.js"
 
 export const artifactBounds = {
+  nameBytes: bounds.maxArtifactNameBytes,
   quoteBytes: bounds.maxArtifactQuoteBytes,
   anchorContextCharacters: bounds.maxArtifactAnchorContextCharacters,
   versions: bounds.maxArtifactVersions,

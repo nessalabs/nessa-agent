@@ -1621,6 +1621,8 @@ pub struct ArtifactLibraryParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder_id: Option<ArtifactFolderId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reach: Option<ArtifactReach>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<ArtifactKind>,
@@ -1648,6 +1650,9 @@ pub struct ArtifactLibraryRow {
     pub reach: ArtifactReach,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<ArtifactPlace>,
+    pub change: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11999,8 +12004,14 @@ pub enum LibraryErrorCode {
     StaleChange,
     #[serde(rename = "folder_cycle")]
     FolderCycle,
+    #[serde(rename = "different_owner")]
+    DifferentOwner,
+    #[serde(rename = "type_changed")]
+    TypeChanged,
     #[serde(rename = "library_limit_reached")]
     LibraryLimitReached,
+    #[serde(rename = "artifact_storage_full")]
+    ArtifactStorageFull,
     #[serde(rename = "links_full")]
     LinksFull,
     #[serde(rename = "subscription_capacity")]
@@ -12011,8 +12022,6 @@ pub enum LibraryErrorCode {
     UnknownSubscription,
     #[serde(rename = "request_conflict")]
     RequestConflict,
-    #[serde(rename = "attachment_not_found")]
-    AttachmentNotFound,
     #[serde(rename = "attachment_cleanup_unavailable")]
     AttachmentCleanupUnavailable,
     #[serde(rename = "library_storage_unavailable")]
@@ -12031,13 +12040,15 @@ impl LibraryErrorCode {
             Self::ConversationNotFound => "conversation_not_found",
             Self::StaleChange => "stale_change",
             Self::FolderCycle => "folder_cycle",
+            Self::DifferentOwner => "different_owner",
+            Self::TypeChanged => "type_changed",
             Self::LibraryLimitReached => "library_limit_reached",
+            Self::ArtifactStorageFull => "artifact_storage_full",
             Self::LinksFull => "links_full",
             Self::SubscriptionCapacity => "subscription_capacity",
             Self::SubscriptionDuplicate => "subscription_duplicate",
             Self::UnknownSubscription => "unknown_subscription",
             Self::RequestConflict => "request_conflict",
-            Self::AttachmentNotFound => "attachment_not_found",
             Self::AttachmentCleanupUnavailable => "attachment_cleanup_unavailable",
             Self::LibraryStorageUnavailable => "library_storage_unavailable",
             Self::LibraryAuditUnavailable => "library_audit_unavailable",
@@ -12067,15 +12078,13 @@ pub struct ArtifactCreateParams {
     pub request_id: String,
     pub name: String,
     pub place: ArtifactPlace,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub upload: Option<ArtifactUpload>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactRenameParams {
     pub request_id: String,
     pub artifact_id: ArtifactId,
-    pub expected_change: u64,
+    pub expected_name: String,
     pub name: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -12151,6 +12160,17 @@ pub struct ArtifactFolder {
     pub folder_id: ArtifactFolderId,
     pub name: String,
     pub place: ArtifactPlace,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    pub reach: ArtifactReach,
+    pub change: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FolderPlacement {
+    pub folder_id: ArtifactFolderId,
+    pub name: String,
+    pub place: ArtifactPlace,
     pub change: u64,
 }
 #[derive(Deserialize, Serialize)]
@@ -12180,7 +12200,7 @@ pub struct FolderCreateParams {
 pub struct FolderRenameParams {
     pub request_id: String,
     pub folder_id: ArtifactFolderId,
-    pub expected_change: u64,
+    pub expected_name: String,
     pub name: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -12200,7 +12220,7 @@ pub struct FolderDeleteParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FolderChangeResult {
     pub request_id: String,
-    pub folder: ArtifactFolder,
+    pub folder: FolderPlacement,
 }
 pub type DocLiveId = String;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -17752,9 +17772,9 @@ impl ProductMethod {
             ProductMethod::ConversationDelete => ProductLane::Deletions,
             ProductMethod::ConversationReorder => ProductLane::Controls,
             ProductMethod::ArtifactRead => ProductLane::ArtifactReads,
-            ProductMethod::ArtifactGet => ProductLane::ArtifactReads,
-            ProductMethod::ArtifactVersions => ProductLane::ArtifactReads,
-            ProductMethod::ArtifactLibrary => ProductLane::ArtifactReads,
+            ProductMethod::ArtifactGet => ProductLane::Requests,
+            ProductMethod::ArtifactVersions => ProductLane::Requests,
+            ProductMethod::ArtifactLibrary => ProductLane::Requests,
             ProductMethod::ArtifactOpened => ProductLane::Controls,
             ProductMethod::ArtifactRevise => ProductLane::Controls,
             ProductMethod::ArtifactSave => ProductLane::Controls,
@@ -17764,8 +17784,8 @@ impl ProductMethod {
             ProductMethod::RecordWrite => ProductLane::Controls,
             ProductMethod::RecordDelete => ProductLane::Controls,
             ProductMethod::ReferenceOpen => ProductLane::Controls,
-            ProductMethod::ArtifactComments => ProductLane::ArtifactReads,
-            ProductMethod::ArtifactReplies => ProductLane::ArtifactReads,
+            ProductMethod::ArtifactComments => ProductLane::Requests,
+            ProductMethod::ArtifactReplies => ProductLane::Requests,
             ProductMethod::ArtifactComment => ProductLane::Requests,
             ProductMethod::ArtifactReply => ProductLane::Requests,
             ProductMethod::ArtifactResolve => ProductLane::Requests,
@@ -18064,12 +18084,12 @@ impl ProductMethod {
             ProductMethod::ArtifactRename => ProductLane::Controls,
             ProductMethod::ArtifactMove => ProductLane::Controls,
             ProductMethod::ArtifactDelete => ProductLane::Controls,
-            ProductMethod::ArtifactChats => ProductLane::ArtifactReads,
+            ProductMethod::ArtifactChats => ProductLane::Requests,
             ProductMethod::ArtifactLink => ProductLane::Controls,
             ProductMethod::ArtifactUnlink => ProductLane::Controls,
             ProductMethod::ArtifactSubscribe => ProductLane::Requests,
             ProductMethod::ArtifactUnsubscribe => ProductLane::Requests,
-            ProductMethod::FolderList => ProductLane::ArtifactReads,
+            ProductMethod::FolderList => ProductLane::Requests,
             ProductMethod::FolderCreate => ProductLane::Controls,
             ProductMethod::FolderRename => ProductLane::Controls,
             ProductMethod::FolderMove => ProductLane::Controls,

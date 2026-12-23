@@ -96,7 +96,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: library-lists-and-filters, every-ordering-shows-the-start-of-the-merge, every-row-once-when-done, filters-ask-the-gateway, merged-by-the-sorts-key
 - **LIBRARY-021**: A project's Artifacts tab, opened from the project's New tab, shows the same list for that project alone: each computer the project is on is asked with the project's id on that computer (`default` for the computer's own Conversations), and a computer it is not on is not asked. A row with no `channelId` belongs to that computer's Conversations.
   Required scenarios: project-artifacts-tab, project-asks-each-computer-it-is-on
-- **LIBRARY-022**: An answer to an earlier question is dropped. A changed question starts from page one alone, whatever was read of the last; a refresh of the same question keeps the rows on screen until every computer has answered its first page or refused, and as many rows are read again or there are no more. A computer that refuses a later page is named, and its rows end there.
+- **LIBRARY-022**: An answer to an earlier question is dropped. A changed question starts from page one alone, whatever was read of the last; a refresh of the same question keeps the rows on screen until the new list is as long or has ended, and a computer that did not answer keeps the rows last read from it. One that says the person may not read it keeps none.
   Model rules: desktop-workspace-library-feed#Fresh
   Required scenarios: a-late-answer-never-shows, a-refresh-keeps-rows-until-answered, a-refresh-keeps-its-length, a-new-question-asks-page-one-only
 - **LIBRARY-023**: The Library and the Artifacts tab ask for page one again when they open and when the window gains focus, so a chat whose share ended leaves the list.
@@ -110,6 +110,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: library-type-menu-offers-what-exists, the-menu-offers-only-kinds-that-exist, the-menu-offers-the-union-once-every-computer-answered, a-computer-that-does-not-know-offers-every-kind, a-new-question-keeps-the-last-kinds-until-answered, only-a-first-page-names-kinds
 - **LIBRARY-027**: An artifact whose chat was deleted, or that no chat the caller may read links to, is listed with its name, kind and time and names no chat: it offers no Open and no "Go to chat". This holds until the methods that read an artifact without a chat are there (ARTSTORE plan, `methods`).
   Required scenarios: no-chat-to-open
+- **LIBRARY-028**: Listing artifacts and folders, and reading an artifact's versions, comments, replies and chats, never waits on or is refused for the few places the gateway has for reading files' bytes, so several windows that look at once are all answered.
+  Required scenarios: lists-answer-while-every-file-read-is-taken
 
 ## Plan
 

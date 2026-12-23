@@ -14,6 +14,8 @@ import {
 } from "./cloud/adapters/gateway/follow"
 import { publishWhenUsed } from "./publish/adapters/gateway/publish-when-used"
 import type { FolderSource } from "./library"
+import { readsFrom } from "./workspace/model/gateway-id"
+import { foldersWhenUsed } from "./library/adapters/gateway/folders-when-used"
 import { followAgentTabs, type BrowserAgentListener } from "./browser/agent-activity"
 import type { PermissionGrants } from "./permissions/model/grant-port"
 import { cloudPlaces } from "./workspace/adapters/gateway/cloud-places"
@@ -106,6 +108,7 @@ import type {
   Agent37Api,
   CloudApi,
   CopiesApi,
+  LibraryApi,
   RemoteApi,
   VaultApi,
   BoatApi,
@@ -960,7 +963,28 @@ export function createDesktopDependencies(
           on: (gatewayId) => settingsGatewaysOf(gatewayId).cloud,
         }
       : samples?.cloud,
-    libraryFolders: samples?.libraryFolders,
+    libraryFolders:
+      source && artifacts
+        ? foldersWhenUsed(async () => {
+            const { gatewayFolders } = await import("./library/adapters/gateway/folders")
+            return gatewayFolders({
+              gatewayIds: () => [
+                LOCAL_GATEWAY_ID,
+                ...(gatewayRegistry?.list() ?? [])
+                  .filter(
+                    (gateway) =>
+                      gateway.gatewayId !== LOCAL_GATEWAY_ID && readsFrom(gateway),
+                  )
+                  .map((gateway) => gateway.gatewayId),
+              ],
+              clientOf: async (gatewayId) =>
+                (await clientOf(gatewayId)) as WindowGatewayClient,
+              newest: artifacts.newest,
+              changes: [windowReturns(window)],
+              after,
+            })
+          })
+        : samples?.libraryFolders,
     outputs:
       options.outputs ??
       (source
@@ -1077,6 +1101,7 @@ type WindowGatewayClient = {
   DocClient & {
     readonly vault: VaultApi
     readonly copies: CopiesApi
+    readonly library: LibraryApi
     readonly boat: BoatApi
     readonly agent37: Agent37Api
     readonly cloud: CloudApi

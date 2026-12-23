@@ -4,7 +4,7 @@ use nessa_artifacts::application::{
     VersionAsk, VersionDraft, WriteTarget,
 };
 use nessa_artifacts::domain::{
-    CommentAuthorKind, CommentChange, CommentId, CommentText, MAX_VERSIONS,
+    CommentAuthorKind, CommentChange, CommentId, CommentText, Place, MAX_VERSIONS,
 };
 use nessa_artifacts::infrastructure::{
     ArtifactFiles, Faults, FaultyBytes, FaultyRecords, Gate, MemoryBytes, MemoryRecords,
@@ -77,6 +77,7 @@ impl Shelf {
                 },
                 name: ArtifactName::new("plan.md").unwrap(),
                 fresh: id,
+                place: Place::Top,
             },
             ask: VersionAsk::Publish,
             request: None,

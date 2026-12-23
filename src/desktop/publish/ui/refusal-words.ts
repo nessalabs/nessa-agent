@@ -11,6 +11,7 @@ const limits: Readonly<Record<CloudLimit, string>> = {
   people_at_once: "It has as many people as your plan allows.",
   saved_versions: "It has as many versions as it can keep.",
   library: "Your Library is full.",
+  artifact_storage: "Your artifacts have no more room.",
 }
 
 export function refusalWords(refusal: CloudRefusal): string {

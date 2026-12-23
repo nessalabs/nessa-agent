@@ -1,16 +1,22 @@
 use super::*;
 use crate::application::service::{artifacts::owned_as, load_conversation};
 use crate::application::{
-    ConversationDependencies, ConversationFuture, ConversationLimits, ProviderSessionEraser,
-    ProviderSessionErasers, RequestedConversation, SubmissionMode, SubmittedMessage,
+    AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AgentPlace,
+    ChannelFolders, ConversationAccessPolicyEvaluator, ConversationAgent, ConversationAgentFuture,
+    ConversationAgentSource, ConversationAgents, ConversationDependencies, ConversationFuture,
+    ConversationLimits, FolderRefusal, ProviderSessionEraser, ProviderSessionErasers,
+    RequestedConversation, SubmissionMode, SubmittedMessage,
 };
 use crate::conversation_test_support::{
-    bind_artifact_store, bind_memory_artifacts, only, AcceptingCreationAudit,
+    bind_artifact_store, bind_memory_artifacts, AcceptingAudit, AcceptingCreationAudit,
     AcceptingDeletionAudit, AcceptingModeAudit, Provider, ProviderFactory, RecordingFileLinkAudit,
     RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
 };
+use crate::domain::ChannelPath;
 use crate::domain::ProviderSessionErasure;
-use crate::infrastructure::{CedarConversationAccessPolicy, LocalConversationStore};
+use crate::infrastructure::{
+    CedarConversationAccessPolicy, LocalChannelStore, LocalConversationStore,
+};
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_artifacts::{
     application::{
@@ -21,14 +27,18 @@ use nessa_artifacts::{
 use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::resource_shares::{ShareRole, ShareRow, ShareRows, SharedResource};
-use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
+use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, PrincipalId};
 use nessa_protocol::agents::AgentId;
+use nessa_protocol::conversation::domain::ConversationApprovalMode;
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, ArtifactName, ArtifactSource},
 };
 use nessa_sdk::domain::{
-    agent_execution::{leases::LeaseId, sessions::ExecutionSessionId},
+    agent_execution::{
+        leases::{LeaseId, SandboxProfiles},
+        sessions::ExecutionSessionId,
+    },
     common::value_objects::MediaType,
 };
 use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
@@ -41,9 +51,16 @@ use std::time::Duration;
 
 #[path = "artifact_library/kept.rs"]
 mod kept;
+#[path = "artifact_library/places.rs"]
+mod places;
 
 const OWNER: &str = "person";
 const READER: &str = "kai";
+const MATE: &str = "bea";
+
+fn team() -> GroupId {
+    GroupId::new("team").unwrap()
+}
 
 struct Erased;
 
@@ -56,21 +73,89 @@ impl ProviderSessionEraser for Erased {
     }
 }
 
-struct NoTeams;
+struct Team(Arc<Shared>);
 
-impl GroupClosureReader for NoTeams {
-    fn closure(&self, _: &OrganizationId, _: &PrincipalId) -> Result<GroupClosure, AccessError> {
+impl GroupClosureReader for Team {
+    fn closure(&self, _: &OrganizationId, who: &PrincipalId) -> Result<GroupClosure, AccessError> {
+        let member = who.as_str() == OWNER
+            || (who.as_str() == MATE && !self.0.mate_left.load(Ordering::SeqCst));
         Ok(GroupClosure {
             revision: 1,
-            groups: Vec::new(),
+            groups: member.then(team).into_iter().collect(),
         })
+    }
+}
+
+struct Anywhere(std::path::PathBuf);
+
+impl ChannelFolders for Anywhere {
+    fn accept_folder(&self, chosen: &ChannelPath) -> Result<ChannelPath, FolderRefusal> {
+        Ok(chosen.clone())
+    }
+    fn accept_resource(&self, path: &ChannelPath) -> Result<ChannelPath, FolderRefusal> {
+        Ok(path.clone())
+    }
+    fn make(&self, id: &ChannelId) -> Result<ChannelPath, FolderRefusal> {
+        let folder = self.0.join(id.as_str());
+        std::fs::create_dir_all(&folder).map_err(|_| FolderRefusal::Refused)?;
+        ChannelPath::new(folder).map_err(|_| FolderRefusal::Refused)
+    }
+    fn let_go(&self, _: &ChannelId) -> Result<(), FolderRefusal> {
+        Ok(())
+    }
+}
+
+struct InAnyFolder(Arc<Provider>);
+
+impl InAnyFolder {
+    fn agents() -> ConversationAgents {
+        let provider = Provider::new(Arc::new(ProviderFactory::default()));
+        ConversationAgents::from_source(
+            [AgentId::CLAUDE].into(),
+            AgentId::CLAUDE,
+            Arc::new(Self(Arc::new(provider))),
+        )
+        .unwrap()
+    }
+}
+
+impl ConversationAgentSource for InAnyFolder {
+    fn resolve(&self, _: AgentId) -> ConversationAgentFuture<'_> {
+        let agent = ConversationAgent {
+            workspace: None,
+            provider: self.0.clone(),
+            execution_audit: Arc::new(AcceptingAudit),
+            reserved_output_tokens: 4096,
+            readiness: None,
+            sandbox: SandboxProfiles::HARNESS_DEFAULT,
+        };
+        Box::pin(async move { Ok(Some(agent)) })
+    }
+    fn resolve_for<'a>(
+        &'a self,
+        agent: AgentId,
+        _: &'a str,
+        _: ConversationApprovalMode,
+    ) -> ConversationAgentFuture<'a> {
+        self.resolve(agent)
+    }
+    fn resolve_in<'a>(
+        &'a self,
+        agent: AgentId,
+        _: &'a str,
+        _: ConversationApprovalMode,
+        _: &'a AgentPlace,
+    ) -> ConversationAgentFuture<'a> {
+        self.resolve(agent)
     }
 }
 
 #[derive(Default)]
 struct Shared {
+    no_library: Mutex<Option<(AccessDenial, Vec<Owner>)>>,
     with_reader: Mutex<Vec<(String, Option<u64>)>>,
     down: AtomicBool,
+    mate_left: AtomicBool,
 }
 
 impl ShareRows for Shared {
@@ -118,17 +203,39 @@ fn person(who: &str, action: &str) -> ConversationCaller {
     }
 }
 
+struct LibraryDenied {
+    policy: CedarConversationAccessPolicy,
+    shared: Arc<Shared>,
+}
+
+impl ConversationAccessPolicyEvaluator for LibraryDenied {
+    fn evaluate(&self, ask: &AccessAsk<'_>) -> AccessDecision {
+        match (
+            self.shared.no_library.lock().unwrap().as_ref(),
+            ask.resource,
+        ) {
+            (Some((denial, of)), AccessResource::Library { owner, .. })
+                if ask.action == AccessAction::LibraryEdit && of.contains(owner) =>
+            {
+                AccessDecision::Deny(denial.clone())
+            }
+            _ => self.policy.evaluate(ask),
+        }
+    }
+}
+
 fn library(bound: bool) -> Library {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("gateway");
     nessa_local_storage::create_directory(&root).unwrap();
     let shared = Arc::new(Shared::default());
-    let policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator> = Arc::new(
-        CedarConversationAccessPolicy::new()
+    let policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(LibraryDenied {
+        policy: CedarConversationAccessPolicy::new()
             .unwrap()
-            .with_groups(Arc::new(NoTeams))
+            .with_groups(Arc::new(Team(shared.clone())))
             .with_shares(shared.clone()),
-    );
+        shared: shared.clone(),
+    });
     let storage = Arc::new(RecordStorage::new(root.join("records")).unwrap());
     let metadata = Arc::new(
         LocalConversationStore::open(&root.join("metadata.sqlite3"))
@@ -141,9 +248,7 @@ fn library(bound: bool) -> Library {
         ConversationDependencies {
             input_files: None,
             access_policy: policy,
-            agents: only(Arc::new(Provider::new(
-                Arc::new(ProviderFactory::default()),
-            ))),
+            agents: InAnyFolder::agents(),
             storage: storage.clone(),
             metadata: metadata.clone(),
             mode_audit: Arc::new(AcceptingModeAudit),
@@ -164,6 +269,10 @@ fn library(bound: bool) -> Library {
         None,
     )
     .unwrap();
+    service.bind_channels(
+        Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap()),
+        Arc::new(Anywhere(directory.path().to_owned())),
+    );
     let store = if bound {
         bind_memory_artifacts(&service)
     } else {
@@ -255,6 +364,7 @@ impl Library {
                         owner,
                         name: ArtifactName::new(name).unwrap(),
                         fresh: artifact_id(artifact),
+                        project: None,
                     },
                     ask: VersionAsk::Publish,
                     request: None,
