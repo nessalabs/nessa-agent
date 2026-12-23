@@ -667,11 +667,6 @@
     },
     {
       "from": "nessa-conversation",
-      "to": "rustls",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-conversation",
       "to": "tempfile",
       "piece": "P"
     },
@@ -688,11 +683,6 @@
     {
       "from": "nessa-conversation",
       "to": "tokio/process",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-conversation",
-      "to": "workspace_sdk",
       "piece": "P"
     },
     {
