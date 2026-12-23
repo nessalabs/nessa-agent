@@ -117,9 +117,16 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive timeout --kill-after=30s 2m apt-get install -y --no-install-recommends nftables
           chmod o+x "$HOME"
       - name: Run the area's checks
-        run: ${{ matrix.area == 'enterprise' && 'sudo --preserve-env timeout --kill-after=30s "$((LIMIT_MINUTES * 60 - 60))s" env "PATH=$PATH" "HOME=$HOME"' || '' }} pnpm eval --tier "${{ matrix.tier }}" --only "${{ matrix.area }}" --shard "${{ matrix.shard }}" --profile "${{ matrix.profile }}" ${{ matrix.engine && format('--engine {0}', matrix.engine) || '' }} --out target/eval
+        run: |
+          as_root=()
+          if [ "$AREA" = enterprise ]; then
+            mapfile -d '' -t variables < <(env -0)
+            as_root=(sudo timeout --kill-after=30s "$((LIMIT_MINUTES * 60 - 60))s" env "${variables[@]}")
+          fi
+          "${as_root[@]}" pnpm eval --tier "${{ matrix.tier }}" --only "$AREA" --shard "${{ matrix.shard }}" --profile "${{ matrix.profile }}" ${{ matrix.engine && format('--engine {0}', matrix.engine) || '' }} --out target/eval
         timeout-minutes: ${{ matrix.timeoutMinutes }}
         env:
+          AREA: ${{ matrix.area }}
           LIMIT_MINUTES: ${{ matrix.timeoutMinutes }}
       - name: Take back the files root wrote
         if: ${{ always() && matrix.area == 'enterprise' }}

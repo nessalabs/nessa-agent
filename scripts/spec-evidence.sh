@@ -22,12 +22,21 @@ if [ "$(git rev-parse HEAD)" != "$REVISION" ] || [ -n "$(git status --porcelain 
 fi
 
 ensure_kani() {
-  if ! command -v cargo-kani >/dev/null 2>&1 || ! cargo kani --version 2>/dev/null | grep -q "${KANI_VERSION}"; then
-    cargo install --locked kani-verifier --version "${KANI_VERSION}"
+  local found=""
+  if command -v cargo-kani >/dev/null 2>&1; then
+    found="$(cargo kani --version 2>/dev/null || true)"
   fi
-  if [ ! -d "${HOME}/.kani/kani-${KANI_VERSION}" ]; then
+  if [[ "$found" != *"${KANI_VERSION}"* ]]; then
+    cargo install --locked --force kani-verifier --version "${KANI_VERSION}"
+  fi
+  if [ ! -e "${HOME}/.kani/kani-${KANI_VERSION}/toolchain" ]; then
     cargo kani setup
   fi
+}
+
+prove_crates() {
+  printf '%s\n' "${proved[@]}" |
+    xargs -P 2 -I '{}' spec-test receipt kani --root 'crates/{}' ${stamp[@]+"${stamp[@]}"} -o "$out/kani-{}.json"
 }
 
 ensure_spec_test() {
@@ -58,9 +67,7 @@ if [ "$KANI_ONLY" = "1" ]; then
     exit 0
   fi
   ensure_kani
-  for crate in "${proved[@]}"; do
-    spec-test receipt kani --root "crates/$crate" "${stamp[@]}" -o "$out/kani-$crate.json"
-  done
+  prove_crates
   exit 0
 fi
 
@@ -74,22 +81,20 @@ if [ "${#tested[@]}" -gt 0 ]; then
   packages=()
   for crate in "${tested[@]}"; do packages+=(-p "$crate"); done
   cargo nextest run --profile spec --no-fail-fast "${packages[@]}" -E 'test(/(^|::)(spec|prop)_/)' || true
-  spec-test receipt junit target/nextest/spec/junit.xml --runner nextest "${stamp[@]}" -o "$out/nextest.json"
+  spec-test receipt junit target/nextest/spec/junit.xml --runner nextest ${stamp[@]+"${stamp[@]}"} -o "$out/nextest.json"
   evidence+=(--evidence "$out/nextest.json")
 fi
 
 if [ -n "${VITEST_JUNIT:-}" ] && [ -f "${VITEST_JUNIT}" ]; then
   vitest_junit="$(realpath "$VITEST_JUNIT")"
-  spec-test receipt junit "$vitest_junit" --runner vitest "${stamp[@]}" -o "$out/vitest.json"
+  spec-test receipt junit "$vitest_junit" --runner vitest ${stamp[@]+"${stamp[@]}"} -o "$out/vitest.json"
   evidence+=(--evidence "$out/vitest.json")
 fi
 
 if [ "$SKIP_KANI" != "1" ] && [ "${#proved[@]}" -gt 0 ]; then
   ensure_kani
-  for crate in "${proved[@]}"; do
-    spec-test receipt kani --root "crates/$crate" "${stamp[@]}" -o "$out/kani-$crate.json"
-    evidence+=(--evidence "$out/kani-$crate.json")
-  done
+  prove_crates
+  for crate in "${proved[@]}"; do evidence+=(--evidence "$out/kani-$crate.json"); done
 else
   for receipt in "$out"/kani-*.json; do
     if [ -f "$receipt" ]; then
@@ -98,7 +103,7 @@ else
   done
 fi
 
-spec-test receipt model "$probes" "${stamp[@]}" -o "$out/model.json"
+spec-test receipt model "$probes" ${stamp[@]+"${stamp[@]}"} -o "$out/model.json"
 evidence+=(--evidence "$out/model.json")
 
 tree="$scratch/tree"
