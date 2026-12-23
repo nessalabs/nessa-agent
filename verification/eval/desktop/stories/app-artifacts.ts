@@ -12,7 +12,7 @@ const REWRITTEN = `# Plan\n\nShip on Friday.\n\n${"One more line of the plan.\n"
 const html = `<!doctype html><html><body>
 <button id="read">Read</button><button id="rewrite">Rewrite</button><button id="comment">Comment</button><output id="said"></output>
 <script>
-const { client: { artifacts }, attachments } = nessa
+const { artifacts, sessions, files } = nessa.client
 const say = (text) => { document.getElementById("said").textContent = text }
 const press = (id, act) => {
   document.getElementById(id).onclick = () => { say("working"); act().then(say, (cause) => say("refused " + nessa.refusal(cause))) }
@@ -21,7 +21,7 @@ const plan = async () => (await artifacts.list({ sort: "newest" })).rows.find((r
 press("read", async () => {
   const found = await plan()
   if (!found) return "no plan"
-  return "read " + (await (await attachments.fetch(found.conversationId, found)).text()).split("\\n")[2]
+  return "read " + (await (await files.read({ conversationId: found.conversationId, digest: found.digest, mimeType: found.mimeType, size: found.size })).text()).split("\\n")[2]
 })
 press("rewrite", async () => {
   const { conversationId, artifactId, version } = await plan()
@@ -29,8 +29,8 @@ press("rewrite", async () => {
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", await bytes.arrayBuffer()))
   const digest = "sha256:" + Array.from(hash, (byte) => byte.toString(16).padStart(2, "0")).join("")
   const mimeType = "text/markdown"
-  const begun = await attachments.begin(conversationId, { digest, mimeType, size: bytes.size })
-  const upload = begun.state === "stored" ? begun.stored : await attachments.upload(begun.ticket, { mimeType, bytes })
+  const begun = await sessions.beginAttachmentUpload({ conversationId, digest, mimeType, size: bytes.size })
+  const upload = begun.state === "stored" ? begun : await files.upload({ ticket: begun.ticket, mimeType, bytes })
   const kept = await artifacts.addVersion({ conversationId, artifactId, baseVersion: version, upload: { digest: upload.digest, size: upload.size }, replace: false })
   return "version " + kept.version
 })

@@ -45,7 +45,7 @@ import {
 } from "../protocol/issue-validate.js"
 import { checkedShape } from "../protocol/product-shape.js"
 import { checkedRequests } from "./checked-requests.js"
-import { readTransfer } from "./transfers.js"
+import { readTransfer, transferCalls } from "./transfers.js"
 
 export interface IssueSlotRead {
   readonly issueVersion: number
@@ -152,11 +152,7 @@ export function createIssueApi(port: RpcRequester, follower: Follower): IssueApi
         return { issueVersion, sourceVersion, opened: { pageId, page } }
       if (pageId === undefined || !transfer) return { issueVersion, sourceVersion }
       try {
-        const bytes = await readTransfer(
-          session,
-          transfer,
-          ProductMethod.AppsTransferRead,
-        )
+        const bytes = await readTransfer(transferCalls(session), transfer)
         const parsed: unknown = JSON.parse(
           new TextDecoder("utf-8", { fatal: true }).decode(bytes),
         )

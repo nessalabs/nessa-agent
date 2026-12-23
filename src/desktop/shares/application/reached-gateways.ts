@@ -168,7 +168,7 @@ export function reachedGateways<S, W extends GuestSource>(
   let ending = false
   let pages = RECEIVED_PAGES
   let running: { id: string; reaches: Reaches } | undefined
-  const sessions = new Map<string, S>()
+  const signedIn = new Map<string, S>()
   const sources = new Map<
     string,
     { route: number; source: W; off: () => void; entry: ReachedEntry<W> }
@@ -181,7 +181,7 @@ export function reachedGateways<S, W extends GuestSource>(
   const newestAsked = new Map<string, number>()
 
   const liveSession = (gatewayKey: string): S | undefined => {
-    const session = sessions.get(gatewayKey)
+    const session = signedIn.get(gatewayKey)
     return held.get(gatewayKey)?.shown === "live" &&
       session !== undefined &&
       ports.open(session)
@@ -325,8 +325,8 @@ export function reachedGateways<S, W extends GuestSource>(
   const changed =
     (id: string) => (gatewayKey: string, view: ReachView<S> | undefined) => {
       if (running?.id !== id) return
-      if (view?.session === undefined) sessions.delete(gatewayKey)
-      else sessions.set(gatewayKey, view.session)
+      if (view?.session === undefined) signedIn.delete(gatewayKey)
+      else signedIn.set(gatewayKey, view.session)
       if (view === undefined) return
       set(reachedShown(held, gatewayKey, view.shown))
       if (view.shown === "live") ask(gatewayKey)
@@ -336,7 +336,7 @@ export function reachedGateways<S, W extends GuestSource>(
   const letGo = async () => {
     const was = running
     running = undefined
-    sessions.clear()
+    signedIn.clear()
     if (held.size > 0) set(new Map())
     await was?.reaches.stop()
   }
@@ -345,7 +345,7 @@ export function reachedGateways<S, W extends GuestSource>(
   const restart = async () => {
     const was = running
     running = undefined
-    sessions.clear()
+    signedIn.clear()
     set(reachedRestarted(held, () => ++generations))
     await was?.reaches.stop()
   }

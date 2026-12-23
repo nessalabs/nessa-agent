@@ -171,7 +171,6 @@ async fn credentials(
         .await
         .ok_or(Failure::CredentialsUnavailable)?;
     Ok(github
-        .routes
         .live
         .as_ref()
         .ok_or(Failure::UnconfiguredStage)?

@@ -1,25 +1,17 @@
 import {
-  NessaCloudAccountError,
   NessaCloudErrorCode,
   NessaCloudProvider,
   NessaCloudSignInCause,
   NessaCloudTier,
+  failedRun,
+  refusalAmong,
+  type ClientGroups,
   type NessaCloudAccount,
-  type NessaCloudApi,
   type NessaCloudDirectoryState,
   type NessaCloudStatus,
 } from "@nessa/client/internal"
 
-export interface NessaCloudClient {
-  readonly nessaCloud?: NessaCloudApi
-}
-
-function requireNessaCloud(client: NessaCloudClient): NessaCloudApi {
-  if (!client.nessaCloud) {
-    throw new Error("Nessa Cloud unavailable")
-  }
-  return client.nessaCloud
-}
+export type NessaCloudCalls = Pick<ClientGroups, "cloud">
 
 export interface NessaCloudProviderOption {
   readonly id: NessaCloudProvider
@@ -124,9 +116,13 @@ export interface NessaCloudProblem {
 
 export const noNessaCloudProblem: NessaCloudProblem = { text: "" }
 
+const cloudRefusal = refusalAmong(NessaCloudErrorCode)
+
 export function nessaCloudProblem(cause: unknown, fallback: string): NessaCloudProblem {
-  if (!(cause instanceof NessaCloudAccountError)) return { text: fallback }
-  return { text: nessaCloudErrorText(cause.refusal, fallback), runId: cause.runId }
+  return {
+    text: nessaCloudErrorText(cloudRefusal(cause), fallback),
+    runId: failedRun(cause),
+  }
 }
 
 export const nessaCloudSignInElsewhere = "A sign-in started somewhere else is waiting"
@@ -187,16 +183,16 @@ export interface NessaCloudGateway {
 }
 
 export function nessaCloudGateway(
-  connected: () => Promise<NessaCloudClient>,
+  connected: () => Promise<NessaCloudCalls>,
   open: (url: string) => void,
   pollMs = 2000,
 ): NessaCloudGateway {
   return {
-    read: async () => requireNessaCloud(await connected()).status(),
+    read: async () => (await connected()).cloud.getStatus(),
     signIn: async (provider) =>
-      requireNessaCloud(await connected()).signIn(provider ? { provider } : undefined),
-    cancelSignIn: async () => requireNessaCloud(await connected()).cancelSignIn(),
-    disconnect: async () => requireNessaCloud(await connected()).disconnect(),
+      (await connected()).cloud.signIn(provider ? { provider } : {}),
+    cancelSignIn: async () => (await connected()).cloud.cancelSignIn(),
+    disconnect: async () => (await connected()).cloud.disconnect(),
     open,
     pollMs,
   }

@@ -2,10 +2,11 @@ import {
   credentialBounds,
   gatewayReaderPermissions,
   readPermissions,
+  refusalCode,
   workPermissions,
-  type AuthApi,
-  type CredentialApi,
+  type ClientGroups,
 } from "@nessa/client/internal"
+import { everyCredential } from "../../adapters/linked-device"
 import {
   grantsFor,
   outsideKeysOf,
@@ -20,10 +21,7 @@ export const scopeActions: ScopeActions = {
   chats: [...readPermissions, ...workPermissions],
 }
 
-export interface OutsideKeysClient {
-  readonly auth: Pick<AuthApi, "session">
-  readonly credentials: CredentialApi
-}
+export type OutsideKeysCalls = Pick<ClientGroups, "connection" | "organization">
 
 /** A made key: the secret only when this was the request's first answer. */
 export interface MadeKey {
@@ -37,43 +35,63 @@ export interface OutsideKeysGateway {
   revoke(credentialId: string, requestId: string): Promise<void>
 }
 
+async function inWords<Answer>(change: Promise<Answer>): Promise<Answer> {
+  try {
+    return await change
+  } catch (cause) {
+    const words =
+      refusalCode(cause) !== undefined
+        ? "the gateway refused it"
+        : "the gateway did not answer"
+    throw new Error(words, { cause })
+  }
+}
+
 export function outsideKeysGateway(
-  connected: () => Promise<OutsideKeysClient>,
+  connected: () => Promise<OutsideKeysCalls>,
 ): OutsideKeysGateway {
   return {
     async list() {
-      const client = await connected()
-      const listed = await client.credentials.list()
-      return outsideKeysOf(listed.credentials, listed.outdated, scopeActions)
+      const { credentials, outdated } = await everyCredential(await connected())
+      return outsideKeysOf(credentials, outdated, scopeActions)
     },
     async make(name, scope, requestId) {
-      const client = await connected()
-      const session = await client.auth.session()
+      const { connection, organization } = await connected()
+      const session = await inWords(connection.get())
       const principalId = outsidePrincipal(
         requestId,
         name,
         credentialBounds.principalIdBytes,
       )
-      const result = await client.credentials.issue({
-        requestId,
-        principal: { id: principalId, kind: "integration" },
-        membership: {
-          id: principalId,
-          principalId,
-          organizationId: session.organizationId,
-          role: "member",
-          state: "active",
-        },
-        expiresAt: null,
-        grants: grantsFor(scopeActions[scope], session.organizationId, session.gatewayId),
-      })
+      const result = await inWords(
+        organization.issueCredential(
+          {
+            principal: { id: principalId, kind: "integration" },
+            membership: {
+              id: principalId,
+              principalId,
+              organizationId: session.organizationId,
+              role: "member",
+              state: "active",
+            },
+            expiresAt: null,
+            grants: grantsFor(
+              scopeActions[scope],
+              session.organizationId,
+              session.gatewayId,
+            ),
+          },
+          { requestId },
+        ),
+      )
       return {
         credentialId: result.credential.id,
         ...("secret" in result ? { secret: result.secret } : {}),
       }
     },
     async revoke(credentialId, requestId) {
-      await (await connected()).credentials.revoke(credentialId, requestId)
+      const { organization } = await connected()
+      await inWords(organization.revokeCredential({ credentialId }, { requestId }))
     },
   }
 }
