@@ -140,7 +140,7 @@ use a temporary folder where the real store needs one.
   Required scenarios: a-refusal-says-what-the-service-knows, what-the-service-may-meet-is-listed, an-agent-that-exited-says-how
 - **SESSAREA-035**: A model or an agent that was not chosen, though its work began, is refused with the reason and with `selectionOutcome: notApplied`, which speaks of the whole request, while `applied` speaks of this call. It is said beside any reason, also one every method shares or one the list lacks. An approval mode whose waiting question could not be answered says what became of the question. A model or agent name that is none is refused after the door and nothing is tried.
   Required scenarios: a-choice-that-was-not-made-is-told-so, an-answer-that-failed-says-what-became-of-the-question, a-model-or-agent-that-is-none
-- **SESSAREA-034**: Through a running gateway, a person's app changes the model and the approval mode, puts waiting turns in another order, removes one and closes the chat, and the turns run in the order they were given.
+- **SESSAREA-034**: Through a running gateway, a person's app changes the approval mode, puts waiting turns in another order, removes one, changes the model and closes the chat, and the turns run in the order they were given.
   Required scenarios: a-chat-is-run-from-the-app
 
 ## Plan

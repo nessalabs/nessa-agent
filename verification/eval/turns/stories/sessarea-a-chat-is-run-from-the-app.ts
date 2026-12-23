@@ -26,21 +26,6 @@ export default story(
       "ask",
     )
 
-    const listed = await listedModels(client)
-    const model = (await chats.read(conversationId)).runtime?.model
-    const other = otherModel(
-      listed,
-      listed.find((row) => row.agent === "claude" && row.modelId === model),
-    )
-    assert.ok(other, "the gateway lists a second model")
-    const chosen = await chats.setModel(conversationId, other.modelId)
-    assert.equal(chosen.model, other.modelId)
-    assert.equal((await chats.read(conversationId)).runtime?.model, other.modelId)
-    await assert.rejects(chats.setModel(conversationId, other.modelId), (error) => {
-      assert.equal(code(error), "model_change_not_applied")
-      return true
-    })
-
     assert.equal((await chats.setApprovalMode(conversationId, "auto")).mode, "auto")
     assert.equal((await chats.read(conversationId)).approvalMode, "auto")
     await assert.rejects(chats.startFresh(conversationId), (error) => {
@@ -89,6 +74,21 @@ export default story(
       .filter((frame) => frame.includes('"session/prompt"'))
       .flatMap((frame) => /turn-(first|second|third)/.exec(frame)?.[0] ?? [])
     assert.deepEqual(heard, ["turn-third", "turn-first"])
+
+    const listed = await listedModels(client)
+    const model = (await chats.read(conversationId)).runtime?.model
+    const other = otherModel(
+      listed,
+      listed.find((row) => row.agent === "claude" && row.modelId === model),
+    )
+    assert.ok(other, "the gateway lists a second model")
+    const chosen = await chats.setModel(conversationId, other.modelId)
+    assert.equal(chosen.model, other.modelId)
+    assert.equal((await chats.read(conversationId)).runtime?.model, other.modelId)
+    await assert.rejects(chats.setModel(conversationId, other.modelId), (error) => {
+      assert.equal(code(error), "model_change_not_applied")
+      return true
+    })
 
     assert.equal((await chats.close(conversationId)).applied, true)
     assert.equal((await chats.read(conversationId)).conversationId, conversationId)
