@@ -162,6 +162,9 @@ fn accepted_by_the_domain(record: &InvocationRecord) -> bool {
                 .record_local_cancellation(stop.cancellation().unwrap())
                 .is_ok()
         })
+        && record
+            .local_outcome
+            .is_none_or(|outcome| history.record_local_outcome(outcome).is_ok())
         && record.result.as_ref().is_none_or(|result| {
             history
                 .record_local_result(result.as_ref().copied().map_err(|_| ()))
@@ -435,6 +438,7 @@ impl Session {
                     return None;
                 }
                 turn.record.result = Some(result.clone());
+                turn.record.local_outcome = result.as_ref().ok().copied();
                 turn.result = name;
                 accepted_by_the_domain(&turn.record).then(|| Some(Step::Result(outcome(result))))
             }
