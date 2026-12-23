@@ -16,6 +16,7 @@ import {
   usedLittle,
   type PageGatewayAnswers,
 } from "../../testing/page-gateway"
+import type { CopyPlace } from "../../model/bring"
 import { publishContract } from "../../testing/publish-contract"
 import { asPublishClient, gatewayPublish } from "./gateway-publish"
 
@@ -72,6 +73,26 @@ const methodsOf = ({ gateway }: ReturnType<typeof gatewayWorld>) =>
   gateway.sent.map(({ method }) => method)
 
 describe("what only a gateway can answer", () => {
+  it("[BUILDUI-005|test|copy-place] sends where the copy goes, and tells a place that is gone from a page that is", async () => {
+    const { source, gateway } = gatewayWorld()
+    const url = "https://trip-sam.nessa.page"
+    const bring = (place: CopyPlace) =>
+      refusedBy(source.bring("press-1", { kind: "copy", url, place }))
+    for (const place of [{ folderId: "team" }, { channelId: "trips" }, {}]) {
+      await bring(place)
+      expect(gateway.sent.at(-1)).toMatchObject({
+        method: "page.copy",
+        params: { place },
+      })
+    }
+    for (const code of [PageErrorCode.FolderNotFound, PageErrorCode.ProjectNotFound]) {
+      gateway.set({ refuse: { "page.copy": code } })
+      expect(await bring({ folderId: "team" })).toEqual({ kind: "place_gone" })
+    }
+    gateway.set({ refuse: { "page.copy": PageErrorCode.PageNotFound } })
+    expect(await bring({})).toEqual({ kind: "gone" })
+  })
+
   it("[CLOUDUI-012|test|refusals-told-apart] every refusal of the gateway has its own meaning, and none reads as a lost answer", async () => {
     for (const code of Object.values(PageErrorCode)) {
       const { source, pageId } = gatewayWorld("publish-live", {

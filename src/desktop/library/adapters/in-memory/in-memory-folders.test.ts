@@ -53,6 +53,17 @@ partContract<FolderChange>("the folders stand-in", () => {
 })
 
 describe("the folders stand-in", () => {
+  it("[LIBACT-009|test|copy-place-gone] keeps a new copy in a folder it has, and in no other", async () => {
+    const part = folders()
+    const copy = { gatewayId: "a", artifactId: "copy-1" }
+    expect(part.keep(copy, "f")).toMatchObject({ name: "F" })
+    expect(part.folderOf(copy)).toBe("f")
+    const elsewhere = { gatewayId: "a", artifactId: "copy-2" }
+    const lost = Promise.resolve().then(() => part.keep(elsewhere, "gone"))
+    expect(await refusalFrom(lost)).toEqual({ kind: "place_gone" })
+    expect(part.folderOf(elsewhere)).toBeUndefined()
+  })
+
   it("[LIBACT-004|test|deleted-folder-keeps-its-artifacts] leaves them outside any folder", async () => {
     const part = folders()
     expect(part.folderOf(x)).toBe("f")

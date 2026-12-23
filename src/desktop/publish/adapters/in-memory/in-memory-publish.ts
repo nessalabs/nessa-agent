@@ -15,7 +15,7 @@ import {
   type PublishStop,
   withReady,
 } from "../../model/page"
-import type { BringFrom, Brought } from "../../model/bring"
+import type { BringFrom, Brought, CopyPlace } from "../../model/bring"
 import type { FirstPublish, PageChange } from "../../model/page-change"
 import {
   changedPage,
@@ -40,7 +40,7 @@ export interface PublishSeed {
   readonly ending: string
   readonly longestName: number
   readonly mergesQuietly: boolean
-  readonly keepCopy?: (from: ArtifactRef, to: ArtifactRef) => void
+  readonly keepCopy?: (from: ArtifactRef, to: ArtifactRef, place: CopyPlace) => void
 }
 
 export interface InMemoryPublish extends PublishSource {
@@ -175,13 +175,13 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
     pages.set(change.pageId, changedPage(now, change, tools))
     if (change.kind === "merge") finishMerge(change.pageId)
   })
-  const copied = (url: string): Brought => {
+  const copied = ({ url, place }: Extract<BringFrom, { kind: "copy" }>): Brought => {
     const found = [...pages.values()].find(({ page }) => page.url === url)
     if (!found || found.page.access === "private" || found.page.state !== "live")
       return refuse({ kind: "gone" })
     if (!found.page.options.copies) refuse({ kind: "copies_off" })
     const made = newArtifact()
-    if (found.page.artifact) seed.keepCopy?.(found.page.artifact, made)
+    if (found.page.artifact) seed.keepCopy?.(found.page.artifact, made, place)
     return { artifact: made, version: 1 }
   }
   const liveHere = ({
@@ -214,7 +214,7 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
     artifactId: newId("artifact"),
   })
   const brought = (from: BringFrom) =>
-    from.kind === "copy" ? copied(from.url) : liveHere(from)
+    from.kind === "copy" ? copied(from) : liveHere(from)
   return {
     count,
     standing: (artifact) =>

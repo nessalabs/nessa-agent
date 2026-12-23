@@ -155,8 +155,19 @@ function sampleParts(
     }),
     ...(scene
       ? {
-          cloud: sampleCloud(scene, { now, after }, undefined, (from, to) =>
-            artifacts.copy(from.artifactId, to.artifactId),
+          cloud: sampleCloud(
+            scene,
+            { now, after },
+            undefined,
+            (from, to, { folderId, channelId }) => {
+              const inside =
+                folderId === undefined ? undefined : folders?.keep(to, folderId)
+              artifacts.copy(
+                from.artifactId,
+                to.artifactId,
+                inside?.channelId ?? channelId,
+              )
+            },
           ),
         }
       : {}),

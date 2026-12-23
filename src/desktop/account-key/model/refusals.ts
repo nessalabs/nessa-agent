@@ -30,6 +30,7 @@ export function refusalText(refusal: CloudRefusal): string {
     case "page_stopped":
     case "not_allowed":
     case "gone":
+    case "place_gone":
     case "already_invited":
     case "limit_reached":
     case "address_taken":

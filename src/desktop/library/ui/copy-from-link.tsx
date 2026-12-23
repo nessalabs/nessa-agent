@@ -11,8 +11,12 @@ import {
 import type { ArtifactRef } from "../../cloud/model/artifact-ref"
 import { CopyPage } from "../../publish/ui/builders"
 import type { ArtifactSource } from "../../workspace/application/ports"
+import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
+import type { Channel } from "../../workspace/model/workspace-index"
 import { LibraryHost } from "../library-host"
+import { copyPlaces, placeOpen } from "../model/copy-places"
 import type { LibraryMaking } from "./library-folders"
+import type { LibraryFolders } from "./use-library-folders"
 import type { LibraryShelf } from "./use-library-shelf"
 
 export interface CopyFromLink {
@@ -22,14 +26,27 @@ export interface CopyFromLink {
 }
 
 export function useCopyFromLink(
-  { place, go, places }: Pick<LibraryShelf, "place" | "go" | "places">,
+  {
+    place,
+    go,
+    places,
+    folders,
+  }: Pick<LibraryShelf, "place" | "go" | "places"> & {
+    readonly folders: Pick<LibraryFolders, "all">
+  },
+  channels: readonly Channel[],
   copied: (artifact: ArtifactRef) => void,
 ): CopyFromLink {
   const [asking, setAsking] = useState(false)
   const add = useRef<HTMLButtonElement>(null)
   const { pages } = places.known
   const publishes = pages !== undefined && pages !== "absent"
-  const offered = publishes && place.project === null && place.folder === null
+  const choices = useMemo(
+    () => copyPlaces(folders.all, channels, LOCAL_GATEWAY_ID),
+    [folders.all, channels],
+  )
+  const here = placeOpen(place, choices, channels, LOCAL_GATEWAY_ID)
+  const offered = publishes && here !== undefined
   const making = useMemo(
     () => (offered ? { copy: () => setAsking(true) } : {}),
     [offered],
@@ -43,10 +60,16 @@ export function useCopyFromLink(
     add,
     box: asking ? (
       <CopyPage
+        places={choices}
+        {...(here ? { startsAt: here } : {})}
         onClose={close}
-        onOpen={({ artifact }) => {
+        onOpen={({ artifact }, chosen) => {
           close()
-          go({ type: "openAt", tab: "artifacts" })
+          go({
+            type: "openAt",
+            tab: "artifacts",
+            ...choices.find(({ id }) => id === chosen?.id)?.opens,
+          })
           copied(artifact)
         }}
       />

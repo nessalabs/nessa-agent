@@ -94,7 +94,7 @@ export function ChoiceMenu<T extends string>({
           {chevron}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align={align} sideOffset={6}>
+      <DropdownMenuContent align={align} sideOffset={6} className="choice-menu-list">
         <MenuRadioGroup
           value={value ?? ""}
           onValueChange={(next) => {

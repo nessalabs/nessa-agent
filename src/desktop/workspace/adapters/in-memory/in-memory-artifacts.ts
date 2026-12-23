@@ -65,7 +65,7 @@ export interface InMemoryArtifacts extends ArtifactSource, ArtifactChanges {
   add(artifact: { readonly name: string; readonly channelId?: string }): LibraryWireRow
   rename(key: Pick<ArtifactKey, "artifactId">, from: string, name: string): boolean
   moved(key: Pick<ArtifactKey, "artifactId">): number
-  copy(from: string, to: string): void
+  copy(from: string, to: string, channelId?: string): void
 }
 
 const person: ArtifactAuthor = { kind: "person", person: "you", personName: "You" }
@@ -226,13 +226,19 @@ export function inMemoryArtifacts({
   }
 
   return {
-    copy(from, to) {
+    copy(from, to, channelId) {
       const { version, text } = newestOf(
         find({ gatewayId: LOCAL_GATEWAY_ID, artifactId: from }),
       )
       const file = { artifactId: to, name: version.name, mimeType: version.mimeType }
       held.set(to, {
-        listed: { kind: "page", reach: "own", publisher: "person", agoMs: 0 },
+        listed: {
+          kind: "page",
+          reach: "own",
+          publisher: "person",
+          agoMs: 0,
+          ...(channelId === undefined ? {} : { channelId }),
+        },
         versions: [{ version: versionOf(file, 1, text, person), text }],
         comments: [],
         change: 1,

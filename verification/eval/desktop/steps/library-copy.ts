@@ -2,7 +2,12 @@ import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import { waitFor, type CheckContext } from "../../src/index.ts"
 import { chooseLayout } from "../../issues/window/issues-view.ts"
-import { menuItem, openSampleLibrary, waitForFocus } from "../pages/library-folders.ts"
+import {
+  menuItem,
+  openSampleLibrary,
+  tile,
+  waitForFocus,
+} from "../pages/library-folders.ts"
 import {
   frontName,
   libraryCard,
@@ -48,15 +53,6 @@ export async function copyFromALink(
   await page.getByRole("button", { name: "Not now" }).click()
   await field.waitFor({ state: "detached" })
 
-  await page.locator("[data-library-own-folder]").first().click()
-  await page.locator(".library-crumb-back").waitFor()
-  assert.equal(
-    await page.locator("[data-library-add]").count(),
-    0,
-    "a copy goes to no folder, so a folder does not offer it",
-  )
-
-  await page.getByRole("button", { name: "Library", exact: true }).last().click()
   await copyOpensInATab(page, abort)
 }
 
@@ -77,8 +73,17 @@ async function copyOpensInATab(page: Page, abort: AbortSignal) {
   await page.getByRole("tab", { name: "Artifacts" }).click()
   await libraryCard(page, "sprint-board.html").waitFor()
 
+  await tile(page, "Games").click()
+  await page.locator(".library-crumb-back").waitFor()
   await page.locator("[data-library-add]").click()
   await menuItem(page, "Copy from a link…").click()
+  const place = page.getByRole("button", { name: /^Put it in/ })
+  assert.equal(await place.innerText(), "Games", "the open folder is chosen")
+  await place.focus()
+  await page.keyboard.press("Enter")
+  await page.getByRole("menuitemradio", { name: "Trips › Lisbon" }).waitFor()
+  await page.getByRole("menuitemradio", { name: "Team" }).click()
+  await waitForFocus(page, "Put it in: Team", abort, "back on the chosen place")
   await page.getByRole("textbox", { name: "Link to the app" }).fill(link)
   await page.getByRole("button", { name: "Make a copy" }).click()
   await waitFor(
@@ -89,4 +94,7 @@ async function copyOpensInATab(page: Page, abort: AbortSignal) {
   )
   assert.notEqual(await frontName(page), "Library", "the copy is in front")
   await page.locator(".artifact-tab:not([hidden])").waitFor()
+  await openLibraryPlace(page)
+  assert.equal(await page.locator(".library-title").innerText(), "Team")
+  await libraryCard(page, "sprint-board.html").waitFor()
 }

@@ -18,6 +18,7 @@ import type { OutgoingMessage } from "../../workspace/application/ports"
 import type { SessionStatus, SessionSummary } from "../../workspace/model/workspace-index"
 import type { ArtifactHere } from "../adapters/gateway/artifact-here"
 import type { PublishSource } from "../application/ports"
+import type { CopyPlace } from "../model/bring"
 import type { PageAccess, PageSummary, PersonRole, PublishedPage } from "../model/page"
 import type { PageChange } from "../model/page-change"
 
@@ -438,7 +439,8 @@ export function pageGateway(
         releaseId: own(params.release),
       }),
     "page.copy": async (params) => {
-      const asked = { kind: "copy", url: String(params.url) } as const
+      const place: CopyPlace = params.place ?? {}
+      const asked = { kind: "copy", url: String(params.url), place } as const
       const { artifact, version } = await source.bring(String(params.requestId), asked)
       return broughtAnswer(params, artifact, version)
     },

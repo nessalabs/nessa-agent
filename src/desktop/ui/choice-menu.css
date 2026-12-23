@@ -55,3 +55,11 @@
   width: 16px;
   height: 16px;
 }
+
+.choice-menu-list {
+  max-width: min(360px, var(--radix-dropdown-menu-content-available-width));
+}
+
+.choice-menu-list [role="menuitemradio"] {
+  overflow-wrap: anywhere;
+}

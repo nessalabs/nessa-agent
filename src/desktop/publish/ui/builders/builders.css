@@ -90,3 +90,14 @@
   color: var(--desktop-muted);
   font-size: inherit;
 }
+
+.building-place > .publish-row-text {
+  flex: none;
+}
+
+.building-place > .publish-pick.choice-menu[data-align="end"] {
+  max-width: 100%;
+  min-width: 0;
+  flex-shrink: 1;
+  margin-inline-start: auto;
+}

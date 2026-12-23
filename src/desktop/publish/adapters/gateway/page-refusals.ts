@@ -12,7 +12,10 @@ import {
   type CloudRefusal,
 } from "../../../cloud/model/refusal"
 
-type Plain = Exclude<CloudRefusal["kind"], "limit_reached" | "recovery_code_needed">
+type Plain = Exclude<
+  CloudRefusal["kind"],
+  "limit_reached" | "wrong_code" | "recovery_code_missing" | "recovery_code_needed"
+>
 
 const refusals: Readonly<Record<PageErrorCode, Plain | { readonly limit: CloudLimit }>> =
   {
@@ -25,8 +28,8 @@ const refusals: Readonly<Record<PageErrorCode, Plain | { readonly limit: CloudLi
     [PageErrorCode.AccountKeyMissing]: "account_key_missing",
     [PageErrorCode.UsernameNeeded]: "username_needed",
     [PageErrorCode.ArtifactNotFound]: "gone",
-    [PageErrorCode.FolderNotFound]: "gone",
-    [PageErrorCode.ProjectNotFound]: "gone",
+    [PageErrorCode.FolderNotFound]: "place_gone",
+    [PageErrorCode.ProjectNotFound]: "place_gone",
     [PageErrorCode.LibraryLimitReached]: { limit: "library" },
     [PageErrorCode.VersionCap]: { limit: "saved_versions" },
     [PageErrorCode.UnpublishedVersions]: "unpublished_versions",

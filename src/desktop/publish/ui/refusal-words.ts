@@ -42,6 +42,8 @@ export function refusalWords(refusal: CloudRefusal): string {
       return "You can’t do this here."
     case "gone":
       return "It isn’t there any more."
+    case "place_gone":
+      return "That folder or project isn’t there any more. Choose another place."
     case "already_invited":
       return "They’re already on this page. Change what they can do under People."
     case "limit_reached":

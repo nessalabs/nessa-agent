@@ -1,24 +1,54 @@
 import { useId, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
-import { copyFrom, type Brought } from "../../model/bring"
+import { ChoiceMenu } from "../../../ui/choice-menu"
+import {
+  copyFrom,
+  type BringFrom,
+  type Brought,
+  type CopyChoice,
+  isSamePlace,
+  type CopyPlace,
+} from "../../model/bring"
+import { maySend, type HeldChange } from "../../../cloud/model/held"
 import { ShareFrame } from "../share-frame"
 import { isBusy, PressNote } from "./press-note"
 import { useBroughtOnce } from "./use-building"
 import "./builders.css"
 
+const noPlaces: readonly CopyChoice[] = []
+
+function placeGone(change: HeldChange<BringFrom>): CopyPlace | undefined {
+  return (change.kind === "refused" || change.kind === "unsure") &&
+    change.refusal.kind === "place_gone" &&
+    change.change.kind === "copy"
+    ? change.change.place
+    : undefined
+}
+
 export function CopyPage({
   url,
+  places = noPlaces,
+  startsAt,
   onClose,
   onOpen,
 }: {
   url?: string
+  places?: readonly CopyChoice[]
+  startsAt?: CopyChoice
   onClose: () => void
-  onOpen: (brought: Brought) => void
+  onOpen: (brought: Brought, chosen: CopyChoice | undefined) => void
 }) {
-  const { change, press, note } = useBroughtOnce(onOpen)
+  const [chosen, setChosen] = useState(startsAt)
+  const { change, press, note } = useBroughtOnce((brought) => onOpen(brought, chosen))
   const [typed, setTyped] = useState("")
   const form = useId()
-  const from = copyFrom(url ?? typed)
+  const from = copyFrom(url ?? typed, chosen?.place)
+  const gone = placeGone(change)
+  const goesElsewhere = gone !== undefined && !isSamePlace(gone, chosen?.place)
+  const options =
+    !chosen || places.some(({ id }) => id === chosen.id)
+      ? places
+      : [{ id: chosen.id, label: chosen.label, disabled: true }, ...places]
   return (
     <ShareFrame
       title="Make your own copy"
@@ -35,7 +65,7 @@ export function CopyPage({
             size="30"
             disabled={!from || isBusy(change)}
           >
-            {change.kind === "unsure"
+            {change.kind === "unsure" && !goesElsewhere
               ? "Try again"
               : isBusy(change)
                 ? "Copying…"
@@ -68,7 +98,22 @@ export function CopyPage({
           </div>
         ) : null}
       </form>
-      <PressNote note={note} isRetriedBelow />
+      {chosen && options.length > 1 ? (
+        <div className="publish-row building-place">
+          <span className="publish-row-text">Put it in</span>
+          <ChoiceMenu
+            tone="quiet"
+            align="end"
+            className="publish-pick"
+            label="Put it in"
+            value={chosen.id}
+            options={options}
+            disabled={!maySend(change) && gone === undefined}
+            onChange={(id) => setChosen(places.find((each) => each.id === id))}
+          />
+        </div>
+      ) : null}
+      <PressNote note={goesElsewhere ? undefined : note} isRetriedBelow />
     </ShareFrame>
   )
 }
