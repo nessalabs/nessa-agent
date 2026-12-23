@@ -18,14 +18,9 @@ export function rustMethodTypes({
   const names = Object.keys(methods)
   const errors = errorEnumByMethod(names, defs, errorTable)
   const listed = names.filter((method) => facts[method].errors !== undefined)
-  const used = [
-    ...new Set(
-      names
-        .filter((method) => !listed.includes(method))
-        .map((method) => errors[method])
-        .filter((name) => name !== null),
-    ),
-  ].sort()
+  const unlisted = names.filter((method) => facts[method].errors === undefined)
+  const found = new Set(unlisted.map((method) => errors[method]))
+  const used = Object.keys(defs).filter((name) => found.has(name))
   const path = (name) =>
     Object.hasOwn(externalTypes, name) ? externalTypes[name] : `dto::${name}`
   const errorPath = (name) => `${sharedEnums.has(name) ? "outcomes" : "dto"}::${name}`

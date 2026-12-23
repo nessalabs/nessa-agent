@@ -52,6 +52,10 @@ export const NOT_SHARED = Object.freeze({
     "Answers differ on each system, so its own step runs before the shared ones.",
   ),
   "nessa-mcp": elsewhere("local-auth.yml", "In steps of its own, on Linux and macOS."),
+  "nessa-policy-table": elsewhere(
+    "local-auth.yml",
+    "Once on Linux, in a step of its own.",
+  ),
   "nessa-postgres": elsewhere("store-contract.yml", "Its tests need a Postgres service."),
   "nessa-sandbox": elsewhere("local-auth.yml", "Once on Linux, in a step of its own."),
   "nessa-sandbox-runner": elsewhere(
