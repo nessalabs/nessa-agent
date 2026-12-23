@@ -48,7 +48,8 @@ Owed == HistoryOwed /\ ~spent
 \* What the gateway publishes: the history's mark, kept only while the
 \* retry loop holds it.
 RetryOwed == HistoryOwed /\ ~spent
-\* The agent was given the words in no try, a newer message went past it, and
+\* The agent was given the words in no try, a newer message went past it (`moved`,
+\* which a usage limit ahead of it counts as too), and
 \* nobody decided about it. A decision can be a person's stop, so it says no more.
 NeverGiven == \A i \in 1..Len(tries) : tries[i] = "unsent"
 NotSent == NeverGiven /\ moved /\ ~declined

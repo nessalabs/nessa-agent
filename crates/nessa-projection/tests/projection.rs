@@ -4412,6 +4412,19 @@ fn spec_embed_019_a_message_nothing_will_send_is_marked_not_sent() {
 }
 
 #[test]
+fn spec_embed_019_a_message_held_back_by_a_usage_limit_is_marked_not_sent() {
+    let first = ExecutionId::new("first").unwrap();
+    let limited = failed_turn(&first, AgentError::UsageLimitReached(weekly_limit()));
+    let behind = ExecutionId::new("behind").unwrap();
+    let held = never_given(&behind, SchedulingCause::RunnerStopped);
+    let view = projected(vec![limited, held]);
+    assert!(view.messages[0].usage_limit.is_some());
+    assert_eq!(view.messages[0].not_sent, None);
+    assert_eq!(view.messages[1].retry_owed, None);
+    assert_eq!(view.messages[1].not_sent, Some(true));
+}
+
+#[test]
 fn spec_embed_019_a_message_a_person_stopped_or_that_ran_is_not_marked_not_sent() {
     let id = ExecutionId::new("execution").unwrap();
     for cause in [SchedulingCause::TurnStopped, SchedulingCause::SessionClosed] {

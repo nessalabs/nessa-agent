@@ -448,6 +448,21 @@ async fn spec_embed_019_a_message_sent_after_a_restart_is_no_longer_unsent() {
 }
 
 #[tokio::test]
+async fn spec_embed_019_a_stop_after_a_message_was_left_behind_changes_nothing() {
+    let (agent, storage, _hold) = a_steer_waiting_in_the_queue().await;
+    let saved = storage.snapshot();
+    bounded(agent.close(actor())).await.unwrap();
+    let (agent, _backend, storage) = workflow_from_storage(reopened(saved)).await;
+    let later = bounded(Mode::Queued.start(agent.clone(), request("later"))).await;
+    assert_eq!(later.unwrap(), Ok(ExecutionOutcome::Completed));
+    let owed = agent.owed_turns().await.pop().unwrap();
+    bounded(agent.decline_turn(&owed, actor())).await.unwrap();
+    let left = ended_turns(&storage.snapshot());
+    assert_eq!(left.unsent, [owed.execution_id().clone()]);
+    bounded(agent.close(actor())).await.unwrap();
+}
+
+#[tokio::test]
 async fn spec_embed_019_a_waiting_message_a_person_then_declined_is_not_unsent() {
     let (agent, storage, _hold) = a_steer_waiting_in_the_queue().await;
     bounded(agent.suspend(actor())).await.unwrap();
