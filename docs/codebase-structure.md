@@ -2704,8 +2704,8 @@ files.
 
 `crates/nessa-gateway/src/product/method_list.rs` is the one list of all methods: the
 decoded params, the grant each needs and what the gateway advertises.
-`crates/nessa-product-codecs` holds the reads, the phone sign-in and the wire form of an app page that several crates
-translate the same way. The close policy (`ConnectionOutcome`) stays in
+`crates/nessa-product-codecs` holds the reads, the phone sign-in and the wire form of
+an app's page, which several crates translate the same way. The close policy (`ConnectionOutcome`) stays in
 `crates/nessa-protocol/src/product_contract/`; the frames in its `src/protocol/`.
 The conversation's error codes are mapped once, in
 `crates/nessa-conversation/src/application/error_code.rs`, and both wire responses and
