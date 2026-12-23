@@ -510,7 +510,7 @@ mod tests {
 
     #[test]
     fn spec_devrun_010_a_delivery_tells_its_number_and_only_the_start_of_its_hook() {
-        let hook_id = format!("whk_{}", "a1B2".repeat(15));
+        let hook_id = format!("hook_{}", "a1b2".repeat(8));
         assert!(HookId::new(hook_id.clone()).is_ok());
         let operation = format!("deadletter-{hook_id}-{}", u64::MAX);
         let refused = CloudAuditEvent::HookDeliveryDeadLettered {
@@ -522,7 +522,7 @@ mod tests {
             fact(&record(&operation, refused)),
             Fact::new("cloud.hook_delivery_dead_lettered")
                 .word("cause", "webhook_delivered")
-                .id("hook", "whk_a1B2a1B2")
+                .id("hook", "hook_a1b2a1b")
                 .number("seq", 9_007_199_254_740_991)
                 .word("failure", "missing_signature")
         );
