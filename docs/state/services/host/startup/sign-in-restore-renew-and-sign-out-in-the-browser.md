@@ -16,7 +16,7 @@ sources:
   - "crates/nessa-gateway/src/browser_session/entrypoint/http.rs"
   - "crates/nessa-browser-sessions/src/application/session.rs"
   - "crates/nessa-browser-sessions/src/domain/value_objects/lifetime.rs"
-  - "crates/nessa-gateway/tests/browser_session/persistence.rs"
+  - "crates/nessa-browser-session-store/src/store/tests.rs"
 diagramLinks: {}
 model:
   spec: tla/services/host/startup/BrowserLogout.tla

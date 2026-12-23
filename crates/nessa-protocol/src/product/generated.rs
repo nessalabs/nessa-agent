@@ -9567,6 +9567,8 @@ pub enum WindowErrorCode {
     WindowBusy,
     #[serde(rename = "window_not_answering")]
     WindowNotAnswering,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
 }
 impl WindowErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -9575,6 +9577,7 @@ impl WindowErrorCode {
             Self::WindowUnavailable => "window_unavailable",
             Self::WindowBusy => "window_busy",
             Self::WindowNotAnswering => "window_not_answering",
+            Self::AuditUnavailable => "audit_unavailable",
         }
     }
 }

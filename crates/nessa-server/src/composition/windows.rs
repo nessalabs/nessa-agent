@@ -98,6 +98,7 @@ fn why_not(error: WindowControlError) -> WhyNot {
     match error {
         WindowControlError::Unsure(why) => why_not(*why),
         WindowControlError::Conversation(ConversationError::NotFound) => WhyNot::NotAllowed,
+        WindowControlError::Conversation(ConversationError::Audit) => WhyNot::NotWrittenDown,
         WindowControlError::Conversation(_) => WhyNot::Unavailable,
         WindowControlError::ConversationNotFound => WhyNot::ChatNotFound,
         WindowControlError::NoWindow => WhyNot::NoWindow,
@@ -110,7 +111,56 @@ fn why_not(error: WindowControlError) -> WhyNot {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_windows_core::WindowCannot;
+    use crate::conversation_test_support::fixture;
+    use nessa_conversation::application::ConversationLimits;
+    use nessa_gateway_frame::testing::StandInConnection;
+    use nessa_gateway_frame::ConnectionIds;
+    use nessa_session_view::domain::ConversationId;
+    use nessa_windows_core::{
+        PaneContent, WindowArrangement, WindowCannot, WindowColumn, WindowPane, WindowPanel,
+        WindowShowing,
+    };
+
+    fn showing(chat: &ConversationId) -> WorkspaceWindow {
+        let pane = WindowPane::new(100, true, PaneContent::Conversation(chat.clone())).unwrap();
+        WorkspaceWindow::new(
+            WindowArrangement::Columns,
+            true,
+            true,
+            WindowShowing::Panes,
+            WindowPanel::new(false, vec![], None).unwrap(),
+            vec![WindowColumn::new(100, vec![pane]).unwrap()],
+        )
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn what_a_connection_shows_is_read_by_that_connections_number_alone() {
+        let (service, _, _, _) = fixture(ConversationLimits::default());
+        let service = Arc::new(service);
+        let ids = ConnectionIds::default();
+        let one = StandInConnection::with_room_for(1, &ids).opened("ada", "acme");
+        let other = StandInConnection::with_room_for(1, &ids).opened("ada", "acme");
+        let focus = |of: &Opened| {
+            service.workspace_windows().focus(
+                of.organization.clone(),
+                of.principal.clone(),
+                of.id.number(),
+            )
+        };
+        let (watched, unmoved) = (focus(&one), focus(&other));
+        assert_eq!(watched.current(), None);
+        let windows = ChatWindows(Some(service.clone()));
+        let (first, second) = (windows.open(&one).unwrap(), windows.open(&other).unwrap());
+        let chat = ConversationId::new("10000000-0000-4000-8000-000000000001").unwrap();
+        first.place.publish("window", 1, Some(showing(&chat)));
+        assert_eq!(watched.current().unwrap().conversation(), &chat);
+        assert_eq!(unmoved.current(), None);
+        drop(first);
+        assert_eq!(watched.current(), None);
+        drop(second);
+        assert!(ChatWindows(None).open(&one).is_none());
+    }
 
     #[test]
     fn a_change_handed_to_the_window_may_have_happened_and_one_refused_before_it_has_not() {
@@ -118,7 +168,11 @@ mod tests {
         let not_written_down = || WindowControlError::Conversation(ConversationError::Audit);
         for (error, why) in [
             (refused_by_policy(), WhyNot::NotAllowed),
-            (not_written_down(), WhyNot::Unavailable),
+            (not_written_down(), WhyNot::NotWrittenDown),
+            (
+                WindowControlError::Conversation(ConversationError::Unavailable),
+                WhyNot::Unavailable,
+            ),
             (
                 WindowControlError::ConversationNotFound,
                 WhyNot::ChatNotFound,
@@ -133,7 +187,7 @@ mod tests {
             assert_eq!(not_changed(error), NotChanged::No(why));
         }
         for (error, why) in [
-            (not_written_down(), WhyNot::Unavailable),
+            (not_written_down(), WhyNot::NotWrittenDown),
             (WindowControlError::NoWindow, WhyNot::NoWindow),
             (WindowControlError::NotAnswering, WhyNot::NotAnswering),
         ] {

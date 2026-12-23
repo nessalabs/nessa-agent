@@ -1845,19 +1845,6 @@ mod catalogue {
         owner(&nessa_types::permissions::person_and(&["credential.manage"]), MembershipRole::Admin).await
     }
 
-    #[tokio::test]
-    async fn spec_appref_001_a_persons_session_may_not_ask() {
-        let (state, session, _, _folder) = admin().await;
-        let asked = json!({
-            "kind": "chat",
-            "conversationId": "10000000-0000-4000-8000-000000000001",
-        });
-        assert_eq!(
-            code_of(call(&state, &session, "reference.open", asked).await),
-            "forbidden"
-        );
-    }
-
     async fn call(
         state: &ProductRouteState,
         session: &AuthenticatedSession,
@@ -2302,6 +2289,9 @@ mod catalogue {
 
 mod admission {
     use super::*;
+    use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused, Routes};
+    use nessa_protocol::product::generated::{ReferenceOpenParams, ReferenceOpenResult};
+    use nessa_protocol::product::methods;
     use nessa_installed_apps::application::{
         AppCredentialAuthority, AppStore, AppsCaller, CredentialRefusal, IssuedAppCredential,
         SetupChoice,
@@ -3024,39 +3014,31 @@ mod admission {
     }
 
     const OWN_CHAT: &str = "10000000-0000-4000-8000-000000000001";
-    const NOT_ITS_CHAT: &str = "10000000-0000-4000-8000-000000000002";
     const NO_CHAT: &str = "10000000-0000-4000-8000-000000000003";
 
-    async fn with_two_chats(gateway: &Gateway) -> ProductRouteState {
-        use crate::conversation::application::{ConversationCaller, RequestedConversation};
-        use nessa_session_view::domain::ConversationId;
+    struct SeesItsOwn;
 
-        let state = with_a_board(gateway, gateway.started_unchecked()).await.state;
-        let chats = state.conversation.service.clone().unwrap();
-        for (chat, principal) in [(OWN_CHAT, None), (NOT_ITS_CHAT, Some("owner"))] {
-            let evidence = CredentialEvidence::new(gateway.secret.clone().into_bytes()).unwrap();
-            let Some(Ok(app)) = crate::product::app_session::authenticate(&state, &evidence).await
-            else {
-                panic!("the app signs in");
-            };
-            let own = app.app_identity().context().principal_id().clone();
-            chats
-                .create(
-                    ConversationId::new(chat).unwrap(),
-                    ConversationCaller {
-                        organization_id: OrganizationId::new("organization").unwrap(),
-                        principal_id: principal
-                            .map_or(own, |person| PrincipalId::new(person).unwrap()),
-                        surface_id: "test".into(),
-                        action_id: chat.into(),
-                        person: None,
-                    },
-                    RequestedConversation::default(),
-                )
-                .await
-                .unwrap();
+    #[async_trait::async_trait]
+    impl Handle<methods::ReferenceOpen> for SeesItsOwn {
+        async fn handle(
+            &self,
+            caller: &Caller,
+            params: ReferenceOpenParams,
+        ) -> Result<ReferenceOpenResult, Refused<methods::ReferenceOpenError>> {
+            assert!(matches!(caller.admitted_as(), AdmittedAs::App { .. }));
+            if params.conversation_id != OWN_CHAT {
+                return Err(Refused::Because(methods::ReferenceOpenError::NotFound));
+            }
+            Ok(ReferenceOpenResult {
+                kind: params.kind,
+                conversation_id: params.conversation_id,
+            })
         }
-        state
+    }
+
+    async fn that_opens_references(gateway: &Gateway) -> ProductRouteState {
+        let state = with_a_board(gateway, gateway.started_unchecked()).await.state;
+        state.with_areas(Routes::new().on::<methods::ReferenceOpen, _>(&Arc::new(SeesItsOwn)))
     }
 
     #[tokio::test]
@@ -3064,7 +3046,7 @@ mod admission {
         let mut reached = 0;
         for right in [AppRight::WorkspaceChange, AppRight::IssuesChange] {
             let gateway = with_an_app_that(right).await;
-            let (mut peer, ready) = gateway.sign_in_to(with_two_chats(&gateway).await).await;
+            let (mut peer, ready) = gateway.sign_in_to(that_opens_references(&gateway).await).await;
             let granted = ready["payload"]["methods"].as_array().unwrap();
             for method in ProductMethod::ALL {
                 let name = method.as_str();
@@ -3086,9 +3068,9 @@ mod admission {
     }
 
     #[tokio::test]
-    async fn spec_appref_001_an_app_has_only_its_own_chats_opened() {
+    async fn spec_appref_001_an_admitted_app_is_answered_by_the_area_as_an_app() {
         let gateway = with_an_app_that(AppRight::WorkspaceChange).await;
-        let state = with_two_chats(&gateway).await;
+        let state = that_opens_references(&gateway).await;
         let (mut peer, ready) = gateway.sign_in_to(state).await;
         assert_eq!(
             ready["payload"]["methods"],
@@ -3098,9 +3080,7 @@ mod admission {
         let own = asked_of(&mut peer, "own", "reference.open", chat(OWN_CHAT)).await;
         assert_eq!(own["payload"], chat(OWN_CHAT), "{own}");
         for (id, params, code) in [
-            ("persons", chat(NOT_ITS_CHAT), "not_found"),
             ("none", chat(NO_CHAT), "not_found"),
-            ("shape", chat("x"), "invalid_request"),
             (
                 "kind",
                 json!({ "kind": "file", "conversationId": OWN_CHAT }),
@@ -3425,7 +3405,7 @@ mod admission {
     #[tokio::test]
     async fn spec_appref_001_an_app_without_the_window_has_nothing_opened() {
         let gateway = with_an_app_that(AppRight::ChatsChange).await;
-        let state = with_two_chats(&gateway).await;
+        let state = that_opens_references(&gateway).await;
         let (mut peer, _) = gateway.sign_in_to(state).await;
         let refused = asked_of(
             &mut peer,

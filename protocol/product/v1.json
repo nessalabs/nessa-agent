@@ -22066,9 +22066,10 @@
         "conversation_not_found",
         "window_unavailable",
         "window_busy",
-        "window_not_answering"
+        "window_not_answering",
+        "audit_unavailable"
       ],
-      "description": "Why the gateway did not get a window to change: the conversation is gone or not the person's to read; no such window is open; the window still owes too many answers; or it did not answer in time."
+      "description": "Why the gateway did not get a window to change, or cannot say it did: the change could not be written down; the conversation is gone or not the person's to read; no such window is open; the window still owes too many answers; or it did not answer in time."
     },
     "PreviewErrorCode": {
       "type": "string",

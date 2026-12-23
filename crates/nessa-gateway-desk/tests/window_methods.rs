@@ -567,6 +567,7 @@ async fn each_kind_of_change_takes_exactly_its_own_fields() {
 async fn each_refused_change_says_whether_the_window_may_have_made_it() {
     let own = [
         (WhyNot::ChatNotFound, "conversation_not_found"),
+        (WhyNot::NotWrittenDown, "audit_unavailable"),
         (WhyNot::NoWindow, "window_unavailable"),
         (WhyNot::Busy, "window_busy"),
         (WhyNot::NotAnswering, "window_not_answering"),

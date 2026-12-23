@@ -885,8 +885,7 @@ pub(super) async fn dispatch(
     .await
 }
 
-/// [`dispatch`] of an admitted request on a connection that holds `window`,
-/// its place to publish its window in.
+/// [`dispatch`] of an admitted request on a connection.
 async fn dispatch_on(
     state: &ProductRouteState,
     session: &AuthenticatedSession,

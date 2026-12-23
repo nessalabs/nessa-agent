@@ -8619,12 +8619,13 @@ export interface TerminalSavedProgram {
   /** Whether its terminal is running now. */
   open: boolean
 }
-/** Why the gateway did not get a window to change: the conversation is gone or not the person's to read; no such window is open; the window still owes too many answers; or it did not answer in time. */
+/** Why the gateway did not get a window to change, or cannot say it did: the change could not be written down; the conversation is gone or not the person's to read; no such window is open; the window still owes too many answers; or it did not answer in time. */
 export const WindowErrorCode = {
   ConversationNotFound: "conversation_not_found",
   WindowUnavailable: "window_unavailable",
   WindowBusy: "window_busy",
   WindowNotAnswering: "window_not_answering",
+  AuditUnavailable: "audit_unavailable",
 } as const
 export type WindowErrorCode = (typeof WindowErrorCode)[keyof typeof WindowErrorCode]
 export const PreviewErrorCode = {

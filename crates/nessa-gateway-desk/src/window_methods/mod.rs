@@ -48,6 +48,7 @@ pub enum WhyNot {
     NoChatsHere,
     NotAllowed,
     Unavailable,
+    NotWrittenDown,
     ChatNotFound,
     NoWindow,
     Busy,
