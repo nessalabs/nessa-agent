@@ -499,10 +499,10 @@ mod tests {
         assert!(validate_grants(policy.as_ref(), &owner_grants()).is_ok());
         assert!(validate_grants(policy.as_ref(), "machines.read").is_ok());
         for grants in [
-            "server.read,environment.serve",
+            "machines.read,environment.serve",
             "conversation.reed",
-            "server.read,server.read",
-            "server.read,",
+            "machines.read,machines.read",
+            "machines.read,",
         ] {
             assert!(
                 validate_grants(policy.as_ref(), grants).is_err(),

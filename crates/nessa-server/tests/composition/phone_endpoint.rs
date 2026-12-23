@@ -29,9 +29,9 @@ fn token(registry: &LocalCredentialStore, read: bool) -> String {
             grants: [
                 "credential.manage",
                 if read {
-                    "server.read"
+                    "machines.read"
                 } else {
-                    "conversation.read"
+                    "sessions.history"
                 },
             ]
             .into_iter()

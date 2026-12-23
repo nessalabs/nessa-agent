@@ -65,7 +65,7 @@ Sources, each quoted where a rule below rests on it:
 - **AUTHZ-008**: A credential that does all of a person's own reading and work holds every one of those permissions: the owner's, the desktop window's, `nessa mcp`'s, a hosted person's and an outside app's key for chats. The owner's phone holds only what the methods its app may call ask for, and any other paired device only what a paired reader may call.
   Required scenarios: holds-all-work, a-first-sign-in-holds-all-work, phone-holds-what-it-calls, a-person-holds-only-listed-permissions, a-pairing-is-read-back-with-what-it-gave, an-old-phone-is-no-share-target
 - **AUTHZ-009**: A permission the gateway does not know allows nothing, is said once in its log and never stops it from starting. A credential none of whose permissions are known is shown as one to make again. A paired device that does not hold what its pairing gave, or whose signature does not fit, is refused at sign-in and can be paired again.
-  Required scenarios: a-word-is-known-when-someone-may-be-given-it, every-kind-and-path-is-asked, a-credential-with-an-unknown-word-loads-and-recovers, a-phone-whose-signed-words-changed-loads-and-is-refused, made-again-is-listed
+  Required scenarios: a-word-is-known-when-someone-may-be-given-it, every-kind-and-path-is-asked, a-credential-with-an-unknown-word-loads-and-recovers, a-phone-whose-signed-words-changed-loads-and-is-refused, a-webhook-with-an-unknown-word-loads-and-can-be-removed, made-again-is-listed
 
 ### One permission for each thing, in place of three
 
@@ -118,7 +118,10 @@ differences, each of them less than before unless it says so:
 - A credential with only the old reading word, a paired device's included, could list the
   people of an enterprise. That is `organization.read` now.
 - A browser signed in with a code holds a person's own work, so it can list them. This is
-  the one thing a holder gained.
+  the one thing a holder gained. It also passes the first check of `reference.open`,
+  whose handler answers only an installed app.
+- A webhook holds `sessions.history` and nothing else. The one reading word also covered
+  artifacts, docs and records, which no webhook asks for.
 - A paired device or gateway no longer passes the first check for docs, a plugin's
   records and moved bytes, and what a voice call asks. The handlers of those calls refused
   it before too.

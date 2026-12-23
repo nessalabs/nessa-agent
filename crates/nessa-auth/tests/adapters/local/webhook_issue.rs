@@ -120,3 +120,39 @@ fn issuing_purpose_is_bound_to_the_existing_receipt_across_restart() {
         assert_eq!(fs::read(&path).unwrap(), before);
     }
 }
+
+#[test]
+fn spec_authz_009_a_webhook_with_an_unknown_word_loads_and_can_be_removed() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("auth/credentials.v1.json");
+    let store = open_store(&path).unwrap();
+    store.bootstrap(bootstrap()).unwrap();
+    store.issue_sync(request()).unwrap();
+    drop(store);
+    let stored: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let with_word = |word: &str| {
+        let mut changed = stored.clone();
+        let webhook = changed["credentials"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|entry| entry["metadata"]["id"] == "webhook-credential")
+            .unwrap();
+        webhook["metadata"]["grants"][0]["action"] = word.into();
+        fs::write(&path, changed.to_string()).unwrap();
+    };
+    with_word("sessions.read");
+    assert!(open_store(&path).is_err());
+    with_word("nobody.used");
+    let store = open_store(&path).unwrap();
+    store
+        .revoke_sync(RevokeCredentialRequest {
+            request_id: "revoke-webhook".into(),
+            issuer_principal_id: "owner".into(),
+            credential_id: "webhook-credential".into(),
+            revoked_at: 130,
+        })
+        .unwrap();
+    drop(store);
+    open_store(&path).unwrap();
+}

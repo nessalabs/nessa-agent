@@ -117,7 +117,7 @@ export function makeSessionReady(
     credentialId: "owner-credential",
     audienceId: "gateway",
     expiresAt: 2_000_000_000,
-    grants: [grant("conversation.read"), grant("credential.manage")],
+    grants: [grant("sessions.history"), grant("credential.manage")],
     complete: true,
     methods: [...methods],
   }

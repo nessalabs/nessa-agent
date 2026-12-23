@@ -2210,7 +2210,7 @@ fn public_reopen_refuses_conflicting_credential_metadata() {
             }
             _ => unreachable!(),
         }
-        if field == 5 {
+        if [5, 8].contains(&field) {
             std::fs::write(&path, serde_json::to_vec(&changed).unwrap()).unwrap();
             let opened = open_store(&path).unwrap();
             let verifier = opened.device_verifier(fixture.channel.device_proof());

@@ -183,6 +183,7 @@ fn protected_encoder_keeps_device_bytes_and_adds_only_the_peer_choice() {
             class,
         )
         .unwrap();
+        let more: Vec<_> = claimed.intent().grants().skip(1).cloned().collect();
         let bytes =
             encode_status(public, &DevicePairingStatus::Claimed(Box::new(claimed))).unwrap();
         let a = serde_json::to_string(&vec![1; 16]).unwrap();
@@ -193,7 +194,16 @@ fn protected_encoder_keeps_device_bytes_and_adds_only_the_peer_choice() {
         } else {
             ""
         };
-        let expected=format!("{{\"kind\":\"status\",\"status\":{{\"stage\":\"claimed\",\"consent\":{{\"public\":{{\"invitation\":{a},\"attempt\":{b},\"consent\":{c},\"generation\":1,\"expiryMs\":{},\"class\":\"{}\"{choice}}},\"audience\":\"gateway\",\"organization\":\"org\",\"resource\":\"gateway\",\"action\":\"{}\"}}}}}}",public.expiry_ms(),class.as_str(),class.grant_action());
+        let more: Vec<_> = more.iter().map(|grant| grant.action().as_str()).collect();
+        let more = if more.is_empty() {
+            String::new()
+        } else {
+            format!(
+                ",\"additionalActions\":{}",
+                serde_json::to_string(&more).unwrap()
+            )
+        };
+        let expected=format!("{{\"kind\":\"status\",\"status\":{{\"stage\":\"claimed\",\"consent\":{{\"public\":{{\"invitation\":{a},\"attempt\":{b},\"consent\":{c},\"generation\":1,\"expiryMs\":{},\"class\":\"{}\"{choice}}},\"audience\":\"gateway\",\"organization\":\"org\",\"resource\":\"gateway\",\"action\":\"{}\"{more}}}}}}}",public.expiry_ms(),class.as_str(),class.grant_action());
         assert_eq!(bytes, expected.into_bytes());
     }
 }

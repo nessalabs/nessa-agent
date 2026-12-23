@@ -610,9 +610,9 @@ export interface ProductResource {
 }
 /** One action/resource restriction on a credential. Used in credential issuance, credential metadata, and authenticated session snapshots. A grant is not a standalone permission: current membership and server policy must also allow the operation.
 
-For example, { action: "server.read", resource: { organizationId: "personal", id: "gateway" } } scopes server-read access to that gateway; use the actual organization and gateway identifiers from your installation. */
+For example, { action: "machines.read", resource: { organizationId: "personal", id: "gateway" } } scopes that read to that gateway; use the actual organization and gateway identifiers from your installation. */
 export interface ProductGrant {
-  /** Authorization action, for example server.read. This is a policy action rather than an RPC method name such as server.health. */
+  /** Authorization action, for example machines.read. This is a policy action rather than an RPC method name such as server.health. */
   action: string
   /** Exact organization-scoped target on which this action is requested. */
   resource: ProductResource
@@ -6281,7 +6281,7 @@ export interface ServerDrainResult {
 export interface BrowserLoginCodeResult {
   /** The code, 64 lowercase hexadecimal characters. Pass it to the page in the URL fragment (#login=<code>), never in a query or a command line. */
   code: string
-  /** The credential a claim of this code mints: server.read and every permission of a person's own work, on this gateway, the same as nessa auth token issues. */
+  /** The credential a claim of this code mints: machines.read, agents.read and every permission of a person's own work, on this gateway, the same as nessa auth token issues. */
   credentialId: string
   /** Exclusive Unix seconds after which the code is refused. */
   expiresAt: number

@@ -365,11 +365,14 @@ fn owner_phone_capabilities_can_be_redeemed_by_code() {
     )
     .unwrap();
     assert!(!phone.signed_original());
-    assert_eq!(phone.intent().grants().count(), nessa_types::permissions::OWNER_PHONE.len());
-    for class in [
-        ConsentClass::DeviceRead,
-        ConsentClass::PeerRead,
-        ConsentClass::PeerEnvironment,
+    assert_eq!(
+        phone.intent().grants().count(),
+        nessa_types::permissions::OWNER_PHONE.len()
+    );
+    for (class, grants) in [
+        (ConsentClass::DeviceRead, 2),
+        (ConsentClass::PeerRead, 2),
+        (ConsentClass::PeerEnvironment, 1),
     ] {
         let intent = ConsentIntent::new(
             ConsentIntentId::new([7; 16]),
@@ -381,7 +384,7 @@ fn owner_phone_capabilities_can_be_redeemed_by_code() {
             class,
         )
         .unwrap();
-        assert_eq!(intent.grants().count(), 1);
+        assert_eq!(intent.grants().count(), grants);
         assert!(PairingRecord::new(
             InvitationId::new([1; 16]),
             intent,

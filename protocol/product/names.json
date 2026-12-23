@@ -36,6 +36,7 @@
     "remoteGateways": {"one": "remoteGateway", "many": "remoteGateways", "area": "machines", "client": "machines"},
     "computeAccounts": {"one": "computeAccount", "many": "computeAccounts", "area": "machines", "client": "machines"},
     "computeOffers": {"one": "computeOffer", "many": "computeOffers", "area": "machines", "client": "machines"},
+    "computePrices": {"one": "computePrice", "many": "computePrices", "area": "machines", "client": "machines"},
     "computeGroups": {"one": "computeGroup", "many": "computeGroups", "area": "machines", "client": "machines"},
     "computeJobs": {"one": "computeJob", "many": "computeJobs", "area": "machines", "client": "machines"},
     "agents": {"one": "agent", "many": "agents", "area": "machines", "client": "agents"},
@@ -645,7 +646,9 @@
     "conversation.permissionRules": "The list answers it back and does nothing else with it.",
     "mcp.readResource": "Reading for an MCP app is written down as an action of its own."
   },
-  "comingMethods": {},
+  "comingMethods": {
+    "compute.prices": {"name": "computePrices.list", "area": "machines", "client": "machines.listComputePrices", "permission": "machines.manage", "right": null}
+  },
   "rightsApart": {
     "channel.folderRead": "Reading the packed folder goes with the right to pack it, so a plugin needs projects.change."
   },
