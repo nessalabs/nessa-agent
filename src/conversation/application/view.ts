@@ -71,6 +71,8 @@ export type ConversationView = {
     userText: string
     agent?: AgentSource
     plugin?: string
+    app?: { server: string }
+    notSent?: boolean
     /** Images sent with this turn, by reference. The view never carries bytes. */
     attachments: ImageReference[]
     /** Files this turn pointed the agent at, by path. */

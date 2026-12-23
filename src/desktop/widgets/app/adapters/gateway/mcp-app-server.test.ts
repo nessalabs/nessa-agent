@@ -1,25 +1,14 @@
-/**
- * `McpAppServer` over a fake `client.mcpApps`, and, in the last group, the
- * real bridge over it. A test's name begins with its rows (#384's or #349's
- * state table) and marks an input the real client or gateway does not produce.
- */
 import {
+  CallFailed,
   ConversationErrorCode,
   MAX_MCP_ARGUMENTS_BYTES,
   MAX_MCP_RESOURCE_BYTES,
   mcpAppDeadlines,
   mcpAppRequestProblem,
-  NessaConnectionClosedError,
-  NessaConversationControlError,
-  NessaMcpAppError,
-  NessaMcpResourceError,
-  NessaRequestTooLargeError,
-  NessaSessionUnavailableError,
-  NessaRpcError,
+  Refusal,
   type McpAppReference,
-  type McpAppsApi,
+  type CallFailure,
   type McpReadResourceResult,
-  type McpResourceFailureCode,
 } from "@nessa/client/internal"
 import { createHash } from "node:crypto"
 import { inspect } from "node:util"
@@ -31,6 +20,7 @@ import { readEnvelope, type Outgoing } from "../../model/json-rpc"
 import { readFromFrame } from "../../model/messages"
 import { uiResource } from "../../model/resource"
 import { fixtureCall } from "../../fixture/fixture-plugin"
+import type { AppGateway } from "./app-gateway"
 import { gatewayAppServer as serverOver, releaseRetryMs } from "./mcp-app-server"
 
 /** The waits a server's releases asked for; each runs at once. */
@@ -44,7 +34,7 @@ const immediately = (ms: number, run: () => void) => {
  * The adapter, on a clock that runs every wait at once and records it, minting
  * request ids `release-1`, `release-2`, ... in order, one count per server.
  */
-const gatewayAppServer = (apps: McpAppsApi) => {
+const gatewayAppServer = (apps: AppGateway) => {
   let minted = 0
   return serverOver(apps, immediately, () => `release-${++minted}`)
 }
@@ -88,74 +78,44 @@ const described: McpReadResourceResult = {
   },
 }
 
-/** The error `client.mcpApps` throws when the gateway refused `from`'s call with `code`. */
 function refusal(
   code: string,
   details?: unknown,
-  from: McpAppReference = app,
-): NessaMcpAppError {
-  return new NessaMcpAppError(
-    conversationId,
-    "request-1",
-    from,
-    new NessaRpcError(code, `refused: ${code}`, details),
-  )
+  { method = "mcp.callTool", applied = "unknown" as "no" | "unknown" } = {},
+): Refusal {
+  return new Refusal(method, code, applied, {
+    message: `refused: ${code}`,
+    listed: true,
+    details,
+  })
 }
 
-/** What the socket rejects a request with when it closes before the answer. */
-const socketClosed = () => new NessaConnectionClosedError(1006, "")
+const callLost = () => new CallFailed("mcp.callTool", "lost", "unknown")
 
-/** The error `client.mcpApps` throws for `from`'s call when the socket closed first. */
-const callLost = (from: McpAppReference = app) =>
-  new NessaMcpAppError(conversationId, "request-1", from, socketClosed())
+const releaseLost = () => new CallFailed("mcp.releaseApp", "lost", "unknown")
 
-/** What `releaseApp` throws when its answer was lost: uncertain, under the id sent. */
-const releaseLost = (requestId = "release-1") =>
-  new NessaConversationControlError(
-    conversationId,
-    requestId,
-    app.executionId,
-    socketClosed(),
-  )
+const releaseRefused = (code: string, applied: "no" | "unknown" = "unknown") =>
+  refusal(code, undefined, { method: "mcp.releaseApp", applied })
 
-/** What `releaseApp` throws when the gateway refused it with `code`, under the id sent. */
-const releaseRefused = (
-  code: string,
-  applied: "no" | "unknown" = "unknown",
-  requestId = "release-1",
-) =>
-  new NessaConversationControlError(
-    conversationId,
-    requestId,
-    app.executionId,
-    new NessaRpcError(code, `refused: ${code}`, undefined, undefined, applied),
-  )
+const acknowledged: AppGateway["releaseMcpApp"] = async (_mount, options = {}) => ({
+  requestId: options.requestId ?? "minted-1",
+  applied: true,
+})
 
-/**
- * The gateway's acknowledgement of a release, applied, under the request id it
- * was sent: the caller's, or one the client mints when none is given.
- */
-const acknowledged: McpAppsApi["releaseApp"] = async (
-  _conversation,
-  _app,
-  options = {},
-) => ({ requestId: options.requestId ?? "minted-1", applied: true })
-
-/** A fake `client.mcpApps`: every method a spy, each answering as the test says. */
-function fakeApps(overrides: Partial<McpAppsApi> = {}) {
+function fakeApps(overrides: Partial<AppGateway> = {}) {
   const apps = {
-    callTool: vi.fn<McpAppsApi["callTool"]>(async () => ({
+    callMcpAppTool: vi.fn<AppGateway["callMcpAppTool"]>(async () => ({
       resultJson: '{"content":[{"type":"text","text":"72"}]}',
     })),
-    readResource: vi.fn<McpAppsApi["readResource"]>(async () => described),
-    fetchResource: vi.fn<McpAppsApi["fetchResource"]>(
+    getMcpAppResource: vi.fn<AppGateway["getMcpAppResource"]>(async () => described),
+    readAppResource: vi.fn<AppGateway["readAppResource"]>(
       async () => new Uint8Array(pageBytes) as Uint8Array<ArrayBuffer>,
     ),
-    releaseApp: vi.fn<McpAppsApi["releaseApp"]>(acknowledged),
-    sendMessage: vi.fn<McpAppsApi["sendMessage"]>(async () => {
+    releaseMcpApp: vi.fn<AppGateway["releaseMcpApp"]>(acknowledged),
+    sendMcpAppMessage: vi.fn<AppGateway["sendMcpAppMessage"]>(async () => {
       throw new Error("no message expected")
     }),
-    updateModelContext: vi.fn<McpAppsApi["updateModelContext"]>(async () => {
+    setMcpAppModelContext: vi.fn<AppGateway["setMcpAppModelContext"]>(async () => {
       throw new Error("no context expected")
     }),
   }
@@ -174,14 +134,16 @@ describe("tools/call", () => {
       kind: "ok",
       result: { content: [{ type: "text", text: "72" }] },
     })
-    expect(apps.callTool).toHaveBeenCalledWith(
+    expect(apps.callMcpAppTool).toHaveBeenCalledWith({
       conversationId,
       app,
-      "weather",
-      "get_weather",
-      '{"city":"Oslo"}',
-    )
-    apps.callTool.mockResolvedValueOnce({ resultJson: '{"content":[],"isError":true}' })
+      server: "weather",
+      tool: "get_weather",
+      argumentsJson: '{"city":"Oslo"}',
+    })
+    apps.callMcpAppTool.mockResolvedValueOnce({
+      resultJson: '{"content":[],"isError":true}',
+    })
     expect(await server.callTool(address, "t", {})).toEqual({
       kind: "ok",
       result: { content: [], isError: true },
@@ -201,7 +163,7 @@ describe("tools/call", () => {
       kind: "refused",
       reason: `Arguments must contain at most ${MAX_MCP_ARGUMENTS_BYTES} UTF-8 bytes`,
     })
-    expect(apps.callTool).toHaveBeenCalledTimes(1)
+    expect(apps.callMcpAppTool).toHaveBeenCalledTimes(1)
   })
 
   it("A2: a tool name or resource URI past the client's bounds is the app's request refused, before sending, and not logged", async () => {
@@ -226,15 +188,15 @@ describe("tools/call", () => {
       kind: "refused",
       reason: mcpAppRequestProblem.uri(long),
     })
-    expect(apps.callTool).toHaveBeenCalledTimes(1)
-    expect(apps.readResource).not.toHaveBeenCalled()
+    expect(apps.callMcpAppTool).toHaveBeenCalledTimes(1)
+    expect(apps.getMcpAppResource).not.toHaveBeenCalled()
     expect(error).not.toHaveBeenCalled()
   })
 
   it("A13: arguments the gateway judges invalid — a lone surrogate inside them, escaped — are the gateway's refusal", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {})
     const apps = fakeApps({
-      callTool: vi.fn(() =>
+      callMcpAppTool: vi.fn(() =>
         Promise.reject(refusal(ConversationErrorCode.InvalidRequest)),
       ),
     })
@@ -245,13 +207,13 @@ describe("tools/call", () => {
       kind: "refused",
       reason: "The gateway refused the request as invalid",
     })
-    expect(apps.callTool).toHaveBeenCalledWith(
+    expect(apps.callMcpAppTool).toHaveBeenCalledWith({
       conversationId,
       app,
-      "weather",
-      "get",
-      JSON.stringify({ a: "\udc00" }),
-    )
+      server: "weather",
+      tool: "get",
+      argumentsJson: JSON.stringify({ a: "\udc00" }),
+    })
     expect(error).not.toHaveBeenCalled()
   })
 
@@ -261,16 +223,9 @@ describe("tools/call", () => {
     // this for one. The read half pins what the adapter would answer anyway.
     const error = vi.spyOn(console, "error").mockImplementation(() => {})
     const tooLarge = () =>
-      Promise.reject(
-        new NessaMcpAppError(
-          conversationId,
-          "request-1",
-          app,
-          new NessaRequestTooLargeError("mcp.callTool", 70_000),
-        ),
-      )
+      Promise.reject(new CallFailed("mcp.callTool", "too_large", "no"))
     const server = gatewayAppServer(
-      fakeApps({ callTool: vi.fn(tooLarge), readResource: vi.fn(tooLarge) }),
+      fakeApps({ callMcpAppTool: vi.fn(tooLarge), getMcpAppResource: vi.fn(tooLarge) }),
     )
     const refused = {
       kind: "refused",
@@ -286,7 +241,7 @@ describe("tools/call", () => {
     const thrown = () =>
       Promise.reject(new TypeError("Conversation ID must be a canonical lowercase UUID"))
     const server = gatewayAppServer(
-      fakeApps({ callTool: vi.fn(thrown), readResource: vi.fn(thrown) }),
+      fakeApps({ callMcpAppTool: vi.fn(thrown), getMcpAppResource: vi.fn(thrown) }),
     )
     expect(await server.callTool(address, "t", {})).toEqual({ kind: "failed" })
     expect(await server.readResource(address, uri, live())).toEqual({ kind: "failed" })
@@ -306,7 +261,7 @@ describe("tools/call", () => {
     ],
   ])("A3–A7: %s is refused with the gateway's reason", async (code, reason) => {
     const server = gatewayAppServer(
-      fakeApps({ callTool: vi.fn(() => Promise.reject(refusal(code))) }),
+      fakeApps({ callMcpAppTool: vi.fn(() => Promise.reject(refusal(code))) }),
     )
     expect(await server.callTool(address, "t", {})).toEqual({ kind: "refused", reason })
   })
@@ -315,7 +270,7 @@ describe("tools/call", () => {
     const busy = () =>
       Promise.reject(refusal(ConversationErrorCode.TemporarilyUnavailable))
     const server = gatewayAppServer(
-      fakeApps({ callTool: vi.fn(busy), readResource: vi.fn(busy) }),
+      fakeApps({ callMcpAppTool: vi.fn(busy), getMcpAppResource: vi.fn(busy) }),
     )
     expect(await server.callTool(address, "t", {})).toEqual({ kind: "busy" })
     expect(await server.readResource(address, uri, live())).toEqual({ kind: "busy" })
@@ -328,7 +283,7 @@ describe("tools/call", () => {
     ConversationErrorCode.ConversationClosed,
   ])("A9: %s is the server gone, not a failure", async (code) => {
     const server = gatewayAppServer(
-      fakeApps({ callTool: vi.fn(() => Promise.reject(refusal(code))) }),
+      fakeApps({ callMcpAppTool: vi.fn(() => Promise.reject(refusal(code))) }),
     )
     expect(await server.callTool(address, "t", {})).toEqual({ kind: "server-gone" })
   })
@@ -342,7 +297,7 @@ describe("tools/call", () => {
     async (code, message) => {
       const server = gatewayAppServer(
         fakeApps({
-          callTool: vi.fn(() =>
+          callMcpAppTool: vi.fn(() =>
             Promise.reject(
               refusal(ConversationErrorCode.McpRemoteError, { code, message }),
             ),
@@ -370,14 +325,12 @@ describe("tools/call", () => {
       // key (unreachable: no ConversationErrorCode).
       refusal("mcp_something_new"),
       refusal("constructor"),
-      // No answer at all, and a robustness input outside what the client's
-      // `call()` (`mcp-apps-api.ts`) is written to throw.
       callLost(),
       "a string",
     ]
     for (const each of thrown) {
       const server = gatewayAppServer(
-        fakeApps({ callTool: vi.fn(() => Promise.reject(each)) }),
+        fakeApps({ callMcpAppTool: vi.fn(() => Promise.reject(each)) }),
       )
       expect(await server.callTool(address, "t", {})).toEqual({ kind: "failed" })
     }
@@ -396,14 +349,17 @@ describe("tools/call", () => {
       const kinds = new Map<string, ServerAnswer["kind"]>()
       for (const code of Object.values(ConversationErrorCode)) {
         const refused = () => Promise.reject(refusal(code))
-        const apps = fakeApps({ callTool: vi.fn(refused), readResource: vi.fn(refused) })
+        const apps = fakeApps({
+          callMcpAppTool: vi.fn(refused),
+          getMcpAppResource: vi.fn(refused),
+        })
         const server = gatewayAppServer(apps)
         const answer =
           method === "callTool"
             ? await server.callTool(address, "t", {})
             : await server.readResource(address, uri, live())
         kinds.set(code, answer.kind)
-        expect(apps.fetchResource).not.toHaveBeenCalled()
+        expect(apps.readAppResource).not.toHaveBeenCalled()
       }
       // Every code is placed: none is an unplaced fault, so none is logged.
       expect(error).not.toHaveBeenCalled()
@@ -451,11 +407,15 @@ describe("resources/read and the ticket", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {})
     const apps = fakeApps()
     const answer = await gatewayAppServer(apps).readResource(address, uri, live())
-    expect(apps.readResource).toHaveBeenCalledWith(conversationId, app, "weather", uri)
-    expect(apps.fetchResource).toHaveBeenCalledTimes(1)
-    expect(apps.fetchResource).toHaveBeenCalledWith(
-      ticket,
-      { size: described.size, sha256: described.sha256 },
+    expect(apps.getMcpAppResource).toHaveBeenCalledWith({
+      conversationId,
+      app,
+      server: "weather",
+      uri,
+    })
+    expect(apps.readAppResource).toHaveBeenCalledTimes(1)
+    expect(apps.readAppResource).toHaveBeenCalledWith(
+      { ticket, size: described.size, sha256: described.sha256 },
       { signal: expect.any(AbortSignal) },
     )
     expect(answer.kind).toBe("ok")
@@ -471,7 +431,7 @@ describe("resources/read and the ticket", () => {
 
   it("R2: the domain and border the app asked for travel with it when it asked", async () => {
     const apps = fakeApps({
-      readResource: vi.fn(async () => ({
+      getMcpAppResource: vi.fn(async () => ({
         ...described,
         domain: "weather.example",
         prefersBorder: false,
@@ -492,45 +452,42 @@ describe("resources/read and the ticket", () => {
     // Described as exactly these bytes, so the client's check passes them.
     const bytes = new Uint8Array([0xff, 0xfe])
     const apps = fakeApps({
-      readResource: vi.fn(async () => ({
+      getMcpAppResource: vi.fn(async () => ({
         ...described,
         size: bytes.byteLength,
         sha256: sha256Of(bytes),
       })),
-      fetchResource: vi.fn(async () => new Uint8Array(bytes) as Uint8Array<ArrayBuffer>),
+      readAppResource: vi.fn(
+        async () => new Uint8Array(bytes) as Uint8Array<ArrayBuffer>,
+      ),
     })
     expect(await gatewayAppServer(apps).readResource(address, uri, live())).toEqual({
       kind: "failed",
     })
   })
 
-  // Each as the client builds it (`mcp-apps-api.ts` `fetchResource`): the
-  // route's status when it answered, the transport's error as the cause when
-  // the transport failed, and neither for a deadline that passed.
-  it.each<[McpResourceFailureCode, () => NessaMcpResourceError]>([
-    ["not_found", () => new NessaMcpResourceError("not_found", 404)],
-    ["unavailable", () => new NessaMcpResourceError("unavailable", 503)],
-    ["integrity", () => new NessaMcpResourceError("integrity", 200)],
-    ["timeout", () => new NessaMcpResourceError("timeout")],
-    [
-      "unreachable",
-      () =>
-        new NessaMcpResourceError(
-          "unreachable",
-          undefined,
-          new TypeError("fetch failed"),
-        ),
-    ],
-    ["unexpected_response", () => new NessaMcpResourceError("unexpected_response", 500)],
+  const fetchFailed =
+    (...failure: [CallFailure, unknown?]) =>
+    () =>
+      new CallFailed("GET /mcp-resources", failure[0], "unknown", { cause: failure[1] })
+  const fetchRefused = (code: string) => () =>
+    refusal(code, undefined, { method: "GET /mcp-resources" })
+  it.each<[string, () => Error]>([
+    ["not_found", fetchRefused("not_found")],
+    ["unavailable", fetchRefused("unavailable")],
+    ["unreadable", fetchFailed("unreadable")],
+    ["timed_out", fetchFailed("timed_out")],
+    ["lost", fetchFailed("lost", new TypeError("fetch failed"))],
+    ["not_connected", fetchFailed("not_connected")],
   ])(
     "R4: a redemption that fails as %s is a failure, never retried, and its log holds no ticket",
     async (_code, thrown) => {
       const error = vi.spyOn(console, "error").mockImplementation(() => {})
-      const apps = fakeApps({ fetchResource: vi.fn(() => Promise.reject(thrown())) })
+      const apps = fakeApps({ readAppResource: vi.fn(() => Promise.reject(thrown())) })
       expect(await gatewayAppServer(apps).readResource(address, uri, live())).toEqual({
         kind: "failed",
       })
-      expect(apps.fetchResource).toHaveBeenCalledTimes(1)
+      expect(apps.readAppResource).toHaveBeenCalledTimes(1)
       expect(error).toHaveBeenCalledTimes(1)
       // Everything logged, every argument and its causes, holds no ticket.
       expect(inspect(error.mock.calls, { depth: 10 })).not.toContain(ticket)
@@ -551,11 +508,13 @@ describe("resources/read and the ticket", () => {
       [ConversationErrorCode.McpTimedOut, { kind: "failed" }],
     ]
     for (const [code, expected] of cases) {
-      const apps = fakeApps({ readResource: vi.fn(() => Promise.reject(refusal(code))) })
+      const apps = fakeApps({
+        getMcpAppResource: vi.fn(() => Promise.reject(refusal(code))),
+      })
       expect(await gatewayAppServer(apps).readResource(address, uri, live())).toEqual(
         expected,
       )
-      expect(apps.fetchResource).not.toHaveBeenCalled()
+      expect(apps.readAppResource).not.toHaveBeenCalled()
     }
   })
 
@@ -606,18 +565,18 @@ describe("resources/read and the ticket", () => {
     async (_row, code, details, expected) => {
       const error = vi.spyOn(console, "error").mockImplementation(() => {})
       const refused = () => Promise.reject(refusal(code, details))
-      const apps = fakeApps({ callTool: vi.fn(refused), readResource: vi.fn(refused) })
+      const apps = fakeApps({
+        callMcpAppTool: vi.fn(refused),
+        getMcpAppResource: vi.fn(refused),
+      })
       const server = gatewayAppServer(apps)
       expect(await server.readResource(address, uri, live())).toEqual(expected)
       expect(await server.callTool(address, "t", {})).toEqual(expected)
-      expect(apps.fetchResource).not.toHaveBeenCalled()
+      expect(apps.readAppResource).not.toHaveBeenCalled()
       expect(error).not.toHaveBeenCalled()
     },
   )
 
-  // Unreachable through the real client: `readResource` already refuses an
-  // answer whose ticket, size or SHA-256 is malformed (`mcpReadResourceResult`),
-  // so `fetchResource` is never handed one. Pinned as a defence, as R8 is.
   it.each([
     "Resource ticket must be 43 base64url characters",
     `Resource size must be 0-${MAX_MCP_RESOURCE_BYTES} bytes`,
@@ -627,31 +586,30 @@ describe("resources/read and the ticket", () => {
     async (message) => {
       const error = vi.spyOn(console, "error").mockImplementation(() => {})
       const thrown = new TypeError(message)
-      const apps = fakeApps({ fetchResource: vi.fn(() => Promise.reject(thrown)) })
+      const apps = fakeApps({ readAppResource: vi.fn(() => Promise.reject(thrown)) })
       expect(await gatewayAppServer(apps).readResource(address, uri, live())).toEqual({
         kind: "failed",
       })
-      expect(apps.fetchResource).toHaveBeenCalledTimes(1)
+      expect(apps.readAppResource).toHaveBeenCalledTimes(1)
       expect(error.mock.calls).toEqual([
         ["An MCP App's resource was not fetched", thrown],
       ])
     },
   )
 
-  // Unreachable through the real client, which answers `aborted` only for the
-  // signal it was given (`mcp-apps-api.test.ts`, "reports a transport's own
-  // AbortError … as unreachable"). Pinned as a defence.
   it("R8: a redemption the client answers aborted while the mount is still live — unreachable, pinned as a defence — is a failure, and, the client's code trusted as given, not logged", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {})
     const mount = new AbortController()
     const apps = fakeApps({
-      fetchResource: vi.fn(() => Promise.reject(new NessaMcpResourceError("aborted"))),
+      readAppResource: vi.fn(() =>
+        Promise.reject(new CallFailed("GET /mcp-resources", "cancelled", "unknown")),
+      ),
     })
     expect(await gatewayAppServer(apps).readResource(address, uri, mount.signal)).toEqual(
       { kind: "failed" },
     )
     expect(mount.signal.aborted).toBe(false)
-    expect(apps.fetchResource).toHaveBeenCalledTimes(1)
+    expect(apps.readAppResource).toHaveBeenCalledTimes(1)
     expect(error).not.toHaveBeenCalled()
   })
 })
@@ -661,7 +619,7 @@ describe("a read whose mount is released (R6)", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {})
     let answer!: (value: McpReadResourceResult) => void
     const apps = fakeApps({
-      readResource: vi.fn(
+      getMcpAppResource: vi.fn(
         () => new Promise<McpReadResourceResult>((ok) => (answer = ok)),
       ),
     })
@@ -670,7 +628,7 @@ describe("a read whose mount is released (R6)", () => {
     mount.abort()
     answer(described)
     expect(await read).toEqual({ kind: "failed" })
-    expect(apps.fetchResource).not.toHaveBeenCalled()
+    expect(apps.readAppResource).not.toHaveBeenCalled()
     expect(error).not.toHaveBeenCalled()
   })
 
@@ -678,11 +636,11 @@ describe("a read whose mount is released (R6)", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {})
     const mount = new AbortController()
     const apps = fakeApps({
-      fetchResource: vi.fn(
-        (_ticket, _expected, options?: { signal?: AbortSignal }) =>
+      readAppResource: vi.fn(
+        (_resource, options?: { signal?: AbortSignal }) =>
           new Promise<Uint8Array<ArrayBuffer>>((_, reject) =>
             options?.signal?.addEventListener("abort", () =>
-              reject(new NessaMcpResourceError("aborted")),
+              reject(new CallFailed("GET /mcp-resources", "cancelled", "unknown")),
             ),
           ),
       ),
@@ -698,9 +656,11 @@ describe("a read whose mount is released (R6)", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {})
     const mount = new AbortController()
     const apps = fakeApps({
-      fetchResource: vi.fn(() => {
+      readAppResource: vi.fn(() => {
         mount.abort()
-        return Promise.reject(new NessaMcpResourceError("integrity", 200))
+        return Promise.reject(
+          new CallFailed("GET /mcp-resources", "unreadable", "unknown"),
+        )
       }),
     })
     expect(await gatewayAppServer(apps).readResource(address, uri, mount.signal)).toEqual(
@@ -718,15 +678,15 @@ describe("whatever the client throws", () => {
     for (const thrown of [undefined, null, 0, "x", {}, new Error("x"), Symbol("x")]) {
       const reject = () => Promise.reject(thrown)
       const apps = fakeApps({
-        callTool: vi.fn(reject),
-        readResource: vi.fn(reject),
+        callMcpAppTool: vi.fn(reject),
+        getMcpAppResource: vi.fn(reject),
       })
       const server = gatewayAppServer(apps)
       await expect(server.callTool(address, "t", {})).resolves.toEqual({ kind: "failed" })
       await expect(server.readResource(address, uri, live())).resolves.toEqual({
         kind: "failed",
       })
-      const fetchFails = fakeApps({ fetchResource: vi.fn(reject) })
+      const fetchFails = fakeApps({ readAppResource: vi.fn(reject) })
       await expect(
         gatewayAppServer(fetchFails).readResource(address, uri, live()),
       ).resolves.toEqual({ kind: "failed" })
@@ -738,9 +698,10 @@ describe("the release", () => {
   it("M2: releases exactly this mount of this conversation's app", async () => {
     const apps = fakeApps()
     await gatewayAppServer(apps).release(address)
-    expect(apps.releaseApp).toHaveBeenCalledWith(conversationId, app, {
-      requestId: "release-1",
-    })
+    expect(apps.releaseMcpApp).toHaveBeenCalledWith(
+      { conversationId, app: app },
+      { requestId: "release-1" },
+    )
   })
 
   it.each([
@@ -750,7 +711,7 @@ describe("the release", () => {
     "M5b: a release refused %s — the conversation is gone — has nothing left to let go, and is no fault",
     async (code) => {
       const apps = fakeApps({
-        releaseApp: vi.fn(() => Promise.reject(releaseRefused(code))),
+        releaseMcpApp: vi.fn(() => Promise.reject(releaseRefused(code))),
       })
       await expect(gatewayAppServer(apps).release(address)).resolves.toBeUndefined()
     },
@@ -758,34 +719,43 @@ describe("the release", () => {
 
   it("M5: a release refused conversation_closed rejects: a closed conversation reopens, and is not gone", async () => {
     const apps = fakeApps({
-      releaseApp: vi.fn(() =>
+      releaseMcpApp: vi.fn(() =>
         Promise.reject(releaseRefused(ConversationErrorCode.ConversationClosed)),
       ),
     })
-    await expect(gatewayAppServer(apps).release(address)).rejects.toBeInstanceOf(
-      NessaConversationControlError,
-    )
+    await expect(gatewayAppServer(apps).release(address)).rejects.toBeInstanceOf(Refusal)
   })
 
   it("M5: a release that never lands is tried again after each wait, then rejects for the bridge to log", async () => {
     waited = []
     const lost = releaseLost()
-    expect(lost.uncertain).toBe(true)
-    const apps = fakeApps({ releaseApp: vi.fn(() => Promise.reject(lost)) })
+    const apps = fakeApps({ releaseMcpApp: vi.fn(() => Promise.reject(lost)) })
     await expect(gatewayAppServer(apps).release(address)).rejects.toBe(lost)
-    expect(apps.releaseApp).toHaveBeenCalledTimes(releaseRetryMs.length + 1)
+    expect(apps.releaseMcpApp).toHaveBeenCalledTimes(releaseRetryMs.length + 1)
     expect(waited).toEqual([...releaseRetryMs])
+  })
+
+  it("M5: a release refused after a lost try is still asked again, since the first may have landed", async () => {
+    const releaseApp = vi
+      .fn<AppGateway["releaseMcpApp"]>()
+      .mockRejectedValueOnce(releaseLost())
+      .mockRejectedValueOnce(
+        releaseRefused(ConversationErrorCode.ConversationClosed, "no"),
+      )
+      .mockImplementationOnce(acknowledged)
+    const apps = fakeApps({ releaseMcpApp: releaseApp })
+    await expect(gatewayAppServer(apps).release(address)).resolves.toBeUndefined()
+    expect(releaseApp).toHaveBeenCalledTimes(3)
   })
 
   it("M5: a release whose answer was lost is asked again, and lands", async () => {
     waited = []
     const lost = releaseLost()
-    expect(lost.uncertain).toBe(true)
     const releaseApp = vi
-      .fn<McpAppsApi["releaseApp"]>()
+      .fn<AppGateway["releaseMcpApp"]>()
       .mockRejectedValueOnce(lost)
       .mockImplementation(acknowledged)
-    const apps = fakeApps({ releaseApp })
+    const apps = fakeApps({ releaseMcpApp: releaseApp })
     await expect(gatewayAppServer(apps).release(address)).resolves.toBeUndefined()
     expect(releaseApp).toHaveBeenCalledTimes(2)
     expect(waited).toEqual([releaseRetryMs[0]])
@@ -802,22 +772,17 @@ describe("the release", () => {
     ],
     [
       "never sent for want of a connection",
-      new NessaConversationControlError(
-        conversationId,
-        "release-1",
-        app.executionId,
-        new NessaSessionUnavailableError(),
-      ),
+      new CallFailed("mcp.releaseApp", "not_connected", "no"),
     ],
   ])("M5: a release %s is asked again, and lands", async (_name, busy) => {
     waited = []
     const releaseApp = vi
-      .fn<McpAppsApi["releaseApp"]>()
+      .fn<AppGateway["releaseMcpApp"]>()
       .mockRejectedValueOnce(busy)
       .mockRejectedValueOnce(busy)
       .mockImplementation(acknowledged)
     await expect(
-      gatewayAppServer(fakeApps({ releaseApp })).release(address),
+      gatewayAppServer(fakeApps({ releaseMcpApp: releaseApp })).release(address),
     ).resolves.toBeUndefined()
     expect(releaseApp).toHaveBeenCalledTimes(3)
     expect(waited).toEqual(releaseRetryMs.slice(0, 2))
@@ -826,24 +791,24 @@ describe("the release", () => {
   it("M5b: a conversation gone on a later try ends the release, as on the first", async () => {
     waited = []
     const releaseApp = vi
-      .fn<McpAppsApi["releaseApp"]>()
+      .fn<AppGateway["releaseMcpApp"]>()
       .mockRejectedValueOnce(releaseLost())
       .mockRejectedValueOnce(
         releaseRefused(ConversationErrorCode.ConversationDeleted, "no"),
       )
     await expect(
-      gatewayAppServer(fakeApps({ releaseApp })).release(address),
+      gatewayAppServer(fakeApps({ releaseMcpApp: releaseApp })).release(address),
     ).resolves.toBeUndefined()
     expect(releaseApp).toHaveBeenCalledTimes(2)
   })
 
   it("M5c: every try of one release carries the same request id", async () => {
     const releaseApp = vi
-      .fn<McpAppsApi["releaseApp"]>()
+      .fn<AppGateway["releaseMcpApp"]>()
       .mockRejectedValueOnce(releaseLost())
       .mockImplementation(acknowledged)
-    await gatewayAppServer(fakeApps({ releaseApp })).release(address)
-    const ids = releaseApp.mock.calls.map((call) => call[2]?.requestId)
+    await gatewayAppServer(fakeApps({ releaseMcpApp: releaseApp })).release(address)
+    const ids = releaseApp.mock.calls.map((call) => call[1]?.requestId)
     expect(ids).toEqual(["release-1", "release-1"])
   })
 
@@ -857,7 +822,7 @@ describe("the release", () => {
       ),
     )
     await expect(
-      gatewayAppServer(fakeApps({ releaseApp })).release(address),
+      gatewayAppServer(fakeApps({ releaseMcpApp: releaseApp })).release(address),
     ).rejects.toBeInstanceOf(TypeError)
     expect(releaseApp).toHaveBeenCalledTimes(1)
     expect(waited).toEqual([])
@@ -873,21 +838,21 @@ describe("the release", () => {
       open.clear()
     }
     const releaseApp = vi
-      .fn<McpAppsApi["releaseApp"]>()
+      .fn<AppGateway["releaseMcpApp"]>()
       .mockImplementationOnce(async () => {
         apply()
         throw releaseLost()
       })
-      .mockImplementation(async (conversation, mount, options) => {
+      .mockImplementation(async (mount, options) => {
         apply()
-        return acknowledged(conversation, mount, options)
+        return acknowledged(mount, options)
       })
     await expect(
-      gatewayAppServer(fakeApps({ releaseApp })).release(address),
+      gatewayAppServer(fakeApps({ releaseMcpApp: releaseApp })).release(address),
     ).resolves.toBeUndefined()
     expect(releaseApp).toHaveBeenCalledTimes(2)
     expect(withdrawn).toEqual(["review-1", "review-2"])
-    const ids = releaseApp.mock.calls.map((call) => call[2]?.requestId)
+    const ids = releaseApp.mock.calls.map((call) => call[1]?.requestId)
     expect(ids).toEqual(["release-1", "release-1"])
   })
 
@@ -895,11 +860,11 @@ describe("the release", () => {
     const remounted = { ...app, instanceId: crypto.randomUUID() }
     const newMount: AppAddress = { ...address, app: remounted }
     const releaseApp = vi
-      .fn<McpAppsApi["releaseApp"]>()
+      .fn<AppGateway["releaseMcpApp"]>()
       .mockRejectedValueOnce(releaseLost())
       .mockRejectedValueOnce(releaseLost())
       .mockImplementation(acknowledged)
-    const apps = fakeApps({ releaseApp })
+    const apps = fakeApps({ releaseMcpApp: releaseApp })
     // A clock whose waits run only when the test says, so the new mount
     // calls and reads while the old mount's release is between tries.
     const waits: (() => void)[] = []
@@ -923,12 +888,12 @@ describe("the release", () => {
       waits[tried - 1]!()
     }
     await expect(released).resolves.toBeUndefined()
-    expect(releaseApp.mock.calls.map((call) => call[1])).toEqual([app, app, app])
-    expect(apps.callTool.mock.calls.map((call) => call[1])).toEqual([
+    expect(releaseApp.mock.calls.map((call) => call[0].app)).toEqual([app, app, app])
+    expect(apps.callMcpAppTool.mock.calls.map((call) => call[0].app)).toEqual([
       remounted,
       remounted,
     ])
-    expect(apps.readResource.mock.calls.map((call) => call[1])).toEqual([
+    expect(apps.getMcpAppResource.mock.calls.map((call) => call[0].app)).toEqual([
       remounted,
       remounted,
     ])
@@ -936,14 +901,12 @@ describe("the release", () => {
 
   it("M8: a release acknowledged applied false (an input the gateway does not send) is done, not asked again", async () => {
     waited = []
-    const releaseApp = vi.fn<McpAppsApi["releaseApp"]>(
-      async (conversation, mount, options) => ({
-        ...(await acknowledged(conversation, mount, options)),
-        applied: false,
-      }),
-    )
+    const releaseApp = vi.fn<AppGateway["releaseMcpApp"]>(async (mount, options) => ({
+      ...(await acknowledged(mount, options)),
+      applied: false,
+    }))
     await expect(
-      gatewayAppServer(fakeApps({ releaseApp })).release(address),
+      gatewayAppServer(fakeApps({ releaseMcpApp: releaseApp })).release(address),
     ).resolves.toBeUndefined()
     expect(releaseApp).toHaveBeenCalledTimes(1)
     expect(waited).toEqual([])
@@ -955,8 +918,8 @@ describe("the release", () => {
       Promise.reject(releaseRefused(ConversationErrorCode.InvalidRequest, "no")),
     )
     await expect(
-      gatewayAppServer(fakeApps({ releaseApp })).release(address),
-    ).rejects.toBeInstanceOf(NessaConversationControlError)
+      gatewayAppServer(fakeApps({ releaseMcpApp: releaseApp })).release(address),
+    ).rejects.toBeInstanceOf(Refusal)
     expect(releaseApp).toHaveBeenCalledTimes(1)
     expect(waited).toEqual([])
   })
@@ -1007,7 +970,7 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
   const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
   const ownApp = { ...app, instanceId: mount }
   /** A refusal of a call this view sent: the client's error names its own mount. */
-  const ownRefusal = (code: string, details?: unknown) => refusal(code, details, ownApp)
+  const ownRefusal = (code: string, details?: unknown) => refusal(code, details)
 
   async function live(view: ReturnType<typeof bridged>) {
     await flush()
@@ -1035,7 +998,12 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
     const apps = fakeApps()
     const view = bridged(apps)
     await live(view)
-    expect(apps.readResource).toHaveBeenCalledWith(conversationId, ownApp, "weather", uri)
+    expect(apps.getMcpAppResource).toHaveBeenCalledWith({
+      conversationId,
+      app: ownApp,
+      server: "weather",
+      uri,
+    })
     view.say({
       jsonrpc: "2.0",
       id: 2,
@@ -1046,11 +1014,11 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
         _meta: { app: { ...app, instanceId: "forged" }, server: "other" },
       },
     })
-    apps.callTool.mockRejectedValueOnce(
+    apps.callMcpAppTool.mockRejectedValueOnce(
       ownRefusal(ConversationErrorCode.McpToolNotForApp),
     )
     view.say({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "secret" } })
-    apps.callTool.mockRejectedValueOnce(
+    apps.callMcpAppTool.mockRejectedValueOnce(
       ownRefusal(ConversationErrorCode.McpApprovalDenied),
     )
     view.say({
@@ -1060,11 +1028,15 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
       params: { name: "delete_all" },
     })
     await flush()
-    expect(apps.callTool.mock.calls).toEqual([
-      [conversationId, ownApp, "weather", "get_weather", '{"city":"Oslo"}'],
-      [conversationId, ownApp, "weather", "secret", "{}"],
-      [conversationId, ownApp, "weather", "delete_all", "{}"],
-    ])
+    expect(apps.callMcpAppTool.mock.calls).toEqual(
+      [
+        ["get_weather", '{"city":"Oslo"}'],
+        ["secret", "{}"],
+        ["delete_all", "{}"],
+      ].map(([tool, argumentsJson]) => [
+        { conversationId, app: ownApp, server: "weather", tool, argumentsJson },
+      ]),
+    )
     expect(view.posted).toEqual([
       { jsonrpc: "2.0", id: 2, result: { content: [{ type: "text", text: "72" }] } },
       {
@@ -1084,7 +1056,7 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
     const apps = fakeApps()
     const answers: ((error: unknown) => void)[] = []
     const held = () => new Promise<never>((_, reject) => void answers.push(reject))
-    apps.callTool.mockImplementationOnce(held).mockImplementationOnce(held)
+    apps.callMcpAppTool.mockImplementationOnce(held).mockImplementationOnce(held)
     const view = bridged(apps)
     await live(view)
     for (const id of [2, 3])
@@ -1097,10 +1069,11 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
     await flush()
     view.bridge.remove()
     await flush()
-    expect(apps.releaseApp).toHaveBeenCalledTimes(1)
-    expect(apps.releaseApp).toHaveBeenCalledWith(conversationId, ownApp, {
-      requestId: "release-1",
-    })
+    expect(apps.releaseMcpApp).toHaveBeenCalledTimes(1)
+    expect(apps.releaseMcpApp).toHaveBeenCalledWith(
+      { conversationId, app: ownApp },
+      { requestId: "release-1" },
+    )
     expect(view.views.at(-1)?.lifecycle).toEqual({ kind: "gone" })
     const shown = view.views.length
     // The gateway answers the withdrawn review's call, and the other's server
@@ -1117,7 +1090,7 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
   it("L24, R6: the place removed while the app is read releases the mount, and its ticket is never redeemed", async () => {
     let answer!: (value: McpReadResourceResult) => void
     const apps = fakeApps({
-      readResource: vi.fn(
+      getMcpAppResource: vi.fn(
         () => new Promise<McpReadResourceResult>((ok) => (answer = ok)),
       ),
     })
@@ -1126,15 +1099,16 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
     view.bridge.remove()
     answer(described)
     await flush()
-    expect(apps.releaseApp).toHaveBeenCalledWith(conversationId, ownApp, {
-      requestId: "release-1",
-    })
-    expect(apps.fetchResource).not.toHaveBeenCalled()
+    expect(apps.releaseMcpApp).toHaveBeenCalledWith(
+      { conversationId, app: ownApp },
+      { requestId: "release-1" },
+    )
+    expect(apps.readAppResource).not.toHaveBeenCalled()
   })
 
   it("M2: an app that leaves its frame while a review waits is released at once, not when its card goes", async () => {
     const apps = fakeApps()
-    apps.callTool.mockImplementationOnce(() => new Promise(() => {}))
+    apps.callMcpAppTool.mockImplementationOnce(() => new Promise(() => {}))
     const view = bridged(apps)
     await live(view)
     view.say({
@@ -1146,16 +1120,16 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
     view.say({ jsonrpc: "2.0", method: "ui/notifications/sandbox-app-left", params: {} })
     await flush()
     expect(view.bridge.view().lifecycle).toEqual({ kind: "failed", reason: "load" })
-    expect(apps.releaseApp).toHaveBeenCalledTimes(1)
-    expect(apps.releaseApp).toHaveBeenCalledWith(conversationId, ownApp, {
-      requestId: "release-1",
-    })
+    expect(apps.releaseMcpApp).toHaveBeenCalledTimes(1)
+    expect(apps.releaseMcpApp).toHaveBeenCalledWith(
+      { conversationId, app: ownApp },
+      { requestId: "release-1" },
+    )
     view.bridge.remove()
     await flush()
-    expect(apps.releaseApp).toHaveBeenCalledTimes(1)
+    expect(apps.releaseMcpApp).toHaveBeenCalledTimes(1)
   })
 
-  /** The app's `tools/call` with `id` 2, answered as `apps.callTool` next answers; what is posted. */
   async function called(apps: ReturnType<typeof fakeApps>) {
     const view = bridged(apps)
     await live(view)
@@ -1166,9 +1140,9 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
 
   it("J1: a call that fails with no code the gateway placed reaches the app as -32603, and is logged as a fault", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {})
-    const lost = callLost(ownApp)
+    const lost = callLost()
     const apps = fakeApps()
-    apps.callTool.mockRejectedValueOnce(lost)
+    apps.callMcpAppTool.mockRejectedValueOnce(lost)
     const view = await called(apps)
     expect(view.posted).toEqual([
       { jsonrpc: "2.0", id: 2, error: { code: -32603, message: "The request failed" } },
@@ -1179,7 +1153,7 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
 
   it("J2: the server's own JSON-RPC error reaches the app with its signed code and message as the server sent them", async () => {
     const apps = fakeApps()
-    apps.callTool.mockRejectedValueOnce(
+    apps.callMcpAppTool.mockRejectedValueOnce(
       ownRefusal(ConversationErrorCode.McpRemoteError, {
         code: -32002,
         message: "Resource not found",
@@ -1193,7 +1167,7 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
 
   it("J3: a server session gone reaches the app as an error, and the view shows the server-gone notice", async () => {
     const apps = fakeApps()
-    apps.callTool.mockRejectedValueOnce(
+    apps.callMcpAppTool.mockRejectedValueOnce(
       ownRefusal(ConversationErrorCode.McpSessionUnavailable),
     )
     const view = bridged(apps)
@@ -1216,7 +1190,7 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
 
   it("J4: no room on the gateway's app lane reaches the app as refused, too many requests at once", async () => {
     const apps = fakeApps()
-    apps.callTool.mockRejectedValueOnce(
+    apps.callMcpAppTool.mockRejectedValueOnce(
       ownRefusal(ConversationErrorCode.TemporarilyUnavailable),
     )
     const view = await called(apps)
@@ -1240,27 +1214,29 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
       await flush()
     }
     await read(2)
-    apps.readResource.mockRejectedValueOnce(
+    apps.getMcpAppResource.mockRejectedValueOnce(
       ownRefusal(ConversationErrorCode.McpAppUnknown),
     )
     await read(3)
-    const lost = callLost(ownApp)
-    apps.readResource.mockRejectedValueOnce(lost)
+    const lost = callLost()
+    apps.getMcpAppResource.mockRejectedValueOnce(lost)
     await read(4)
-    apps.readResource.mockRejectedValueOnce(
+    apps.getMcpAppResource.mockRejectedValueOnce(
       ownRefusal(ConversationErrorCode.TemporarilyUnavailable),
     )
     await read(5)
     expect(view.bridge.view().serverGone).toBeFalsy()
-    apps.readResource.mockRejectedValueOnce(
+    apps.getMcpAppResource.mockRejectedValueOnce(
       ownRefusal(ConversationErrorCode.McpSessionUnavailable),
     )
     await read(6)
     // The first read (the mount's) and the app's own five, all as its own mount.
-    expect(apps.readResource.mock.calls).toEqual(
-      Array.from({ length: 6 }, () => [conversationId, ownApp, "weather", uri]),
+    expect(apps.getMcpAppResource.mock.calls).toEqual(
+      Array.from({ length: 6 }, () => [
+        { conversationId, app: ownApp, server: "weather", uri },
+      ]),
     )
-    expect(apps.fetchResource).toHaveBeenCalledTimes(2)
+    expect(apps.readAppResource).toHaveBeenCalledTimes(2)
     expect(view.posted).toEqual([
       {
         jsonrpc: "2.0",

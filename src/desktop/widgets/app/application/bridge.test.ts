@@ -14,7 +14,7 @@ import { fixtureResourceUri } from "../fixture/fixture-widgets"
 import { frameTransport, type FrameTransport } from "../adapters/dom/frame-transport"
 import {
   gatewayAppConversation,
-  type AppConversationApi,
+  type AppConversationCalls,
 } from "../adapters/gateway/app-messages"
 import { appLines, type AppViewState } from "../model/app-view"
 import { frameOn } from "../model/lifecycle"
@@ -1463,22 +1463,18 @@ describe("an app in its conversation (#390)", () => {
     expect(app.bridge.view().serverGone).toBe(true)
   })
 
-  /**
-   * The gateway's adapter behind the bridge, over a `client.mcpApps` whose
-   * updates wait until the test answers them, each in the order sent.
-   */
   function gatewayBehind() {
     const sent: string[] = []
     const answers: (() => void)[] = []
-    const mcpApps: AppConversationApi = {
-      sendMessage: async () => ({ executionId: "turn" }),
-      updateModelContext: async (_conversation, _app, _server, context) => {
+    const gateway: AppConversationCalls = {
+      sendMcpAppMessage: async () => ({ executionId: "turn" }),
+      setMcpAppModelContext: async (context) => {
         sent.push(context.text ?? "(clear)")
         await new Promise<void>((resolve) => answers.push(resolve))
         return { requestId: "request", applied: true }
       },
     }
-    return { sent, answers, conversation: gatewayAppConversation(mcpApps) }
+    return { sent, answers, conversation: gatewayAppConversation(gateway) }
   }
   const update = (id: number, text: string) =>
     contextRequest(id, { content: [{ type: "text", text }] })

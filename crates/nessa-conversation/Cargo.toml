@@ -22,7 +22,6 @@ test-support = [
 [dependencies]
 nessa-session-view = { path = "../nessa-session-view" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
-nessa-https-archives = { path = "../nessa-https-archives" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-attachments = { path = "../nessa-attachments" }
 nessa-changes = { path = "../nessa-changes" }
@@ -35,7 +34,6 @@ nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-types = { path = "../nessa-types" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
 nessa-mcp-protocol = { path = "../nessa-mcp-protocol" }
-nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-projection = { path = "../nessa-projection" }
 nessa-projection-core = { path = "../nessa-projection-core" }
 nessa-product-values = { path = "../nessa-product-values" }
@@ -56,23 +54,18 @@ futures-util = "0.3"
 # Keying each MCP server's configuration digest with a per-process secret.
 hmac = "0.12"
 regex = "1"
-# Fetching a pinned host build for a foreign machine; blocking and without a
-# TLS backend of its own, as nessa-server takes it.
-reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls-no-provider", "http2", "stream", "json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.10"
 tempfile = "3"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time", "io-util", "io-std", "process"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "io-util", "process"] }
 tracing = "0.1"
 url = "2"
 uuid = { version = "1", features = ["v4"] }
 zeroize = "=1.9.0"
 
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"
-
 [dev-dependencies]
+nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-mcp-client = { path = "../nessa-mcp-client" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
@@ -96,6 +89,7 @@ tokio = { version = "1", features = ["test-util", "io-util"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [target.'cfg(unix)'.dev-dependencies]
+libc = "0.2"
 shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 
 [lints]

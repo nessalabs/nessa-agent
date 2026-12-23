@@ -1,51 +1,20 @@
-/**
- * `McpAppServer` over the gateway (`client.mcpApps`, #348(b)): an app's
- * `tools/call` and `resources/read` go to its own server as the gateway's
- * `mcp.callTool` and `mcp.readResource`, and its mount is let go with
- * `mcp.releaseApp`. Who may call what — a tool hidden from apps, another
- * server's, a destructive tool the person must review — is the gateway's to
- * decide; this only says what it answered, in the port's typed outcomes (the
- * state table on #384, rows A1–A14, R1–R8).
- *
- * A resource's bytes are fetched with the single-use ticket `readResource`
- * answers, at once and once. The client's `fetchResource` holds them to the
- * described size and SHA-256 — the one place that is checked — and the ticket
- * goes no further than that call: nothing here keeps, logs or returns it
- * (`mcp-app-server.test.ts`, "the ticket").
- *
- * What the app sends — a tool's name, a resource's URI, the arguments — is
- * held to the gateway's bounds by asking the client, which owns them
- * (`mcpAppRequestProblem`), before anything is sent: past them, the app's
- * request is refused in the client's words, and nothing is logged (A2). So a
- * `TypeError` the client throws after that is from what the host built — its
- * address — and is a fault, logged. What the gateway judges invalid
- * (`invalid_request`, A13), and a request too large for it to take
- * (`NessaRequestTooLargeError`, A14), are the app's request refused. A read
- * whose mount was released fetches nothing more (R6).
- *
- * `callTool` and `readResource` settle with an outcome whatever the client
- * throws, so the bridge never mistakes one for a fault of this adapter
- * (`mcp-app-server.test.ts`, "A11, R4: callTool and readResource never
- * reject, whatever is thrown"). Only `release` rejects, when
- * the gateway did not take it.
- */
 import {
+  CallFailed,
   ConversationErrorCode,
   mcpAppDeadlines,
   mcpAppRequestProblem,
-  NessaConversationControlError,
-  NessaMcpAppError,
-  NessaMcpResourceError,
-  NessaRequestTooLargeError,
-  NessaSessionUnavailableError,
-  type McpAppsApi,
+  mcpRemoteErrorDetails,
+  Refusal,
+  refusalCode,
+  refusalDetails,
   type McpReadResourceResult,
 } from "@nessa/client/internal"
 import type { AppAddress, McpAppServer, ServerAnswer } from "../../application/ports"
 import type { JsonObject } from "../../model/json-rpc"
+import type { AppGateway } from "./app-gateway"
 
 /** What the gateway refused, in words the app is shown. */
-type Refusal =
+type Refused =
   | "declined"
   | "expired"
   | "withdrawn"
@@ -55,7 +24,7 @@ type Refusal =
   | "turn-running"
 
 /** What one of the gateway's codes comes to (gate 11: every code is placed). */
-type Outcome = { readonly refused: Refusal } | "busy" | "server-gone" | "failed"
+type Outcome = { readonly refused: Refused } | "busy" | "server-gone" | "failed"
 
 /**
  * Each of the gateway's codes, as an app is answered for it: the one table,
@@ -190,7 +159,7 @@ const said = (words: string): Record<Asked, string> => ({
 })
 
 /** What an app is told for each refusal, by what it asked for. */
-const refusalWords: Record<Refusal, Record<Asked, string>> = {
+const refusalWords: Record<Refused, Record<Asked, string>> = {
   declined: said("The person declined this action"),
   expired: said("No one answered in time"),
   withdrawn: said("The request was withdrawn"),
@@ -207,10 +176,15 @@ const refusalWords: Record<Refusal, Record<Asked, string>> = {
 const failed: ServerAnswer = { kind: "failed" }
 
 /** The conversation is gone: a release finds nothing left to let go (M5). */
-const conversationGone: ReadonlySet<ConversationErrorCode | undefined> = new Set([
+const conversationGone: ReadonlySet<string | undefined> = new Set([
   ConversationErrorCode.ConversationNotFound,
   ConversationErrorCode.ConversationDeleted,
 ])
+
+const outcomeOf = (code: string | undefined): Outcome | undefined =>
+  code !== undefined && Object.hasOwn(outcomes, code)
+    ? outcomes[code as ConversationErrorCode]
+    : undefined
 
 /**
  * The port's answer for what a call threw: a refusal, a server gone, or a
@@ -219,29 +193,26 @@ const conversationGone: ReadonlySet<ConversationErrorCode | undefined> = new Set
  */
 export function answerFor(error: unknown, asked: Asked): ServerAnswer {
   // Too large to send at all: the client refused it, and nothing was sent.
-  if (
-    error instanceof NessaMcpAppError &&
-    error.cause instanceof NessaRequestTooLargeError
-  )
+  if (error instanceof CallFailed && error.reason === "too_large")
     return { kind: "refused", reason: refusalWords["too-large"][asked] }
-  // The client narrows the gateway's code to the ones this build knows, or
-  // none (`conversationErrorCode`): a code that is not one is no key here.
-  if (!(error instanceof NessaMcpAppError) || error.code === undefined) {
+  const outcome = outcomeOf(refusalCode(error))
+  if (outcome === undefined) {
     // No answer, one the client did not believe, or a fault around the call.
     // Logged as the error alone: the arguments and any ticket are not in it.
     console.error("An MCP App call failed", error)
     return failed
   }
-  const outcome = outcomes[error.code]
   if (outcome === "busy") return { kind: "busy" }
   if (outcome === "server-gone") return { kind: "server-gone" }
-  if (outcome === "failed")
-    return error.remoteError
-      ? {
-          kind: "failed",
-          error: { code: error.remoteError.code, message: error.remoteError.message },
-        }
+  if (outcome === "failed") {
+    const said =
+      refusalCode(error) === ConversationErrorCode.McpRemoteError
+        ? mcpRemoteErrorDetails(refusalDetails(error))
+        : undefined
+    return said
+      ? { kind: "failed", error: { code: said.code, message: said.message } }
       : failed
+  }
   return { kind: "refused", reason: refusalWords[outcome.refused][asked] }
 }
 
@@ -282,11 +253,10 @@ function readResult(described: McpReadResourceResult, text: string): JsonObject 
 }
 
 function releaseMayLand(error: unknown): boolean {
-  if (error instanceof TypeError) return false
-  if (!(error instanceof NessaConversationControlError) || error.uncertain) return true
+  if (error instanceof CallFailed) return error.reason !== "too_large"
+  if (!(error instanceof Refusal)) return !(error instanceof TypeError)
   return (
-    error.code === ConversationErrorCode.TemporarilyUnavailable ||
-    error.cause instanceof NessaSessionUnavailableError
+    error.applied !== "no" || error.code === ConversationErrorCode.TemporarilyUnavailable
   )
 }
 
@@ -299,13 +269,8 @@ function releaseMayLand(error: unknown): boolean {
  */
 export const releaseRetryMs: readonly number[] = Object.freeze([500, 2_000, 8_000])
 
-/**
- * The app's own server, through the gateway's `client.mcpApps`. `after` is
- * the clock a release that did not land waits on before it is tried again,
- * and `newId` mints the one request id every try of a release carries.
- */
 export function gatewayAppServer(
-  mcpApps: McpAppsApi,
+  gateway: AppGateway,
   after: (ms: number, run: () => void) => () => void,
   newId: () => string,
 ): McpAppServer {
@@ -321,13 +286,13 @@ export function gatewayAppServer(
         mcpAppRequestProblem.argumentsJson(argumentsJson)
       if (problem) return { kind: "refused", reason: problem }
       try {
-        const { resultJson } = await mcpApps.callTool(
-          address.sessionId,
-          address.app,
-          address.server,
+        const { resultJson } = await gateway.callMcpAppTool({
+          conversationId: address.sessionId,
+          app: address.app,
+          server: address.server,
           tool,
           argumentsJson,
-        )
+        })
         // The client believes only one JSON object here (`mcpCallToolResult`).
         return { kind: "ok", result: JSON.parse(resultJson) as JsonObject }
       } catch (error) {
@@ -340,12 +305,12 @@ export function gatewayAppServer(
       if (problem) return { kind: "refused", reason: problem }
       let described: McpReadResourceResult
       try {
-        described = await mcpApps.readResource(
-          address.sessionId,
-          address.app,
-          address.server,
+        described = await gateway.getMcpAppResource({
+          conversationId: address.sessionId,
+          app: address.app,
+          server: address.server,
           uri,
-        )
+        })
       } catch (error) {
         return answerFor(error, "resource")
       }
@@ -354,24 +319,12 @@ export function gatewayAppServer(
       let bytes: Uint8Array
       try {
         // Redeemed at once, and only here: the ticket is spent whatever happens.
-        bytes = await mcpApps.fetchResource(
-          described.ticket,
-          { size: described.size, sha256: described.sha256 },
+        bytes = await gateway.readAppResource(
+          { ticket: described.ticket, size: described.size, sha256: described.sha256 },
           { signal },
         )
       } catch (error) {
-        // Used, expired, released, not the bytes described, or unreachable:
-        // the app is not loaded (R4). The error never holds the ticket.
-        // `aborted` is not logged: the client answers it only for the signal
-        // it was given, the mount's, so it is the mount's own end. Its own
-        // deadline is `timeout`, and a transport's own AbortError is
-        // `unreachable` (`mcp-apps-api.test.ts`: "reports the caller's own
-        // abort as aborted…", "gives up on a fetch that never answers…" and
-        // "reports a transport's own AbortError, the caller's signal still
-        // live, as unreachable…"). The code is taken as the client gives it,
-        // not checked against the signal: an `aborted` while the mount is
-        // live — which that client cannot answer — is a failure, unlogged (R8).
-        if (!(error instanceof NessaMcpResourceError && error.code === "aborted"))
+        if (!(error instanceof CallFailed && error.reason === "cancelled"))
           console.error("An MCP App's resource was not fetched", error)
         return failed
       }
@@ -384,23 +337,26 @@ export function gatewayAppServer(
     async release(address: AppAddress) {
       // One teardown, one action: every try carries the same request id.
       const requestId = newId()
+      let mayHaveLanded = false
       for (let tried = 0; ; tried++) {
         try {
-          await mcpApps.releaseApp(address.sessionId, address.app, { requestId })
+          await gateway.releaseMcpApp(
+            { conversationId: address.sessionId, app: address.app },
+            { requestId },
+          )
           return
         } catch (error) {
           // A conversation that is gone has no mount left to release: the
           // expected end of one, not a fault.
-          if (
-            error instanceof NessaConversationControlError &&
-            conversationGone.has(error.code)
-          )
-            return
+          if (conversationGone.has(refusalCode(error))) return
           // Until the gateway has taken it, the mount's reviews stay open,
           // so a release that may not have landed is asked again (#384's
           // rows M5 to M5e).
+          mayHaveLanded ||=
+            (error instanceof CallFailed || error instanceof Refusal) &&
+            error.applied !== "no"
           const wait = releaseRetryMs[tried]
-          if (!releaseMayLand(error) || wait === undefined) throw error
+          if (!(mayHaveLanded || releaseMayLand(error)) || wait === undefined) throw error
           await new Promise<void>((resolve) => after(wait, resolve))
         }
       }

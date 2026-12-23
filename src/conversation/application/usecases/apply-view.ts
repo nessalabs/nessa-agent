@@ -1,5 +1,6 @@
 import {
   referencedContent,
+  wordsAlone,
   type AgentSource,
   type AssistantTurn,
   type Conversation,
@@ -68,6 +69,8 @@ function sameUserTurn(a: UserTurn, b: UserTurn): boolean {
     a.actionId === b.actionId &&
     a.observedInput === b.observedInput &&
     a.mode === b.mode &&
+    a.notSent?.words === b.notSent?.words &&
+    (a.notSent === undefined) === (b.notSent === undefined) &&
     a.steeringTarget === b.steeringTarget &&
     a.steeringOffset === b.steeringOffset &&
     a.error === b.error &&
@@ -141,6 +144,9 @@ export function applyView(current: Conversation, view: ConversationView): Conver
         mode: local?.mode,
         steeringTarget: message.steeringTarget,
         steeringOffset: message.steeringOffset,
+        ...(message.notSent === true
+          ? { notSent: wordsAlone(message) ? { words: message.userText } : {} }
+          : {}),
       }
       projected.push(local && sameUserTurn(local, nextUser) ? local : nextUser)
     }

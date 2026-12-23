@@ -1,8 +1,7 @@
 import {
   CallFailed,
   FOLLOW_STEADY_MS,
-  NessaRpcError,
-  Refusal,
+  refusalCode,
   type IssueGithubMark,
   type FollowState,
 } from "@nessa/client/internal"
@@ -58,11 +57,9 @@ export function failureOf(error: unknown): Failure {
     return { kind: "final", code: "issues_not_offered" }
   if (error instanceof CallFailed && error.reason === "too_large")
     return { kind: "final", code: error.reason }
-  if (!(error instanceof NessaRpcError || error instanceof Refusal))
-    return { kind: "lost" }
-  return mayPass.has(error.code)
-    ? { kind: "retry", code: error.code }
-    : { kind: "final", code: error.code }
+  const code = refusalCode(error)
+  if (code === undefined) return { kind: "lost" }
+  return { kind: mayPass.has(code) ? "retry" : "final", code }
 }
 
 export function backoff(failures: number): number {

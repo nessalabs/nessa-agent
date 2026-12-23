@@ -8,12 +8,12 @@
  */
 import type {
   AgentsApi,
-  ClientFiles,
   AuthApi,
   GithubApi,
   VoiceApi,
   CredentialApi,
-  McpAppsApi,
+  ClientFiles,
+  ClientGroups,
   McpServersApi,
   PairingApi,
 } from "@nessa/client/internal"
@@ -33,12 +33,14 @@ import { sampleAppSession } from "./workspace/sample"
 import { fakeSource } from "./workspace/testing"
 
 /** What a fake client holds for Settings' servers: nothing these tests ask of it. */
+const undescribed = {
+  "agents.describe": () => {
+    throw losing()
+  },
+}
 const settingsParts = {
-  calls: answeringClient({
-    "agents.describe": () => {
-      throw losing()
-    },
-  }).calls,
+  calls: answeringClient(undescribed).calls,
+  files: {} as ClientFiles,
   mcpServers: {} as McpServersApi,
   pairing: {} as PairingApi,
   credentials: {} as CredentialApi,
@@ -58,8 +60,7 @@ const settingsParts = {
   remote: {} as import("@nessa/client/internal").RemoteApi,
   replyStyle: {} as import("@nessa/client/internal").ReplyStyleApi,
   apps: {} as import("@nessa/client/internal").AppsApi,
-  // Read back only for a file a view names; none here does.
-  files: {} as ClientFiles,
+  artifacts: {} as import("@nessa/client/internal").NessaClient["artifacts"],
   agents: {
     list: () => Promise.resolve(fakeGateway().agentsCatalog),
   } as unknown as AgentsApi,
@@ -192,8 +193,7 @@ describe("the window's widget plugins", () => {
     await plugin.ports.server.release({ sessionId: conversation, server: "mcptest", app })
     expect(drawn.released).toEqual([
       [
-        conversation,
-        app,
+        { conversationId: conversation, app },
         {
           requestId: expect.stringMatching(
             /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
@@ -258,7 +258,15 @@ describe("the window's widget plugins", () => {
     )
     await settled()
     expect(drawn.contexts).toEqual([
-      [conversation, address.app, "mcptest", { text: "Showing April" }],
+      [
+        {
+          conversationId: conversation,
+          app: address.app,
+          server: "mcptest",
+          text: "Showing April",
+        },
+        undefined,
+      ],
     ])
     drawn.contexted.resolve({ requestId: "request", applied: true })
     expect(await given).toEqual({ kind: "ok", result: {} })
@@ -327,10 +335,6 @@ const settled = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve()
 }
 
-/**
- * A gateway holding one conversation whose view names an MCP App's call, its
- * client's `mcpApps` recording each release.
- */
 function gatewayWithApp() {
   const gateway = fakeGateway()
   gateway.views.set(
@@ -361,18 +365,18 @@ function gatewayWithApp() {
   const called = deferred<unknown>()
   const messaged = deferred<unknown>()
   const contexted = deferred<unknown>()
-  const mcpApps = {
-    releaseApp: (...args: unknown[]) => {
+  const plugins = {
+    releaseMcpApp: (...args: unknown[]) => {
       released.push(args)
       return Promise.resolve()
     },
-    callTool: () => called.promise,
-    sendMessage: () => messaged.promise,
-    updateModelContext: (...args: unknown[]) => {
+    callMcpAppTool: () => called.promise,
+    sendMcpAppMessage: () => messaged.promise,
+    setMcpAppModelContext: (...args: unknown[]) => {
       contexts.push(args)
       return contexted.promise
     },
-  } as unknown as McpAppsApi
+  } as unknown as ClientGroups["plugins"]
   const { client } = gateway
   let connects = 0
   return {
@@ -398,14 +402,17 @@ function gatewayWithApp() {
         onConnectionStateChange: client.onConnectionStateChange,
         on: client.on,
         close: client.close,
-        workspace: client.workspace,
         channels: client.channels,
-        terminals: client.terminals,
-        mcpApps,
         ...settingsParts,
+        calls: { ...withTerminals(client), plugins },
       })
     },
   }
+}
+
+function withTerminals(client: ReturnType<typeof fakeGateway>["client"]) {
+  const { calls } = settingsParts
+  return { ...calls, window: { ...calls.window, ...client.calls.window } }
 }
 
 describe("the window's workspace", () => {
@@ -422,20 +429,19 @@ describe("the window's workspace", () => {
     const first = fakeGateway()
     const replacement = fakeGateway()
     const fit = { cols: 80, rows: 24 }
-    const terminal = await first.client.terminals.open({
+    const { terminal } = await first.client.calls.window.openTerminal(fit, {
       requestId: "first-term",
-      ...fit,
     })
-    const firstAttach = vi.spyOn(first.client.terminals, "attach")
+    const firstAttach = vi.spyOn(first.client.calls.window, "attachTerminal")
     const replacementList = vi
-      .spyOn(replacement.client.terminals, "list")
-      .mockResolvedValue([terminal])
+      .spyOn(replacement.client.calls.window, "listTerminals")
+      .mockResolvedValue({ terminals: [terminal] })
     const replacementAttach = vi
-      .spyOn(replacement.client.terminals, "attach")
-      .mockResolvedValue(undefined)
+      .spyOn(replacement.client.calls.window, "attachTerminal")
+      .mockResolvedValue({})
     const replacementFocus = vi
-      .spyOn(replacement.client.terminals, "focus")
-      .mockResolvedValue(undefined)
+      .spyOn(replacement.client.calls.window, "focusTerminal")
+      .mockResolvedValue({})
     const connectRemote = vi
       .fn()
       .mockResolvedValueOnce({
@@ -451,7 +457,7 @@ describe("the window's workspace", () => {
       gateway: async () => ({
         ...local.client,
         ...settingsParts,
-        mcpApps: {} as McpAppsApi,
+        calls: withTerminals(local.client),
       }),
       gatewayStore: { read: () => [], write: () => {} },
       connectRemote,
@@ -500,17 +506,27 @@ describe("the window's workspace", () => {
   })
 
   it("[MODEL-080|test|answer-delivery] checks the original decision on the chat's own gateway", async () => {
+    const askId = "c".repeat(32)
     const local = fakeGateway()
     const remote = fakeGateway()
+    const decisionsHeld = () =>
+      answeringClient({
+        ...undescribed,
+        "conversation.decisions": () => ({ decisions: [], complete: true }),
+        "conversation.pauseAutoPick": () => ({ applied: true }),
+      })
+    const localCalls = decisionsHeld()
+    const remoteCalls = decisionsHeld()
     const { gatewayRegistry, decisions } = createDesktopDependencies({
       gateway: async () => ({
         ...local.client,
         ...settingsParts,
-        mcpApps: {} as McpAppsApi,
+        calls: localCalls.calls,
       }),
       gatewayStore: { read: () => [], write: () => {} },
       connectRemote: async () => ({
         ...remote.client,
+        calls: remoteCalls.calls,
         productSession: { gatewayId: "cloud-1" },
         files: { ...settingsParts.files, read: async () => new Blob() },
       }),
@@ -523,24 +539,27 @@ describe("the window's workspace", () => {
     })
     const chat = qualifyEntityId("cloud-1", conversation)
     await decisions.decisions(chat)
-    await decisions.pauseAutoPick(chat, "ask", true)
-    expect(
-      remote.calls.filter(
-        ({ method }) => method === "decisions" || method === "pauseAutoPick",
-      ),
-    ).toMatchObject([
-      { method: "decisions", args: [conversation] },
-      { method: "pauseAutoPick", args: [conversation, "ask", true] },
+    await decisions.pauseAutoPick(chat, askId, true)
+    const decisionCalls = ({ asked }: typeof localCalls) =>
+      asked.filter(({ method }) =>
+        ["conversation.decisions", "conversation.pauseAutoPick"].includes(method),
+      )
+    expect(decisionCalls(remoteCalls)).toEqual([
+      { method: "conversation.decisions", params: { conversationId: conversation } },
+      {
+        method: "conversation.pauseAutoPick",
+        params: { conversationId: conversation, askId, paused: true },
+      },
     ])
-    expect(local.count("decisions")).toBe(0)
-    expect(local.count("pauseAutoPick")).toBe(0)
+    expect(decisionCalls(localCalls)).toEqual([])
     await decisions.decisions(conversation)
-    expect(local.calls.find(({ method }) => method === "decisions")?.args).toEqual([
-      conversation,
-    ])
+    const own = [
+      { method: "conversation.decisions", params: { conversationId: conversation } },
+    ]
+    expect(decisionCalls(localCalls)).toEqual(own)
     await gatewayRegistry.remove("cloud-1")
     await expect(decisions.decisions(chat)).rejects.toThrow()
-    expect(local.count("decisions")).toBe(1)
+    expect(decisionCalls(localCalls)).toEqual(own)
     gatewayRegistry.dispose()
   })
 
@@ -555,7 +574,6 @@ describe("the window's workspace", () => {
       gateway: async () => ({
         ...local.client,
         ...settingsParts,
-        mcpApps: {} as McpAppsApi,
         files: { ...settingsParts.files, read: localFetch },
       }),
       gatewayStore: { read: () => [], write: () => {} },
@@ -620,7 +638,6 @@ describe("the window's workspace", () => {
           ...local.client,
           ...settingsParts,
           calls: here.calls,
-          mcpApps: {} as McpAppsApi,
         }),
         gatewayStore: { read: () => [], write: () => {} },
         connectRemote: async () => ({
@@ -660,7 +677,6 @@ describe("the window's workspace", () => {
         connects++
         return Promise.resolve({
           ...gateway.client,
-          mcpApps: {} as McpAppsApi,
           ...settingsParts,
         })
       },
@@ -689,7 +705,6 @@ describe("the window's workspace", () => {
       gateway: () =>
         Promise.resolve({
           ...gateway.client,
-          mcpApps: {} as McpAppsApi,
           ...settingsParts,
           agents: {
             list: () => Promise.resolve(gateway.agentsCatalog),
@@ -714,7 +729,6 @@ describe("the window's workspace", () => {
         connects++
         return Promise.resolve({
           ...gateway.client,
-          mcpApps: {} as McpAppsApi,
           ...settingsParts,
           calls: answeringClient({
             "agents.describe": () => {
@@ -767,7 +781,6 @@ describe("the window's workspace", () => {
     const connect = () =>
       Promise.resolve({
         ...gateway.client,
-        mcpApps: {} as McpAppsApi,
         ...settingsParts,
       })
     expect(
@@ -805,19 +818,16 @@ describe("the window's workspace", () => {
     const { workspace, decisionInsights } = createDesktopDependencies({
       gateway: async () => ({
         ...gateway.client,
-        conversation: {
-          ...gateway.client.conversation,
-          decisionHelperQueue: async () => ({
+        ...settingsParts,
+        calls: answeringClient({
+          ...undescribed,
+          "decision.helperQueue": () => ({
             screening: 0,
             returned: [],
             answered: [],
             truncated: false,
           }),
-          showDecisionAnyway: vi.fn(),
-          forgetDecisionNote: vi.fn(),
-        },
-        mcpApps: {} as McpAppsApi,
-        ...settingsParts,
+        }).calls,
       }),
     })
     if (!decisionInsights) throw new Error("missing decisionInsights source")
