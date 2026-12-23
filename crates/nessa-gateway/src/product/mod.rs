@@ -35,9 +35,7 @@ mod app_references;
 mod app_session;
 mod app_tabs;
 mod areas;
-mod artifact_comments;
-mod artifact_library;
-mod artifact_opened;
+mod artifact_access;
 mod attachment;
 pub mod catalogue_read;
 mod event_sequence;
@@ -62,6 +60,7 @@ mod webhook_reset;
 pub mod wire;
 mod workspace;
 
+pub use artifact_access::ArtifactAccess;
 pub use chat_access::ChatAccess;
 pub(crate) use following::MOST_ANSWERS_WAITING;
 pub use guest::follow_guests;

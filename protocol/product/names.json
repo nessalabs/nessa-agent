@@ -5520,17 +5520,17 @@
       "enterprise_unavailable": "unavailable",
       "directory_cursor_stale": "page_expired"
     },
+    "ArtifactErrorCode": {
+      "conversation_not_found": "session_not_found",
+      "idempotency_conflict": "request_reused",
+      "stale_version": "revision_moved"
+    },
     "LibraryErrorCode": {
-      "not_available_yet": "not_supported",
       "conversation_not_found": "session_not_found",
       "stale_change": "revision_moved",
       "links_full": "link_limit_reached",
-      "subscription_capacity": "follow_limit_reached",
-      "subscription_duplicate": "follow_duplicate",
-      "unknown_subscription": "follow_not_found",
       "request_conflict": "request_reused",
-      "library_storage_unavailable": "unavailable",
-      "library_audit_unavailable": "audit_unavailable"
+      "library_storage_unavailable": "unavailable"
     },
     "DocErrorCode": {
       "not_available_yet": "not_supported",
@@ -5588,7 +5588,6 @@
       "aws_audit_unavailable",
       "copies_audit_unavailable",
       "github_audit_unavailable",
-      "library_audit_unavailable",
       "nessa_cloud_audit_unavailable",
       "page_audit_unavailable",
       "pairing_audit_unavailable",

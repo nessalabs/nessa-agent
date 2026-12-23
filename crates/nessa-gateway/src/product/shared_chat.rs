@@ -1196,9 +1196,11 @@ mod tests {
 
     use super::{OpenedReplica, SharedChats};
     use crate::app::dependencies::RuntimeDependencies;
-    use crate::conversation::application::{AccessAction, ConversationLimits};
+    use crate::conversation::application::{
+        AccessAction, CommentReader, ConversationCaller, ConversationLimits,
+    };
     use crate::product::conversation::dispatch;
-    use crate::product::{ChatAccess, ProductDependencies, ProductRouteState};
+    use crate::product::{ArtifactAccess, ChatAccess, ProductDependencies, ProductRouteState};
     use nessa_gateway_frame::{testing::admitted, AdmittedAs};
 
     fn summary(id: &str) -> ConversationSummary {
@@ -1712,6 +1714,38 @@ mod tests {
                     .await;
                 assert_eq!(opened, Err(code));
             }
+        }
+
+        let artifacts = ArtifactAccess::over(state.clone());
+        let caller = admitted(session.clone(), AdmittedAs::Owner);
+        assert_eq!(
+            artifacts
+                .to_change("artifact.comment", &caller, &chat)
+                .await,
+            Err("capabilities_refused")
+        );
+        assert_eq!(
+            artifacts.to_read(&caller, &chat).await,
+            Ok(CommentReader::Checked)
+        );
+        assert_eq!(artifacts.without_a_chat(&caller).await, Ok(()));
+        let themselves = ConversationCaller::signed_in(&session, "comment".to_owned());
+        for (admitted_as, opened) in [
+            (AdmittedAs::Owner, Ok(themselves.clone())),
+            (
+                AdmittedAs::Share {
+                    person: String::new(),
+                },
+                Err("forbidden"),
+            ),
+        ] {
+            let caller = admitted(session.clone(), admitted_as);
+            assert_eq!(
+                artifacts
+                    .opens("artifact.comment", &caller, &chat, themselves.clone())
+                    .await,
+                opened
+            );
         }
 
         let earlier = ask(

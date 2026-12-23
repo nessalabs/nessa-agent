@@ -12167,9 +12167,52 @@ pub struct DirectoryTeamsResult {
 pub type ListCursor = String;
 pub type ArtifactFolderId = String;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ArtifactErrorCode {
+    #[serde(rename = "artifact_not_found")]
+    ArtifactNotFound,
+    #[serde(rename = "conversation_not_found")]
+    ConversationNotFound,
+    #[serde(rename = "capabilities_refused")]
+    CapabilitiesRefused,
+    #[serde(rename = "comment_target_gone")]
+    CommentTargetGone,
+    #[serde(rename = "quota")]
+    Quota,
+    #[serde(rename = "rate_limited")]
+    RateLimited,
+    #[serde(rename = "idempotency_conflict")]
+    IdempotencyConflict,
+    #[serde(rename = "stale_version")]
+    StaleVersion,
+    #[serde(rename = "replace_required")]
+    ReplaceRequired,
+    #[serde(rename = "not_a_document")]
+    NotADocument,
+    #[serde(rename = "version_cap")]
+    VersionCap,
+    #[serde(rename = "attachment_not_found")]
+    AttachmentNotFound,
+}
+impl ArtifactErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::CommentTargetGone => "comment_target_gone",
+            Self::Quota => "quota",
+            Self::RateLimited => "rate_limited",
+            Self::IdempotencyConflict => "idempotency_conflict",
+            Self::StaleVersion => "stale_version",
+            Self::ReplaceRequired => "replace_required",
+            Self::NotADocument => "not_a_document",
+            Self::VersionCap => "version_cap",
+            Self::AttachmentNotFound => "attachment_not_found",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum LibraryErrorCode {
-    #[serde(rename = "not_available_yet")]
-    NotAvailableYet,
     #[serde(rename = "invalid_request")]
     InvalidRequest,
     #[serde(rename = "artifact_not_found")]
@@ -12194,25 +12237,14 @@ pub enum LibraryErrorCode {
     ArtifactStorageFull,
     #[serde(rename = "links_full")]
     LinksFull,
-    #[serde(rename = "subscription_capacity")]
-    SubscriptionCapacity,
-    #[serde(rename = "subscription_duplicate")]
-    SubscriptionDuplicate,
-    #[serde(rename = "unknown_subscription")]
-    UnknownSubscription,
     #[serde(rename = "request_conflict")]
     RequestConflict,
-    #[serde(rename = "attachment_cleanup_unavailable")]
-    AttachmentCleanupUnavailable,
     #[serde(rename = "library_storage_unavailable")]
     LibraryStorageUnavailable,
-    #[serde(rename = "library_audit_unavailable")]
-    LibraryAuditUnavailable,
 }
 impl LibraryErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::NotAvailableYet => "not_available_yet",
             Self::InvalidRequest => "invalid_request",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::FolderNotFound => "folder_not_found",
@@ -12225,13 +12257,8 @@ impl LibraryErrorCode {
             Self::LibraryLimitReached => "library_limit_reached",
             Self::ArtifactStorageFull => "artifact_storage_full",
             Self::LinksFull => "links_full",
-            Self::SubscriptionCapacity => "subscription_capacity",
-            Self::SubscriptionDuplicate => "subscription_duplicate",
-            Self::UnknownSubscription => "unknown_subscription",
             Self::RequestConflict => "request_conflict",
-            Self::AttachmentCleanupUnavailable => "attachment_cleanup_unavailable",
             Self::LibraryStorageUnavailable => "library_storage_unavailable",
-            Self::LibraryAuditUnavailable => "library_audit_unavailable",
         }
     }
 }

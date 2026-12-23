@@ -186,7 +186,6 @@ function placeOf({ folderId, channelId }: ArtifactPlace): ArtifactPlace {
 const libraryRefusal = refusalAmong(LibraryErrorCode)
 
 const refusals: Readonly<Record<LibraryErrorCode, CloudRefusal>> = {
-  [LibraryErrorCode.NotAvailableYet]: { kind: "not_available" },
   [LibraryErrorCode.InvalidRequest]: { kind: "not_allowed" },
   [LibraryErrorCode.ArtifactNotFound]: { kind: "gone" },
   [LibraryErrorCode.FolderNotFound]: { kind: "gone" },
@@ -202,13 +201,8 @@ const refusals: Readonly<Record<LibraryErrorCode, CloudRefusal>> = {
     limit: "artifact_storage",
   },
   [LibraryErrorCode.LinksFull]: { kind: "limit_reached", limit: "library" },
-  [LibraryErrorCode.SubscriptionCapacity]: { kind: "unavailable" },
-  [LibraryErrorCode.SubscriptionDuplicate]: { kind: "not_allowed" },
-  [LibraryErrorCode.UnknownSubscription]: { kind: "gone" },
   [LibraryErrorCode.RequestConflict]: { kind: "not_allowed" },
-  [LibraryErrorCode.AttachmentCleanupUnavailable]: { kind: "unavailable" },
   [LibraryErrorCode.LibraryStorageUnavailable]: { kind: "unavailable" },
-  [LibraryErrorCode.LibraryAuditUnavailable]: { kind: "unavailable" },
 }
 
 function refusalFrom(cause: unknown): CloudRefusal {

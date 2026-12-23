@@ -850,7 +850,7 @@ Checks that have landed:
   read the app back); the PLUGIN-010 save test in `channels.rs` (the artifact
   keeps the app beside the person);
   `spec_plugin_010_the_library_names_an_apps_artifact_and_filters_by_app`
-  in `crates/nessa-gateway/tests/product/artifact_library.rs` (the row's
+  in `crates/nessa-gateway-work/tests/artifacts/library.rs` (the row's
   `app` and `apps` reach the wire, an `app` that is no app id is refused) and
   `spec_plugin_010_a_worst_case_first_page_fits_one_frame` there (a full
   page of rows at every field's bound, with a cursor, every kind and 64

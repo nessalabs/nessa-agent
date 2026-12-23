@@ -14,6 +14,13 @@ impl ConversationError {
         }
     }
 
+    pub(crate) fn once_it_happened(self) -> Self {
+        match self {
+            Self::AfterItBegan(_) => self,
+            error => Self::AfterItBegan(Box::new(error)),
+        }
+    }
+
     pub fn cause(&self) -> &Self {
         match self {
             Self::AfterItBegan(cause) => cause.cause(),

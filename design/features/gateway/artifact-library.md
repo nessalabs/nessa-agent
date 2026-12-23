@@ -123,7 +123,7 @@ Sources, each quoted where a rule below rests on it:
   `library-listed-after-a-kill.ts`.
 - [x] `unit` `crates/nessa-conversation/tests/conversation/artifact_library.rs`
   (service over real Cedar and the store's stand-in, 5,000-chat bound),
-  `crates/nessa-gateway/tests/product/artifact_library.rs` (byte bound, kinds).
+  `crates/nessa-gateway-work/tests/artifacts/library.rs` (byte bound, kinds).
 - [x] `eval` `library-lists-own-and-shared.ts`, `library-drops-expired-share.ts`,
   `library-pages-while-writes-land.ts`, `library-many-chats.ts`.
 
@@ -131,8 +131,8 @@ Sources, each quoted where a rule below rests on it:
   new heads and opens at any time on a clock that can step back; 4 negative
   controls.
 - [x] `unit` `crates/nessa-artifacts/tests/artifacts/library.rs` (marks, recent
-  walk, ties), `artifact_library.rs` (service: open, revoke, cursor), gateway
-  `artifact_library.rs` (recent cursor and `openedAt`).
+  walk, ties), `artifact_library.rs` (service: open, revoke, cursor), the
+  handler's `tests/artifacts/library.rs` (recent cursor and `openedAt`).
 - [x] `eval` `library-recents-after-open.ts`; `library-many-chats.ts` pages
   both orders.
 - [x] `model` `docs/state/tla/services/desktop/workspace/LibraryFeed.tla` (Fresh, Prefix, WholeWhenDone, NoTwice; 5 negative controls in `scripts/state-docs/probes/library-feed.mjs`) and the Library as a page in `PlacesScreen.tla`.
@@ -141,7 +141,7 @@ Sources, each quoted where a rule below rests on it:
 - [x] `eval` `verification/eval/desktop/stories/library-lists-and-filters.ts`, `library-project-artifacts-tab.ts`, `verification/eval/enterprise/stories/library-drops-expired-share.ts`.
 - [x] `model` `LibraryFeed.tla` (desktop Recents): a question carries its sort and the merge uses that sort's key; control "Recents is merged by when each was published, not by its place" breaks `Prefix`.
 - [x] `property` `library-feed.property.test.ts` adds a Recents question whose `recordedAt` order differs from its `recentAt` order.
-- [x] `unit` `library-row.test.ts` (opened or published), `use-mark-opened.test.tsx` (the hook the focus view uses marks each artifact once; the focus view's wiring is covered by the eval story), gateway `artifact_library.rs` (`recentAt` only on recent rows).
+- [x] `unit` `library-row.test.ts` (opened or published), `use-mark-opened.test.tsx` (the hook the focus view uses marks each artifact once; the focus view's wiring is covered by the eval story), the handler's `tests/artifacts/library.rs` (`recentAt` only on recent rows).
 - [x] `eval` `verification/eval/desktop/stories/library-recents-tab.ts`.
 
 ## Verification
@@ -153,7 +153,7 @@ Sources, each quoted where a rule below rests on it:
 - `verification/eval/desktop/stories/library-unpublish-removes-row.ts`
 - `verification/eval/desktop/stories/library-listed-after-a-kill.ts`
 - `crates/nessa-conversation/tests/conversation/artifact_library.rs`
-- `crates/nessa-gateway/tests/product/artifact_library.rs`
+- `crates/nessa-gateway-work/tests/artifacts/library.rs`
 - `verification/eval/desktop/stories/library-lists-own-and-shared.ts`
 - `verification/eval/desktop/stories/library-drops-expired-share.ts`
 - `verification/eval/desktop/stories/library-pages-while-writes-land.ts`

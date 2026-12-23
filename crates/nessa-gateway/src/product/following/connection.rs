@@ -6,13 +6,13 @@ use super::{
     outlet::{SocketWriter, WRITE_TIMEOUT},
 };
 use crate::product::{
-    artifact_comments::artifact,
     passive_read::deadlines::PASSIVE_READ_TIMEOUT,
     refusals::nothing_done,
     socket::{success, valid_product_request},
     state::{note_limit, ProductRouteState},
     subscription::SubscriptionDeliveries,
 };
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_follows::{Followed, Follows, GatewayName, Limits, NotOpened, Opening};
 use nessa_product_values::{ErrorCode, SharedRefusal};
@@ -106,8 +106,8 @@ impl ConnectionFollows {
         };
         if frame.method == product_method::ARTIFACT_FOLLOW {
             let follow: ArtifactFollowParams = params(frame)?;
-            let artifact =
-                artifact(&follow.artifact_id).map_err(|_| SharedRefusal::InvalidRequest.code())?;
+            let artifact = ArtifactId::parse(&follow.artifact_id)
+                .map_err(|_| SharedRefusal::InvalidRequest.code())?;
             let source = OneArtifact::new(state, artifact);
             let access = access(product_method::ARTIFACT_FOLLOW, Also::OwnSession);
             return self.open(follow.follow_id, None, source, access);

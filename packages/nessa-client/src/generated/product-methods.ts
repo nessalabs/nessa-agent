@@ -1005,14 +1005,41 @@ export interface ProductMethods {
     requestId: true
   }
   "artifact.read": { params: ArtifactReadParams; result: ArtifactReadResult }
-  "artifact.get": { params: ArtifactGetParams; result: ArtifactGetResult }
-  "artifact.versions": { params: ArtifactVersionsParams; result: ArtifactVersionsResult }
-  "artifact.library": { params: ArtifactLibraryParams; result: ArtifactLibraryResult }
-  "artifact.opened": { params: ArtifactOpenedParams; result: ArtifactOpenedResult }
+  "artifact.get": {
+    params: ArtifactGetParams
+    result: ArtifactGetResult
+    errors: "artifact_not_found" | "conversation_not_found"
+  }
+  "artifact.versions": {
+    params: ArtifactVersionsParams
+    result: ArtifactVersionsResult
+    errors: "artifact_not_found" | "conversation_not_found"
+  }
+  "artifact.library": {
+    params: ArtifactLibraryParams
+    result: ArtifactLibraryResult
+    errors: never
+  }
+  "artifact.opened": {
+    params: ArtifactOpenedParams
+    result: ArtifactOpenedResult
+    errors: "artifact_not_found" | "conversation_not_found"
+  }
   "artifact.revise": {
     params: Omit<ArtifactReviseParams, "requestId">
     result: ArtifactWriteResult
     requestId: true
+    errors:
+      | "artifact_not_found"
+      | "conversation_not_found"
+      | "capabilities_refused"
+      | "quota"
+      | "idempotency_conflict"
+      | "stale_version"
+      | "replace_required"
+      | "not_a_document"
+      | "version_cap"
+      | "attachment_not_found"
   }
   "artifact.save": {
     params: Omit<ArtifactSaveParams, "requestId">
@@ -1049,22 +1076,53 @@ export interface ProductMethods {
       | "apps_storage_unavailable"
   }
   "reference.open": { params: ReferenceOpenParams; result: ReferenceOpenResult }
-  "artifact.comments": { params: ArtifactCommentsParams; result: ArtifactCommentsResult }
-  "artifact.replies": { params: ArtifactRepliesParams; result: ArtifactRepliesResult }
+  "artifact.comments": {
+    params: ArtifactCommentsParams
+    result: ArtifactCommentsResult
+    errors: "artifact_not_found" | "conversation_not_found"
+  }
+  "artifact.replies": {
+    params: ArtifactRepliesParams
+    result: ArtifactRepliesResult
+    errors: "artifact_not_found" | "conversation_not_found" | "comment_target_gone"
+  }
   "artifact.comment": {
     params: Omit<ArtifactCommentParams, "requestId">
     result: ArtifactCommentResult
     requestId: true
+    errors:
+      | "artifact_not_found"
+      | "conversation_not_found"
+      | "capabilities_refused"
+      | "comment_target_gone"
+      | "quota"
+      | "rate_limited"
+      | "idempotency_conflict"
   }
   "artifact.reply": {
     params: Omit<ArtifactReplyParams, "requestId">
     result: ArtifactCommentResult
     requestId: true
+    errors:
+      | "artifact_not_found"
+      | "conversation_not_found"
+      | "capabilities_refused"
+      | "comment_target_gone"
+      | "quota"
+      | "rate_limited"
+      | "idempotency_conflict"
   }
   "artifact.resolve": {
     params: Omit<ArtifactResolveParams, "requestId">
     result: ArtifactCommentResult
     requestId: true
+    errors:
+      | "artifact_not_found"
+      | "conversation_not_found"
+      | "capabilities_refused"
+      | "comment_target_gone"
+      | "rate_limited"
+      | "idempotency_conflict"
   }
   "attachment.begin": {
     params: Omit<AttachmentBeginParams, "requestId">
@@ -2125,32 +2183,69 @@ export interface ProductMethods {
     params: Omit<ArtifactCreateParams, "requestId">
     result: ArtifactPlacement
     requestId: true
+    errors:
+      | "artifact_not_found"
+      | "folder_not_found"
+      | "project_not_found"
+      | "different_owner"
+      | "artifact_storage_full"
+      | "request_conflict"
+      | "library_storage_unavailable"
   }
   "artifact.rename": {
     params: Omit<ArtifactRenameParams, "requestId">
     result: ArtifactPlacement
     requestId: true
+    errors:
+      | "artifact_not_found"
+      | "stale_change"
+      | "type_changed"
+      | "request_conflict"
+      | "library_storage_unavailable"
   }
   "artifact.move": {
     params: Omit<ArtifactMoveParams, "requestId">
     result: ArtifactPlacement
     requestId: true
+    errors:
+      | "artifact_not_found"
+      | "folder_not_found"
+      | "project_not_found"
+      | "different_owner"
+      | "request_conflict"
+      | "library_storage_unavailable"
   }
   "artifact.delete": {
     params: Omit<ArtifactDeleteParams, "requestId">
     result: LibraryChangeResult
     requestId: true
+    errors: "artifact_not_found" | "library_storage_unavailable"
   }
-  "artifact.chats": { params: ArtifactChatsParams; result: ArtifactChatsResult }
+  "artifact.chats": {
+    params: ArtifactChatsParams
+    result: ArtifactChatsResult
+    errors: "artifact_not_found" | "library_storage_unavailable"
+  }
   "artifact.link": {
     params: Omit<ArtifactLinkParams, "requestId">
     result: LibraryChangeResult
     requestId: true
+    errors:
+      | "artifact_not_found"
+      | "conversation_not_found"
+      | "links_full"
+      | "request_conflict"
+      | "library_storage_unavailable"
   }
   "artifact.unlink": {
     params: Omit<ArtifactLinkParams, "requestId">
     result: LibraryChangeResult
     requestId: true
+    errors:
+      | "artifact_not_found"
+      | "conversation_not_found"
+      | "request_conflict"
+      | "library_storage_unavailable"
   }
   "artifact.follow": {
     params: ArtifactFollowParams

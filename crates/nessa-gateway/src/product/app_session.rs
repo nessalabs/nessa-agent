@@ -514,12 +514,8 @@ async fn dispatch(
             ProductMethod::ArtifactRead => {
                 super::attachment::dispatch_read(state, app, frame).await
             }
-            ProductMethod::ArtifactLibrary => {
-                super::artifact_library::dispatch(state, app, frame).await
-            }
             ProductMethod::AttachmentBegin => super::attachment::dispatch(state, app, frame).await,
             ProductMethod::AttachmentWrite => super::attachment::dispatch_write(state, frame).await,
-            ProductMethod::ArtifactDelete => super::artifacts::dispatch(state, app, frame).await,
             _ => in_chats(state, app, frame, client).await,
         },
         AppRightGroup::Devices => match method {

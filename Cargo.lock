@@ -5219,6 +5219,7 @@ dependencies = [
  "nessa-mcp-authorization",
  "nessa-product-values",
  "nessa-protocol",
+ "nessa-session-view",
  "nessa-telemetry",
  "nessa-timer",
  "nessa-types",

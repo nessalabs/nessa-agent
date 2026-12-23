@@ -6,6 +6,7 @@ use nessa_agent_ports::agent_execution::sessions::{
 use nessa_artifacts::application::{ArtifactOwner, LibraryPlace, ListedArtifact};
 use nessa_artifacts::domain::{FolderId, Place};
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
+use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame};
 use nessa_session_view::domain::ConversationId;
 
 fn row(seq: u64, name: &str) -> LibraryRow {
@@ -133,7 +134,7 @@ fn spec_library_010_a_recent_page_names_its_next_by_place_and_says_the_open() {
 #[test]
 fn spec_library_004_every_wire_kind_is_one_library_kind() {
     for kind in Kind::ALL {
-        assert_eq!(domain_kind(wire_kind(kind)), kind);
+        assert_eq!(domain_kind(kind_told(kind)), kind);
     }
 }
 
@@ -158,24 +159,16 @@ fn spec_library_007_a_limit_or_query_past_the_schema_bound_is_refused() {
         MAX_LIBRARY_PAGE
     );
     for limit in [0, MAX_LIBRARY_PAGE as u64 + 1] {
-        assert!(matches!(
-            ask(params(Some(limit), None)),
-            Err(ConversationError::InvalidInput)
-        ));
+        assert!(ask(params(Some(limit), None)).is_none());
     }
-    assert!(ask(params(None, Some("é".repeat(MAX_LIBRARY_QUERY_CHARS)))).is_ok());
-    assert!(matches!(
-        ask(params(None, Some("é".repeat(MAX_LIBRARY_QUERY_CHARS + 1)))),
-        Err(ConversationError::InvalidInput)
-    ));
-    assert!(matches!(
-        ask(ArtifactLibraryParams {
-            folder_id: None,
-            channel_id: Some("not-a-channel".into()),
-            ..params(None, None)
-        }),
-        Err(ConversationError::InvalidInput)
-    ));
+    assert!(ask(params(None, Some("é".repeat(MAX_LIBRARY_QUERY_CHARS)))).is_some());
+    assert!(ask(params(None, Some("é".repeat(MAX_LIBRARY_QUERY_CHARS + 1)))).is_none());
+    assert!(ask(ArtifactLibraryParams {
+        folder_id: None,
+        channel_id: Some("not-a-channel".into()),
+        ..params(None, None)
+    })
+    .is_none());
 }
 
 #[test]
@@ -203,10 +196,7 @@ fn spec_library_010_a_cursor_place_past_the_listings_range_is_refused() {
             .at,
         Some(i64::MAX.unsigned_abs())
     );
-    assert!(matches!(
-        ask(params(i64::MAX.unsigned_abs() + 1)),
-        Err(ConversationError::InvalidInput)
-    ));
+    assert!(ask(params(i64::MAX.unsigned_abs() + 1)).is_none());
 }
 
 #[test]
@@ -268,10 +258,7 @@ fn spec_plugin_010_the_library_names_an_apps_artifact_and_filters_by_app() {
         Some(app("student-workspace"))
     );
     for refused in ["", "Notes", "nessa", "a b"] {
-        assert!(matches!(
-            ask(params(refused)),
-            Err(ConversationError::InvalidInput)
-        ));
+        assert!(ask(params(refused)).is_none());
     }
 }
 
@@ -318,7 +305,10 @@ fn spec_plugin_010_a_worst_case_first_page_fits_one_frame() {
     .unwrap();
     assert!(answer.next.is_some());
     assert_eq!(answer.apps.as_ref().map(Vec::len), Some(64));
-    let wire = success(&"r".repeat(256), &answer).to_wire_text().unwrap();
+    let wire =
+        OutgoingMessage::Response(ResponseFrame::success(&"r".repeat(256), &answer).unwrap())
+            .to_wire_text()
+            .unwrap();
     assert!(
         wire.len() <= nessa_protocol::protocol::MAX_PAYLOAD_BYTES as usize,
         "{} bytes",

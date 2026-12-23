@@ -21,6 +21,7 @@ nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-protocol = { path = "../nessa-protocol" }
+nessa-session-view = { path = "../nessa-session-view" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-types = { path = "../nessa-types" }
 nessa-vault = { path = "../nessa-vault" }

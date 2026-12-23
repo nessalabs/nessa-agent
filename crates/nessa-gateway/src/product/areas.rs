@@ -132,6 +132,23 @@ answered_by_areas! {
     RecordRead
     RecordWrite
     RecordDelete
+    ArtifactGet
+    ArtifactVersions
+    ArtifactComments
+    ArtifactReplies
+    ArtifactComment
+    ArtifactReply
+    ArtifactResolve
+    ArtifactRevise
+    ArtifactLibrary
+    ArtifactOpened
+    ArtifactChats
+    ArtifactCreate
+    ArtifactRename
+    ArtifactMove
+    ArtifactDelete
+    ArtifactLink
+    ArtifactUnlink
 }
 
 pub(super) use answered_by_an_area;

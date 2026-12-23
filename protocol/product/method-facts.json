@@ -314,11 +314,42 @@
     },
     "conversation.reorder": { "changes": true, "repeat": "once" },
     "artifact.read": { "changes": false, "repeat": "safe" },
-    "artifact.get": { "changes": false, "repeat": "safe" },
-    "artifact.versions": { "changes": false, "repeat": "safe" },
-    "artifact.library": { "changes": false, "repeat": "safe" },
-    "artifact.opened": { "changes": true, "repeat": "once" },
-    "artifact.revise": { "changes": true, "repeat": "once" },
+    "artifact.get": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["artifact_not_found", "conversation_not_found"]
+    },
+    "artifact.versions": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["artifact_not_found", "conversation_not_found"]
+    },
+    "artifact.library": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "artifact.opened": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["artifact_not_found", "conversation_not_found"]
+    },
+    "artifact.revise": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "artifact_not_found",
+        "conversation_not_found",
+        "capabilities_refused",
+        "quota",
+        "idempotency_conflict",
+        "stale_version",
+        "replace_required",
+        "not_a_document",
+        "version_cap",
+        "attachment_not_found"
+      ]
+    },
     "artifact.save": { "changes": true, "repeat": "once" },
     "tab.open": { "changes": true, "repeat": "once" },
     "record.list": {
@@ -352,17 +383,57 @@
       ]
     },
     "reference.open": { "changes": true, "repeat": "once" },
-    "artifact.comments": { "changes": false, "repeat": "safe" },
-    "artifact.replies": { "changes": false, "repeat": "safe" },
+    "artifact.comments": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["artifact_not_found", "conversation_not_found"]
+    },
+    "artifact.replies": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["artifact_not_found", "conversation_not_found", "comment_target_gone"]
+    },
     "artifact.comment": {
       "changes": true,
       "repeat": "remembered",
       "proofs": [
         "crates/nessa-artifacts/tests/artifacts/comments.rs::spec_artstore_017_a_retried_comment_writes_nothing_more"
+      ],
+      "errors": [
+        "artifact_not_found",
+        "conversation_not_found",
+        "capabilities_refused",
+        "comment_target_gone",
+        "quota",
+        "rate_limited",
+        "idempotency_conflict"
       ]
     },
-    "artifact.reply": { "changes": true, "repeat": "once" },
-    "artifact.resolve": { "changes": true, "repeat": "once" },
+    "artifact.reply": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "artifact_not_found",
+        "conversation_not_found",
+        "capabilities_refused",
+        "comment_target_gone",
+        "quota",
+        "rate_limited",
+        "idempotency_conflict"
+      ]
+    },
+    "artifact.resolve": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "artifact_not_found",
+        "conversation_not_found",
+        "capabilities_refused",
+        "comment_target_gone",
+        "rate_limited",
+        "idempotency_conflict"
+      ]
+    },
     "attachment.begin": { "changes": true, "repeat": "once" },
     "attachment.write": { "changes": true, "repeat": "once" },
     "agentAccount.list": { "changes": false, "repeat": "safe" },
@@ -1224,20 +1295,75 @@
       "repeat": "remembered",
       "proofs": [
         "crates/nessa-conversation/tests/conversation/artifact_library/places.rs::spec_folder_009_a_new_artifact_needs_no_chat_and_is_made_once"
+      ],
+      "errors": [
+        "artifact_not_found",
+        "folder_not_found",
+        "project_not_found",
+        "different_owner",
+        "artifact_storage_full",
+        "request_conflict",
+        "library_storage_unavailable"
       ]
     },
-    "artifact.rename": { "changes": true, "repeat": "once" },
+    "artifact.rename": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "artifact_not_found",
+        "stale_change",
+        "type_changed",
+        "request_conflict",
+        "library_storage_unavailable"
+      ]
+    },
     "artifact.move": {
       "changes": true,
       "repeat": "remembered",
       "proofs": [
         "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_a_request_sent_again_gets_its_first_answer"
+      ],
+      "errors": [
+        "artifact_not_found",
+        "folder_not_found",
+        "project_not_found",
+        "different_owner",
+        "request_conflict",
+        "library_storage_unavailable"
       ]
     },
-    "artifact.delete": { "changes": true, "repeat": "safe", "ends": "artifactId" },
-    "artifact.chats": { "changes": false, "repeat": "safe" },
-    "artifact.link": { "changes": true, "repeat": "once" },
-    "artifact.unlink": { "changes": true, "repeat": "once" },
+    "artifact.delete": {
+      "changes": true,
+      "repeat": "safe",
+      "ends": "artifactId",
+      "errors": ["artifact_not_found", "library_storage_unavailable"]
+    },
+    "artifact.chats": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["artifact_not_found", "library_storage_unavailable"]
+    },
+    "artifact.link": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "artifact_not_found",
+        "conversation_not_found",
+        "links_full",
+        "request_conflict",
+        "library_storage_unavailable"
+      ]
+    },
+    "artifact.unlink": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "artifact_not_found",
+        "conversation_not_found",
+        "request_conflict",
+        "library_storage_unavailable"
+      ]
+    },
     "artifact.follow": {
       "changes": false,
       "repeat": "safe",

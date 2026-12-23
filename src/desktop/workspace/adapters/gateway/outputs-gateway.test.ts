@@ -53,7 +53,7 @@ describe("deleting an artifact", () => {
 
   it("passes on any other refusal", async () => {
     for (const answers of [
-      { delete: "library_audit_unavailable" },
+      { delete: "library_storage_unavailable" },
       { delete: "artifact_not_found", unlink: "conversation_not_found" },
     ])
       await expect(gateway(answers).outputs.delete(inChat)).rejects.toBeInstanceOf(

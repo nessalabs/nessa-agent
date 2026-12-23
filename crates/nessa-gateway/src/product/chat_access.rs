@@ -2,11 +2,12 @@ use nessa_gateway_frame::{AdmittedAs, Caller};
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_session_view::domain::ConversationId;
 
-use super::conversation::trace_refusal_causes;
 use super::read_access::admit_command_target;
 use super::shared_chat::refuse_write;
 use super::state::ProductRouteState;
-use crate::conversation::application::{error_code, AccessAction, ConversationCaller};
+use crate::conversation::application::{
+    error_code, trace_refusal_causes, AccessAction, ConversationCaller,
+};
 
 pub struct ChatAccess(ProductRouteState);
 

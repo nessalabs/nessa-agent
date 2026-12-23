@@ -125,11 +125,6 @@ impl ErrorCode for dto::NessaCloudHooksErrorCode {
         self.as_str()
     }
 }
-impl ErrorCode for dto::LibraryErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
 impl ErrorCode for dto::DocErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
@@ -552,6 +547,86 @@ impl ErrorCode for BrowserLoginCodeError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactGetError {
+    ArtifactNotFound,
+    ConversationNotFound,
+}
+impl ErrorCode for ArtifactGetError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::ConversationNotFound => "conversation_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactVersionsError {
+    ArtifactNotFound,
+    ConversationNotFound,
+}
+impl ErrorCode for ArtifactVersionsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::ConversationNotFound => "conversation_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactLibraryError {}
+impl ErrorCode for ArtifactLibraryError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactOpenedError {
+    ArtifactNotFound,
+    ConversationNotFound,
+}
+impl ErrorCode for ArtifactOpenedError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::ConversationNotFound => "conversation_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactReviseError {
+    ArtifactNotFound,
+    ConversationNotFound,
+    CapabilitiesRefused,
+    Quota,
+    IdempotencyConflict,
+    StaleVersion,
+    ReplaceRequired,
+    NotADocument,
+    VersionCap,
+    AttachmentNotFound,
+}
+impl ErrorCode for ArtifactReviseError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::Quota => "quota",
+            Self::IdempotencyConflict => "idempotency_conflict",
+            Self::StaleVersion => "stale_version",
+            Self::ReplaceRequired => "replace_required",
+            Self::NotADocument => "not_a_document",
+            Self::VersionCap => "version_cap",
+            Self::AttachmentNotFound => "attachment_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecordListError {
     AppNotInstalled,
     AppsStorageUnavailable,
@@ -621,6 +696,106 @@ impl ErrorCode for RecordDeleteError {
         match self {
             Self::AppRecordConflict(details) => Some(json!(details)),
             _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactCommentsError {
+    ArtifactNotFound,
+    ConversationNotFound,
+}
+impl ErrorCode for ArtifactCommentsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::ConversationNotFound => "conversation_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactRepliesError {
+    ArtifactNotFound,
+    ConversationNotFound,
+    CommentTargetGone,
+}
+impl ErrorCode for ArtifactRepliesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::CommentTargetGone => "comment_target_gone",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactCommentError {
+    ArtifactNotFound,
+    ConversationNotFound,
+    CapabilitiesRefused,
+    CommentTargetGone,
+    Quota,
+    RateLimited,
+    IdempotencyConflict,
+}
+impl ErrorCode for ArtifactCommentError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::CommentTargetGone => "comment_target_gone",
+            Self::Quota => "quota",
+            Self::RateLimited => "rate_limited",
+            Self::IdempotencyConflict => "idempotency_conflict",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactReplyError {
+    ArtifactNotFound,
+    ConversationNotFound,
+    CapabilitiesRefused,
+    CommentTargetGone,
+    Quota,
+    RateLimited,
+    IdempotencyConflict,
+}
+impl ErrorCode for ArtifactReplyError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::CommentTargetGone => "comment_target_gone",
+            Self::Quota => "quota",
+            Self::RateLimited => "rate_limited",
+            Self::IdempotencyConflict => "idempotency_conflict",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactResolveError {
+    ArtifactNotFound,
+    ConversationNotFound,
+    CapabilitiesRefused,
+    CommentTargetGone,
+    RateLimited,
+    IdempotencyConflict,
+}
+impl ErrorCode for ArtifactResolveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::CommentTargetGone => "comment_target_gone",
+            Self::RateLimited => "rate_limited",
+            Self::IdempotencyConflict => "idempotency_conflict",
         }
     }
 }
@@ -1823,6 +1998,138 @@ impl ErrorCode for GuestHangUpError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactCreateError {
+    ArtifactNotFound,
+    FolderNotFound,
+    ProjectNotFound,
+    DifferentOwner,
+    ArtifactStorageFull,
+    RequestConflict,
+    LibraryStorageUnavailable,
+}
+impl ErrorCode for ArtifactCreateError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::FolderNotFound => "folder_not_found",
+            Self::ProjectNotFound => "project_not_found",
+            Self::DifferentOwner => "different_owner",
+            Self::ArtifactStorageFull => "artifact_storage_full",
+            Self::RequestConflict => "request_conflict",
+            Self::LibraryStorageUnavailable => "library_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactRenameError {
+    ArtifactNotFound,
+    StaleChange,
+    TypeChanged,
+    RequestConflict,
+    LibraryStorageUnavailable,
+}
+impl ErrorCode for ArtifactRenameError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::StaleChange => "stale_change",
+            Self::TypeChanged => "type_changed",
+            Self::RequestConflict => "request_conflict",
+            Self::LibraryStorageUnavailable => "library_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactMoveError {
+    ArtifactNotFound,
+    FolderNotFound,
+    ProjectNotFound,
+    DifferentOwner,
+    RequestConflict,
+    LibraryStorageUnavailable,
+}
+impl ErrorCode for ArtifactMoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::FolderNotFound => "folder_not_found",
+            Self::ProjectNotFound => "project_not_found",
+            Self::DifferentOwner => "different_owner",
+            Self::RequestConflict => "request_conflict",
+            Self::LibraryStorageUnavailable => "library_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactDeleteError {
+    ArtifactNotFound,
+    LibraryStorageUnavailable,
+}
+impl ErrorCode for ArtifactDeleteError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::LibraryStorageUnavailable => "library_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactChatsError {
+    ArtifactNotFound,
+    LibraryStorageUnavailable,
+}
+impl ErrorCode for ArtifactChatsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::LibraryStorageUnavailable => "library_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactLinkError {
+    ArtifactNotFound,
+    ConversationNotFound,
+    LinksFull,
+    RequestConflict,
+    LibraryStorageUnavailable,
+}
+impl ErrorCode for ArtifactLinkError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::LinksFull => "links_full",
+            Self::RequestConflict => "request_conflict",
+            Self::LibraryStorageUnavailable => "library_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactUnlinkError {
+    ArtifactNotFound,
+    ConversationNotFound,
+    RequestConflict,
+    LibraryStorageUnavailable,
+}
+impl ErrorCode for ArtifactUnlinkError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::RequestConflict => "request_conflict",
+            Self::LibraryStorageUnavailable => "library_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArtifactFollowError {
     FollowLimitReached,
     ArtifactNotFound,
@@ -2685,7 +2992,7 @@ impl Method for ArtifactGet {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactGetParams;
     type Answer = dto::ArtifactGetResult;
-    type Error = UnlistedCode;
+    type Error = ArtifactGetError;
 }
 pub struct ArtifactVersions;
 impl Method for ArtifactVersions {
@@ -2696,7 +3003,7 @@ impl Method for ArtifactVersions {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactVersionsParams;
     type Answer = dto::ArtifactVersionsResult;
-    type Error = UnlistedCode;
+    type Error = ArtifactVersionsError;
 }
 pub struct ArtifactLibrary;
 impl Method for ArtifactLibrary {
@@ -2707,7 +3014,7 @@ impl Method for ArtifactLibrary {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactLibraryParams;
     type Answer = dto::ArtifactLibraryResult;
-    type Error = UnlistedCode;
+    type Error = ArtifactLibraryError;
 }
 pub struct ArtifactOpened;
 impl Method for ArtifactOpened {
@@ -2718,7 +3025,7 @@ impl Method for ArtifactOpened {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactOpenedParams;
     type Answer = dto::ArtifactOpenedResult;
-    type Error = UnlistedCode;
+    type Error = ArtifactOpenedError;
 }
 pub struct ArtifactRevise;
 impl Method for ArtifactRevise {
@@ -2729,7 +3036,7 @@ impl Method for ArtifactRevise {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactReviseParams;
     type Answer = dto::ArtifactWriteResult;
-    type Error = UnlistedCode;
+    type Error = ArtifactReviseError;
 }
 pub struct ArtifactSave;
 impl Method for ArtifactSave {
@@ -2817,7 +3124,7 @@ impl Method for ArtifactComments {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactCommentsParams;
     type Answer = dto::ArtifactCommentsResult;
-    type Error = UnlistedCode;
+    type Error = ArtifactCommentsError;
 }
 pub struct ArtifactReplies;
 impl Method for ArtifactReplies {
@@ -2828,7 +3135,7 @@ impl Method for ArtifactReplies {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactRepliesParams;
     type Answer = dto::ArtifactRepliesResult;
-    type Error = UnlistedCode;
+    type Error = ArtifactRepliesError;
 }
 pub struct ArtifactComment;
 impl Method for ArtifactComment {
@@ -2839,7 +3146,7 @@ impl Method for ArtifactComment {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactCommentParams;
     type Answer = dto::ArtifactCommentResult;
-    type Error = UnlistedCode;
+    type Error = ArtifactCommentError;
 }
 pub struct ArtifactReply;
 impl Method for ArtifactReply {
@@ -2850,7 +3157,7 @@ impl Method for ArtifactReply {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactReplyParams;
     type Answer = dto::ArtifactCommentResult;
-    type Error = UnlistedCode;
+    type Error = ArtifactReplyError;
 }
 pub struct ArtifactResolve;
 impl Method for ArtifactResolve {
@@ -2861,7 +3168,7 @@ impl Method for ArtifactResolve {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactResolveParams;
     type Answer = dto::ArtifactCommentResult;
-    type Error = UnlistedCode;
+    type Error = ArtifactResolveError;
 }
 pub struct AttachmentBegin;
 impl Method for AttachmentBegin {
@@ -6074,7 +6381,7 @@ impl Method for ArtifactCreate {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactCreateParams;
     type Answer = dto::ArtifactPlacement;
-    type Error = dto::LibraryErrorCode;
+    type Error = ArtifactCreateError;
 }
 pub struct ArtifactRename;
 impl Method for ArtifactRename {
@@ -6085,7 +6392,7 @@ impl Method for ArtifactRename {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactRenameParams;
     type Answer = dto::ArtifactPlacement;
-    type Error = dto::LibraryErrorCode;
+    type Error = ArtifactRenameError;
 }
 pub struct ArtifactMove;
 impl Method for ArtifactMove {
@@ -6096,7 +6403,7 @@ impl Method for ArtifactMove {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactMoveParams;
     type Answer = dto::ArtifactPlacement;
-    type Error = dto::LibraryErrorCode;
+    type Error = ArtifactMoveError;
 }
 pub struct ArtifactDelete;
 impl Method for ArtifactDelete {
@@ -6107,7 +6414,7 @@ impl Method for ArtifactDelete {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactDeleteParams;
     type Answer = dto::LibraryChangeResult;
-    type Error = dto::LibraryErrorCode;
+    type Error = ArtifactDeleteError;
 }
 pub struct ArtifactChats;
 impl Method for ArtifactChats {
@@ -6118,7 +6425,7 @@ impl Method for ArtifactChats {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactChatsParams;
     type Answer = dto::ArtifactChatsResult;
-    type Error = dto::LibraryErrorCode;
+    type Error = ArtifactChatsError;
 }
 pub struct ArtifactLink;
 impl Method for ArtifactLink {
@@ -6129,7 +6436,7 @@ impl Method for ArtifactLink {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactLinkParams;
     type Answer = dto::LibraryChangeResult;
-    type Error = dto::LibraryErrorCode;
+    type Error = ArtifactLinkError;
 }
 pub struct ArtifactUnlink;
 impl Method for ArtifactUnlink {
@@ -6140,7 +6447,7 @@ impl Method for ArtifactUnlink {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactLinkParams;
     type Answer = dto::LibraryChangeResult;
-    type Error = dto::LibraryErrorCode;
+    type Error = ArtifactUnlinkError;
 }
 pub struct ArtifactFollow;
 impl Method for ArtifactFollow {

@@ -1666,25 +1666,9 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ConversationSetModel
         | ProductMethod::ConversationSwitchAgent
         | ProductMethod::ConversationStartFresh
-        | ProductMethod::ConversationFork
-        | ProductMethod::ArtifactRevise => {
+        | ProductMethod::ConversationFork => {
             let client = places.client;
             Box::pin(async move {
-                super::conversation::dispatch_from(state, session, frame, initiation, client).await
-            })
-        }
-        ProductMethod::ArtifactGet
-        | ProductMethod::ArtifactVersions
-        | ProductMethod::ArtifactComments
-        | ProductMethod::ArtifactReplies
-        | ProductMethod::ArtifactComment
-        | ProductMethod::ArtifactReply
-        | ProductMethod::ArtifactResolve => {
-            let client = places.client;
-            Box::pin(async move {
-                if super::artifacts::names_no_chat(&frame) {
-                    return super::artifacts::dispatch_without_chat(state, session, frame).await;
-                }
                 super::conversation::dispatch_from(state, session, frame, initiation, client).await
             })
         }
@@ -1699,12 +1683,6 @@ fn dispatch_authorized<'a>(
         }
         ProductMethod::ArtifactRead => {
             Box::pin(async move { super::attachment::dispatch_read(state, session, frame).await })
-        }
-        ProductMethod::ArtifactLibrary => {
-            Box::pin(async move { super::artifact_library::dispatch(state, session, frame).await })
-        }
-        ProductMethod::ArtifactOpened => {
-            Box::pin(async move { super::artifact_opened::dispatch(state, session, frame).await })
         }
         ProductMethod::ChangesRead
         | ProductMethod::ChangesFile
@@ -1802,15 +1780,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::NessaCloudHooksDeadLetters
         | ProductMethod::NessaCloudHooksDismissDeadLetter => {
             Box::pin(async move { super::nessa_cloud_hooks::dispatch(state, session, frame).await })
-        }
-        ProductMethod::ArtifactCreate
-        | ProductMethod::ArtifactRename
-        | ProductMethod::ArtifactMove
-        | ProductMethod::ArtifactDelete
-        | ProductMethod::ArtifactChats
-        | ProductMethod::ArtifactLink
-        | ProductMethod::ArtifactUnlink => {
-            Box::pin(async move { super::artifacts::dispatch(state, session, frame).await })
         }
         ProductMethod::DocJoin
         | ProductMethod::DocPart
