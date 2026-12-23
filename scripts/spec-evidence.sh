@@ -34,6 +34,11 @@ ensure_kani() {
   fi
 }
 
+prove_crates() {
+  printf '%s\n' "${proved[@]}" |
+    xargs -P 2 -I '{}' spec-test receipt kani --root 'crates/{}' ${stamp[@]+"${stamp[@]}"} -o "$out/kani-{}.json"
+}
+
 ensure_spec_test() {
   local stamp_file="${HOME}/.cache/spec-test-ref"
   if command -v spec-test >/dev/null 2>&1 && [ -f "$stamp_file" ] && [ "$(cat "$stamp_file")" = "${SPEC_TEST_REF}" ]; then
@@ -62,9 +67,7 @@ if [ "$KANI_ONLY" = "1" ]; then
     exit 0
   fi
   ensure_kani
-  for crate in "${proved[@]}"; do
-    spec-test receipt kani --root "crates/$crate" ${stamp[@]+"${stamp[@]}"} -o "$out/kani-$crate.json"
-  done
+  prove_crates
   exit 0
 fi
 
@@ -90,10 +93,8 @@ fi
 
 if [ "$SKIP_KANI" != "1" ] && [ "${#proved[@]}" -gt 0 ]; then
   ensure_kani
-  for crate in "${proved[@]}"; do
-    spec-test receipt kani --root "crates/$crate" ${stamp[@]+"${stamp[@]}"} -o "$out/kani-$crate.json"
-    evidence+=(--evidence "$out/kani-$crate.json")
-  done
+  prove_crates
+  for crate in "${proved[@]}"; do evidence+=(--evidence "$out/kani-$crate.json"); done
 else
   for receipt in "$out"/kani-*.json; do
     if [ -f "$receipt" ]; then

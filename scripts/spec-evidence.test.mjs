@@ -17,7 +17,12 @@ import { fileURLToPath } from "node:url"
 const script = fileURLToPath(new URL("./spec-evidence.sh", import.meta.url))
 const root = fileURLToPath(new URL("..", import.meta.url))
 
-function cargoCalls({ version, toolchain }) {
+function runScript({
+  version = "0.68.0",
+  toolchain = true,
+  crates = "nessa-apps-core",
+  failing = "none",
+}) {
   const home = mkdtempSync(join(tmpdir(), "nessa-spec-evidence-"))
   try {
     const bin = join(home, "bin")
@@ -36,7 +41,9 @@ function cargoCalls({ version, toolchain }) {
       chmodSync(join(bin, name), 0o755)
     }
     program("cargo-kani", "exit 0")
-    program("spec-test", "exit 0")
+    const proofs = join(home, "proofs")
+    writeFileSync(proofs, "")
+    program("spec-test", `echo "$4" >> "${proofs}"\n[ "$4" != "crates/${failing}" ]`)
     program(
       "cargo",
       `if [ "$*" = "kani --version" ]; then
@@ -58,12 +65,12 @@ echo "$*" >> "${calls}"`,
         SPEC_TEST_REF: "ref",
         REVISION: "none",
         KANI_ONLY: "1",
-        KANI_CRATES: "nessa-apps-core",
+        KANI_CRATES: crates,
         EVIDENCE_DIR: join(home, "evidence"),
       },
     })
-    assert.equal(ran.status, 0, ran.stderr)
-    return readFileSync(calls, "utf8").split("\n").filter(Boolean)
+    const lines = (path) => readFileSync(path, "utf8").split("\n").filter(Boolean)
+    return { status: ran.status, cargo: lines(calls), proofs: lines(proofs).sort() }
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
@@ -71,6 +78,12 @@ echo "$*" >> "${calls}"`,
 
 const install = "install --locked --force kani-verifier --version 0.68.0"
 const posix = { skip: process.platform === "win32" }
+
+function cargoCalls(options) {
+  const { status, cargo } = runScript(options)
+  assert.equal(status, 0)
+  return cargo
+}
 
 test("a cached Kani with its toolchain is used as it is", posix, () => {
   assert.deepEqual(cargoCalls({ version: "0.68.0", toolchain: true }), [])
@@ -82,4 +95,15 @@ test("a cached Kani whose toolchain is gone is set up again", posix, () => {
 
 test("another Kani version is replaced", posix, () => {
   assert.deepEqual(cargoCalls({ version: "0.67.0", toolchain: true }), [install])
+})
+
+test("every crate is proved, and one failed proof fails the script", posix, () => {
+  const crates = "nessa-a-core nessa-b-core nessa-c-core"
+  const proofs = ["crates/nessa-a-core", "crates/nessa-b-core", "crates/nessa-c-core"]
+  const passed = runScript({ crates })
+  assert.equal(passed.status, 0)
+  assert.deepEqual(passed.proofs, proofs)
+  const failed = runScript({ crates, failing: "nessa-b-core" })
+  assert.notEqual(failed.status, 0)
+  assert.deepEqual(failed.proofs, proofs)
 })
