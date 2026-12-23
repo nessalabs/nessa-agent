@@ -251,9 +251,9 @@ describe("the calls a plugin's page has by topic", () => {
 
   it("[GROUPS-006|test|exactly-the-plugin-list] are the methods the contract gives a plugin a right to, and no others", async () => {
     const { nessa, said } = page()
-    const asked = Object.values(nessa.client)
+    Object.values(nessa.client)
       .flatMap((actions) => Object.values(actions) as AnyCall[])
-      .map((call) => failed(call({})))
+      .forEach((call) => void failed(call({})))
     const open = Object.entries(manifest.methods)
       .filter(([, facts]) => "right" in facts)
       .map(([method]) => method)
@@ -304,10 +304,8 @@ describe("the calls a plugin's page has by topic", () => {
       mediaType: "text/plain" as const,
       content: "x",
     }
-    const asked = [
-      failed(nessa.client.artifacts.create(sheet)),
-      failed(nessa.client.artifacts.create(sheet, { requestId: "mine" })),
-    ]
+    void nessa.client.artifacts.create(sheet)
+    void nessa.client.artifacts.create(sheet, { requestId: "mine" })
     const sent = said.map(({ params }) => params?.params as { requestId?: string })
     expect(sent[0]?.requestId).toMatch(/^[0-9a-f-]{36}$/)
     expect(sent[1]?.requestId).toBe("mine")

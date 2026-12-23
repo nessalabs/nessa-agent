@@ -68,7 +68,7 @@ Sources:
   method, the params as JSON would carry them, and the wait the client asks for,
   which the window's own request keeps. Its answer is checked against the
   method's declared result, as over a socket.
-  Required scenarios: call-is-relayed, params-as-json, page-works-through-the-client
+  Required scenarios: call-is-relayed, params-as-json, wait-reaches-the-session, page-works-through-the-client
 - **PAGECLIENT-003**: A refused call rejects with the code, message and details
   the gateway gave. A call the window could not send or lost rejects with the
   window's code. `nessa.refusal` reads that code from whichever error a call

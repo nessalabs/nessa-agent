@@ -1,7 +1,7 @@
 import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import { NessaSessionUnavailableError } from "./managed-session.js"
 import type { Connection, Link, Peer, SendNews, Sent } from "../ports/connection.js"
-import type { RpcRequester } from "../ports/session-port.js"
+import type { RequestDeadline, RpcRequester } from "../ports/session-port.js"
 import { requestParams } from "../protocol/encode.js"
 import { pageMessages } from "../protocol/page-messages.js"
 import type { PageLink } from "./page-link.js"
@@ -18,11 +18,14 @@ export class PageSession implements RpcRequester, Connection {
 
   constructor(private readonly link: PageLink) {}
 
-  request(method: string, params: unknown): Promise<unknown> {
+  request(method: string, params: unknown, deadline?: RequestDeadline): Promise<unknown> {
     if (this.closed) return Promise.reject(new NessaSessionUnavailableError())
     return new Promise((resolve, reject) => {
-      this.send(method, params, (news) =>
-        news.type === "answered" ? resolve(news.payload) : reject(news.error),
+      this.send(
+        method,
+        params,
+        (news) => (news.type === "answered" ? resolve(news.payload) : reject(news.error)),
+        deadline?.atLeastMs,
       )
     })
   }

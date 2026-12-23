@@ -337,17 +337,22 @@ document.querySelector("#start")?.addEventListener("click", async () => {
 
 Each `on…` returns a function that stops listening.
 
-`nessa.refusal(error)` says why a call was refused, and `error.applied` whether the
-change may have happened all the same. Only what `attachments.upload` finds wrong with the upload itself, such as `ticket_invalid`,
-is on `error.code`. Beside the gateway's codes,
-the window answers these:
+`nessa.refusal(error)` says why a call was refused. It is undefined when nobody
+refused the call and no answer came: that is a `CallFailed`, whose `reason` is
+`timed_out` when the time ran out. Both errors of a call by topic have `applied`,
+`no` or `unknown`: whether the change may have happened all the same. After
+`unknown`, look before you repeat a change that takes no request ID.
+
+What `attachments.upload` finds wrong with the upload itself, such as
+`ticket_invalid`, is on `error.code`. Beside the gateway's codes, the window answers
+these:
 
 | Code | Did the call run? |
 | --- | --- |
 | `too_many_requests`, `request_too_large` | No. |
 | `app_session_closed` | Unknown, or no when the error's `applied` says so. The next call opens a new session. |
 | `app_unavailable` | Unknown for a call already out. The plugin was removed or blocked. |
-| `unavailable` | Unknown, or no when the error's `applied` says so. It may have run out of time and still run. |
+| `unavailable` | Unknown, or no when the error's `applied` says so. |
 
 `artifacts` reads and changes artifacts as far as the plugin's permissions reach:
 its project's with `artifacts.read` or `artifacts.change`, all the person's with
