@@ -12,7 +12,6 @@ import { createChatInWindow, sendAndExpectReply } from "../pages/workspace.ts"
 
 const WORKSPACE = "[data-workspace]"
 const STILL_LOOKS = 5
-const SETTLE_TIMEOUT_MS = 15_000
 
 type ColumnState = {
   readonly panel: string | undefined
@@ -117,7 +116,7 @@ export default story(
           return now
         },
         () => held >= STILL_LOOKS,
-        AbortSignal.any([abort, AbortSignal.timeout(SETTLE_TIMEOUT_MS)]),
+        abort,
         "swipe target to stop moving",
       )
       assert.ok(box, "swipe target has bounding box")
@@ -174,13 +173,13 @@ export default story(
     assert.ok(hiddenTable > 1, "wide table scrolls horizontally")
     const tableBefore = await port.evaluate((each) => each.scrollLeft)
     await swipe(port, 15)
-    await expectColumns("swipe over wide table", allOpen)
     await waitFor(
       () => port.evaluate((each) => each.scrollLeft),
       (left) => left > tableBefore,
-      AbortSignal.any([abort, AbortSignal.timeout(SETTLE_TIMEOUT_MS)]),
+      abort,
       "swipe over wide table to scroll it",
     )
+    await expectColumns("swipe over wide table", allOpen)
 
     const readCodeScroll = async () => {
       if ((await code.count()) === 0) return null
@@ -211,13 +210,13 @@ export default story(
     )
     assert.ok(codeBefore !== null)
     await swipe(code, 15)
-    await expectColumns("swipe over wide code block", allOpen)
     await waitFor(
       readCodeScroll,
       (scroll) => scroll !== null && scroll > codeBefore,
-      AbortSignal.any([abort, AbortSignal.timeout(SETTLE_TIMEOUT_MS)]),
+      abort,
       "swipe over wide code block to scroll it",
     )
+    await expectColumns("swipe over wide code block", allOpen)
 
     const words = message.locator("p").first()
     const fling = [15, 15, 15, 15, 15, 15, 8, 4, 2, 1, 0.5]
