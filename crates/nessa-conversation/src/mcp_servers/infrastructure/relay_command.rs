@@ -5,8 +5,6 @@
 //! answers to its stdout. Its stdout is the MCP stream and nothing else;
 //! diagnostics go to stderr.
 use super::relay::{read_line, write_line, Answer, Hello, Refusal, ANSWER_TIMEOUT};
-#[cfg(unix)]
-use nessa_agent_ports::agent_execution::mcp_servers::MCP_SESSION_VARIABLE;
 use std::fmt;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 
@@ -33,30 +31,6 @@ impl fmt::Display for RelayFailure {
             }
         }
     }
-}
-
-/// Run the stand-in for `server` over the socket at `socket`, on this
-/// process's stdin and stdout, until either side ends.
-#[cfg(unix)]
-pub async fn run(
-    socket: &std::path::Path,
-    server: &str,
-    configuration: &str,
-) -> Result<(), RelayFailure> {
-    let connection = tokio::net::UnixStream::connect(socket)
-        .await
-        .map_err(|_| RelayFailure::Unreachable)?;
-    // None is said as empty, which no grant matches.
-    let session = std::env::var(MCP_SESSION_VARIABLE).unwrap_or_default();
-    relay(
-        connection,
-        server,
-        configuration,
-        &session,
-        tokio::io::stdin(),
-        tokio::io::stdout(),
-    )
-    .await
 }
 
 /// The stand-in over any `connection`, copying `input` to it and its answers
