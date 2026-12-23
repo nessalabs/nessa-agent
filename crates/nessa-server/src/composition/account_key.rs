@@ -11,9 +11,7 @@ use nessa_device_pairing::infrastructure::HostMachineName;
 use nessa_gateway::nessa_cloud::{
     account_key::{
         application::{KnownDevices, ThisDevice},
-        infrastructure::{
-            CloudSignIns, DurableAccountKeyAudit, KeyClock, ReadersOnceKnown, SignedDeviceNames,
-        },
+        infrastructure::{DurableAccountKeyAudit, KeyClock, ReadersOnceKnown, SignedDeviceNames},
     },
     application::{CloudConnectionWatcher, NessaCloudConnections},
     directory::{application::NessaCloudDirectory, infrastructure::SignedDevicesHttpClient},
@@ -33,6 +31,7 @@ pub(super) struct Inputs<'a> {
     pub(super) config: &'a NessaCloudConfig,
     pub(super) clock: Arc<dyn Clock>,
     pub(super) copies: Arc<dyn LockedCopies>,
+    pub(super) signed_in: Arc<SignedIn>,
 }
 
 pub(super) struct AccountKey {
@@ -53,13 +52,8 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<AccountKey> {
         config,
         clock,
         copies,
+        signed_in,
     } = inputs;
-    let signed_in = Arc::new(SignedIn::new(Arc::new(CloudSignIns {
-        access: Arc::new(NessaCloudVaultAccess(vault.clone())),
-        connections: connections.clone(),
-    })));
-    let watcher: Arc<dyn CloudConnectionWatcher> = signed_in.clone();
-    connections.add_watcher(Arc::downgrade(&watcher));
     let services = match HttpKeyServices::new(config.pages_url.clone()) {
         Ok(services) => Arc::new(services),
         Err(problem) => {

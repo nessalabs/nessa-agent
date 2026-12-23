@@ -1,6 +1,7 @@
 //! Nessa Cloud account sign-in and encrypted incoming webhooks, composed once per run.
 use std::{path::Path, sync::Arc};
 
+use nessa_account_key::application::SignedIn;
 use nessa_auth::{
     application::ports::{AccessReader, PolicyEvaluator},
     domain::{AudienceId, Resource},
@@ -9,7 +10,8 @@ use nessa_device_pairing::{
     application::MachineName, infrastructure::HostMachineName, infrastructure::IntroductionWiring,
 };
 use nessa_gateway::nessa_cloud::{
-    application::{CloudConnectionWatcher, CloudDeparture, NessaCloudConnections},
+    account_key::infrastructure::CloudSignIns,
+    application::{CloudConnectionWatcher, CloudDeparture, HeldConnections, NessaCloudConnections},
     copies::{
         application::CopyKeeper,
         infrastructure::{CloudCopyLocks, StoredArtifacts},
@@ -47,9 +49,20 @@ pub(super) struct NessaCloudComposition {
     pub(super) webhooks: Arc<NessaCloudWebhooks>,
     pub(super) admitter: Arc<EventBindingTurnAdmitter>,
     pub(super) pages_url: Url,
+    signed_in: Arc<SignedIn>,
+    connection_store: Arc<VaultCloudConnectionStore>,
     pub(super) account_key: Option<super::account_key::AccountKey>,
     pub(super) copies: Option<Arc<CopyKeeper>>,
     pub(super) copied_artifacts: Arc<StoredArtifacts>,
+}
+
+impl NessaCloudComposition {
+    pub(super) fn held_connections(&self) -> HeldConnections {
+        HeldConnections {
+            signed_in: self.signed_in.clone(),
+            store: self.connection_store.clone(),
+        }
+    }
 }
 
 pub(super) struct Inputs<'a> {
@@ -123,9 +136,10 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
         clock.clone(),
     ));
 
+    let connection_store = Arc::new(VaultCloudConnectionStore(vault.clone()));
     let connections = Arc::new(NessaCloudConnections::new(
         vault_access.clone(),
-        Arc::new(VaultCloudConnectionStore(vault.clone())),
+        connection_store.clone(),
         Arc::new(ConfiguredCloudEndpoint::new(
             config.clone(),
             identity.public_key(),
@@ -135,6 +149,13 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
         audit.clone(),
         clock.clone(),
     ));
+
+    let signed_in = Arc::new(SignedIn::new(Arc::new(CloudSignIns {
+        access: vault_access.clone(),
+        connections: connections.clone(),
+    })));
+    let watcher: Arc<dyn CloudConnectionWatcher> = signed_in.clone();
+    connections.add_watcher(Arc::downgrade(&watcher));
 
     let mut account_key = None;
     let mut copies = None;
@@ -151,6 +172,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
                 config: &config,
                 clock: clock.clone(),
                 copies: locks.clone(),
+                signed_in: signed_in.clone(),
             });
             copies = account.as_ref().and_then(|account| {
                 super::cloud_copies::compose(super::cloud_copies::Inputs {
@@ -242,6 +264,8 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
         webhooks,
         admitter,
         pages_url: config.pages_url,
+        signed_in,
+        connection_store,
         account_key,
         copies,
         copied_artifacts,

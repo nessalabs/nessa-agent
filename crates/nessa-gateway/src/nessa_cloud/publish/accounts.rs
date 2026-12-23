@@ -6,22 +6,21 @@ use nessa_publish::{
     infrastructure::HttpPages,
 };
 use url::Url;
-use zeroize::Zeroizing;
 
 use crate::nessa_cloud::{
-    application::{CloudError, NessaCloudConnections},
+    application::{CloudError, HeldConnections},
     domain::CloudTier,
     infrastructure::{service_client, SERVICE_ANSWERS_WITHIN},
 };
 
 pub struct SignedInAccounts {
-    connections: Arc<NessaCloudConnections>,
+    connections: HeldConnections,
     http: reqwest::Client,
     pages_url: Url,
 }
 
 impl SignedInAccounts {
-    pub fn new(connections: Arc<NessaCloudConnections>, pages_url: Url) -> reqwest::Result<Self> {
+    pub fn new(connections: HeldConnections, pages_url: Url) -> reqwest::Result<Self> {
         Ok(Self {
             connections,
             http: service_client("Nessa-Pages", SERVICE_ANSWERS_WITHIN)?,
@@ -32,27 +31,22 @@ impl SignedInAccounts {
     pub(in crate::nessa_cloud) async fn service(
         &self,
     ) -> Result<(HttpPages, Account), AccountProblem> {
-        let (_, access) = self
-            .connections
-            .account_access()
-            .await
+        let held = self.connections.holds().await;
+        let held = held
             .map_err(|problem| match problem {
                 CloudError::VaultLocked => AccountProblem::Locked,
                 _ => AccountProblem::Unavailable,
             })?
             .ok_or(AccountProblem::NotConnected)?;
-        Ok((
-            HttpPages::new(
-                self.http.clone(),
-                self.pages_url.clone(),
-                Zeroizing::new(access.token.as_str().to_owned()),
-            ),
-            Account {
-                id: access.account,
-                username: access.username,
-                badge: access.tier == CloudTier::Free,
-            },
-        ))
+        let person = held.connection.account();
+        let account = Account {
+            id: person.user_id().to_owned(),
+            username: person.username().map(str::to_owned),
+            badge: person.tier() == CloudTier::Free,
+        };
+        let pass = held.holding.pass().clone();
+        let pages = HttpPages::new(self.http.clone(), self.pages_url.clone(), pass);
+        Ok((pages, account))
     }
 }
 

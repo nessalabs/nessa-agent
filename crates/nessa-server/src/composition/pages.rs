@@ -8,7 +8,7 @@ use nessa_builders::{
 };
 use nessa_conversation::application::ConversationService;
 use nessa_gateway::nessa_cloud::{
-    application::NessaCloudConnections,
+    application::HeldConnections,
     builders::{ArtifactShelf, BuildersGate, PublishedReleases, SignedInWire},
     publish::{
         AccountPageKeys, Approvers, ConversationArtifacts, DurablePagesAudit, PagesForAgents,
@@ -38,7 +38,7 @@ pub(super) struct Composed {
 
 pub(super) struct Inputs<'a> {
     pub(super) directory: &'a Path,
-    pub(super) connections: Arc<NessaCloudConnections>,
+    pub(super) connections: HeldConnections,
     pub(super) account_key: Option<&'a AccountKeyRoutes>,
     pub(super) pages_url: Url,
     pub(super) conversations: Arc<ConversationService>,
