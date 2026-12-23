@@ -15,10 +15,9 @@ use crate::read_only_sync::application::device::asks_status;
 use crate::read_only_sync::application::{GatewayError, SubscriptionCode, SubscriptionRefusal};
 use crate::read_only_sync::infrastructure::gateway::Session;
 use crate::read_only_sync::infrastructure::gateway::{subscription_refusal, SubscriptionDelivery};
-use nessa_protocol::product::generated::{
-    ConversationSubscribeParams, ConversationView, ConversationViewCursor,
-};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_contract_sessions::shapes::{ConversationSubscribeParams, ConversationView};
+use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationViewCursor;
 use nessa_session_view::domain::ConversationId;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;

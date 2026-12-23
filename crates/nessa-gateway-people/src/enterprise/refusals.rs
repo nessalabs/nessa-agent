@@ -1,6 +1,4 @@
-use nessa_enterprise::domain::Refusal;
-use nessa_protocol::product::generated::EnterpriseRefusedDetails;
-use nessa_protocol::product::methods::{
+use nessa_contract_people::methods::{
     DirectorySearchError, DirectoryTeamsError, EnterpriseAdminsSetError,
     EnterpriseInspectInviteError, EnterpriseInviteError, EnterpriseInvitesError,
     EnterpriseJoinError, EnterpriseLeaveError, EnterprisePeopleError, EnterprisePersonRemoveError,
@@ -9,6 +7,8 @@ use nessa_protocol::product::methods::{
     EnterpriseSetIdentityError, EnterpriseSetPolicyError, EnterpriseStatusError,
     EnterpriseWithdrawInviteError,
 };
+use nessa_contract_people::shapes::EnterpriseRefusedDetails;
+use nessa_enterprise::domain::Refusal;
 
 pub(super) trait OfEnterprise: Sized {
     const NOT_CONFIGURED: Self;

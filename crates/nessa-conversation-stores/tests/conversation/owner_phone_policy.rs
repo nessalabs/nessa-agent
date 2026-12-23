@@ -65,7 +65,7 @@ async fn owner_phone_cedar_admits_published_chat_methods_and_default_denies_admi
         "server.reach",
         "auth.session",
     ] {
-        let action = nessa_protocol::product::generated::action_for_method(method);
+        let action = published_methods::action_for_method(method);
         allow(decide(
             &e,
             &f,
@@ -116,12 +116,12 @@ async fn owner_phone_cedar_admits_published_chat_methods_and_default_denies_admi
 }
 #[tokio::test]
 async fn spec_authz_008_phone_holds_what_it_calls() {
-    use nessa_protocol::product::generated::{action_for_method, PRODUCT_READY_METHODS};
+    use super::published_methods::{action_for_method, ready_methods};
     use std::collections::BTreeSet;
     let f = fixture().await;
     let e = CedarOwnerPhonePolicyEvaluator::new().unwrap();
     let mut asked = BTreeSet::new();
-    for method in PRODUCT_READY_METHODS {
+    for method in ready_methods() {
         let published_action = action_for_method(method);
         let operation = OwnerPhoneOperation::ProductMethod {
             method,
@@ -155,7 +155,7 @@ async fn owner_phone_purpose_refuses_pairing_administration() {
         "pairing.setTunnel",
         "pairing.tunnel",
     ] {
-        let action = nessa_protocol::product::generated::action_for_method(method);
+        let action = published_methods::action_for_method(method);
         assert!(action.is_some(), "{method} is published");
         deny(decide(
             &e,

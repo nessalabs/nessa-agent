@@ -2,20 +2,21 @@ use std::sync::Arc;
 
 use nessa_auth::application::ports::{AccessError, Clock};
 use nessa_auth::domain::MembershipRole;
+use nessa_contract_sessions::methods::{
+    ConversationPermissionRules, ConversationRevokePermissionRule,
+};
+use nessa_contract_sessions::shapes::{
+    ConversationPermissionRulesParams, ConversationPermissionRulesResult,
+    ConversationRevokePermissionRuleParams, ConversationRevokePermissionRuleResult,
+    PermissionRuleEffect,
+};
 use nessa_conversation::application::stand_ins::StandInPermissionRules;
 use nessa_conversation::application::RuleCatalogError;
 use nessa_gateway_frame::testing::{owner, person, SignedIn};
 use nessa_gateway_frame::{Handle, Refused};
 use nessa_gateway_sessions::{CatalogRules, NoConversations, PermissionRulesArea};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
-    ConversationPermissionRulesParams, ConversationPermissionRulesResult,
-    ConversationRevokePermissionRuleParams, ConversationRevokePermissionRuleResult,
-    PermissionRuleEffect,
-};
-use nessa_protocol::product::methods::{
-    ConversationPermissionRules, ConversationRevokePermissionRule, UnlistedCode,
-};
+use nessa_product_values::UnlistedCode;
 
 struct At(u64);
 

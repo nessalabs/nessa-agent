@@ -8,7 +8,7 @@ use crate::read_only_sync::application::{
 };
 use crate::read_only_sync::infrastructure::gateway::{DeviceEvidence, Session};
 use nessa_auth::adapters::pairing::NativeIdentity;
-use nessa_protocol::product::generated::{product_event, ProductSurfaceKind};
+use nessa_product_values::shapes::ProductSurfaceKind;
 use nessa_protocol::product::handshake::accepted_termination;
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use std::io::{Error, Read, Result as IoResult, Write};
@@ -265,7 +265,7 @@ fn exchange(owner: &Arc<Owner>, channel: &mut Channel) -> Result<(), ProductFail
 /// event is queued. A malformed payload is a protocol failure. Any other
 /// event is caller data.
 fn session_termination(event: &EventFrame) -> Option<ProductFailure> {
-    if event.event != product_event::SESSION_TERMINATED {
+    if event.event != nessa_product_values::events::SESSION_TERMINATED {
         return None;
     }
     Some(match accepted_termination(&event.payload) {
@@ -277,13 +277,19 @@ fn session_termination(event: &EventFrame) -> Option<ProductFailure> {
 #[cfg(test)]
 mod tests {
     use super::session_termination;
-    use nessa_protocol::product::generated::{product_event, SessionTermination};
-    use nessa_protocol::product_contract::generated::SessionCloseReason;
+    use nessa_product_values::shapes::SessionCloseReason;
+    use nessa_product_values::shapes::SessionTermination;
     use nessa_protocol::protocol::EventFrame;
     use serde_json::json;
 
     fn frame(payload: &serde_json::Value) -> EventFrame {
-        EventFrame::push(product_event::SESSION_TERMINATED, payload, 1, 0).unwrap()
+        EventFrame::push(
+            nessa_product_values::events::SESSION_TERMINATED,
+            payload,
+            1,
+            0,
+        )
+        .unwrap()
     }
 
     #[test]

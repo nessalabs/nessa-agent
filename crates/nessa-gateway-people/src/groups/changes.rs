@@ -1,17 +1,17 @@
 use async_trait::async_trait;
 use nessa_auth::application::group_admin::GroupChangeRequest;
 use nessa_auth::domain::{GroupChange, GroupId, GroupName, MembershipId};
-use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
-    GroupChangeResult, GroupCreateParams, GroupDeleteParams, GroupMemberParams, GroupMoveParams,
-    GroupRenameParams,
-};
-use nessa_protocol::product::methods::{
+use nessa_contract_people::methods::{
     GroupAddMember, GroupAddMemberError, GroupCreate, GroupCreateError, GroupDelete,
     GroupDeleteError, GroupMove, GroupMoveError, GroupRemoveMember, GroupRemoveMemberError,
     GroupRename, GroupRenameError,
 };
+use nessa_contract_people::shapes::{
+    GroupChangeResult, GroupCreateParams, GroupDeleteParams, GroupMemberParams, GroupMoveParams,
+    GroupRenameParams,
+};
+use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::SharedRefusal;
 use uuid::Uuid;
 
 use super::refusals::{unchanged, Unchanged};

@@ -30,16 +30,18 @@ use nessa_agent_ports::agent_execution::sessions::{
     ChangeWatchError, ChangeWatchState, CommittedChangeWatch, StorageError,
 };
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
-use nessa_projection::CommittedCursor;
-use nessa_protocol::product::generated::{
-    product_event, product_method, ConversationSubscribeResult, ConversationSubscriptionEndReason,
-    ConversationSubscriptionEnded, ConversationSubscriptionErrorCode, ConversationView,
-    ConversationViewCursor, ConversationViewed, MAX_PAYLOAD_BYTES,
-    SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
+use nessa_contract_sessions::shapes::{
+    ConversationSubscribeResult, ConversationSubscriptionEndReason, ConversationSubscriptionEnded,
+    ConversationView, ConversationViewed,
 };
+use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
+use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::{
+    limits::{MAX_PAYLOAD_BYTES, SUBSCRIPTION_DELIVERY_TIMEOUT_MS},
+    shapes::{ConversationSubscriptionErrorCode, ConversationViewCursor},
+};
+use nessa_projection::CommittedCursor;
 use nessa_protocol::product::passive_read::decimal_u64;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use nessa_session_view::domain::ConversationId;
 use nessa_timer::clock::{timeout_at, Instant};
@@ -62,8 +64,8 @@ pub(super) fn envelope_bytes() -> usize {
     static BYTES: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     *BYTES.get_or_init(|| {
         [
-            product_event::CONVERSATION_VIEW,
-            product_event::FOLLOWS_CHANGED,
+            nessa_contract_sessions::events::CONVERSATION_VIEW,
+            nessa_contract_desk::events::FOLLOWS_CHANGED,
         ]
         .into_iter()
         .map(|name| {
@@ -157,8 +159,10 @@ impl Target {
 
     fn method(&self) -> &'static str {
         match self {
-            Self::Events { .. } => product_method::CONVERSATION_SUBSCRIBE_EVENTS,
-            Self::View { .. } => product_method::CONVERSATION_SUBSCRIBE,
+            Self::Events { .. } => {
+                nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE_EVENTS
+            }
+            Self::View { .. } => nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE,
         }
     }
 }
@@ -577,7 +581,10 @@ impl Sent {
         };
         for changed in super::artifacts::changes(conversation, &before, &now) {
             let payload = serde_json::to_value(changed).expect("generated payload serializes");
-            if !self.write(product_event::ARTIFACT_CHANGED, payload).await {
+            if !self
+                .write(nessa_contract_work::events::ARTIFACT_CHANGED, payload)
+                .await
+            {
                 return false;
             }
         }
@@ -598,7 +605,7 @@ impl Sent {
         drop(self.deliveries.offer(
             &self.id,
             Outgoing::Event {
-                name: product_event::CONVERSATION_SUBSCRIPTION_ENDED,
+                name: nessa_contract_sessions::events::CONVERSATION_SUBSCRIPTION_ENDED,
                 payload,
             },
             Deadline::Last(clock::now() + DELIVERY_TIMEOUT),
@@ -667,7 +674,7 @@ impl Sent {
             );
         }
         Framed::Frame(Frame {
-            name: product_event::CONVERSATION_VIEW,
+            name: nessa_contract_sessions::events::CONVERSATION_VIEW,
             payload,
             cursor: Some(cursor),
             key,
@@ -995,7 +1002,10 @@ mod tests {
         let OutgoingMessage::Event(event) = frame.message else {
             panic!("an event")
         };
-        assert_eq!(event.event, product_event::CONVERSATION_SUBSCRIPTION_ENDED);
+        assert_eq!(
+            event.event,
+            nessa_contract_sessions::events::CONVERSATION_SUBSCRIPTION_ENDED
+        );
         event.payload
     }
 
@@ -1009,7 +1019,7 @@ mod tests {
         let mut sent = sent(&deliveries);
         let view = Value::from("x".repeat(MAX_PAYLOAD_BYTES as usize));
         let frame = Frame {
-            name: product_event::CONVERSATION_VIEW,
+            name: nessa_contract_sessions::events::CONVERSATION_VIEW,
             payload: serde_json::json!({ "subscriptionId": "1", "view": view.clone() }),
             cursor: Some(Cursor {
                 incarnation: "i".into(),
@@ -1031,8 +1041,8 @@ mod tests {
         assert!(fits(&largest));
         assert!(!fits(&Value::from("x".repeat(room + 1))));
         for name in [
-            product_event::CONVERSATION_VIEW,
-            product_event::FOLLOWS_CHANGED,
+            nessa_contract_sessions::events::CONVERSATION_VIEW,
+            nessa_contract_desk::events::FOLLOWS_CHANGED,
         ] {
             let frame = EventFrame::push(name, &largest, u64::MAX, u64::MAX).unwrap();
             let text = OutgoingMessage::Event(frame).to_wire_text().unwrap();
@@ -1054,7 +1064,7 @@ mod tests {
             position: 7,
         });
         let offered = sent.offer(
-            product_event::CONVERSATION_VIEW,
+            nessa_contract_sessions::events::CONVERSATION_VIEW,
             Value::from(1),
             Some(Cursor {
                 incarnation: "i".into(),
@@ -1079,7 +1089,7 @@ mod tests {
         let mut sent = sent(&deliveries);
         {
             let offered = sent.offer(
-                product_event::CONVERSATION_VIEW,
+                nessa_contract_sessions::events::CONVERSATION_VIEW,
                 Value::from(1),
                 Some(Cursor {
                     incarnation: "i".into(),

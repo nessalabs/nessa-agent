@@ -19,10 +19,9 @@ use conversation_support::{
     AcceptingModeAudit, ObservedPolicy, ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit,
     RecordingModeExecutionAudit, TestClock, DELETION_BUDGETS,
 };
-use nessa_protocol::product::generated::{
-    AgentsListResult, MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_SHARE_PAGE,
-    SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
-};
+use nessa_contract_machines::shapes::AgentsListResult;
+use nessa_contract_people::limits::MAX_SHARE_PAGE;
+use nessa_product_values::limits::{MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, SUBSCRIPTION_DELIVERY_TIMEOUT_MS};
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use std::task::Waker;
 use tempfile::TempDir;
@@ -3166,7 +3165,7 @@ async fn a_drive_grant_drives_only_the_conversation_it_names() {
 #[tokio::test]
 async fn a_paired_session_writes_only_what_a_drive_grant_admits() {
     use crate::conversation::application::ShareGrantTransition;
-    use nessa_protocol::product::generated::{action_for_method, PRODUCT_READY_METHODS};
+    use crate::product::method_list::{PRODUCT_READY_METHODS, action_for_method};
     let own_checks = [
         "conversation.read",
         "conversation.readEarlier",

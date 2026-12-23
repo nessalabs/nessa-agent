@@ -3,7 +3,7 @@ use crate::cli::{
     infrastructure::{serve_mcp, LocalGateway},
 };
 use nessa_client_core::local_product::ProductCaller;
-use nessa_protocol::product::generated::VaultErrorCode;
+use nessa_contract_machines::shapes::VaultErrorCode;
 use serde_json::{json, Value};
 use std::{
     io::{Cursor, Write},

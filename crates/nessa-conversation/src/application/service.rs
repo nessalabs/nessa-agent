@@ -62,10 +62,10 @@ use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{AppNamespace, AuthContext, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_conversation_core::ConversationId;
+use nessa_product_values::limits::MAX_MCP_MESSAGE_BYTES;
 use nessa_projection::{
     agent_review, question_entry, review_entry, McpToolUis, NoMcpToolUis, Projection,
 };
-use nessa_protocol::product_contract::generated::MAX_MCP_MESSAGE_BYTES;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::view::{
     ConversationAgentExit, ConversationAttachmentEvidenceFailure,

@@ -15,14 +15,20 @@ use crate::product::{
     state::{note_limit, ProductRouteState},
 };
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::product::generated::{
-    product_method, ConversationSubscribeEventsParams, ConversationSubscribeParams,
-    ConversationSubscribeResult, ConversationSubscriptionErrorCode, ConversationUnsubscribeParams,
-    MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_EVENT_SUBSCRIPTION_KINDS,
-    MIN_EVENT_SUBSCRIPTION_KINDS, NON_NULL_EVENT_SUBSCRIPTION_OPTIONS,
-    UNIQUE_EVENT_SUBSCRIPTION_KINDS,
+use nessa_contract_sessions::{
+    limits::{
+        MAX_EVENT_SUBSCRIPTION_KINDS, MIN_EVENT_SUBSCRIPTION_KINDS,
+        NON_NULL_EVENT_SUBSCRIPTION_OPTIONS, UNIQUE_EVENT_SUBSCRIPTION_KINDS,
+    },
+    shapes::{
+        ConversationSubscribeEventsParams, ConversationSubscribeParams,
+        ConversationSubscribeResult, ConversationUnsubscribeParams,
+    },
 };
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::{
+    limits::MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS,
+    shapes::{ConversationErrorCode, ConversationSubscriptionErrorCode},
+};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_timer::clock::Instant;
 use std::sync::Arc;
@@ -56,9 +62,9 @@ impl ConnectionSubscriptions {
     pub fn method(method: &str) -> bool {
         matches!(
             method,
-            product_method::CONVERSATION_SUBSCRIBE
-                | product_method::CONVERSATION_SUBSCRIBE_EVENTS
-                | product_method::CONVERSATION_UNSUBSCRIBE
+            nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE
+                | nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE_EVENTS
+                | nessa_contract_sessions::methods::names::CONVERSATION_UNSUBSCRIBE
         )
     }
 
@@ -71,7 +77,7 @@ impl ConnectionSubscriptions {
     }
 
     pub fn stops(method: &str) -> bool {
-        method == product_method::CONVERSATION_UNSUBSCRIBE
+        method == nessa_contract_sessions::methods::names::CONVERSATION_UNSUBSCRIBE
     }
 
     pub fn begin(
@@ -115,7 +121,9 @@ impl ConnectionSubscriptions {
                 },
             ));
         }
-        let target = if frame.method == product_method::CONVERSATION_SUBSCRIBE_EVENTS {
+        let target = if frame.method
+            == nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE_EVENTS
+        {
             if NON_NULL_EVENT_SUBSCRIPTION_OPTIONS.iter().any(|field| {
                 frame
                     .params

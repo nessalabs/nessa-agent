@@ -1,4 +1,5 @@
-use nessa_protocol::product::generated::{MAX_LISTED_CONVERSATIONS, MAX_PAYLOAD_BYTES};
+use nessa_contract_sessions::limits::MAX_LISTED_CONVERSATIONS;
+use nessa_product_values::limits::MAX_PAYLOAD_BYTES;
 use serde::Serialize;
 
 const AROUND: usize = 4 * 1024;

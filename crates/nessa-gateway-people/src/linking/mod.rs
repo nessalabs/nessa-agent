@@ -12,11 +12,11 @@ use nessa_auth::application::ports::{AccessError, Clock};
 use nessa_auth::domain::org_statement::StatementRefusal;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
-use nessa_gateway_frame::{Refused, Routes};
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::methods::{
+use nessa_contract_people::methods::{
     GuestDial, GuestHangUp, GuestKey, OrgGatewayProof, OrgLink, OrgLinkStatus, OrgUnlink,
 };
+use nessa_gateway_frame::{Refused, Routes};
+use nessa_product_values::SharedRefusal;
 
 pub type LinkDecision<'a> =
     Box<dyn FnOnce(Option<&Linked>) -> Result<Linked, NotLinked> + Send + 'a>;

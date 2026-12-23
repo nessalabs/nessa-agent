@@ -27,8 +27,8 @@ use std::{
     time::Instant,
 };
 
+use nessa_product_values::shapes::SessionCloseReason;
 use nessa_protocol::product_contract::connection_outcome;
-use nessa_protocol::product_contract::generated::SessionCloseReason;
 #[test]
 fn no_issued_record_or_closed_parent_opens_no_product() {
     let root = PrivateFixture::new();

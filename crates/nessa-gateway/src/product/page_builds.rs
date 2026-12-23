@@ -3,12 +3,13 @@ use nessa_auth::application::session::AuthenticatedSession;
 use nessa_builders::application::{Caller, DraftAsk, Place, Taken};
 use nessa_builders::domain::{BuildersProblem, PagesProblem, Published};
 use nessa_cloud_contract::{Mode, Save};
-use nessa_protocol::product::generated::{
-    ArtifactPlace, Page, PageAccess, PageArtifactResult, PageChangeResult, PageCheckOutParams,
-    PageCloseDraftParams, PageCopyParams, PageErrorCode, PageLiveRelease, PagePublishDraftParams,
-    PageRestoreSaveParams, PageRestoreSaveResult, PageSave, PageSavesParams, PageSavesResult,
-    PageStandingParams, PageStandingResult,
+use nessa_contract_cloud::shapes::{
+    Page, PageArtifactResult, PageChangeResult, PageCheckOutParams, PageCloseDraftParams,
+    PageCopyParams, PageErrorCode, PageLiveRelease, PagePublishDraftParams, PageRestoreSaveParams,
+    PageRestoreSaveResult, PageSave, PageSavesParams, PageSavesResult, PageStandingParams,
+    PageStandingResult,
 };
+use nessa_product_values::shapes::{ArtifactPlace, PageAccess};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::de::DeserializeOwned;
 use serde_json::Value;

@@ -8,9 +8,11 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::{Capabilities, ShareAccess, ToolPolicy, ToolRules};
 use nessa_auth::domain::{CredentialId, PrincipalId, MAX_IDENTIFIER_BYTES};
-use nessa_protocol::product::generated::{
-    ConversationSharesCursor, ConversationSharesResult, MAX_PAYLOAD_BYTES, MAX_SHARE_PAGE,
+use nessa_contract_people::{
+    limits::MAX_SHARE_PAGE,
+    shapes::{ConversationSharesCursor, ConversationSharesResult},
 };
+use nessa_product_values::limits::MAX_PAYLOAD_BYTES;
 use nessa_protocol::protocol::ResponseFrame;
 use nessa_session_view::domain::ConversationId;
 

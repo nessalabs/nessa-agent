@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest"
 import { CallFailed, Refusal } from "../application/call-errors.js"
-import { answeringClient, losing, refusing } from "./testing.js"
+import { answeringClient, losing, offline, refusing } from "./testing.js"
 
 const share = {
   resource: { kind: "conversation", id: "c1" },
@@ -81,4 +81,17 @@ it("[GROUPS-008|test|answers-the-contract] ends a call whose answer failed, and 
     "share.list",
     "share.list",
   ])
+})
+
+it("[GROUPS-008|test|as-the-real-one] a call made while the connection is down was certainly not done", async () => {
+  const { calls } = answeringClient({
+    "share.grant": () => {
+      throw offline()
+    },
+  })
+  await expect(calls.sharing.setShare(share)).rejects.toMatchObject({
+    name: "CallFailed",
+    reason: "not_connected",
+    applied: "no",
+  })
 })

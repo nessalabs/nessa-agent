@@ -392,27 +392,36 @@ function gatewayWithApp() {
     connect: () => {
       connects++
       return Promise.resolve({
-        conversation: client.conversation,
+        chat: client.chat,
         subscriptions: client.subscriptions,
         conversationList: client.conversationList,
-        stopThread: client.stopThread,
         get connectionState() {
           return client.connectionState
         },
         onConnectionStateChange: client.onConnectionStateChange,
         on: client.on,
         close: client.close,
-        channels: client.channels,
         ...settingsParts,
-        calls: { ...withTerminals(client), plugins },
+        calls: { ...fixtureCalls(client), plugins },
       })
     },
   }
 }
 
-function withTerminals(client: ReturnType<typeof fakeGateway>["client"]) {
-  const { calls } = settingsParts
-  return { ...calls, window: { ...calls.window, ...client.calls.window } }
+function fixtureCalls(
+  client: ReturnType<typeof fakeGateway>["client"],
+  calls: ReturnType<typeof answeringClient>["calls"] = settingsParts.calls,
+) {
+  return {
+    ...calls,
+    ...client.calls,
+    agents: { ...calls.agents, ...client.calls.agents },
+    projects: { ...calls.projects, ...client.calls.projects },
+    connection: { ...calls.connection, ...client.calls.connection },
+    organization: { ...calls.organization, ...client.calls.organization },
+    sessions: { ...calls.sessions, ...client.calls.sessions },
+    window: { ...calls.window, ...client.calls.window },
+  }
 }
 
 describe("the window's workspace", () => {
@@ -457,7 +466,7 @@ describe("the window's workspace", () => {
       gateway: async () => ({
         ...local.client,
         ...settingsParts,
-        calls: withTerminals(local.client),
+        calls: fixtureCalls(local.client),
       }),
       gatewayStore: { read: () => [], write: () => {} },
       connectRemote,
@@ -574,6 +583,7 @@ describe("the window's workspace", () => {
       gateway: async () => ({
         ...local.client,
         ...settingsParts,
+        calls: fixtureCalls(local.client),
         files: { ...settingsParts.files, read: localFetch },
       }),
       gatewayStore: { read: () => [], write: () => {} },
@@ -678,6 +688,7 @@ describe("the window's workspace", () => {
         return Promise.resolve({
           ...gateway.client,
           ...settingsParts,
+          calls: fixtureCalls(gateway.client),
         })
       },
     })
@@ -706,12 +717,12 @@ describe("the window's workspace", () => {
         Promise.resolve({
           ...gateway.client,
           ...settingsParts,
-          agents: {
-            list: () => Promise.resolve(gateway.agentsCatalog),
-          } as unknown as AgentsApi,
-          calls: answeringClient({
-            "agents.describe": () => answer as AgentsDescribeResult,
-          }).calls,
+          calls: fixtureCalls(
+            gateway.client,
+            answeringClient({
+              "agents.describe": () => answer as AgentsDescribeResult,
+            }).calls,
+          ),
         }),
     })
     expect(agentChoices()).toEqual([])
@@ -730,12 +741,15 @@ describe("the window's workspace", () => {
         return Promise.resolve({
           ...gateway.client,
           ...settingsParts,
-          calls: answeringClient({
-            "agents.describe": () => {
-              throw losing()
-            },
-            "mcpServers.list": () => ({ complete: true, revision: "r1", servers: [] }),
-          }).calls,
+          calls: fixtureCalls(
+            gateway.client,
+            answeringClient({
+              "agents.describe": () => {
+                throw losing()
+              },
+              "mcpServers.list": () => ({ complete: true, revision: "r1", servers: [] }),
+            }).calls,
+          ),
         })
       },
     })
@@ -782,6 +796,7 @@ describe("the window's workspace", () => {
       Promise.resolve({
         ...gateway.client,
         ...settingsParts,
+        calls: fixtureCalls(gateway.client),
       })
     expect(
       createDesktopDependencies({ gateway: connect, mockAgents: false }).launchSources,
@@ -819,15 +834,18 @@ describe("the window's workspace", () => {
       gateway: async () => ({
         ...gateway.client,
         ...settingsParts,
-        calls: answeringClient({
-          ...undescribed,
-          "decision.helperQueue": () => ({
-            screening: 0,
-            returned: [],
-            answered: [],
-            truncated: false,
-          }),
-        }).calls,
+        calls: fixtureCalls(
+          gateway.client,
+          answeringClient({
+            ...undescribed,
+            "decision.helperQueue": () => ({
+              screening: 0,
+              returned: [],
+              answered: [],
+              truncated: false,
+            }),
+          }).calls,
+        ),
       }),
     })
     if (!decisionInsights) throw new Error("missing decisionInsights source")

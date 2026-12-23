@@ -13,13 +13,16 @@ mod retained_library;
 mod semantic;
 use fixtures::*;
 use nessa_client_core::composition;
-use nessa_local_database::rusqlite::Connection;
-use nessa_protocol::product::generated::{
-    product_method, ConversationCloseParams, ConversationRecordsHeadParams,
-    ConversationRecordsHeadResult, ConversationRecordsPageParams, CredentialListParams,
-    RecordPageRequest, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES,
-    MAX_RECORD_PAGE_RECORDS,
+use nessa_contract_people::shapes::CredentialListParams;
+use nessa_contract_sessions::{
+    limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS},
+    shapes::{
+        ConversationCloseParams, ConversationRecordsHeadParams, ConversationRecordsHeadResult,
+        ConversationRecordsPageParams, RecordPageRequest,
+    },
 };
+use nessa_local_database::rusqlite::Connection;
+use nessa_product_values::limits::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
 use serde_json::{json, Value};
 use std::{
     path::{Path, PathBuf},
@@ -27,7 +30,7 @@ use std::{
 };
 #[test]
 fn enrolled_peer_product_view_follows_only_its_current_grant() {
-    use nessa_protocol::product::generated::{product_event, ConversationSubscribeParams};
+    use nessa_contract_sessions::shapes::ConversationSubscribeParams;
 
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("gateway");
@@ -49,7 +52,7 @@ fn enrolled_peer_product_view_follows_only_its_current_grant() {
         after: None,
     };
     let ungranted = client.call(
-        product_method::CONVERSATION_SUBSCRIBE,
+        nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE,
         &params(&setup.empty),
     );
     assert_eq!(
@@ -57,13 +60,17 @@ fn enrolled_peer_product_view_follows_only_its_current_grant() {
         "{ungranted}"
     );
     let admitted = client.call(
-        product_method::CONVERSATION_SUBSCRIBE,
+        nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE,
         &params(&setup.conversation),
     );
     assert_eq!(admitted["ok"], true, "{admitted}");
     let subscription = &admitted["payload"]["subscriptionId"];
     let view = client.value();
-    assert_eq!(view["event"], product_event::CONVERSATION_VIEW, "{view}");
+    assert_eq!(
+        view["event"],
+        nessa_contract_sessions::events::CONVERSATION_VIEW,
+        "{view}"
+    );
     let payload = &view["payload"];
     assert_eq!(&payload["subscriptionId"], subscription);
     assert_eq!(payload["view"]["conversationId"], setup.conversation);
@@ -81,7 +88,7 @@ fn enrolled_peer_product_view_follows_only_its_current_grant() {
     let changed = client.value();
     assert_eq!(
         changed["event"],
-        product_event::CONVERSATION_VIEW,
+        nessa_contract_sessions::events::CONVERSATION_VIEW,
         "{changed}"
     );
     assert_eq!(&changed["payload"]["subscriptionId"], subscription);
@@ -97,7 +104,7 @@ fn enrolled_peer_product_view_follows_only_its_current_grant() {
     let ended = client.value();
     assert_eq!(
         ended["event"],
-        product_event::CONVERSATION_SUBSCRIPTION_ENDED,
+        nessa_contract_sessions::events::CONVERSATION_SUBSCRIPTION_ENDED,
         "{ended}"
     );
     assert_eq!(&ended["payload"]["subscriptionId"], subscription);
@@ -106,7 +113,7 @@ fn enrolled_peer_product_view_follows_only_its_current_grant() {
         "{ended}"
     );
     let refused = client.call(
-        product_method::CONVERSATION_SUBSCRIBE,
+        nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE,
         &params(&setup.conversation),
     );
     assert_eq!(
@@ -396,7 +403,7 @@ fn online_product_aggregate_boundary_and_read_privilege_are_actual() {
         serde_json::from_slice(&std::fs::read(root.join("setup.json")).unwrap()).unwrap();
     let mut client = WireClient::connect(&root);
     let head = client.call(
-        product_method::CONVERSATION_RECORDS_HEAD,
+        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
         &ConversationRecordsHeadParams {
             conversation_id: setup.conversation.clone(),
             receiver_id: setup.receiver.clone(),
@@ -418,21 +425,27 @@ fn online_product_aggregate_boundary_and_read_privilege_are_actual() {
             max_record_bytes: MAX_PHYSICAL_RECORD_PAYLOAD_BYTES as u64,
         },
     };
-    let accepted = client.call(product_method::CONVERSATION_RECORDS_PAGE, &params);
+    let accepted = client.call(
+        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE,
+        &params,
+    );
     assert_eq!(accepted["ok"], true, "{accepted}");
     assert_eq!(accepted["payload"]["records"].as_array().unwrap().len(), 1);
     params.request.max_payload_bytes += 1;
-    let refused = client.call(product_method::CONVERSATION_RECORDS_PAGE, &params);
+    let refused = client.call(
+        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE,
+        &params,
+    );
     assert_eq!(refused["ok"], false, "{refused}");
     assert_eq!(refused["error"]["code"], "invalid_request");
     let denied = client.call(
-        product_method::CREDENTIAL_LIST,
+        nessa_contract_people::methods::names::CREDENTIAL_LIST,
         &CredentialListParams { after: None },
     );
     assert_eq!(denied["ok"], false, "{denied}");
     assert_eq!(denied["error"]["code"], "forbidden");
     let denied = client.call(
-        product_method::CONVERSATION_CLOSE,
+        nessa_contract_sessions::methods::names::CONVERSATION_CLOSE,
         &ConversationCloseParams {
             conversation_id: setup.conversation,
             request_id: uuid(),

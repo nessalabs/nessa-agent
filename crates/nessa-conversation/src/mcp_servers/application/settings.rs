@@ -81,7 +81,7 @@ use crate::mcp_servers::domain::{
     MANAGED_SERVER_NAME,
 };
 use nessa_mcp_authorization::application::{AuthorizationHandoff, BindingChange};
-use nessa_protocol::product_contract::generated::{
+use nessa_product_values::limits::{
     MCP_SERVER_INSPECT_DEADLINE_MS, MCP_SERVER_INSPECT_MAX_CONCURRENT,
     MCP_SERVER_INSPECT_MAX_TOOL_PAGES, MCP_SERVER_INSPECT_MAX_UI_READS,
 };

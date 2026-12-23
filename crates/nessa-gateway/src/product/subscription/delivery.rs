@@ -14,7 +14,7 @@
 //! subscription's to keep, by withdrawing it.
 
 use super::super::event_sequence::EventSequence;
-use nessa_protocol::product::generated::MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS;
+use nessa_product_values::limits::MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS;
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use nessa_timer::clock::Instant;
 use serde_json::Value;

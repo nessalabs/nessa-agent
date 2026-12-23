@@ -14,9 +14,7 @@ use nessa_agent_ports::clock::{
     manual::ManualClock, Clock, ClockInstant, ClockSleep, RuntimeClock,
 };
 use nessa_mcp_client::McpServers;
-use nessa_protocol::product_contract::generated::{
-    MCP_APP_CALL_TIMEOUT_MS, MCP_APP_READ_TIMEOUT_MS,
-};
+use nessa_product_values::limits::{MCP_APP_CALL_TIMEOUT_MS, MCP_APP_READ_TIMEOUT_MS};
 use serde_json::json;
 use std::{
     collections::BTreeMap,

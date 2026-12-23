@@ -196,7 +196,7 @@ fn labels_and_links_out_of_bounds_are_invalid() {
         labels((0..17).map(|n| n.to_string()).collect()),
         Err(Refused::Invalid)
     ));
-    let bad = wire::IssueExternal {
+    let bad = nessa_contract_work::shapes::IssueExternal {
         source: "github".to_owned(),
         reference: "nope".to_owned(),
     };
@@ -350,7 +350,7 @@ fn a_description_edit_with_two_full_sides_reads_cut_beside_a_small_issue_too() {
 
 #[test]
 fn a_comment_is_answered_by_an_ack_that_carries_no_body() {
-    let ack = wire::IssueEntryAck {
+    let ack = nessa_contract_work::shapes::IssueEntryAck {
         entry_id: "ent_0123456789abcdef0123456789abcdef".to_owned(),
         issue_id: "iss_0123456789abcdef0123456789abcdef".to_owned(),
         at: 1 << 52,
@@ -369,11 +369,11 @@ fn a_card_is_the_issue_without_its_description() {
     assert_eq!(card["childCount"], 2);
     let largest = largest_issue();
     let cards: Vec<_> = (0..256).map(|_| wire_card(&largest)).collect();
-    let list = wire::IssueListResult {
+    let list = nessa_contract_work::shapes::IssueListResult {
         provider_board: None,
         issues: Vec::new(),
         before: None,
-        head: wire::IssueCursor {
+        head: nessa_contract_work::shapes::IssueCursor {
             incarnation: "a".repeat(32),
             change_seq: 1,
         },
@@ -453,8 +453,8 @@ fn a_first_edit_from_an_empty_description_reads_as_the_fixture() {
 
 #[test]
 fn a_share_reaches_only_the_issue_methods_that_read_or_comment() {
+    use crate::product::method_list::ProductMethod;
     use nessa_issues::application::SharedAction;
-    use nessa_protocol::product::generated::ProductMethod;
     let shared: Vec<(&str, SharedAction)> = ProductMethod::ALL
         .iter()
         .map(|method| method.as_str())
@@ -476,7 +476,7 @@ fn a_share_reaches_only_the_issue_methods_that_read_or_comment() {
 
 #[test]
 fn a_guest_calls_exactly_the_issue_methods_a_share_reaches() {
-    use nessa_protocol::product::generated::ProductMethod;
+    use crate::product::method_list::ProductMethod;
     for method in ProductMethod::ALL
         .iter()
         .filter(|method| method.as_str().starts_with("issue."))
@@ -488,7 +488,7 @@ fn a_guest_calls_exactly_the_issue_methods_a_share_reaches() {
 
 #[test]
 fn a_guest_calls_only_the_methods_listed_here() {
-    use nessa_protocol::product::generated::ProductMethod;
+    use crate::product::method_list::ProductMethod;
     let listed = [
         "artifact.comment",
         "artifact.comments",

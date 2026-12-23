@@ -220,6 +220,15 @@ test("a second issue view, chat view or composer is refused, and so is a second 
       "await conversation.submit(prepared)",
       /a conversation's messages and notes/,
     ],
+    ...[
+      "await connected.chat.send(prepared)",
+      "await client.chat.addNote(note, { requestId })",
+      'type Sends = Pick<ClientChat, "readReview" | "send">',
+    ].map((line) => [
+      "src/desktop/shares/adapters/shares-gateway.ts",
+      line,
+      /a conversation's messages and notes/,
+    ]),
   ]
   for (const [path, line, stream] of cases)
     assert.ok(

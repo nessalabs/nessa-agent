@@ -1,7 +1,7 @@
-use nessa_gateway_frame::Refused;
-use nessa_protocol::product::methods::{
+use nessa_contract_work::methods::{
     FolderCreateError, FolderDeleteError, FolderMoveError, FolderRenameError,
 };
+use nessa_gateway_frame::Refused;
 
 use super::{malformed, LibraryRule, NotArranged};
 
