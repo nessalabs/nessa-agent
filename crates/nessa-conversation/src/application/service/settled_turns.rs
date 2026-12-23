@@ -63,7 +63,6 @@ impl InvocationHook for SettledTurnHook {
     }
 }
 
-/// A conversation's saved turns, and which of them recovery still has to settle.
 #[derive(Default)]
 pub struct SettledHistory {
     turns: Vec<InvocationRecord>,

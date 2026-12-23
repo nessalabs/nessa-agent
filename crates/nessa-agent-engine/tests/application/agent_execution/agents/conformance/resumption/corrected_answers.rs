@@ -117,9 +117,9 @@ async fn spec_embed_017_a_waiting_steer_a_later_message_went_past_is_not_sent_ag
 /// How much of a finished turn was saved before the process died.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Saved {
-    TheLastEvent,
-    TheReport,
-    TheResult,
+    LastEvent,
+    Report,
+    Outcome,
 }
 
 async fn died_after_saving(last: Saved) -> SessionSnapshot {
@@ -137,9 +137,9 @@ async fn died_after_saving(last: Saved) -> SessionSnapshot {
     };
     assert!(record.events.iter().any(told));
     match last {
-        Saved::TheLastEvent => record.provider_report = None,
-        Saved::TheReport => {}
-        Saved::TheResult => {
+        Saved::LastEvent => record.provider_report = None,
+        Saved::Report => {}
+        Saved::Outcome => {
             record.result = Some(Ok(ExecutionOutcome::Completed));
             record.local_outcome = Some(ExecutionOutcome::Completed);
         }
@@ -159,7 +159,7 @@ fn is_settled_as_finished(storage: &MemoryStorage) {
 
 #[tokio::test]
 async fn spec_embed_018_a_turn_the_agent_finished_before_the_process_died_is_not_run_again() {
-    for last in [Saved::TheLastEvent, Saved::TheReport, Saved::TheResult] {
+    for last in [Saved::LastEvent, Saved::Report, Saved::Outcome] {
         for resumes in [true, false] {
             let saved = MemoryStorage::default();
             let died = died_after_saving(last).await;
@@ -193,7 +193,7 @@ async fn spec_embed_018_a_turn_the_agent_finished_before_the_process_died_is_not
 async fn spec_embed_018_a_finished_turn_whose_ending_was_not_saved_is_settled_by_the_next_start() {
     for lost in [1, 2] {
         let saved = MemoryStorage::default();
-        saved.0.lock().unwrap().snapshot = Some(died_after_saving(Saved::TheReport).await);
+        saved.0.lock().unwrap().snapshot = Some(died_after_saving(Saved::Report).await);
         let (agent, _backend, storage, _hold) = restore_holding(saved).await;
         let turn = agent.owed_turns().await.remove(0);
         let writes = storage.0.lock().unwrap().writes;

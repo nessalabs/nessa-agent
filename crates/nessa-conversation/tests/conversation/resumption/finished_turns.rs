@@ -1,5 +1,3 @@
-//! A turn the agent finished just before the gateway died is told as finished:
-//! its watcher gets the report, and a stop of it finds nothing left to stop.
 use super::*;
 use crate::application::{ReportRegistration, ThreadReport};
 use crate::infrastructure::LocalThreadReports;
@@ -13,8 +11,6 @@ use nessa_sdk::application::agent_execution::{
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use nessa_sdk::infrastructure::session_storage::RecordStorage;
 
-/// Keeps nothing after an agent's report on its turn, as if the process had
-/// died there.
 struct DiesAfterTheReport {
     died: Arc<AtomicBool>,
     inner: Arc<InMemoryStorage>,
@@ -62,8 +58,6 @@ impl SessionStorageLease for DyingLease {
     }
 }
 
-/// A gateway that died after the agent said it had finished `work`, and before
-/// the turn's result was saved.
 async fn died_after_the_report(durable: &Durable) -> ConversationId {
     let died = Arc::new(AtomicBool::new(false));
     let dying = Arc::new(DiesAfterTheReport {
@@ -74,16 +68,17 @@ async fn died_after_the_report(durable: &Durable) -> ConversationId {
     let (id, release) = running_turn(&service, durable).await;
     *durable.provider.execution_updates.lock().unwrap() =
         vec![ExecutionUpdate::Finished(ExecutionOutcome::Completed)];
-    *durable.provider.execution_reply.lock().unwrap() = Some(ProviderExecutionReply::Finished(
-        ExecutionReport::new(
+    *durable.provider.execution_reply.lock().unwrap() =
+        Some(ProviderExecutionReply::Finished(ExecutionReport::new(
             Some(Ok(ExecutionOutcome::Completed)),
             None,
             ProviderSessionState::Usable,
-        ),
-    ));
+        )));
     release.send(()).unwrap();
     until(|| died.load(Ordering::SeqCst)).await;
-    let _the_store_is_gone = tokio::time::timeout(BOUND, service.shutdown()).await.unwrap();
+    let _the_store_is_gone = tokio::time::timeout(BOUND, service.shutdown())
+        .await
+        .unwrap();
     drop(service);
     durable.marks.mark(&id).await.unwrap();
     let saved = durable
@@ -149,7 +144,10 @@ async fn spec_embed_018_a_stop_of_a_finished_turn_after_the_restart_says_it_was_
     let receipt = tokio::time::timeout(BOUND, stopped).await.unwrap().unwrap();
     assert_eq!(receipt.outcome(), Some(MutationOutcome::AlreadyFinal));
     let view = service.read(id, caller("read")).await.unwrap();
-    assert_eq!(view.messages[0].status, ConversationMessageStatus::Completed);
+    assert_eq!(
+        view.messages[0].status,
+        ConversationMessageStatus::Completed
+    );
     assert_eq!(durable.texts().len(), 1);
     service.shutdown().await.unwrap();
 }
