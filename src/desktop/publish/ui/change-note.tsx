@@ -1,5 +1,4 @@
-import { maySend } from "../../cloud"
-import { ErrorCode } from "./error-code"
+import { ErrorCode, maySend, runOf } from "../../cloud"
 import { ReadFailed } from "./read-shown"
 import { lostWords, refusalWords } from "./refusal-words"
 import { TryAgain } from "./try-again"
@@ -48,7 +47,7 @@ export function ChangeNote({
       <button type="button" className="publish-text" onClick={onAside}>
         See what’s there now
       </button>
-      <ErrorCode refusal={change.refusal} />
+      <ErrorCode runId={runOf(change.refusal)} />
     </div>
   )
 }

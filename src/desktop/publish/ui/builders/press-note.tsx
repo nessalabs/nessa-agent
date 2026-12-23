@@ -1,5 +1,5 @@
 import type { HeldChange } from "../../../cloud/model/held"
-import { ErrorCode } from "../error-code"
+import { ErrorCode, runOf } from "../../../cloud"
 import { TryAgain } from "../try-again"
 import type { PressedNote } from "./use-building"
 
@@ -55,7 +55,7 @@ function NoteActions({
           See what’s there now
         </button>
       ) : null}
-      <ErrorCode refusal={refusal} />
+      <ErrorCode runId={runOf(refusal)} />
     </>
   )
 }

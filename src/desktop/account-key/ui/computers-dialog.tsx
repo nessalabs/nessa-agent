@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useId, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
+import { ErrorCode } from "../../cloud"
 import { DialogAlert } from "../../ui/dialog-alert"
 import { computersView, type Computer, type ComputersView } from "../model/computers"
 import { useKeyDevices } from "./account-key"
@@ -118,6 +119,7 @@ export function ComputersDialog({
             ))}
           </ul>
           {view.alert ? <DialogAlert>{view.alert}</DialogAlert> : null}
+          <ErrorCode runId={view.runId} />
         </div>
       ) : view.kind === "remove" ? (
         <div className="account-key-dialog">
@@ -135,6 +137,11 @@ export function ComputersDialog({
             }
           />
           {view.alert ? <DialogAlert>{view.alert}</DialogAlert> : null}
+          <ErrorCode runId={view.runId} />
+        </div>
+      ) : view.kind === "unread" && view.runId ? (
+        <div className="account-key-dialog">
+          <ErrorCode runId={view.runId} />
         </div>
       ) : null}
     </Dialog>

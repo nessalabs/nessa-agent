@@ -301,7 +301,7 @@ const sharingScreens = [
   [
     "outage",
     "publish-live&cloudWeather=outage",
-    ".publish-error-code",
+    ".cloud-error-code",
     openTrip,
     pressShare,
   ],
@@ -1454,6 +1454,11 @@ export const screens = [
   ...[
     { name: "settings-who-can-unlock", cloud: "servers-allowed" },
     {
+      name: "settings-account-outage",
+      cloud: "limits-usage&cloudWeather=outage",
+      ready: ".cloud-error-code",
+    },
+    {
       name: "account-key-let-servers",
       cloud: "limits-usage",
       open: async (page) => {
@@ -1608,7 +1613,7 @@ export const screens = [
     ready: ready ?? '[data-setting="who-can-unlock"]',
     size: { width: 1280, height: 900 },
     ...(open ? { open } : {}),
-    sources: ["src/desktop/account-key/", "src/desktop/cloud/ui/cloud-sources.tsx"],
+    sources: ["src/desktop/account-key/", "src/desktop/cloud/ui/"],
   })),
   {
     name: "settings-mcp-loading",

@@ -9,7 +9,7 @@ import {
 } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
-import { useCloudSources } from "../../cloud"
+import { ErrorCode, useCloudSources } from "../../cloud"
 import { DialogAlert } from "../../ui/dialog-alert"
 import { replacedView, type ReplacedStep, type ReplacedView } from "../model/replaced"
 import { onlyAbout, useAccountKey, type AccountKeyControls } from "./account-key"
@@ -138,6 +138,11 @@ export function CheckReplaced({
             />
           ) : null}
           {asked.alert ? <DialogAlert>{asked.alert}</DialogAlert> : null}
+          <ErrorCode runId={asked.runId} />
+        </div>
+      ) : view.kind === "unread" && view.runId ? (
+        <div className="account-key-dialog">
+          <ErrorCode runId={view.runId} />
         </div>
       ) : null}
     </Dialog>

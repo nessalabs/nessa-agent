@@ -3,7 +3,7 @@ import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { useVaultUnlock } from "../../../vault"
 import { VaultRecoveryCodeDialog } from "../../../vault/settings"
-import { useCloudSources, type CloudRefusal } from "../../cloud"
+import { ErrorCode, runOf, useCloudSources, type CloudRefusal } from "../../cloud"
 import { DialogAlert } from "../../ui/dialog-alert"
 import {
   makingText,
@@ -83,7 +83,7 @@ function Making({ account, onEnd }: StepProps) {
     vaultHere: vaultHere?.() ?? false,
   })
   const refusal = view.kind === "problem" ? view.refusal : undefined
-  if (refusal && told?.kind !== refusal.kind) setTold(refusal)
+  if (refusal && !isTold(told, refusal)) setTold(refusal)
   if (view.kind === "make_code" && session.code === "unasked")
     setSession({ ...session, code: "asked" })
   opensHere.current = view.kind === "open_here" || view.kind === "check_replaced"
@@ -141,6 +141,10 @@ function Making({ account, onEnd }: StepProps) {
   )
 }
 
+function isTold(told: CloudRefusal | undefined, refusal: CloudRefusal): boolean {
+  return told?.kind === refusal.kind && runOf(told) === runOf(refusal)
+}
+
 function Problem({
   refusal,
   busy,
@@ -178,6 +182,7 @@ function Problem({
     >
       <div className="account-key-dialog">
         <DialogAlert>{makingText(refusal)}</DialogAlert>
+        <ErrorCode runId={runOf(refusal)} />
       </div>
     </Dialog>
   )

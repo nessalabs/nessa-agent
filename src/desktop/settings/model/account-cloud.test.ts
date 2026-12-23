@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { CopiesChange, CopiesStanding } from "../../cloud/model/copies"
 import type { HeldChange } from "../../cloud/model/held"
-import type { CloudRefusal } from "../../cloud/model/refusal"
+import { inRun, mayHaveHappened, type CloudRefusal } from "../../cloud/model/refusal"
 import type { CloudUsage } from "../../cloud/model/usage"
 import { accountCloudView, accountRefused, type Heard } from "./account-cloud"
 
@@ -70,6 +70,12 @@ function* everyState() {
         }
 }
 
+const ranIn = (refusal: CloudRefusal | undefined, run: string | undefined) =>
+  refusal && inRun(refusal, run)
+
+const unsureOf = (change: HeldChange<CopiesChange>) =>
+  change.kind === "unsure" ? change.refusal : undefined
+
 const sentences = (text: string | undefined) => text?.split(/(?<=\.) /) ?? []
 
 const lost = "This may not have changed."
@@ -86,6 +92,38 @@ describe("what the account's cloud group says and offers", () => {
       const said = [...sentences(figures?.line), ...sentences(sync.text)]
       return new Set(said).size !== said.length
     })
+  })
+
+  it("[DEVRUN-008|property|account-cloud] tells the code of the outage it says, and no other", () => {
+    let codes = 0
+    for (const usageRun of [undefined, "USAGE"])
+      for (const { usage, at, change, opening } of all) {
+        if (change.kind === "refused" && mayHaveHappened(change.refusal)) continue
+        const { usage: figures, sync } = accountCloudView({
+          usage: usage && { ...usage, refusal: ranIn(usage.refusal, usageRun) },
+          standing: { ...at, refusal: ranIn(at.refusal, "SYNC") },
+          change:
+            "refusal" in change
+              ? { ...change, refusal: inRun(change.refusal, "CHANGE") }
+              : change,
+          opening,
+        })
+        const lost = (refusal: CloudRefusal | undefined) =>
+          refusal !== undefined && mayHaveHappened(refusal)
+        expect(figures?.runId).toBe(
+          figures?.line && !accountRefused(at.refusal) && lost(usage?.refusal)
+            ? usageRun
+            : undefined,
+        )
+        const said = sync?.again === "read" ? at.refusal : unsureOf(change)
+        expect(sync?.runId).toBe(
+          lost(said) ? (sync?.again === "read" ? "SYNC" : "CHANGE") : undefined,
+        )
+        if (sync?.runId === undefined) continue
+        codes += 1
+        expect(sync.text).toBeDefined()
+      }
+    expect(codes).toBeGreaterThan(0)
   })
 
   it("[CLOUDPLAN-004|property|failed-read] says every failure that is not being asked again", () => {

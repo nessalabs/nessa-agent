@@ -1,6 +1,6 @@
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
-import type { KeyRequest } from "../../cloud"
+import { ErrorCode, type KeyRequest } from "../../cloud"
 import { DialogAlert } from "../../ui/dialog-alert"
 import type { AnswerView } from "../model/approving"
 import { RestedButton } from "./rested-button"
@@ -9,7 +9,7 @@ import "./account-key.css"
 
 export default function ApproveDialog({
   request: { requestId, name, number },
-  view: { alert, offers, busy: answering, doing },
+  view: { alert, runId, offers, busy: answering, doing },
   opening,
   onApprove,
   onTurnAway,
@@ -62,6 +62,7 @@ export default function ApproveDialog({
       <div className="account-key-dialog">
         <SharedNumber number={number} />
         {alert ? <DialogAlert>{alert}</DialogAlert> : null}
+        <ErrorCode runId={runId} />
       </div>
     </Dialog>
   )

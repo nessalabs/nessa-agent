@@ -1,6 +1,6 @@
 import type { CopiesChange, CopiesStanding } from "../../cloud/model/copies"
 import type { HeldChange } from "../../cloud/model/held"
-import type { CloudRefusal } from "../../cloud/model/refusal"
+import { runOf, type CloudRefusal } from "../../cloud/model/refusal"
 import type { CloudUsage } from "../../cloud/model/usage"
 import { syncSwitch } from "./cloud-sync"
 
@@ -14,11 +14,13 @@ export interface UsageView {
   readonly usage: CloudUsage | undefined
   readonly reading: boolean
   readonly line: string | undefined
+  readonly runId?: string | undefined
   readonly signIn: boolean
 }
 
 export interface SyncView {
   readonly text: string | undefined
+  readonly runId?: string | undefined
   readonly again: "read" | "change" | undefined
   readonly on: boolean | undefined
   readonly resting: boolean
@@ -56,6 +58,7 @@ export function accountCloudView({
       usage: numbers,
       reading: numbers === undefined && line === undefined,
       line: saidBelow && standing ? undefined : line,
+      runId: refusal && line && !(saidBelow && standing) ? runOf(refusal) : undefined,
       signIn: refusal?.kind === "signed_out",
     },
     sync:
@@ -82,6 +85,7 @@ function syncView(
     return {
       ...view,
       text: unsureText(unsaid(changeReason(change.refusal))),
+      runId: runOf(change.refusal),
       again: "change",
     }
   if (standing.refusal) {
@@ -91,6 +95,7 @@ function syncView(
     return {
       ...view,
       text: [...new Set([...refused, read])].filter(Boolean).join(" ") || undefined,
+      runId: read && runOf(standing.refusal),
       again: read === undefined ? undefined : "read",
     }
   }

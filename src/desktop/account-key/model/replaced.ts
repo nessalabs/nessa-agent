@@ -1,12 +1,17 @@
 import type { AccountKeyChange, HeldChange } from "../../cloud"
-import { againAfter, alertFor, outcomeOf, refusalText } from "./refusals"
+import { runOf } from "../../cloud/model/refusal"
+import { againAfter, alertFor, outcomeOf, refusalText, runAfter } from "./refusals"
 import type { HeardStanding } from "./who-can-unlock"
 
 export type ReplacedStep = "ask" | "code"
 
 export type ReplacedView =
   | { readonly kind: "reading" }
-  | { readonly kind: "unread"; readonly text: string }
+  | {
+      readonly kind: "unread"
+      readonly text: string
+      readonly runId?: string | undefined
+    }
   | { readonly kind: "done" }
   | { readonly kind: "open_here" }
   | {
@@ -15,6 +20,7 @@ export type ReplacedView =
       readonly busy: boolean
       readonly doing: "accept" | "take_back" | undefined
       readonly alert: string | undefined
+      readonly runId?: string | undefined
       readonly again: "change" | "read" | undefined
     }
 
@@ -24,7 +30,9 @@ export function replacedView(
   step: ReplacedStep,
 ): ReplacedView {
   if (standing === undefined)
-    return refusal ? { kind: "unread", text: refusalText(refusal) } : { kind: "reading" }
+    return refusal
+      ? { kind: "unread", text: refusalText(refusal), runId: runOf(refusal) }
+      : { kind: "reading" }
   if (standing.kind === "locked" || standing.kind === "waiting")
     return { kind: "open_here" }
   if (standing.kind !== "replaced") return { kind: "done" }
@@ -44,6 +52,7 @@ export function replacedView(
     ...view,
     doing: busy ? doingOf(asked) : undefined,
     alert: alertFor(outcome),
+    runId: runAfter(outcome),
     again: againAfter(outcome),
   }
 }
@@ -57,12 +66,17 @@ export type NewCodeStep = "old_code" | "lost"
 
 export type NewCodeView =
   | { readonly kind: "reading" }
-  | { readonly kind: "unread"; readonly text: string }
+  | {
+      readonly kind: "unread"
+      readonly text: string
+      readonly runId?: string | undefined
+    }
   | { readonly kind: "done" }
   | {
       readonly kind: NewCodeStep
       readonly busy: boolean
       readonly alert: string | undefined
+      readonly runId?: string | undefined
       readonly again: "change" | "read" | undefined
     }
 
@@ -72,7 +86,9 @@ export function newCodeView(
   step: NewCodeStep,
 ): NewCodeView {
   if (standing === undefined)
-    return refusal ? { kind: "unread", text: refusalText(refusal) } : { kind: "reading" }
+    return refusal
+      ? { kind: "unread", text: refusalText(refusal), runId: runOf(refusal) }
+      : { kind: "reading" }
   if (standing.kind !== "open" || !standing.codeWaits) return { kind: "done" }
   const outcome = outcomeOf(change, refusal)
   return {
@@ -82,6 +98,7 @@ export function newCodeView(
       outcome.kind === "refused" && outcome.refusal.kind === "wrong_code"
         ? "That’s not your old recovery code. Check it and try again."
         : alertFor(outcome),
+    runId: runAfter(outcome),
     again: againAfter(outcome),
   }
 }

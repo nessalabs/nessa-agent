@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useId, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
-import { useCloudSources } from "../../cloud"
+import { ErrorCode, useCloudSources } from "../../cloud"
 import { ItemRow } from "../../settings/ui/settings-controls"
 import { DialogAlert } from "../../ui/dialog-alert"
 import { newCodeView, type NewCodeStep, type NewCodeView } from "../model/replaced"
@@ -137,6 +137,11 @@ export function NewCodeDialog({
             />
           ) : null}
           {asked.alert ? <DialogAlert>{asked.alert}</DialogAlert> : null}
+          <ErrorCode runId={asked.runId} />
+        </div>
+      ) : view.kind === "unread" && view.runId ? (
+        <div className="account-key-dialog">
+          <ErrorCode runId={view.runId} />
         </div>
       ) : null}
     </Dialog>

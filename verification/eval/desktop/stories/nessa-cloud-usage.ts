@@ -1,4 +1,6 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import examples from "../../../../crates/nessa-cloud-contract/generated/examples.json" with { type: "json" }
 import { gateway, story, waitFor } from "../../src/index.ts"
 import { openSettingsTab } from "../../src/window-settings.ts"
@@ -75,6 +77,19 @@ export default story(
         "an outage said in the row",
         "Connected as eval-octo",
         "Nessa Cloud didn’t answer.",
+      )
+      const told = /Error code ([0-9A-Z]{4}(?:-[0-9A-Z]{4}){2})/.exec(unread)?.[1]
+      assert.ok(told, "[DEVRUN-008] the outage has a code")
+      const run = told.replaceAll("-", "")
+      const log = join(world.server.namespace, "logs", "runs.log")
+      await waitFor(
+        () => readFileSync(log, "utf8").trimEnd().split("\n"),
+        (lines) =>
+          lines
+            .map((line) => JSON.parse(line) as { run: string; event: string })
+            .some((line) => line.run === run && line.event === "failed"),
+        abort,
+        "the failure to be in this computer's records under the code",
       )
       assert.doesNotMatch(unread, /plan|of 10/i, "no plan or numbers it was not told")
 

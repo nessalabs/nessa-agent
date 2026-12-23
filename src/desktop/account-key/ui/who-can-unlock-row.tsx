@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
-import type { KeyRequest } from "../../cloud"
+import { ErrorCode, type KeyRequest } from "../../cloud"
 import { Choice, ItemRow, RowAction } from "../../settings/ui/settings-controls"
 import { whoCanUnlock, type Unlocker, type WhoCanUnlock } from "../model/who-can-unlock"
 import { useAccountKey } from "./account-key"
@@ -38,7 +38,12 @@ export function WhoCanUnlockRow({ account }: { account: string }) {
         <ItemRow
           data-setting="who-can-unlock"
           label={name}
-          detail={<span role="status">{view.text}</span>}
+          detail={
+            <>
+              <span role="status">{view.text}</span>
+              <ErrorCode runId={view.runId} />
+            </>
+          }
           control={<RowAction onClick={readAgain}>Try again</RowAction>}
         />
       ) : view.kind === "replaced" ? (
@@ -109,7 +114,7 @@ export function WhoCanUnlockRow({ account }: { account: string }) {
 }
 
 function ChoiceRow({
-  view: { value, text, again, resting, requests },
+  view: { value, text, runId, again, resting, requests },
   opening,
   onChoose,
   onReview,
@@ -127,7 +132,12 @@ function ChoiceRow({
         data-setting="who-can-unlock"
         data-can-unlock={value}
         label={name}
-        detail={<span role="status">{text}</span>}
+        detail={
+          <>
+            <span role="status">{text}</span>
+            <ErrorCode runId={runId} />
+          </>
+        }
         control={
           again ? (
             <RowAction disabled={opening} onClick={onAgain}>

@@ -1,19 +1,18 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react"
-import {
-  NessaCloudAccountError,
-  type NessaCloudProvider,
-  type NessaCloudStatus,
-} from "@nessa/client"
+import type { NessaCloudProvider, NessaCloudStatus } from "@nessa/client"
 import { useVisibilityPoll } from "../../../clock"
+import { ErrorCode } from "../../cloud"
 import { WhoCanUnlockRow } from "../../account-key/ui/who-can-unlock-row"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import {
   nessaCloudDetail,
   nessaCloudDirectoryText,
-  nessaCloudErrorText,
+  nessaCloudProblem,
   nessaCloudSignInFailureText,
   tierLabel,
+  noNessaCloudProblem,
   type NessaCloudGateway,
+  type NessaCloudProblem,
 } from "../adapters/nessa-cloud-gateway"
 import { planText } from "../model/cloud-usage"
 import { setting } from "../model/settings-catalogue"
@@ -32,7 +31,7 @@ export interface NessaCloudConnection {
   readonly status: NessaCloudStatus | undefined
   readonly unread: boolean
   readonly busy: boolean
-  readonly error: string
+  readonly error: NessaCloudProblem
   readonly dialogOpen: boolean
   readonly openDialog: () => Promise<void>
   readonly closeDialog: () => void
@@ -67,7 +66,7 @@ export function useNessaCloudConnection(
 
   const [status, setStatus] = useState<NessaCloudStatus>()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
+  const [error, setError] = useState(noNessaCloudProblem)
   const [readFailed, setReadFailed] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
 
@@ -89,7 +88,7 @@ export function useNessaCloudConnection(
     setBusy(false)
     last.current = undefined
     setStatus(undefined)
-    setError("")
+    setError(noNessaCloudProblem)
     setReadFailed(false)
     setDialogOpen(false)
   }, [gateway])
@@ -118,20 +117,20 @@ export function useNessaCloudConnection(
             return value
           })
           if (value.signIn?.state === "failed") {
-            setError(nessaCloudSignInFailureText(value.signIn.cause))
+            setError({ text: nessaCloudSignInFailureText(value.signIn.cause) })
           } else if (value.state === "connected") {
-            if (moved || readError.current) setError("")
+            if (moved || readError.current) setError(noNessaCloudProblem)
             readError.current = false
             if (moved && value.signIn?.state !== "waiting") setDialogOpen(false)
           }
           if (wanted.current) readNow.current()
         })
-        .catch(() => {
+        .catch((cause: unknown) => {
           if (!current || revision !== reads.current) return
           reading.current = false
           setReadFailed(true)
           readError.current = true
-          setError("Nessa Cloud status could not be read.")
+          setError(nessaCloudProblem(cause, "Nessa Cloud status could not be read."))
           if (wanted.current) readNow.current()
         })
     }
@@ -174,7 +173,7 @@ export function useNessaCloudConnection(
     reads.current += 1
     setBusy(true)
     readError.current = false
-    setError("")
+    setError(noNessaCloudProblem)
     try {
       if (!(await ensure())) return
       if (
@@ -193,8 +192,7 @@ export function useNessaCloudConnection(
       ) {
         return
       }
-      const refusal = cause instanceof NessaCloudAccountError ? cause.refusal : undefined
-      setError(nessaCloudErrorText(refusal, fallbackError))
+      setError(nessaCloudProblem(cause, fallbackError))
     } finally {
       if (actionId === actions.current) {
         acting.current = false
@@ -209,7 +207,7 @@ export function useNessaCloudConnection(
   const openDialog = async () => {
     const startedGateway = gateway
     if (!startedGateway || acting.current) return
-    setError("")
+    setError(noNessaCloudProblem)
     if (!(await ensure())) return
     if (mounted.current && activeGatewayRef.current === startedGateway) {
       setDialogOpen(true)
@@ -303,9 +301,14 @@ export function NessaCloudRow({
   const locked = status?.state === "locked"
   const waiting = status?.signIn?.state === "waiting"
   const detail =
-    !cloud.dialogOpen && error
-      ? error
-      : nessaCloudDetail(status, unread, entry.detail ?? "", planLine(account))
+    !cloud.dialogOpen && error.text ? (
+      <>
+        <span role="status">{error.text}</span>
+        <ErrorCode runId={error.runId} />
+      </>
+    ) : (
+      nessaCloudDetail(status, unread, entry.detail ?? "", planLine(account))
+    )
   const directory = nessaCloudDirectoryText(status)
 
   return (
