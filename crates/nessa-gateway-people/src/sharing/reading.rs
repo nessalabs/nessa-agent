@@ -10,7 +10,7 @@ use nessa_gateway_frame::{Caller, Handle, Refused};
 
 use super::refusals::FromShares;
 use super::wire::{resource, resource_ref, subject, subject_ref, view};
-use super::{NotShared, SharingArea, WorkShares};
+use super::{acts_for, NotShared, SharingArea, WorkShares};
 
 #[async_trait]
 impl Handle<ShareList> for SharingArea {
@@ -46,7 +46,7 @@ impl Handle<ShareReceived> for SharingArea {
         let after = after.transpose()?;
         let now = self.clock.unix_milliseconds();
         let work = self.shares()?;
-        let shares = work.received(caller, after).await;
+        let shares = work.received(caller, acts_for(caller), after).await;
         let shares = shares.map_err(ShareReceivedError::asked)?;
         let last = shares.last().filter(|_| shares.len() == MAX_RECEIVED_PAGE);
         let next = last.map(|last| ShareReceivedCursor {

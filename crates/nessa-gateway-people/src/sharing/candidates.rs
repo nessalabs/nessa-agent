@@ -12,7 +12,7 @@ use nessa_contract_people::shapes::{
 use nessa_gateway_frame::{fit, Caller, Handle, Refused};
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
-use super::{invalid, SharingArea};
+use super::{acts_for, invalid, SharingArea};
 
 const MOST_PEOPLE: usize = 128;
 const MOST_TEAMS: usize = 256;
@@ -30,7 +30,7 @@ impl Handle<ShareCandidates> for SharingArea {
             None => true,
         };
         let organization = caller.organization();
-        let reach = self.groups.owners(organization, caller.principal()).await;
+        let reach = self.groups.owners(organization, acts_for(caller)).await;
         let reach = reach.map_err(|error| {
             if error.is_momentary() {
                 unavailable()

@@ -68,9 +68,11 @@ impl WorkShares for ConversationService {
     async fn received(
         &self,
         caller: &Caller,
+        person: &PrincipalId,
         after: Option<ReceivedCursor>,
     ) -> Result<Vec<ResourceShare>, NotShared> {
-        let by = signed_in(caller, caller.frame());
+        let mut by = signed_in(caller, caller.frame());
+        by.principal_id = person.clone();
         Ok(self.shares_received(&by, after).await?)
     }
 

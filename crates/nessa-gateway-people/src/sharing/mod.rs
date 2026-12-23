@@ -23,7 +23,7 @@ use nessa_conversation::application::{
     OrgQualifiedShareSubject, ReceivedCursor, ResourceShare, ShareAnswer, ShareAsk, SharedTarget,
     SharedWork,
 };
-use nessa_gateway_frame::{Caller, Refused, Routes};
+use nessa_gateway_frame::{AdmittedAs, Caller, Refused, Routes};
 use nessa_product_values::SharedRefusal;
 
 pub use offers::EnterpriseOffers;
@@ -69,6 +69,7 @@ pub trait WorkShares: Send + Sync {
     async fn received(
         &self,
         caller: &Caller,
+        person: &PrincipalId,
         after: Option<ReceivedCursor>,
     ) -> Result<Vec<ResourceShare>, NotShared>;
 
@@ -121,6 +122,16 @@ impl SharingArea {
     fn shares<E: FromShares>(&self) -> Result<&dyn WorkShares, Refused<E>> {
         let shares = self.shares.as_deref();
         shares.ok_or(Refused::Because(E::UNAVAILABLE))
+    }
+}
+
+fn acts_for(caller: &Caller) -> &PrincipalId {
+    match caller.admitted_as() {
+        AdmittedAs::App { person, .. } => person,
+        AdmittedAs::Owner
+        | AdmittedAs::Grant { .. }
+        | AdmittedAs::Share { .. }
+        | AdmittedAs::Visitor { .. } => caller.principal(),
     }
 }
 

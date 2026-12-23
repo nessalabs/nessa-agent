@@ -26,9 +26,10 @@ use nessa_conversation::application::{
     OrgQualifiedShareSubject, ReceivedCursor, ResourceShare, ResourceShareReceipt,
     ResourceShareTransition, ShareAnswer, ShareAsk, SharedTarget, SharedWork, MAX_RECEIVED_PAGE,
 };
-use nessa_gateway_frame::testing::{owner, person, SignedIn};
-use nessa_gateway_frame::Caller;
+use nessa_gateway_frame::testing::{admitted, owner, person, SignedIn};
+use nessa_gateway_frame::{AdmittedAs, Caller};
 use nessa_gateway_people::{Eligible, NotShared, SharedChats, SharingArea, WorkShares};
+use nessa_types::app_identity::ExtensionAppId;
 use serde_json::{json, Value};
 
 const NOW: u64 = 1_000;
@@ -47,6 +48,7 @@ struct Shares {
     held: Vec<ResourceShare>,
     asked: Mutex<Vec<(String, ShareAsk)>>,
     after: Mutex<Vec<Option<ReceivedCursor>>>,
+    named: Mutex<Vec<String>>,
     sign_in: Arc<()>,
     holding: AtomicUsize,
 }
@@ -59,6 +61,7 @@ impl Default for Shares {
             held: Vec::new(),
             asked: Mutex::default(),
             after: Mutex::default(),
+            named: Mutex::default(),
             sign_in: Arc::default(),
             holding: AtomicUsize::new(0),
         }
@@ -122,8 +125,10 @@ impl WorkShares for Shares {
     async fn received(
         &self,
         _: &Caller,
+        person: &PrincipalId,
         after: Option<ReceivedCursor>,
     ) -> Result<Vec<ResourceShare>, NotShared> {
+        self.named.lock().unwrap().push(person.as_str().to_owned());
         self.after.lock().unwrap().push(after);
         self.told(self.held.clone())
     }
@@ -634,6 +639,30 @@ async fn candidates_are_the_people_and_live_teams_you_first() {
     let found = found.unwrap();
     assert_eq!(found["people"], json!([people[0]]));
     assert_eq!(found["teams"], json!([]));
+}
+
+#[tokio::test]
+async fn a_plugin_reads_what_its_person_may_share_and_was_sent() {
+    let world = World::of(Shares::default());
+    let shares = world.shares.clone();
+    let area = world.area();
+    let plugin = |acts_for: &str| {
+        let app = AdmittedAs::App {
+            app: ExtensionAppId::new("app-notes").unwrap(),
+            person: PrincipalId::new(acts_for).unwrap(),
+            project: None,
+        };
+        admitted(person("app:notes", "acme"), app)
+    };
+    for acts_for in ["ada", "grace"] {
+        let found = ask::<ShareCandidates>(&area, &plugin(acts_for), json!({})).await;
+        let found = found.unwrap();
+        assert_eq!(found["people"][0]["principalId"], acts_for);
+        assert_eq!(found["people"][0]["you"], true);
+        let received = ask::<ShareReceived>(&area, &plugin(acts_for), json!({})).await;
+        assert!(received.is_ok());
+    }
+    assert_eq!(*shares.named.lock().unwrap(), ["ada", "grace"]);
 }
 
 #[tokio::test]
