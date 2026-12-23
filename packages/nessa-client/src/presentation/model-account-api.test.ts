@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { createModelAccountApi, modelAccountRefusal } from "./model-account-api.js"
 
-function recording(reply: unknown) {
+function recording(reply: object) {
   const asked: unknown[] = []
   const api = createModelAccountApi({
-    request: async (method: string, params: unknown) => {
+    request: async (method: string, params: { requestId?: string }) => {
       asked.push([method, params])
-      return reply
+      return params.requestId === undefined
+        ? reply
+        : { ...reply, requestId: params.requestId }
     },
   } as never)
   return { api, asked }
@@ -28,7 +30,6 @@ describe("model accounts", () => {
 
   it("sends each change with its request id and the revision it was made from", async () => {
     const { api, asked } = recording({
-      requestId: "r",
       applied: true,
       revision: 3,
     })

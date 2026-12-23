@@ -7,7 +7,6 @@
 import {
   PairingActivationStop,
   PairingInitiatorKind,
-  PairingLinkingApply,
   PairingOwnerPhase,
   PairingTerminalCause,
   PairingTunnelMode,
@@ -17,8 +16,6 @@ import {
   type PairingCreateResult,
   type PairingOwnerStatus,
   type PairingPendingResult,
-  type PairingSetLinkingResult,
-  type PairingSetTunnelResult,
   type PairingTunnelResult,
   type PairingWaiting,
 } from "../generated/product.js"
@@ -213,28 +210,6 @@ export function pairingApproveResult(value: unknown): PairingApproveResult {
     status: pairingOwnerStatus(own(item, "status")),
     ...(activationStopped ? { activationStopped } : {}),
   }
-}
-
-/** The answer to `pairing.setLinking`. */
-export function pairingSetLinkingResult(value: unknown): PairingSetLinkingResult {
-  const item = record(value)
-  const enabled = own(item, "enabled")
-  if (typeof enabled !== "boolean") invalid("enabled")
-  const applies = member(PairingLinkingApply, own(item, "applies"))
-  if (!applies) invalid("applies")
-  return { enabled, applies }
-}
-
-/** The answer to `pairing.setTunnel`. */
-export function pairingSetTunnelResult(value: unknown): PairingSetTunnelResult {
-  const item = record(value)
-  const enabled = own(item, "enabled")
-  if (typeof enabled !== "boolean") invalid("enabled")
-  const mode = member(PairingTunnelMode, own(item, "mode"))
-  if (!mode) invalid("mode")
-  const applies = member(PairingLinkingApply, own(item, "applies"))
-  if (!applies) invalid("applies")
-  return { enabled, mode, applies }
 }
 
 function optionalText(item: Record<string, unknown>, key: string): string | undefined {
