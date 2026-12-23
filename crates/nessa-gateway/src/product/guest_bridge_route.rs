@@ -1,6 +1,6 @@
-use super::guest_dial::bridge_admits;
 use super::org_link::ServiceLinks;
 use super::refusals::nothing_done;
+use super::session_journal::SocketJournal;
 use super::socket::{
     close_reason, close_session, current_identity, expired, sign_in, BearerProof, SignedIn,
     SignedInSession,
@@ -13,6 +13,7 @@ use crate::product::method_list::ProductMethod;
 use axum::extract::ws::Message;
 use axum::Error;
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
+use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_contract_people::shapes::GuestRefreshParams;
 use nessa_product_values::shapes::SessionCloseReason;
@@ -41,6 +42,42 @@ impl Drop for OpenBridge {
     fn drop(&mut self) {
         self.bridges.bridge_closed(&self.gateway, self.id);
     }
+}
+
+pub fn bridge_path(gateway: &DeviceKey) -> String {
+    format!("/guest/{}/session", gateway.hex())
+}
+
+pub(super) async fn bridge_admits(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    journal: &SocketJournal,
+) -> Result<(), SessionCloseReason> {
+    let admitted = bridge_admission(state, session).await;
+    if admitted == Err(SessionCloseReason::AuthorizationLost) {
+        journal.denied(session, ProductMethod::GuestDial.as_str());
+    }
+    admitted
+}
+
+async fn bridge_admission(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+) -> Result<(), SessionCloseReason> {
+    let refused = |code: &str| {
+        if code == "temporarily_unavailable" {
+            SessionCloseReason::TemporaryUnavailable
+        } else {
+            SessionCloseReason::AuthorizationLost
+        }
+    };
+    super::socket::admit_grant(state, session, "owner.surface")
+        .await
+        .map_err(refused)?;
+    super::socket::admit_now(state, session, ProductMethod::GuestDial.as_str())
+        .await
+        .map(|_| ())
+        .map_err(refused)
 }
 
 pub async fn serve_bridge<S>(mut socket: S, state: ProductRouteState, gateway: DeviceKey)

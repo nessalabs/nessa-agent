@@ -4333,7 +4333,7 @@ impl ProductMethod {
             ProductMethod::ShareOfferRevoke => true,
             ProductMethod::ShareOffers => false,
             ProductMethod::OrgLink => true,
-            ProductMethod::OrgGatewayProof => true,
+            ProductMethod::OrgGatewayProof => false,
             ProductMethod::OrgUnlink => true,
             ProductMethod::EnterpriseStatus => false,
             ProductMethod::EnterpriseLeave => true,
@@ -4359,7 +4359,7 @@ impl ProductMethod {
             ProductMethod::DirectoryTeams => false,
             ProductMethod::OrgLinkStatus => false,
             ProductMethod::GuestRefresh => true,
-            ProductMethod::GuestKey => true,
+            ProductMethod::GuestKey => false,
             ProductMethod::GuestDial => true,
             ProductMethod::GuestHangUp => true,
             ProductMethod::VisitorStatement => true,
@@ -4942,6 +4942,9 @@ impl ProductMethod {
 
     pub const fn answered_within(self) -> TimeLimit {
         match self {
+            ProductMethod::CredentialIssue => {
+                within::<nessa_contract_people::methods::CredentialIssue>()
+            }
             ProductMethod::ConversationCreate => {
                 within::<nessa_contract_sessions::methods::ConversationCreate>()
             }

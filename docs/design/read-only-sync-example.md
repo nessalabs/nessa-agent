@@ -109,7 +109,7 @@ and disk work are not reported as exact owned-payload bytes.
 The compiler admits the current transitive frame/handshake roots before emission.
 `wire-shape-schema.mjs` owns admission; the emitter consumes only its discriminated
 forms. Node/keyword/value/combination errors refuse generation. All forms permit
-string description annotations; tsType:unknown is exclusive to Any.
+string description/x-rust-type annotations; tsType:unknown is exclusive to Any.
 
 | Form | Validation fields |
 |---|---|

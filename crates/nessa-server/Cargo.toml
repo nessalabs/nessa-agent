@@ -151,6 +151,7 @@ shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf
 nessa-product-codecs = { path = "../nessa-product-codecs" }
 nessa-contract-sessions = { path = "../nessa-contract-sessions" }
 nessa-contract-people = { path = "../nessa-contract-people" }
+nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 hex = "0.4"
 nessa-docs-core = { path = "../nessa-docs-core" }
 jsonschema = { version = "0.60.2", default-features = false }

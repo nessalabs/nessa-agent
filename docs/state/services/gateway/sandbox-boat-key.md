@@ -205,7 +205,7 @@ hour.
 
 A destroy that runs while a lost-answer create's sandbox is not yet listed
 cannot see it (`destroyed = "partial"`). The adapter answers a destroy that
-found nothing `Uncertain`, and the controller's sweep (`list_deployment`)
+found nothing `NotFound`, and the controller's sweep (`list_deployment`)
 stops the sandbox once it is listed; the leader also refuses its runner's
 hello ([sandbox-lost-wake.md](sandbox-lost-wake.md)).
 

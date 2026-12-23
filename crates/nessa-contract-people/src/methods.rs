@@ -194,6 +194,74 @@ pub enum CredentialIssueAnswer {
     ExistingCredentialResult(shapes::ExistingCredentialResult),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CredentialIssueError {
+    CredentialCapacity,
+    CredentialConflict,
+    CredentialStoreUnavailable,
+    DisplayNameRequired,
+}
+impl ErrorCode for CredentialIssueError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::CredentialCapacity => "credential_capacity",
+            Self::CredentialConflict => "credential_conflict",
+            Self::CredentialStoreUnavailable => "credential_store_unavailable",
+            Self::DisplayNameRequired => "display_name_required",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CredentialIssueWindowError {
+    CredentialCapacity,
+    CredentialConflict,
+    CredentialNotFound,
+    CredentialStoreUnavailable,
+}
+impl ErrorCode for CredentialIssueWindowError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::CredentialCapacity => "credential_capacity",
+            Self::CredentialConflict => "credential_conflict",
+            Self::CredentialNotFound => "credential_not_found",
+            Self::CredentialStoreUnavailable => "credential_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CredentialListError {
+    CredentialStoreUnavailable,
+}
+impl ErrorCode for CredentialListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::CredentialStoreUnavailable => "credential_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CredentialRevokeError {
+    AuditUnavailable,
+    CredentialCapacity,
+    CredentialConflict,
+    CredentialNotFound,
+    CredentialStoreUnavailable,
+}
+impl ErrorCode for CredentialRevokeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::CredentialCapacity => "credential_capacity",
+            Self::CredentialConflict => "credential_conflict",
+            Self::CredentialNotFound => "credential_not_found",
+            Self::CredentialStoreUnavailable => "credential_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GroupListError {
     GroupStoreUnavailable,
 }
@@ -494,6 +562,18 @@ impl ErrorCode for GroupRemoveMemberError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrowserLoginCodeError {
+    BrowserLoginCodesFull,
+}
+impl ErrorCode for BrowserLoginCodeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::BrowserLoginCodesFull => "browser_login_codes_full",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OwnerChoicesError {}
 impl ErrorCode for OwnerChoicesError {
     fn code(&self) -> &'static str {
@@ -601,6 +681,74 @@ impl ErrorCode for ShareOffersError {
         match *self {
             Self::NotAMember => "not_a_member",
             Self::OrgUnavailable => "org_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrgLinkError {
+    OrgLinkChanged,
+    OrgLinkUnavailable,
+    OrgMismatch,
+    PersonMismatch,
+    StatementBadSignature,
+    StatementExpired,
+    StatementMalformed,
+    StatementNotYetValid,
+    StatementOlder,
+    StatementOtherGateway,
+    StatementOtherKey,
+    StatementOtherOrganization,
+    StatementTooLong,
+    StatementUnknownSigner,
+    StatementWrongKind,
+}
+impl ErrorCode for OrgLinkError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::OrgLinkChanged => "org_link_changed",
+            Self::OrgLinkUnavailable => "org_link_unavailable",
+            Self::OrgMismatch => "org_mismatch",
+            Self::PersonMismatch => "person_mismatch",
+            Self::StatementBadSignature => "statement_bad_signature",
+            Self::StatementExpired => "statement_expired",
+            Self::StatementMalformed => "statement_malformed",
+            Self::StatementNotYetValid => "statement_not_yet_valid",
+            Self::StatementOlder => "statement_older",
+            Self::StatementOtherGateway => "statement_other_gateway",
+            Self::StatementOtherKey => "statement_other_key",
+            Self::StatementOtherOrganization => "statement_other_organization",
+            Self::StatementTooLong => "statement_too_long",
+            Self::StatementUnknownSigner => "statement_unknown_signer",
+            Self::StatementWrongKind => "statement_wrong_kind",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrgGatewayProofError {
+    OrgLinkUnavailable,
+    OrgMismatch,
+    PersonMismatch,
+}
+impl ErrorCode for OrgGatewayProofError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::OrgLinkUnavailable => "org_link_unavailable",
+            Self::OrgMismatch => "org_mismatch",
+            Self::PersonMismatch => "person_mismatch",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrgUnlinkError {
+    OrgLinkUnavailable,
+}
+impl ErrorCode for OrgUnlinkError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::OrgLinkUnavailable => "org_link_unavailable",
         }
     }
 }
@@ -1050,16 +1198,92 @@ impl ErrorCode for DirectoryTeamsError {
         }
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrgLinkStatusError {
+    OrgLinkUnavailable,
+}
+impl ErrorCode for OrgLinkStatusError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::OrgLinkUnavailable => "org_link_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuestKeyError {
+    GuestUnavailable,
+    OrgNotLinked,
+}
+impl ErrorCode for GuestKeyError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GuestUnavailable => "guest_unavailable",
+            Self::OrgNotLinked => "org_not_linked",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuestDialError {
+    GuestCapacity,
+    GuestUnavailable,
+    OrgNotLinked,
+    StatementBadSignature,
+    StatementExpired,
+    StatementMalformed,
+    StatementNotYetValid,
+    StatementOtherGateway,
+    StatementOtherKey,
+    StatementOtherOrganization,
+    StatementTooLong,
+    StatementUnknownSigner,
+    StatementWrongKind,
+}
+impl ErrorCode for GuestDialError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GuestCapacity => "guest_capacity",
+            Self::GuestUnavailable => "guest_unavailable",
+            Self::OrgNotLinked => "org_not_linked",
+            Self::StatementBadSignature => "statement_bad_signature",
+            Self::StatementExpired => "statement_expired",
+            Self::StatementMalformed => "statement_malformed",
+            Self::StatementNotYetValid => "statement_not_yet_valid",
+            Self::StatementOtherGateway => "statement_other_gateway",
+            Self::StatementOtherKey => "statement_other_key",
+            Self::StatementOtherOrganization => "statement_other_organization",
+            Self::StatementTooLong => "statement_too_long",
+            Self::StatementUnknownSigner => "statement_unknown_signer",
+            Self::StatementWrongKind => "statement_wrong_kind",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuestHangUpError {
+    GuestUnavailable,
+    OrgNotLinked,
+}
+impl ErrorCode for GuestHangUpError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GuestUnavailable => "guest_unavailable",
+            Self::OrgNotLinked => "org_not_linked",
+        }
+    }
+}
 pub struct CredentialIssue;
 impl Method for CredentialIssue {
     const NAME: &'static str = names::CREDENTIAL_ISSUE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = shapes::CredentialIssueParams;
     type Answer = CredentialIssueAnswer;
-    type Error = UnlistedCode;
+    type Error = CredentialIssueError;
 }
 pub struct CredentialIssueWindow;
 impl Method for CredentialIssueWindow {
@@ -1070,7 +1294,7 @@ impl Method for CredentialIssueWindow {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::CredentialIssueWindowParams;
     type Answer = shapes::IssuedCredentialResult;
-    type Error = UnlistedCode;
+    type Error = CredentialIssueWindowError;
 }
 pub struct CredentialList;
 impl Method for CredentialList {
@@ -1081,7 +1305,7 @@ impl Method for CredentialList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::CredentialListParams;
     type Answer = shapes::CredentialListResult;
-    type Error = UnlistedCode;
+    type Error = CredentialListError;
 }
 pub struct CredentialRevoke;
 impl Method for CredentialRevoke {
@@ -1092,7 +1316,7 @@ impl Method for CredentialRevoke {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::CredentialRevokeParams;
     type Answer = shapes::CredentialRevokeResult;
-    type Error = UnlistedCode;
+    type Error = CredentialRevokeError;
 }
 pub struct GroupList;
 impl Method for GroupList {
@@ -1279,7 +1503,7 @@ impl Method for BrowserLoginCode {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::BrowserLoginCodeResult;
-    type Error = UnlistedCode;
+    type Error = BrowserLoginCodeError;
 }
 pub struct GrantsSubscribe;
 impl Method for GrantsSubscribe {
@@ -1554,18 +1778,18 @@ impl Method for OrgLink {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::OrgLinkParams;
     type Answer = shapes::OrgLinkStatusResult;
-    type Error = shapes::OrgLinkErrorCode;
+    type Error = OrgLinkError;
 }
 pub struct OrgGatewayProof;
 impl Method for OrgGatewayProof {
     const NAME: &'static str = names::ORG_GATEWAY_PROOF;
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::OrgGatewayProofParams;
     type Answer = shapes::OrgGatewayProofResult;
-    type Error = shapes::OrgLinkErrorCode;
+    type Error = OrgGatewayProofError;
 }
 pub struct OrgUnlink;
 impl Method for OrgUnlink {
@@ -1576,7 +1800,7 @@ impl Method for OrgUnlink {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::OrgUnlinkResult;
-    type Error = shapes::OrgLinkErrorCode;
+    type Error = OrgUnlinkError;
 }
 pub struct EnterpriseStatus;
 impl Method for EnterpriseStatus {
@@ -1829,7 +2053,7 @@ impl Method for OrgLinkStatus {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::OrgLinkStatusResult;
-    type Error = shapes::OrgLinkErrorCode;
+    type Error = OrgLinkStatusError;
 }
 pub struct GuestRefresh;
 impl Method for GuestRefresh {
@@ -1845,13 +2069,13 @@ impl Method for GuestRefresh {
 pub struct GuestKey;
 impl Method for GuestKey {
     const NAME: &'static str = names::GUEST_KEY;
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::GuestKeyResult;
-    type Error = shapes::GuestDialErrorCode;
+    type Error = GuestKeyError;
 }
 pub struct GuestDial;
 impl Method for GuestDial {
@@ -1862,7 +2086,7 @@ impl Method for GuestDial {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GuestDialParams;
     type Answer = shapes::GuestDialResult;
-    type Error = shapes::GuestDialErrorCode;
+    type Error = GuestDialError;
 }
 pub struct GuestHangUp;
 impl Method for GuestHangUp {
@@ -1873,7 +2097,7 @@ impl Method for GuestHangUp {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GuestHangUpParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = shapes::GuestDialErrorCode;
+    type Error = GuestHangUpError;
 }
 pub struct VisitorStatement;
 impl Method for VisitorStatement {

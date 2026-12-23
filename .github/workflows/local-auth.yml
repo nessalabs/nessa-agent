@@ -362,6 +362,7 @@ jobs:
               'crates/nessa-gateway/src/product/method_list.rs',
               'crates/nessa-protocol/src/relay.rs',
               'crates/nessa-types/src/app_rights.rs',
+              'crates/nessa-types/src/permissions.rs',
               'src-tauri/src/vault/application/contract.rs',
           ]:
               destination = root / name

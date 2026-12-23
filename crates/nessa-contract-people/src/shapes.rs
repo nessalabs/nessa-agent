@@ -1134,6 +1134,41 @@ pub struct ConversationShareResult {
     pub applied: bool,
     pub policy_revision: u64,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum CredentialErrorCode {
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
+    #[serde(rename = "browser_login_codes_full")]
+    BrowserLoginCodesFull,
+    #[serde(rename = "credential_capacity")]
+    CredentialCapacity,
+    #[serde(rename = "credential_conflict")]
+    CredentialConflict,
+    #[serde(rename = "credential_not_found")]
+    CredentialNotFound,
+    #[serde(rename = "credential_store_unavailable")]
+    CredentialStoreUnavailable,
+    #[serde(rename = "display_name_required")]
+    DisplayNameRequired,
+}
+impl CredentialErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::BrowserLoginCodesFull => "browser_login_codes_full",
+            Self::CredentialCapacity => "credential_capacity",
+            Self::CredentialConflict => "credential_conflict",
+            Self::CredentialNotFound => "credential_not_found",
+            Self::CredentialStoreUnavailable => "credential_store_unavailable",
+            Self::DisplayNameRequired => "display_name_required",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for CredentialErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BrowserLoginCodeResult {
