@@ -18,14 +18,9 @@ export function rustMethodTypes({
   const names = Object.keys(methods)
   const errors = errorEnumByMethod(names, defs, errorTable)
   const listed = names.filter((method) => facts[method].errors !== undefined)
-  const used = [
-    ...new Set(
-      names
-        .filter((method) => !listed.includes(method))
-        .map((method) => errors[method])
-        .filter((name) => name !== null),
-    ),
-  ].sort()
+  const unlisted = names.filter((method) => facts[method].errors === undefined)
+  const found = new Set(unlisted.map((method) => errors[method]))
+  const used = Object.keys(defs).filter((name) => found.has(name))
   const path = (name) =>
     Object.hasOwn(externalTypes, name) ? externalTypes[name] : `dto::${name}`
   const errorPath = (name) => `${sharedEnums.has(name) ? "outcomes" : "dto"}::${name}`
@@ -107,7 +102,7 @@ export function typescriptMethodMap(methods, facts) {
     ([method, { params, result, change }]) =>
       `  ${JSON.stringify(method)}: { params: ${paramsOf(method, params)}; result: ${result === null ? "unknown" : [result].flat().join(" | ")}${change ? `; change: ${change}` : ""}${facts[method].requestId ? "; requestId: true" : ""}${errorsOf(facts[method].errors)} }`,
   )
-  return `import type { ${[...imports].sort().join(", ")} } from "./product"
+  return `import type { ${[...imports].sort().join(", ")} } from "./product.js"
 
 /** Every product method by its wire name, with the params it takes and what it answers. Where requestId is true, the request id belongs to the call and is not among the params. Errors are the codes the method adds to the shared refusals; without them, its codes are not listed yet. A follow tells changes of the type named by change. */
 export interface ProductMethods {
