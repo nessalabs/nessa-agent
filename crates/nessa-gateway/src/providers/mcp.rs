@@ -1,12 +1,12 @@
 use super::board::Withheld;
 use super::Unavailable;
 use jsonschema::{Registry, Resource, Validator};
+use nessa_contract_work::shapes::ProviderIssueDiscussion;
 use nessa_issues::application::{
     MirrorBinding, MirrorExtras, MirrorLinkRow, MirrorPage, MirrorRefusal, MirrorStore,
     MirrorWrite, PageEffect, ScopeRow, Shared,
 };
 use nessa_issues::domain::ProviderFields;
-use nessa_protocol::product::generated::ProviderIssueDiscussion;
 use nessa_sdk::application::agent_execution::mcp_servers::{
     McpError, McpOverStreams, OpenMcpSession,
 };

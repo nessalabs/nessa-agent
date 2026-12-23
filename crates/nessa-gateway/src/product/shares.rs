@@ -29,13 +29,13 @@ use nessa_auth::domain::org_statement::{
     is_org_qualified, org_of_qualified, org_qualified, split_org_qualified,
 };
 use nessa_auth::domain::{GroupId, GroupStatus, OrganizationId, OwnerRef, PrincipalId};
-use nessa_protocol::product::generated::{
+use nessa_contract_people::shapes::{
     OwnerPerson, ShareAccessLevel, ShareCandidateTeam, ShareCandidatesParams,
     ShareCandidatesResult, ShareChangeResult, ShareChatsParams, ShareChatsResult, ShareErrorCode,
     ShareGrantParams, ShareListParams, ShareListResult, ShareReceivedCursor, ShareReceivedParams,
     ShareReceivedResult, ShareRevokeParams, ShareSubjectRef, ShareView, SharedResourceRef,
-    WorkOwner,
 };
+use nessa_product_values::shapes::WorkOwner;
 use std::collections::{BTreeSet, HashMap};
 
 /// The most people one `share.candidates` answer lists.

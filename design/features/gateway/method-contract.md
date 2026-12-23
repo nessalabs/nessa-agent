@@ -114,6 +114,10 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: what-a-code-says-is-in-its-type, details-may-be-missing, one-code-of-two-enums, details-are-flat, details-of-a-code-nobody-gives-are-refused
 - **CONTRACT-022**: How long the gateway may work on a call is said once for each method, in `method-facts.json`, and a method that says nothing has the ordinary time. The gateway's one way in stops waiting then, and every client that reads the table waits that long and the travel time, so an answer the gateway still gives is not missed. A limit that somebody else owns, such as a chat's deletion, is named there and not written again. A call's params may decide it. A method whose work is stopped at the limit must say one.
   Required scenarios: a-limit-with-an-owner-is-named, only-a-real-limit, both-sides-have-the-limits, the-params-decide, the-way-in-waits-for-the-methods-own-limit, a-client-waits-longer-than-the-gateway-works, nessa-call-waits-as-long-as-the-method-says
+- **CONTRACT-023**: Every shape, method, event and bound of the contract is in one crate. It is its area's when one area uses it, and the shared one when two do or the connection does. `areas.json` places only what use does not decide, and a line that is not needed is refused. No area's crate names another, so a new method changes the generated files of its own area only.
+  Required scenarios: one-area-or-shared, unused-shape-has-a-place, no-second-place, every-limit-has-a-place, areas-stay-apart, connection-events-are-shared, a-method-changes-its-own-area-only
+- **CONTRACT-024**: The shapes of a sign-in, a grant and a credential are the schema's in Rust too, and the gateway translates them to what the auth crate decides with in one place, so nothing is lost on the way.
+  Required scenarios: a-credential-crosses-unchanged
 
 ## Checks
 
@@ -121,7 +125,9 @@ of the wire, and the compiler should tell them when they disagree.
 | --- | --- |
 | CONTRACT-006, 010 to 018, 021 | `scripts/product-protocol/method-facts.test.mjs` |
 | CONTRACT-001, 006, 007, 008, 010 | `scripts/product-protocol/method-types.test.mjs` |
-| CONTRACT-001, 002 | `crates/nessa-protocol/tests/product_methods.rs` |
+| CONTRACT-001, 002 | `crates/nessa-gateway/tests/product/method_list.rs` |
+| CONTRACT-023 | `scripts/product-protocol/areas.test.mjs`, `scripts/architecture/crate-layers.json` |
+| CONTRACT-024 | `crates/nessa-gateway/tests/product/credential_shapes.rs` |
 | CONTRACT-022 | `scripts/product-protocol/time-limits.test.mjs`, `crates/nessa-product-values/tests/values.rs`, `crates/nessa-gateway-frame/tests/way_in.rs`, `crates/nessa-gateway/tests/cli/surface.rs`, `packages/nessa-client/src/domain/method-waits.test.ts` |
 | CONTRACT-019 | `crates/nessa-protocol/src/protocol/frames.rs` |
 | CONTRACT-020 | `crates/nessa-gateway/src/product/refusals.rs`, `socket.rs`, `not_available.rs`, `tests/product/socket/installed_apps.rs`, `tests/product/socket/session_journal.rs`, `tests/product/socket/writer.rs`, `tests/product/socket/subscriptions.rs`, `subscriptions/close.rs`, `subscriptions/binding.rs`, `src/product/guest_bridge_route_tests.rs` |

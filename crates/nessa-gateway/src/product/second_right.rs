@@ -4,9 +4,10 @@ use crate::conversation::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
     RequestShape,
 };
+use crate::product::method_list::ProductMethod;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{AppNamespace, Owner, OwnerRef};
-use nessa_protocol::product::generated::{OwnerPeopleParams, ProductMethod};
+use nessa_contract_people::shapes::OwnerPeopleParams;
 use serde_json::Value;
 
 pub(super) async fn admit(

@@ -32,7 +32,7 @@ use crate::application::{
 };
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};

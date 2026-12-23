@@ -1,5 +1,5 @@
 use super::refusals::nothing_done;
-use nessa_protocol::product::generated::ProductMethod;
+use crate::product::method_list::ProductMethod;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
 pub(super) fn refuse(

@@ -63,13 +63,15 @@ use crate::read_only_sync::infrastructure::gateway::{
 };
 use nessa_auth::adapters::pairing::{relay_key, NativeIdentity};
 use nessa_auth::application::ports::Clock as WallClock;
+use nessa_contract_sessions::limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS};
+use nessa_contract_sessions::shapes::RecordReadErrorCode;
+use nessa_contract_work::shapes::ArtifactReadParams;
+use nessa_product_values::limits::{
+    MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, PASSIVE_MIN_REQUEST_TIMEOUT_MS,
+};
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_protocol::pairing::socket::NATIVE_CONNECTION_CAPACITY;
-use nessa_protocol::product::generated::{
-    ArtifactReadParams, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES,
-    MAX_RECORD_PAGE_RECORDS, PASSIVE_MIN_REQUEST_TIMEOUT_MS,
-};
-use nessa_protocol::product_contract::generated::{ConversationErrorCode, RecordReadErrorCode};
 use nessa_protocol::product_contract::ConnectionOutcome;
 use nessa_protocol::relay::{host_port, RelayAddress, RelayRefusal, DIRECT_HEAD_START};
 use nessa_protocol::tunnel::{TunnelAddress, TunnelSecret};
@@ -869,10 +871,10 @@ pub use carrier::{LiveRecordDelivery, RetainedLiveRecords};
 /// snapshot. A replacement that fits in one frame would otherwise put the
 /// old prefix back, including a grant revoked between the two snapshots.
 fn finish_staged(
-    staged: &mut Vec<nessa_protocol::product::generated::GrantFrameEntry>,
+    staged: &mut Vec<nessa_contract_people::shapes::GrantFrameEntry>,
     staged_snapshot: &mut Option<String>,
-    changed: &nessa_protocol::product::generated::GrantsChanged,
-) -> Vec<nessa_protocol::product::generated::GrantFrameEntry> {
+    changed: &nessa_contract_people::shapes::GrantsChanged,
+) -> Vec<nessa_contract_people::shapes::GrantFrameEntry> {
     let continues = changed
         .snapshot_id
         .as_ref()
@@ -889,10 +891,10 @@ fn finish_staged(
 /// Append one incomplete page, or replace the buffer when a new snapshot
 /// starts. Past [`STAGED_GRANT_BYTES`] the page is not kept.
 fn stage_grant_page(
-    staged: &mut Vec<nessa_protocol::product::generated::GrantFrameEntry>,
+    staged: &mut Vec<nessa_contract_people::shapes::GrantFrameEntry>,
     staged_bytes: &mut usize,
     staged_snapshot: &mut Option<String>,
-    changed: &nessa_protocol::product::generated::GrantsChanged,
+    changed: &nessa_contract_people::shapes::GrantsChanged,
 ) -> Result<(), ReadFailure> {
     let same_snapshot = changed
         .snapshot_id
@@ -913,7 +915,7 @@ fn stage_grant_page(
     Ok(())
 }
 
-fn grant_text_len(entries: &[nessa_protocol::product::generated::GrantFrameEntry]) -> usize {
+fn grant_text_len(entries: &[nessa_contract_people::shapes::GrantFrameEntry]) -> usize {
     entries.iter().fold(0_usize, |sum, entry| {
         sum.saturating_add(
             serde_json::to_string(entry)
@@ -924,9 +926,9 @@ fn grant_text_len(entries: &[nessa_protocol::product::generated::GrantFrameEntry
 }
 
 fn copy_grant_entry(
-    entry: &nessa_protocol::product::generated::GrantFrameEntry,
-) -> nessa_protocol::product::generated::GrantFrameEntry {
-    nessa_protocol::product::generated::GrantFrameEntry {
+    entry: &nessa_contract_people::shapes::GrantFrameEntry,
+) -> nessa_contract_people::shapes::GrantFrameEntry {
+    nessa_contract_people::shapes::GrantFrameEntry {
         conversation_id: entry.conversation_id.clone(),
         absent: entry.absent,
         capabilities: entry.capabilities.clone(),
@@ -939,7 +941,7 @@ fn copy_grant_entry(
 fn revoked_by_gateway(
     id: &str,
     replaces: bool,
-    entries: &[nessa_protocol::product::generated::GrantFrameEntry],
+    entries: &[nessa_contract_people::shapes::GrantFrameEntry],
 ) -> bool {
     match entries.iter().rfind(|entry| entry.conversation_id == id) {
         Some(entry) => entry.absent,
@@ -1454,7 +1456,7 @@ impl RetainedCache {
             .map_err(|error| cache_failure(&error))?;
         let cursor_of = |stored: &Option<(String, u64)>| {
             stored.as_ref().map(|(incarnation, position)| {
-                nessa_protocol::product::generated::GrantStreamCursor {
+                nessa_contract_people::shapes::GrantStreamCursor {
                     incarnation: incarnation.clone(),
                     position: position.to_string(),
                 }
@@ -1481,7 +1483,7 @@ impl RetainedCache {
         let selector = selector.filter(|_| live_page);
         #[cfg(not(feature = "joined-record-pilot"))]
         let _ = live_page;
-        let mut staged: Vec<nessa_protocol::product::generated::GrantFrameEntry> = Vec::new();
+        let mut staged: Vec<nessa_contract_people::shapes::GrantFrameEntry> = Vec::new();
         let mut staged_bytes = 0_usize;
         let mut staged_snapshot: Option<String> = None;
         let mut chats = FollowedChats::default();
@@ -3287,7 +3289,7 @@ mod grant_frames {
     use super::{
         finish_staged, revoked_by_gateway, stage_grant_page, ReadFailure, STAGED_GRANT_BYTES,
     };
-    use nessa_protocol::product::generated::{GrantFrameEntry, GrantStreamCursor, GrantsChanged};
+    use nessa_contract_people::shapes::{GrantFrameEntry, GrantStreamCursor, GrantsChanged};
 
     fn entry(id: &str, absent: bool) -> GrantFrameEntry {
         GrantFrameEntry {

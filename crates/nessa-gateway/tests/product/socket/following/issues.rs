@@ -20,9 +20,7 @@ use nessa_issues::domain::{
     Title,
 };
 use nessa_issues::infrastructure::cedar::CedarIssuePolicyEvaluator;
-use nessa_protocol::product::generated::{
-    IssueFollowParams, IssueFollowed, IssueCounts, IssueProjectCount, MAX_ISSUE_COUNTS_PROJECTS,
-};
+use nessa_contract_work::{limits::MAX_ISSUE_COUNTS_PROJECTS, shapes::{IssueCounts, IssueFollowParams, IssueFollowed, IssueProjectCount}};
 use std::sync::atomic::AtomicUsize;
 
 const HIDDEN: &str = "ch_aaaaaaaaaa";

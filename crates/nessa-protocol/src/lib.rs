@@ -10,8 +10,8 @@
 //! Arrows are compile-time dependencies.
 //!
 //! - `protocol`: wire frames and the payloads generated from the protocol schemas.
-//! - `product_contract`: the product contract's pure outcome values.
-//! - `product`: the generated product DTOs, the handshake rules, and the read codecs.
+//! - `product_contract`: which close reason means which outcome.
+//! - `product`: the handshake rules and the capped read encoder.
 //! - `pairing`: native pairing framing, envelope codec, enrollment channel and socket.
 //! - `lease`: the lease frames a gateway and an environment (`nessa env serve`) exchange.
 //! - `build_update`: the frames, never changed, that bring a paired environment its gateway's build.

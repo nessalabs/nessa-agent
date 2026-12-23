@@ -88,7 +88,7 @@ pub(crate) enum ClosePhase {
     Started,
     Pending(String),
     Receipt(String),
-    Finished(nessa_protocol::product::generated::ProviderCloseOutcome),
+    Finished(nessa_contract_work::shapes::ProviderCloseOutcome),
     Denied,
 }
 

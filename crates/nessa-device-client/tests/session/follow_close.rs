@@ -4,17 +4,20 @@ use super::*;
 use crate::infrastructure::{Monotonic, Wall};
 use nessa_auth::adapters::pairing::{NativeIdentity, NativeTransport, OsEntropy};
 use nessa_client_core::retained::{ReaderAccess, ReaderRole, RetainedCache};
+use nessa_contract_sessions::shapes::{
+    CompactionReportingSupport, ConversationAgentFeatures, ConversationCapabilities,
+    ConversationLifecycle, ConversationLifecyclePhase, ConversationMessage,
+    ConversationMessageStatus, ConversationView, ElicitationForwardingSupport,
+    IncomingElicitationSupport, ModelSwitchReportingSupport, NativeHookSuppressionSupport,
+    PermissionDeferralSupport, PermissionDenialSupport, PolicyCloseSessionSupport,
+    PolicyEndTurnSupport, PreToolPolicySupport,
+};
+use nessa_product_values::{
+    limits::{MAX_RECORD_RESPONSE_BYTES, PRODUCT_VERSION},
+    shapes::{ApprovalMode, NativeHooksChoice, ProductSessionReady, SessionChallenge},
+};
 use nessa_protocol::pairing::{
     encode_frame, wire::decode_request, EnrollmentChannel, FrameReader, MAX_PROTECTED_REQUEST_BYTES,
-};
-use nessa_protocol::product::generated::{
-    product_event, product_method, ApprovalMode, CompactionReportingSupport,
-    ConversationAgentFeatures, ConversationCapabilities, ConversationLifecycle,
-    ConversationLifecyclePhase, ConversationMessage, ConversationMessageStatus, ConversationView,
-    ElicitationForwardingSupport, IncomingElicitationSupport, ModelSwitchReportingSupport,
-    NativeHookSuppressionSupport, NativeHooksChoice, PermissionDeferralSupport,
-    PermissionDenialSupport, PolicyCloseSessionSupport, PolicyEndTurnSupport, PreToolPolicySupport,
-    ProductSessionReady, SessionChallenge, MAX_RECORD_RESPONSE_BYTES, PRODUCT_VERSION,
 };
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage, RequestFrame, ResponseFrame};
 use std::io::{ErrorKind, Read, Write};
@@ -242,7 +245,7 @@ fn peer(
             &mut socket,
             OutgoingMessage::Event(
                 EventFrame::push(
-                    product_event::SESSION_CHALLENGE,
+                    nessa_product_values::events::SESSION_CHALLENGE,
                     &SessionChallenge {
                         min_version: PRODUCT_VERSION,
                         max_version: PRODUCT_VERSION,
@@ -256,7 +259,10 @@ fn peer(
             ),
         );
         let authentication = request(&mut socket);
-        assert_eq!(authentication.method, product_method::SESSION_AUTHENTICATE);
+        assert_eq!(
+            authentication.method,
+            nessa_contract_desk::methods::names::SESSION_AUTHENTICATE
+        );
         send(
             &mut socket,
             OutgoingMessage::Response(
@@ -273,7 +279,10 @@ fn peer(
 fn a_revoked_unsubscribe_after_a_settled_view_still_asks_status() {
     let (address, pin, device, gateway) = peer(|socket| {
         let opened = request(socket);
-        assert_eq!(opened.method, product_method::CONVERSATION_SUBSCRIBE);
+        assert_eq!(
+            opened.method,
+            nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE
+        );
         let conversation = opened.params["conversationId"].as_str().unwrap().to_owned();
         send(
             socket,
@@ -286,7 +295,7 @@ fn a_revoked_unsubscribe_after_a_settled_view_still_asks_status() {
             socket,
             OutgoingMessage::Event(
                 EventFrame::push(
-                    product_event::CONVERSATION_VIEW,
+                    nessa_contract_sessions::events::CONVERSATION_VIEW,
                     &serde_json::json!({
                         "subscriptionId": "1",
                         "cursor": {"incarnation": "inc", "position": "4"},
@@ -299,7 +308,10 @@ fn a_revoked_unsubscribe_after_a_settled_view_still_asks_status() {
             ),
         );
         let closing = request(socket);
-        assert_eq!(closing.method, product_method::CONVERSATION_UNSUBSCRIBE);
+        assert_eq!(
+            closing.method,
+            nessa_contract_sessions::methods::names::CONVERSATION_UNSUBSCRIBE
+        );
         send(
             socket,
             OutgoingMessage::Response(ResponseFrame::failure(&closing.id, "forbidden", "revoked")),

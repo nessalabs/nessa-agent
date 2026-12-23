@@ -14,12 +14,10 @@ use nessa_types::agents::AgentId;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::read_scope::ReadRefusal;
-use nessa_protocol::product::generated::{
-    ConversationRecordsHeadResult, ConversationRecordsPageResult,
-};
+use nessa_contract_sessions::shapes::{ConversationRecordsHeadResult, ConversationRecordsPageResult};
 use nessa_protocol::product::passive_read::{decode_scope, wire_scope};
-use nessa_protocol::product::record_read::decode_page_request;
-use nessa_protocol::product_contract::generated::RecordReadErrorCode;
+use nessa_product_codecs::record_read::decode_page_request;
+use nessa_contract_sessions::shapes::RecordReadErrorCode;
 use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
 use nessa_sdk::application::agent_execution::sessions::{
     ProviderContext, SessionChange, SessionSaveUnit, SessionStorage,

@@ -129,6 +129,10 @@ mod guest_bridge_route;
 mod guest_dial;
 mod mcp_apps;
 pub mod mcp_servers;
+pub(crate) mod method_list;
+#[cfg(test)]
+#[path = "../../tests/product/method_list.rs"]
+mod method_list_tests;
 mod native;
 mod nessa_cloud;
 mod nessa_cloud_hooks;

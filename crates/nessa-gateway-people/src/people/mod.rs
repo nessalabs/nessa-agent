@@ -8,12 +8,12 @@ use nessa_auth::application::hosted_people::{HostedAct, HostedPeople};
 use nessa_auth::application::identity_verifier::{ExternalRole, MembershipSource};
 use nessa_auth::application::people_admin::PersonAdmin;
 use nessa_auth::application::ports::Clock;
-use nessa_gateway_frame::{Caller, Refused, Routes};
-use nessa_protocol::product::generated::MembershipRole;
-use nessa_protocol::product::methods::{
+use nessa_contract_people::methods::{
     PersonInvite, PersonInvites, PersonMembership, PersonRemove, PersonRename, PersonRestore,
     PersonSetRole, PersonWithdrawInvite,
 };
+use nessa_contract_people::shapes::MembershipRole;
+use nessa_gateway_frame::{Caller, Refused, Routes};
 
 use refusals::FromRoster;
 

@@ -1,13 +1,16 @@
-use super::passive_read::{
+use base64::{engine::general_purpose::STANDARD, Engine};
+use nessa_contract_sessions::{
+    limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS},
+    shapes::{
+        ConversationRecordsHeadResult, ConversationRecordsPageResult, RecordPageRequest,
+        RecordWireRecord,
+    },
+};
+use nessa_product_values::limits::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
+use nessa_protocol::product::passive_read::{
     decimal_u64, decode_payload, decode_scope, encode_response, wire_scope, ReadEncodeError,
     ReadWireError,
 };
-use crate::product::generated::{
-    ConversationRecordsHeadResult, ConversationRecordsPageResult, RecordPageRequest,
-    RecordWireRecord, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES,
-    MAX_RECORD_PAGE_RECORDS,
-};
-use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_sync::replication::domain::{
     validate_page, validate_page_request, Checkpoint, Id, Limits, Page, PageRequest, Record, Scope,
 };
@@ -128,13 +131,16 @@ pub fn decode_page_result(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::product::generated::{
-        ConversationRecordsPageResult, RecordPageRequest, RecordScope, RecordWireRecord,
-        MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS,
-        MAX_RECORD_RESPONSE_BYTES,
-    };
     use base64::engine::general_purpose::STANDARD;
     use base64::Engine;
+    use nessa_contract_sessions::{
+        limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS},
+        shapes::{ConversationRecordsPageResult, RecordPageRequest, RecordWireRecord},
+    };
+    use nessa_product_values::{
+        limits::{MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_RESPONSE_BYTES},
+        shapes::RecordScope,
+    };
     use nessa_sync::replication::domain::{Id, Record, MAX_ID_BYTES};
     use serde_json::Value;
 

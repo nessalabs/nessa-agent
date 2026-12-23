@@ -20,6 +20,28 @@ use crate::read_only_sync::application::{
     HeldFileRefusal, SubscriptionCode, SubscriptionRefusal,
 };
 use nessa_auth::adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport};
+use nessa_contract_people::shapes::{GrantsChanged, GrantsSubscribeParams, GrantsSubscribeResult};
+use nessa_contract_sessions::shapes::{CatalogueReadErrorCode, RecordReadErrorCode};
+use nessa_contract_sessions::{
+    limits::TRANSCRIPT_STATES,
+    shapes::{ConversationSubscribeParams, ConversationUnsubscribeParams, ConversationViewed},
+};
+use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::{
+    limits::{
+        CONVERSATION_SUBSCRIPTION_ID_PATTERN, MAX_AUTH_CREDENTIAL_CHARACTERS,
+        MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
+        MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS,
+        PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION,
+    },
+    shapes::{
+        wire_shape_product_session_ready, wire_shape_session_authenticate_params,
+        wire_shape_session_challenge, ConversationSubscribeResult,
+        ConversationSubscriptionEndReason, ConversationSubscriptionEnded, ConversationViewCursor,
+        ProductClientMetadata, ProductSessionReady, ProductSurface, ProductSurfaceKind,
+        SessionAuthenticateParams, SessionChallenge,
+    },
+};
 use nessa_protocol::clock::Clock;
 use nessa_protocol::pairing::{
     wire::{
@@ -27,27 +49,11 @@ use nessa_protocol::pairing::{
     },
     EnrollmentChannel, FrameReader, MAX_PROTECTED_RESPONSE_BYTES,
 };
-use nessa_protocol::product::generated::{
-    product_event, product_method, wire_shape_product_session_ready,
-    wire_shape_session_authenticate_params, wire_shape_session_challenge,
-    ConversationSubscribeParams, ConversationSubscribeResult, ConversationSubscriptionEndReason,
-    ConversationSubscriptionEnded, ConversationUnsubscribeParams, ConversationViewCursor,
-    ConversationViewed, GrantsChanged, GrantsSubscribeParams, GrantsSubscribeResult,
-    ProductClientMetadata, ProductSessionReady, ProductSurface, ProductSurfaceKind,
-    SessionAuthenticateParams, SessionChallenge, CONVERSATION_SUBSCRIPTION_ID_PATTERN,
-    MAX_AUTH_CREDENTIAL_CHARACTERS, MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS,
-    MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS,
-    MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS, PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION,
-    TRANSCRIPT_STATES,
-};
 use nessa_protocol::product::handshake::{
     accepted_termination, authentication_close_reason, supports_product_version,
 };
 use nessa_protocol::product::passive_read::{
     conforming_view_cursor, encode_request, view_cursor_behind, ReadEncodeError,
-};
-use nessa_protocol::product_contract::generated::{
-    CatalogueReadErrorCode, ConversationErrorCode, RecordReadErrorCode,
 };
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage, ResponseFrame};
 use serde::de::DeserializeOwned;
@@ -293,16 +299,20 @@ impl Events {
     /// unexpected. A malformed termination is a protocol failure.
     fn observe(&mut self, event: EventFrame) -> Result<(), GatewayError> {
         match event.event.as_str() {
-            product_event::SESSION_TERMINATED => match accepted_termination(&event.payload) {
-                Some(termination) => Err(GatewayError::Closed(Some(termination.code))),
-                None => Err(GatewayError::Protocol),
-            },
-            product_event::CONVERSATION_VIEW => self.observe_view(event.payload),
-            product_event::CONVERSATION_SUBSCRIPTION_ENDED => {
+            nessa_product_values::events::SESSION_TERMINATED => {
+                match accepted_termination(&event.payload) {
+                    Some(termination) => Err(GatewayError::Closed(Some(termination.code))),
+                    None => Err(GatewayError::Protocol),
+                }
+            }
+            nessa_contract_sessions::events::CONVERSATION_VIEW => self.observe_view(event.payload),
+            nessa_contract_sessions::events::CONVERSATION_SUBSCRIPTION_ENDED => {
                 self.observe_subscription_end(event.payload)
             }
-            product_event::GRANTS_CHANGED => self.observe_grants(event.payload),
-            product_event::GRANTS_SUBSCRIPTION_ENDED => self.observe_grant_end(event.payload),
+            nessa_contract_people::events::GRANTS_CHANGED => self.observe_grants(event.payload),
+            nessa_contract_people::events::GRANTS_SUBSCRIPTION_ENDED => {
+                self.observe_grant_end(event.payload)
+            }
             _ => self.count_unexpected(),
         }
     }
@@ -634,7 +644,7 @@ impl Session {
             let challenge = loop {
                 match message {
                     OutgoingMessage::Event(event)
-                        if event.event == product_event::SESSION_CHALLENGE =>
+                        if event.event == nessa_product_values::events::SESSION_CHALLENGE =>
                     {
                         break shape_decode::<SessionChallenge>(
                             event.payload,
@@ -788,7 +798,7 @@ impl Session {
             ended: None,
         });
         let value = match self.rpc(
-            product_method::CONVERSATION_SUBSCRIBE,
+            nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE,
             params,
             RpcKind::Subscribe,
         ) {
@@ -845,7 +855,11 @@ impl Session {
             return Err(self.fail(GatewayError::Busy));
         }
         self.events.grant_opening = true;
-        let value = match self.rpc(product_method::GRANTS_SUBSCRIBE, params, RpcKind::Subscribe) {
+        let value = match self.rpc(
+            nessa_contract_people::methods::names::GRANTS_SUBSCRIBE,
+            params,
+            RpcKind::Subscribe,
+        ) {
             Ok(value) => value,
             Err(error) => {
                 self.events.grant_opening = false;
@@ -871,9 +885,13 @@ impl Session {
     }
     pub(crate) fn grant_page(
         &mut self,
-        params: &nessa_protocol::product::generated::GrantsPageParams,
+        params: &nessa_contract_people::shapes::GrantsPageParams,
     ) -> Result<(), GatewayError> {
-        let value = self.rpc(product_method::GRANTS_PAGE, params, RpcKind::Subscribe)?;
+        let value = self.rpc(
+            nessa_contract_people::methods::names::GRANTS_PAGE,
+            params,
+            RpcKind::Subscribe,
+        )?;
         let result = strict_decode::<ConversationSubscribeResult>(value)?;
         if result.subscription_id != params.subscription_id {
             return Err(self.fail(GatewayError::Protocol));
@@ -1101,7 +1119,7 @@ impl Session {
             .map(|inbox| inbox.id.clone())
             .ok_or(GatewayError::Busy)?;
         let value = self.rpc(
-            product_method::CONVERSATION_UNSUBSCRIBE,
+            nessa_contract_sessions::methods::names::CONVERSATION_UNSUBSCRIBE,
             &ConversationUnsubscribeParams {
                 subscription_id: id.clone(),
             },
@@ -1345,7 +1363,7 @@ fn conforming_subscription_id(id: &str) -> bool {
 mod grant_inbox_tests {
     use super::{Events, QUEUED_GRANT_BYTES, QUEUED_GRANT_FRAMES};
     use crate::read_only_sync::application::GatewayPolicy;
-    use nessa_protocol::product::generated::{product_event, GrantStreamCursor, GrantsChanged};
+    use nessa_contract_people::shapes::{GrantStreamCursor, GrantsChanged};
     use nessa_protocol::protocol::EventFrame;
     fn events() -> Events {
         let mut events = Events::new(GatewayPolicy::new(1_000, 1_000, 4).unwrap());
@@ -1363,7 +1381,7 @@ mod grant_inbox_tests {
             complete: true,
             replaces: false,
             snapshot_id: None,
-            grants: vec![nessa_protocol::product::generated::GrantFrameEntry {
+            grants: vec![nessa_contract_people::shapes::GrantFrameEntry {
                 conversation_id: marker.to_owned(),
                 absent: false,
                 capabilities: Some("read".to_owned()),
@@ -1376,7 +1394,8 @@ mod grant_inbox_tests {
         events: &mut Events,
         changed: &GrantsChanged,
     ) -> Result<(), crate::read_only_sync::application::GatewayError> {
-        let event = EventFrame::push(product_event::GRANTS_CHANGED, changed, 1, 1).unwrap();
+        let event =
+            EventFrame::push(nessa_contract_people::events::GRANTS_CHANGED, changed, 1, 1).unwrap();
         events.observe(event)
     }
 

@@ -30,7 +30,13 @@ const TYPESCRIPT_CONFIG = oneOf(
   "pnpm-lock.yaml",
 )
 const PROTOCOL = either(
-  startsWith("protocol/", "crates/nessa-protocol/", "scripts/product-protocol/"),
+  startsWith(
+    "protocol/",
+    "crates/nessa-protocol/",
+    "crates/nessa-contract-",
+    "crates/nessa-product-values/",
+    "scripts/product-protocol/",
+  ),
   oneOf(
     "scripts/check-protocol.mjs",
     "scripts/check-product-protocol.mjs",

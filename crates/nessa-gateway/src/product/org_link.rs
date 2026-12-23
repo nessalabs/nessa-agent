@@ -12,7 +12,7 @@ use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{
     org_statement::StatementRefusal, pairing::DeviceKey, OrganizationId, PrincipalId,
 };
-use nessa_protocol::product::generated::{
+use nessa_contract_people::shapes::{
     OfferSubject, OrgGatewayProofParams, OrgGatewayProofResult, OrgLinkErrorCode, OrgLinkParams,
     OrgLinkStatusResult, OrgLinkView, OrgUnlinkResult,
 };

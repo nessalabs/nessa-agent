@@ -3,10 +3,11 @@ use crate::conversation::application::{error_code, ArtifactIndexEntry, Conversat
 use crate::product::{conversation::caller, state::ProductRouteState};
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_contract_work::shapes::ArtifactFollowed;
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Refusal, Then, Woken};
+use nessa_product_values::limits::FOLLOW_ASK_AGAIN_MS;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{product_method, ArtifactFollowed, FOLLOW_ASK_AGAIN_MS};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use std::{sync::Arc, time::Duration};
 use tokio::sync::watch;
@@ -64,7 +65,10 @@ impl Followed for OneArtifact {
         let never = NotRead::Refused(SharedRefusal::NotSupported.into());
         let kept = self.kept.as_ref().ok_or(never)?;
         let _turn = request_turn(&self.state).await?;
-        let caller = caller(session, product_method::ARTIFACT_FOLLOW.to_owned());
+        let caller = caller(
+            session,
+            nessa_contract_work::methods::names::ARTIFACT_FOLLOW.to_owned(),
+        );
         let read = kept.service.readable_artifact(&caller, self.artifact).await;
         let newest = read.map(ArtifactIndexEntry::from);
         let newest = newest.map_err(|error| not_read(error_code(&error)))?;

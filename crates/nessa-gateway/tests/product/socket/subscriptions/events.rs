@@ -133,7 +133,7 @@ async fn invalid_event_cursor_is_a_typed_refusal() {
 /// E23: raw invalid filters refuse before configuration, admission or source work.
 #[tokio::test]
 async fn raw_event_filters_use_the_published_cardinality_and_uniqueness_contract() {
-    use nessa_protocol::product::generated::{ConversationEventKind, MAX_EVENT_SUBSCRIPTION_KINDS};
+    use nessa_contract_sessions::{limits::MAX_EVENT_SUBSCRIPTION_KINDS, shapes::ConversationEventKind};
 
     let fixture = SubscriptionFixture::new().await;
     let held = fixture.storage.committed_watches();

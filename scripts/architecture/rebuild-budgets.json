@@ -121,7 +121,7 @@
   },
   {
     "edit": "a people method in the contract",
-    "crate": "nessa-protocol",
+    "crate": "nessa-contract-people",
     "most": 511000,
     "goal": {
       "crate": "nessa-contract-people",
@@ -131,7 +131,7 @@
   },
   {
     "edit": "a machines method in the contract",
-    "crate": "nessa-protocol",
+    "crate": "nessa-contract-machines",
     "most": 511000,
     "goal": {
       "crate": "nessa-contract-machines",
@@ -141,7 +141,7 @@
   },
   {
     "edit": "a sessions method in the contract",
-    "crate": "nessa-protocol",
+    "crate": "nessa-contract-sessions",
     "most": 511000,
     "goal": {
       "crate": "nessa-contract-sessions",
@@ -151,7 +151,7 @@
   },
   {
     "edit": "a work method in the contract",
-    "crate": "nessa-protocol",
+    "crate": "nessa-contract-work",
     "most": 511000,
     "goal": {
       "crate": "nessa-contract-work",
@@ -161,7 +161,7 @@
   },
   {
     "edit": "a cloud method in the contract",
-    "crate": "nessa-protocol",
+    "crate": "nessa-contract-cloud",
     "most": 511000,
     "goal": {
       "crate": "nessa-contract-cloud",
@@ -171,7 +171,7 @@
   },
   {
     "edit": "a desk method in the contract",
-    "crate": "nessa-protocol",
+    "crate": "nessa-contract-desk",
     "most": 511000,
     "goal": {
       "crate": "nessa-contract-desk",

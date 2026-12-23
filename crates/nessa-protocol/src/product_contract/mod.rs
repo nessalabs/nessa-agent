@@ -1,4 +1,3 @@
-//! Pure typed product contract, generated from the owning product schema.
-pub mod generated;
+//! Which outcome each close reason of the product contract means.
 mod outcome;
 pub use outcome::{bridged_close, connection_outcome, ConnectionOutcome};

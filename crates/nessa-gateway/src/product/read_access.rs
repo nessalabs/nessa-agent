@@ -39,16 +39,21 @@ use crate::conversation::application::{
     MAX_POLICY_REVISION,
 };
 use crate::conversation::domain::{ShareAccess, ToolChoice, ToolPolicy, ToolPreset, ToolRules};
+use crate::product::method_list::action_for_method;
 use crate::webhooks::application::{AdmitDelivery, ShareWebhookConversation};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{CredentialId, PrincipalId};
-use nessa_protocol::product::generated::{
-    action_for_method, ConversationCapability, ConversationMutationResult, ConversationShare,
-    ConversationShareParams, ConversationShareResult, ConversationSharesCursor,
-    ConversationSharesParams, ConversationSharesResult, ConversationToolPolicy,
-    ConversationToolPreset, ConversationUnshareParams, MAX_SHARE_PAGE,
+use nessa_contract_people::{
+    limits::MAX_SHARE_PAGE,
+    shapes::{
+        ConversationCapability, ConversationShare, ConversationShareParams,
+        ConversationShareResult, ConversationSharesCursor, ConversationSharesParams,
+        ConversationSharesResult, ConversationToolPolicy, ConversationToolPreset,
+        ConversationUnshareParams,
+    },
 };
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationMutationResult;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_sdk::domain::agent_execution::{
     executions::{ExecutionId, GrantInitiator, Initiation},
@@ -415,7 +420,7 @@ pub(super) async fn admit_command_target(
 pub(super) async fn admit_index_rows(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
-    rows: &[nessa_protocol::product::generated::ConversationSummary],
+    rows: &[nessa_product_values::shapes::ConversationSummary],
 ) -> Result<(), ConversationError> {
     let Some(phone) = super::owner_phone::current(state, session)
         .await

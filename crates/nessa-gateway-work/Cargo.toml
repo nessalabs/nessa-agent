@@ -7,6 +7,7 @@ publish = false
 description = "The gateway's handlers for what sessions work on"
 
 [dependencies]
+nessa-contract-work = { path = "../nessa-contract-work" }
 nessa-agent-engine = { path = "../nessa-agent-engine" }
 nessa-app-package = { path = "../nessa-app-package", features = ["disposable-store"] }
 nessa-apps-core = { path = "../nessa-apps-core" }
@@ -17,7 +18,6 @@ nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-installed-apps = { path = "../nessa-installed-apps" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-product-values = { path = "../nessa-product-values" }
-nessa-protocol = { path = "../nessa-protocol" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-types = { path = "../nessa-types" }
 async-trait = "0.1"

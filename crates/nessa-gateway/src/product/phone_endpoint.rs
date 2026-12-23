@@ -10,13 +10,9 @@ use nessa_auth::{
     application::session::AuthenticatedSession,
     domain::{pairing::OwnerPhoneSource, AuthContext, Resource},
 };
-use nessa_protocol::{
-    product::{
-        generated::{PairingErrorCode, PhoneDiscovery, PhoneEndpointParams},
-        owner_phone::{self, PhoneDtoError},
-    },
-    protocol::{OutgoingMessage, RequestFrame},
-};
+use nessa_contract_machines::shapes::{PairingErrorCode, PhoneDiscovery, PhoneEndpointParams};
+use nessa_product_codecs::{owner_phone, owner_phone::PhoneDtoError};
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use std::net::SocketAddr;
 
 pub(super) fn dispatch(

@@ -9,17 +9,19 @@ use super::state::ProductRouteState;
 use crate::guest_bridge::application::{
     BridgeEnd, DialFailure, DialRefusal, GuestBridges, GuestLink,
 };
+use crate::product::method_list::ProductMethod;
 use axum::extract::ws::Message;
 use axum::Error;
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use nessa_auth::domain::pairing::DeviceKey;
-use nessa_protocol::product::generated::{
-    product_event, GuestRefreshParams, ProductMethod, SessionAuthenticateParams,
-    PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION,
+use nessa_contract_people::shapes::GuestRefreshParams;
+use nessa_product_values::shapes::SessionCloseReason;
+use nessa_product_values::{
+    limits::{PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION},
+    shapes::SessionAuthenticateParams,
 };
 use nessa_protocol::product::handshake::accepted_termination;
 use nessa_protocol::product_contract::bridged_close;
-use nessa_protocol::product_contract::generated::SessionCloseReason;
 use nessa_protocol::protocol::RequestFrame;
 use nessa_timer::clock::{interval, timeout};
 use serde_json::Value;
@@ -359,7 +361,9 @@ enum Passage {
 }
 
 fn from_personal_gateway(text: &str) -> Passage {
-    if !text.contains(BRIDGE_REQUEST_PREFIX) && !text.contains(product_event::SESSION_TERMINATED) {
+    if !text.contains(BRIDGE_REQUEST_PREFIX)
+        && !text.contains(nessa_product_values::events::SESSION_TERMINATED)
+    {
         return Passage::Forward;
     }
     let Ok(frame) = serde_json::from_str::<Value>(text) else {
@@ -376,7 +380,9 @@ fn from_personal_gateway(text: &str) -> Passage {
             Passage::RefreshRefused
         };
     }
-    if frame["type"] == "event" && frame["event"] == product_event::SESSION_TERMINATED {
+    if frame["type"] == "event"
+        && frame["event"] == nessa_product_values::events::SESSION_TERMINATED
+    {
         let code = accepted_termination(&frame["payload"]).map(|termination| termination.code);
         return Passage::Close(bridged_close(code));
     }

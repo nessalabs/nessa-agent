@@ -85,13 +85,13 @@ fn every_apps_method_but_the_transfer_read_is_admitted_as_credential_manage() {
         "apps.transferWrite",
     ] {
         assert_eq!(
-            nessa_protocol::product::generated::action_for_method(method),
+            crate::product::method_list::action_for_method(method),
             Some("credential.manage"),
             "{method}"
         );
     }
     assert_eq!(
-        nessa_protocol::product::generated::action_for_method("apps.transferRead"),
+        crate::product::method_list::action_for_method("apps.transferRead"),
         Some("conversation.read")
     );
 }
@@ -819,7 +819,7 @@ async fn shapes_are_checked_before_anything_is_kept() {
 fn spec_plugin_006_approving_and_blocking_are_admitted_as_organization_policy() {
     for method in ["apps.approveVersion", "apps.blockSource"] {
         assert_eq!(
-            nessa_protocol::product::generated::action_for_method(method),
+            crate::product::method_list::action_for_method(method),
             Some("org.policy.set"),
             "{method}"
         );
@@ -1080,7 +1080,7 @@ mod credentials {
     fn the_credential_methods_are_admitted_as_credential_manage() {
         for method in ["apps.issueCredential", "apps.revokeCredentials"] {
             assert_eq!(
-                nessa_protocol::product::generated::action_for_method(method),
+                crate::product::method_list::action_for_method(method),
                 Some("credential.manage"),
                 "{method}"
             );
@@ -1829,7 +1829,7 @@ mod credentials {
     #[test]
     fn spec_plugin_005_an_update_is_admitted_as_credential_manage() {
         assert_eq!(
-            nessa_protocol::product::generated::action_for_method("apps.update"),
+            crate::product::method_list::action_for_method("apps.update"),
             Some("credential.manage")
         );
     }
@@ -1928,7 +1928,7 @@ mod catalogue {
     fn spec_plugin_018_the_catalogue_and_its_read_are_admitted_as_credential_manage() {
         for method in ["apps.catalogue", "apps.catalogueRead"] {
             assert_eq!(
-                nessa_protocol::product::generated::action_for_method(method),
+                crate::product::method_list::action_for_method(method),
                 Some("credential.manage"),
                 "{method}"
             );
@@ -3687,7 +3687,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appright_013_everything_offers_each_open_method_and_none_of_the_persons_own() {
-        use nessa_protocol::product::generated::ProductMethod;
+        use crate::product::method_list::ProductMethod;
         let gateway = with_an_app_that(AppRight::Everything).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;

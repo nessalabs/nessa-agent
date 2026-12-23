@@ -6,14 +6,15 @@ use nessa_compute::domain::{
     Command, ComputeCloud as Cloud, ComputeError, Group, GroupName, GroupRequest, JobName,
     JobState, Kept, Machine, MachineState, NameError, Offer, Refusal, Regions, LARGEST_GROUP,
 };
-use nessa_protocol::product::generated::{
+use nessa_contract_machines::shapes::{
     ComputeAccount, ComputeAccounts, ComputeAddress, ComputeAddresses, ComputeCloud,
     ComputeCloudParams, ComputeConnectParams, ComputeDisconnectParams, ComputeErrorCode,
     ComputeGroup, ComputeGroupParams, ComputeGroupSummary, ComputeGroups, ComputeJobParams,
     ComputeJobRead, ComputeJobState, ComputeMachine, ComputeMachineState, ComputeOffer,
     ComputeOffers, ComputeReadJobParams, ComputeRunParams, ComputeRunResult, ComputeStartJobParams,
-    ComputeStartParams, ComputeStopResult, EmptyResult, MAX_PAYLOAD_BYTES,
+    ComputeStartParams, ComputeStopResult,
 };
+use nessa_product_values::{limits::MAX_PAYLOAD_BYTES, shapes::EmptyResult};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};

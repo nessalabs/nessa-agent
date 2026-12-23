@@ -1,7 +1,4 @@
 //! Public phone evidence mapping; fresh policy and signature verification stay in Auth.
-use super::generated::{
-    PhoneConsent, PhoneDiscovery, PhoneOriginal, PhoneOwnerSource, ProductGrant, ProductResource,
-};
 use nessa_auth::domain::{
     pairing::{
         ConsentClass, DeviceKey, OwnerPhoneContext, OwnerPhoneRequest, OwnerPhoneRequestId,
@@ -9,6 +6,10 @@ use nessa_auth::domain::{
     },
     AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
 };
+use nessa_contract_machines::shapes::{
+    PhoneConsent, PhoneDiscovery, PhoneOriginal, PhoneOwnerSource,
+};
+use nessa_product_values::shapes::{ProductGrant, ProductResource};
 use std::net::SocketAddr;
 
 /// Structural conversion refusal. None of these facts establish current authority.
@@ -139,5 +140,5 @@ pub fn request(value: PhoneOriginal) -> Result<OwnerPhoneRequest, PhoneDtoError>
 }
 
 #[cfg(test)]
-#[path = "../../tests/product/owner_phone.rs"]
+#[path = "../tests/owner_phone.rs"]
 mod tests;

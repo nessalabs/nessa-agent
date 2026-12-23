@@ -5,13 +5,16 @@ use crate::agents::application::{
     LaunchSourceChange, LaunchSourceSetting, PinRefusal, PinStoreFailure, RecheckRefusal,
 };
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::product::generated::{
-    AgentExecutableInvalidDetails, AgentRuntimeCommandErrorCode as Code, AgentRuntimeGeneration,
-    AgentRuntimeInvalidReason, AgentRuntimeNote, AgentRuntimeNoteKind,
-    AgentRuntimeRateLimitedDetails, AgentRuntimeState, AgentRuntimeStatus,
-    AgentsRecheckRuntimesParams, AgentsRecheckRuntimesResult, AgentsRuntimeStatusResult,
-    AgentsSetEnabledParams, AgentsSetEnabledResult, AgentsSetExecutablePathParams,
-    AgentsSetExecutablePathResult, MAX_RUNTIME_REQUEST_ID_BYTES,
+use nessa_contract_machines::{
+    limits::MAX_RUNTIME_REQUEST_ID_BYTES,
+    shapes::{
+        AgentExecutableInvalidDetails, AgentRuntimeCommandErrorCode as Code,
+        AgentRuntimeGeneration, AgentRuntimeInvalidReason, AgentRuntimeNote, AgentRuntimeNoteKind,
+        AgentRuntimeRateLimitedDetails, AgentRuntimeState, AgentRuntimeStatus,
+        AgentsRecheckRuntimesParams, AgentsRecheckRuntimesResult, AgentsRuntimeStatusResult,
+        AgentsSetEnabledParams, AgentsSetEnabledResult, AgentsSetExecutablePathParams,
+        AgentsSetExecutablePathResult,
+    },
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_types::agents::runtimes::{self, InvalidReason, RuntimeState};

@@ -26,9 +26,7 @@ use crate::mcp_servers::{
     domain::{RemoteServerSave, ServerEdit, ServerSave, StdioServer},
 };
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_mcp_authorization::application::{AuthorizationOwner, AuthorizeAnswer};
-use nessa_mcp_authorization::domain::RemoteObservation;
-use nessa_protocol::product::generated::{
+use nessa_contract_work::shapes::{
     McpAuthorizationPhase, McpInspectedTool, McpInspectedUi, McpRemoteObservation,
     McpServerAuthorization, McpServerInput, McpServerKind, McpServerListEntry,
     McpServerProblemCode, McpServersAuditUnavailableDetails, McpServersAuthorizationHeldDetails,
@@ -38,6 +36,8 @@ use nessa_protocol::product::generated::{
     McpServersRevisionConflictDetails, McpServersRevokeParams, McpServersRevokeResult,
     McpServersSaveParams, McpServersStorageUnavailableDetails, McpServersWriteResult,
 };
+use nessa_mcp_authorization::application::{AuthorizationOwner, AuthorizeAnswer};
+use nessa_mcp_authorization::domain::RemoteObservation;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use serde_json::json;
 

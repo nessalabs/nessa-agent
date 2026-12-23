@@ -38,8 +38,8 @@ use super::mcp_apps::{
     McpAppWithdrawal,
 };
 use crate::domain::BrowserTool;
+use nessa_product_values::limits::MCP_APP_REVIEW_DEADLINE_MS;
 use nessa_projection::{permission_option, review_entry, MAX_LISTED_REVIEWS};
-use nessa_protocol::product_contract::generated::MCP_APP_REVIEW_DEADLINE_MS;
 use nessa_sdk::domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
 use nessa_sdk::domain::agent_execution::prompts::{AppModelContext, UserMessage};
 use nessa_session_view::view::{

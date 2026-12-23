@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use crate::product::method_list::{ProductMethod, ProductParams};
 use nessa_account_key::application::{
     AccountKeeper, Caller, Change, ChangeProblem, DeviceView, Holding, Initiator, Status,
     StatusView,
@@ -7,11 +8,12 @@ use nessa_account_key::application::{
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem, APPROVAL_LASTS_MS};
 use nessa_account_key::infrastructure::vault_codes::VaultCodes;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::product::generated::{
+use nessa_contract_cloud::shapes::{
     AccountApproval, AccountDevice, AccountDeviceKind, AccountKeyApprovalsResult,
     AccountKeyChangeResult, AccountKeyDevicesResult, AccountKeyErrorCode, AccountKeyRequest,
-    AccountKeyState, AccountKeyStatus, ProductMethod, ProductParams, MAX_RUNTIME_REQUEST_ID_BYTES,
+    AccountKeyState, AccountKeyStatus,
 };
+use nessa_contract_machines::limits::MAX_RUNTIME_REQUEST_ID_BYTES;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_telemetry::Run;
 use zeroize::Zeroizing;

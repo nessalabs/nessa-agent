@@ -17,12 +17,13 @@ use crate::agents::application::{
 use crate::agents::domain::accounts::{AccountState, AgentAccount};
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
 use nessa_auth::domain::MembershipRole;
-use nessa_protocol::product::generated::{
+use nessa_contract_machines::shapes::{
     AgentAccount as WireAccount, AgentAccountAddParams, AgentAccountKind, AgentAccountListResult,
     AgentAccountRemoveParams, AgentAccountRenameParams, AgentAccountSetDefaultParams,
     AgentAccountSetKeyParams, AgentAccountSignIn, AgentAccountSignInCommandParams,
-    AgentAccountSignInCommandResult, AgentAccountState, AgentAccountVariable, EmptyResult,
+    AgentAccountSignInCommandResult, AgentAccountState, AgentAccountVariable,
 };
+use nessa_product_values::shapes::EmptyResult;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_types::agents::accounts::AgentAccountId;
 use nessa_types::agents::{AccountKind, AgentId};

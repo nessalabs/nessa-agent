@@ -14,9 +14,9 @@ use crate::application::{
     SwitchOrigin,
 };
 use nessa_conversation_core::selection::{next_step, Cause, Evidence, Facts, Reason, Step};
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_projection::IntoView;
 use nessa_projection::{bound_view, CommittedCursor};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::providers::{
     ApprovalMode, ModelChange, ModelChangeCause, ModelChangeTiming, ProviderOperationStage,
 };

@@ -9,13 +9,16 @@ use crate::conversation::application::{
 };
 use crate::mcp_servers::entrypoint::http::CONTENT_TYPE;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::product::generated::{
-    ConversationMutationResult, McpAppReference, McpCallToolParams, McpCallToolResult,
-    McpReadResourceParams, McpReadResourceResult, McpReleaseAppParams, McpRemoteErrorDetails,
-    McpSendMessageParams, McpSendMessageResult, McpUiCsp, McpUiPermissions,
-    McpUpdateModelContextParams, MAX_MCP_CONTEXT_BYTES, MIN_MCP_MESSAGE_CHARACTERS,
+use nessa_contract_work::{
+    limits::{MAX_MCP_CONTEXT_BYTES, MIN_MCP_MESSAGE_CHARACTERS},
+    shapes::{
+        McpAppReference, McpCallToolParams, McpCallToolResult, McpReadResourceParams,
+        McpReadResourceResult, McpReleaseAppParams, McpRemoteErrorDetails, McpSendMessageParams,
+        McpSendMessageResult, McpUiCsp, McpUiPermissions, McpUpdateModelContextParams,
+    },
 };
-use nessa_protocol::product_contract::generated::{ConversationErrorCode, MAX_MCP_MESSAGE_BYTES};
+use nessa_product_values::shapes::ConversationMutationResult;
+use nessa_product_values::{limits::MAX_MCP_MESSAGE_BYTES, shapes::ConversationErrorCode};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_sdk::domain::agent_execution::tools::MAX_MCP_NAME_BYTES;
 use nessa_sdk::domain::mcp_apps::{UiCsp, UiPermissions, MAX_UI_URI_BYTES};

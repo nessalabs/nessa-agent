@@ -11,11 +11,11 @@ use crate::application::mcp_apps::TicketEnd;
 use crate::application::DeletionFailures;
 use crate::mcp_servers::domain::MAX_APP_ARGUMENTS_BYTES;
 use nessa_auth::domain::PrincipalId;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_projection::{
     question_entry, review_entry, MAX_LISTED_REVIEWS, MAX_REVIEW_ENTRY_BYTES,
     MAX_REVIEW_ENTRY_TOOL_NAME_BYTES, MAX_VIEW_BYTES,
 };
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::agents::AgentError;
 use nessa_sdk::application::agent_execution::permissions::PermissionCaller;
 use nessa_sdk::domain::agent_execution::permissions::MAX_OPEN_REVIEWS;

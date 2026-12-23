@@ -15,17 +15,28 @@ use crate::product::{
     state::{note_limit, ProductRouteState},
 };
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::product::generated::{
-    product_method, ConversationSubscribeEventsParams, ConversationSubscribeListParams,
-    ConversationSubscribeParams, ConversationSubscribeResult, ConversationSubscriptionErrorCode,
-    ConversationUnsubscribeParams, GrantStreamCursor, GrantsPageParams, GrantsSubscribeParams,
-    GrantsUnsubscribeParams, MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS,
-    MAX_CONNECTION_GRANT_SUBSCRIPTIONS, MAX_CONNECTION_LIST_SUBSCRIPTIONS,
-    MAX_EVENT_SUBSCRIPTION_KINDS, MIN_EVENT_SUBSCRIPTION_KINDS,
-    NON_NULL_EVENT_SUBSCRIPTION_OPTIONS, UNIQUE_EVENT_SUBSCRIPTION_KINDS,
+use nessa_contract_people::shapes::{
+    GrantStreamCursor, GrantsPageParams, GrantsSubscribeParams, GrantsUnsubscribeParams,
+};
+use nessa_contract_sessions::{
+    limits::{
+        MAX_EVENT_SUBSCRIPTION_KINDS, MIN_EVENT_SUBSCRIPTION_KINDS,
+        NON_NULL_EVENT_SUBSCRIPTION_OPTIONS, UNIQUE_EVENT_SUBSCRIPTION_KINDS,
+    },
+    shapes::{
+        ConversationSubscribeEventsParams, ConversationSubscribeListParams,
+        ConversationSubscribeParams, ConversationUnsubscribeParams,
+    },
+};
+use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::{
+    limits::{
+        MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_CONNECTION_GRANT_SUBSCRIPTIONS,
+        MAX_CONNECTION_LIST_SUBSCRIPTIONS,
+    },
+    shapes::{ConversationSubscribeResult, ConversationSubscriptionErrorCode},
 };
 use nessa_protocol::product::passive_read::decimal_u64;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_timer::clock::Instant;
 use std::sync::Arc;
@@ -62,13 +73,13 @@ impl ConnectionSubscriptions {
     pub fn method(method: &str) -> bool {
         matches!(
             method,
-            product_method::CONVERSATION_SUBSCRIBE
-                | product_method::CONVERSATION_SUBSCRIBE_EVENTS
-                | product_method::CONVERSATION_SUBSCRIBE_LIST
-                | product_method::CONVERSATION_UNSUBSCRIBE
-                | product_method::GRANTS_SUBSCRIBE
-                | product_method::GRANTS_PAGE
-                | product_method::GRANTS_UNSUBSCRIBE
+            nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE
+                | nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE_EVENTS
+                | nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE_LIST
+                | nessa_contract_sessions::methods::names::CONVERSATION_UNSUBSCRIBE
+                | nessa_contract_people::methods::names::GRANTS_SUBSCRIBE
+                | nessa_contract_people::methods::names::GRANTS_PAGE
+                | nessa_contract_people::methods::names::GRANTS_UNSUBSCRIBE
         )
     }
 
@@ -83,7 +94,8 @@ impl ConnectionSubscriptions {
     pub fn stops(method: &str) -> bool {
         matches!(
             method,
-            product_method::CONVERSATION_UNSUBSCRIBE | product_method::GRANTS_UNSUBSCRIBE
+            nessa_contract_sessions::methods::names::CONVERSATION_UNSUBSCRIBE
+                | nessa_contract_people::methods::names::GRANTS_UNSUBSCRIBE
         )
     }
 
@@ -100,7 +112,7 @@ impl ConnectionSubscriptions {
             return Some(invalid());
         }
         self.collect();
-        if frame.method == product_method::GRANTS_PAGE {
+        if frame.method == nessa_contract_people::methods::names::GRANTS_PAGE {
             let Ok(params) = serde_json::from_value::<GrantsPageParams>(frame.params.clone())
             else {
                 return Some(invalid());
@@ -145,21 +157,22 @@ impl ConnectionSubscriptions {
             ));
         }
         if Self::stops(&frame.method) {
-            let subscription_id = if frame.method == product_method::GRANTS_UNSUBSCRIBE {
-                let Ok(params) =
-                    serde_json::from_value::<GrantsUnsubscribeParams>(frame.params.clone())
-                else {
-                    return Some(invalid());
+            let subscription_id =
+                if frame.method == nessa_contract_people::methods::names::GRANTS_UNSUBSCRIBE {
+                    let Ok(params) =
+                        serde_json::from_value::<GrantsUnsubscribeParams>(frame.params.clone())
+                    else {
+                        return Some(invalid());
+                    };
+                    params.subscription_id
+                } else {
+                    let Ok(params) = serde_json::from_value::<ConversationUnsubscribeParams>(
+                        frame.params.clone(),
+                    ) else {
+                        return Some(invalid());
+                    };
+                    params.subscription_id
                 };
-                params.subscription_id
-            } else {
-                let Ok(params) =
-                    serde_json::from_value::<ConversationUnsubscribeParams>(frame.params.clone())
-                else {
-                    return Some(invalid());
-                };
-                params.subscription_id
-            };
             let Some(position) = self.entries.iter().position(|entry| {
                 entry.id == subscription_id && entry.target.stopped_by() == frame.method
             }) else {
@@ -180,7 +193,7 @@ impl ConnectionSubscriptions {
                 },
             ));
         }
-        let target = if frame.method == product_method::GRANTS_SUBSCRIBE {
+        let target = if frame.method == nessa_contract_people::methods::names::GRANTS_SUBSCRIBE {
             let Ok(params) = serde_json::from_value::<GrantsSubscribeParams>(frame.params.clone())
             else {
                 return Some(invalid());
@@ -193,7 +206,9 @@ impl ConnectionSubscriptions {
                 after,
                 request_live_page: params.request_live_page == Some(true),
             }
-        } else if frame.method == product_method::CONVERSATION_SUBSCRIBE_EVENTS {
+        } else if frame.method
+            == nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE_EVENTS
+        {
             if NON_NULL_EVENT_SUBSCRIPTION_OPTIONS.iter().any(|field| {
                 frame
                     .params
@@ -236,7 +251,7 @@ impl ConnectionSubscriptions {
                     .map(|kind| kind.as_str().to_owned())
                     .collect(),
             }
-        } else if frame.method == product_method::CONVERSATION_SUBSCRIBE {
+        } else if frame.method == nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE {
             let Ok(params) =
                 serde_json::from_value::<ConversationSubscribeParams>(frame.params.clone())
             else {

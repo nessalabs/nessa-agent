@@ -8,7 +8,7 @@ use crate::github::domain::{
     GithubWriteKind,
 };
 use futures_util::stream::{self, StreamExt};
-use nessa_protocol::product::generated::{
+use nessa_contract_work::shapes::{
     GithubAddCommentParams, GithubAddCommentResult, GithubCommentsParams, GithubCommentsResult,
     GithubErrorCode, GithubFeedCheckRun, GithubFeedComment, GithubFeedIssue, GithubFeedParams,
     GithubFeedPull, GithubFeedResult, GithubReactCommentParams, GithubReactCommentResult,

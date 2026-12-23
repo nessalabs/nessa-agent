@@ -183,5 +183,10 @@ mod tests;
 
 #[cfg(feature = "own-tests")]
 #[cfg(test)]
+#[path = "../../../../tests/conversation/published_methods.rs"]
+mod published_methods;
+
+#[cfg(feature = "own-tests")]
+#[cfg(test)]
 #[path = "../../../../tests/conversation/owner_phone_table.rs"]
 mod table;

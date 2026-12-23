@@ -17,7 +17,7 @@ use crate::infrastructure::{LocalConversationStore, LocalScheduledMessages};
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_local_database::rusqlite::Connection;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::agents::{
     UsageLimit, UsageLimitKind, UsageLimitProvider,
 };

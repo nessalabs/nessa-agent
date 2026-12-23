@@ -83,9 +83,7 @@ pub const MAX_VIEW_NOTES: usize = 64;
 /// Most handoffs the view lists: as many as a conversation keeps.
 pub const MAX_VIEW_HANDOFFS: usize =
     nessa_agent_engine::agent_execution::sessions::HandoffRecord::MAX_PER_CONVERSATION;
-pub use nessa_protocol::product::generated::{
-    MAX_LISTED_REVIEWS, MAX_REVIEW_ENTRY_TOOL_NAME_BYTES,
-};
+pub use nessa_contract_sessions::limits::{MAX_LISTED_REVIEWS, MAX_REVIEW_ENTRY_TOOL_NAME_BYTES};
 pub use nessa_session_view::view::MAX_VIEW_BYTES;
 /// The most one review entry takes of a view, encoded, with the comma that
 /// separates it from the next.
@@ -94,7 +92,7 @@ pub const MAX_REVIEW_ENTRY_BYTES: usize = 160;
 /// everything else before any of them, and never gives one up, so this
 /// leaves the rest of the view most of its budget.
 pub const MAX_REVIEW_LIST_BYTES: usize = MAX_LISTED_REVIEWS * MAX_REVIEW_ENTRY_BYTES;
-pub use nessa_protocol::product::generated::MAX_QUESTION_ENTRY_MESSAGE_BYTES;
+pub use nessa_contract_sessions::limits::MAX_QUESTION_ENTRY_MESSAGE_BYTES;
 /// The most one question entry takes of a view, encoded, with its comma.
 pub const MAX_QUESTION_ENTRY_BYTES: usize = 112;
 /// What the most questions a view can list take of it: the SDK holds no

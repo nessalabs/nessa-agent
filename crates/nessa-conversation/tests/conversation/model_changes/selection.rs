@@ -9,7 +9,7 @@ use crate::application::{
 use crate::conversation_test_support::{MemoryRepository, ProviderFactory, RecordingModeAudit};
 use async_trait::async_trait;
 use nessa_conversation_core::selection::Cause;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::providers::ApprovalMode;
 use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
 use nessa_sdk::application::agent_execution::sessions::{CurrentLease, LeaseRecord};

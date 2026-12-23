@@ -1,11 +1,9 @@
 //! `ProductMethod` is generated from `protocol/product/manifest.json`: these
 //! hold it to that file, and its typed params to the shared fixtures.
 
+use crate::product::method_list::{action_for_method, ProductMethod};
+use nessa_product_values::shapes::EmptyResult;
 use nessa_product_values::{ErrorCode, Method, ProductLane};
-use nessa_protocol::product::{
-    generated::{action_for_method, EmptyResult, ProductMethod},
-    methods,
-};
 use serde_json::{json, Value};
 
 fn manifest() -> serde_json::Map<String, Value> {
@@ -84,20 +82,22 @@ fn spec_contract_001_every_method_once() {
         assert_eq!(M::LANE, method.lane(), "{}", M::NAME);
         assert_eq!(M::GRANT, method.grant(), "{}", M::NAME);
     }
-    declared::<methods::SessionAuthenticate>();
-    declared::<methods::GroupRename>();
-    declared::<methods::ConversationDelete>();
+    declared::<nessa_contract_desk::methods::SessionAuthenticate>();
+    declared::<nessa_contract_people::methods::GroupRename>();
+    declared::<nessa_contract_sessions::methods::ConversationDelete>();
     let changing = [
-        methods::GroupRename::CHANGES,
-        methods::GrantsPage::CHANGES,
-        methods::GroupList::CHANGES,
+        nessa_contract_people::methods::GroupRename::CHANGES,
+        nessa_contract_people::methods::GrantsPage::CHANGES,
+        nessa_contract_people::methods::GroupList::CHANGES,
     ];
     assert_eq!(changing, [true, false, false]);
-    let refusal: <methods::GroupRename as Method>::Error = methods::GroupRenameError::GroupNotFound;
+    let refusal: <nessa_contract_people::methods::GroupRename as Method>::Error =
+        nessa_contract_people::methods::GroupRenameError::GroupNotFound;
     assert_eq!(refusal.code(), "group_not_found");
     assert_eq!(refusal.details(), None);
-    let unlisted: <methods::ServerHealth as Method>::Error = methods::UnlistedCode("forbidden");
+    let unlisted: <nessa_contract_desk::methods::ServerHealth as Method>::Error =
+        nessa_product_values::UnlistedCode("forbidden");
     assert_eq!(unlisted.code(), "forbidden");
-    let answer: <methods::ServerReopen as Method>::Answer = EmptyResult {};
+    let answer: <nessa_contract_desk::methods::ServerReopen as Method>::Answer = EmptyResult {};
     assert_eq!(serde_json::to_value(answer).unwrap(), json!({}));
 }

@@ -9,7 +9,7 @@ use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_conversation_core::decision_helper::EasyChoices;
 use nessa_conversation_core::selection::Cause;
 use nessa_conversation_core::ConversationId;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::sessions::PublishedFile;
 use nessa_sdk::domain::agent_execution::executions::ExecutionId;

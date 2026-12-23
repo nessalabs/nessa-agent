@@ -5,6 +5,7 @@ use nessa_auth::application::session::GuestRefusal;
 use std::sync::Arc;
 
 use super::super::credential_shapes::product_grant;
+use crate::product::method_list::PRODUCT_READY_METHODS;
 use axum::extract::ws::Message;
 use axum::Error;
 use futures_util::{Sink, Stream, StreamExt};
@@ -16,13 +17,15 @@ use nessa_auth::application::session::{
 };
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::AudienceId;
-use nessa_protocol::product::generated::{
-    ProductSessionReady, SessionAuthenticateParams, SessionChallenge,
-    MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS,
-    PRODUCT_HANDSHAKE_METHOD, PRODUCT_READY_METHODS, PRODUCT_VERSION,
+use nessa_product_values::shapes::SessionCloseReason;
+use nessa_product_values::{
+    limits::{
+        MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS,
+        PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION,
+    },
+    shapes::{ProductSessionReady, SessionAuthenticateParams, SessionChallenge},
 };
 use nessa_protocol::product::handshake::{authentication_close_reason, supports_product_version};
-use nessa_protocol::product_contract::generated::SessionCloseReason;
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock::{timeout_at, Instant};
 use uuid::Uuid;

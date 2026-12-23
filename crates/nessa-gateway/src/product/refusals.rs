@@ -1,6 +1,6 @@
+use crate::product::method_list::ProductMethod;
 use nessa_gateway_frame::{happened, Does, Failed, Happened, Said};
 use nessa_product_values::Applied;
-use nessa_protocol::product::generated::ProductMethod;
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame};
 
 pub(super) fn nothing_done(request_id: &str, code: &str) -> OutgoingMessage {

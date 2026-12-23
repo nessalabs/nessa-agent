@@ -5,14 +5,14 @@ use nessa_app_package::{
     read_record_value, AppRecord as HeldRecord, RecordKey, RecordPrefix, RecordWriter,
 };
 use nessa_auth::application::session::ScopedAppSession;
-use nessa_installed_apps::application::{caller_of, AppsCaller, InstalledApps};
-use nessa_installed_apps::record::{Cursor, Expected};
-use nessa_installed_apps::records::RecordsError;
-use nessa_protocol::product::generated::{
+use nessa_contract_work::shapes::{
     AppRecord, AppRecordConflict, AppRecordCursor, AppRecordDeleteParams, AppRecordDeleteResult,
     AppRecordErrorCode, AppRecordListParams, AppRecordListResult, AppRecordReadParams,
     AppRecordReadResult, AppRecordWriteParams, AppRecordWriteResult,
 };
+use nessa_installed_apps::application::{caller_of, AppsCaller, InstalledApps};
+use nessa_installed_apps::record::{Cursor, Expected};
+use nessa_installed_apps::records::RecordsError;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_types::app_identity::ExtensionAppId;
 use serde::de::DeserializeOwned;

@@ -1,9 +1,8 @@
 use crate::product::subscription::{fits, Deadline, Outgoing, SubscriptionDeliveries};
 use async_trait::async_trait;
+use nessa_contract_desk::shapes::{FollowRefusal, FollowsChanged, FollowsEnded};
 use nessa_gateway_follows::{Ended, Outlet, Refusal, Told, Writer, Written};
-use nessa_protocol::product::generated::{
-    product_event, FollowRefusal, FollowsChanged, FollowsEnded, SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
-};
+use nessa_product_values::limits::SUBSCRIPTION_DELIVERY_TIMEOUT_MS;
 use nessa_timer::clock::{self, Instant};
 use std::{
     sync::{
@@ -58,7 +57,7 @@ impl Outlet for SocketOutlet {
             return Written::TooLarge;
         };
         let event = Outgoing::Event {
-            name: product_event::FOLLOWS_CHANGED,
+            name: nessa_contract_desk::events::FOLLOWS_CHANGED,
             payload,
         };
         let written = self.deliveries.offer(slot, event, Deadline::None, None);
@@ -89,7 +88,7 @@ impl Outlet for SocketOutlet {
             }),
         };
         let event = Outgoing::Event {
-            name: product_event::FOLLOWS_ENDED,
+            name: nessa_contract_desk::events::FOLLOWS_ENDED,
             payload: serde_json::to_value(payload).expect("an ending is JSON"),
         };
         let by = clock::now() + WRITE_TIMEOUT;

@@ -22,18 +22,18 @@ use nessa_auth::{
         PairingRecord, TerminalCause,
     },
 };
-use nessa_device_pairing::tunnel::application::{TunnelMode, TunnelToken};
-use nessa_device_pairing::{
-    application::OwnerError,
-    infrastructure::{PairingRuntimeError, RegistrationError},
-};
-use nessa_protocol::product::generated::PairingTunnelMode;
-use nessa_protocol::product::generated::{
+use nessa_contract_machines::shapes::PairingTunnelMode;
+use nessa_contract_machines::shapes::{
     PairingActivationStop, PairingApproveParams, PairingApproveResult, PairingCreateParams,
     PairingCreateResult, PairingEnrollee, PairingErrorCode, PairingInitiator as WireInitiator,
     PairingInitiatorKind, PairingIntroduction, PairingInvitationParams, PairingOwnerPhase,
     PairingOwnerStatus, PairingPendingResult, PairingReceiver, PairingTerminal,
     PairingTerminalCause, PairingWaiting,
+};
+use nessa_device_pairing::tunnel::application::{TunnelMode, TunnelToken};
+use nessa_device_pairing::{
+    application::OwnerError,
+    infrastructure::{PairingRuntimeError, RegistrationError},
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_protocol::tunnel::TunnelAddress;
@@ -256,9 +256,7 @@ pub(super) async fn waiting(
 }
 
 pub(super) fn waiting_admission(code: &'static str) -> WaitingRefusal {
-    if code
-        == nessa_protocol::product_contract::generated::ConversationErrorCode::TemporarilyUnavailable
-            .as_str()
+    if code == nessa_product_values::shapes::ConversationErrorCode::TemporarilyUnavailable.as_str()
     {
         WaitingRefusal::Retry
     } else {
@@ -286,10 +284,10 @@ pub(super) async fn set_linking(
     session: &AuthenticatedSession,
     frame: RequestFrame,
 ) -> OutgoingMessage {
-    use nessa_device_pairing::application::LinkingApply;
-    use nessa_protocol::product::generated::{
+    use nessa_contract_machines::shapes::{
         PairingLinkingApply, PairingSetLinkingParams, PairingSetLinkingResult,
     };
+    use nessa_device_pairing::application::LinkingApply;
     let Ok(params) = serde_json::from_value::<PairingSetLinkingParams>(frame.params) else {
         return failure(&frame.id, "invalid_request");
     };
@@ -340,10 +338,10 @@ pub(super) async fn set_tunnel(
     session: &AuthenticatedSession,
     frame: RequestFrame,
 ) -> OutgoingMessage {
-    use nessa_device_pairing::application::{LinkingApply, TunnelRequest};
-    use nessa_protocol::product::generated::{
+    use nessa_contract_machines::shapes::{
         PairingLinkingApply, PairingSetTunnelParams, PairingSetTunnelResult,
     };
+    use nessa_device_pairing::application::{LinkingApply, TunnelRequest};
     let Ok(params) = serde_json::from_value::<PairingSetTunnelParams>(frame.params) else {
         return failure(&frame.id, "invalid_request");
     };
@@ -389,8 +387,8 @@ pub(super) async fn set_tunnel(
 
 /// `pairing.tunnel`: the saved tunnel (never its token) and this run's.
 pub(super) async fn tunnel(state: &ProductRouteState, frame: RequestFrame) -> OutgoingMessage {
+    use nessa_contract_machines::shapes::{PairingTunnelResult, PairingTunnelStatus};
     use nessa_device_pairing::tunnel::application::TunnelStatus;
-    use nessa_protocol::product::generated::{PairingTunnelResult, PairingTunnelStatus};
     if frame.params != json!({}) {
         return failure(&frame.id, "invalid_request");
     }

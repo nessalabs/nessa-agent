@@ -13,9 +13,9 @@ use crate::conversation_test_support::{
     DELETION_BUDGETS,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_contract_machines::shapes::AgentsListResult;
 use nessa_conversation_stores::infrastructure::LocalConversationStore;
 use nessa_projection::retained_view;
-use nessa_protocol::product::generated::AgentsListResult;
 use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
 use nessa_sdk::application::agent_execution::permissions::PermissionCaller;
 use nessa_sdk::application::agent_execution::sessions::{

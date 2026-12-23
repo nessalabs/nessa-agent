@@ -32,7 +32,7 @@ use crate::{
 };
 use async_trait::async_trait;
 use nessa_auth::application::owner_moves::OwnerMoving;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::permissions::PermissionCaller;
 use nessa_sdk::application::agent_execution::sessions::{
     SessionLoad, SessionLoadState, SessionSaveGeneration, SessionSaveReceipt, SessionSaveUnit,
@@ -3513,7 +3513,7 @@ async fn deleting_a_conversation_that_never_opened_creates_no_history_lock() {
 async fn an_unmarked_chat_cannot_be_read_and_can_be_deleted() {
     use crate::application::error_code::error_code;
     use crate::application::{ShareGrantChange, ShareGrantTransition, ShareGrants};
-    use nessa_protocol::product_contract::generated::ConversationErrorCode;
+    use nessa_product_values::shapes::ConversationErrorCode;
     use nessa_sdk::application::agent_execution::sessions::{
         ChangeWatchState, CommittedChangeWatch, StorageError,
     };
@@ -3726,7 +3726,7 @@ async fn an_unmarked_chat_cannot_be_read_and_can_be_deleted() {
 #[tokio::test]
 async fn a_turn_saved_with_its_grants_role_closes_only_its_own_chat() {
     use crate::application::error_code::error_code;
-    use nessa_protocol::product_contract::generated::ConversationErrorCode;
+    use nessa_product_values::shapes::ConversationErrorCode;
     use nessa_sdk::application::agent_execution::sessions::StorageError;
     use nessa_sdk::infrastructure::session_storage::ROLE_COPYING_SESSION_BATCH;
     use std::path::Path;

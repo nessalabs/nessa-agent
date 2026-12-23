@@ -6,15 +6,15 @@ use super::socket::{bounded_success, success};
 use super::{socket::failure, state::ProductRouteState};
 use nessa_auth::application::session::AuthenticatedSession;
 #[cfg(unix)]
-use nessa_gateway_machines::workspaces::domain::{
-    Cloud, CloudBoxError, CloudBoxId, CloudBoxName, CloudBoxState, CloudBoxSummary,
-};
-#[cfg(unix)]
-use nessa_protocol::product::generated::{
+use nessa_contract_machines::shapes::{
     Cloud as WireCloud, CloudBoxCreateParams, CloudBoxCreateResult, CloudBoxDeleteResult,
     CloudBoxEnsureParams, CloudBoxIdParams, CloudBoxRenameParams, CloudBoxResult,
     CloudBoxState as WireCloudBoxState, CloudBoxSummary as WireCloudBoxSummary, CloudBoxWakeResult,
     CloudBoxesListResult,
+};
+#[cfg(unix)]
+use nessa_gateway_machines::workspaces::domain::{
+    Cloud, CloudBoxError, CloudBoxId, CloudBoxName, CloudBoxState, CloudBoxSummary,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
@@ -239,8 +239,8 @@ fn code(error: &CloudBoxError) -> &'static str {
 
 #[cfg(all(test, unix))]
 mod tests {
+    use nessa_contract_machines::shapes::CloudBoxErrorCode;
     use nessa_gateway_machines::workspaces::domain::CloudBoxError;
-    use nessa_protocol::product::generated::CloudBoxErrorCode;
 
     /// Every `CloudBoxError` variant maps to a `CloudBoxErrorCode` defined in
     /// the product protocol schema.

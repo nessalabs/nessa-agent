@@ -1,6 +1,6 @@
 use crate::domain::ConversationRefusal;
 use nessa_conversation_core::project_rules::RuleState;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::{
     agents::AgentError, permissions::PermissionSelectionState, sessions::StorageError,
 };

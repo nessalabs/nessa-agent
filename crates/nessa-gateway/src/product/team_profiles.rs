@@ -8,9 +8,17 @@ use crate::conversation::application::{
     TeamRegistryError,
 };
 use crate::conversation::domain::{ChannelId, ProfileId};
+use crate::product::method_list::ProductMethod;
 use nessa_auth::application::ports::AccessHold;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
 use nessa_auth::domain::GroupId;
+use nessa_contract_people::shapes::{
+    AgentProfile as WireProfile, ConnectorAuthorizeResult, ConnectorChangeResult,
+    ConnectorCreateParams, ConnectorKind as WireKind, ConnectorListParams, ConnectorListResult,
+    ConnectorRefParams, ConnectorStatus, GithubAppReadResult, GithubAppRegisterParams,
+    GithubAppRegisterResult, ProfileChangeResult, ProfileConnectorParams, ProfileListParams,
+    ProfileListResult, ProfileRemoveParams, ProfileSaveParams, TeamConnector as WireConnector,
+};
 use nessa_deployment::application::Revision;
 use nessa_mcp_authorization::application::team_connectors::{
     ConnectorChange, ConnectorId, ConnectorKind, ConnectorName, TeamConnector, GITHUB_APP_KIND,
@@ -18,14 +26,7 @@ use nessa_mcp_authorization::application::team_connectors::{
 use nessa_mcp_authorization::application::team_owner::{
     TeamAuthorize, TeamConnectorStatus, TeamRevoke,
 };
-use nessa_protocol::product::generated::{
-    AgentProfile as WireProfile, ApprovalMode, ConnectorAuthorizeResult, ConnectorChangeResult,
-    ConnectorCreateParams, ConnectorKind as WireKind, ConnectorListParams, ConnectorListResult,
-    ConnectorRefParams, ConnectorStatus, GithubAppReadResult, GithubAppRegisterParams,
-    GithubAppRegisterResult, ProductMethod, ProfileChangeResult, ProfileConnectorParams,
-    ProfileListParams, ProfileListResult, ProfileRemoveParams, ProfileSaveParams,
-    TeamConnector as WireConnector,
-};
+use nessa_product_values::shapes::ApprovalMode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};

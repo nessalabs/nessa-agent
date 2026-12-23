@@ -1,5 +1,5 @@
 //! Generated phone DTOs retain original evidence without replacing Auth policy.
-use nessa_protocol::product::generated::{
+use nessa_contract_machines::shapes::{
     PhoneAuthorizationStatus, PhoneAuthorizeParams, PhoneDiscovery, PhoneOriginal,
     PhoneStatusParams,
 };

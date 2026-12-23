@@ -1,7 +1,7 @@
 //! What an app's session admits, before any handler is asked.
 use super::*;
+use crate::product::method_list::action_for_method;
 use crate::product::socket::failure;
-use nessa_protocol::product::generated::action_for_method;
 use serde_json::json;
 
 fn frame(method: &str, params: Value) -> RequestFrame {

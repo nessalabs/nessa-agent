@@ -4409,8 +4409,15 @@ dependencies = [
  "nessa-agent-domain",
  "nessa-agent-engine",
  "nessa-auth",
+ "nessa-contract-desk",
+ "nessa-contract-machines",
+ "nessa-contract-people",
+ "nessa-contract-sessions",
+ "nessa-contract-work",
  "nessa-local-database",
  "nessa-local-storage",
+ "nessa-product-codecs",
+ "nessa-product-values",
  "nessa-projection",
  "nessa-protocol",
  "nessa-routing-core",
@@ -4533,6 +4540,61 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-contract-cloud"
+version = "0.1.0"
+dependencies = [
+ "nessa-product-values",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "nessa-contract-desk"
+version = "0.1.0"
+dependencies = [
+ "nessa-product-values",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "nessa-contract-machines"
+version = "0.1.0"
+dependencies = [
+ "nessa-product-values",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "nessa-contract-people"
+version = "0.1.0"
+dependencies = [
+ "nessa-product-values",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "nessa-contract-sessions"
+version = "0.1.0"
+dependencies = [
+ "nessa-product-values",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "nessa-contract-work"
+version = "0.1.0"
+dependencies = [
+ "nessa-product-values",
+ "nessa-types",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "nessa-conversation"
 version = "0.1.0"
 dependencies = [
@@ -4553,6 +4615,7 @@ dependencies = [
  "nessa-auth",
  "nessa-browser-contracts",
  "nessa-changes",
+ "nessa-contract-sessions",
  "nessa-conversation-core",
  "nessa-deployment-core",
  "nessa-docs",
@@ -4564,6 +4627,7 @@ dependencies = [
  "nessa-mcp-client",
  "nessa-mcp-protocol",
  "nessa-policy-table",
+ "nessa-product-values",
  "nessa-projection",
  "nessa-projection-core",
  "nessa-protocol",
@@ -4621,8 +4685,8 @@ dependencies = [
  "nessa-local-storage",
  "nessa-mcp-authorization",
  "nessa-policy-table",
+ "nessa-product-values",
  "nessa-projection",
- "nessa-protocol",
  "nessa-sdk",
  "nessa-session-view",
  "nessa-sql",
@@ -4713,7 +4777,12 @@ version = "0.1.0"
 dependencies = [
  "nessa-auth",
  "nessa-client-core",
+ "nessa-contract-desk",
+ "nessa-contract-machines",
+ "nessa-contract-sessions",
  "nessa-local-storage",
+ "nessa-product-codecs",
+ "nessa-product-values",
  "nessa-protocol",
  "nessa-session-view",
  "nessa-sync",
@@ -4884,6 +4953,12 @@ dependencies = [
  "nessa-cloud-contract",
  "nessa-cloud-sealing",
  "nessa-compute",
+ "nessa-contract-cloud",
+ "nessa-contract-desk",
+ "nessa-contract-machines",
+ "nessa-contract-people",
+ "nessa-contract-sessions",
+ "nessa-contract-work",
  "nessa-conversation",
  "nessa-conversation-stores",
  "nessa-copies",
@@ -4919,6 +4994,7 @@ dependencies = [
  "nessa-model-egress",
  "nessa-peer-gateways",
  "nessa-policy-table",
+ "nessa-product-codecs",
  "nessa-product-values",
  "nessa-projection",
  "nessa-protocol",
@@ -5071,6 +5147,7 @@ dependencies = [
  "nessa-conversation-stores",
  "nessa-host-release",
  "nessa-local-storage",
+ "nessa-product-values",
  "nessa-protocol",
  "nessa-session-store",
  "nessa-session-view",
@@ -5101,6 +5178,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "nessa-auth",
+ "nessa-contract-people",
  "nessa-enterprise",
  "nessa-gateway-frame",
  "nessa-product-values",
@@ -5119,6 +5197,7 @@ dependencies = [
  "async-trait",
  "nessa-artifacts",
  "nessa-auth",
+ "nessa-contract-sessions",
  "nessa-conversation",
  "nessa-conversation-stores",
  "nessa-gateway-frame",
@@ -5126,7 +5205,6 @@ dependencies = [
  "nessa-gateway-sessions",
  "nessa-local-storage",
  "nessa-product-values",
- "nessa-protocol",
  "nessa-session-view",
  "nessa-types",
  "serde_json",
@@ -5147,6 +5225,7 @@ dependencies = [
  "nessa-apps-core",
  "nessa-artifacts",
  "nessa-auth",
+ "nessa-contract-work",
  "nessa-conversation",
  "nessa-conversation-stores",
  "nessa-gateway-frame",
@@ -5154,7 +5233,6 @@ dependencies = [
  "nessa-installed-apps",
  "nessa-local-storage",
  "nessa-product-values",
- "nessa-protocol",
  "nessa-telemetry",
  "nessa-types",
  "serde_json",
@@ -5524,6 +5602,7 @@ dependencies = [
  "mdns-sd",
  "nessa-auth",
  "nessa-client-core",
+ "nessa-contract-machines",
  "nessa-local-storage",
  "nessa-protocol",
  "nessa-session-view",
@@ -5593,6 +5672,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-product-codecs"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "nessa-auth",
+ "nessa-contract-machines",
+ "nessa-contract-sessions",
+ "nessa-product-values",
+ "nessa-protocol",
+ "nessa-sync",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "nessa-product-values"
 version = "0.1.0"
 dependencies = [
@@ -5607,8 +5701,8 @@ dependencies = [
  "nessa-agent-domain",
  "nessa-agent-engine",
  "nessa-agent-launch",
+ "nessa-contract-sessions",
  "nessa-projection-core",
- "nessa-protocol",
  "nessa-session-view",
  "nessa-types",
  "serde",
@@ -5632,6 +5726,7 @@ dependencies = [
  "nessa-auth",
  "nessa-local-storage",
  "nessa-product-values",
+ "nessa-protocol",
  "nessa-sync",
  "nessa-types",
  "ring",
@@ -5813,6 +5908,9 @@ dependencies = [
  "nessa-cloud-client",
  "nessa-cognito-aws",
  "nessa-compute",
+ "nessa-contract-machines",
+ "nessa-contract-people",
+ "nessa-contract-sessions",
  "nessa-conversation",
  "nessa-conversation-stores",
  "nessa-copies",
@@ -5847,6 +5945,7 @@ dependencies = [
  "nessa-model-egress",
  "nessa-peer-gateways",
  "nessa-postgres",
+ "nessa-product-codecs",
  "nessa-product-values",
  "nessa-projection",
  "nessa-protocol",
@@ -6092,11 +6191,11 @@ dependencies = [
  "fs2",
  "hmac 0.12.1",
  "nessa-auth",
+ "nessa-contract-sessions",
  "nessa-conversation-core",
  "nessa-https-archives",
  "nessa-local-database",
  "nessa-local-storage",
- "nessa-protocol",
  "nessa-routing-core",
  "nessa-sync",
  "nessa-timer",

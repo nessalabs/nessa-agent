@@ -3,13 +3,14 @@ use super::session_journal::SocketJournal;
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::guest_bridge::application::DialRefusal;
+use crate::product::method_list::ProductMethod;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{org_statement::StatementRefusal, pairing::DeviceKey};
-use nessa_protocol::product::generated::{
-    EmptyResult, GuestDialErrorCode, GuestDialParams, GuestDialResult, GuestHangUpParams,
-    GuestKeyResult, ProductMethod,
+use nessa_contract_people::shapes::{
+    GuestDialErrorCode, GuestDialParams, GuestDialResult, GuestHangUpParams, GuestKeyResult,
 };
-use nessa_protocol::product_contract::generated::SessionCloseReason;
+use nessa_product_values::shapes::EmptyResult;
+use nessa_product_values::shapes::SessionCloseReason;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
 pub fn bridge_path(gateway: &DeviceKey) -> String {

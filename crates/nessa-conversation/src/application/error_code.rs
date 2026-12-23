@@ -3,7 +3,7 @@
 //! what an app's message was answered with (#390). The codes are the product
 //! contract's, generated from the schema.
 use super::{ConversationError, DeletionFailures};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::{
     agents::{AgentError, AttachmentFailureCode, AttachmentPhase},
     providers::ImageInputRefusal,

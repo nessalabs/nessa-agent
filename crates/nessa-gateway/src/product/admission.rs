@@ -18,8 +18,8 @@
 
 use std::sync::Arc;
 
+use crate::product::method_list::ProductMethod;
 use nessa_product_values::ProductLane;
-use nessa_protocol::product::generated::ProductMethod;
 use nessa_protocol::protocol::RequestFrame;
 use nessa_sdk::domain::agent_execution::executions::Initiation;
 use tokio::sync::Semaphore;

@@ -12,7 +12,7 @@ use crate::github::application::{
 };
 use crate::github::domain::{ConnectEnd, GithubStatus, GithubUserRead};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::product::generated::{
+use nessa_contract_work::shapes::{
     GithubAccount, GithubCode, GithubConnectEnd, GithubConnectState, GithubConnection,
     GithubErrorCode, GithubLiveEvents, GithubLiveEventsParams, GithubRepositoriesResult,
     GithubRepository,

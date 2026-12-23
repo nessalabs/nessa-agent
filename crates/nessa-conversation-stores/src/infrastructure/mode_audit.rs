@@ -307,7 +307,7 @@ mod tests {
         ConversationAgentSwitchState, ConversationModeRequestState, SwitchOrigin,
     };
     use nessa_auth::domain::{OrganizationId, PrincipalId};
-    use nessa_protocol::product_contract::generated::ConversationErrorCode;
+    use nessa_product_values::shapes::ConversationErrorCode;
     use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
     use nessa_session_view::domain::{
         ConversationApprovalMode, ConversationId, ConversationModelId,
@@ -506,7 +506,7 @@ mod tests {
     #[tokio::test]
     async fn switch_evidence_survives_replay_and_rejects_a_conflicting_restored_record() {
         use crate::application::{ConversationAgentSwitchState, SwitchOrigin};
-        use nessa_protocol::product_contract::generated::ConversationErrorCode;
+        use nessa_product_values::shapes::ConversationErrorCode;
         use nessa_session_view::domain::ConversationModelId;
         use nessa_types::agents::AgentId;
 

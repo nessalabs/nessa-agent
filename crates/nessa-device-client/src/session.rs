@@ -34,11 +34,11 @@ use nessa_client_core::{
         ThreadPause, HANDSHAKE,
     },
 };
+use nessa_product_values::shapes::ConversationViewCursor;
 use nessa_protocol::{
     clock::Clock,
     nessa_cloud::fingerprint::short_fingerprint_of,
     pairing::wire::NativePairingStatus,
-    product::generated::ConversationViewCursor,
     relay::{RelayAddress, RelayRefusal},
     tunnel::TunnelAddress,
 };

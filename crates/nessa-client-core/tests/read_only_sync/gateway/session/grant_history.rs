@@ -1,7 +1,7 @@
 use super::*;
 use crate::read_only_sync::infrastructure::cache::fixtures::source_records;
 use crate::retained::{FollowRule, FOLLOW_KEEP_MAX};
-use nessa_protocol::product::record_read::{decode_page_request, encode_page};
+use nessa_product_codecs::record_read::{decode_page_request, encode_page};
 use nessa_session_records::physical_record_schema;
 use nessa_sync::replication::domain::{Page, Record};
 use std::sync::mpsc;
@@ -36,7 +36,7 @@ fn frame(socket: &mut PeerSocket, position: u64, conversations: &[(&str, bool)])
         socket,
         OutgoingMessage::Event(
             EventFrame::push(
-                product_event::GRANTS_CHANGED,
+                nessa_contract_people::events::GRANTS_CHANGED,
                 &json!({
                     "subscriptionId": "1",
                     "cursor": {"incarnation": "grant-incarnation", "position": position.to_string()},
@@ -54,7 +54,10 @@ fn frame(socket: &mut PeerSocket, position: u64, conversations: &[(&str, bool)])
 
 fn admit_grants(socket: &mut PeerSocket) -> RequestFrame {
     let opened = request(socket);
-    assert_eq!(opened.method, product_method::GRANTS_SUBSCRIBE);
+    assert_eq!(
+        opened.method,
+        nessa_contract_people::methods::names::GRANTS_SUBSCRIBE
+    );
     send(
         socket,
         OutgoingMessage::Response(
@@ -160,7 +163,10 @@ async fn warm_grant_fixture(revoke: bool) {
         let cold_pages = AtomicUsize::new(0);
         let handle_cold = |socket: &mut PeerSocket, read: &RequestFrame| {
             if revoke && read.params["conversationId"] == NEXT {
-                assert_eq!(read.method, product_method::CONVERSATION_RECORDS_HEAD);
+                assert_eq!(
+                    read.method,
+                    nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+                );
                 send_head(
                     socket,
                     read,
@@ -171,10 +177,10 @@ async fn warm_grant_fixture(revoke: bool) {
             }
             assert_eq!(read.params["conversationId"], cold.stream().as_str());
             match read.method.as_str() {
-                product_method::CONVERSATION_RECORDS_HEAD => {
+                nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD => {
                     send_head(socket, read, &cold, history.len() as u64);
                 }
-                product_method::CONVERSATION_RECORDS_PAGE => {
+                nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE => {
                     let page = cold_pages.fetch_add(1, Ordering::SeqCst);
                     assert_eq!(read.params["request"]["after"], page.to_string());
                     if page == 0 {
@@ -240,7 +246,10 @@ async fn warm_grant_fixture(revoke: bool) {
             while let Some(text) = grants.read_text() {
                 let read = RequestFrame::decode(&text).unwrap();
                 if read.params["conversationId"] == HOT {
-                    assert_eq!(read.method, product_method::CONVERSATION_RECORDS_HEAD);
+                    assert_eq!(
+                        read.method,
+                        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+                    );
                     hot_heads += 1;
                     send_head(&mut grants, &read, &hot, 0);
                     if hot_heads == 6 {
@@ -395,7 +404,10 @@ fn warm_grant_uses_a_product_slot_returned_by_an_existing_view() {
                     }
                     let mut copy = accept();
                     let read = request(&mut copy);
-                    assert_eq!(read.method, product_method::CONVERSATION_RECORDS_HEAD);
+                    assert_eq!(
+                        read.method,
+                        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+                    );
                     assert_eq!(read.params["conversationId"], cold);
                     closed_view
                         .recv_timeout(Duration::from_secs(3))
@@ -411,7 +423,10 @@ fn warm_grant_uses_a_product_slot_returned_by_an_existing_view() {
             let mut added = false;
             while let Some(text) = grants.read_text() {
                 let read = RequestFrame::decode(&text).unwrap();
-                assert_eq!(read.method, product_method::CONVERSATION_RECORDS_HEAD);
+                assert_eq!(
+                    read.method,
+                    nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+                );
                 let conversation = read.params["conversationId"].as_str().unwrap();
                 assert!(views.iter().any(|id| id == conversation));
                 send_head(&mut grants, &read, &source(conversation), 0);

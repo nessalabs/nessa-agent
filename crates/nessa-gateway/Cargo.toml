@@ -16,6 +16,13 @@ test-support = [
 ]
 
 [dependencies]
+nessa-product-codecs = { path = "../nessa-product-codecs" }
+nessa-contract-desk = { path = "../nessa-contract-desk" }
+nessa-contract-cloud = { path = "../nessa-contract-cloud" }
+nessa-contract-work = { path = "../nessa-contract-work" }
+nessa-contract-sessions = { path = "../nessa-contract-sessions" }
+nessa-contract-machines = { path = "../nessa-contract-machines" }
+nessa-contract-people = { path = "../nessa-contract-people" }
 nessa-session-view = { path = "../nessa-session-view" }
 nessa-host-core = { path = "../nessa-host-core" }
 nessa-gateway-desk = { path = "../nessa-gateway-desk" }

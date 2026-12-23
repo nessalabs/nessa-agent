@@ -7,7 +7,7 @@ use nessa_gateway_frame::{
     AdmittedAs, Allowed, End, Ends, Gate, How, NotAdmitted, Refusal, Routes, WayIn, Wire,
 };
 use nessa_product_values::{ErrorCode, SharedRefusal};
-use nessa_protocol::product::methods;
+
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_sdk::domain::agent_execution::executions::{Initiation, Initiator};
 use nessa_telemetry::Run;
@@ -28,7 +28,7 @@ macro_rules! answered_by_areas {
     ($($method:ident)*) => {
         macro_rules! answered_by_an_area {
             () => {
-                $(nessa_protocol::product::generated::ProductMethod::$method)|*
+                $(crate::product::method_list::ProductMethod::$method)|*
             };
         }
 

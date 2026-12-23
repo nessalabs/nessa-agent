@@ -4,7 +4,7 @@
 //! audit records alike.
 use super::error_code;
 use crate::application::{ConversationError, DeletionFailures};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::{
     providers::ImageInputRefusal, sessions::StorageError,
 };

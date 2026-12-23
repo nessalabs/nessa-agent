@@ -5,13 +5,11 @@ use super::{
 };
 use crate::vault::application::{verify_and_retire, Migration, MigrationSnapshot};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::{
-    product::generated::{
-        VaultPassphraseChangeState, VaultPassphraseChangeStatus, VaultPassphraseParams,
-        VaultRecoveryCode, VaultRecoveryCodeParams, VaultState, VaultStatus,
-    },
-    protocol::{OutgoingMessage, RequestFrame},
+use nessa_contract_machines::shapes::{
+    VaultPassphraseChangeState, VaultPassphraseChangeStatus, VaultPassphraseParams,
+    VaultRecoveryCode, VaultRecoveryCodeParams, VaultState, VaultStatus,
 };
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_vault::{
     application::{Caller, ChangeReceipt, Lease, Session, Standing, Vault},
     domain::{ChangePublication, Failure, Passphrase, RecoveryCode, Status},

@@ -6,17 +6,17 @@ use nessa_auth::application::org_publication::{
 };
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{DirectoryListing, OrganizationRule};
+use nessa_contract_people::methods::{
+    OrgPolicyGet, OrgPolicyGetError, OrgPolicySet, OrgPolicySetError,
+};
+use nessa_contract_people::shapes::{
+    OrgDirectoryListing, OrgPolicyGetResult, OrgPolicySetParams, OrgPolicySetResult, OrgRule,
+};
 use nessa_enterprise::domain::OrgPolicy;
 use nessa_enterprise::link::application::LinkedOrganization;
 use nessa_enterprise::link::publication::rule_of;
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::{NoParams, SharedRefusal};
-use nessa_protocol::product::generated::{
-    OrgDirectoryListing, OrgPolicyGetResult, OrgPolicySetParams, OrgPolicySetResult, OrgRule,
-};
-use nessa_protocol::product::methods::{
-    OrgPolicyGet, OrgPolicyGetError, OrgPolicySet, OrgPolicySetError,
-};
 
 pub trait RuleFollower: Send + Sync {
     fn rule_changed(&self);

@@ -15,10 +15,8 @@ use crate::product::socket::success;
 use crate::product::ProductRouteState;
 use crate::timer::clock;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::product::generated::{
-    product_event, ConversationSubscribeResult, MAX_PAYLOAD_BYTES,
-};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::{limits::MAX_PAYLOAD_BYTES, shapes::ConversationSubscribeResult};
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use nessa_sdk::application::agent_execution::sessions::{
     CommittedEventCursor, CommittedEventReader, EventRead, EventReadError, EventReadLimits,
@@ -207,7 +205,7 @@ pub(super) async fn run(run: Run) {
         if last.as_deref() != Some(&cursor) && (idle || !events.is_empty()) {
             let payload = frame(&id, &cursor, events);
             let encoded = EventFrame::push(
-                product_event::CONVERSATION_EVENTS,
+                nessa_contract_sessions::events::CONVERSATION_EVENTS,
                 &payload,
                 u64::MAX,
                 u64::MAX,
@@ -323,7 +321,7 @@ async fn offer_event(
     let written = deliveries.offer(
         id,
         Outgoing::Event {
-            name: product_event::CONVERSATION_EVENTS,
+            name: nessa_contract_sessions::events::CONVERSATION_EVENTS,
             payload,
         },
         Deadline::None,
@@ -360,7 +358,7 @@ fn end(
     drop(deliveries.offer(
         id,
         Outgoing::Event {
-            name: product_event::CONVERSATION_SUBSCRIPTION_ENDED,
+            name: nessa_contract_sessions::events::CONVERSATION_SUBSCRIPTION_ENDED,
             payload,
         },
         Deadline::Last(clock::now() + DELIVERY_TIMEOUT),

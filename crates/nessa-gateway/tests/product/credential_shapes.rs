@@ -12,7 +12,7 @@ fn said(value: impl Serialize) -> Value {
 }
 
 #[test]
-fn spec_contract_023_a_credential_crosses_unchanged() {
+fn spec_contract_024_a_credential_crosses_unchanged() {
     for kind in ["human", "integration", "agent", "gateway"] {
         for principal in [
             json!({ "id": "p", "kind": kind }),

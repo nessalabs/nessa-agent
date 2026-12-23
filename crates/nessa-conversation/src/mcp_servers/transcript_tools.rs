@@ -6,11 +6,11 @@ use crate::application::{
     transcript::{ATTACHMENT, READ, SEARCH, WHOAMI},
     AgentToolRequest, ConversationService,
 };
-use nessa_conversation_core::ConversationId;
-use nessa_protocol::product::generated::{
+use nessa_contract_sessions::shapes::{
     ConversationReadAttachmentParams, ConversationReadTranscriptParams,
     ConversationSearchTranscriptParams,
 };
+use nessa_conversation_core::ConversationId;
 use serde_json::{json, Value};
 use tokio::sync::watch;
 

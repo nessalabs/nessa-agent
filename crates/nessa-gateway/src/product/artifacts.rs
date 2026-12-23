@@ -10,16 +10,18 @@ use crate::conversation::application::{
     ConversationService, LibraryChange, LibraryRefusal,
 };
 use crate::conversation::library_wire::{place_asked, place_told};
+use crate::product::method_list::ProductMethod;
 use nessa_artifacts::domain::Place;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::product::generated::{
+use nessa_contract_work::shapes::{
     ArtifactChat, ArtifactChatsParams, ArtifactChatsResult, ArtifactCommentParams,
     ArtifactCommentsParams, ArtifactCreateParams, ArtifactDeleteParams, ArtifactLinkParams,
-    ArtifactMoveParams, ArtifactPlace, ArtifactPlacement, ArtifactReadParams, ArtifactRenameParams,
+    ArtifactMoveParams, ArtifactPlacement, ArtifactReadParams, ArtifactRenameParams,
     ArtifactRepliesParams, ArtifactReplyParams, ArtifactResolveParams, LibraryChangeResult,
-    LibraryErrorCode, ProductMethod,
+    LibraryErrorCode,
 };
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ArtifactPlace;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_sdk::application::agent_execution::sessions::{ArtifactName, PublishedFile};
 use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};

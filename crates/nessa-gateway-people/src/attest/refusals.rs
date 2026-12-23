@@ -1,9 +1,9 @@
-use nessa_gateway_frame::Refused;
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::methods::{
+use nessa_contract_people::methods::{
     OrgAttestGatewayError, OrgAttestSessionError, ShareOfferError, ShareOfferRevokeError,
     ShareOffersError,
 };
+use nessa_gateway_frame::Refused;
+use nessa_product_values::SharedRefusal;
 
 use super::statements::OrgRefusal;
 

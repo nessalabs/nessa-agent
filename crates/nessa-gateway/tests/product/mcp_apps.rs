@@ -115,7 +115,7 @@ fn the_largest_resource_the_gateway_reads_is_answered_within_one_message() {
     // Its URI, CSP and domain at the bound the conversation service holds
     // them to, every other field at its largest: one socket message.
     use crate::conversation::application::MAX_RESOURCE_META_BYTES;
-    use nessa_protocol::product::generated::{McpReadResourceResult, McpUiCsp, McpUiPermissions};
+    use nessa_contract_work::shapes::{McpReadResourceResult, McpUiCsp, McpUiPermissions};
     let uri = format!("ui://{}", "u".repeat(2000));
     let domain = "d".repeat(512);
     let fixed = serde_json::to_vec(&serde_json::json!({

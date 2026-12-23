@@ -4,9 +4,9 @@ use crate::host_install::application::{
     HostFailure, IssuedCredential, Pause, Revoked, RunningGateway,
 };
 use crate::server::listen_record::{self, ListenRecord};
+use nessa_contract_people::shapes::CredentialListResult;
 use nessa_host_core::client::{host_client_credential_prefix, legacy_client_principal};
 use nessa_host_core::install::VersionName;
-use nessa_protocol::product::generated::CredentialListResult;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};

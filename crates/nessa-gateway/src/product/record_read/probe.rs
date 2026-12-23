@@ -8,18 +8,17 @@ use nessa_auth::application::{
     ports::{CredentialEvidence, CredentialVerifier},
     session::{AuthenticateSession, AuthenticatedSession, ReadCurrentSession},
 };
+use nessa_contract_sessions::{
+    limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS},
+    methods::names::{CONVERSATION_RECORDS_HEAD, CONVERSATION_RECORDS_PAGE},
+};
 use nessa_device_pairing::infrastructure::{
     NativeConnectionError, NativeConnectionFailure, PendingRecordCarrier,
 };
-use nessa_protocol::{
-    pairing::{
-        socket::LiveRecordDeadline,
-        wire::{RecordCarrierMode, RecordCarrierOpen},
-    },
-    product::generated::{
-        product_method::{CONVERSATION_RECORDS_HEAD, CONVERSATION_RECORDS_PAGE},
-        MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS,
-    },
+use nessa_product_values::limits::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
+use nessa_protocol::pairing::{
+    socket::LiveRecordDeadline,
+    wire::{RecordCarrierMode, RecordCarrierOpen},
 };
 use nessa_session_records::physical_record_schema;
 use nessa_session_view::{

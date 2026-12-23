@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use crate::product::method_list::{ProductMethod, ProductParams};
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_builders::application::Caller as BuildersCaller;
@@ -7,13 +8,13 @@ use nessa_cloud_contract::{
     AnyoneMay, Mode, PageAccess as Access, PageKind as Kind, PageOptions as Options,
     PageRole as Role, PageStanding,
 };
-use nessa_protocol::product::generated::{
-    Page, PageAccess, PageAccessFixed, PageAnyoneRole, PageChangeResult, PageChangedDetails,
-    PageDeleteResult, PageDraft, PageErrorCode, PageFindResult, PageFirst, PageKind,
-    PageListResult, PageLive, PageOptions, PagePublishParams, PageRelease, PageReleasesResult,
-    PageResult, PageRole, PageState, PageSummary, PageVisitDay, PageVisitsResult, ProductMethod,
-    ProductParams,
+use nessa_contract_cloud::shapes::{
+    Page, PageAccessFixed, PageAnyoneRole, PageChangeResult, PageChangedDetails, PageDeleteResult,
+    PageDraft, PageErrorCode, PageFindResult, PageFirst, PageListResult, PageLive, PageOptions,
+    PagePublishParams, PageRelease, PageReleasesResult, PageResult, PageRole, PageState,
+    PageSummary, PageVisitDay, PageVisitsResult,
 };
+use nessa_product_values::shapes::{PageAccess, PageKind};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_publish::{
     application::{

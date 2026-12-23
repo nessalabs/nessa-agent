@@ -3,9 +3,7 @@
 //! a real server's session, measured on a clock that records every wait.
 use super::SessionApps;
 use crate::application::{McpAppFailure, McpApps};
-use nessa_protocol::product_contract::generated::{
-    MCP_APP_CALL_TIMEOUT_MS, MCP_APP_READ_TIMEOUT_MS,
-};
+use nessa_product_values::limits::{MCP_APP_CALL_TIMEOUT_MS, MCP_APP_READ_TIMEOUT_MS};
 use nessa_sdk::application::agent_execution::mcp_servers::{
     fake::{FakeAnswer, FakeMcpServer, FakeMcpServers},
     McpOpener, McpOwner, McpServerLaunch, McpServerSet,

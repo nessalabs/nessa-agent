@@ -1,6 +1,9 @@
 use nessa_auth::application::session::AuthenticatedSession;
 
-use nessa_protocol::product::generated::{ProductGrant, ProductSessionReady, PRODUCT_VERSION};
+use nessa_product_values::{
+    limits::PRODUCT_VERSION,
+    shapes::{ProductGrant, ProductSessionReady},
+};
 
 /// The ready frame for an authenticated session: what the gateway tells a
 /// client about who it is, what it may do, and until when.

@@ -7,7 +7,8 @@ use crate::cli::application::{
 use nessa_client_core::local_product::{
     ExchangeError, HostedAddress, LocalProduct, LocalProductError, ProductCaller,
 };
-use nessa_protocol::product::generated::{ProductCredentialMetadata, VaultErrorCode};
+use nessa_contract_machines::shapes::VaultErrorCode;
+use nessa_contract_people::shapes::ProductCredentialMetadata;
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use std::{

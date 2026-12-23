@@ -5,7 +5,7 @@
 use super::{AppCallPolicyEvaluator, ConversationFuture};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_protocol::product_contract::generated::{ConversationErrorCode, MCP_RESOURCE_TICKET_MS};
+use nessa_product_values::{limits::MCP_RESOURCE_TICKET_MS, shapes::ConversationErrorCode};
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use nessa_sdk::domain::mcp_apps::{ListedTool, UiResource, UiResourceUri};
 use serde_json::Value;

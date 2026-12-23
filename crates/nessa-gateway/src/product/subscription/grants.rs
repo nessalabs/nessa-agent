@@ -17,10 +17,15 @@ use crate::product::{
     socket::success,
 };
 use crate::timer::clock;
-use nessa_protocol::product::generated::{
-    product_event, ConversationSubscriptionEndReason, ConversationSubscriptionEnded,
-    ConversationSubscriptionErrorCode, GrantFrameEntry, GrantStreamCursor, GrantsChanged,
-    GrantsSubscribeResult, MAX_PAYLOAD_BYTES,
+use nessa_contract_people::shapes::{
+    GrantFrameEntry, GrantStreamCursor, GrantsChanged, GrantsSubscribeResult,
+};
+use nessa_product_values::{
+    limits::MAX_PAYLOAD_BYTES,
+    shapes::{
+        ConversationSubscriptionEndReason, ConversationSubscriptionEnded,
+        ConversationSubscriptionErrorCode,
+    },
 };
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use std::sync::Arc;
@@ -490,8 +495,12 @@ fn event_len(changed: &GrantsChanged) -> usize {
     let Ok(payload) = serde_json::to_value(changed) else {
         return usize::MAX;
     };
-    let Ok(frame) = EventFrame::push(product_event::GRANTS_CHANGED, &payload, u64::MAX, u64::MAX)
-    else {
+    let Ok(frame) = EventFrame::push(
+        nessa_contract_people::events::GRANTS_CHANGED,
+        &payload,
+        u64::MAX,
+        u64::MAX,
+    ) else {
         return usize::MAX;
     };
     OutgoingMessage::Event(frame)
@@ -513,7 +522,7 @@ async fn send_changed(
         .offer(
             id,
             Outgoing::Event {
-                name: product_event::GRANTS_CHANGED,
+                name: nessa_contract_people::events::GRANTS_CHANGED,
                 payload,
             },
             Deadline::None,
@@ -543,7 +552,7 @@ async fn end_subscription(
         .offer(
             id,
             Outgoing::Event {
-                name: product_event::GRANTS_SUBSCRIPTION_ENDED,
+                name: nessa_contract_people::events::GRANTS_SUBSCRIPTION_ENDED,
                 payload,
             },
             Deadline::Last(clock::now() + DELIVERY_TIMEOUT),
@@ -570,7 +579,7 @@ mod tests {
         continues_cursor, copy_entry, event_len, fitting_prefix, page_continues, preview,
         take_page, GrantLogEntry, Pin, MAX_PAYLOAD_BYTES,
     };
-    use nessa_protocol::product::generated::GrantFrameEntry;
+    use nessa_contract_people::shapes::GrantFrameEntry;
 
     fn logged(position: u64) -> GrantLogEntry {
         GrantLogEntry {

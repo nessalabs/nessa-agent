@@ -3,10 +3,11 @@ use nessa_auth::application::dto::{
     MembershipStateDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
 };
 use nessa_auth::domain::Grant;
-use nessa_protocol::product::generated::{
-    MembershipRole, MembershipState, PrincipalKind, ProductCredentialMetadata, ProductGrant,
-    ProductMembership, ProductPrincipal, ProductResource,
+use nessa_contract_people::shapes::{
+    MembershipRole, MembershipState, PrincipalKind, ProductCredentialMetadata, ProductMembership,
+    ProductPrincipal,
 };
+use nessa_product_values::shapes::{ProductGrant, ProductResource};
 
 pub(super) fn principal_input(principal: ProductPrincipal) -> PrincipalInputDto {
     PrincipalInputDto {

@@ -1,6 +1,6 @@
 use std::future::Future;
 
-use nessa_protocol::product::generated::ProductMethod;
+use crate::product::method_list::ProductMethod;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use nessa_telemetry::{Failure, Run, RunId, Runs, StartedBy};
 use tracing::Instrument;

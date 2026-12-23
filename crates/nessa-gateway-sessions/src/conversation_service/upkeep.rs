@@ -1,10 +1,10 @@
 use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
-use nessa_conversation::application::{ConversationError, ConversationService};
-use nessa_product_values::{Applied, Method};
-use nessa_protocol::product::methods::{
+use nessa_contract_sessions::methods::{
     ConversationArchive, ConversationDelete, ConversationRename, ConversationUnarchive,
 };
+use nessa_conversation::application::{ConversationError, ConversationService};
+use nessa_product_values::{Applied, Method};
 use nessa_session_view::domain::ConversationTitle;
 
 use super::told;

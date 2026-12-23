@@ -12,7 +12,7 @@ use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
 use nessa_gateway_frame::Refused;
-use nessa_protocol::product::methods::UnlistedCode;
+use nessa_product_values::UnlistedCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use nessa_sdk::domain::agent_execution::executions::Initiation;
 use serde_json::{json, Value};

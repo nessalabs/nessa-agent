@@ -17,6 +17,8 @@ test-support = [
 ]
 
 [dependencies]
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-contract-sessions = { path = "../nessa-contract-sessions" }
 nessa-session-view = { path = "../nessa-session-view" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-https-archives = { path = "../nessa-https-archives" }

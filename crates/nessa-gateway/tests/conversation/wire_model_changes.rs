@@ -19,11 +19,11 @@ use nessa_auth::application::ports::{
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId, ResourceId};
+use nessa_contract_machines::shapes::AgentsListResult;
 use nessa_projection::{
     bound_view, question_entry, review_entry, Projection, MAX_LISTED_REVIEWS, MAX_VIEW_BYTES,
 };
 use nessa_protocol::clock::Clock as UptimeClock;
-use nessa_protocol::product::generated::AgentsListResult;
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES};
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::domain::agent_execution::questions::MAX_OPEN_QUESTIONS;

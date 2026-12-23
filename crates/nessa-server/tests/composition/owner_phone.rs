@@ -4,10 +4,8 @@ use nessa_auth::{
     adapters::pairing::NativeIdentity, application::pairing::PrivateKeyMaterial,
     domain::pairing::OwnerPhoneRequestId,
 };
-use nessa_protocol::product::{
-    generated::{PhoneAuthorizeParams, PhoneDiscovery},
-    owner_phone,
-};
+use nessa_contract_machines::shapes::{PhoneAuthorizeParams, PhoneDiscovery};
+use nessa_product_codecs::owner_phone;
 use serde_json::{json, Value};
 use zeroize::Zeroizing;
 

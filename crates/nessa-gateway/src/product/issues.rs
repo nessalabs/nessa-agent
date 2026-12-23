@@ -20,7 +20,7 @@ use nessa_issues::domain::{
     Issue, IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Label, Labels, OpenedValues,
     PersonMove, Priority, ProjectId, Status, ThreadId, Title,
 };
-use nessa_protocol::product::generated as wire;
+
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_sdk::application::agent_execution::commands::CreationFailure;
 use nessa_session_view::domain::ConversationApprovalMode;
@@ -32,12 +32,12 @@ use serde::de::DeserializeOwned;
 mod slots;
 pub(super) use slots::{attach_slot_pages, end_slot_pages};
 
-pub const BUDGET: usize = wire::MAX_PAYLOAD_BYTES as usize - 2048;
+pub const BUDGET: usize = nessa_product_values::limits::MAX_PAYLOAD_BYTES as usize - 2048;
 pub const PREVIEW_BYTES: usize = 512;
 
 enum Refused {
     Invalid,
-    Code(wire::IssueErrorCode),
+    Code(nessa_contract_work::shapes::IssueErrorCode),
     ThreadNotFound,
     ThreadNotStarted,
     Denied,
@@ -58,18 +58,31 @@ pub(super) async fn dispatch(
     frame: RequestFrame,
 ) -> OutgoingMessage {
     let Some(service) = state.issues.clone() else {
-        return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str());
+        return failure(
+            &frame.id,
+            nessa_contract_work::shapes::IssueErrorCode::IssuesUnavailable.as_str(),
+        );
     };
     let context = session.context();
     let named = match frame.params.get("owner") {
         None => None,
-        Some(value) => match serde_json::from_value::<wire::WorkOwner>(value.clone()) {
-            Ok(owner) => Some((owner.kind, owner.id)),
-            Err(_) => return failure(&frame.id, wire::IssueErrorCode::InvalidRequest.as_str()),
-        },
+        Some(value) => {
+            match serde_json::from_value::<nessa_product_values::shapes::WorkOwner>(value.clone()) {
+                Ok(owner) => Some((owner.kind, owner.id)),
+                Err(_) => {
+                    return failure(
+                        &frame.id,
+                        nessa_contract_work::shapes::IssueErrorCode::InvalidRequest.as_str(),
+                    )
+                }
+            }
+        }
     };
     let Some(owner) = requested_owner(session, named.as_ref()) else {
-        return failure(&frame.id, wire::IssueErrorCode::InvalidRequest.as_str());
+        return failure(
+            &frame.id,
+            nessa_contract_work::shapes::IssueErrorCode::InvalidRequest.as_str(),
+        );
     };
     let reads = matches!(
         frame.method.as_str(),
@@ -81,21 +94,24 @@ pub(super) async fn dispatch(
             | "issue.slot"
             | "issue.slotClose"
     );
-    let held: Result<Option<Box<dyn Send>>, wire::IssueErrorCode> = if reads {
+    let held: Result<Option<Box<dyn Send>>, nessa_contract_work::shapes::IssueErrorCode> = if reads
+    {
         Ok(None)
     } else if shared_action(frame.method.as_str()).is_some() {
         let moves = frame.method == "issue.comment";
         match state.shared_hold(session, moves).await {
             Ok(held) => Ok(Some(held)),
-            Err(AccessError::InvalidCredential) => Err(wire::IssueErrorCode::IssueNotPermitted),
-            Err(_) => Err(wire::IssueErrorCode::IssuesUnavailable),
+            Err(AccessError::InvalidCredential) => {
+                Err(nessa_contract_work::shapes::IssueErrorCode::IssueNotPermitted)
+            }
+            Err(_) => Err(nessa_contract_work::shapes::IssueErrorCode::IssuesUnavailable),
         }
     } else {
         state
             .group_hold(context.credential_id(), &owner)
             .await
             .map(|hold| hold.map(|hold| Box::new(hold) as Box<dyn Send>))
-            .map_err(|_| wire::IssueErrorCode::IssuesUnavailable)
+            .map_err(|_| nessa_contract_work::shapes::IssueErrorCode::IssuesUnavailable)
     };
     let _held = match held {
         Ok(held) => held,
@@ -108,9 +124,17 @@ pub(super) async fn dispatch(
         Ok(Some(access)) => access,
         Ok(None) => {
             slots::end_named_page(state, &frame);
-            return failure(&frame.id, wire::IssueErrorCode::IssueNotPermitted.as_str());
+            return failure(
+                &frame.id,
+                nessa_contract_work::shapes::IssueErrorCode::IssueNotPermitted.as_str(),
+            );
         }
-        Err(_) => return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str()),
+        Err(_) => {
+            return failure(
+                &frame.id,
+                nessa_contract_work::shapes::IssueErrorCode::IssuesUnavailable.as_str(),
+            )
+        }
     };
     let call = Call {
         state,
@@ -167,18 +191,30 @@ pub(super) async fn dispatch_for_app(
 ) -> OutgoingMessage {
     let app = app_session.app_identity();
     let Some(service) = state.issues.clone() else {
-        return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str());
+        return failure(
+            &frame.id,
+            nessa_contract_work::shapes::IssueErrorCode::IssuesUnavailable.as_str(),
+        );
     };
     let Some(conversations) = state.conversation.service.as_ref() else {
-        return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str());
+        return failure(
+            &frame.id,
+            nessa_contract_work::shapes::IssueErrorCode::IssuesUnavailable.as_str(),
+        );
     };
     let (Ok(channel), Ok(scope)) = (ChannelId::new(project), ProjectId::new(project)) else {
-        return failure(&frame.id, wire::IssueErrorCode::IssueNotPermitted.as_str());
+        return failure(
+            &frame.id,
+            nessa_contract_work::shapes::IssueErrorCode::IssueNotPermitted.as_str(),
+        );
     };
     let owner = match conversations.channel_owner(&channel).await {
         Ok(Some(owner)) => owner,
         Ok(None) | Err(_) => {
-            return failure(&frame.id, wire::IssueErrorCode::IssueNotPermitted.as_str())
+            return failure(
+                &frame.id,
+                nessa_contract_work::shapes::IssueErrorCode::IssueNotPermitted.as_str(),
+            )
         }
     };
     let call = Call {
@@ -316,7 +352,7 @@ impl Call<'_> {
     async fn start_lead(
         &self,
         project: &ProjectId,
-        start: &wire::IssueStartLead,
+        start: &nessa_contract_work::shapes::IssueStartLead,
     ) -> Result<ThreadId, Refused> {
         let conversations = self
             .state
@@ -337,7 +373,7 @@ impl Call<'_> {
     async fn lead(
         &self,
         project: &ProjectId,
-        start: &wire::IssueStartLead,
+        start: &nessa_contract_work::shapes::IssueStartLead,
     ) -> Result<Lead, Refused> {
         let conversations = self
             .state
@@ -349,7 +385,7 @@ impl Call<'_> {
             admit_now(
                 self.state,
                 self.session,
-                nessa_protocol::product::generated::product_method::CONVERSATION_CREATE,
+                nessa_contract_sessions::methods::names::CONVERSATION_CREATE,
             )
             .await
             .map_err(|_| Refused::Project)?;
@@ -483,8 +519,10 @@ impl Call<'_> {
         Ok(found)
     }
 
-    async fn read_github(&self) -> Result<serde_json::Value, wire::IssueErrorCode> {
-        let params: wire::IssueReadGithubParams =
+    async fn read_github(
+        &self,
+    ) -> Result<serde_json::Value, nessa_contract_work::shapes::IssueErrorCode> {
+        let params: nessa_contract_work::shapes::IssueReadGithubParams =
             self.params().map_err(|refused| code(&refused))?;
         let issue = self
             .allowed_issue(&params.issue)
@@ -494,13 +532,13 @@ impl Call<'_> {
             && admit_now(
                 self.state,
                 self.session,
-                nessa_protocol::product::generated::product_method::GITHUB_STATUS,
+                nessa_contract_work::methods::names::GITHUB_STATUS,
             )
             .await
             .is_ok();
         let refresh = match params.refresh {
-            wire::IssueGithubRefresh::Cached => Refresh::Cached,
-            wire::IssueGithubRefresh::Now => Refresh::Now,
+            nessa_contract_work::shapes::IssueGithubRefresh::Cached => Refresh::Cached,
+            nessa_contract_work::shapes::IssueGithubRefresh::Now => Refresh::Now,
         };
         let read = self
             .service
@@ -517,7 +555,7 @@ impl Call<'_> {
             .await
             .map_err(|refused| super::issue_github::refused(&refused))?;
         serde_json::to_value(super::issue_github::result(&issue.id, &read))
-            .map_err(|_| wire::IssueErrorCode::IssuesUnavailable)
+            .map_err(|_| nessa_contract_work::shapes::IssueErrorCode::IssuesUnavailable)
     }
 
     async fn change(&self, issue: &str, version: u64, change: PersonChange) -> Answer {
@@ -534,7 +572,7 @@ impl Call<'_> {
                 &steady,
             )
             .await?;
-        json(&wire::IssueUpdateResult {
+        json(&nessa_contract_work::shapes::IssueUpdateResult {
             issue: wire_issue(&issue),
         })
     }
@@ -579,7 +617,13 @@ impl Call<'_> {
 
     async fn prepared_create(
         &self,
-    ) -> Result<(CreateIssue, Option<wire::IssueStartLead>), Refused> {
+    ) -> Result<
+        (
+            CreateIssue,
+            Option<nessa_contract_work::shapes::IssueStartLead>,
+        ),
+        Refused,
+    > {
         if [
             "description",
             "priority",
@@ -594,7 +638,7 @@ impl Call<'_> {
         {
             return Err(Refused::Invalid);
         }
-        let params: wire::IssueCreateParams = self.params()?;
+        let params: nessa_contract_work::shapes::IssueCreateParams = self.params()?;
         let project = ProjectId::new(&params.project_id).map_err(|_| Refused::Invalid)?;
         let title = Title::new(&params.title).map_err(|_| Refused::Invalid)?;
         self.project_allowed(&project).await?;
@@ -647,7 +691,7 @@ impl Call<'_> {
                 return Err(error.into());
             }
         };
-        json(&wire::IssueCreateResult {
+        json(&nessa_contract_work::shapes::IssueCreateResult {
             issue: wire_issue(&issue),
         })
     }
@@ -659,7 +703,7 @@ impl Call<'_> {
         {
             return Err(Refused::Invalid);
         }
-        let params: wire::IssueListParams = self.params()?;
+        let params: nessa_contract_work::shapes::IssueListParams = self.params()?;
         let project = params
             .project_id
             .as_deref()
@@ -707,7 +751,7 @@ impl Call<'_> {
             self.app.is_some(),
             cards.iter().map(|(seq, _)| *seq),
         );
-        let mut result = wire::IssueListResult {
+        let mut result = nessa_contract_work::shapes::IssueListResult {
             provider_board: None,
             issues: Vec::new(),
             before: None,
@@ -719,10 +763,12 @@ impl Call<'_> {
         if kept < cards.len() {
             result.more = true;
         }
-        result.before = kept.checked_sub(1).map(|last| wire::IssueCursor {
-            incarnation: page.head.incarnation.clone(),
-            change_seq: cards[last].0,
-        });
+        result.before = kept
+            .checked_sub(1)
+            .map(|last| nessa_contract_work::shapes::IssueCursor {
+                incarnation: page.head.incarnation.clone(),
+                change_seq: cards[last].0,
+            });
         result.issues = cards
             .into_iter()
             .take(kept)
@@ -732,7 +778,7 @@ impl Call<'_> {
     }
 
     async fn read(&self) -> Answer {
-        let params: wire::IssueReadParams = self.params()?;
+        let params: nessa_contract_work::shapes::IssueReadParams = self.params()?;
         let before = match params.before.as_deref() {
             None => None,
             Some(entry) => Some(EntryId::new(entry).map_err(|_| Refused::Invalid)?),
@@ -746,7 +792,7 @@ impl Call<'_> {
     }
 
     async fn read_text(&self) -> Answer {
-        let params: wire::IssueReadTextParams = self.params()?;
+        let params: nessa_contract_work::shapes::IssueReadTextParams = self.params()?;
         let entry = params
             .entry_id
             .as_deref()
@@ -759,14 +805,14 @@ impl Call<'_> {
             .service
             .read_text(self.owner.clone(), IssueRef::Id(id), entry, field)
             .await?;
-        json(&wire::IssueReadTextResult {
+        json(&nessa_contract_work::shapes::IssueReadTextResult {
             bytes: bytes(&text),
             text,
         })
     }
 
     async fn children(&self) -> Answer {
-        let params: wire::IssueChildrenParams = self.params()?;
+        let params: nessa_contract_work::shapes::IssueChildrenParams = self.params()?;
         let above = params.cursor.map_or(Ok(0), |cursor| {
             u32::try_from(cursor.number).map_err(|_| Refused::Invalid)
         })?;
@@ -778,7 +824,7 @@ impl Call<'_> {
             .await?
             .ok_or(IssueError::NotFound)?;
         let cards: Vec<_> = page.issues.iter().map(wire_card).collect();
-        let mut result = wire::IssueChildrenResult {
+        let mut result = nessa_contract_work::shapes::IssueChildrenResult {
             issues: Vec::new(),
             complete: page.complete,
             cursor: None,
@@ -789,7 +835,7 @@ impl Call<'_> {
         let last = result.issues.last().map(|card| card.number);
         result.cursor = last
             .filter(|_| !result.complete)
-            .map(|number| wire::IssueChildrenCursor { number });
+            .map(|number| nessa_contract_work::shapes::IssueChildrenCursor { number });
         json(&result)
     }
 
@@ -801,7 +847,7 @@ impl Call<'_> {
             return Err(Refused::Invalid);
         }
         let clear_parent = self.sent_null("parent");
-        let params: wire::IssueUpdateParams = self.params()?;
+        let params: nessa_contract_work::shapes::IssueUpdateParams = self.params()?;
         let parent = match (clear_parent, params.parent.as_deref()) {
             (true, _) => Some(None),
             (false, None) => None,
@@ -836,7 +882,7 @@ impl Call<'_> {
     }
 
     async fn set_status(&self) -> Answer {
-        let params: wire::IssueSetStatusParams = self.params()?;
+        let params: nessa_contract_work::shapes::IssueSetStatusParams = self.params()?;
         let to = match params.action.as_str() {
             "close" => PersonMove::Close,
             "cancel" => PersonMove::Cancel,
@@ -853,7 +899,7 @@ impl Call<'_> {
         if self.sent_null("startLead") {
             return Err(Refused::Invalid);
         }
-        let params: wire::IssueHandOffParams = self.params()?;
+        let params: nessa_contract_work::shapes::IssueHandOffParams = self.params()?;
         let named = self.frame.params.get("threadId").is_some();
         let change = match (named, &params.thread_id, &params.start_lead) {
             (true, Some(thread), None) => PersonChange::HandTo(self.thread(thread).await?),
@@ -885,7 +931,7 @@ impl Call<'_> {
     }
 
     async fn set_helper(&self) -> Answer {
-        let params: wire::IssueSetHelperParams = self.params()?;
+        let params: nessa_contract_work::shapes::IssueSetHelperParams = self.params()?;
         let change = if params.helping {
             PersonChange::AddHelper(self.thread(&params.thread_id).await?)
         } else {
@@ -900,7 +946,7 @@ impl Call<'_> {
         if self.sent_null("intent") {
             return Err(Refused::Invalid);
         }
-        let params: wire::IssueCommentParams = self.params()?;
+        let params: nessa_contract_work::shapes::IssueCommentParams = self.params()?;
         let body = CommentBody::new(&params.body).map_err(|_| Refused::Invalid)?;
         let issue = IssueRef::Id(self.allowed_issue(&params.issue).await?.id);
         let from = match self.access {
@@ -920,7 +966,7 @@ impl Call<'_> {
                 from,
             )
             .await?;
-        json(&wire::IssueCommentResult {
+        json(&nessa_contract_work::shapes::IssueCommentResult {
             entry_id: entry.id.as_str().to_owned(),
             issue_id: entry.issue.as_str().to_owned(),
             at: millis(entry.at),
@@ -928,7 +974,7 @@ impl Call<'_> {
     }
 
     async fn link_external(&self) -> Answer {
-        let params: wire::IssueLinkExternalParams = self.params()?;
+        let params: nessa_contract_work::shapes::IssueLinkExternalParams = self.params()?;
         let link = external(&params.external)?;
         let change = if params.linked {
             PersonChange::Link(link)
@@ -974,12 +1020,12 @@ fn listed_head(board: &IssueCursor, app: bool, shown: impl Iterator<Item = u64>)
     }
 }
 
-fn external(value: &wire::IssueExternal) -> Result<ExternalIssue, Refused> {
+fn external(value: &nessa_contract_work::shapes::IssueExternal) -> Result<ExternalIssue, Refused> {
     ExternalIssue::parse(&value.source, &value.reference).map_err(|_| Refused::Invalid)
 }
 
-fn code(refused: &Refused) -> wire::IssueErrorCode {
-    use wire::IssueErrorCode as Code;
+fn code(refused: &Refused) -> nessa_contract_work::shapes::IssueErrorCode {
+    use nessa_contract_work::shapes::IssueErrorCode as Code;
     match refused {
         Refused::Invalid => Code::InvalidRequest,
         Refused::Code(code) => *code,
@@ -991,8 +1037,8 @@ fn code(refused: &Refused) -> wire::IssueErrorCode {
     }
 }
 
-pub fn error_code(error: &IssueError) -> wire::IssueErrorCode {
-    use wire::IssueErrorCode as Code;
+pub fn error_code(error: &IssueError) -> nessa_contract_work::shapes::IssueErrorCode {
+    use nessa_contract_work::shapes::IssueErrorCode as Code;
     match error {
         IssueError::NotFound => Code::IssueNotFound,
         IssueError::Stale => Code::IssueStale,
@@ -1017,67 +1063,67 @@ pub fn error_code(error: &IssueError) -> wire::IssueErrorCode {
     }
 }
 
-fn status(value: wire::IssueStatus) -> Status {
+fn status(value: nessa_contract_work::shapes::IssueStatus) -> Status {
     match value {
-        wire::IssueStatus::Backlog => Status::Backlog,
-        wire::IssueStatus::Todo => Status::Todo,
-        wire::IssueStatus::Working => Status::Working,
-        wire::IssueStatus::Review => Status::Review,
-        wire::IssueStatus::Done => Status::Done,
-        wire::IssueStatus::Canceled => Status::Canceled,
+        nessa_contract_work::shapes::IssueStatus::Backlog => Status::Backlog,
+        nessa_contract_work::shapes::IssueStatus::Todo => Status::Todo,
+        nessa_contract_work::shapes::IssueStatus::Working => Status::Working,
+        nessa_contract_work::shapes::IssueStatus::Review => Status::Review,
+        nessa_contract_work::shapes::IssueStatus::Done => Status::Done,
+        nessa_contract_work::shapes::IssueStatus::Canceled => Status::Canceled,
     }
 }
 
-pub(super) fn wire_status(value: Status) -> wire::IssueStatus {
+pub(super) fn wire_status(value: Status) -> nessa_contract_work::shapes::IssueStatus {
     match value {
-        Status::Backlog => wire::IssueStatus::Backlog,
-        Status::Todo => wire::IssueStatus::Todo,
-        Status::Working => wire::IssueStatus::Working,
-        Status::Review => wire::IssueStatus::Review,
-        Status::Done => wire::IssueStatus::Done,
-        Status::Canceled => wire::IssueStatus::Canceled,
+        Status::Backlog => nessa_contract_work::shapes::IssueStatus::Backlog,
+        Status::Todo => nessa_contract_work::shapes::IssueStatus::Todo,
+        Status::Working => nessa_contract_work::shapes::IssueStatus::Working,
+        Status::Review => nessa_contract_work::shapes::IssueStatus::Review,
+        Status::Done => nessa_contract_work::shapes::IssueStatus::Done,
+        Status::Canceled => nessa_contract_work::shapes::IssueStatus::Canceled,
     }
 }
 
-fn priority(value: wire::IssuePriority) -> Priority {
+fn priority(value: nessa_contract_work::shapes::IssuePriority) -> Priority {
     match value {
-        wire::IssuePriority::None => Priority::None,
-        wire::IssuePriority::Urgent => Priority::Urgent,
-        wire::IssuePriority::High => Priority::High,
-        wire::IssuePriority::Medium => Priority::Medium,
-        wire::IssuePriority::Low => Priority::Low,
+        nessa_contract_work::shapes::IssuePriority::None => Priority::None,
+        nessa_contract_work::shapes::IssuePriority::Urgent => Priority::Urgent,
+        nessa_contract_work::shapes::IssuePriority::High => Priority::High,
+        nessa_contract_work::shapes::IssuePriority::Medium => Priority::Medium,
+        nessa_contract_work::shapes::IssuePriority::Low => Priority::Low,
     }
 }
 
-fn wire_priority(value: Priority) -> wire::IssuePriority {
+fn wire_priority(value: Priority) -> nessa_contract_work::shapes::IssuePriority {
     match value {
-        Priority::None => wire::IssuePriority::None,
-        Priority::Urgent => wire::IssuePriority::Urgent,
-        Priority::High => wire::IssuePriority::High,
-        Priority::Medium => wire::IssuePriority::Medium,
-        Priority::Low => wire::IssuePriority::Low,
+        Priority::None => nessa_contract_work::shapes::IssuePriority::None,
+        Priority::Urgent => nessa_contract_work::shapes::IssuePriority::Urgent,
+        Priority::High => nessa_contract_work::shapes::IssuePriority::High,
+        Priority::Medium => nessa_contract_work::shapes::IssuePriority::Medium,
+        Priority::Low => nessa_contract_work::shapes::IssuePriority::Low,
     }
 }
 
-fn intent(value: wire::IssueIntent) -> Intent {
+fn intent(value: nessa_contract_work::shapes::IssueIntent) -> Intent {
     match value {
-        wire::IssueIntent::Note => Intent::Note,
-        wire::IssueIntent::Plan => Intent::Plan,
-        wire::IssueIntent::Update => Intent::Update,
-        wire::IssueIntent::Question => Intent::Question,
-        wire::IssueIntent::Review => Intent::Review,
-        wire::IssueIntent::Done => Intent::Done,
+        nessa_contract_work::shapes::IssueIntent::Note => Intent::Note,
+        nessa_contract_work::shapes::IssueIntent::Plan => Intent::Plan,
+        nessa_contract_work::shapes::IssueIntent::Update => Intent::Update,
+        nessa_contract_work::shapes::IssueIntent::Question => Intent::Question,
+        nessa_contract_work::shapes::IssueIntent::Review => Intent::Review,
+        nessa_contract_work::shapes::IssueIntent::Done => Intent::Done,
     }
 }
 
-fn wire_intent(value: Intent) -> wire::IssueIntent {
+fn wire_intent(value: Intent) -> nessa_contract_work::shapes::IssueIntent {
     match value {
-        Intent::Note => wire::IssueIntent::Note,
-        Intent::Plan => wire::IssueIntent::Plan,
-        Intent::Update => wire::IssueIntent::Update,
-        Intent::Question => wire::IssueIntent::Question,
-        Intent::Review => wire::IssueIntent::Review,
-        Intent::Done => wire::IssueIntent::Done,
+        Intent::Note => nessa_contract_work::shapes::IssueIntent::Note,
+        Intent::Plan => nessa_contract_work::shapes::IssueIntent::Plan,
+        Intent::Update => nessa_contract_work::shapes::IssueIntent::Update,
+        Intent::Question => nessa_contract_work::shapes::IssueIntent::Question,
+        Intent::Review => nessa_contract_work::shapes::IssueIntent::Review,
+        Intent::Done => nessa_contract_work::shapes::IssueIntent::Done,
     }
 }
 
@@ -1085,24 +1131,24 @@ fn millis(value: i64) -> u64 {
     u64::try_from(value).unwrap_or(0)
 }
 
-fn wire_actor(actor: &Actor) -> wire::IssueActor {
+fn wire_actor(actor: &Actor) -> nessa_contract_work::shapes::IssueActor {
     match actor {
-        Actor::Person(person) => wire::IssueActor {
+        Actor::Person(person) => nessa_contract_work::shapes::IssueActor {
             kind: "person".to_owned(),
             id: person.as_str().to_owned(),
             person: None,
         },
-        Actor::App { app, person } => wire::IssueActor {
+        Actor::App { app, person } => nessa_contract_work::shapes::IssueActor {
             kind: "app".to_owned(),
             id: app.as_str().to_owned(),
             person: Some(person.as_str().to_owned()),
         },
-        Actor::Thread(thread) => wire::IssueActor {
+        Actor::Thread(thread) => nessa_contract_work::shapes::IssueActor {
             kind: "thread".to_owned(),
             id: thread.as_str().to_owned(),
             person: None,
         },
-        Actor::Tracker(source) => wire::IssueActor {
+        Actor::Tracker(source) => nessa_contract_work::shapes::IssueActor {
             kind: "tracker".to_owned(),
             id: source.as_str().to_owned(),
             person: None,
@@ -1110,15 +1156,15 @@ fn wire_actor(actor: &Actor) -> wire::IssueActor {
     }
 }
 
-fn wire_external(link: &ExternalIssue) -> wire::IssueExternal {
-    wire::IssueExternal {
+fn wire_external(link: &ExternalIssue) -> nessa_contract_work::shapes::IssueExternal {
+    nessa_contract_work::shapes::IssueExternal {
         source: link.source().as_str().to_owned(),
         reference: link.reference(),
     }
 }
 
-fn wire_assignment(assignment: &Assignment) -> wire::IssueAssignment {
-    wire::IssueAssignment {
+fn wire_assignment(assignment: &Assignment) -> nessa_contract_work::shapes::IssueAssignment {
+    nessa_contract_work::shapes::IssueAssignment {
         thread_id: assignment.thread.as_str().to_owned(),
         started_at: millis(assignment.started_at),
     }
@@ -1136,8 +1182,8 @@ fn bytes(text: &str) -> u64 {
     u64::try_from(text.len()).unwrap_or(u64::MAX)
 }
 
-pub fn wire_issue(issue: &Issue) -> wire::Issue {
-    wire::Issue {
+pub fn wire_issue(issue: &Issue) -> nessa_contract_work::shapes::Issue {
+    nessa_contract_work::shapes::Issue {
         issue_id: issue.id.as_str().to_owned(),
         number: u64::from(issue.number.get()),
         project_id: issue.project.as_str().to_owned(),
@@ -1165,8 +1211,8 @@ pub fn wire_issue(issue: &Issue) -> wire::Issue {
     }
 }
 
-pub fn wire_card(issue: &Issue) -> wire::IssueCard {
-    wire::IssueCard {
+pub fn wire_card(issue: &Issue) -> nessa_contract_work::shapes::IssueCard {
+    nessa_contract_work::shapes::IssueCard {
         issue_id: issue.id.as_str().to_owned(),
         number: u64::from(issue.number.get()),
         project_id: issue.project.as_str().to_owned(),
@@ -1193,14 +1239,14 @@ pub fn wire_card(issue: &Issue) -> wire::IssueCard {
     }
 }
 
-pub fn wire_cursor(cursor: &IssueCursor) -> wire::IssueCursor {
-    wire::IssueCursor {
+pub fn wire_cursor(cursor: &IssueCursor) -> nessa_contract_work::shapes::IssueCursor {
+    nessa_contract_work::shapes::IssueCursor {
         incarnation: cursor.incarnation.clone(),
         change_seq: cursor.change_seq,
     }
 }
 
-pub fn cursor_from(cursor: &wire::IssueCursor) -> IssueCursor {
+pub fn cursor_from(cursor: &nessa_contract_work::shapes::IssueCursor) -> IssueCursor {
     IssueCursor {
         incarnation: cursor.incarnation.clone(),
         change_seq: cursor.change_seq,
@@ -1336,7 +1382,7 @@ pub(super) async fn project_allowed(
     board: &Owner,
     access: BoardAccess,
     project: &ProjectId,
-) -> Result<bool, wire::IssueErrorCode> {
+) -> Result<bool, nessa_contract_work::shapes::IssueErrorCode> {
     match reached(state, session, request, board, access, project, None).await {
         Ok(()) => Ok(true),
         Err(Refused::Project) => Ok(false),
@@ -1363,9 +1409,9 @@ fn shown(text: &str, cut: bool) -> (String, Option<u64>, Option<bool>) {
     }
 }
 
-fn wire_opened(values: &OpenedValues, cut: bool) -> wire::IssueOpenedValues {
+fn wire_opened(values: &OpenedValues, cut: bool) -> nessa_contract_work::shapes::IssueOpenedValues {
     let (description, _, description_cut) = shown(values.description.as_str(), cut);
-    wire::IssueOpenedValues {
+    nessa_contract_work::shapes::IssueOpenedValues {
         title: values.title.as_str().to_owned(),
         description,
         description_bytes: bytes(values.description.as_str()),
@@ -1379,8 +1425,8 @@ fn wire_opened(values: &OpenedValues, cut: bool) -> wire::IssueOpenedValues {
     }
 }
 
-fn wire_event(event: &IssueEvent, cut: bool) -> wire::IssueEvent {
-    let mut out = wire::IssueEvent {
+fn wire_event(event: &IssueEvent, cut: bool) -> nessa_contract_work::shapes::IssueEvent {
+    let mut out = nessa_contract_work::shapes::IssueEvent {
         change: String::new(),
         from: None,
         to: None,
@@ -1475,16 +1521,16 @@ fn wire_event(event: &IssueEvent, cut: bool) -> wire::IssueEvent {
     out
 }
 
-pub fn wire_entry(entry: &Entry) -> wire::IssueEntry {
+pub fn wire_entry(entry: &Entry) -> nessa_contract_work::shapes::IssueEntry {
     shaped_entry(entry, false)
 }
 
-pub fn entry_preview(entry: &Entry) -> wire::IssueEntry {
+pub fn entry_preview(entry: &Entry) -> nessa_contract_work::shapes::IssueEntry {
     shaped_entry(entry, true)
 }
 
-fn shaped_entry(entry: &Entry, cut: bool) -> wire::IssueEntry {
-    let mut out = wire::IssueEntry {
+fn shaped_entry(entry: &Entry, cut: bool) -> nessa_contract_work::shapes::IssueEntry {
+    let mut out = nessa_contract_work::shapes::IssueEntry {
         entry_id: entry.id.as_str().to_owned(),
         at: millis(entry.at),
         author: wire_actor(&entry.author),
@@ -1508,10 +1554,13 @@ fn shaped_entry(entry: &Entry, cut: bool) -> wire::IssueEntry {
             out.body_bytes = body_bytes;
             out.body_cut = body_cut;
             out.intent = Some(wire_intent(*intent));
-            out.decision = decision.as_ref().map(|decision| wire::IssueDecision {
-                thread_id: decision.thread.as_str().to_owned(),
-                decision_id: decision.decision.clone(),
-            });
+            out.decision =
+                decision
+                    .as_ref()
+                    .map(|decision| nessa_contract_work::shapes::IssueDecision {
+                        thread_id: decision.thread.as_str().to_owned(),
+                        decision_id: decision.decision.clone(),
+                    });
         }
         EntryKind::Event(event) => {
             out.kind = "event".to_owned();
@@ -1543,14 +1592,18 @@ pub(super) fn fit<A: serde::Serialize, I, T: serde::Serialize>(
     kept
 }
 
-pub fn read_page(issue: &Issue, entries: &[Entry], more: bool) -> wire::IssueReadResult {
-    let mut page = wire::IssueReadResult {
+pub fn read_page(
+    issue: &Issue,
+    entries: &[Entry],
+    more: bool,
+) -> nessa_contract_work::shapes::IssueReadResult {
+    let mut page = nessa_contract_work::shapes::IssueReadResult {
         issue: wire_issue(issue),
         entries: Vec::new(),
         more_entries: more,
     };
     let mut size = json_len(&page);
-    let mut kept: Vec<wire::IssueEntry> = Vec::new();
+    let mut kept: Vec<nessa_contract_work::shapes::IssueEntry> = Vec::new();
     for entry in entries.iter().rev() {
         let whole = shaped_entry(entry, false);
         let whole_len = json_len(&whole).saturating_add(1);

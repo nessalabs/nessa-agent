@@ -9,7 +9,7 @@ use crate::application::SelectionRecord;
 pub use grant_database::access_grants_path;
 pub use grant_database::ConversationStoreOpenError;
 use nessa_auth::application::owner_moves::OwnerMoving;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 mod model_changes;
 pub(super) use model_changes::cause_name;
 mod person_links;

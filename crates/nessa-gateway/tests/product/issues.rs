@@ -453,8 +453,8 @@ fn a_first_edit_from_an_empty_description_reads_as_the_fixture() {
 
 #[test]
 fn a_share_reaches_only_the_issue_methods_that_read_or_comment() {
+    use crate::product::method_list::ProductMethod;
     use nessa_issues::application::SharedAction;
-    use nessa_protocol::product::generated::ProductMethod;
     let shared: Vec<(&str, SharedAction)> = ProductMethod::ALL
         .iter()
         .map(|method| method.as_str())
@@ -476,7 +476,7 @@ fn a_share_reaches_only_the_issue_methods_that_read_or_comment() {
 
 #[test]
 fn a_guest_calls_exactly_the_issue_methods_a_share_reaches() {
-    use nessa_protocol::product::generated::ProductMethod;
+    use crate::product::method_list::ProductMethod;
     for method in ProductMethod::ALL
         .iter()
         .filter(|method| method.as_str().starts_with("issue."))
@@ -488,7 +488,7 @@ fn a_guest_calls_exactly_the_issue_methods_a_share_reaches() {
 
 #[test]
 fn a_guest_calls_only_the_methods_listed_here() {
-    use nessa_protocol::product::generated::ProductMethod;
+    use crate::product::method_list::ProductMethod;
     let listed = [
         "artifact.comment",
         "artifact.comments",

@@ -1,0 +1,1352 @@
+#![allow(clippy::enum_variant_names)]
+use std::time::Duration;
+
+use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane, TimeLimit, UnlistedCode};
+
+use crate::shapes;
+
+pub mod names {
+    pub const PROVIDERS_CLOSE_ISSUE: &str = "providers.closeIssue";
+    pub const PROVIDERS_PROBE: &str = "providers.probe";
+    pub const ARTIFACT_READ: &str = "artifact.read";
+    pub const ARTIFACT_GET: &str = "artifact.get";
+    pub const ARTIFACT_VERSIONS: &str = "artifact.versions";
+    pub const ARTIFACT_LIBRARY: &str = "artifact.library";
+    pub const ARTIFACT_OPENED: &str = "artifact.opened";
+    pub const ARTIFACT_REVISE: &str = "artifact.revise";
+    pub const ARTIFACT_SAVE: &str = "artifact.save";
+    pub const RECORD_LIST: &str = "record.list";
+    pub const RECORD_READ: &str = "record.read";
+    pub const RECORD_WRITE: &str = "record.write";
+    pub const RECORD_DELETE: &str = "record.delete";
+    pub const ARTIFACT_COMMENTS: &str = "artifact.comments";
+    pub const ARTIFACT_REPLIES: &str = "artifact.replies";
+    pub const ARTIFACT_COMMENT: &str = "artifact.comment";
+    pub const ARTIFACT_REPLY: &str = "artifact.reply";
+    pub const ARTIFACT_RESOLVE: &str = "artifact.resolve";
+    pub const MCP_CALL_TOOL: &str = "mcp.callTool";
+    pub const MCP_READ_RESOURCE: &str = "mcp.readResource";
+    pub const MCP_RELEASE_APP: &str = "mcp.releaseApp";
+    pub const MCP_SEND_MESSAGE: &str = "mcp.sendMessage";
+    pub const MCP_UPDATE_MODEL_CONTEXT: &str = "mcp.updateModelContext";
+    pub const MCP_SERVERS_LIST: &str = "mcpServers.list";
+    pub const MCP_SERVERS_SAVE: &str = "mcpServers.save";
+    pub const MCP_SERVERS_REMOVE: &str = "mcpServers.remove";
+    pub const MCP_SERVERS_INSPECT: &str = "mcpServers.inspect";
+    pub const MCP_SERVERS_AUTHORIZE: &str = "mcpServers.authorize";
+    pub const MCP_SERVERS_REVOKE: &str = "mcpServers.revoke";
+    pub const APPS_TRUSTED: &str = "apps.trusted";
+    pub const APPS_UNTRUST: &str = "apps.untrust";
+    pub const APPS_STARTER: &str = "apps.starter";
+    pub const APPS_REVIEW: &str = "apps.review";
+    pub const APPS_INSTALL: &str = "apps.install";
+    pub const APPS_UPDATE: &str = "apps.update";
+    pub const APPS_INSTALLED: &str = "apps.installed";
+    pub const APPS_READ: &str = "apps.read";
+    pub const APPS_CATALOGUE: &str = "apps.catalogue";
+    pub const APPS_CATALOGUE_READ: &str = "apps.catalogueRead";
+    pub const APPS_UNINSTALL: &str = "apps.uninstall";
+    pub const APPS_APPROVE_VERSION: &str = "apps.approveVersion";
+    pub const APPS_BLOCK_SOURCE: &str = "apps.blockSource";
+    pub const APPS_SET_MOUNTED: &str = "apps.setMounted";
+    pub const APPS_PERMISSIONS: &str = "apps.permissions";
+    pub const APPS_SET_PERMISSION: &str = "apps.setPermission";
+    pub const APPS_ISSUE_CREDENTIAL: &str = "apps.issueCredential";
+    pub const APPS_REVOKE_CREDENTIALS: &str = "apps.revokeCredentials";
+    pub const APPS_STOP: &str = "apps.stop";
+    pub const APPS_TRANSFER_BEGIN: &str = "apps.transferBegin";
+    pub const APPS_TRANSFER_WRITE: &str = "apps.transferWrite";
+    pub const APPS_TRANSFER_READ: &str = "apps.transferRead";
+    pub const GITHUB_LIVE_EVENTS: &str = "github.liveEvents";
+    pub const GITHUB_STATUS: &str = "github.status";
+    pub const GITHUB_CONNECT: &str = "github.connect";
+    pub const GITHUB_CANCEL: &str = "github.cancel";
+    pub const GITHUB_DISCONNECT: &str = "github.disconnect";
+    pub const GITHUB_REPOSITORIES: &str = "github.repositories";
+    pub const GITHUB_FEED: &str = "github.feed";
+    pub const GITHUB_COMMENTS: &str = "github.comments";
+    pub const GITHUB_ADD_COMMENT: &str = "github.addComment";
+    pub const GITHUB_REACT_COMMENT: &str = "github.reactComment";
+    pub const GITHUB_UNREACT_COMMENT: &str = "github.unreactComment";
+    pub const ISSUE_CREATE: &str = "issue.create";
+    pub const ISSUE_LIST: &str = "issue.list";
+    pub const ISSUE_READ: &str = "issue.read";
+    pub const ISSUE_SLOT: &str = "issue.slot";
+    pub const ISSUE_SLOT_CALL: &str = "issue.slotCall";
+    pub const ISSUE_SLOT_CLOSE: &str = "issue.slotClose";
+    pub const ISSUE_READ_TEXT: &str = "issue.readText";
+    pub const ISSUE_UPDATE: &str = "issue.update";
+    pub const ISSUE_SET_STATUS: &str = "issue.setStatus";
+    pub const ISSUE_HAND_OFF: &str = "issue.handOff";
+    pub const ISSUE_SET_HELPER: &str = "issue.setHelper";
+    pub const ISSUE_COMMENT: &str = "issue.comment";
+    pub const ISSUE_LINK_EXTERNAL: &str = "issue.linkExternal";
+    pub const ISSUE_READ_SOURCE: &str = "issue.readSource";
+    pub const ISSUE_SET_SOURCE: &str = "issue.setSource";
+    pub const ISSUE_SYNC: &str = "issue.sync";
+    pub const ISSUE_READ_GITHUB: &str = "issue.readGithub";
+    pub const ISSUE_FOLLOW: &str = "issue.follow";
+    pub const ISSUE_CHILDREN: &str = "issue.children";
+    pub const ARTIFACT_CREATE: &str = "artifact.create";
+    pub const ARTIFACT_RENAME: &str = "artifact.rename";
+    pub const ARTIFACT_MOVE: &str = "artifact.move";
+    pub const ARTIFACT_DELETE: &str = "artifact.delete";
+    pub const ARTIFACT_CHATS: &str = "artifact.chats";
+    pub const ARTIFACT_LINK: &str = "artifact.link";
+    pub const ARTIFACT_UNLINK: &str = "artifact.unlink";
+    pub const ARTIFACT_FOLLOW: &str = "artifact.follow";
+    pub const FOLDER_LIST: &str = "folder.list";
+    pub const FOLDER_CREATE: &str = "folder.create";
+    pub const FOLDER_RENAME: &str = "folder.rename";
+    pub const FOLDER_MOVE: &str = "folder.move";
+    pub const FOLDER_DELETE: &str = "folder.delete";
+    pub const ALL: &[&str] = &[
+        PROVIDERS_CLOSE_ISSUE,
+        PROVIDERS_PROBE,
+        ARTIFACT_READ,
+        ARTIFACT_GET,
+        ARTIFACT_VERSIONS,
+        ARTIFACT_LIBRARY,
+        ARTIFACT_OPENED,
+        ARTIFACT_REVISE,
+        ARTIFACT_SAVE,
+        RECORD_LIST,
+        RECORD_READ,
+        RECORD_WRITE,
+        RECORD_DELETE,
+        ARTIFACT_COMMENTS,
+        ARTIFACT_REPLIES,
+        ARTIFACT_COMMENT,
+        ARTIFACT_REPLY,
+        ARTIFACT_RESOLVE,
+        MCP_CALL_TOOL,
+        MCP_READ_RESOURCE,
+        MCP_RELEASE_APP,
+        MCP_SEND_MESSAGE,
+        MCP_UPDATE_MODEL_CONTEXT,
+        MCP_SERVERS_LIST,
+        MCP_SERVERS_SAVE,
+        MCP_SERVERS_REMOVE,
+        MCP_SERVERS_INSPECT,
+        MCP_SERVERS_AUTHORIZE,
+        MCP_SERVERS_REVOKE,
+        APPS_TRUSTED,
+        APPS_UNTRUST,
+        APPS_STARTER,
+        APPS_REVIEW,
+        APPS_INSTALL,
+        APPS_UPDATE,
+        APPS_INSTALLED,
+        APPS_READ,
+        APPS_CATALOGUE,
+        APPS_CATALOGUE_READ,
+        APPS_UNINSTALL,
+        APPS_APPROVE_VERSION,
+        APPS_BLOCK_SOURCE,
+        APPS_SET_MOUNTED,
+        APPS_PERMISSIONS,
+        APPS_SET_PERMISSION,
+        APPS_ISSUE_CREDENTIAL,
+        APPS_REVOKE_CREDENTIALS,
+        APPS_STOP,
+        APPS_TRANSFER_BEGIN,
+        APPS_TRANSFER_WRITE,
+        APPS_TRANSFER_READ,
+        GITHUB_LIVE_EVENTS,
+        GITHUB_STATUS,
+        GITHUB_CONNECT,
+        GITHUB_CANCEL,
+        GITHUB_DISCONNECT,
+        GITHUB_REPOSITORIES,
+        GITHUB_FEED,
+        GITHUB_COMMENTS,
+        GITHUB_ADD_COMMENT,
+        GITHUB_REACT_COMMENT,
+        GITHUB_UNREACT_COMMENT,
+        ISSUE_CREATE,
+        ISSUE_LIST,
+        ISSUE_READ,
+        ISSUE_SLOT,
+        ISSUE_SLOT_CALL,
+        ISSUE_SLOT_CLOSE,
+        ISSUE_READ_TEXT,
+        ISSUE_UPDATE,
+        ISSUE_SET_STATUS,
+        ISSUE_HAND_OFF,
+        ISSUE_SET_HELPER,
+        ISSUE_COMMENT,
+        ISSUE_LINK_EXTERNAL,
+        ISSUE_READ_SOURCE,
+        ISSUE_SET_SOURCE,
+        ISSUE_SYNC,
+        ISSUE_READ_GITHUB,
+        ISSUE_FOLLOW,
+        ISSUE_CHILDREN,
+        ARTIFACT_CREATE,
+        ARTIFACT_RENAME,
+        ARTIFACT_MOVE,
+        ARTIFACT_DELETE,
+        ARTIFACT_CHATS,
+        ARTIFACT_LINK,
+        ARTIFACT_UNLINK,
+        ARTIFACT_FOLLOW,
+        FOLDER_LIST,
+        FOLDER_CREATE,
+        FOLDER_RENAME,
+        FOLDER_MOVE,
+        FOLDER_DELETE,
+    ];
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueFollowError {
+    FollowLimitReached,
+    IssueNotPermitted,
+}
+impl ErrorCode for IssueFollowError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
+            Self::IssueNotPermitted => "issue_not_permitted",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactFollowError {
+    FollowLimitReached,
+    ArtifactNotFound,
+}
+impl ErrorCode for ArtifactFollowError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
+            Self::ArtifactNotFound => "artifact_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderListError {
+    LibraryStorageUnavailable,
+}
+impl ErrorCode for FolderListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::LibraryStorageUnavailable => "library_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderCreateError {
+    FolderNotFound,
+    ProjectNotFound,
+    DifferentOwner,
+    LibraryLimitReached,
+    RequestConflict,
+    LibraryStorageUnavailable,
+}
+impl ErrorCode for FolderCreateError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FolderNotFound => "folder_not_found",
+            Self::ProjectNotFound => "project_not_found",
+            Self::DifferentOwner => "different_owner",
+            Self::LibraryLimitReached => "library_limit_reached",
+            Self::RequestConflict => "request_conflict",
+            Self::LibraryStorageUnavailable => "library_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderRenameError {
+    FolderNotFound,
+    StaleChange,
+    RequestConflict,
+    LibraryStorageUnavailable,
+}
+impl ErrorCode for FolderRenameError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FolderNotFound => "folder_not_found",
+            Self::StaleChange => "stale_change",
+            Self::RequestConflict => "request_conflict",
+            Self::LibraryStorageUnavailable => "library_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderMoveError {
+    FolderNotFound,
+    ProjectNotFound,
+    FolderCycle,
+    DifferentOwner,
+    LibraryLimitReached,
+    RequestConflict,
+    LibraryStorageUnavailable,
+}
+impl ErrorCode for FolderMoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FolderNotFound => "folder_not_found",
+            Self::ProjectNotFound => "project_not_found",
+            Self::FolderCycle => "folder_cycle",
+            Self::DifferentOwner => "different_owner",
+            Self::LibraryLimitReached => "library_limit_reached",
+            Self::RequestConflict => "request_conflict",
+            Self::LibraryStorageUnavailable => "library_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderDeleteError {
+    FolderNotFound,
+    RequestConflict,
+    LibraryStorageUnavailable,
+}
+impl ErrorCode for FolderDeleteError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FolderNotFound => "folder_not_found",
+            Self::RequestConflict => "request_conflict",
+            Self::LibraryStorageUnavailable => "library_storage_unavailable",
+        }
+    }
+}
+pub struct ProvidersCloseIssue;
+impl Method for ProvidersCloseIssue {
+    const NAME: &'static str = names::PROVIDERS_CLOSE_ISSUE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ProviderCloseParams;
+    type Answer = shapes::ProviderCloseResult;
+    type Error = UnlistedCode;
+}
+pub struct ProvidersProbe;
+impl Method for ProvidersProbe {
+    const NAME: &'static str = names::PROVIDERS_PROBE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ProviderProbeParams;
+    type Answer = shapes::ProviderProbeResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactRead;
+impl Method for ArtifactRead {
+    const NAME: &'static str = names::ARTIFACT_READ;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::ArtifactReads;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ArtifactReadParams;
+    type Answer = shapes::ArtifactReadResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactGet;
+impl Method for ArtifactGet {
+    const NAME: &'static str = names::ARTIFACT_GET;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ArtifactGetParams;
+    type Answer = shapes::ArtifactGetResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactVersions;
+impl Method for ArtifactVersions {
+    const NAME: &'static str = names::ARTIFACT_VERSIONS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ArtifactVersionsParams;
+    type Answer = shapes::ArtifactVersionsResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactLibrary;
+impl Method for ArtifactLibrary {
+    const NAME: &'static str = names::ARTIFACT_LIBRARY;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ArtifactLibraryParams;
+    type Answer = shapes::ArtifactLibraryResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactOpened;
+impl Method for ArtifactOpened {
+    const NAME: &'static str = names::ARTIFACT_OPENED;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ArtifactOpenedParams;
+    type Answer = shapes::ArtifactOpenedResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactRevise;
+impl Method for ArtifactRevise {
+    const NAME: &'static str = names::ARTIFACT_REVISE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("artifacts.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ArtifactReviseParams;
+    type Answer = shapes::ArtifactWriteResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactSave;
+impl Method for ArtifactSave {
+    const NAME: &'static str = names::ARTIFACT_SAVE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("artifacts.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ArtifactSaveParams;
+    type Answer = shapes::ArtifactSaveResult;
+    type Error = UnlistedCode;
+}
+pub struct RecordList;
+impl Method for RecordList {
+    const NAME: &'static str = names::RECORD_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppRecordListParams;
+    type Answer = shapes::AppRecordListResult;
+    type Error = UnlistedCode;
+}
+pub struct RecordRead;
+impl Method for RecordRead {
+    const NAME: &'static str = names::RECORD_READ;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppRecordReadParams;
+    type Answer = shapes::AppRecordReadResult;
+    type Error = UnlistedCode;
+}
+pub struct RecordWrite;
+impl Method for RecordWrite {
+    const NAME: &'static str = names::RECORD_WRITE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("records.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppRecordWriteParams;
+    type Answer = shapes::AppRecordWriteResult;
+    type Error = UnlistedCode;
+}
+pub struct RecordDelete;
+impl Method for RecordDelete {
+    const NAME: &'static str = names::RECORD_DELETE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("records.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppRecordDeleteParams;
+    type Answer = shapes::AppRecordDeleteResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactComments;
+impl Method for ArtifactComments {
+    const NAME: &'static str = names::ARTIFACT_COMMENTS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ArtifactCommentsParams;
+    type Answer = shapes::ArtifactCommentsResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactReplies;
+impl Method for ArtifactReplies {
+    const NAME: &'static str = names::ARTIFACT_REPLIES;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ArtifactRepliesParams;
+    type Answer = shapes::ArtifactRepliesResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactComment;
+impl Method for ArtifactComment {
+    const NAME: &'static str = names::ARTIFACT_COMMENT;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("artifacts.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ArtifactCommentParams;
+    type Answer = shapes::ArtifactCommentResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactReply;
+impl Method for ArtifactReply {
+    const NAME: &'static str = names::ARTIFACT_REPLY;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("artifacts.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ArtifactReplyParams;
+    type Answer = shapes::ArtifactCommentResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactResolve;
+impl Method for ArtifactResolve {
+    const NAME: &'static str = names::ARTIFACT_RESOLVE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("artifacts.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ArtifactResolveParams;
+    type Answer = shapes::ArtifactCommentResult;
+    type Error = UnlistedCode;
+}
+pub struct McpCallTool;
+impl Method for McpCallTool {
+    const NAME: &'static str = names::MCP_CALL_TOOL;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::AppCalls;
+    const GRANT: Option<&'static str> = Some("plugins.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(370000));
+    type Params = shapes::McpCallToolParams;
+    type Answer = shapes::McpCallToolResult;
+    type Error = UnlistedCode;
+}
+pub struct McpReadResource;
+impl Method for McpReadResource {
+    const NAME: &'static str = names::MCP_READ_RESOURCE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::AppCalls;
+    const GRANT: Option<&'static str> = Some("plugins.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(370000));
+    type Params = shapes::McpReadResourceParams;
+    type Answer = shapes::McpReadResourceResult;
+    type Error = UnlistedCode;
+}
+pub struct McpReleaseApp;
+impl Method for McpReleaseApp {
+    const NAME: &'static str = names::MCP_RELEASE_APP;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("plugins.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::McpReleaseAppParams;
+    type Answer = nessa_product_values::shapes::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct McpSendMessage;
+impl Method for McpSendMessage {
+    const NAME: &'static str = names::MCP_SEND_MESSAGE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::AppCalls;
+    const GRANT: Option<&'static str> = Some("plugins.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(370000));
+    type Params = shapes::McpSendMessageParams;
+    type Answer = shapes::McpSendMessageResult;
+    type Error = UnlistedCode;
+}
+pub struct McpUpdateModelContext;
+impl Method for McpUpdateModelContext {
+    const NAME: &'static str = names::MCP_UPDATE_MODEL_CONTEXT;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::AppCalls;
+    const GRANT: Option<&'static str> = Some("plugins.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(370000));
+    type Params = shapes::McpUpdateModelContextParams;
+    type Answer = nessa_product_values::shapes::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct McpServersList;
+impl Method for McpServersList {
+    const NAME: &'static str = names::MCP_SERVERS_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::McpServersListResult;
+    type Error = shapes::McpServersErrorCode;
+}
+pub struct McpServersSave;
+impl Method for McpServersSave {
+    const NAME: &'static str = names::MCP_SERVERS_SAVE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::McpServersSaveParams;
+    type Answer = shapes::McpServersWriteResult;
+    type Error = shapes::McpServersErrorCode;
+}
+pub struct McpServersRemove;
+impl Method for McpServersRemove {
+    const NAME: &'static str = names::MCP_SERVERS_REMOVE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::McpServersRemoveParams;
+    type Answer = shapes::McpServersWriteResult;
+    type Error = shapes::McpServersErrorCode;
+}
+pub struct McpServersInspect;
+impl Method for McpServersInspect {
+    const NAME: &'static str = names::MCP_SERVERS_INSPECT;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
+    type Params = shapes::McpServersInspectParams;
+    type Answer = shapes::McpServersInspectResult;
+    type Error = shapes::McpServersErrorCode;
+}
+pub struct McpServersAuthorize;
+impl Method for McpServersAuthorize {
+    const NAME: &'static str = names::MCP_SERVERS_AUTHORIZE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::McpServersAuthorizeParams;
+    type Answer = shapes::McpServersAuthorizeResult;
+    type Error = shapes::McpServersErrorCode;
+}
+pub struct McpServersRevoke;
+impl Method for McpServersRevoke {
+    const NAME: &'static str = names::MCP_SERVERS_REVOKE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::McpServersRevokeParams;
+    type Answer = shapes::McpServersRevokeResult;
+    type Error = shapes::McpServersErrorCode;
+}
+pub struct AppsTrusted;
+impl Method for AppsTrusted {
+    const NAME: &'static str = names::APPS_TRUSTED;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::AppsTrustedResult;
+    type Error = UnlistedCode;
+}
+pub struct AppsUntrust;
+impl Method for AppsUntrust {
+    const NAME: &'static str = names::APPS_UNTRUST;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppsUntrustParams;
+    type Answer = shapes::AppsUntrustResult;
+    type Error = UnlistedCode;
+}
+pub struct AppsStarter;
+impl Method for AppsStarter {
+    const NAME: &'static str = names::APPS_STARTER;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppsStarterParams;
+    type Answer = shapes::AppsPackageResult;
+    type Error = shapes::AppsErrorCode;
+}
+pub struct AppsReview;
+impl Method for AppsReview {
+    const NAME: &'static str = names::APPS_REVIEW;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppsReviewParams;
+    type Answer = shapes::AppReview;
+    type Error = shapes::AppsErrorCode;
+}
+pub struct AppsInstall;
+impl Method for AppsInstall {
+    const NAME: &'static str = names::APPS_INSTALL;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppsInstallParams;
+    type Answer = shapes::AppsInstallResult;
+    type Error = shapes::AppsErrorCode;
+}
+pub struct AppsUpdate;
+impl Method for AppsUpdate {
+    const NAME: &'static str = names::APPS_UPDATE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppsUpdateParams;
+    type Answer = shapes::AppsUpdateResult;
+    type Error = shapes::AppsErrorCode;
+}
+pub struct AppsInstalled;
+impl Method for AppsInstalled {
+    const NAME: &'static str = names::APPS_INSTALLED;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::AppsInstalledResult;
+    type Error = shapes::AppsErrorCode;
+}
+pub struct AppsRead;
+impl Method for AppsRead {
+    const NAME: &'static str = names::APPS_READ;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppsReadParams;
+    type Answer = shapes::AppsPackageResult;
+    type Error = shapes::AppsErrorCode;
+}
+pub struct AppsCatalogue;
+impl Method for AppsCatalogue {
+    const NAME: &'static str = names::APPS_CATALOGUE;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::AppsCatalogueResult;
+    type Error = shapes::AppsErrorCode;
+}
+pub struct AppsCatalogueRead;
+impl Method for AppsCatalogueRead {
+    const NAME: &'static str = names::APPS_CATALOGUE_READ;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppsCatalogueReadParams;
+    type Answer = shapes::AppsPackageResult;
+    type Error = shapes::AppsErrorCode;
+}
+pub struct AppsUninstall;
+impl Method for AppsUninstall {
+    const NAME: &'static str = names::APPS_UNINSTALL;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppsUninstallParams;
+    type Answer = shapes::AppsUninstallResult;
+    type Error = shapes::AppsErrorCode;
+}
+pub struct AppsApproveVersion;
+impl Method for AppsApproveVersion {
+    const NAME: &'static str = names::APPS_APPROVE_VERSION;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("org.policy.set");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppsApproveVersionParams;
+    type Answer = shapes::AppsApproveVersionResult;
+    type Error = shapes::AppsErrorCode;
+}
+pub struct AppsBlockSource;
+impl Method for AppsBlockSource {
+    const NAME: &'static str = names::APPS_BLOCK_SOURCE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("org.policy.set");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppsBlockSourceParams;
+    type Answer = shapes::AppsBlockSourceResult;
+    type Error = shapes::AppsErrorCode;
+}
+pub struct AppsSetMounted;
+impl Method for AppsSetMounted {
+    const NAME: &'static str = names::APPS_SET_MOUNTED;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppsSetMountedParams;
+    type Answer = shapes::AppsSetMountedResult;
+    type Error = shapes::AppsErrorCode;
+}
+pub struct AppsPermissions;
+impl Method for AppsPermissions {
+    const NAME: &'static str = names::APPS_PERMISSIONS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppsPermissionsParams;
+    type Answer = shapes::AppsPermissionsResult;
+    type Error = shapes::AppsErrorCode;
+}
+pub struct AppsSetPermission;
+impl Method for AppsSetPermission {
+    const NAME: &'static str = names::APPS_SET_PERMISSION;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppsSetPermissionParams;
+    type Answer = shapes::AppsSetPermissionResult;
+    type Error = shapes::AppsErrorCode;
+}
+pub struct AppsIssueCredential;
+impl Method for AppsIssueCredential {
+    const NAME: &'static str = names::APPS_ISSUE_CREDENTIAL;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppsIssueCredentialParams;
+    type Answer = shapes::AppsIssueCredentialResult;
+    type Error = shapes::AppsErrorCode;
+}
+pub struct AppsRevokeCredentials;
+impl Method for AppsRevokeCredentials {
+    const NAME: &'static str = names::APPS_REVOKE_CREDENTIALS;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppsRevokeCredentialsParams;
+    type Answer = shapes::AppsRevokeCredentialsResult;
+    type Error = shapes::AppsErrorCode;
+}
+pub struct AppsStop;
+impl Method for AppsStop {
+    const NAME: &'static str = names::APPS_STOP;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppsStopParams;
+    type Answer = shapes::AppsStopResult;
+    type Error = shapes::AppsErrorCode;
+}
+pub struct AppsTransferBegin;
+impl Method for AppsTransferBegin {
+    const NAME: &'static str = names::APPS_TRANSFER_BEGIN;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppsTransferBeginParams;
+    type Answer = shapes::AppsTransferBeginResult;
+    type Error = shapes::AppsErrorCode;
+}
+pub struct AppsTransferWrite;
+impl Method for AppsTransferWrite {
+    const NAME: &'static str = names::APPS_TRANSFER_WRITE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppsTransferWriteParams;
+    type Answer = shapes::AppsTransferWriteResult;
+    type Error = shapes::AppsErrorCode;
+}
+pub struct AppsTransferRead;
+impl Method for AppsTransferRead {
+    const NAME: &'static str = names::APPS_TRANSFER_READ;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AppsTransferReadParams;
+    type Answer = shapes::AppsTransferReadResult;
+    type Error = shapes::AppsErrorCode;
+}
+pub struct GithubLiveEvents;
+impl Method for GithubLiveEvents {
+    const NAME: &'static str = names::GITHUB_LIVE_EVENTS;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::GithubLiveEventsParams;
+    type Answer = shapes::GithubConnection;
+    type Error = shapes::GithubErrorCode;
+}
+pub struct GithubStatus;
+impl Method for GithubStatus {
+    const NAME: &'static str = names::GITHUB_STATUS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::GithubConnection;
+    type Error = shapes::GithubErrorCode;
+}
+pub struct GithubConnect;
+impl Method for GithubConnect {
+    const NAME: &'static str = names::GITHUB_CONNECT;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::GithubConnection;
+    type Error = shapes::GithubErrorCode;
+}
+pub struct GithubCancel;
+impl Method for GithubCancel {
+    const NAME: &'static str = names::GITHUB_CANCEL;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::GithubConnection;
+    type Error = shapes::GithubErrorCode;
+}
+pub struct GithubDisconnect;
+impl Method for GithubDisconnect {
+    const NAME: &'static str = names::GITHUB_DISCONNECT;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::GithubConnection;
+    type Error = shapes::GithubErrorCode;
+}
+pub struct GithubRepositories;
+impl Method for GithubRepositories {
+    const NAME: &'static str = names::GITHUB_REPOSITORIES;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::GithubRepositoriesResult;
+    type Error = shapes::GithubErrorCode;
+}
+pub struct GithubFeed;
+impl Method for GithubFeed {
+    const NAME: &'static str = names::GITHUB_FEED;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::GithubFeedParams;
+    type Answer = shapes::GithubFeedResult;
+    type Error = shapes::GithubErrorCode;
+}
+pub struct GithubComments;
+impl Method for GithubComments {
+    const NAME: &'static str = names::GITHUB_COMMENTS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::GithubCommentsParams;
+    type Answer = shapes::GithubCommentsResult;
+    type Error = shapes::GithubErrorCode;
+}
+pub struct GithubAddComment;
+impl Method for GithubAddComment {
+    const NAME: &'static str = names::GITHUB_ADD_COMMENT;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::GithubAddCommentParams;
+    type Answer = shapes::GithubAddCommentResult;
+    type Error = shapes::GithubErrorCode;
+}
+pub struct GithubReactComment;
+impl Method for GithubReactComment {
+    const NAME: &'static str = names::GITHUB_REACT_COMMENT;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::GithubReactCommentParams;
+    type Answer = shapes::GithubReactCommentResult;
+    type Error = shapes::GithubErrorCode;
+}
+pub struct GithubUnreactComment;
+impl Method for GithubUnreactComment {
+    const NAME: &'static str = names::GITHUB_UNREACT_COMMENT;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::GithubUnreactCommentParams;
+    type Answer = shapes::GithubUnreactCommentResult;
+    type Error = shapes::GithubErrorCode;
+}
+pub struct IssueCreate;
+impl Method for IssueCreate {
+    const NAME: &'static str = names::ISSUE_CREATE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::IssueCreateParams;
+    type Answer = shapes::IssueCreateResult;
+    type Error = shapes::IssueErrorCode;
+}
+pub struct IssueList;
+impl Method for IssueList {
+    const NAME: &'static str = names::ISSUE_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::IssueListParams;
+    type Answer = shapes::IssueListResult;
+    type Error = shapes::IssueErrorCode;
+}
+pub struct IssueRead;
+impl Method for IssueRead {
+    const NAME: &'static str = names::ISSUE_READ;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::IssueReadParams;
+    type Answer = shapes::IssueReadResult;
+    type Error = shapes::IssueErrorCode;
+}
+pub struct IssueSlot;
+impl Method for IssueSlot {
+    const NAME: &'static str = names::ISSUE_SLOT;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::IssueSlotParams;
+    type Answer = shapes::IssueSlotResult;
+    type Error = shapes::IssueErrorCode;
+}
+pub struct IssueSlotCall;
+impl Method for IssueSlotCall {
+    const NAME: &'static str = names::ISSUE_SLOT_CALL;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::IssueSlotCallParams;
+    type Answer = shapes::IssueSlotCallResult;
+    type Error = shapes::IssueErrorCode;
+}
+pub struct IssueSlotClose;
+impl Method for IssueSlotClose {
+    const NAME: &'static str = names::ISSUE_SLOT_CLOSE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::IssueSlotCloseParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = shapes::IssueErrorCode;
+}
+pub struct IssueReadText;
+impl Method for IssueReadText {
+    const NAME: &'static str = names::ISSUE_READ_TEXT;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::IssueReadTextParams;
+    type Answer = shapes::IssueReadTextResult;
+    type Error = shapes::IssueErrorCode;
+}
+pub struct IssueUpdate;
+impl Method for IssueUpdate {
+    const NAME: &'static str = names::ISSUE_UPDATE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::IssueUpdateParams;
+    type Answer = shapes::IssueUpdateResult;
+    type Error = shapes::IssueErrorCode;
+}
+pub struct IssueSetStatus;
+impl Method for IssueSetStatus {
+    const NAME: &'static str = names::ISSUE_SET_STATUS;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::IssueSetStatusParams;
+    type Answer = shapes::IssueSetStatusResult;
+    type Error = shapes::IssueErrorCode;
+}
+pub struct IssueHandOff;
+impl Method for IssueHandOff {
+    const NAME: &'static str = names::ISSUE_HAND_OFF;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::IssueHandOffParams;
+    type Answer = shapes::IssueHandOffResult;
+    type Error = shapes::IssueErrorCode;
+}
+pub struct IssueSetHelper;
+impl Method for IssueSetHelper {
+    const NAME: &'static str = names::ISSUE_SET_HELPER;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::IssueSetHelperParams;
+    type Answer = shapes::IssueSetHelperResult;
+    type Error = shapes::IssueErrorCode;
+}
+pub struct IssueComment;
+impl Method for IssueComment {
+    const NAME: &'static str = names::ISSUE_COMMENT;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::IssueCommentParams;
+    type Answer = shapes::IssueCommentResult;
+    type Error = shapes::IssueErrorCode;
+}
+pub struct IssueLinkExternal;
+impl Method for IssueLinkExternal {
+    const NAME: &'static str = names::ISSUE_LINK_EXTERNAL;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::IssueLinkExternalParams;
+    type Answer = shapes::IssueLinkExternalResult;
+    type Error = shapes::IssueErrorCode;
+}
+pub struct IssueReadSource;
+impl Method for IssueReadSource {
+    const NAME: &'static str = names::ISSUE_READ_SOURCE;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::IssueReadSourceParams;
+    type Answer = shapes::IssueSourceResult;
+    type Error = shapes::IssueErrorCode;
+}
+pub struct IssueSetSource;
+impl Method for IssueSetSource {
+    const NAME: &'static str = names::ISSUE_SET_SOURCE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::IssueSetSourceParams;
+    type Answer = shapes::IssueSourceResult;
+    type Error = shapes::IssueErrorCode;
+}
+pub struct IssueSync;
+impl Method for IssueSync {
+    const NAME: &'static str = names::ISSUE_SYNC;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::IssueSyncParams;
+    type Answer = shapes::IssueSyncResult;
+    type Error = shapes::IssueErrorCode;
+}
+pub struct IssueReadGithub;
+impl Method for IssueReadGithub {
+    const NAME: &'static str = names::ISSUE_READ_GITHUB;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::IssueReadGithubParams;
+    type Answer = shapes::IssueReadGithubResult;
+    type Error = shapes::IssueErrorCode;
+}
+pub struct IssueFollow;
+impl Method for IssueFollow {
+    const NAME: &'static str = names::ISSUE_FOLLOW;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::IssueFollowParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = IssueFollowError;
+}
+pub struct IssueChildren;
+impl Method for IssueChildren {
+    const NAME: &'static str = names::ISSUE_CHILDREN;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::IssueChildrenParams;
+    type Answer = shapes::IssueChildrenResult;
+    type Error = shapes::IssueErrorCode;
+}
+pub struct ArtifactCreate;
+impl Method for ArtifactCreate {
+    const NAME: &'static str = names::ARTIFACT_CREATE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("artifacts.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ArtifactCreateParams;
+    type Answer = shapes::ArtifactPlacement;
+    type Error = shapes::LibraryErrorCode;
+}
+pub struct ArtifactRename;
+impl Method for ArtifactRename {
+    const NAME: &'static str = names::ARTIFACT_RENAME;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("artifacts.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ArtifactRenameParams;
+    type Answer = shapes::ArtifactPlacement;
+    type Error = shapes::LibraryErrorCode;
+}
+pub struct ArtifactMove;
+impl Method for ArtifactMove {
+    const NAME: &'static str = names::ARTIFACT_MOVE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("artifacts.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ArtifactMoveParams;
+    type Answer = shapes::ArtifactPlacement;
+    type Error = shapes::LibraryErrorCode;
+}
+pub struct ArtifactDelete;
+impl Method for ArtifactDelete {
+    const NAME: &'static str = names::ARTIFACT_DELETE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("artifacts.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ArtifactDeleteParams;
+    type Answer = shapes::LibraryChangeResult;
+    type Error = shapes::LibraryErrorCode;
+}
+pub struct ArtifactChats;
+impl Method for ArtifactChats {
+    const NAME: &'static str = names::ARTIFACT_CHATS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ArtifactChatsParams;
+    type Answer = shapes::ArtifactChatsResult;
+    type Error = shapes::LibraryErrorCode;
+}
+pub struct ArtifactLink;
+impl Method for ArtifactLink {
+    const NAME: &'static str = names::ARTIFACT_LINK;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("artifacts.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ArtifactLinkParams;
+    type Answer = shapes::LibraryChangeResult;
+    type Error = shapes::LibraryErrorCode;
+}
+pub struct ArtifactUnlink;
+impl Method for ArtifactUnlink {
+    const NAME: &'static str = names::ARTIFACT_UNLINK;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("artifacts.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ArtifactLinkParams;
+    type Answer = shapes::LibraryChangeResult;
+    type Error = shapes::LibraryErrorCode;
+}
+pub struct ArtifactFollow;
+impl Method for ArtifactFollow {
+    const NAME: &'static str = names::ARTIFACT_FOLLOW;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ArtifactFollowParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = ArtifactFollowError;
+}
+pub struct FolderList;
+impl Method for FolderList {
+    const NAME: &'static str = names::FOLDER_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::FolderListParams;
+    type Answer = shapes::FolderListResult;
+    type Error = FolderListError;
+}
+pub struct FolderCreate;
+impl Method for FolderCreate {
+    const NAME: &'static str = names::FOLDER_CREATE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("artifacts.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::FolderCreateParams;
+    type Answer = shapes::FolderChangeResult;
+    type Error = FolderCreateError;
+}
+pub struct FolderRename;
+impl Method for FolderRename {
+    const NAME: &'static str = names::FOLDER_RENAME;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("artifacts.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::FolderRenameParams;
+    type Answer = shapes::FolderChangeResult;
+    type Error = FolderRenameError;
+}
+pub struct FolderMove;
+impl Method for FolderMove {
+    const NAME: &'static str = names::FOLDER_MOVE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("artifacts.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::FolderMoveParams;
+    type Answer = shapes::FolderChangeResult;
+    type Error = FolderMoveError;
+}
+pub struct FolderDelete;
+impl Method for FolderDelete {
+    const NAME: &'static str = names::FOLDER_DELETE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("artifacts.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::FolderDeleteParams;
+    type Answer = shapes::LibraryChangeResult;
+    type Error = FolderDeleteError;
+}
