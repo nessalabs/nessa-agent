@@ -28,7 +28,7 @@ import {
   answerShapes,
   answerShapesTypescript,
 } from "./product-protocol/answer-shapes.mjs"
-import { errorEnumByMethod } from "./product-protocol/method-errors.mjs"
+import { errorEnumsByMethod } from "./product-protocol/method-errors.mjs"
 import { methodGroups, typescriptGroups } from "./product-protocol/method-groups.mjs"
 import { methodFacts, typescriptMethodRules } from "./product-protocol/method-facts.mjs"
 import {
@@ -38,6 +38,7 @@ import {
 } from "./product-protocol/time-limits.mjs"
 import {
   methodTypeName,
+  ownErrorDetails,
   rustMethodTypes,
   rustValues,
   sharedErrorEntries,
@@ -125,13 +126,14 @@ const factTable = JSON.parse(
   readFileSync(resolve(root, "protocol/product/method-facts.json"), "utf8"),
 )
 for (const key of Object.keys(factTable))
-  if (!["methods", "sharedErrorDetails", "timeLimits"].includes(key))
+  if (!["methods", "sharedErrorDetails", "errorDetails", "timeLimits"].includes(key))
     throw new Error(`Unknown key ${key} in protocol/product/method-facts.json`)
 const errorFields = sharedErrorFields(
   factTable.sharedErrorDetails,
   sharedErrors,
   schema.$defs,
 )
+const errorEnums = errorEnumsByMethod(Object.keys(productMethods), schema.$defs)
 const readyMethods = Object.keys(productMethods).filter(
   (method) => method !== manifest.handshakeMethod,
 )
@@ -270,7 +272,7 @@ const facts = methodFacts({
   facts: factTable.methods,
   sharedErrors,
   methods: productMethods,
-  errorEnums: errorEnumByMethod(Object.keys(productMethods), schema.$defs),
+  errorEnums,
   defs: schema.$defs,
   hints: surfaceHints,
   names,
@@ -1383,6 +1385,7 @@ const formattedMethods = spawnSync("rustfmt", ["--edition", "2021"], {
     facts,
     defs: schema.$defs,
     sharedEnums: sharedOutcomes,
+    errorDetails: ownErrorDetails(factTable.errorDetails, schema.$defs, errorEnums),
     externalTypes: Object.fromEntries(
       Object.entries(schema.$defs).flatMap(([name, def]) =>
         def["x-rust-type"] ? [[name, def["x-rust-type"]]] : [],

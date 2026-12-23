@@ -1,4 +1,4 @@
-import { errorEnumByMethod } from "./method-errors.mjs"
+import { errorEnumsByMethod } from "./method-errors.mjs"
 import { rustTimeLimit } from "./time-limits.mjs"
 
 export function methodTypeName(method) {
@@ -15,12 +15,19 @@ export function rustMethodTypes({
   sharedEnums,
   externalTypes,
   errorTable,
+  errorDetails,
 }) {
   const names = Object.keys(methods)
-  const errors = errorEnumByMethod(names, defs, errorTable)
+  const enums = errorEnumsByMethod(names, defs, errorTable)
   const listed = names.filter((method) => facts[method].errors !== undefined)
   const unlisted = names.filter((method) => facts[method].errors === undefined)
-  const found = new Set(unlisted.map((method) => errors[method]))
+  const enumOf = (method) => {
+    if (enums[method].length > 1)
+      throw new Error(`${method} has codes of several enums, so list its errors`)
+    return enums[method][0] ?? null
+  }
+  const errors = Object.fromEntries(unlisted.map((method) => [method, enumOf(method)]))
+  const found = new Set(Object.values(errors))
   const used = Object.keys(defs).filter((name) => found.has(name))
   const path = (name) =>
     Object.hasOwn(externalTypes, name) ? externalTypes[name] : `dto::${name}`
@@ -57,7 +64,7 @@ use std::time::Duration;
 
 use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane, TimeLimit};
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::generated as dto;
 use crate::product_contract::generated as outcomes;
@@ -70,20 +77,55 @@ impl ErrorCode for UnlistedCode {
     }
 }
 ${used.map((name) => `impl ErrorCode for ${errorPath(name)} { fn code(&self) -> &'static str { self.as_str() } }`).join("\n")}
-${unions}${listed.map((method) => methodErrorType(`${methodTypeName(method)}Error`, facts[method].errors)).join("\n")}${markers.join("")}`
+${unions}${listed.map((method) => methodErrorType(`${methodTypeName(method)}Error`, facts[method].errors, errorDetails)).join("\n")}${markers.join("")}`
 }
 
 const variantName = (code) => methodTypeName(code.replaceAll("_", "."))
 
-function methodErrorType(name, codes) {
+export function ownErrorDetails(details, defs, enums) {
+  const codes = new Set(
+    [...new Set(Object.values(enums).flat())].flatMap((name) => defs[name].enum),
+  )
+  for (const [code, fields] of Object.entries(details)) {
+    if (!codes.has(code)) throw new Error(`Details name ${code}, which no method gives`)
+    if (!Array.isArray(fields) || fields.length === 0)
+      throw new Error(`Details of ${code} say nothing`)
+    for (const field of fields)
+      if (typeof field !== "string" || !/^[a-z]+$/.test(field))
+        throw new Error(`Details of ${code}: ${field} must be one lowercase word`)
+  }
+  return details
+}
+
+function methodErrorType(name, codes, details) {
   if (new Set(codes.map(variantName)).size !== codes.length)
     throw new Error(`Two codes of ${name} have the same Rust name`)
+  const fieldsOf = (code) => (Object.hasOwn(details, code) ? details[code] : [])
+  const variant = (code) => {
+    const fields = fieldsOf(code).map((field) => `${field}: &'static str`)
+    return `${variantName(code)}${fields.length ? ` { ${fields.join(",")} }` : ""}`
+  }
   const arms = codes.map(
-    (code) => `Self::${variantName(code)} => ${JSON.stringify(code)}`,
+    (code) =>
+      `Self::${variantName(code)}${fieldsOf(code).length ? " { .. }" : ""} => ${JSON.stringify(code)}`,
   )
+  const said = codes
+    .filter((code) => fieldsOf(code).length)
+    .map(
+      (code) =>
+        `Self::${variantName(code)} { ${fieldsOf(code).join(",")} } => Some(json!({ ${fieldsOf(
+          code,
+        )
+          .map((field) => `"${field}": ${field}`)
+          .join(",")} }))`,
+    )
+  const detailed = said.length
+    ? `
+fn details(&self) -> Option<Value> { match *self { ${[...said, ...(said.length < codes.length ? ["_ => None"] : [])].join(",")} } }`
+    : ""
   return `#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ${name} { ${codes.map(variantName).join(",")} }
-impl ErrorCode for ${name} { fn code(&self) -> &'static str { match *self { ${arms.join(",")} } } }
+pub enum ${name} { ${codes.map(variant).join(",")} }
+impl ErrorCode for ${name} { fn code(&self) -> &'static str { match *self { ${arms.join(",")} } }${detailed} }
 `
 }
 
