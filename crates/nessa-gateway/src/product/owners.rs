@@ -98,7 +98,7 @@ pub(super) async fn dispatch(
     success(&frame.id, &OwnerPeopleResult { people, complete })
 }
 
-pub(super) const FRAME_ROOM: usize = nessa_protocol::protocol::MAX_PAYLOAD_BYTES as usize - 1024;
+pub(super) const FRAME_ROOM: usize = nessa_protocol::protocol::MAX_PAYLOAD_BYTES as usize - 2048;
 
 pub(super) fn within_frame<T: serde::Serialize>(
     listed: Vec<T>,

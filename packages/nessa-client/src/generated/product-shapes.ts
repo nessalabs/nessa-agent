@@ -1567,7 +1567,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"subscriptionId":{"$ref":"ConversationSubscriptionId"},"artifactId":{"$ref":"ArtifactId"},"change":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["subscriptionId","artifactId","change"]}',
   ArtifactVersion: '{"type":["integer"],"minimum":1,"maximum":200}',
   ArtifactVersionsResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"artifactId":{"$ref":"ArtifactId"},"versions":{"type":["array"],"minItems":1,"maxItems":200,"items":{"$ref":"ConversationArtifact"}},"change":{"type":["integer"],"minimum":1}},"required":["artifactId","versions","change"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"artifactId":{"$ref":"ArtifactId"},"versions":{"type":["array"],"maxItems":200,"items":{"$ref":"ConversationArtifact"}},"more":{"type":["boolean"]},"change":{"type":["integer"],"minimum":1}},"required":["artifactId","versions","more","change"]}',
   ArtifactWriteResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"artifactId":{"$ref":"ArtifactId"},"version":{"$ref":"ArtifactVersion"},"change":{"type":["integer"],"minimum":1}},"required":["requestId","artifactId","version","change"]}',
   AttachmentBeginResult:
