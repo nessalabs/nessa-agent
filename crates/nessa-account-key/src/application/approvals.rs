@@ -4,8 +4,9 @@ use nessa_cloud_contract::{
     AskForApprovalRequest, CloseApprovalRequest, ShowApprovalRequest,
 };
 use nessa_cloud_sealing::{
-    approval_number, approval_promise, from_text_32, signing_half, to_text,
+    approval_number, approval_promise, from_text_32, random_id, signing_half, to_text,
     AccountKeys as KeyPairs, Answering, ApprovalNonce, Asking, Halves, SealingProblem,
+    DEVICE_PREFIX,
 };
 
 use super::{
@@ -16,8 +17,8 @@ use super::{
     AccountKeys, Action, Initiator, Order, Person, Session, Status, StatusView,
 };
 use crate::domain::{
-    has_hex, new_id, with_device, AccountKeyProblem, Answered, ComparedDevice, DeviceCard, Kept,
-    KeptJoining, KeptLettingIn, KeyServiceProblem, SentYes, APPROVAL_LASTS_MS, DEVICE_PREFIX,
+    has_hex, with_device, AccountKeyProblem, Answered, ComparedDevice, DeviceCard, Kept,
+    KeptJoining, KeptLettingIn, KeyServiceProblem, SentYes, APPROVAL_LASTS_MS,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -300,7 +301,7 @@ impl AccountKeys {
                 return Err(AccountKeyProblem::Missing);
             }
             open.kept.joining = Some(KeptJoining {
-                request: new_id(&*self.world.entropy, "request_")?,
+                request: random_id(&*self.world.entropy, "request_")?,
                 nonce: ApprovalNonce::random(&*self.world.entropy)?,
                 approval: None,
                 expires_at_ms: self.world.clock.now_ms() + APPROVAL_LASTS_MS,
@@ -382,7 +383,7 @@ impl AccountKeys {
                 return Ok(());
             }
             let request = CloseApprovalRequest {
-                request_id: new_id(&*self.world.entropy, "request_")?,
+                request_id: random_id(&*self.world.entropy, "request_")?,
                 revision: record.revision,
             };
             match open.line.close_approval(on, approval, &request).await {
@@ -461,7 +462,7 @@ impl AccountKeys {
             return Ok(());
         }
         let shown = ShowApprovalRequest {
-            request_id: new_id(&*self.world.entropy, "request_")?,
+            request_id: random_id(&*self.world.entropy, "request_")?,
             revision: record.revision,
             shown: ApprovalShown {
                 sealing: to_text(&card.sealing),
@@ -602,7 +603,7 @@ impl AccountKeys {
                     expires_at_ms: record.expires_at_ms.min(time + APPROVAL_LASTS_MS),
                     counts_until_ms: time + APPROVAL_LASTS_MS,
                     over: false,
-                    answer_request: new_id(&*self.world.entropy, "request_")?,
+                    answer_request: random_id(&*self.world.entropy, "request_")?,
                     answer: Answered {
                         by: open.line.session().device.clone(),
                         signing: signing_half(&open.kept.signing),

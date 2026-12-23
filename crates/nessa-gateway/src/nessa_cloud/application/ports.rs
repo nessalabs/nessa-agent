@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use nessa_cloud_contract::DeviceList;
 use tokio::sync::oneshot;
 
 use crate::nessa_cloud::domain::{
@@ -14,6 +15,17 @@ pub enum StoreError {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AuditUnavailable;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DevicesUnread {
+    SignedOut,
+    Unavailable,
+}
+
+#[async_trait]
+pub trait AccountDevices: Send + Sync {
+    async fn read_now(&self) -> Result<DeviceList, DevicesUnread>;
+}
 
 pub trait CloudAccess: Send + Sync {
     fn generation(&self) -> Option<u64>;

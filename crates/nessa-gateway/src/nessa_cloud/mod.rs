@@ -35,6 +35,9 @@ pub(crate) mod directory_support;
 mod directory_tests;
 
 #[cfg(test)]
+#[path = "../../tests/nessa_cloud/device_introduction.rs"]
+mod device_introduction;
+#[cfg(test)]
 #[path = "../../tests/nessa_cloud/phone_introduction.rs"]
 mod phone_introduction_tests;
 
