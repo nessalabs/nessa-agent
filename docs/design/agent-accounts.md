@@ -409,7 +409,7 @@ Phase 1, first part, as built:
   `agents/infrastructure/accounts/cedar` (the owner manages their own;
   anyone sees and chooses `default`; only an admin renames it). A label must
   be free among the person's own rows and the agent's `default`. One person
-  adds at most `MAX_OWN_ACCOUNTS`. Writes need `conversation.write`, like a
+  adds at most `MAX_OWN_ACCOUNTS`. Writes need `agents.change`, like a
   person's other own settings.
 - Adapters: `SqliteAgentAccounts` (the store above, plus the
   `agent_account_changes` record, only ever added to),
@@ -501,7 +501,7 @@ Phase 1, third part (launch on an account), as built:
 Phase 1, fourth part (an API key account's key), as built
 (state page `gateway-agent-account-keys`, model `AgentAccountKeys.tla`):
 
-- `agentAccount.setKey` (grant `conversation.write`, Cedar account action
+- `agentAccount.setKey` (grant `agents.change`, Cedar account action
   `signIn`: the owner's own accounts, and the shared `default` for an admin,
   which is then refused as not an `apiKey` account) keeps the key of
   an active `apiKey` account in a Nessa keychain item named for the account:
@@ -542,7 +542,7 @@ Phase 1, fourth part (an API key account's key), as built
 
 Phase 1, fifth part (signing a folder account in), as built:
 
-- `agentAccount.signInCommand {agent, id}` (grant `conversation.write`,
+- `agentAccount.signInCommand {agent, id}` (grant `agents.change`,
   Cedar action `signIn`: the owner's own accounts, and the shared `default`
   for an admin) answers for an active `default` or `folder` account the
   agent's own program, the words after the program in its descriptor's
@@ -585,7 +585,7 @@ Phase 1, sixth part (removing an account), as built (model: the removal
 steps of `AgentAccounts.tla` and `Locking` of `AgentAccountKeys.tla`):
 
 - `agentAccount.remove {agent, id, expectedRevision}` (grant
-  `conversation.write`, Cedar action `remove`: the owner's own accounts only,
+  `agents.change`, Cedar action `remove`: the owner's own accounts only,
   never `default`) marks the row `removing` at the revision read, under the
   change lock and the lease lock admission reads presence under, and answers
   the account, `removing`, one revision on. A retry on an account being

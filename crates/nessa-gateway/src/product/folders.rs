@@ -5,10 +5,9 @@ use super::{
     socket::{failure, success},
     state::ProductRouteState,
 };
-use crate::conversation::application::{
-    library_place, ConversationError, ConversationService, LibraryChange,
-};
+use crate::conversation::application::{ConversationError, ConversationService, LibraryChange};
 use crate::conversation::domain::ChannelId;
+use crate::conversation::library_wire::{place_asked, place_told};
 use nessa_artifacts::{
     application::{Arranged, Folder},
     domain::{FolderId, Place},
@@ -118,7 +117,7 @@ async fn change(
             let params: FolderCreateParams = read(params)?;
             let change = LibraryChange::NewFolder {
                 name: name(params.name)?,
-                place: place(params.place)?,
+                place: place(&params.place)?,
             };
             (params.request_id, change)
         }
@@ -135,7 +134,7 @@ async fn change(
             let params: FolderMoveParams = read(params)?;
             let change = LibraryChange::MoveFolder {
                 id: folder(&params.folder_id)?,
-                place: place(params.place)?,
+                place: place(&params.place)?,
             };
             (params.request_id, change)
         }
@@ -157,7 +156,7 @@ async fn change(
             folder: FolderPlacement {
                 folder_id: item,
                 name: name.as_str().to_owned(),
-                place: wire_place(&place),
+                place: place_told(&place),
                 change,
             },
         },
@@ -168,27 +167,19 @@ fn folder(id: &str) -> Result<FolderId, ConversationError> {
     FolderId::parse(id).ok_or(ConversationError::InvalidInput)
 }
 
+pub(super) fn place(place: &ArtifactPlace) -> Result<Place, ConversationError> {
+    place_asked(place).ok_or(ConversationError::InvalidInput)
+}
+
 pub(super) fn name(name: String) -> Result<ArtifactName, ConversationError> {
     ArtifactName::new(name).map_err(|_| ConversationError::InvalidInput)
-}
-
-pub(super) fn place(place: ArtifactPlace) -> Result<Place, ConversationError> {
-    library_place(place.folder_id.as_deref(), place.channel_id.as_deref())
-        .ok_or(ConversationError::InvalidInput)
-}
-
-pub(super) fn wire_place(place: &Place) -> ArtifactPlace {
-    ArtifactPlace {
-        folder_id: place.folder().map(|id| id.to_string()),
-        channel_id: place.project().map(|project| project.as_str().to_owned()),
-    }
 }
 
 fn wire_folder(folder: Folder) -> ArtifactFolder {
     ArtifactFolder {
         folder_id: folder.id.to_string(),
         name: folder.name.as_str().to_owned(),
-        place: wire_place(&folder.place),
+        place: place_told(&folder.place),
         channel_id: folder.project.map(|project| project.as_str().to_owned()),
         reach: match folder.owner.subject() {
             OwnerRef::Person(_) => ArtifactReach::Own,

@@ -1,14 +1,10 @@
-import {
-  type NessaConnectionClosedError,
-  type HealthResult,
-  type NessaClient,
-} from "@nessa/client"
+import type { ConnectedClient, NessaConnectionClosedError } from "@nessa/client"
 import { link, standalone, type Link, type LinkEvent } from "./link.js"
 
 /** What the dashboard needs of a connected client. */
 export type DashboardClient = Pick<
-  NessaClient,
-  "server" | "conversation" | "close" | "onClose"
+  ConnectedClient,
+  "connection" | "sessions" | "close" | "onClose"
 >
 
 /** What the dashboard shows: its own count, and Nessa's when linked. */
@@ -19,14 +15,14 @@ export interface Summary {
   readonly why?: string
 }
 
-/** Read by its close reason, so a second copy of the client in a bundle still counts. */
 export function revokedError(error: unknown): boolean {
-  const reason: NessaConnectionClosedError["closeReason"] | undefined =
-    typeof error === "object" && error !== null && "closeReason" in error
-      ? (error as NessaConnectionClosedError).closeReason
-      : undefined
-  return reason === "credential_revoked"
+  if (typeof error !== "object" || error === null) return false
+  const { closeReason, cause } = error as Partial<NessaConnectionClosedError>
+  return closeReason === "credential_revoked" || revokedError(cause)
 }
+
+const healthy = (health: unknown) =>
+  typeof health === "object" && health !== null && "ok" in health && health.ok === true
 
 /**
  * A small program that works on its own and, given a key, also shows what
@@ -82,8 +78,8 @@ export class Dashboard {
     if (this.#link.phase !== "connected" || !client) return this.#unlinked(tasks)
     const version = this.#link.version
     try {
-      const health: HealthResult = await client.server.health()
-      const chats = await client.conversation.list().then(
+      const health = await client.connection.getGatewayHealth()
+      const chats = await client.sessions.list().then(
         (listed) => listed.conversations.length,
         (error: unknown) => {
           if (revokedError(error)) throw error
@@ -95,7 +91,7 @@ export class Dashboard {
       return {
         link: "connected",
         tasks,
-        nessa: { healthy: health.ok, ...(chats === undefined ? {} : { chats }) },
+        nessa: { healthy: healthy(health), ...(chats === undefined ? {} : { chats }) },
       }
     } catch (error) {
       if (revokedError(error) && this.#link.version === version) this.#revoked()

@@ -27,7 +27,28 @@ export const OUTSIDE_SCOPES: readonly OutsideScope[] = ["health", "chats"]
 
 const ACTIONS: Record<OutsideScope, readonly string[]> = {
   health: ["server.read"],
-  chats: ["server.read", "conversation.read", "conversation.write"],
+  chats: [
+    "server.read",
+    "conversation.read",
+    "agents.change",
+    "artifacts.change",
+    "docs.change",
+    "issues.change",
+    "issues.read",
+    "organization.change",
+    "organization.read",
+    "plugins.change",
+    "projects.change",
+    "projects.read",
+    "records.change",
+    "sessions.change",
+    "sessions.read",
+    "sharing.change",
+    "sharing.read",
+    "voice.change",
+    "window.change",
+    "window.read",
+  ],
 }
 
 /** Principals of outside keys start with this; nothing else does. */

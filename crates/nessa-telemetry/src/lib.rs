@@ -34,7 +34,9 @@ mod infrastructure;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
 
-pub use application::{blocking, spawn, OutsideCall, Run, Runs, Sink, Telemetry, DEFAULT_CAPACITY};
+pub use application::{
+    background, blocking, spawn, OutsideCall, Run, Runs, Sink, Telemetry, DEFAULT_CAPACITY,
+};
 pub use domain::{
     Attributes, Event, Fact, Failure, MeasureKind, RunId, Shape, SpanRef, StartedBy, Step, Trail,
     Value, MAX_NAME_BYTES, MAX_TEXT_BYTES, MOST_ID, MOST_STEPS, RUN_HEADER,

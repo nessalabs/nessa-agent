@@ -137,18 +137,18 @@ impl AgentWarmUp {
             return;
         }
         let warm_up = self.clone();
-        tokio::spawn(async move {
+        tokio::spawn(nessa_telemetry::background("agent_warm_up", async move {
             // Supervised, so a panic in an adapter is this task's problem and
             // not a waiter's: a waiter is promised a wait, not an unwind from
             // work it did not start, and must not be parked forever either.
-            let running = tokio::spawn({
+            let running = nessa_telemetry::spawn({
                 let warm_up = warm_up.clone();
                 async move { warm_up.run().await }
             });
             let terminal = running.await.unwrap_or_else(|_| warm_up.lost_worker());
             warm_up.report(&terminal);
             warm_up.inner.settled.send_replace(Some(Arc::new(terminal)));
-        });
+        }));
     }
 
     fn report(&self, terminal: &PublishedTerminal) {

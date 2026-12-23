@@ -9,6 +9,7 @@ summary: "A new Cloud Box starts from the plain workspace image. The gateway
   complete tree, before the box's gateway starts."
 parent: "gateway"
 sources:
+  - "crates/nessa-host-release/src/lib.rs"
   - "crates/nessa-gateway-machines/src/workspaces/infrastructure/box_release.rs"
   - "crates/nessa-gateway-machines/src/workspaces/infrastructure/cloud_boxes.rs"
   - "crates/nessa-gateway-machines/src/workspaces/infrastructure/local_box_host.rs"
@@ -108,7 +109,7 @@ break the expected rule:
 
 Excluded: the HTTP transfers themselves, the release's own publication (the
 host bundle model owns it) and a box's later updates, which recreate the box.
-The code is tested in `box_release.rs` (signature, version and bundle
+The code is tested in `nessa-host-release` and `box_release.rs` (signature, version and bundle
 refusals), `cloud_boxes.rs` (a failed install removes the VM) and by the
 stress check's `cloudbox` step, which installs a bundle into a stand-in VM
 through the same helper and installer.

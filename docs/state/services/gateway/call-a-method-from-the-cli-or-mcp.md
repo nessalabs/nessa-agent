@@ -84,7 +84,7 @@ params against the method's schema and then sends the method on that socket.
 
 `server --provision-local` creates the MCP credential when the file is absent.
 Without an explicit `--grants`, that credential holds `server.read`,
-`conversation.read`, and `conversation.write`. It does not hold
+`conversation.read`, and every permission of a person's own work. It does not hold
 `credential.manage`. The credential's principal is who Cedar sees. The client
 name on the handshake does not grant anything.
 

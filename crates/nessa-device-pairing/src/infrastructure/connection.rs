@@ -357,7 +357,7 @@ impl NativeEnrollmentConnections {
             discovery: self.discovery.clone(),
             record_carrier: self.record_carrier.clone(),
         };
-        let worker = tokio::task::spawn_blocking(move || {
+        let worker = nessa_telemetry::blocking(move || {
             let _permit = permit;
             // Locals unwind physical IO and its runtime before the original permit.
             let runtime = gateway;

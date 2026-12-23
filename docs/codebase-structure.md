@@ -1192,9 +1192,15 @@ product route fixture they build on is `pub` behind the gateway's
 `test-support` feature. The default log filter in `core/logging.rs` names every
 Nessa crate the gateway is built from: a filter of named targets drops the rest.
 
-Every request takes one way in, [`nessa-gateway-frame`](../crates/nessa-gateway-frame/src/lib.rs).
+Requests take one way in, [`nessa-gateway-frame`](../crates/nessa-gateway-frame/src/lib.rs),
+once their method has moved to an area. `group.*` has. `answered_by_areas!` in
+`crates/nessa-gateway/src/product/areas.rs` lists the moved ones, and the table
+says where each kind belongs.
 Its rules are [one way into the gateway](../design/features/gateway/gateway-call.md);
 its chart and model are [Carry one request through the gateway](state/services/gateway/gateway-call.md).
+What an area keeps for one connection, such as a window's view of a terminal, is
+in `connection.rs`: [rules](../design/features/gateway/connection-work.md),
+[chart and model](state/services/gateway/connection-work.md).
 
 | Where | What it owns |
 | --- | --- |
@@ -1203,7 +1209,7 @@ its chart and model are [Carry one request through the gateway](state/services/g
 | `crates/nessa-gateway-people` | Handlers for groups, people, credentials, organizations and shares |
 | `crates/nessa-gateway-machines` | `devices` (this computer, as `devices.list` tells it), `workspaces` (cloud accounts and Cloud Boxes: rules, ports and the clouds), `cloud_boxes` (what a Cloud Box needs of conversations and sockets) and `agent_warm_up` (an agent's first launch). Its handlers are still in `nessa-gateway/src/product`; they come here one file at a time, with agent accounts, model keys, budgets and usage |
 | `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, attachments, reviews, decisions and voice. `door.rs` asks who may touch a chat, `conversation_service` is the only folder that knows the service, `stand_ins` and `contract_tests` are behind `contract-tests` ([rules](../design/features/gateway/sessions-area.md)) |
-| `crates/nessa-gateway-work` | The store and the audit of plugins. Its handlers for artifacts, issues, providers and plugins move here one by one ([work area](../design/features/gateway/work-area.md)) |
+| `crates/nessa-gateway-work` | The handlers for the Library's folders, and the store and the audit of plugins. Its handlers for artifacts, issues, providers and plugins move here one by one ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-installed-apps` | What installing, updating, setting up and removing a plugin does, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-gateway-desk` | Handlers for sign-in, the server itself, the browser, terminals and previews. `terminal/` is the person's terminals ([terminals](design/terminals.md)); its engine runs in `nessa-terminal-helper`, which names this crate and not the gateway. `host_client/` is `nessa host`, which sets a gateway up on another machine over SSH. The gateway still names this crate, until its socket reaches terminals through the way in |
 | `crates/nessa-host-release` | Which Nessa build another machine may install: the signed manifest of a release, checked against the updater's key. `nessa host` and Cloud Boxes both ask it, and it reads no network |
@@ -1224,8 +1230,8 @@ which never names an area's handlers. Until a file's handlers have moved, they
 name the area's use cases, listed as `toRemove` in
 `scripts/architecture/crate-layers.json`. An area holds only the ports it uses and never depends
 on another area. It decodes nothing, limits nothing and asks no policy: the way
-in did that before a handler runs. An area crate with nothing in it yet is waiting for its methods, which `nessa-gateway`
-still answers.
+in did that before a handler runs. `nessa-gateway` still answers
+the methods that have not moved.
 
 A lane is a pool of places shared by every socket, kept apart so one kind of
 work can't hold up another:
@@ -3133,7 +3139,7 @@ vocabulary: domain identities/order, application catch-up and ports, and
 infrastructure adapters for the existing `GithubConnections` token owner,
 HTTPS/WebSocket and encrypted SQLite. `application/catch_up.rs` obtains the
 existing zeroizing credential for each page request; `transport.rs` owns bounded
-success/refusal bodies and protocol-sized WebSocket frames/messages. `infrastructure/vault.rs` obtains the inbox key through the injected `secrets::VaultSecret`; `github/infrastructure/token_vault.rs` uses a separate vault entry for sign-in. `secrets/keychain.rs` holds this computer's vault key and is the legacy import adapter. `nessa-local-database::encryption` owns SQLCipher and the atomic plaintext upgrade. `application/live_events.rs` coordinates opt-in
+success/refusal bodies and protocol-sized WebSocket frames/messages. `infrastructure/vault.rs` obtains the inbox key through the injected `VaultSecret` of `nessa-vault`; `github/infrastructure/token_vault.rs` uses a separate vault entry for sign-in. `secrets/keychain.rs` holds this computer's vault key and is the legacy import adapter. `nessa-local-database::encryption` owns SQLCipher and the atomic plaintext upgrade. `application/live_events.rs` coordinates opt-in
 and `infrastructure/selection.rs` commits selection changes and cleanup evidence.
 `product/github.rs` serializes enable/disable with sign-out;
 `settings/ui/github-row.tsx` presents that state. Composition
@@ -3269,7 +3275,8 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   recovery lock and the gateway's webhook inbox.
 - `crates/nessa-vault`: domain passphrase/name/secret and recovery values;
   application repository, clock, entropy, key-store and audit ports plus lease
-  lifecycle; infrastructure Argon2id, authenticated encrypted file, saved count of
+  lifecycle; `named_secret.rs`, one entry handed out alone (`SecretStore`,
+  `VaultSecret`); infrastructure Argon2id, authenticated encrypted file, saved count of
   wrong passwords and bounded secret-free audit journal. Its README
   maps the shared contract and regression tests.
 - `crates/nessa-gateway/src/vault`: verified legacy import application and OS source

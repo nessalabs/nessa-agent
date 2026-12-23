@@ -11,7 +11,8 @@ implemented. The generator emits `ProductMethod` (with `as_str`, `parse`,
 method declares its `lane`, which selects both the socket's response lane and
 the gateway pool in `product/admission.rs` (`Admission`); the top-level
 handler route is an exhaustive match on `ProductMethod`, and a request passes
-`Request`, `Admitted` and `Authorized` on its way to it. Still string-based, and
+`Request`, `Admitted` and `Authorized` on its way to it. A method that moved to an
+area goes from `Admitted` through [the one way in](../../design/features/gateway/gateway-call.md) instead. Still string-based, and
 still proposed below: the admission plan (`paired_action`, the own-check list,
 paired-share actions), handler modules' own exact-name cases, and the synthetic
 extension compile probe. The catalogue below is the snapshot the design was
@@ -33,7 +34,7 @@ independent choices from the original string:
    App work has no socket-owned server permit, and connection-owned paths branch
    before these pools; and
 4. `product/read_access.rs` selects Drive and Comment paired access from exact
-   names, gives every other conversation write the Write default, and separately
+   names, gives every other method of a person's own work the Write default, and separately
    lists methods whose own read/list/follow admission is authoritative. Its share
    handler also applies paired Share/Unshare/Shares checks after manifest-grant
    admission.

@@ -1,10 +1,9 @@
 use crate::{
-    secrets::{SecretStore, SecretUnavailable},
     vault::application::{verify_and_retire, Migration},
     vault::infrastructure::LegacyGithubMigration,
 };
 use nessa_vault::{
-    application::{Clock, Vault},
+    application::{Clock, SecretStore, SecretUnavailable, Vault},
     domain::{EntryName, Failure},
     infrastructure::{EncryptedFileVault, FileAudit, OsEntropy},
 };

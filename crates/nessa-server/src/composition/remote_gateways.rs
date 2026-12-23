@@ -9,7 +9,7 @@ pub(super) fn compose(
     namespace: &Path,
     vault: Arc<nessa_vault::application::Vault>,
 ) -> Arc<RemoteGateways> {
-    let entry = crate::secrets::VaultSecret::new(
+    let entry = nessa_vault::application::VaultSecret::new(
         vault,
         nessa_vault::domain::EntryName::new("remote-gateways").expect("static vault entry"),
     );

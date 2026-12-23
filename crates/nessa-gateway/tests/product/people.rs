@@ -1,4 +1,4 @@
-use super::super::groups::tests::{call, code, registry, session};
+use super::super::groups::{call, code, registry, session};
 use nessa_auth::domain::MembershipRole;
 use serde_json::json;
 
@@ -136,7 +136,7 @@ async fn share_candidates_carry_names_and_match_a_query_by_name() {
 }
 
 mod hosted {
-    use super::super::super::groups::tests::{call, code, registry, session};
+    use super::super::super::groups::{call, code, registry, session};
     use super::super::super::socket::{close_reason, current_identity};
     use super::super::super::state::{HostedPeopleRoutes, ProductRouteState};
     use nessa_auth::adapters::local::LocalCredentialStore;

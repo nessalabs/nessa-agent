@@ -122,7 +122,7 @@ async fn authority() -> (Arc<Authority>, AuthenticatedSession) {
                 1,
                 10_000,
                 vec![Grant::new(
-                    Action::new("conversation.write").unwrap(),
+                    Action::new("sessions.change").unwrap(),
                     resource(),
                 )],
             )

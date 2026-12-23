@@ -585,11 +585,61 @@
       "repeat": "safe",
       "errors": ["follow_limit_reached", "artifact_not_found"]
     },
-    "folder.list": { "changes": false, "repeat": "safe" },
-    "folder.create": { "changes": true, "repeat": "once" },
-    "folder.rename": { "changes": true, "repeat": "once" },
-    "folder.move": { "changes": true, "repeat": "once" },
-    "folder.delete": { "changes": true, "repeat": "safe", "ends": "folderId" },
+    "folder.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["library_storage_unavailable"]
+    },
+    "folder.create": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_every_folder_change_sent_again_gets_its_first_answer"
+      ],
+      "errors": [
+        "folder_not_found",
+        "project_not_found",
+        "different_owner",
+        "library_limit_reached",
+        "request_conflict",
+        "library_storage_unavailable"
+      ]
+    },
+    "folder.rename": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_every_folder_change_sent_again_gets_its_first_answer"
+      ],
+      "errors": [
+        "folder_not_found",
+        "stale_change",
+        "request_conflict",
+        "library_storage_unavailable"
+      ]
+    },
+    "folder.move": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_every_folder_change_sent_again_gets_its_first_answer"
+      ],
+      "errors": [
+        "folder_not_found",
+        "project_not_found",
+        "folder_cycle",
+        "different_owner",
+        "library_limit_reached",
+        "request_conflict",
+        "library_storage_unavailable"
+      ]
+    },
+    "folder.delete": {
+      "changes": true,
+      "repeat": "safe",
+      "ends": "folderId",
+      "errors": ["folder_not_found", "request_conflict", "library_storage_unavailable"]
+    },
     "doc.join": { "changes": true, "repeat": "once" },
     "doc.keep": { "changes": true, "repeat": "once" },
     "doc.personKey": { "changes": true, "repeat": "once" },

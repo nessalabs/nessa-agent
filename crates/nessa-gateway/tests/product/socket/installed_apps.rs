@@ -221,7 +221,7 @@ async fn without_a_store_every_method_says_it_is_not_configured() {
 #[tokio::test]
 async fn a_caller_without_credential_manage_installs_nothing() {
     let (state, session, kept, _folder) =
-        owner(&["conversation.write"], MembershipRole::Member).await;
+        owner(&nessa_types::permissions::work_and(&[]), MembershipRole::Member).await;
     let starter = with(
         "1",
         "apps.starter",
@@ -829,7 +829,7 @@ fn spec_plugin_006_approving_and_blocking_are_admitted_as_organization_policy() 
 #[tokio::test]
 async fn spec_plugin_006_a_member_neither_approves_nor_blocks() {
     let (state, session, kept, _folder) =
-        owner(&["conversation.write"], MembershipRole::Member).await;
+        owner(&nessa_types::permissions::work_and(&[]), MembershipRole::Member).await;
     for (id, method, params) in [
         (
             "1",
@@ -1938,7 +1938,7 @@ mod catalogue {
     #[tokio::test]
     async fn spec_plugin_018_a_session_without_credential_manage_reads_no_catalogue() {
         let (state, session, _kept, _folder) =
-            owner(&["conversation.write"], MembershipRole::Member).await;
+            owner(&nessa_types::permissions::work_and(&[]), MembershipRole::Member).await;
         for (method, params) in [
             ("apps.catalogue", json!({})),
             (
@@ -2950,7 +2950,6 @@ mod admission {
             state: state
                 .with_groups(
                     gateway.registry.clone(),
-                    crate::product::groups::tests::owning_nothing(),
                     gateway.registry.clone(),
                 )
                 .with_conversations(Arc::new(conversations))
@@ -3881,7 +3880,7 @@ mod admission {
     #[tokio::test]
     async fn spec_apptab_001_a_persons_session_opens_no_apps_tab() {
         let (state, session, _kept, _folder) =
-            owner(&["conversation.write"], MembershipRole::Admin).await;
+            owner(&nessa_types::permissions::work_and(&[]), MembershipRole::Admin).await;
         let refused = dispatch(&state, &session, with("one", "tab.open", page())).await;
         assert_eq!(code_of(refused), "forbidden");
     }
