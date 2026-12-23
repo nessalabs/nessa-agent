@@ -83,11 +83,11 @@ impl SignIns {
 impl GithubSignIns for SignIns {
     fn lease(&self) -> Option<GithubLease> {
         Some(GithubLease::for_tests(
-            crate::github::domain::GithubAccount {
+            nessa_github::domain::GithubAccount {
                 id: 1,
                 login: "octo".to_owned(),
             },
-            crate::github::domain::AccessToken::new("token".to_owned()).unwrap(),
+            nessa_github::domain::AccessToken::new("token".to_owned()).unwrap(),
         ))
     }
 
@@ -455,11 +455,11 @@ async fn a_revoked_answer_under_a_token_the_gateway_has_since_refreshed_withdraw
     let refreshed = SignIns::new(
         true,
         Renewed::Refreshed(GithubLease::for_tests(
-            crate::github::domain::GithubAccount {
+            nessa_github::domain::GithubAccount {
                 id: 1,
                 login: "octo".to_owned(),
             },
-            crate::github::domain::AccessToken::new("fresh".to_owned()).unwrap(),
+            nessa_github::domain::AccessToken::new("fresh".to_owned()).unwrap(),
         )),
     );
     let report = world
@@ -562,11 +562,11 @@ fn offers() -> crate::providers::slot_reads::SlotJob {
 
 fn lease() -> GithubLease {
     GithubLease::for_tests(
-        crate::github::domain::GithubAccount {
+        nessa_github::domain::GithubAccount {
             id: 1,
             login: "octo".to_owned(),
         },
-        crate::github::domain::AccessToken::new("token".to_owned()).unwrap(),
+        nessa_github::domain::AccessToken::new("token".to_owned()).unwrap(),
     )
 }
 

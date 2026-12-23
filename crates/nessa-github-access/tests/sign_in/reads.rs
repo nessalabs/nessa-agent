@@ -3,7 +3,7 @@ use super::*;
 
 #[tokio::test]
 async fn repository_reads_use_only_the_current_connected_sign_in() {
-    use crate::github::application::GithubReadError;
+    use nessa_github_access::GithubReadError;
 
     let fixture = Fixture::new();
     let repository = GithubRepository::new("nessalabs", "nessa-agent").unwrap();
@@ -46,7 +46,7 @@ async fn repository_reads_use_only_the_current_connected_sign_in() {
 
 #[tokio::test]
 async fn disconnect_waits_for_a_read_and_later_reads_see_signed_out() {
-    use crate::github::application::GithubReadError;
+    use nessa_github_access::GithubReadError;
 
     let fixture = Fixture::new();
     let connections = Arc::new(signed_in(&fixture).await);
@@ -176,6 +176,7 @@ async fn queued_read_cannot_borrow_a_new_vault_generation() {
         fixture.store.clone(),
         fixture.audit.clone(),
         fixture.timer.clone(),
+        Arc::new(RunTasks),
     )
     .await;
     let repository = GithubRepository::new("nessalabs", "nessa-agent").unwrap();
@@ -218,6 +219,7 @@ async fn old_read_does_not_block_a_new_generation() {
         fixture.store.clone(),
         fixture.audit.clone(),
         fixture.timer.clone(),
+        Arc::new(RunTasks),
     )
     .await;
     let repository = GithubRepository::new("nessalabs", "nessa-agent").unwrap();
@@ -280,7 +282,8 @@ async fn cancellation_wins_when_the_adapter_answer_is_also_ready() {
 
 #[tokio::test]
 async fn a_rate_limit_holds_every_later_read_back_without_asking_github() {
-    use crate::github::application::{GithubReadError, GithubReadFailure};
+    use nessa_github::application::GithubReadFailure;
+    use nessa_github_access::GithubReadError;
 
     let fixture = Fixture::new();
     let repository = GithubRepository::new("nessalabs", "nessa-agent").unwrap();
@@ -306,7 +309,8 @@ async fn a_rate_limit_holds_every_later_read_back_without_asking_github() {
 
 #[tokio::test]
 async fn a_successful_answer_spends_the_budget_and_its_etag_is_sent_back() {
-    use crate::github::application::{GithubAnswerMeta, GithubReadError, GithubReadFailure};
+    use nessa_github::application::{GithubAnswerMeta, GithubReadFailure};
+    use nessa_github_access::GithubReadError;
 
     let fixture = Fixture::new();
     let repository = GithubRepository::new("nessalabs", "nessa-agent").unwrap();
@@ -342,7 +346,7 @@ async fn a_successful_answer_spends_the_budget_and_its_etag_is_sent_back() {
 
 #[tokio::test]
 async fn unauthorized_read_refreshes_once_persists_and_retries() {
-    use crate::github::application::{GithubReadFailure, RefreshedTokens};
+    use nessa_github::application::{GithubReadFailure, RefreshedTokens};
 
     let fixture = Fixture::new();
     *fixture.store.held.lock().unwrap() = Some(GithubSignIn {
@@ -365,8 +369,9 @@ async fn unauthorized_read_refreshes_once_persists_and_retries() {
         }));
     let connections = fixture.connections().await;
     let repo = GithubRepository::new("nessalabs", "nessa-agent").unwrap();
-    let value = connections
-        .read_repository(&repo, GithubReadKind::Issue(7), never_stopped())
+    let run = nessa_telemetry::Run::here();
+    let value = run
+        .carry(connections.read_repository(&repo, GithubReadKind::Issue(7), never_stopped()))
         .await
         .unwrap();
     assert_eq!(value, serde_json::json!({"number": 7}));
@@ -374,11 +379,13 @@ async fn unauthorized_read_refreshes_once_persists_and_retries() {
     let stored = fixture.store.held.lock().unwrap().clone().unwrap();
     assert_eq!(stored.token, token("ghu_fresh"));
     assert_eq!(stored.refresh_token, Some(token("ghr_fresh")));
+    assert_eq!(*fixture.store.saved_in.lock().unwrap(), Some(run.id()));
 }
 
 #[tokio::test]
 async fn forbidden_read_does_not_refresh_token() {
-    use crate::github::application::{GithubReadError, GithubReadFailure};
+    use nessa_github::application::GithubReadFailure;
+    use nessa_github_access::GithubReadError;
 
     let fixture = Fixture::new();
     *fixture.store.held.lock().unwrap() = Some(GithubSignIn {
@@ -400,7 +407,8 @@ async fn forbidden_read_does_not_refresh_token() {
 
 #[tokio::test]
 async fn cancelled_read_during_refresh_returns_cancelled_and_preserves_rotation() {
-    use crate::github::application::{GithubReadError, GithubReadFailure, RefreshedTokens};
+    use nessa_github::application::{GithubReadFailure, RefreshedTokens};
+    use nessa_github_access::GithubReadError;
 
     let fixture = Fixture::new();
     *fixture.store.held.lock().unwrap() = Some(GithubSignIn {
@@ -458,7 +466,8 @@ async fn cancelled_read_during_refresh_returns_cancelled_and_preserves_rotation(
 
 #[tokio::test]
 async fn cancelled_read_followed_by_disconnect_does_not_resurrect_token_in_vault() {
-    use crate::github::application::{GithubReadError, GithubReadFailure, RefreshedTokens};
+    use nessa_github::application::{GithubReadFailure, RefreshedTokens};
+    use nessa_github_access::GithubReadError;
 
     let fixture = Fixture::new();
     *fixture.store.held.lock().unwrap() = Some(GithubSignIn {
@@ -515,7 +524,8 @@ async fn cancelled_read_followed_by_disconnect_does_not_resurrect_token_in_vault
 
 #[tokio::test]
 async fn disconnect_during_refresh_prevents_retry_with_departed_or_replacement_token() {
-    use crate::github::application::{GithubReadError, GithubReadFailure, RefreshedTokens};
+    use nessa_github::application::{GithubReadFailure, RefreshedTokens};
+    use nessa_github_access::GithubReadError;
 
     let fixture = Fixture::new();
     *fixture.store.held.lock().unwrap() = Some(GithubSignIn {
@@ -559,9 +569,8 @@ async fn disconnect_during_refresh_prevents_retry_with_departed_or_replacement_t
 
 #[tokio::test]
 async fn replacement_sign_in_during_refresh_prevents_cross_account_retry_and_overwrite() {
-    use crate::github::application::{
-        GithubReadError, GithubReadFailure, PollAnswer, RefreshedTokens,
-    };
+    use nessa_github::application::{GithubReadFailure, PollAnswer, RefreshedTokens};
+    use nessa_github_access::GithubReadError;
 
     let fixture = Fixture::new();
     *fixture.store.held.lock().unwrap() = Some(GithubSignIn {

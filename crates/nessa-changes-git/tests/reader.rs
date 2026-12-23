@@ -1,10 +1,10 @@
 use super::*;
-use crate::application::{
+use nessa_changes::application::{
     ChangesError, ChangesRead, ChangesService, FileAnswer, FileRequest, FileSide, GuideStore,
     ReadyChange, StoreFuture, StoredGuide,
 };
-use crate::domain::NewSide;
-use crate::plain_guides::PlainGuides;
+use nessa_changes::domain::NewSide;
+use nessa_changes::plain_guides::PlainGuides;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use tempfile::TempDir;
@@ -99,7 +99,7 @@ async fn ready(service: &ChangesService, dir: &Path) -> Arc<ReadyChange> {
     }
 }
 
-fn row<'a>(ready: &'a ReadyChange, path: &str) -> &'a crate::domain::ChangedFile {
+fn row<'a>(ready: &'a ReadyChange, path: &str) -> &'a nessa_changes::domain::ChangedFile {
     ready
         .listing
         .file(path)
@@ -331,11 +331,11 @@ async fn symlinks_are_their_link_text_even_when_dangling() {
     let format = ObjectFormat::Sha1;
     assert_eq!(
         row(&ready, "link").new_blob(),
-        Some(&crate::domain::blob_id(format, b"a.txt"))
+        Some(&nessa_changes::domain::blob_id(format, b"a.txt"))
     );
     assert_eq!(
         row(&ready, "dangling").new_blob(),
-        Some(&crate::domain::blob_id(format, b"nowhere"))
+        Some(&nessa_changes::domain::blob_id(format, b"nowhere"))
     );
     assert_eq!(
         file(&service, dir.path(), &ready, "dangling").await,
@@ -362,7 +362,7 @@ async fn a_path_through_a_symlinked_folder_is_never_read() {
         file(&service, dir.path(), &ready, "dir/inner.txt").await,
         Shown::Other(FileAnswer::Changed)
     );
-    let id = crate::domain::blob_id(ObjectFormat::Sha1, b"secret\n");
+    let id = nessa_changes::domain::blob_id(ObjectFormat::Sha1, b"secret\n");
     let unlisted = service
         .file(
             dir.path(),
@@ -609,7 +609,10 @@ async fn a_large_tracked_file_is_hashed_and_answers_too_large() {
     assert_eq!(big.status, ChangedStatus::Modified);
     assert_eq!(
         big.new_blob(),
-        Some(&crate::domain::blob_id(ObjectFormat::Sha1, &changed))
+        Some(&nessa_changes::domain::blob_id(
+            ObjectFormat::Sha1,
+            &changed
+        ))
     );
     assert_eq!(big.large_stamp(), None);
     assert_eq!(

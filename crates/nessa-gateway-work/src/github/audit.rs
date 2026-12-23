@@ -1,9 +1,3 @@
-//! Durable evidence of each GitHub sign-in and sign-out, in
-//! `<namespace>/conversations/audit/github`: one private JSON file per record,
-//! named by its operation and event, published once and synced, as the
-//! native-linking audit beside it is. Never a token or a code: an account is
-//! named by its id and login. Between operations the only order is
-//! `observedAtMs`, on the wall clock.
 use std::{io::Write, path::PathBuf, sync::Arc};
 
 use async_trait::async_trait;
@@ -12,10 +6,10 @@ use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
 use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 
-use crate::github::application::{
+use nessa_github::domain::{ConnectEnd, GithubAccount};
+use nessa_github_access::{
     AuditUnavailable, EndCause, GithubAudit, GithubAuditEvent, GithubAuditRecord, GithubCaller,
 };
-use crate::github::domain::{ConnectEnd, GithubAccount};
 
 pub struct DurableGithubAudit {
     directory: PathBuf,
@@ -23,7 +17,6 @@ pub struct DurableGithubAudit {
 }
 
 impl DurableGithubAudit {
-    /// The audit in `directory`, created private by its first record.
     pub fn new(directory: PathBuf, clock: Arc<dyn Clock>) -> Self {
         Self { directory, clock }
     }
@@ -42,7 +35,6 @@ impl DurableGithubAudit {
             .write_all(b"\n")
             .and_then(|_| file.as_file().sync_all())
             .map_err(|_| AuditUnavailable)?;
-        // One operation, one record of each event: a name taken is a fault.
         file.publish(&self.directory.join(format!("{id}.json")))
             .map_err(|_| AuditUnavailable)?;
         sync_directory(&self.directory).map_err(|_| AuditUnavailable)?;
@@ -84,7 +76,6 @@ impl GithubAudit for DurableGithubAudit {
     }
 }
 
-/// The event's part of a record's name: each is written once per operation.
 fn name(event: &GithubAuditEvent) -> &'static str {
     match event {
         GithubAuditEvent::ConnectRequested => "connect-requested",
@@ -122,8 +113,6 @@ fn end(end: ConnectEnd) -> &'static str {
     }
 }
 
-/// What decided the event: the caller, GitHub's answer, or for an ending
-/// the cause it carries.
 fn cause(event: &GithubAuditEvent) -> &'static str {
     match event {
         GithubAuditEvent::Connected { .. } => "github_answered",
@@ -195,7 +184,7 @@ mod tests {
             end: ConnectEnd::Denied,
             cause: EndCause::GithubAnswered,
         });
-        let told = crate::told_facts::told_in(async {
+        let told = nessa_telemetry::testing::told_in(async {
             let asked = record(GithubAuditEvent::ConnectRequested);
             audit.record(&asked).await.unwrap();
             assert_eq!(audit.record(&asked).await, Err(AuditUnavailable));
@@ -270,7 +259,6 @@ mod tests {
         let connected = read("github-op-connected.json");
         assert_eq!(connected["detail"]["account"]["login"], "octo");
         assert_eq!(connected["cause"], "github_answered");
-        // A local failure is said as one, never as GitHub's answer.
         let ended = read("github-op-connect-ended.json");
         assert_eq!(ended["detail"]["reason"], "store_unavailable");
         assert_eq!(ended["cause"], "store_failed");

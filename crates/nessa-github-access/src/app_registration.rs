@@ -4,6 +4,7 @@ use std::time::Duration;
 use nessa_timer::clock::Instant;
 use url::Url;
 
+use crate::tasks::{outcome, Tasks};
 use nessa_mcp_authorization::application::team_credentials::{
     TeamAuditRecord, TeamCredentialAudit,
 };
@@ -113,6 +114,7 @@ pub struct AppRegistrations {
     api: Arc<dyn GithubAppApi>,
     registry: Arc<dyn GithubAppRegistry>,
     audit: Arc<dyn TeamCredentialAudit>,
+    tasks: Arc<dyn Tasks>,
     attempt: Mutex<Option<Attempt>>,
 }
 
@@ -159,12 +161,14 @@ impl AppRegistrations {
         api: Arc<dyn GithubAppApi>,
         registry: Arc<dyn GithubAppRegistry>,
         audit: Arc<dyn TeamCredentialAudit>,
+        tasks: Arc<dyn Tasks>,
     ) -> Arc<Self> {
         Arc::new(Self {
             site,
             api,
             registry,
             audit,
+            tasks,
             attempt: Mutex::new(None),
         })
     }
@@ -227,7 +231,7 @@ impl AppRegistrations {
             generation: app_id,
             outcome,
         };
-        nessa_telemetry::spawn(async move {
+        self.tasks.spawn(Box::pin(async move {
             if audit.record_team(&record).await.is_err() {
                 tracing::warn!(
                     app_id = record.generation,
@@ -235,7 +239,7 @@ impl AppRegistrations {
                     "a discarded GitHub App registration could not be audited"
                 );
             }
-        });
+        }));
     }
 
     pub fn site(&self) -> &RegistrationSite {
@@ -363,7 +367,7 @@ impl AppRegistrations {
         let nonce = nonce.to_owned();
         let binder = binder.map(str::to_owned);
         let code = code.to_owned();
-        nessa_telemetry::spawn(async move {
+        outcome(self.tasks.as_ref(), async move {
             converting
                 .converted(organization_id, initiator, &nonce, binder.as_deref(), &code)
                 .await
@@ -458,7 +462,7 @@ impl AppRegistrations {
             initiator: attempt.initiator,
             app,
         };
-        nessa_telemetry::spawn(settling.run(accept))
+        outcome(self.tasks.as_ref(), settling.run(accept))
             .await
             .unwrap_or(Err(RegistrationRefusal::Unavailable))
     }

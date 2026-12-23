@@ -6,9 +6,9 @@ use super::{
     McpConnections, McpSource, CLEANUP_GRACE, CLEANUP_KILL, EXCHANGE_TIMEOUT, MCP_EXCHANGE_TIMEOUT,
 };
 use crate::core::local_programs::{LocalPrograms, ProgramStart};
-use crate::github::application::{GithubConnections, GithubLease, Renewed};
 use futures_util::future::BoxFuture;
 use nessa_auth::domain::Owner;
+use nessa_github_access::{GithubConnections, GithubLease, Renewed};
 use nessa_issues::application::{
     github_scope, GithubMirrors, MirrorBinding, MirrorStore, MirrorsFuture, ProviderWriteJournal,
     RunEnd, SyncOutcome, SyncReport, WallClock,

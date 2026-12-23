@@ -149,8 +149,9 @@ pub(super) use github_source::GithubRepoNames;
 
 #[cfg(unix)]
 mod github_source {
-    use crate::github::application::{GithubConnections, GithubReadError, GithubReadFailure};
-    use crate::github::domain::{GithubReadKind, GithubRepository};
+    use nessa_github::application::GithubReadFailure;
+    use nessa_github::domain::{GithubReadKind, GithubRepository};
+    use nessa_github_access::{GithubConnections, GithubReadError};
     use nessa_issues::application::{GithubRepos, RepoIdentity, SourceError, SourceFuture};
     use nessa_issues::domain::GithubRepo;
     use serde_json::Value;

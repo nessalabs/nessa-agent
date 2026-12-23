@@ -2,7 +2,7 @@
 //! domain never sees these.
 use async_trait::async_trait;
 
-use crate::github::domain::{ConnectEnd, GithubAccount, GithubSignIn};
+use nessa_github::domain::{ConnectEnd, GithubAccount, GithubSignIn};
 
 /// The store could not be read or written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,15 +94,4 @@ pub trait GithubAudit: Send + Sync {
 /// Cryptographic availability of the sign-in vault, independent of caller policy.
 pub trait GithubAccess: Send + Sync {
     fn generation(&self) -> Option<u64>;
-}
-
-/// Generation-scoped bytes for the infrastructure sign-in codec. The vault
-/// compares generation atomically with key access; this port grants no caller policy.
-pub trait GithubSecret: Send + Sync {
-    fn read(
-        &self,
-        generation: u64,
-    ) -> Result<Option<zeroize::Zeroizing<Vec<u8>>>, StoreUnavailable>;
-    fn write(&self, generation: u64, bytes: &[u8]) -> Result<(), StoreUnavailable>;
-    fn delete(&self, generation: u64) -> Result<(), StoreUnavailable>;
 }
