@@ -134,9 +134,8 @@ fn attachment_readiness_and_stale_internal_authority_have_stable_codes() {
 
 #[test]
 fn every_refusal_this_gateway_states_is_understood_by_the_client() {
-    let client = include_str!(
-        "../../../../packages/nessa-client/src/application/conversation-refusals.ts"
-    );
+    let client =
+        include_str!("../../../../packages/nessa-client/src/application/conversation-refusals.ts");
     for error in [
         ConversationError::AgentNotConfigured,
         ConversationError::AgentUnsupported,
