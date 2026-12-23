@@ -54,9 +54,10 @@ asks, and only when the issue has GitHub links, with
 request's roll from that answer, and the sheet shows the same answer. The gateway's side, its held read,
 its one fetch per issue, the rate limit and the sign-in generation, is in
 [Read an issue's linked GitHub work](../../gateway/issue-linked-work.md).
-When a fetch reads something new, the gateway sends
-`issue.githubChanged {issueId}` on every open issue feed of the project,
-and a sheet that gets it asks again.
+When a fetch reads something new, every follow of the project tells its owner
+which issues were read again last, each with a mark (`github` of
+`issue.follow`). The window compares the marks with the ones it saw, and a
+sheet whose mark is new asks again.
 
 ```mermaid
 sequenceDiagram
@@ -73,7 +74,7 @@ sequenceDiagram
         H-->>L: answers
         L-->>G: new read, readAt now
         L-)G: changed, wake the project's feeds
-        G-)W: issue.githubChanged(issue) on other open sheets
+        G-)W: the issue with a new mark, on other open sheets
     end
     G-->>W: read, readAt, fresh
     W->>W: keep only if seq 3 is the newest asked and readAt is not older
@@ -90,8 +91,8 @@ stateDiagram-v2
     loading --> rateLimited: rate limited, nothing held
     loading --> refused: not connected or refused
     loading --> failed: unreachable
-    fresh --> revalidating: poll, refresh or githubChanged
-    stale --> revalidating: poll, refresh or githubChanged
+    fresh --> revalidating: poll, refresh or new mark
+    stale --> revalidating: poll, refresh or new mark
     revalidating --> fresh: answer fresh
     revalidating --> stale: answer not fresh, rate limited or unreachable
     revalidating --> refused: not connected or refused
@@ -108,7 +109,7 @@ stateDiagram-v2
 
 The slice holds one sheet. Each ask takes the next sequence number; an
 answer for any other number is dropped. One ask is out at a time: a
-`githubChanged` or a poll that comes while one is out marks `again`, and
+new mark or a poll that comes while one is out marks `again`, and
 one more ask goes when the answer lands. A held read is replaced only by
 one whose `readAt` is not older. A refusal drops what was held. The poll
 runs only while the issue's page or peek is open, on the injected clock: 30 seconds while
@@ -125,7 +126,7 @@ each time it moves. Answers arrive in any order. It checks:
 |---|---|
 | RefusalHasNoData | A refused sheet shows nothing read. |
 | ReadAtMonotone | What the sheet shows never goes back to an older read. |
-| NoLostInvalidation | An open sheet that shows something older than the gateway's read always has a `githubChanged`, an ask, or an owed ask on its way. |
+| NoLostInvalidation | An open sheet that shows something older than the gateway's read always has a new mark, an ask, or an owed ask on its way. |
 
 The gateway's rules are checked in
 [IssueLinkedWork.tla](../../../tla/services/gateway/IssueLinkedWork.tla).
@@ -141,5 +142,5 @@ The reducer is also checked over every sequence of seven events in
 `verification/desktop/scripts/issues-github.mjs` opens the chip and the
 sheet in both themes, and the conversation stress check's `github` step
 reads a mirrored issue's linked work from a fake GitHub, sees a running
-check pass after a read that asks GitHub now, and sees the feed's
-`issue.githubChanged`.
+check pass after a read that asks GitHub now, and sees the
+follow's new mark.

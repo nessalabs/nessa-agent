@@ -84,6 +84,10 @@ impl Routes {
         self.by_name.contains_key(method)
     }
 
+    pub fn waits(&self, method: &str) -> bool {
+        self.find(method).is_some_and(|route| route.start.is_none())
+    }
+
     pub fn waiting(&self) -> Vec<&'static str> {
         let waits = self.by_name.values().filter(|route| route.start.is_none());
         waits.map(|route| route.name).collect()

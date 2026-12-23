@@ -5109,6 +5109,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]
@@ -5128,7 +5129,6 @@ dependencies = [
  "nessa-protocol",
  "nessa-session-view",
  "nessa-types",
- "serde",
  "serde_json",
  "tempfile",
  "tokio",

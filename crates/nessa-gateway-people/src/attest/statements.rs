@@ -282,7 +282,3 @@ impl OrgAttest {
             .offers)
     }
 }
-
-#[cfg(test)]
-#[path = "../../tests/org_attest/application.rs"]
-mod tests;

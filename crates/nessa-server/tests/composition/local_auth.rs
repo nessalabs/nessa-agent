@@ -1461,8 +1461,7 @@ fn startup_logs_the_reason_when_terminals_are_unavailable() {
     );
 }
 
-#[tokio::test]
-async fn spec_gwcall_013_nothing_waits_in_a_composed_server() {
+async fn waiting_in_a_composed_server(settings: Option<&str>) -> Vec<&'static str> {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("data");
     nessa_local_storage::create_directory(&data).unwrap();
@@ -1476,12 +1475,42 @@ async fn spec_gwcall_013_nothing_waits_in_a_composed_server() {
         .set("NESSA_IDENTITY_FIRST_ADMIN", "ada@example.com");
     let config = Environment::load(&env).unwrap();
     let leader = super::super::leader::lead_now(&config).await.unwrap();
+    if let Some(settings) = settings {
+        let namespace = config.auth_directory.as_ref().unwrap().parent().unwrap();
+        let path = namespace.join("config.json");
+        let mut file =
+            nessa_local_storage::open(&path, nessa_local_storage::OpenMode::CreateNew).unwrap();
+        std::io::Write::write_all(&mut file, settings.as_bytes()).unwrap();
+    }
     let product = product_state(&config, Arc::new(StartupClock), None, &leader)
         .await
         .unwrap();
-    assert_eq!(product.routes.methods_not_set_up(), Vec::<&str>::new());
+    let waiting = product.routes.methods_not_set_up();
     drop(product);
     leader.release().await.unwrap();
+    waiting
+}
+
+#[tokio::test]
+async fn spec_gwcall_013_nothing_waits_in_a_composed_server_that_pairs() {
+    let pairs = r#"{"native":{"listenAddress":"127.0.0.1:0"}}"#;
+    let waiting = waiting_in_a_composed_server(Some(pairs)).await;
+    assert_eq!(waiting, Vec::<&str>::new());
+}
+
+#[tokio::test]
+async fn spec_gwcall_013_only_the_organization_statements_wait_without_pairing() {
+    assert_eq!(
+        waiting_in_a_composed_server(None).await,
+        [
+            "org.attestGateway",
+            "org.attestSession",
+            "org.keys",
+            "share.offer",
+            "share.offerRevoke",
+            "share.offers",
+        ]
+    );
 }
 
 #[tokio::test]

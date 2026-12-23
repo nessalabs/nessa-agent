@@ -27,7 +27,6 @@ use nessa_protocol::protocol::{EventFrame, OutgoingMessage, RequestFrame, MAX_PA
 use nessa_timer::clock::{timeout_at, Instant};
 use uuid::Uuid;
 
-use super::org_attest_method;
 use super::standing::{admission_code, close_reason, current_identity, guest_admits, Standing};
 use super::writer::{close_session, send, send_error};
 use crate::browser_session::application::{
@@ -471,14 +470,14 @@ pub(in crate::product) fn session_ready(
         .iter()
         .map(product_grant)
         .collect();
-    let org_configured = state.accounts.org.is_some();
+    let areas = state.areas.routes();
     ready_frame(
         state.gateway_id().as_str(),
         session,
         grants,
         PRODUCT_READY_METHODS
             .iter()
-            .filter(|method| org_configured || !org_attest_method(method))
+            .filter(|method| !areas.waits(method))
             .map(|method| (*method).to_owned())
             .collect(),
     )

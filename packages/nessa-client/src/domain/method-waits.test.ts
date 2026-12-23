@@ -25,7 +25,6 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "conversation.delete": 243_000 + travelMs,
     "conversation.send": 363_000 + travelMs,
     "conversation.steer": 363_000 + travelMs,
-    "issue.subscribe": 45_000,
     "conversation.subscribe": 45_000,
     "conversation.subscribeList": 45_000,
     "conversation.subscribeEvents": 45_000,
