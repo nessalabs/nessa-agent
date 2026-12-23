@@ -510,7 +510,6 @@
     "nessa-gateway-sessions": "F",
     "nessa-gateway-work": "F",
     "nessa-mcp-client": "S",
-    "nessa-product-values": "C",
     "nessa-session-records": "R",
     "nessa-session-store": "S",
     "nessa-session-view": "C"
