@@ -8,6 +8,10 @@ use axum::{
     routing::{get, post, put},
     Router,
 };
+use nessa_account_key::{
+    application::{Session, SignIn, SignedIn},
+    infrastructure::stand_in::StandInSignIns,
+};
 use nessa_cloud_contract::Refused;
 use nessa_publish::{
     application::PagesService,
@@ -85,6 +89,10 @@ async fn signed(
 }
 
 pub async fn served(cloud: Arc<PagesStandIn>) -> Arc<HttpPages> {
+    served_while_signed_in(cloud).await.0
+}
+
+pub async fn served_while_signed_in(cloud: Arc<PagesStandIn>) -> (Arc<HttpPages>, SignedIn) {
     let routes = Router::new()
         .route(
             "/_api/v1/pages",
@@ -134,9 +142,17 @@ pub async fn served(cloud: Arc<PagesStandIn>) -> Arc<HttpPages> {
     let base = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
     let _ = rustls::crypto::ring::default_provider().install_default();
-    Arc::new(HttpPages::new(
-        reqwest::Client::new(),
-        base.parse().unwrap(),
-        Zeroizing::new("token_1".to_owned()),
-    ))
+    let sign_in = SignIn {
+        session: Session {
+            account: "user_1".into(),
+            device: "device_1".into(),
+        },
+        person: "person_1".into(),
+        token: Zeroizing::new("token_1".to_owned()),
+    };
+    let signed_in = SignedIn::new(Arc::new(StandInSignIns::of(Some(sign_in))));
+    let pass = signed_in.pass().await.unwrap().unwrap();
+    let base = base.parse().unwrap();
+    let pages = HttpPages::new(reqwest::Client::new(), base, pass);
+    (Arc::new(pages), signed_in)
 }

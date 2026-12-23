@@ -23,11 +23,11 @@ use nessa_enterprise::infrastructure::served::tls;
 use nessa_enterprise::infrastructure::signer::AuthoritySigner;
 use nessa_enterprise::infrastructure::sql::SqlEnterpriseStore;
 use nessa_enterprise::infrastructure::wire::encode_invite_token;
+use nessa_enterprise::link::infrastructure::RandomIds;
 use nessa_gateway::cli::entrypoint::{
     EnterpriseCommand, EnterpriseFoundOptions, EnterpriseInviteOptions,
     EnterpriseRegisterOrgOptions, ENTERPRISE_HELP,
 };
-use nessa_gateway::enterprise::infrastructure::RandomIds;
 use nessa_gateway::env::Environment;
 use nessa_gateway::leader_relay::FileIdentity;
 use nessa_secrets::application::SecretStore;
@@ -458,8 +458,8 @@ async fn register_of_one_in_store(
         .try_into()
         .map_err(|_| RunError::Agent("nessa enterprise: of-one key must be 32 bytes".into()))?;
     let device_key = nessa_auth::domain::pairing::DeviceKey::new(key_bytes);
-    let mut start = nessa_gateway::enterprise::application::of_one_start(
-        &nessa_gateway::enterprise::application::OfOneSettings {
+    let mut start = nessa_enterprise::link::application::of_one_start(
+        &nessa_enterprise::link::application::OfOneSettings {
             organization: &org_id,
             organization_name: None,
             key: device_key,

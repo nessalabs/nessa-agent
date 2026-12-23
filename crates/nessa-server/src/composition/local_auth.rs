@@ -496,9 +496,9 @@ pub(super) async fn product_state(
         live_closure(&store),
         Arc::new(SystemClock),
     ));
-    let visitor_closures = Arc::new(
-        nessa_gateway::enterprise::visitor::VisitorGroupClosures::new(guest_roster.clone()),
-    );
+    let visitor_closures = Arc::new(nessa_enterprise::link::visitor::VisitorGroupClosures::new(
+        guest_roster.clone(),
+    ));
     let closures: Arc<dyn nessa_auth::application::group_admin::GroupClosureReader> =
         visitor_closures.clone();
     let guest_calls: Arc<dyn nessa_auth::application::session::GuestCallPolicy> = Arc::new(
@@ -1050,7 +1050,9 @@ pub(super) async fn product_state(
     if let Some(voice) = voice {
         product = product.with_voice(voice);
     }
-    let pages_url = nessa_cloud.as_ref().map(|cloud| cloud.pages_url.clone());
+    let publishing = nessa_cloud
+        .as_ref()
+        .map(|cloud| (cloud.held.clone(), cloud.pages_url.clone()));
     let nessa_cloud_hooks_admitter = nessa_cloud
         .as_ref()
         .map(|nc| (nc.admitter.clone(), nc.webhooks.clone()));
@@ -1222,7 +1224,7 @@ pub(super) async fn product_state(
     )
     .await?;
     org_registry.set_person_standings(Arc::new(
-        nessa_gateway::enterprise::application::ViewCachePersonStandings::with_local_issuer(
+        nessa_enterprise::link::application::ViewCachePersonStandings::with_local_issuer(
             enterprise.link.cache().clone(),
             enterprise
                 .link
@@ -1234,9 +1236,7 @@ pub(super) async fn product_state(
     ));
     if let Some(hosted) = &hosted {
         hosted.set_enterprise(Arc::new(
-            nessa_gateway::enterprise::application::EnterpriseLinkSignIn::new(
-                enterprise.link.clone(),
-            ),
+            nessa_enterprise::link::application::EnterpriseLinkSignIn::new(enterprise.link.clone()),
         ));
         if let Some(directory_sync) = enterprise.directory_sync {
             hosted.follow_enterprise(
@@ -1251,9 +1251,9 @@ pub(super) async fn product_state(
     }
     leader.scheduler().spawn(
         "enterprise_view",
-        Box::pin(nessa_gateway::enterprise::application::keep_fresh(
+        Box::pin(nessa_enterprise::link::application::keep_fresh(
             enterprise.link.clone(),
-            nessa_gateway::enterprise::application::LinkRegistry {
+            nessa_enterprise::link::application::LinkRegistry {
                 registry: org_registry.clone(),
                 revisions: org_registry.clone(),
             },
@@ -1273,7 +1273,7 @@ pub(super) async fn product_state(
             nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy::new()
                 .map_err(setup_error)?,
         );
-    let linked = Arc::new(nessa_gateway::enterprise::application::LinkedOrganization {
+    let linked = Arc::new(nessa_enterprise::link::application::LinkedOrganization {
         link: enterprise.link.clone(),
         registry: org_registry.clone(),
         fence: org_registry.clone(),
@@ -1284,12 +1284,12 @@ pub(super) async fn product_state(
         admin_relay: std::sync::RwLock::new(Some(enterprise.admin_relay)),
         policy: Some(enterprise_policy),
     });
-    let visitor_offers = Arc::new(nessa_gateway::enterprise::visitor::OfferLedger::new());
+    let visitor_offers = Arc::new(nessa_enterprise::link::visitor::OfferLedger::new());
     let visitor_policy: Arc<dyn nessa_enterprise::application::VisitorPolicyEvaluator> = Arc::new(
         nessa_enterprise::infrastructure::cedar::CedarVisitorPolicy::new().map_err(setup_error)?,
     );
-    let visitor_roster = Arc::new(nessa_gateway::enterprise::visitor::VisitorRoster::new(
-        nessa_gateway::enterprise::visitor::VisitorRosterConfig {
+    let visitor_roster = Arc::new(nessa_enterprise::link::visitor::VisitorRoster::new(
+        nessa_enterprise::link::visitor::VisitorRosterConfig {
             view_cache: enterprise.link.cache().clone(),
             offers: visitor_offers.clone(),
             policy: visitor_policy.clone(),
@@ -1304,13 +1304,13 @@ pub(super) async fn product_state(
     let sweep_linked = linked.clone();
     leader.scheduler().spawn(
         "visitor_age_timer",
-        Box::pin(nessa_gateway::enterprise::visitor::run_age_timer(
+        Box::pin(nessa_enterprise::link::visitor::run_age_timer(
             visitor_roster.clone(),
             enterprise.link.cache().clone(),
             product.clock.clone(),
             move || {
                 let linked = sweep_linked.clone();
-                async move { nessa_gateway::enterprise::visitor::sharing_out_now(&linked).await }
+                async move { nessa_enterprise::link::visitor::sharing_out_now(&linked).await }
             },
         )),
     );
@@ -1328,7 +1328,7 @@ pub(super) async fn product_state(
         offer_reconcile_wake: tokio::sync::Notify::new(),
     }));
     product = product.with_people(Arc::new(
-        nessa_gateway::enterprise::application::ViewCachePersonNames::new(
+        nessa_enterprise::link::application::ViewCachePersonNames::new(
             linked.clone(),
             org_registry.clone(),
         ),
@@ -1461,9 +1461,7 @@ pub(super) async fn product_state(
         }
         #[cfg(not(unix))]
         drop(shared_account);
-        if let (Some(connections), Some(pages_url)) =
-            (product.accounts.nessa_cloud.clone(), pages_url)
-        {
+        if let Some((connections, pages_url)) = publishing {
             if let Some(composed) = super::pages::compose(
                 super::pages::Inputs {
                     directory,
@@ -2764,7 +2762,7 @@ async fn conversations(
             "git",
         )),
         channel_file.clone(),
-        Arc::new(nessa_changes::infrastructure::SchemaGuideShape::new()),
+        Arc::new(nessa_conversation::changes_wire::SchemaGuideShape::new()),
     )));
     service.bind_reply_styles(channel_file.clone());
     // Channels and which conversation is in which; a channel with no chosen

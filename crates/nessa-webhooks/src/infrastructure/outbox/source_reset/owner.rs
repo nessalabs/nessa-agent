@@ -5,8 +5,8 @@ use super::super::{
 use super::{Fact, Selection};
 use crate::application::{OutboxError, Registration};
 use nessa_auth::domain::{CredentialId, PrincipalId};
+use nessa_conversation_core::ConversationId;
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension};
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sync::replication::domain::Scope;
 use uuid::Uuid;
 

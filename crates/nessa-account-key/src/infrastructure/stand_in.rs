@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_cloud_contract::{
@@ -18,7 +19,11 @@ use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 
-use crate::application::{Clock, KeyDirectory, KeyServices, Session};
+use nessa_timer::clock;
+
+use crate::application::{
+    Clock, Holding, KeyDirectory, KeyServices, SignIn, SignIns, StoreProblem,
+};
 use crate::domain::{code_of, device_of, KeyServiceProblem, KnownKey, APPROVAL_LASTS_MS};
 
 type Answer<Value> = Result<Value, KeyServiceProblem>;
@@ -92,6 +97,7 @@ pub struct StandInDirectory {
     faults: Mutex<VecDeque<Fault>>,
     lie: Mutex<Lie>,
     gate: Arc<Semaphore>,
+    line: Mutex<Duration>,
     waiting: Notify,
     answers_given: AtomicUsize,
     saves_sent: AtomicUsize,
@@ -136,6 +142,7 @@ impl StandInKeyService {
             faults: Mutex::default(),
             lie: Mutex::default(),
             gate: Arc::new(Semaphore::new(1)),
+            line: Mutex::default(),
             waiting: Notify::new(),
             answers_given: AtomicUsize::new(0),
             saves_sent: AtomicUsize::new(0),
@@ -246,6 +253,17 @@ impl StandInDirectory {
         self.saves_sent.load(Ordering::SeqCst)
     }
 
+    pub fn each_way_takes(&self, time: Duration) {
+        *hold(&self.line) = time;
+    }
+
+    async fn travels(&self) {
+        let time = *hold(&self.line);
+        if !time.is_zero() {
+            clock::sleep(time).await;
+        }
+    }
+
     pub async fn hold_answers(&self) -> Held {
         Held {
             _permit: self
@@ -274,6 +292,7 @@ impl StandInDirectory {
             .acquire()
             .await
             .map_err(|_| KeyServiceProblem::Unavailable)?;
+        self.travels().await;
         let fault = hold(&self.faults).pop_front();
         match fault {
             Some(Fault::Offline) => return Err(KeyServiceProblem::Unavailable),
@@ -288,6 +307,7 @@ impl StandInDirectory {
         }
         let now = self.service.clock.now_ms();
         let answer = work(&mut hold(&self.service.stored), now);
+        self.travels().await;
         if fault == Some(Fault::AnswerLost) {
             return Err(KeyServiceProblem::Unavailable);
         }
@@ -638,10 +658,46 @@ impl Stored {
     }
 }
 
+pub struct StandInSignIns {
+    generation: Mutex<Option<u64>>,
+    sign_in: Mutex<Option<SignIn>>,
+}
+
+impl StandInSignIns {
+    #[must_use]
+    pub fn of(sign_in: Option<SignIn>) -> Self {
+        Self {
+            generation: Mutex::new(Some(1)),
+            sign_in: Mutex::new(sign_in),
+        }
+    }
+
+    pub fn opens(&self, generation: Option<u64>) {
+        *hold(&self.generation) = generation;
+    }
+
+    pub fn now(&self, sign_in: Option<SignIn>) {
+        *hold(&self.sign_in) = sign_in;
+    }
+}
+
+#[async_trait]
+impl SignIns for StandInSignIns {
+    fn generation(&self) -> Option<u64> {
+        *hold(&self.generation)
+    }
+
+    async fn read(&self) -> Result<Option<(u64, SignIn)>, StoreProblem> {
+        let generation = self.generation().ok_or(StoreProblem::Locked)?;
+        let sign_in = hold(&self.sign_in).clone();
+        Ok(sign_in.map(|sign_in| (generation, sign_in)))
+    }
+}
+
 pub struct AlwaysTo(pub Arc<dyn KeyDirectory>);
 
 impl KeyServices for AlwaysTo {
-    fn of(&self, _: &Session) -> Arc<dyn KeyDirectory> {
+    fn of(&self, _: &Arc<Holding>) -> Arc<dyn KeyDirectory> {
         self.0.clone()
     }
 }

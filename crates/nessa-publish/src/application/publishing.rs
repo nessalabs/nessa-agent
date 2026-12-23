@@ -405,8 +405,7 @@ impl Pages {
                 ))
             }
         };
-        if !self
-            .world
+        if !session
             .builders
             .has_what_is_live(caller, &mine.page, &publish.artifact, publish.version)
             .await?
@@ -485,7 +484,7 @@ impl Pages {
         if role == PageRole::Owner {
             return Ok(keys.key_for_room(caller, account, room).await?);
         }
-        let everyone = self.world.builders.everyone(page).await;
+        let everyone = session.builders.everyone(page).await;
         let owner = everyone
             .iter()
             .find(|person| person.role == PageRole::Owner)

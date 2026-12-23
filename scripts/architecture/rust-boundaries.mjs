@@ -131,6 +131,7 @@ const OUTER_NAMES = [
   "presentation",
   "nessa_acp",
   "nessa_mcp_client",
+  "nessa_session_records",
   "nessa_session_store",
 ]
 

@@ -15,7 +15,7 @@ test-support = []
 nessa-auth = { path = "../nessa-auth" }
 nessa-images = { path = "../nessa-images" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
-nessa-protocol = { path = "../nessa-protocol" }
+nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-engine = { path = "../nessa-agent-engine" }
 nessa-sync = { workspace = true }

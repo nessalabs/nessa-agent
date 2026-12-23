@@ -2,7 +2,7 @@ use std::sync::{Arc, OnceLock, Weak};
 
 use async_trait::async_trait;
 use nessa_builders::{
-    application::{Caller as BuildersCaller, PageBuilders},
+    application::{Caller as BuildersCaller, PageBuilders, Pages},
     domain::{BuildersProblem, PagesProblem},
 };
 use nessa_cloud_contract::Page;
@@ -21,11 +21,25 @@ impl BuildersGate {
         let _ = self.builders.set(Arc::downgrade(builders));
     }
 
-    fn builders(&self) -> Result<Arc<PageBuilders>, LedgerUnavailable> {
-        self.builders
-            .get()
-            .and_then(Weak::upgrade)
-            .ok_or(LedgerUnavailable)
+    #[must_use]
+    pub fn asking(&self, pages: Arc<dyn Pages>) -> Arc<dyn Builders> {
+        Arc::new(BuildersOfOneSignIn {
+            builders: self.builders.get().cloned(),
+            pages,
+        })
+    }
+}
+
+struct BuildersOfOneSignIn {
+    builders: Option<Weak<PageBuilders>>,
+    pages: Arc<dyn Pages>,
+}
+
+impl BuildersOfOneSignIn {
+    fn builders(&self) -> Result<PageBuilders, LedgerUnavailable> {
+        let builders = self.builders.as_ref().and_then(Weak::upgrade);
+        let builders = builders.ok_or(LedgerUnavailable)?;
+        Ok(builders.asking(self.pages.clone()))
     }
 }
 
@@ -66,7 +80,7 @@ fn unanswered(problem: BuildersProblem) -> PageProblem {
 }
 
 #[async_trait]
-impl Builders for BuildersGate {
+impl Builders for BuildersOfOneSignIn {
     async fn everyone(&self, page: &str) -> Vec<Builder> {
         let Ok(builders) = self.builders() else {
             return Vec::new();

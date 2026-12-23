@@ -107,7 +107,7 @@ impl Bound {
             false => VersionText::Unanchorable,
         };
         let number = newest.number;
-        let threads = tokio::task::spawn_blocking(move || {
+        let threads = nessa_telemetry::blocking(move || {
             threads
                 .into_iter()
                 .map(|thread| {

@@ -13,7 +13,7 @@ use nessa_agent_engine::agent_execution::{
     sessions::{ArtifactId, PublishedFile},
 };
 use nessa_auth::domain::Owner;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},

@@ -32,6 +32,7 @@ import type {
   AgentsApplyLaunchSourcesParams,
   AgentsApplyLaunchSourcesResult,
   AgentsDescribeResult,
+  AgentsFollowParams,
   AgentsListResult,
   AgentsRecheckRuntimesParams,
   AgentsRecheckRuntimesResult,
@@ -377,6 +378,7 @@ import type {
   FolderListResult,
   FolderMoveParams,
   FolderRenameParams,
+  FollowsStopParams,
   GithubAddCommentParams,
   GithubAddCommentResult,
   GithubAppReadParams,
@@ -668,7 +670,7 @@ import type {
   WorkspaceReadResult,
 } from "./product.js"
 
-/** Every product method by its wire name, with the params it takes and what it answers. Where requestId is true, the request id belongs to the call and is not among the params. Errors are the codes the method adds to the shared refusals; without them, its codes are not listed yet. */
+/** Every product method by its wire name, with the params it takes and what it answers. Where requestId is true, the request id belongs to the call and is not among the params. Errors are the codes the method adds to the shared refusals; without them, its codes are not listed yet. A follow tells changes of the type named by change. */
 export interface ProductMethods {
   "session.authenticate": {
     params: SessionAuthenticateParams
@@ -1004,14 +1006,13 @@ export interface ProductMethods {
     result: AgentsSetNativeHooksResult
     requestId: true
   }
-  "agents.subscribe": {
-    params: Record<string, never>
-    result: ConversationSubscribeResult
+  "agents.follow": {
+    params: AgentsFollowParams
+    result: EmptyResult
+    change: AgentsListResult
+    errors: "follow_limit_reached"
   }
-  "agents.unsubscribe": {
-    params: ConversationUnsubscribeParams
-    result: ConversationSubscribeResult
-  }
+  "follows.stop": { params: FollowsStopParams; result: EmptyResult; errors: never }
   "agents.runtimeStatus": {
     params: Record<string, never>
     result: AgentsRuntimeStatusResult

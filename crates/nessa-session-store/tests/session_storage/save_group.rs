@@ -8,10 +8,10 @@ use nessa_agent_engine::agent_execution::sessions::{
     ChangeWatchState, SessionChange, SessionLoadState, SessionSaveUnit, SessionStorage,
     StorageError,
 };
-use nessa_session_store::{
-    RecordStorage, TranscriptCheckpoint, TranscriptError, TranscriptFold,
-    MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
+use nessa_session_records::{
+    TranscriptCheckpoint, TranscriptError, TranscriptFold, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
 };
+use nessa_session_store::RecordStorage;
 use nessa_sync::replication::{
     application::RecordSource,
     domain::{Id, PageRequest, Record, Scope},

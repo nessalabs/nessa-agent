@@ -7,13 +7,14 @@
 //! [`RecordReadStatus::Occupied`] and does no validation.
 #![deny(missing_docs)]
 
+use super::record_source::source_error;
 use super::save_batch::RecordRuntime;
-use super::{
-    record_source::source_error,
+use event_stream::{Cursor, EventReader, PageLimits, StreamKey};
+use nessa_session_records::{
     save_group::GroupProgress,
     stream_fact::{FrameStep, FrameValidator},
+    RecordReadStatus,
 };
-use event_stream::{Cursor, EventReader, PageLimits, StreamKey};
 use nessa_sync::replication::application::SourceError;
 #[cfg(test)]
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -29,22 +30,6 @@ const STEP: PageLimits = PageLimits {
     max_records: 16,
     max_bytes: super::MAX_STORED_RECORD_BYTES,
 };
-
-/// Result of bounded discovery without replacing committed heads with raw tails.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum RecordReadStatus<T> {
-    /// The requested operation completed using validated terminal evidence.
-    Ready(T),
-    /// This call validated one step and the tail is not ready. Call again
-    /// with the same scope for the next step; a host may make several calls
-    /// within one authorized read and reauthorizes before a later one.
-    Preparing,
-    /// Another owner holds this stream's cache entry, or every cache entry
-    /// is checked out. This call did no validation. It is not a discovery
-    /// step: the caller waits until an owner returns an entry or its own
-    /// work budget elapses, then calls again.
-    Occupied,
-}
 
 #[derive(Default)]
 pub(super) struct TerminalCache {

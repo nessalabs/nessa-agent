@@ -42,8 +42,7 @@ struct CallbackBundleWire {
     #[serde(default)]
     relay_url: Option<String>,
     hooks_admission_token: String,
-    #[serde(default)]
-    account_token: Option<String>,
+    account_token: String,
 }
 
 const MOST_CLOCK_DIFFERENCE_MS: u64 = 60_000;
@@ -141,17 +140,12 @@ impl CloudTokenVerifier for Ed25519CloudTokenVerifier {
             return Err(BundleProblem::ClaimMismatch);
         }
 
-        let account_token = outer
-            .account_token
-            .map(|raw| {
-                self.account_token(
-                    raw,
-                    &claims.user_id,
-                    expected_gateway,
-                    now_seconds.saturating_mul(1000),
-                )
-            })
-            .transpose()?;
+        let account_token = self.account_token(
+            outer.account_token,
+            &claims.user_id,
+            expected_gateway,
+            now_seconds.saturating_mul(1000),
+        )?;
 
         let tier = CloudTier::parse(&claims.tier).map_err(|_| BundleProblem::Domain)?;
         let account = CloudAccount::new(
@@ -169,7 +163,7 @@ impl CloudTokenVerifier for Ed25519CloudTokenVerifier {
             normalized_hooks_origin.to_owned(),
             token,
         )
-        .map(|connection| connection.with_account_token(account_token))
+        .map(|connection| connection.with_account_token(Some(account_token)))
         .map_err(|_| BundleProblem::Domain)
     }
 }
