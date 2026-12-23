@@ -368,14 +368,32 @@ test("DesktopFailureToasts replays raise/hold/tick/stale-timer traces and catche
   assert.equal(passed.ok, true)
   assert.equal(passed.stepsReplayed, 7)
 
+  const toSee = {
+    ...init,
+    toasts: [{ key: "c", version: 1, left: 1, running: true, ran: 0 }],
+    raised: 1,
+    ghost: { ...ghost, last: "c" },
+  }
+  const toSeeAndPassing = {
+    ...toSee,
+    toasts: [...toSee.toasts, { key: "a", version: 2, left: 1, running: true, ran: 0 }],
+    raised: 2,
+    timers: [{ key: "a", version: 2, in: 1 }],
+    ghost: { ...ghost, last: "a" },
+  }
+  const stays = { index: 1, states: [init, toSee, toSeeAndPassing] }
+  assert.equal(replayTrace(desktopFailureToastsReplay, stays).ok, true)
+
   const controls = await verifyNegativeControls(desktopFailureToastsReplay, {
     seed: 101,
-    traces: [trace],
+    traces: [trace, stays],
   })
-  assert.equal(controls.length, 1)
+  assert.equal(controls.length, 2)
   assert.equal(controls[0].caught, true)
   assert.equal(controls[0].failure.seed, 101)
   assert.equal(controls[0].failure.action, "Fire:a@1")
+  assert.equal(controls[1].caught, true)
+  assert.equal(controls[1].failure.action, "Raise:a")
   assert.ok(controls[0].failure.shrunk.shrunkLength <= trace.states.length)
 })
 
