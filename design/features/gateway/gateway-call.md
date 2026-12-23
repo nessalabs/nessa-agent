@@ -44,7 +44,7 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
   Required scenarios: refused, answered, late, caller-left, app-call-stopped, the-gateway-writes-one-line-for-each-end, work-past-its-deadline-writes-a-late-line
 - **GWCALL-012**: An answer that doesn't fit the wire is refused as too large. For a method that changed something, it is unknown.
   Required scenarios: read-too-large, change-too-large
-- **GWCALL-013**: Every method the manifest declares is answered in exactly one place: by an area through the way in, or by the older function. A server that starts has set up every method it leaves to an area.
+- **GWCALL-013**: Every method the manifest declares is answered in exactly one place: by an area through the way in, or by the older function. A server that starts has set up every method it leaves to an area, or does not name that method when a session opens.
   Required scenarios: every-method, nothing-waits-in-a-composed-server
 
 ## Plan
@@ -177,6 +177,14 @@ no area sets up fails the test that composes a real server.
   join, a leave or an admin's change whose answer was lost says that it may have
   happened. When it isn't known whether an organization rule was saved, open
   visits are checked again.
+- `org.keys`, `org.attestGateway`, `org.attestSession` and `share.offer*`: a paired
+  device is refused as `forbidden` instead of `not_a_member`, and when the check
+  can't be read the answer is `temporarily_unavailable` instead of
+  `org_unavailable`. Our window handles both. A gateway that pairs no
+  devices never offered these methods, and now refuses them as `unknown_method`. A
+  registration, a guest session, an offer or a withdrawal whose save failed says
+  that it may have happened. A refused guest session says that nothing happened,
+  which is said of the session: that it was asked is recorded.
 - Everything else answers as before, with the same codes.
 
 ## Adversarial review

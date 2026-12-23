@@ -100,11 +100,6 @@ impl ErrorCode for dto::IssueErrorCode {
         self.as_str()
     }
 }
-impl ErrorCode for dto::OrgErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
 impl ErrorCode for dto::OrgLinkErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
@@ -529,6 +524,102 @@ pub enum OwnerPeopleError {}
 impl ErrorCode for OwnerPeopleError {
     fn code(&self) -> &'static str {
         match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrgKeysError {}
+impl ErrorCode for OrgKeysError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrgAttestGatewayError {
+    GatewayProofInvalid,
+    NotAMember,
+    OfferCapacity,
+    OrgUnavailable,
+}
+impl ErrorCode for OrgAttestGatewayError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GatewayProofInvalid => "gateway_proof_invalid",
+            Self::NotAMember => "not_a_member",
+            Self::OfferCapacity => "offer_capacity",
+            Self::OrgUnavailable => "org_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrgAttestSessionError {
+    NoOffer,
+    NotAMember,
+    OfferCapacity,
+    OrgUnavailable,
+}
+impl ErrorCode for OrgAttestSessionError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NoOffer => "no_offer",
+            Self::NotAMember => "not_a_member",
+            Self::OfferCapacity => "offer_capacity",
+            Self::OrgUnavailable => "org_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareOfferError {
+    NotAMember,
+    NotRegistered,
+    OfferCapacity,
+    OrgUnavailable,
+    SubjectNotFound,
+}
+impl ErrorCode for ShareOfferError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NotAMember => "not_a_member",
+            Self::NotRegistered => "not_registered",
+            Self::OfferCapacity => "offer_capacity",
+            Self::OrgUnavailable => "org_unavailable",
+            Self::SubjectNotFound => "subject_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareOfferRevokeError {
+    NotAMember,
+    OfferCapacity,
+    OfferNotFound,
+    OrgUnavailable,
+}
+impl ErrorCode for ShareOfferRevokeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NotAMember => "not_a_member",
+            Self::OfferCapacity => "offer_capacity",
+            Self::OfferNotFound => "offer_not_found",
+            Self::OrgUnavailable => "org_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareOffersError {
+    NotAMember,
+    OrgUnavailable,
+}
+impl ErrorCode for ShareOffersError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NotAMember => "not_a_member",
+            Self::OrgUnavailable => "org_unavailable",
+        }
     }
 }
 
@@ -4493,7 +4584,7 @@ impl Method for OrgKeys {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::OrgKeysResult;
-    type Error = dto::OrgErrorCode;
+    type Error = OrgKeysError;
 }
 pub struct OrgAttestGateway;
 impl Method for OrgAttestGateway {
@@ -4504,7 +4595,7 @@ impl Method for OrgAttestGateway {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::OrgAttestGatewayParams;
     type Answer = dto::OrgStatementResult;
-    type Error = dto::OrgErrorCode;
+    type Error = OrgAttestGatewayError;
 }
 pub struct OrgAttestSession;
 impl Method for OrgAttestSession {
@@ -4515,7 +4606,7 @@ impl Method for OrgAttestSession {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::OrgAttestSessionParams;
     type Answer = dto::OrgStatementResult;
-    type Error = dto::OrgErrorCode;
+    type Error = OrgAttestSessionError;
 }
 pub struct ShareOffer;
 impl Method for ShareOffer {
@@ -4526,7 +4617,7 @@ impl Method for ShareOffer {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ShareOfferParams;
     type Answer = dto::ShareOfferResult;
-    type Error = dto::OrgErrorCode;
+    type Error = ShareOfferError;
 }
 pub struct ShareOfferRevoke;
 impl Method for ShareOfferRevoke {
@@ -4537,7 +4628,7 @@ impl Method for ShareOfferRevoke {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ShareOfferRevokeParams;
     type Answer = dto::EmptyResult;
-    type Error = dto::OrgErrorCode;
+    type Error = ShareOfferRevokeError;
 }
 pub struct ShareOffers;
 impl Method for ShareOffers {
@@ -4548,7 +4639,7 @@ impl Method for ShareOffers {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ShareOffersParams;
     type Answer = dto::ShareOffersResult;
-    type Error = dto::OrgErrorCode;
+    type Error = ShareOffersError;
 }
 pub struct OrgLink;
 impl Method for OrgLink {
