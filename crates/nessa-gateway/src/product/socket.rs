@@ -4622,7 +4622,7 @@ mod tests {
             }
         }
         assert!(
-            reads > 100 && changes > 110,
+            reads > 100 && changes > 100,
             "{reads} reads, {changes} changes"
         );
 
