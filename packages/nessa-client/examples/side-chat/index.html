@@ -152,7 +152,7 @@
 
         async function nameOf(conversationId) {
           try {
-            return (await nessa.client.conversation.read(conversationId)).title
+            return (await nessa.client.sessions.get({ conversationId })).title
           } catch {
             return undefined
           }
@@ -172,12 +172,15 @@
             if (pick !== picked) return
           }
           try {
-            await nessa.client.conversation.fork(source, {
-              conversationId: pick.conversationId,
-              requestId: pick.requestId,
-              title: pick.title,
-              side: true,
-            })
+            await nessa.client.sessions.fork(
+              {
+                sourceConversationId: source,
+                conversationId: pick.conversationId,
+                title: pick.title,
+                side: true,
+              },
+              { requestId: pick.requestId },
+            )
           } catch (error) {
             if (pick !== picked) return
             const code = nessa.refusal(error)

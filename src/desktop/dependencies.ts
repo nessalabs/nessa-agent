@@ -82,7 +82,6 @@ import {
   withReachedGateways,
   type BridgedConnect,
   type ReachedGateways,
-  type SharesClient,
   type SharesGateway,
 } from "./shares"
 import {
@@ -110,12 +109,13 @@ import {
   browserPhoneNotifier,
   devicesGateway,
   waitingPhoneNotices,
-  type DevicesClient,
   type DevicesGateway,
+  type PairingNews,
 } from "./devices"
 import { openPlaceEvent } from "./workspace/adapters/open-place"
 import { gatewayVault, type VaultSource } from "../vault"
 import type {
+  ClientGroups,
   Agent37Api,
   ComputeApi,
   CloudApi,
@@ -690,7 +690,7 @@ export function createDesktopDependencies(
   const devices =
     source && linkedDevices
       ? devicesGateway({
-          connected: () => source.connected(),
+          connected: callsOf(source),
           pairing: linkedDevices,
           followClient: (listener) => source.followClient(listener),
           gatewayPairing: gatewayPairing({
@@ -700,7 +700,7 @@ export function createDesktopDependencies(
             newId,
             after,
           }),
-          awsSetup: awsSetupGateway({ connected: () => source.connected() }),
+          awsSetup: awsSetupGateway({ connected: callsOf(source) }),
         })
       : undefined
   if (devices && !options.reviewNotices)
@@ -923,7 +923,7 @@ export function createDesktopDependencies(
         : undefined,
     shares: source
       ? sharesGateway({
-          connected: () => source.connected(),
+          connected: callsOf(source),
           chats: source,
           ...(orgLink && { linked: () => linkedOrganization(orgLink.ports) }),
           changed: () => orgLink?.keeper.ask(),
@@ -1093,12 +1093,16 @@ function windowOrgLink(
       (await registry.remoteClient(gatewayId)) as OrganizationClient,
     onOrganizations: (listener) => registry.subscribe(() => listener()),
     macName: async () =>
-      (await (await source.connected()).devices.list()).hub?.hostname ?? "",
+      (await (await source.connected()).calls.machines.getOverview()).hub?.hostname ?? "",
     now,
     newId,
   }
   return { ports, keeper: offerKeeper(ports) }
 }
+
+const callsOf =
+  (source: { connected(): Promise<{ readonly calls: ClientGroups }> }) => async () =>
+    (await source.connected()).calls
 
 /**
  * Other people's own gateways that offer the person something: reached
@@ -1145,10 +1149,11 @@ function windowReached(
 
 /** A gateway client the window can show conversations, draw apps, read held files and decisions, manage MCP servers, pair devices, set native hooks, sign in to GitHub, share sessions and start voice calls through. */
 type WindowGatewayClient = {
+  readonly calls: ClientGroups
   readonly sessionUrl?: string
   readonly productSession?: { readonly gatewayId: string; readonly buildVersion?: string }
 } & GatewayClient &
-  DevicesClient &
+  PairingNews &
   VoiceClient &
   GithubClient &
   DocClient & {
@@ -1178,7 +1183,6 @@ type WindowGatewayClient = {
   TeamsClient &
   UsageClient &
   EnterpriseClient &
-  SharesClient &
   SignInAccounts & {
     readonly org: OrgApi
   } & {

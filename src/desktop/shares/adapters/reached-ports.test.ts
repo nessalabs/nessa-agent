@@ -1,6 +1,10 @@
-import { describe, expect, it, vi } from "vitest"
 import { ProductMethod, type NessaClient } from "@nessa/client/internal"
+import { answeringClient } from "@nessa/client/testing"
+import { describe, expect, it } from "vitest"
 import { reachedPorts } from "./reached-ports"
+
+const mine = "a".repeat(64)
+const kais = "b".repeat(64)
 
 function clients(
   methods: readonly string[] = [
@@ -12,36 +16,33 @@ function clients(
 ) {
   let notify = () => {}
   const world = { organizations: ["acme-gw"] as string[] }
-  const onOffers = vi.fn()
+  const { calls: organization, asked } = answeringClient({
+    "share.offers": () => ({
+      offers: [
+        {
+          offerId: "o1",
+          gatewayKey: mine,
+          from: "saurav",
+          subject: { kind: "person", id: "saurav" },
+          offeredAtMs: 1,
+        },
+        {
+          offerId: "o2",
+          gatewayKey: kais,
+          from: "kai",
+          subject: { kind: "person", id: "saurav" },
+          offeredAtMs: 1,
+        },
+      ],
+    }),
+  })
   const org = {
     productSession: { methods },
-    shares: {
-      offers: async () => {
-        onOffers()
-        return {
-          offers: [
-            {
-              offerId: "o1",
-              gatewayKey: "mine",
-              from: "saurav",
-              subject: {},
-              offeredAtMs: 1,
-            },
-            {
-              offerId: "o2",
-              gatewayKey: "kais",
-              from: "kai",
-              subject: {},
-              offeredAtMs: 1,
-            },
-          ],
-        }
-      },
-    },
+    calls: organization,
   } as unknown as NessaClient
   const laptop = {
     sessionUrl: "ws://127.0.0.1:1/session",
-    org: { linkStatus: async () => ({ gatewayKey: "mine" }) },
+    calls: answeringClient({ "org.linkStatus": () => ({ gatewayKey: mine }) }).calls,
   } as unknown as NessaClient
   const ports = reachedPorts({
     organization: async () => ({
@@ -62,7 +63,7 @@ function clients(
     source: () => ({ guests() {}, onGuestRefused: () => () => {}, dispose() {} }),
     newId: () => "id",
   })
-  return { ports, world, notify: () => notify(), onOffers }
+  return { ports, world, notify: () => notify(), asked }
 }
 
 describe("the reaches over the window's clients", () => {
@@ -72,7 +73,7 @@ describe("the reaches over the window's clients", () => {
     if (typeof organization === "string") throw new Error(organization)
     const { offers } = await organization.offers()
     expect(organization.organizationId).toBe("acme")
-    expect(offers).toMatchObject([{ gatewayKey: "kais", from: "kai" }])
+    expect(offers).toMatchObject([{ gatewayKey: kais, from: "kai" }])
   })
 
   it("returns unlinked without calling share.offers when share.offers or org.attestSession is unadvertised", async () => {
@@ -85,9 +86,9 @@ describe("the reaches over the window's clients", () => {
         ProductMethod.OrgAttestSession,
       ],
     ]) {
-      const { ports, onOffers } = clients(methods)
+      const { ports, asked } = clients(methods)
       expect(await ports.organization()).toBe("unlinked")
-      expect(onOffers).not.toHaveBeenCalled()
+      expect(asked).toEqual([])
     }
   })
 
@@ -103,5 +104,24 @@ describe("the reaches over the window's clients", () => {
     run.notify()
     run.notify()
     expect(heard).toBe(1)
+  })
+
+  it("reads what a reached gateway shares over a session the reach alone can end", async () => {
+    const { ports } = clients()
+    const { calls, asked } = answeringClient({
+      "share.received": () => ({ shares: [], serverNowMs: 3 }),
+      "share.chats": () => ({ chats: [], complete: true }),
+    })
+    let closed = 0
+    const session = { calls, close: () => (closed += 1) } as unknown as NessaClient
+    const lent = ports.lend(session)
+    lent.close()
+    expect(closed).toBe(0)
+    expect(await ports.received(lent, 1)).toEqual({ shares: [], nowMs: 3 })
+    expect(await ports.chats(lent, "p")).toEqual({ rows: [], complete: true })
+    expect(asked).toEqual([
+      { method: "share.received", params: {} },
+      { method: "share.chats", params: { channelId: "p" } },
+    ])
   })
 })
