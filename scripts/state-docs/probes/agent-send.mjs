@@ -65,8 +65,7 @@ export const probes = [
     document,
     name: "Say nothing happened for a message a restart close left owed",
     expectedRules: ["NoMeansNever"],
-    mutate: (spec) =>
-      spec.replace(`ELSE IF owed THEN "Unknown" ELSE "No"`, `ELSE "No"`),
+    mutate: (spec) => spec.replace(`ELSE IF owed THEN "Unknown" ELSE "No"`, `ELSE "No"`),
   },
   {
     document,
