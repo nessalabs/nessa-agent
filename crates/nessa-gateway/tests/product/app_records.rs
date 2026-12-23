@@ -6,8 +6,8 @@ use crate::installed_apps::infrastructure::{CedarAppVersionPolicy, SqliteAppStor
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_app_package::{InlineAsset, InlinePackage, MAX_PAGE_RECORDS, MAX_RECORD_KEY_BYTES};
 use nessa_apps_core::record::MAX_RECORD_BYTES;
-use nessa_auth::application::app_credential::AppCapability;
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
+use nessa_types::app_rights::AppRight;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::sync::{Arc, Mutex};
@@ -38,7 +38,7 @@ fn package(id: &str) -> InlinePackage {
             "sizeBytes": page.len(),
             "sha256": hex::encode(Sha256::digest(page)),
         }],
-        "requestedCapabilities": ["records"],
+        "requestedCapabilities": ["records.change"],
     });
     InlinePackage {
         manifest_base64: STANDARD.encode(serde_json::to_vec(&manifest).unwrap()),
@@ -316,13 +316,13 @@ async fn spec_plugrec_003_what_an_app_holds_is_what_the_person_left_on() {
     let app = ExtensionAppId::new("lab").unwrap();
     assert_eq!(
         lab.apps.holds(&app).await.unwrap(),
-        [AppCapability::Records]
+        [AppRight::RecordsChange]
     );
     lab.call("lab", "record.write", json!({"key": "a", "json": "1"}))
         .await;
     for (request, on, held) in [
         ("off", false, &[][..]),
-        ("on", true, &[AppCapability::Records][..]),
+        ("on", true, &[AppRight::RecordsChange][..]),
     ] {
         lab.apps
             .set_permission(
@@ -330,7 +330,7 @@ async fn spec_plugrec_003_what_an_app_holds_is_what_the_person_left_on() {
                 None,
                 request.into(),
                 app.clone(),
-                AppCapability::Records,
+                AppRight::RecordsChange,
                 on,
             )
             .await

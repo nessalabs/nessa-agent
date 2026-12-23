@@ -1,0 +1,47 @@
+{
+  "asks": {
+    "list": { "op": "list", "group": "sweep" },
+    "start": {
+      "op": "start",
+      "name": "nessa-sweep-1",
+      "group": "sweep",
+      "index": 1,
+      "shape": "H100x2",
+      "gpu": "H100:2",
+      "region": "us-east-1",
+      "image": "python:3.12",
+      "ask": "0123456789abcdef",
+      "until": 1600,
+      "timeMs": 600000,
+      "privateNetwork": true
+    },
+    "stop": { "op": "stop", "ids": ["sb-aaaaaaaaaaaaaaaaaaaaaa"] },
+    "run": {
+      "op": "run",
+      "id": "sb-aaaaaaaaaaaaaaaaaaaaaa",
+      "script": "true",
+      "input": "AP8=",
+      "timeMs": 5000,
+      "keep": 1048576
+    }
+  },
+  "answers": {
+    "start": {
+      "id": "sb-aaaaaaaaaaaaaaaaaaaaaa",
+      "state": "created",
+      "group": "sweep",
+      "index": "1",
+      "shape": "H100x2",
+      "region": "us-east-1",
+      "ask": "0123456789abcdef",
+      "until": "1600"
+    },
+    "stop": null,
+    "run": {
+      "code": 3,
+      "stdout": { "bytes": "AP8B", "cut": false },
+      "stderr": { "bytes": "", "cut": false }
+    }
+  },
+  "refusals": ["keyRefused", "quota", "noRoom", "notFound", "rejected", "lost"]
+}

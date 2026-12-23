@@ -1383,6 +1383,7 @@ async fn no_frame_follows_an_unsubscribe_reply() {
     );
     let (again, _) = client.reply("again").await;
     assert_eq!(again["error"]["code"], "unknown_subscription");
+    assert_eq!(again["error"]["applied"], "no");
     client.close().await;
 }
 
@@ -1411,6 +1412,7 @@ async fn subscriptions_past_the_published_limit_are_refused() {
     );
     let (reply, _) = client.reply("one-too-many").await;
     assert_eq!(reply["error"]["code"], "subscription_capacity");
+    assert_eq!(reply["error"]["applied"], "no");
     client.send("list", "conversation.subscribeList", json!({}));
     assert_eq!(client.reply("list").await.0["ok"], true);
     client.send(
@@ -1498,6 +1500,7 @@ async fn following_nine_chats_unsubscribes_one_and_a_raw_ninth_closes_nothing() 
     );
     let (reply, _) = client.reply("raw-ninth").await;
     assert_eq!(reply["error"]["code"], "subscription_capacity");
+    assert_eq!(reply["error"]["applied"], "no");
 
     for (index, id) in subscriptions.values().enumerate() {
         let request = format!("still-open-{index}");
@@ -1525,6 +1528,7 @@ async fn a_duplicate_subscription_is_refused() {
     );
     let (reply, _) = client.reply("second").await;
     assert_eq!(reply["error"]["code"], "subscription_duplicate");
+    assert_eq!(reply["error"]["applied"], "no");
     client.close().await;
 }
 
@@ -5232,6 +5236,7 @@ async fn a_second_agent_catalog_subscription_is_a_duplicate() {
     client.send("again", "agents.subscribe", json!({}));
     let (reply, _) = client.reply("again").await;
     assert_eq!(reply["error"]["code"], "subscription_duplicate", "{reply}");
+    assert_eq!(reply["error"]["applied"], "no");
     client.close().await;
     timeout(EXPECTED, async {
         while fixture.hooks.readers() != held {

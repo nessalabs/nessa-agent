@@ -203,12 +203,12 @@ const SourceSection = memo(function SourceSection({
           <IconButton
             className="workspace-section-add"
             icon="add"
-            label={`Add channel to ${name}`}
+            label={`Add project to ${name}`}
             tone="faint"
             {...tooltip(
               statusNote
                 ? `${name} is ${statusNote.toLowerCase()}`
-                : `Add channel to ${name}`,
+                : `Add project to ${name}`,
             )}
             disabled={statusNote !== null}
             onClick={() => dispatch(openChannelCreation(gatewayId))}
@@ -218,9 +218,9 @@ const SourceSection = memo(function SourceSection({
           <IconButton
             className="workspace-section-add"
             icon="add"
-            label={`Add channel to ${name}`}
+            label={`Add project to ${name}`}
             tone="faint"
-            {...tooltip("Adding channels isn’t available here")}
+            {...tooltip("Adding projects isn’t available here")}
             disabled
           />
         ) : null}

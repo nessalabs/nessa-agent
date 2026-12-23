@@ -59,9 +59,11 @@ describe("shares as the window reads them", () => {
     expect(shareStatus(base)).toBe("Can read")
     const ends = new Date(2026, 11, 10, 23, 59).getTime()
     expect(shareStatus({ ...base, access: "use", endsAtMs: ends })).toBe(
-      "Can use · until Thu 10 Dec",
+      "Can use · until Thu, Dec 10",
     )
-    expect(shareStatus({ ...base, endsAtMs: ends, ended: true })).toBe("Ended Thu 10 Dec")
+    expect(shareStatus({ ...base, endsAtMs: ends, ended: true })).toBe(
+      "Ended Thu, Dec 10",
+    )
   })
 
   it("names a subject by the organization's list, and someone unlisted as Someone", () => {

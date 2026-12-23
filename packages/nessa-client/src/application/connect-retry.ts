@@ -1,4 +1,4 @@
-import { longestTimerMs } from "./longest-timer.js"
+import { longestTimerMs } from "../domain/longest-timer.js"
 import { RetryableConnectError } from "../ports/retryable-connect-error.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { StageConfigError } from "../domain/stage.js"

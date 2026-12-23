@@ -40,13 +40,7 @@
 }
 
 .projects-card {
-  --folder-l: 0.72;
-  --folder-c: 0.075;
   position: relative;
-}
-
-.projects-card[data-neutral] {
-  --folder-c: 0.012;
 }
 
 .projects-card-open {
@@ -79,57 +73,7 @@
 }
 
 .projects-folder {
-  position: relative;
   display: block;
-  width: 100%;
-  aspect-ratio: 1.32;
-  perspective: 420px;
-  container-type: inline-size;
-}
-
-.projects-folder-back {
-  position: absolute;
-  inset: 8px 0 0;
-  border-radius: 9px 12px 12px;
-  background: oklch(calc(var(--folder-l) - 0.1) var(--folder-c) var(--folder-hue, 250));
-}
-
-.projects-folder-back::before {
-  position: absolute;
-  top: -8px;
-  left: 0;
-  width: 42%;
-  height: 16px;
-  border-radius: 8px 10px 0 0;
-  background: inherit;
-  content: "";
-}
-
-.projects-folder-front {
-  position: absolute;
-  inset: 26px 0 0;
-  display: grid;
-  place-items: center;
-  border-radius: 10px 10px 12px 12px;
-  background: linear-gradient(
-    oklch(calc(var(--folder-l) + 0.07) var(--folder-c) var(--folder-hue, 250)),
-    oklch(var(--folder-l) var(--folder-c) var(--folder-hue, 250))
-  );
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 30%),
-    inset 0 -1px 0 rgb(0 0 0 / 8%),
-    0 -1px 0 rgb(0 0 0 / 10%),
-    0 6px 14px -8px rgb(0 0 0 / 45%);
-  transform-origin: 50% 100%;
-  transition: transform var(--desktop-fast) var(--desktop-ease);
-}
-
-.projects-card-open:hover .projects-folder-front {
-  transform: rotateX(-16deg);
-}
-
-:root[data-motion="reduced"] .projects-card-open:hover .projects-folder-front {
-  transform: none;
 }
 
 .projects-card-name {
@@ -142,25 +86,4 @@
 
 .projects-page-empty {
   margin-top: 60px;
-}
-
-.projects-folder-front > .app-face[data-face="monogram"] {
-  color: oklch(
-    calc(var(--folder-l) - 0.17) calc(var(--folder-c) + 0.02) var(--folder-hue, 250)
-  );
-  font-size: clamp(26px, 20cqi, 40px);
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: -0.02em;
-  text-shadow: 0 1px 0
-    oklch(calc(var(--folder-l) + 0.12) var(--folder-c) var(--folder-hue, 250));
-}
-
-.projects-folder-front > .app-face[data-face="image"] {
-  --folder-mark: 32px;
-  width: calc(var(--folder-mark) / 0.6);
-  aspect-ratio: 1;
-  object-fit: contain;
-  mix-blend-mode: multiply;
-  mask-image: radial-gradient(closest-side, #000 calc(60% - 0.5px), transparent 60%);
 }

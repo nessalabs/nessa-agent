@@ -1,8 +1,10 @@
 import { useIconFamilyPreference } from "../../adapters/icon-family-preference"
 import { useTintFromPicture } from "../../adapters/header-image"
+import { useColorSchemePreference } from "../../adapters/color-scheme-preference"
 import { useThemePreference } from "../../adapters/theme-preference"
 import { useSwitchSurface } from "../../ui/surface-switch"
 import { iconFamilies } from "../../model/icon-family"
+import { colorSchemeChoices, type ColorSchemeChoice } from "../../model/color-scheme"
 import { desktopThemes } from "../../model/theme"
 import { useMotionPreference } from "../../adapters/motion-preference"
 import {
@@ -12,15 +14,9 @@ import {
   usePictureInConversationsPreference,
 } from "../../adapters/window-preferences"
 import { motionChoices } from "../../model/motion"
-import {
-  DesktopIcon,
-  DesktopIconProvider,
-  iconFamilyDrawings,
-  type DesktopIconRole,
-} from "../../ui/icons"
-import { Choices, Group, Row, Segmented, SettingGroup, Toggle } from "./settings-controls"
+import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
+import { Group, Row, Segmented, Toggle } from "./settings-controls"
 import { Section } from "./settings-section"
-import { ChoiceCheck } from "./choice-check"
 
 export function AppearanceTab() {
   return (
@@ -41,63 +37,39 @@ export function AppearanceTab() {
   )
 }
 
-const iconPreview: readonly DesktopIconRole[] = [
-  "sidebar",
-  "search",
-  "newSession",
-  "thinking",
-  "send",
-]
+const colorSchemeIcons: Record<ColorSchemeChoice, DesktopIconRole> = {
+  system: "device",
+  light: "daylight",
+  dark: "nightScene",
+}
 
 function ThemeSection() {
+  const [colorScheme, setColorScheme] = useColorSchemePreference()
   const [theme, setTheme] = useThemePreference()
   const [family, setFamily] = useIconFamilyPreference()
   const switchSurface = useSwitchSurface()
   return (
-    <>
-      <SettingGroup id="theme-colour">
-        <Choices
-          options={desktopThemes}
+    <Group>
+      <Row id="color-scheme">
+        <Segmented
+          value={colorScheme}
+          onChange={(next) => void switchSurface(() => setColorScheme(next))}
+          options={colorSchemeChoices}
+          art={(id) => <DesktopIcon name={colorSchemeIcons[id]} />}
+        />
+      </Row>
+      <Row id="theme-colour">
+        <Segmented
           value={theme}
           onChange={(next) => void switchSurface(() => setTheme(next))}
-          art={(id) => (
-            <span
-              className="settings-choice-art settings-theme-preview"
-              data-desktop-theme={id}
-              aria-hidden="true"
-            >
-              <span className="settings-theme-side" />
-              <span className="settings-theme-main">
-                <i />
-                <i />
-                <b />
-              </span>
-              <ChoiceCheck />
-            </span>
-          )}
+          options={desktopThemes}
+          art={(id) => <span className="settings-theme-dot" data-desktop-theme={id} />}
         />
-      </SettingGroup>
-      <SettingGroup id="icon-family">
-        <Choices
-          options={iconFamilies}
-          value={family}
-          onChange={setFamily}
-          art={(id) => (
-            <DesktopIconProvider icons={iconFamilyDrawings[id]}>
-              <span
-                className="settings-choice-art settings-icon-preview"
-                aria-hidden="true"
-              >
-                {iconPreview.map((role) => (
-                  <DesktopIcon key={role} name={role} />
-                ))}
-                <ChoiceCheck />
-              </span>
-            </DesktopIconProvider>
-          )}
-        />
-      </SettingGroup>
-    </>
+      </Row>
+      <Row id="icon-family">
+        <Segmented value={family} onChange={setFamily} options={iconFamilies} />
+      </Row>
+    </Group>
   )
 }
 
@@ -129,7 +101,7 @@ function HeaderSection() {
 function NewTabSection() {
   const [recents, setRecents] = useNewTabRecentsPreference()
   return (
-    <Group title="New tab">
+    <Group>
       <Row id="new-tab-recents">
         <Toggle
           checked={recents === "on"}

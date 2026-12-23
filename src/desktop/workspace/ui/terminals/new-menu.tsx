@@ -55,7 +55,7 @@ export function NewInChannelButton({
       <DropdownMenuContent align="end" sideOffset={6}>
         <MenuItem onSelect={startSession}>
           <DesktopIcon name="newSession" />
-          New Session
+          New Chat
           {shortcut(frame.shortcut("newSession"))}
         </MenuItem>
         <MenuItem

@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story } from "../../src/index.ts"
 import {
   card,
+  glow,
   menuItem,
   nameField,
   openSampleLibrary,
@@ -29,6 +30,9 @@ export default story(
       "an artifact in a folder drawn here is inside it",
     )
 
+    const [team, games] = await Promise.all([glow(page, "Team"), glow(page, "Games")])
+    assert.ok(team && games && team !== games, "each folder glows in its name's hue")
+
     await page.locator(".library-title").click({ button: "right" })
     await menuItem(page, "New folder").click()
     await nameField(page).waitFor()
@@ -36,6 +40,7 @@ export default story(
     await nameField(page).fill("Trips")
     await page.keyboard.press("Enter")
     await tile(page, "Trips").waitFor()
+    const trips = await glow(page, "Trips")
     await waitForFocus(page, "Trips", abort, "focus stays on the folder just made")
 
     await card(page, "trip-planner.html").dragTo(tile(page, "Trips"))
@@ -46,6 +51,7 @@ export default story(
     await nameField(page).fill("Lisbon 2027")
     await page.keyboard.press("Enter")
     await tile(page, "Lisbon 2027").waitFor()
+    assert.notEqual(await glow(page, "Lisbon 2027"), trips, "the glow follows the name")
     await waitForFocus(page, "Lisbon 2027", abort, "focus stays on the renamed folder")
 
     await page.keyboard.press("Enter")
@@ -57,7 +63,9 @@ export default story(
     await out.waitFor()
     for (let at = 0; at < 12; at += 1) {
       if (await out.evaluate((item) => item === document.activeElement)) break
+      const before = await page.evaluateHandle(() => document.activeElement)
       await page.keyboard.press("ArrowDown")
+      await page.waitForFunction((was) => document.activeElement !== was, before)
     }
     await page.keyboard.press("Enter")
     await card(page, "trip-planner.html").waitFor({ state: "detached" })

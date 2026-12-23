@@ -151,7 +151,7 @@ const toastSets: Record<string, readonly Failure[]> = {
   action: [
     {
       ...terminalOpenFailureNote(new TerminalOpenError("folder-missing")),
-      action: { label: "Channel settings", run: () => {} },
+      action: { label: "Project settings", run: () => {} },
     },
   ],
 }

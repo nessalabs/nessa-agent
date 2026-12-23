@@ -68,8 +68,8 @@ the agent goes on with that answer. The sources:
 - **REVIEW-007**: A remembered "Always allow in this project" answers the next review of the same kind with no card, and only the owner may make, list or revoke such a rule.
   Required scenarios: remembered-rule-answers-next-review, only-owner-changes-rules
   Tier: merge
-- **REVIEW-008**: A review shows the exact command in the order it runs, the same on the card, the list row and the peek, and no control character can reorder it.
-  Required scenarios: command-shown-in-run-order
+- **REVIEW-008**: A review shows the exact command in the order it runs, the same on the card and the peek, and no control character can reorder it. The list row shows the reason the agent gave Nessa’s shell, or the same command when there is none.
+  Required scenarios: command-shown-in-run-order, reason-shown-in-the-list
   Tier: merge
 - **REVIEW-009**: An answer counts only for the review it was given to: an answer to a review that was stopped, replaced or restored after a restart changes nothing. An answer to a review another client already answered changes nothing either, and the window drops it quietly: the card goes, and the overview row and peek offer no answer and show no refusal.
   Required scenarios: answer-reaches-its-own-review, answer-to-a-stopped-review-changes-nothing, answer-after-another-client-answered

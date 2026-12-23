@@ -92,6 +92,7 @@ export function IssuesList({
     <div
       ref={box}
       className="issues-list"
+      data-flat={(rows.length > 0 && rows[0]?.kind !== "group") || undefined}
       role="listbox"
       aria-label="Tasks"
       aria-activedescendant={mounted ? `issue-row-${shown}` : undefined}
@@ -215,19 +216,17 @@ function RunsOn({ project }: { project: string }) {
     selectGateway(state, boardGateway(project)),
   )
   const computer = gateway ? computersOf([gateway])[0] : undefined
+  if (!computer || computer.kind === "local")
+    return (
+      <span className="issues-list-place" data-place="local">
+        <span className="sr-only">Runs on this computer</span>
+      </span>
+    )
   const words =
-    !computer || computer.kind === "local"
-      ? "Runs on this computer"
-      : computer.kind === "cloud"
-        ? "Runs in the cloud"
-        : `Runs on ${computer.label}`
+    computer.kind === "cloud" ? "Runs in the cloud" : `Runs on ${computer.label}`
   return (
-    <span
-      className="issues-list-place"
-      data-place={computer?.kind ?? "local"}
-      title={words}
-    >
-      <DesktopIcon name={computer ? computerIcon(computer) : "device"} size={14} />
+    <span className="issues-list-place" data-place={computer.kind} title={words}>
+      <DesktopIcon name={computerIcon(computer)} size={14} />
       <span className="sr-only">{words}</span>
     </span>
   )

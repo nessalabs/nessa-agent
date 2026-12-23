@@ -7,6 +7,7 @@
 //! too, so the audit shows each attempt, allowed or not.
 use super::{ConversationCaller, ConversationFuture};
 use crate::domain::WindowAction;
+use nessa_auth::domain::PrincipalId;
 use nessa_protocol::conversation::domain::ConversationId;
 
 /// Who asked: an agent's tool call, acting as the person whose turn it is,
@@ -19,6 +20,18 @@ pub enum WindowControlVia {
         call: String,
     },
     Session,
+    App {
+        acts_for: PrincipalId,
+    },
+}
+
+impl WindowControlVia {
+    pub fn owner<'a>(&'a self, caller: &'a ConversationCaller) -> &'a PrincipalId {
+        match self {
+            Self::App { acts_for } => acts_for,
+            Self::Agent { .. } | Self::Session => &caller.principal_id,
+        }
+    }
 }
 
 /// One step of a window change.

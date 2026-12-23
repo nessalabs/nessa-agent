@@ -365,6 +365,32 @@ async fn spec_artstore_019_an_author_is_held_to_the_rate_window() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_019_a_plugin_is_counted_apart_from_its_person() {
+    for world in worlds() {
+        let made = world.publish(1, "plan.md", "one").await;
+        let write = |surface: &str, request: &str, n: u16| {
+            let mut write = Writer::new(made.id, "ann").ask(request, thread(n));
+            write.by = ActionContext::new("ann", surface, request).unwrap();
+            write
+        };
+        for n in 0..ArtifactCommentLimits::WRITES_PER_WINDOW as u16 {
+            let write = write("app:notes", &format!("r{n}"), n);
+            world.store.comment(write).await.unwrap();
+        }
+        assert_eq!(
+            world.store.comment(write("app:notes", "over", 900)).await,
+            Err(comment_refused(CommentRefusal::RateLimited)),
+            "{}",
+            world.kind
+        );
+        for (surface, n) in [("desktop", 901), ("app:tasks", 902)] {
+            let write = write(surface, &format!("own{n}"), n);
+            world.store.comment(write).await.unwrap();
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn spec_artstore_019_one_author_racing_across_artifacts_stays_in_the_window() {
     for world in worlds() {
         let mut made = Vec::new();

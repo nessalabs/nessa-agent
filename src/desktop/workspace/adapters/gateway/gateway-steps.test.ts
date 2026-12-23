@@ -1,7 +1,7 @@
 /** A gateway tool call as a step of its message: kind, status, times on this device's clock, input, and an edit's diff. */
 import { describe, expect, it } from "vitest"
 import type { ConversationTool } from "@nessa/client"
-import { lineDelta, toolStep } from "./gateway-steps"
+import { askedReason, lineDelta, toolStep } from "./gateway-steps"
 
 const tool = (change: Partial<ConversationTool> = {}): ConversationTool => ({
   executionId: "e1",
@@ -16,6 +16,49 @@ const tool = (change: Partial<ConversationTool> = {}): ConversationTool => ({
 
 // The gateway's clock reads 10 s ahead of this device's.
 const clock = { turnEnded: false, serverNowMs: 1_000_000, receivedAtMs: 990_000 }
+
+describe("why an agent asks for a command", () => {
+  const args = JSON.stringify({ command: "cargo test", reason: " Check the retry fix " })
+
+  it.each([
+    "mcp__nessa__shell",
+    "mcp.nessa.shell",
+    "nessa.shell",
+    "nessa_shell",
+    "nessa/shell",
+  ])("is the reason given to Nessa's shell, named %s", (name) =>
+    expect(askedReason(name, args)).toBe("Check the retry fix"),
+  )
+
+  it("is read from Codex's wrapped arguments, whose review is named by its kind", () => {
+    const wrapped = JSON.stringify({
+      server: "nessa",
+      tool: "shell",
+      arguments: { command: "cargo test", reason: "Check the retry fix" },
+    })
+    expect(askedReason("execute", wrapped)).toBe("Check the retry fix")
+  })
+
+  it.each([
+    ["another tool", "Bash", args],
+    ["another server's shell", "mcp__other__shell", args],
+    [
+      "another server in Codex's wrapping",
+      "execute",
+      `{"server":"other","tool":"shell","arguments":${args}}`,
+    ],
+    [
+      "another server passed Codex's wrapping",
+      "mcp__other__run",
+      `{"server":"nessa","tool":"shell","arguments":${args}}`,
+    ],
+    ["a call with no reason", "nessa_shell", '{"command":"cargo test"}'],
+    ["a blank reason", "nessa_shell", '{"command":"cargo test","reason":" "}'],
+    ["arguments that are not JSON", "nessa_shell", "cargo test"],
+  ])("is nothing for %s", (_, name, input) =>
+    expect(askedReason(name, input)).toBeUndefined(),
+  )
+})
 
 describe("a tool call as a step", () => {
   it("carries its times onto this device's clock, with its input and what it printed", () => {
