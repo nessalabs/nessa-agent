@@ -576,7 +576,10 @@ Backend contexts organize into `domain`, `application`, and `infrastructure`
   mapping. Infrastructure implements adapters, parsing, and OS effects;
   composition wires concrete dependencies. Keep shared crates/modules
   contract-only (types, traits, pure helpers) so leaf changes do not widen the
-  blast radius across unrelated crates.
+  blast radius across unrelated crates. Every crate has its layer in
+  `scripts/architecture/crate-layers.json`, and `pnpm architecture` refuses a
+  dependency that crosses one
+  ([borders](design/features/tooling/borders.md)).
 - **Time and memory complexity.** State expected `O(...)` time and space
   complexity up front for non-trivial domain and application algorithms; prefer
   incremental or indexed updates over repeated linear/quadratic scans.
