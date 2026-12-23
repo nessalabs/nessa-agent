@@ -18,7 +18,7 @@
 //! it is; its `title` is kept only as the diagnostic.
 
 use crate::executions::usage_limit::UsageLimitFrame;
-use nessa_agent_engine::agent_execution::agents::{
+use nessa_agent_ports::agent_execution::agents::{
     AgentError, ProviderDiagnostic, UsageLimit, UsageLimitKind, UsageLimitProvider,
 };
 use serde_json::{json, Value};

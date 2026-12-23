@@ -2,8 +2,8 @@ use crate::fields::identifier;
 use crate::json_rpc::protocol;
 use crate::tools::wire::tool_call as acp_tool_call;
 use nessa_agent_domain::agent_execution::tools::ToolCallUpdate;
-use nessa_agent_engine::agent_execution::agents::AgentError;
-use nessa_agent_engine::agent_execution::tools::ToolReviewInput;
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
 use serde_json::Value;
 use std::collections::HashMap;
 

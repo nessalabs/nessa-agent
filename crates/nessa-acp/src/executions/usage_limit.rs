@@ -56,7 +56,7 @@ mod tests {
     use super::*;
     use crate::vendors::{claude::Claude, codex::Codex};
     use crate::wire::{ErrorReading, StandardAcp};
-    use nessa_agent_engine::agent_execution::agents::{
+    use nessa_agent_ports::agent_execution::agents::{
         UsageLimit, UsageLimitKind, UsageLimitProvider,
     };
     use serde_json::json;
@@ -95,7 +95,7 @@ mod tests {
         );
         assert_eq!(
             limit.recovery(),
-            nessa_agent_engine::agent_execution::agents::UsageLimitRecovery::Unknown
+            nessa_agent_ports::agent_execution::agents::UsageLimitRecovery::Unknown
         );
         assert_eq!(limit.resets_at_ms(), None);
     }
@@ -149,7 +149,7 @@ mod tests {
         let limit = claude(frame(-32603, Some("buy"), Some(&data), Some(&observed))).unwrap();
         assert_eq!(
             limit.recovery(),
-            nessa_agent_engine::agent_execution::agents::UsageLimitRecovery::UserAction
+            nessa_agent_ports::agent_execution::agents::UsageLimitRecovery::UserAction
         );
         assert_eq!(limit.resets_at_ms(), None);
 
@@ -236,7 +236,7 @@ mod tests {
             let limit = claude(frame(-32603, None, Some(&data), Some(&observed))).unwrap();
             assert_eq!(
                 limit.recovery(),
-                nessa_agent_engine::agent_execution::agents::UsageLimitRecovery::TimedReset
+                nessa_agent_ports::agent_execution::agents::UsageLimitRecovery::TimedReset
             );
             assert_eq!(limit.resets_at_ms(), kept);
         }
@@ -246,7 +246,7 @@ mod tests {
         let limit = claude(frame(-32603, None, Some(&data), Some(&observed))).unwrap();
         assert_eq!(
             limit.recovery(),
-            nessa_agent_engine::agent_execution::agents::UsageLimitRecovery::Unknown
+            nessa_agent_ports::agent_execution::agents::UsageLimitRecovery::Unknown
         );
         assert_eq!(limit.resets_at_ms(), None);
     }
@@ -261,7 +261,7 @@ mod tests {
         let limit = claude(frame(-32603, None, Some(&data), Some(&observed))).unwrap();
         assert_eq!(
             limit.recovery(),
-            nessa_agent_engine::agent_execution::agents::UsageLimitRecovery::Unknown
+            nessa_agent_ports::agent_execution::agents::UsageLimitRecovery::Unknown
         );
         assert_eq!(limit.kind(), UsageLimitKind::FiveHour);
     }

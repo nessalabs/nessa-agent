@@ -188,8 +188,8 @@ must be true of it:
 
 - It is the only place that decides. `resumption.rs` keeps what to do about an owed
   turn, and `AgentError` keeps only which single fault can pass
-  ([`faults.rs`](../../../crates/nessa-agent-engine/src/agent_execution/agents/faults.rs)).
-  [`saved_turns.rs`](../../../crates/nessa-agent-engine/src/agent_execution/agents/saved_turns.rs)
+  ([`faults.rs`](../../../crates/nessa-agent-ports/src/agent_execution/agents/faults.rs)).
+  [`saved_turns.rs`](../../../crates/nessa-agent-ports/src/agent_execution/agents/saved_turns.rs)
   reads saved records as its steps. A record whose steps contradict each other is
   ended, so it is never sent again. The engine will put the same answer on every
   `SendError` and `TurnError`.

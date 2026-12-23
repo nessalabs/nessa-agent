@@ -14,8 +14,8 @@ mod tests {
         AcpConfig,
     };
     use nessa_agent_domain::agent_execution::permissions::PermissionOfferPolicy;
-    use nessa_agent_engine::agent_execution::agents::AgentError;
-    use nessa_agent_engine::agent_execution::providers::ExecutableUseSnapshot;
+    use nessa_agent_ports::agent_execution::agents::AgentError;
+    use nessa_agent_ports::agent_execution::providers::ExecutableUseSnapshot;
     use std::{
         collections::BTreeMap,
         sync::{
@@ -45,7 +45,7 @@ mod tests {
             stand_ins: crate::sessions::StandInSessions::none(),
             permissions: PermissionOfferPolicy::once_only(),
             refusal:
-                nessa_agent_engine::agent_execution::permissions::ConfiguredRefusal::continue_turn(),
+                nessa_agent_ports::agent_execution::permissions::ConfiguredRefusal::continue_turn(),
             permission_deadlines:
                 nessa_agent_domain::agent_execution::permissions::PermissionDeadlinePolicy::standard(
                 ),
@@ -58,13 +58,13 @@ mod tests {
             max_frame_bytes: 1024,
             max_incoming_frame_bytes: 1024,
             images: None,
-            clock: Arc::new(nessa_agent_engine::clock::RuntimeClock::new()),
+            clock: Arc::new(nessa_agent_ports::clock::RuntimeClock::new()),
             workspace_paths: Arc::new(crate::workspace_paths::FilesystemPaths),
             permission_rules: std::sync::Arc::new(
-                nessa_agent_engine::agent_execution::permissions::IdlePermissionRules,
+                nessa_agent_ports::agent_execution::permissions::IdlePermissionRules,
             ),
             review_notices: std::sync::Arc::new(
-                nessa_agent_engine::agent_execution::permissions::IdleReviewNotices,
+                nessa_agent_ports::agent_execution::permissions::IdleReviewNotices,
             ),
         };
         let cleanups = DeletionCleanups::default();
@@ -85,7 +85,7 @@ mod tests {
             config,
             &ClaudeProfile::new(
                 None,
-                nessa_agent_engine::agent_execution::providers::ApprovalMode::Ask,
+                nessa_agent_ports::agent_execution::providers::ApprovalMode::Ask,
                 None,
             ),
             &session,

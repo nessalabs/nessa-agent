@@ -1,5 +1,5 @@
 use super::*;
-use nessa_agent_engine::dto::ModelMetadataDto;
+use nessa_agent_ports::dto::ModelMetadataDto;
 use nessa_types::agents::{AgentId, AgentRegistry, EnabledLaunch, StandardAcpEntry};
 
 fn facts() -> Arc<StandardAcpFacts> {

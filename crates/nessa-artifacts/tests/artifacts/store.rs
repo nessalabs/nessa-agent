@@ -1,6 +1,6 @@
 use crate::{comments, support::*};
 use nessa_agent_domain::common::value_objects::Sha256Digest;
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, ArtifactReplacement, PublishedFile},
 };

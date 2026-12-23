@@ -10,7 +10,7 @@
 //! through `dyn`.
 
 use crate::executions::usage_limit::UsageLimitFrame;
-use nessa_agent_engine::agent_execution::agents::{AgentError, UsageLimit};
+use nessa_agent_ports::agent_execution::agents::{AgentError, UsageLimit};
 use serde_json::Value;
 
 /// One agent's reading of ACP errors where it goes beyond the protocol.

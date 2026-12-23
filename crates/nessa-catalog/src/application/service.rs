@@ -1,7 +1,7 @@
 use super::Catalog;
 use super::CatalogMembers;
 use crate::domain::{override_sha256, CatalogSource, OverrideState};
-use nessa_agent_engine::model_catalog::ModelChoices;
+use nessa_agent_ports::model_catalog::ModelChoices;
 use nessa_types::agents::runtimes::{CatalogRevision, SnapshotId};
 use nessa_types::agents::{AgentId, EnabledLaunch};
 use std::collections::BTreeMap;

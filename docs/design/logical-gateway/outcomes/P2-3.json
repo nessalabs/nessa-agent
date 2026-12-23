@@ -61,7 +61,7 @@
     "item": "`conversations/ownership.sqlite3` (whole subagent graph, one JSON row)",
     "sites": [
       "crates/nessa-session-store/src/ownership.rs",
-      "crates/nessa-agent-engine/src/agent_execution/subagents/ports.rs"
+      "crates/nessa-agent-ports/src/agent_execution/subagents/ports.rs"
     ],
     "parts": [
       {

@@ -12,7 +12,7 @@ sources:
   - "crates/nessa-conversation/src/application/service.rs"
   - "crates/nessa-conversation/src/attachments.rs"
   - "crates/nessa-attachments/src/infrastructure/images.rs"
-  - "crates/nessa-agent-engine/src/agent_execution/providers/images.rs"
+  - "crates/nessa-agent-ports/src/agent_execution/providers/images.rs"
   - "crates/nessa-acp/src/executions/prompt_content.rs"
   - "crates/nessa-acp/src/executions/worker.rs"
   - "crates/nessa-conversation/tests/conversation/attachments.rs"

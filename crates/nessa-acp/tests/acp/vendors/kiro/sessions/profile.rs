@@ -2,7 +2,7 @@ use super::*;
 use nessa_agent_domain::common::value_objects::TokenLimits;
 use nessa_agent_domain::effective_capabilities::value_objects::BindingRestrictions;
 use nessa_agent_domain::model_metadata::value_objects::{Modalities, ModelFeatures};
-use nessa_agent_engine::dto::{ModalitiesDto, ModelMetadataDto};
+use nessa_agent_ports::dto::{ModalitiesDto, ModelMetadataDto};
 
 fn capabilities(agent: &str) -> EffectiveCapabilities {
     let text = ModalitiesDto {

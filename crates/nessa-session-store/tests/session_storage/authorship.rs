@@ -8,7 +8,7 @@ use nessa_agent_domain::agent_execution::{
     prompts::MessageSender,
     sessions::SessionId,
 };
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::{
     InvocationRecord, SessionChange, SessionSaveUnit, SessionStorage, StorageError,
 };
 use nessa_session_store::RecordStorage;
@@ -177,7 +177,7 @@ async fn spec_appchats_005_record_storage_restores_the_plugin_that_sent_an_input
 #[tokio::test]
 async fn record_storage_restores_agent_origin_in_a_forks_copied_input() {
     use nessa_agent_domain::agent_execution::prompts::{CarriedHistory, CarriedTurn};
-    use nessa_agent_engine::agent_execution::{
+    use nessa_agent_ports::agent_execution::{
         permissions::ActionContext,
         sessions::{HandoffId, HandoffKind, HandoffRecord},
     };

@@ -6,7 +6,7 @@
 #![deny(missing_docs)]
 pub(super) use super::attachment_evidence::CloseAttempt;
 use super::audit_observation::{AuditObservationFailure, AuditObserver};
-use super::lifetime::OwnedLifetime;
+use super::OwnedLifetime;
 use super::{
     attachment_evidence::{
         AttachmentEvidenceCompletion, AttachmentEvidenceSlot, AttachmentEvidenceTransition,
@@ -15,7 +15,9 @@ use super::{
     AttachmentRequest, AttachmentStatus, AttachmentWait,
 };
 use crate::agent_execution::{
-    executions::{AttachmentAuditCause, AttachmentAuditStage, ExecutionAuditRecord},
+    executions::{
+        AttachmentAuditCause, AttachmentAuditRecord, AttachmentAuditStage, ExecutionAuditRecord,
+    },
     permissions::ActionContext,
     providers::{
         AgentProvider, CleanupReport, NativeExecutionHandoff, OperationCapabilities,
@@ -28,6 +30,9 @@ use crate::agent_execution::{
 use nessa_agent_domain::agent_execution::{
     executions::{ExecutionId, SchedulingCause},
     sessions::{AttachmentCause, SessionId},
+};
+use nessa_agent_ports::runner::{
+    attachment_failure, attachment_status, AttachmentTransition, ProviderSessionControls as _,
 };
 #[cfg(test)]
 use std::sync::mpsc::Receiver;
@@ -45,73 +50,6 @@ use std::{
 #[cfg(test)]
 use tokio::sync::oneshot;
 use tokio::sync::{watch, Mutex as AsyncMutex};
-
-/// Attributed evidence issued by the Agent's attachment lifecycle owner.
-///
-/// Audit sinks may inspect or clone this immutable record. The lifecycle derives
-/// its session, generation, stages, cause and actor while accepting the transition;
-/// callers cannot construct or edit those facts. Audit acknowledgement remains a
-/// separate operation and this record alone does not grant dispatch authority.
-///
-/// Field-by-field construction is unavailable:
-/// ```compile_fail
-/// use nessa_agent_engine::agent_execution::executions::{
-///     AttachmentAuditRecord, AttachmentAuditStage, AttachmentAuditCause,
-/// };
-/// use nessa_agent_domain::agent_execution::sessions::SessionId;
-/// fn forge(id: SessionId) -> AttachmentAuditRecord {
-///     AttachmentAuditRecord::new(id, 0, AttachmentAuditStage::Absent,
-///         AttachmentAuditStage::Attached, AttachmentAuditCause::AuthorizationAbandoned, None)
-/// }
-/// ```
-/// Private fields also prevent bypassing the public API:
-/// ```compile_fail
-/// use nessa_agent_engine::agent_execution::executions::{
-///     AttachmentAuditRecord, AttachmentAuditStage, AttachmentAuditCause,
-/// };
-/// use nessa_agent_domain::agent_execution::sessions::SessionId;
-/// fn forge(session_id: SessionId) -> AttachmentAuditRecord {
-///     AttachmentAuditRecord { session_id, generation: 0,
-///         before: AttachmentAuditStage::Absent, after: AttachmentAuditStage::Attached,
-///         cause: AttachmentAuditCause::AuthorizationAbandoned, actor: None }
-/// }
-/// ```
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AttachmentAuditRecord {
-    session_id: SessionId,
-    generation: u64,
-    before: AttachmentAuditStage,
-    after: AttachmentAuditStage,
-    cause: AttachmentAuditCause,
-    actor: Option<ActionContext>,
-}
-impl AttachmentAuditRecord {
-    /// Local session whose attachment lifecycle changed.
-    pub fn session_id(&self) -> &SessionId {
-        &self.session_id
-    }
-    /// Attachment generation affected by this transition.
-    pub fn generation(&self) -> u64 {
-        self.generation
-    }
-    /// Stage before the transition.
-    pub fn before(&self) -> AttachmentAuditStage {
-        self.before
-    }
-    /// Stage after the transition.
-    pub fn after(&self) -> AttachmentAuditStage {
-        self.after
-    }
-    /// Typed transition cause.
-    pub fn cause(&self) -> AttachmentAuditCause {
-        self.cause
-    }
-    /// Original authorizer for start, publication, failure and abandonment;
-    /// initiating caller for explicit close. Automatic recovery and close have no actor.
-    pub fn actor(&self) -> Option<&ActionContext> {
-        self.actor.as_ref()
-    }
-}
 
 // Stopping invalidates commands accepted in the previous work generation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -553,7 +491,7 @@ impl SessionLifecycle {
             AttachmentState::Failed { failure, .. } => Some(failure.clone()),
             _ => None,
         };
-        AttachmentStatus::new(phase, failure, state.attachment_evidence_failure.clone())
+        attachment_status(phase, failure, state.attachment_evidence_failure.clone())
     }
     fn phase(state: &State) -> AttachmentPhase {
         match &state.attachment {
@@ -702,14 +640,15 @@ impl SessionLifecycle {
         let start = AttachmentStart {
             generation: attachment_generation,
             cause: authorization.cause,
-            record: AttachmentAuditRecord {
+            record: AttachmentTransition {
                 session_id: self.session_id.clone(),
                 generation: attachment_generation,
                 before: AttachmentAuditStage::Waiting,
                 after: AttachmentAuditStage::Starting,
                 cause: AttachmentAuditCause::Started(authorization.cause),
                 actor: authorization.actor.clone(),
-            },
+            }
+            .recorded(),
             result,
             open_control: ProviderOpenControl::new(open_control),
             started_evidence,
@@ -758,14 +697,15 @@ impl SessionLifecycle {
                 generation,
                 recorded,
             };
-            let record = AttachmentAuditRecord {
+            let record = AttachmentTransition {
                 session_id: self.session_id.clone(),
                 generation: authorization.attachment_generation,
                 before: AttachmentAuditStage::Waiting,
                 after: AttachmentAuditStage::Absent,
                 cause: AttachmentAuditCause::AuthorizationAbandoned,
                 actor,
-            };
+            }
+            .recorded();
             let (completion, result) = watch::channel(None);
             state.attachment_evidence.push(AttachmentEvidenceSlot {
                 generation: authorization.attachment_generation,
@@ -778,7 +718,7 @@ impl SessionLifecycle {
         let owner = self.clone();
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             let mut state = self.state.lock().expect("session lifecycle");
-            let failure = AttachmentFailure::new(
+            let failure = attachment_failure(
                 AttachmentFailureCode::Audit,
                 generation,
                 cause,
@@ -803,7 +743,7 @@ impl SessionLifecycle {
                 && matches!(state.attachment, AttachmentState::Abandoning { generation: current, .. } if current == generation)
             {
                 if let Err(error) = &outcome {
-                    let failure = AttachmentFailure::new(
+                    let failure = attachment_failure(
                         AttachmentFailureCode::Audit,
                         generation,
                         cause,
@@ -819,7 +759,7 @@ impl SessionLifecycle {
                 }
                 owner.changed.send_replace(());
             } else if let Err(error) = &outcome {
-                state.attachment_evidence_failure = Some(AttachmentFailure::new(
+                state.attachment_evidence_failure = Some(attachment_failure(
                     AttachmentFailureCode::Audit,
                     generation,
                     cause,
@@ -964,14 +904,15 @@ impl SessionLifecycle {
             AttachmentState::Starting { cause, actor, .. } => (*cause, actor.clone()),
             _ => unreachable!("matching starting attachment"),
         };
-        let record = AttachmentAuditRecord {
+        let record = AttachmentTransition {
             session_id: self.session_id.clone(),
             generation,
             before: AttachmentAuditStage::Starting,
             after: AttachmentAuditStage::ContextPublished,
             cause: AttachmentAuditCause::Published,
             actor: actor.clone(),
-        };
+        }
+        .recorded();
         state.provider_ready = false;
         state.automatic_recovery_ready = false;
         state.attachment = AttachmentState::Attached {
@@ -1041,7 +982,7 @@ impl SessionLifecycle {
             };
             state.provider_ready = false;
             state.attachment = AttachmentState::Failed {
-                failure: AttachmentFailure::new(code, generation, cause, error),
+                failure: attachment_failure(code, generation, cause, error),
                 recorded,
             };
             let completion = if code == AttachmentFailureCode::Audit {
@@ -1053,14 +994,15 @@ impl SessionLifecycle {
                     transition: AttachmentEvidenceTransition::Failed,
                     result,
                 });
-                let record = AttachmentAuditRecord {
+                let record = AttachmentTransition {
                     session_id: self.session_id.clone(),
                     generation,
                     before,
                     after: AttachmentAuditStage::Failed,
                     cause: AttachmentAuditCause::Failed,
                     actor,
-                };
+                }
+                .recorded();
                 Some((record, completion))
             };
             self.changed.send_replace(());
@@ -1077,7 +1019,7 @@ impl SessionLifecycle {
         error: AgentError,
     ) {
         let mut state = self.state.lock().expect("session lifecycle");
-        state.attachment_evidence_failure = Some(AttachmentFailure::new(
+        state.attachment_evidence_failure = Some(attachment_failure(
             AttachmentFailureCode::Audit,
             generation,
             cause,
@@ -1838,7 +1780,7 @@ impl SessionLifecycle {
                 None => AttachmentState::Absent { recorded },
             };
             if let Some((generation, before, attachment_cause)) = closing_attachment {
-                let record = AttachmentAuditRecord {
+                let record = AttachmentTransition {
                     session_id: self.session_id.clone(),
                     generation,
                     before,
@@ -1848,7 +1790,8 @@ impl SessionLifecycle {
                         SessionCloseRequest::Explicit(actor) => Some(actor.clone()),
                         _ => None,
                     },
-                };
+                }
+                .recorded();
                 let (completion, result) = watch::channel(None);
                 state.attachment_evidence.push(AttachmentEvidenceSlot {
                     generation,
