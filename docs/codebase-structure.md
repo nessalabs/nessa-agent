@@ -1195,6 +1195,9 @@ Nessa crate the gateway is built from: a filter of named targets drops the rest.
 Every request takes one way in, [`nessa-gateway-frame`](../crates/nessa-gateway-frame/src/lib.rs).
 Its rules are [one way into the gateway](../design/features/gateway/gateway-call.md);
 its chart and model are [Carry one request through the gateway](state/services/gateway/gateway-call.md).
+What an area keeps for one connection, such as a window's view of a terminal, is
+in `connection.rs`: [rules](../design/features/gateway/connection-work.md),
+[chart and model](state/services/gateway/connection-work.md).
 
 | Where | What it owns |
 | --- | --- |
