@@ -20,7 +20,7 @@ import { kindIcons } from "./kind-icons"
 import type { LibraryLayout } from "./library-filters"
 import { RowShell, type RowActions } from "./library-row-menu"
 import { RenameArtifact } from "./rename-artifact"
-import { useFocusKept } from "./use-focus-kept"
+import { focusBeside, useFocusKept } from "./use-focus-kept"
 import type { LibraryShelf } from "./use-library-shelf"
 
 export function LibraryResults({
@@ -112,6 +112,7 @@ export function LibraryResults({
         <RenameArtifact
           name={naming.from}
           onClose={() => shelf.go({ type: "named" })}
+          onReturnFocus={() => focusBeside(focus.ref.current?.closest(".library-page"))}
           onRename={(name) =>
             shelf.folders.renameArtifact(naming.artifact, naming.from, name)
           }

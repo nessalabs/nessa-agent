@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { gateway, story } from "../../src/index.ts"
+import { gateway, mock, story } from "../../src/index.ts"
 import { refusal } from "../conversations.ts"
 import { libraryRows } from "../library.ts"
 import { card, tile } from "../pages/library-folders.ts"
@@ -16,9 +16,10 @@ export default story(
       "world.local",
       "world.window.chromium",
       "world.window.host",
+      "agent.mock",
       "artifact.library",
     ],
-    world: { gateway: gateway.local() },
+    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ people }) => {
     const owner = await people.owner.app()

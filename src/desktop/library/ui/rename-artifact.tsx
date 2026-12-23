@@ -1,4 +1,4 @@
-import { useId, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { artifactBounds } from "@nessa/client"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
@@ -9,20 +9,25 @@ export function RenameArtifact({
   name,
   onRename,
   onClose,
+  onReturnFocus,
 }: {
   name: string
   onRename: (name: string) => void
   onClose: () => void
+  onReturnFocus: () => void
 }) {
   const { stem, extension } = artifactNameParts(name)
   const [typed, setTyped] = useState(stem)
   const form = useId()
+  const field = useRef<HTMLInputElement>(null)
   const next = artifactNamed(typed, extension, artifactBounds.nameBytes)
   return (
     <Dialog
       open
       size="sm"
       title="Rename"
+      initialFocus={field}
+      onReturnFocus={onReturnFocus}
       onOpenChange={(open) => {
         if (!open) onClose()
       }}
@@ -54,9 +59,9 @@ export function RenameArtifact({
         }}
       >
         <Input
+          ref={field}
           aria-label="Name"
           value={typed}
-          autoFocus
           spellCheck={false}
           onFocus={(event) => event.target.select()}
           onChange={(event) => setTyped(event.target.value)}

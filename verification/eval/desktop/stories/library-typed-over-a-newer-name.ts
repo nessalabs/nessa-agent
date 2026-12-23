@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { gateway, story } from "../../src/index.ts"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { libraryRows } from "../library.ts"
 import { card, menuItem, nameField, tile } from "../pages/library-folders.ts"
 import { openLibrary } from "../pages/library.ts"
@@ -13,11 +13,12 @@ export default story(
       "world.local",
       "world.window.chromium",
       "world.window.host",
+      "agent.mock",
       "artifact.library",
     ],
-    world: { gateway: gateway.local() },
+    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
-  async ({ people }) => {
+  async ({ people, abort }) => {
     const owner = await people.owner.app()
     const { folder } = await owner.library.createFolder({
       requestId: randomUUID(),
@@ -53,6 +54,13 @@ export default story(
     await card(page, "plan.md").waitFor({ state: "detached" })
     await name.press("Enter")
     await page.getByText("Couldn’t rename the artifact").waitFor()
+    await waitFor(
+      () =>
+        page.evaluate(() => document.activeElement?.closest(".library-page") !== null),
+      (inside) => inside,
+      abort,
+      "focus to stay in the Library",
+    )
 
     await tile(page, "Trips").focus()
     await page.keyboard.press("F2")
@@ -63,8 +71,13 @@ export default story(
       expectedName: "Trips",
       name: "Theirs",
     })
+    await owner.library.createFolder({
+      requestId: randomUUID(),
+      name: "Later",
+      place: {},
+    })
     await lookAgain()
-    await tile(page, "Theirs").waitFor({ state: "attached" })
+    await tile(page, "Later").waitFor()
     await nameField(page).press("Enter")
     await page.getByText("Couldn’t rename the folder").waitFor()
 
@@ -74,9 +87,6 @@ export default story(
       ["theirs.md"],
     )
     const { folders } = await owner.library.folders({})
-    assert.deepEqual(
-      folders.map((each) => each.name),
-      ["Theirs"],
-    )
+    assert.deepEqual(folders.map((each) => each.name).sort(), ["Later", "Theirs"])
   },
 )

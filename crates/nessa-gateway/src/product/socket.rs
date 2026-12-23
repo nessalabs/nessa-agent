@@ -10628,6 +10628,38 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn spec_library_028_lists_answer_while_every_file_read_is_taken() {
+        for method in [
+            "folder.list",
+            "artifact.library",
+            "artifact.get",
+            "artifact.versions",
+            "artifact.comments",
+            "artifact.replies",
+            "artifact.chats",
+        ] {
+            let (mut state, _) = fixture(MembershipRole::Member);
+            state
+                .admission
+                .replace(ProductLane::ArtifactReads, Arc::new(Semaphore::new(0)));
+            let session = authenticate(&state).await;
+            let (socket, mut peer) = test_socket(None);
+            let task = tokio::spawn(run_authenticated(socket, state, session));
+            admit(&peer, method, "list").await;
+            let Message::Text(text) = peer.message().await else {
+                panic!("an answer expected for {method}")
+            };
+            let value: Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(value["id"], "list");
+            assert_ne!(
+                value["error"]["code"], "temporarily_unavailable",
+                "{method}"
+            );
+            task.abort();
+        }
+    }
+
     async fn admit(peer: &TestPeer, method: &str, id: &str) {
         peer.input
             .send(Ok(Message::Text(

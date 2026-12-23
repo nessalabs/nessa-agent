@@ -110,6 +110,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: library-type-menu-offers-what-exists, the-menu-offers-only-kinds-that-exist, the-menu-offers-the-union-once-every-computer-answered, a-computer-that-does-not-know-offers-every-kind, a-new-question-keeps-the-last-kinds-until-answered, only-a-first-page-names-kinds
 - **LIBRARY-027**: An artifact whose chat was deleted, or that no chat the caller may read links to, is listed with its name, kind and time and names no chat: it offers no Open and no "Go to chat". This holds until the methods that read an artifact without a chat are there (ARTSTORE plan, `methods`).
   Required scenarios: no-chat-to-open
+- **LIBRARY-028**: Listing artifacts and folders, and reading an artifact's versions, comments, replies and chats, never waits on or is refused for the few places the gateway has for reading files' bytes, so several windows that look at once are all answered.
+  Required scenarios: lists-answer-while-every-file-read-is-taken
 
 ## Plan
 
