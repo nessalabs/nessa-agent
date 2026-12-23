@@ -51,7 +51,7 @@ Common stores (named once, then used by name below):
 | sign-in expired | `SignInEvidenceStore` `nessa-gateway-machines/src/agents/application/sign_in_evidence.rs:8-22`, fed from the settled turn's `scheduling.at_ms` (`nessa-conversation/src/application/service/sending/sign_in.rs:30-35`) | **memory**, "nothing kept across a restart" | **`settled_at_ms` (wall clock)** | after settle (spawn_blocking) | `/onboarding/agents` readiness (`stress-shared.mjs:1355`); `agents.describe` |
 | note (message to a running conversation) | `SessionChange::Note` storage.rs:608 | REC | position | save commit | `conversation.messageStatus` (conversation.rs:816) |
 | plan | `SessionChange::Plan` storage.rs:622 | REC | position | save commit | `view.plan` |
-| artifacts | `SessionChange::Artifact` storage.rs:589 | REC | position | save commit | `view.artifacts[]` + `attachments.fetch` (chaos check :675-688) |
+| artifacts | `SessionChange::Artifact` storage.rs:589 | REC | position | save commit | `view.artifacts[]` + `files.read` (chaos check :675-688) |
 
 ## Swarms / threads
 
