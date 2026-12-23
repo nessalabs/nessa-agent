@@ -33,7 +33,7 @@ function InFront({ onInFront }: InFrontProps) {
   return null
 }
 
-export default function WaitingApprovals({
+export function WaitingApprovals({
   replaced,
   tellReplaced,
   onInFront,

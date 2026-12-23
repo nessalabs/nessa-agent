@@ -64,7 +64,7 @@ function NightSceneShell({ still }: { still?: boolean }) {
 /** The night scene, loaded when it is first drawn rather than with the startup code. */
 function NightScene({ still }: { still?: boolean }) {
   return (
-    <SurfaceBoundary place="inline">
+    <SurfaceBoundary place="decoration" fallback={<NightSceneShell still={still} />}>
       <Suspense fallback={<NightSceneShell still={still} />}>
         <nightScene.Surface still={still} />
       </Suspense>

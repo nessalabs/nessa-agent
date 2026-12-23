@@ -109,6 +109,24 @@ function hasCurrentHome(state: WorkspaceState, sessionId: string): boolean {
 }
 
 /**
+ * Whether a message typed now has to stay in its box: the window can't yet say
+ * which agent and model it is for, or a change of them is on its way. Send
+ * says so instead of taking a press that does nothing.
+ */
+export function sendWaits(state: WorkspaceState, sessionId: string): boolean {
+  const model = modelForNextTurn(state, sessionId)
+  if (!model || !hasCurrentHome(state, sessionId) || modelChanging(state, sessionId))
+    return true
+  const session = sessionOf(state, sessionId)
+  return (
+    session !== undefined &&
+    knownToSource(session) &&
+    !teamChat(state, sessionId) &&
+    selectionForMessage(state, sessionId, model) === undefined
+  )
+}
+
+/**
  * Asks the source to take a message already in the outbox. While the source
  * has not spoken of the session — it began here, at revision 0 — the message
  * carries what the session starts with, which the source takes once however
@@ -357,8 +375,7 @@ export function sendMessage({
     }
     const state = getState().workspace
     const model = modelForNextTurn(state, sessionId)
-    if (!model || !hasCurrentHome(state, sessionId) || modelChanging(state, sessionId))
-      return "not-asked"
+    if (!model || sendWaits(state, sessionId)) return "not-asked"
     const team = teamChat(state, sessionId)
     const session = sessionOf(state, sessionId)
     const artifact = named ?? entry(state.drafts, sessionId)?.about
@@ -366,7 +383,6 @@ export function sendMessage({
       team && session && knownToSource(session)
         ? profileTurnNow(state, sessionId)?.selection
         : selectionForMessage(state, sessionId, model)
-    if (session && knownToSource(session) && !team && !target) return "not-asked"
     const previous = entry(state.outbox, sessionId)
     const takesPick =
       entry(state.stagedModels, sessionId) === model &&
