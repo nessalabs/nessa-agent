@@ -3,6 +3,7 @@ use nessa_protocol::product::generated::MAX_CONNECTION_ARTIFACT_SUBSCRIPTIONS;
 
 async fn library() -> SubscriptionFixture {
     let fixture = SubscriptionFixture::new().await;
+    crate::conversation_test_support::bind_memory_artifacts(&fixture.service);
     let allowed = ["conversation.read", "conversation.write", "server.read"];
     grants(&fixture.authority, &allowed);
     fixture
