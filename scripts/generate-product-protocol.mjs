@@ -17,12 +17,19 @@ import { rustWireShapes } from "./product-protocol/rust-wire-shapes.mjs"
 import { validateExternalRustTypes } from "./product-protocol/rust-types.mjs"
 import { eventMetadataRules } from "./product-protocol/event-metadata.mjs"
 import { pairingDirectory, productOutputs } from "./product-protocol/outputs.mjs"
+import {
+  permissionsRust,
+  permissionsTs,
+  phonePermissions,
+  workPermissions,
+} from "./product-protocol/permissions.mjs"
 import { buildSurfaceCatalog } from "./product-protocol/surface-catalog.mjs"
 import {
   answerShapes,
   answerShapesTypescript,
 } from "./product-protocol/answer-shapes.mjs"
 import { errorEnumByMethod } from "./product-protocol/method-errors.mjs"
+import { methodGroups, typescriptGroups } from "./product-protocol/method-groups.mjs"
 import { methodFacts, typescriptMethodRules } from "./product-protocol/method-facts.mjs"
 import {
   methodTypeName,
@@ -95,6 +102,11 @@ const manifest = JSON.parse(
 // `grant: null` is a declaration that another owner admits the method.
 const productMethods = methodCatalog(manifest.methods)
 const rights = appRights(manifest)
+const names = JSON.parse(
+  readFileSync(resolve(root, "protocol/product/names.json"), "utf8"),
+)
+const work = workPermissions(names, manifest.methods)
+const phone = phonePermissions(names, manifest.methods)
 if (
   typeof manifest.handshakeMethod !== "string" ||
   !Object.hasOwn(productMethods, manifest.handshakeMethod)
@@ -122,7 +134,7 @@ const facts = methodFacts({
   errorEnums: errorEnumByMethod(Object.keys(productMethods), schema.$defs),
   defs: schema.$defs,
   hints: surfaceHints,
-  names: JSON.parse(readFileSync(resolve(root, "protocol/product/names.json"), "utf8")),
+  names,
 })
 const readyMethods = Object.keys(productMethods).filter(
   (method) => method !== manifest.handshakeMethod,
@@ -605,7 +617,6 @@ const subscriptionLimitNames = [
   "listTargets",
   "grantTargets",
   "issueTargets",
-  "artifactTargets",
   "deliveryTimeoutMs",
 ]
 for (const name of subscriptionLimitNames) {
@@ -623,7 +634,6 @@ rs += `pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = ${subscripti
 rs += `pub const MAX_CONNECTION_LIST_SUBSCRIPTIONS: usize = ${subscriptionLimits.listTargets};\n`
 rs += `pub const MAX_CONNECTION_GRANT_SUBSCRIPTIONS: usize = ${subscriptionLimits.grantTargets};\n`
 rs += `pub const MAX_CONNECTION_ISSUE_SUBSCRIPTIONS: usize = ${subscriptionLimits.issueTargets};\n`
-rs += `pub const MAX_CONNECTION_ARTIFACT_SUBSCRIPTIONS: usize = ${subscriptionLimits.artifactTargets};\n`
 rs += `pub const SUBSCRIPTION_DELIVERY_TIMEOUT_MS: u64 = ${subscriptionLimits.deliveryTimeoutMs};\n`
 ts += `export const subscriptionLimits = ${JSON.stringify(subscriptionLimits)} as const\n`
 const followLimits = schema["x-followLimits"]
@@ -1309,11 +1319,12 @@ rs += actionForMethodRust()
 rs += methodEnumRust(productMethods, facts)
 rs += appRightConversionsRust(rights)
 ts += appRightsIncludedTs(rights)
+ts += permissionsTs(work, phone)
 ts += `export const ProductHandshakeMethod = ${JSON.stringify(manifest.handshakeMethod)} as const
 export const productReadyMethods = ${JSON.stringify(readyMethods)} as const
 `
 ts += `${doc(
-  "The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. Writing to a conversation — an answer, an upload, an app's calls — asks for conversation.write; reading its records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage.",
+  "The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. What a person works with has a permission for each thing, such as sessions.change or issues.read; reading a chat's records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage.",
 )}export const productMethodGrants = ${JSON.stringify(methodGrants(productMethods))} as const\n`
 rs += `pub const PRODUCT_VERSION: u64 = ${manifest.version};\npub const PRODUCT_SESSION_PATH: &str = ${JSON.stringify(manifest.path)};\n`
 const productAnswerShapes = answerShapes(schema.$defs, productMethods, manifest.events)
@@ -1389,6 +1400,11 @@ const formattedRights = spawnSync("rustfmt", ["--edition", "2021"], {
   encoding: "utf8",
 })
 if (formattedRights.status !== 0) throw new Error(formattedRights.stderr)
+const formattedPermissions = spawnSync("rustfmt", ["--edition", "2021"], {
+  input: permissionsRust(work, phone),
+  encoding: "utf8",
+})
+if (formattedPermissions.status !== 0) throw new Error(formattedPermissions.stderr)
 const formattedContract = spawnSync("rustfmt", ["--edition", "2021"], {
   input: contractRs,
   encoding: "utf8",
@@ -1426,6 +1442,13 @@ const surfaceCatalogJson = await format(JSON.stringify(surfaceCatalog), {
   ...(await resolveConfig(resolve(root, "prettier.config.js"))),
   parser: "json",
 })
+const methodGroupsTs = await format(
+  `/* eslint-disable */\n/* Generated from protocol/product/manifest.json and names.json. Do not edit. */\n${typescriptGroups(methodGroups({ methods: manifest.methods, handshakeMethod: manifest.handshakeMethod, names }))}`,
+  {
+    ...(await resolveConfig(resolve(root, "prettier.config.js"))),
+    parser: "typescript",
+  },
+)
 const outputs = [
   [productOutputs.surfaceCatalog, surfaceCatalogJson],
   [productOutputs.nativeVault, formattedNativeVault.stdout],
@@ -1442,10 +1465,12 @@ const outputs = [
   [productOutputs.answerShapes, answerShapesTs],
   [productOutputs.methodMap, methodMapTs],
   [productOutputs.methodRules, methodRulesTs],
+  [productOutputs.methodGroups, methodGroupsTs],
   [productOutputs.rust, formatted.stdout],
   [productOutputs.rustMethods, formattedMethods.stdout],
   [productOutputs.rustValues, formattedValues.stdout],
   [productOutputs.appRights, formattedRights.stdout],
+  [productOutputs.permissions, formattedPermissions.stdout],
   [productOutputs.rustContract, formattedContract.stdout],
 ]
 for (const [path, contents] of outputs) {
@@ -1539,15 +1564,6 @@ function methodGrants(methods) {
 /** The grant lookup by wire name, over the generated [`ProductMethod`]. */
 function actionForMethodRust() {
   return `/// The grant Cedar is asked for before this method is dispatched.
-///
-/// Generated from \`protocol/product/manifest.json\`. Writing
-/// to a conversation, including answering its question, uploading into it, and
-/// an app's calls, asks for \`conversation.write\`. Reading its records or
-/// catalogue asks for \`conversation.read\`. Running a configured server with
-/// the gateway's authority, and enrolling a device, asks for
-/// \`credential.manage\`; Auth asks again for the exact consent. \`None\`
-/// means another owner admits the method: the handshake or \`auth.session\`,
-/// or the manifest has no such method.
 pub fn action_for_method(method: &str) -> Option<&'static str> {
     ProductMethod::parse(method).and_then(ProductMethod::grant)
 }

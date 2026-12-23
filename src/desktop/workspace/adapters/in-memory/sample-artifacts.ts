@@ -15,7 +15,7 @@ People should never type a passphrase to use Nessa. A small broker process keeps
 
 The vault key is derived from the passphrase, so the passphrase is the only thing that can open the vault. That is why Nessa has to ask for it on every launch.
 
-- **What is in the vault.** GitHub tokens, the Boat connection, the voice OpenAI key, remote gateways, Nessa Cloud webhook keys and the inbox database key (crate \`nessa-vault\`, entries read through \`secrets/vault.rs\`).
+- **What is in the vault.** GitHub tokens, the Boat connection, the voice OpenAI key, remote gateways, Nessa Cloud webhook keys and the inbox database key (crate \`nessa-vault\`, entries read through \`named_secret.rs\`).
 - **How it opens.** Argon2id (64 MiB, 3 passes) turns the passphrase into a key, and XChaCha20-Poly1305 seals the file. The gateway then holds the whole decrypted map until Nessa quits or the gateway restarts.
 - **Touch ID today.** The Mac app saves the passphrase itself in the login keychain and types it back after a fingerprint. That keeps the passphrase alive only to feed a key we could store directly.
 - **Headless hosts.** \`nessa host add\` writes the passphrase next to the vault and passes it with \`--vault-passphrase-file\`. On those machines the passphrase protects nothing that file permissions don't.
@@ -433,7 +433,7 @@ export const artifactsSample: SampleSession = {
       32,
       [
         read("crates/nessa-vault/src/lib.rs"),
-        read("src-tauri/src/secrets/vault.rs"),
+        read("crates/nessa-vault/src/application/named_secret.rs"),
         text(
           "The passphrase only exists to derive the vault key, so the machine can hold that key instead. I wrote the plan up as a doc:",
         ),

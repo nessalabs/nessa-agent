@@ -9,7 +9,7 @@ use super::{
     entrypoint::{router, SigningKey, MAX_EVENT_BYTES},
 };
 use crate::{
-    conversation::{application::*, infrastructure::LocalConversationStore},
+    conversation::application::*,
     conversation_test_support::{
         only, AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit, Provider,
         ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock,
@@ -26,6 +26,7 @@ use nessa_auth::{
     },
     domain::*,
 };
+use nessa_conversation_stores::infrastructure::LocalConversationStore;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::{
     application::agent_execution::{
@@ -121,7 +122,7 @@ async fn authority() -> (Arc<Authority>, AuthenticatedSession) {
                 1,
                 10_000,
                 vec![Grant::new(
-                    Action::new("conversation.write").unwrap(),
+                    Action::new("sessions.change").unwrap(),
                     resource(),
                 )],
             )
@@ -342,7 +343,8 @@ impl Fixture {
                 deletion_budgets: DELETION_BUDGETS,
                 message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
                 clock: Arc::new(TestClock),
-                environment: crate::conversation::infrastructure::in_process_environment().into(),
+                environment: nessa_conversation_stores::infrastructure::in_process_environment()
+                    .into(),
             },
             ConversationLimits::default(),
             None,

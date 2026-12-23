@@ -135,7 +135,7 @@ fn native_protocol_termination_during_records_ends_the_refresh() {
             Id::new("gateway").unwrap(),
             Id::new(conversation.to_string()).unwrap(),
             Id::new("incarnation").unwrap(),
-            nessa_sdk::infrastructure::session_storage::physical_record_schema(),
+            nessa_session_records::physical_record_schema(),
             Id::new("epoch-3").unwrap(),
         );
         let (endpoint, peer) = peer(move |socket| loop {
@@ -836,7 +836,7 @@ fn one_shot_exits_release_only_their_own_shared_stop_sockets() {
             Id::new("gateway").unwrap(),
             Id::new(conversation.to_string()).unwrap(),
             Id::new("incarnation").unwrap(),
-            nessa_sdk::infrastructure::session_storage::physical_record_schema(),
+            nessa_session_records::physical_record_schema(),
             Id::new("epoch-3").unwrap(),
         );
         let (endpoint, server) = peer(move |socket| {

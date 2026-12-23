@@ -152,7 +152,7 @@ async fn serve_relaying(
         ProductDependencies {
             owner_phone_purpose: fixture.registry.clone(),
             owner_phone_policy: Arc::new(
-                nessa_server::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
                     .unwrap(),
             ),
             owner_phone_receivers: None,
@@ -584,7 +584,7 @@ async fn owner_route_refuses_malformed_params_before_the_store() {
             ("pairing.create", json!({"enrollee": "admin"})),
             (
                 "pairing.create",
-                json!({"enrollee": "gateway", "grant": "conversation.write"}),
+                json!({"enrollee": "gateway", "grant": "sessions.change"}),
             ),
             ("pairing.pending", json!({"all": true})),
             ("pairing.status", json!({"invitationId": vec![1; 15]})),

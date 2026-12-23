@@ -170,7 +170,8 @@ fn route_state(
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             owner_phone_purpose: Arc::new(NoopPhonePurpose),
             owner_phone_policy: Arc::new(
-                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                    .unwrap(),
             ),
             owner_phone_receivers: None,
             uptime_clock: crate::app::dependencies::RuntimeDependencies::default().clock,
@@ -199,11 +200,7 @@ fn error_code(message: &OutgoingMessage) -> Option<String> {
 
 #[tokio::test]
 async fn paired_device_is_denied_via_cedar_at_all_five_owner_surface_sites() {
-    let grants = &[
-        "conversation.read",
-        "conversation.write",
-        "credential.manage",
-    ];
+    let grants = &nessa_types::permissions::work_and(&["conversation.read", "credential.manage"]);
     let paired_snap = snapshot_for("cred-paired", IssuanceCause::DevicePairing, grants);
     let owner_snap = snapshot_for("cred-owner", IssuanceCause::Bootstrap, grants);
     let unavail_snap = snapshot_for("cred-unavail", IssuanceCause::Bootstrap, grants);
@@ -377,5 +374,5 @@ async fn spec_artstore_029_a_guest_follows_nothing() {
     let state = route_state(HashMap::new());
     let own = super::artifacts::own_session(&state, &guest).await;
     assert_eq!(own, Err("invalid_request"));
-    assert!(!ProductMethod::ArtifactSubscribe.guest());
+    assert!(!ProductMethod::ArtifactFollow.guest());
 }

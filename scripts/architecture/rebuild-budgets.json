@@ -22,11 +22,11 @@
   {
     "edit": "session storage",
     "crate": "nessa-session-store",
-    "most": 472000,
+    "most": 394000,
     "goal": {
       "crate": "nessa-session-store",
       "most": 70000,
-      "piece": "R"
+      "piece": "V"
     }
   },
   {
@@ -36,7 +36,7 @@
     "goal": {
       "crate": "nessa-session-records",
       "most": 320000,
-      "piece": "R"
+      "piece": "S"
     }
   },
   {
@@ -52,7 +52,7 @@
   {
     "edit": "a people handler",
     "crate": "nessa-gateway",
-    "most": 233000,
+    "most": 213000,
     "goal": {
       "crate": "nessa-gateway-people",
       "most": 70000,
@@ -62,7 +62,7 @@
   {
     "edit": "a machines handler",
     "crate": "nessa-gateway",
-    "most": 233000,
+    "most": 213000,
     "goal": {
       "crate": "nessa-gateway-machines",
       "most": 70000,
@@ -81,8 +81,8 @@
   },
   {
     "edit": "a work handler",
-    "crate": "nessa-gateway",
-    "most": 233000,
+    "crate": "nessa-gateway-work",
+    "most": 44000,
     "goal": {
       "crate": "nessa-gateway-work",
       "most": 70000,
@@ -90,8 +90,18 @@
     }
   },
   {
+    "edit": "a rule of installed plugins",
+    "crate": "nessa-installed-apps",
+    "most": 233000,
+    "goal": {
+      "crate": "nessa-installed-apps",
+      "most": 75000,
+      "piece": "P"
+    }
+  },
+  {
     "edit": "a desk handler",
-    "crate": "nessa-gateway",
+    "crate": "nessa-gateway-desk",
     "most": 233000,
     "goal": {
       "crate": "nessa-gateway-desk",
@@ -102,7 +112,7 @@
   {
     "edit": "the gateway's socket",
     "crate": "nessa-gateway",
-    "most": 233000,
+    "most": 213000,
     "goal": {
       "crate": "nessa-gateway",
       "most": 115000,
@@ -171,8 +181,8 @@
   },
   {
     "edit": "a conversation store",
-    "crate": "nessa-conversation",
-    "most": 373000,
+    "crate": "nessa-conversation-stores",
+    "most": 80000,
     "goal": {
       "crate": "nessa-conversation-stores",
       "most": 80000,

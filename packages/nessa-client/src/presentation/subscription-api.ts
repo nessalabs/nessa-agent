@@ -1,13 +1,7 @@
 import type { RpcRequester } from "../ports/session-port.js"
 import type { ConnectionState } from "../application/managed-session.js"
-import {
-  passiveReadTiming,
-  ProductEvent,
-  ProductMethod,
-  subscriptionLimits,
-} from "../generated/product.js"
+import { ProductEvent, ProductMethod, subscriptionLimits } from "../generated/product.js"
 import type {
-  ArtifactSubscribeResult,
   IssueChanged,
   IssueSourceChanged,
   IssueCounts,
@@ -120,14 +114,6 @@ export interface Subscription {
   close(): Promise<void>
 }
 
-export type ArtifactSubscriptionHandlers = {
-  ended(end: SubscriptionEnd): void
-}
-
-export interface ArtifactSubscription extends Subscription {
-  readonly change: number
-}
-
 /** An issue feed, with where it opened: frames follow `head`, or the
  * `after` it was opened with when `resumed`. */
 export interface IssueFeedSubscription extends Subscription {
@@ -160,11 +146,6 @@ export interface SubscriptionApi {
     handlers: ListSubscriptionHandlers,
     options?: { archived?: boolean; signal?: AbortSignal },
   ): Promise<Subscription>
-  artifact(
-    artifactId: string,
-    handlers: ArtifactSubscriptionHandlers,
-    options?: { signal?: AbortSignal },
-  ): Promise<ArtifactSubscription>
   /** Follow one project's issues, or every project's when `projectId` is
    * null: the change feed from its head, or from `after` when that still
    * resumes. Page the snapshot with `issues.page` on the subscription this
@@ -222,8 +203,6 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
     onEvent: port.onEvent.bind(port),
     onState: port.onState.bind(port),
   }
-  // The first read can take the passive delivery budget before the reply.
-  const deadline = { atLeastMs: passiveReadTiming.minRequestTimeoutMs }
   const live = new Map<string, Live>()
   const gated = createSubscriptionGate()
   // Changes whenever the connection is lost: an identity from before means nothing after.
@@ -244,8 +223,7 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
   const maxUnclaimedIdentities =
     subscriptionLimits.conversationTargets +
     subscriptionLimits.listTargets +
-    subscriptionLimits.issueTargets +
-    subscriptionLimits.artifactTargets
+    subscriptionLimits.issueTargets
   let unclaimedBatches = 0
   let openingFailure: SubscriptionEnd | undefined
   const failOpening = (reason: "lagging" | "invalid_frame") => {
@@ -406,7 +384,7 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
     let failed: SubscriptionEnd | undefined
     opening += 1
     try {
-      answer = answered(await session.request(method, params, deadline))
+      answer = answered(await session.request(method, params))
       subscriptionId = answer.subscriptionId
       held = unclaimed.get(subscriptionId)
       unclaimed.delete(subscriptionId)
@@ -528,24 +506,6 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
         ),
       )
     },
-    artifact: (artifactId, handlers, options = {}) =>
-      gated(`artifact:${artifactId}`, options.signal, () =>
-        open(
-          ProductMethod.ArtifactSubscribe,
-          { artifactId },
-          {
-            event: ProductEvent.ArtifactChanged,
-            stop: ProductMethod.ArtifactUnsubscribe,
-            check: () => () => undefined,
-            ended: (end) => handlers.ended(end),
-          },
-          options.signal,
-          (value) => {
-            const { subscriptionId, change } = value as ArtifactSubscribeResult
-            return { subscriptionId, change }
-          },
-        ),
-      ),
     issues: (projectId, handlers, options = {}) => {
       if (projectId !== null && projectId.length === 0)
         return Promise.reject(new TypeError("Invalid project ID"))

@@ -111,6 +111,7 @@ export type ProductShapeName =
   | "ArtifactCopyState"
   | "ArtifactFolder"
   | "ArtifactFolderId"
+  | "ArtifactFollowed"
   | "ArtifactGetResult"
   | "ArtifactId"
   | "ArtifactKind"
@@ -126,7 +127,6 @@ export type ProductShapeName =
   | "ArtifactSaveResult"
   | "ArtifactSource"
   | "ArtifactSourceKind"
-  | "ArtifactSubscribeResult"
   | "ArtifactVersion"
   | "ArtifactVersionsResult"
   | "ArtifactWriteResult"
@@ -1229,8 +1229,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "artifact.chats": ["ArtifactChatsResult"],
   "artifact.link": ["LibraryChangeResult"],
   "artifact.unlink": ["LibraryChangeResult"],
-  "artifact.subscribe": ["ArtifactSubscribeResult"],
-  "artifact.unsubscribe": ["ConversationSubscribeResult"],
+  "artifact.follow": ["EmptyResult"],
   "folder.list": ["FolderListResult"],
   "folder.create": ["FolderChangeResult"],
   "folder.rename": ["FolderChangeResult"],
@@ -1306,7 +1305,10 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "compute.stopJob": ["EmptyResult"],
 }
 /** The schema definition of each change a follow tells. */
-export const productMethodChanges = { "agents.follow": "AgentsListResult" } as const
+export const productMethodChanges = {
+  "agents.follow": "AgentsListResult",
+  "artifact.follow": "ArtifactFollowed",
+} as const
 /** The schema definition each product event carries. */
 export const productEventPayloads: Readonly<Record<string, readonly string[] | null>> = {
   "session.challenge": ["SessionChallenge"],
@@ -1515,7 +1517,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ArtifactChangeKind:
     '{"type":["string"],"enum":["version","comments","renamed","moved","unpublished"]}',
   ArtifactChanged:
-    '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"artifactId":{"$ref":"ArtifactId"},"kind":{"$ref":"ArtifactChangeKind"},"version":{"$ref":"ArtifactVersion"},"change":{"type":["integer"],"minimum":1}},"required":["artifactId","kind","change"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"artifactId":{"$ref":"ArtifactId"},"kind":{"$ref":"ArtifactChangeKind"},"version":{"$ref":"ArtifactVersion"},"change":{"type":["integer"],"minimum":1}},"required":["conversationId","artifactId","kind","change"]}',
   ArtifactChat:
     '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"title":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"made":{"type":["boolean"]},"linkedAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["conversationId","made","linkedAt"]}',
   ArtifactChatsResult:
@@ -1540,6 +1542,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"folderId":{"$ref":"ArtifactFolderId"},"name":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255,"pattern":"^[^\\\\u0000-\\\\u001f\\\\u007f/]+$"},"place":{"$ref":"ArtifactPlace"},"channelId":{"type":["string"],"minLength":13,"maxLength":13,"pattern":"^ch_[a-z2-7]{10}$"},"reach":{"$ref":"ArtifactReach"},"change":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["folderId","name","place","reach","change"]}',
   ArtifactFolderId:
     '{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"}',
+  ArtifactFollowed:
+    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"$ref":"ArtifactVersion"},"change":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["version","change"]}',
   ArtifactGetResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"artifact":{"$ref":"ConversationArtifact"},"change":{"type":["integer"],"minimum":1}},"required":["artifact","change"]}',
   ArtifactId:
@@ -1568,8 +1572,6 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ArtifactSource:
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ArtifactSourceKind"},"lease":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"app":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64}},"required":["kind"]}',
   ArtifactSourceKind: '{"type":["string"],"enum":["lease","person","app"]}',
-  ArtifactSubscribeResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"subscriptionId":{"$ref":"ConversationSubscriptionId"},"artifactId":{"$ref":"ArtifactId"},"change":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["subscriptionId","artifactId","change"]}',
   ArtifactVersion: '{"type":["integer"],"minimum":1,"maximum":200}',
   ArtifactVersionsResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"artifactId":{"$ref":"ArtifactId"},"versions":{"type":["array"],"minItems":1,"maxItems":200,"items":{"$ref":"ConversationArtifact"}},"change":{"type":["integer"],"minimum":1}},"required":["artifactId","versions","change"]}',
@@ -2632,7 +2634,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   PhoneAuthorizationStatus:
     '{"type":["object"],"additionalProperties":false,"properties":{"original":{"$ref":"PhoneOriginal"},"originalDigest":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"minItems":32,"maxItems":32},"invitationId":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"minItems":16,"maxItems":16},"consentId":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"minItems":16,"maxItems":16},"generation":{"type":["integer"],"minimum":1},"createdAtMs":{"type":["integer"],"minimum":0},"expiresAtMs":{"type":["integer"],"minimum":0},"phase":{"$ref":"PairingOwnerPhase"},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"receiver":{"$ref":"PairingReceiver"},"terminal":{"$ref":"PairingTerminal"},"cleanupPending":{"type":["boolean"]},"activationStopped":{"$ref":"PairingActivationStop"}},"required":["original","originalDigest","invitationId","consentId","generation","createdAtMs","expiresAtMs","phase","cleanupPending"]}',
   PhoneConsent:
-    '{"type":["object"],"additionalProperties":false,"properties":{"class":{"type":["string"],"minLength":1,"maxLength":64},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"minItems":1,"maxItems":16}},"required":["class","grants"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"class":{"type":["string"],"minLength":1,"maxLength":64},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"minItems":1,"maxItems":64}},"required":["class","grants"]}',
   PhoneDiscovery:
     '{"type":["object"],"additionalProperties":false,"properties":{"source":{"$ref":"PhoneOwnerSource"},"nativeEndpoint":{"type":["string"],"minLength":1,"maxLength":256},"gatewayKey":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"minItems":44,"maxItems":44},"consent":{"$ref":"PhoneConsent"}},"required":["source","nativeEndpoint","gatewayKey","consent"]}',
   PhoneOriginal:
@@ -2652,7 +2654,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ProductResource:
     '{"type":["object"],"additionalProperties":false,"properties":{"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"id":{"type":["string"],"minLength":1,"maxLength":256}},"required":["organizationId","id"]}',
   ProductSessionReady:
-    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"buildVersion":{"type":["string"],"minLength":1,"maxLength":64},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"complete":{"type":["boolean"],"const":true},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":65536},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":458}},"required":["version","gatewayId","buildVersion","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","complete","grants","methods"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"buildVersion":{"type":["string"],"minLength":1,"maxLength":64},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"complete":{"type":["boolean"],"const":true},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":65536},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":457}},"required":["version","gatewayId","buildVersion","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","complete","grants","methods"]}',
   ProfileChangeResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"applied":{"type":["boolean"]},"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"profileId":{"type":["string"],"pattern":"^pf_[a-z2-7]{10}$","minLength":13,"maxLength":13}},"required":["requestId","applied","revision","profileId"]}',
   ProfileListResult:

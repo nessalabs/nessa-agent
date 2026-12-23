@@ -1,7 +1,7 @@
 use super::admission::{Admitted, Authorized, Request};
 use super::app_session::SignInRefused;
 use super::event_sequence::EventSequence;
-use super::following::{ConnectionFollows, NoRoom};
+use super::following::{LiveReads, NoRoom};
 use super::passive_read::deadlines::{PASSIVE_READ_TIMEOUT, RECORD_SEND_TIMEOUT};
 use super::read_access::ReviewNoticeVisibility;
 use super::record_read::refusal_code;
@@ -9,7 +9,7 @@ use super::refusals::{from_handler, nothing_done};
 use super::request_runs::refused;
 use super::session_journal::SocketJournal;
 use super::state::{note_limit, ProductRouteState};
-use super::subscription::{ConnectionSubscriptions, SubscriptionDeliveries, SubscriptionFrame};
+use super::subscription::{SubscriptionDeliveries, SubscriptionFrame};
 use super::wire::ready_frame;
 use crate::browser_session::application::{
     invalidation_reason, BrowserSessionVerifier, ReadBrowserSession,
@@ -1095,25 +1095,7 @@ async fn write_authenticated<S>(
                     send_queued(write_timeout, &mut sink, message).await.is_ok()
                 }
                 Some(Ok(WriterResponse::Subscription(frame))) => {
-                    let SubscriptionFrame {
-                        id,
-                        message,
-                        deadline,
-                        written,
-                    } = *frame;
-                    let result = match deadline.at() {
-                        Some(deadline) => {
-                            within_deadline(deadline, send(write_timeout, &mut sink, message)).await
-                        }
-                        None => Some(send(write_timeout, &mut sink, message).await),
-                    };
-                    if matches!(result, Some(Ok(()))) {
-                        subscriptions.sent(&id, deadline.last());
-                        written.told();
-                        true
-                    } else {
-                        false
-                    }
+                    frame.write(&mut sink, write_timeout, &subscriptions).await
                 }
                 Some(Ok(WriterResponse::Refusal(message))) => {
                     send(write_timeout, &mut sink, *message).await.is_ok()
@@ -1177,7 +1159,7 @@ async fn wait_for_record_deadline(deadline: Option<Instant>) {
 
 // Tokio polls the inner future before its timer. Gate each continuation before
 // it can admit source work or emit a frame, then reject completion at expiry.
-async fn within_deadline<F: Future>(deadline: Instant, work: F) -> Option<F::Output> {
+pub(super) async fn within_deadline<F: Future>(deadline: Instant, work: F) -> Option<F::Output> {
     tokio::pin!(work);
     let guarded = poll_fn(|context| {
         if clock::now() >= deadline {
@@ -1208,12 +1190,7 @@ fn note_elapsed_delivery(
     if queued_record_deadline(record).is_some_and(|deadline| now >= deadline) {
         note_limit("socket.record_delivery_deadline");
     }
-    if subscriptions
-        .deadline()
-        .is_some_and(|deadline| now >= deadline)
-    {
-        note_limit("socket.subscription_delivery_deadline");
-    }
+    subscriptions.note_elapsed(now);
 }
 
 fn rejected_lane<T>(
@@ -1324,9 +1301,7 @@ async fn serve_authenticated<S>(
     };
     let window = Arc::new(window);
     let focus = window.as_ref().as_ref().map(WindowSlot::focus);
-    let mut subscriptions = ConnectionSubscriptions::new(sequence.clone(), focus);
-    let mut follows =
-        ConnectionFollows::new(state.follow_name.clone(), subscriptions.deliveries.clone());
+    let mut live = LiveReads::new(state.follow_name.clone(), sequence.clone(), focus);
     let limits = state.limits;
     let (control_send, control_receive) = mpsc::channel(limits.control_lane());
     let (close_send, close_receive) = oneshot::channel();
@@ -1346,7 +1321,7 @@ async fn serve_authenticated<S>(
         record_receive,
         state.settings.write_timeout(),
         sequence,
-        subscriptions.deliveries.clone(),
+        live.deliveries(),
     ));
     let control_slots = Arc::new(Semaphore::new(limits.control_slots()));
     let ordinary_slots = Arc::new(Semaphore::new(limits.ordinary_slots()));
@@ -1720,8 +1695,8 @@ async fn serve_authenticated<S>(
         let Some((frame, received_at)) = admitted else {
             continue;
         };
-        if ConnectionFollows::method(&frame.method) {
-            if let Err(NoRoom) = follows.answer(&state, &session, &frame) {
+        if LiveReads::follows(&frame.method) {
+            if let Err(NoRoom) = live.follow(&state, &session, &frame) {
                 break;
             }
             continue;
@@ -1791,30 +1766,11 @@ async fn serve_authenticated<S>(
             continue;
         };
         let slot = Arc::new(slot);
-        if ConnectionSubscriptions::method(&request.frame().method) {
-            let frame = request.into_frame();
-            // Admitted as any request is (row S29): an unsubscribe here,
-            // before it changes anything; a subscribe in its own task,
-            // before it registers anything. The unsubscribe is admitted
-            // inline on purpose: its stop lands before the next frame is
-            // read, so a subscribe to the same target sent after it is begun
-            // only once the old one is gone. Moved into a task, a client's
-            // close-then-subscribe would race and be refused as a duplicate.
-            let refused = if ConnectionSubscriptions::stops(&frame.method) {
-                admit_now(&state, &session, &frame.method)
-                    .await
-                    .err()
-                    .map(|code| nothing_done(&frame.id, code))
-            } else {
-                None
-            };
-            let method = frame.method.clone();
-            let reply = match refused {
-                Some(refused) => Some(refused),
-                None => subscriptions.begin(&state, &session, frame, slot.clone(), received_at),
-            };
+        if LiveReads::subscribes(&request.frame().method) {
+            let reply = live
+                .subscribe(&state, &session, request.into_frame(), &slot, received_at)
+                .await;
             if let Some(reply) = reply {
-                super::conversation::trace_refused_command(&method, &reply);
                 let queued = QueuedResponse {
                     message: WireResponse::ordinary(reply),
                     _slot: slot,
@@ -1969,8 +1925,7 @@ async fn serve_authenticated<S>(
     for call in app_calls {
         call.abort();
     }
-    drop(follows);
-    drop(subscriptions);
+    drop(live);
     drop(control_send);
     drop(refusal_send);
     if let Some(task) = notice_task {
@@ -2880,12 +2835,6 @@ pub(super) async fn admit_grant(
     }
 }
 
-/// A request's admission outside `dispatch`: the session as it stands now,
-/// then [`admit_action`] for `method`. The session found current.
-///
-/// Paired reads use [`read_access::admit_paired_read`]: pairing mints
-/// `conversation.read`, while their manifest asks `conversation.write`.
-/// Their target still asks [`read_access::admit_conversation`].
 pub(super) async fn admit_now(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -4334,8 +4283,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::IssueSubscribe
         | ProductMethod::IssuePage
         | ProductMethod::IssueUnsubscribe
-        | ProductMethod::ArtifactSubscribe
-        | ProductMethod::ArtifactUnsubscribe => Box::pin(std::future::ready(nothing_done(
+        | ProductMethod::ArtifactFollow => Box::pin(std::future::ready(nothing_done(
             &frame.id,
             "unknown_method",
         ))),
@@ -4856,7 +4804,7 @@ mod tests {
         ShareGrantReceipt, ShareGrants,
     };
     use crate::conversation::domain::{Capabilities, Conversation, ToolPolicy};
-    use crate::conversation::infrastructure::{
+    use nessa_conversation_stores::infrastructure::{
         LocalConversationStore, MonotonicReviewNoticeClock, NessaRecordReadSource,
     };
 
@@ -5249,7 +5197,7 @@ mod tests {
         nessa_local_storage::create_directory(&private).unwrap();
         let clock = Arc::new(FixedClock);
         let board = Arc::new(
-            crate::conversation::infrastructure::PermissionMemory::open(
+            nessa_conversation_stores::infrastructure::PermissionMemory::open(
                 &private.join("permission-rules.sqlite3"),
                 clock,
             )
@@ -5289,12 +5237,12 @@ mod tests {
 
     fn open_rules() -> (
         tempfile::TempDir,
-        Arc<crate::conversation::infrastructure::PermissionMemory>,
+        Arc<nessa_conversation_stores::infrastructure::PermissionMemory>,
     ) {
         let directory = tempfile::tempdir().unwrap();
         let private = directory.path().join("rules");
         nessa_local_storage::create_directory(&private).unwrap();
-        let board = crate::conversation::infrastructure::PermissionMemory::open(
+        let board = nessa_conversation_stores::infrastructure::PermissionMemory::open(
             &private.join("permission-rules.sqlite3"),
             Arc::new(FixedClock),
         )
@@ -5410,7 +5358,7 @@ mod tests {
         *authority.snapshot.lock().unwrap() = snapshot_with(
             MembershipRole::Member,
             MembershipStatus::Active,
-            &["conversation.write"],
+            &nessa_types::permissions::work_and(&[]),
         );
         let state = state.with_permission_rules(board.clone());
         let session = authenticate(&state).await;
@@ -5427,7 +5375,7 @@ mod tests {
         *authority.snapshot.lock().unwrap() = snapshot_with(
             MembershipRole::Admin,
             MembershipStatus::Active,
-            &["conversation.write"],
+            &nessa_types::permissions::work_and(&[]),
         );
         let mut list = request("list-owner", "conversation.permissionRules");
         list.params = json!({ "requestId": "list-owner" });
@@ -5498,7 +5446,7 @@ mod tests {
         );
 
         let writer = member_sees(
-            &["conversation.write"],
+            &nessa_types::permissions::work_and(&[]),
             Arc::new(UnpairedBinding),
             foreign.clone(),
             Arc::new(GrantedConversation(id_a.into())),
@@ -5507,7 +5455,7 @@ mod tests {
         .await;
         assert!(
             writer.reviews.is_empty(),
-            "conversation.write does not reveal someone else's reviews"
+            "a work permission does not reveal someone else's reviews"
         );
 
         let owner_surface = member_sees(
@@ -5551,7 +5499,7 @@ mod tests {
         assert_eq!(paired_admin.reviews[0].tool, "Bash");
 
         let owns_one = member_sees(
-            &["conversation.write"],
+            &nessa_types::permissions::work_and(&[]),
             Arc::new(UnpairedBinding),
             mine,
             Arc::new(GrantedConversation(id_a.into())),
@@ -6201,8 +6149,11 @@ mod tests {
                 Some(owned_conversation(id_b, "principal"));
             let policy = Arc::new(conversation_support::ObservedPolicy::default());
             let (state, authority) = fixture(role);
-            *authority.snapshot.lock().unwrap() =
-                snapshot_with(role, MembershipStatus::Active, &["conversation.write"]);
+            *authority.snapshot.lock().unwrap() = snapshot_with(
+                role,
+                MembershipStatus::Active,
+                &nessa_types::permissions::work_and(&[]),
+            );
             let state = state.with_passive_read(
                 Arc::new(UnpairedBinding),
                 repository,
@@ -7436,9 +7387,6 @@ mod tests {
         }
     }
 
-    /// A member who can write conversations is refused before params are read,
-    /// and nothing is written. The credential also carries `conversation.write`,
-    /// so a method mapped to that grant would pass this caller.
     #[tokio::test]
     async fn review_setting_native_hooks_needs_the_owner_grant() {
         let root = tempfile::tempdir().unwrap();
@@ -7455,7 +7403,7 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
             MembershipRole::Member,
             MembershipStatus::Active,
-            &["server.read", "conversation.write", "credential.manage"],
+            &nessa_types::permissions::work_and(&["server.read", "credential.manage"]),
         );
         let state = state.with_native_hooks(preferences);
         let session = authenticate(&state).await;
@@ -8959,7 +8907,7 @@ mod tests {
         *authority.snapshot.lock().unwrap() = snapshot_with(
             MembershipRole::Admin,
             MembershipStatus::Active,
-            &["server.read", "conversation.write", "credential.manage"],
+            &nessa_types::permissions::work_and(&["server.read", "credential.manage"]),
         );
         let session = authenticate(&state).await;
         let snapshot = current_snapshot(&state, &session).await.unwrap();
@@ -10218,12 +10166,12 @@ mod tests {
                 id: "gateway".into(),
             },
         };
-        let owner_grants = vec![
-            grant("server.read"),
-            grant("conversation.read"),
-            grant("conversation.write"),
-            grant("credential.manage"),
-        ];
+        let owner = nessa_types::permissions::work_and(&[
+            "server.read",
+            "conversation.read",
+            "credential.manage",
+        ]);
+        let owner_grants: Vec<_> = owner.iter().map(|action| grant(action)).collect();
         store
             .bootstrap(BootstrapRequest {
                 gateway_id: "gateway".into(),
@@ -10253,12 +10201,7 @@ mod tests {
                 "nessa-panel",
                 "provision-panel".into(),
                 "panel-1".into(),
-                vec![
-                    "server.read".into(),
-                    "conversation.read".into(),
-                    "conversation.write".into(),
-                    "credential.manage".into(),
-                ],
+                owner.into_iter().map(Into::into).collect(),
                 1_001,
                 None,
             )
@@ -11439,7 +11382,7 @@ mod tests {
             state_with(
                 directory,
                 role,
-                &["server.read", "conversation.write"],
+                &nessa_types::permissions::work_and(&["server.read"]),
                 Arc::new(crate::agents::application::NoAccountKeys),
             )
         }
@@ -11682,7 +11625,7 @@ mod tests {
             let state = state_with(
                 directory.path(),
                 MembershipRole::Member,
-                &["server.read", "conversation.write"],
+                &nessa_types::permissions::work_and(&["server.read"]),
                 keys.clone(),
             );
             let made = call(
@@ -11758,7 +11701,7 @@ mod tests {
             let state = state_with(
                 directory.path(),
                 MembershipRole::Member,
-                &["server.read", "conversation.write"],
+                &nessa_types::permissions::work_and(&["server.read"]),
                 Arc::new(Keys::default()),
             );
             let mut made = std::collections::BTreeMap::new();
@@ -11831,7 +11774,7 @@ mod tests {
             let state = state_with(
                 directory.path(),
                 MembershipRole::Member,
-                &["server.read", "conversation.write"],
+                &nessa_types::permissions::work_and(&["server.read"]),
                 Arc::new(Keys::default()),
             );
             let made = call(

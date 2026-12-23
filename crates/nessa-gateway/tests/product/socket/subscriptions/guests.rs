@@ -17,7 +17,7 @@ use nessa_auth::application::ports::{CredentialVerifier, PortFuture, VerifiedCre
 use nessa_auth::application::ports::CredentialEvidence;
 use nessa_auth::domain::AudienceId;
 use nessa_auth::application::ports::Clock;
-use crate::conversation::infrastructure::{
+use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, DurableSessionJournal, LocalChannelStore, LocalShareRows,
 };
 use zeroize::Zeroizing;
@@ -580,7 +580,7 @@ async fn unlinking_ends_a_live_guest_session() {
     *fixture.authority.snapshot.lock().unwrap() = super::super::route_fixture::snapshot_with(
         MembershipRole::Admin,
         nessa_auth::domain::MembershipStatus::Active,
-        &["conversation.write", "server.read", "credential.manage"],
+        &nessa_types::permissions::work_and(&["server.read", "credential.manage"]),
     );
     share_with_kai(&fixture, &fixture.id).await;
     let key = identity(43).device_key();
@@ -1036,7 +1036,7 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
         Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes,
         ChannelParts, ChannelPath, ChannelResources,
     };
-    use crate::conversation::infrastructure::LocalChannelFolders;
+    use nessa_conversation_stores::infrastructure::LocalChannelFolders;
     let Linked {
         fixture,
         state,

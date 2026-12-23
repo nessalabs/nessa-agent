@@ -3,11 +3,11 @@ use super::*;
 use crate::conversation::application::{
     OwnerPhoneDecision, OwnerPhoneOperation, OwnerPhonePolicyEvaluator, OwnerPhonePolicyFacts,
 };
-use crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator;
 use nessa_auth::{
     adapters::pairing::{GatewayTrust, NativeTransport},
     application::ports::AccessError,
 };
+use nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator;
 use nessa_protocol::pairing::{
     encode_frame,
     wire::{encode_request, NativePairingRequest},
@@ -190,7 +190,7 @@ async fn ordinary_native_request_asks_method_once_and_denial_has_zero_handler_ef
         policy.methods.lock().unwrap().clear();
         let denied = probe.call("agentAccount.add", json!({}));
         assert_eq!(denied["ok"], false);
-        assert_eq!(denied["error"]["code"],"forbidden","canonical method policy precedes handler validation/effects despite its coarse conversation.write grant");
+        assert_eq!(denied["error"]["code"],"forbidden","canonical method policy precedes handler validation/effects despite its work permissions");
         assert_eq!(
             policy.methods.lock().unwrap().clone(),
             vec!["agentAccount.add".to_owned()]

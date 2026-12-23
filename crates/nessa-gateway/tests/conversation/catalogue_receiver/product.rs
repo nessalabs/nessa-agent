@@ -9,7 +9,7 @@ use crate::conversation::application::{
     ConversationService, ConversationSummaries, ReceiverAuthority, ReceiverBinding,
 };
 use crate::conversation::domain::{Conversation, ConversationDeletion};
-use crate::conversation::infrastructure::{LocalConversationStore, NessaCatalogueReadSource};
+use nessa_conversation_stores::infrastructure::{LocalConversationStore, NessaCatalogueReadSource};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use conversation_support::{
@@ -102,7 +102,7 @@ impl Owners {
                 AudienceId::new("gateway").unwrap(),
                 100,
                 200,
-                ["conversation.read", "conversation.write", "server.read"]
+                nessa_types::permissions::work_and(&["conversation.read", "server.read"])
                     .into_iter()
                     .map(|action| {
                         Grant::new(
@@ -322,7 +322,7 @@ async fn gateway_child() {
             deletion_budgets: conversation_support::DELETION_BUDGETS,
             message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
             clock: Arc::new(TestClock),
-            environment: crate::conversation::infrastructure::in_process_environment().into(),
+            environment: nessa_conversation_stores::infrastructure::in_process_environment().into(),
         },
         ConversationLimits::default(),
         None,
@@ -464,9 +464,9 @@ async fn gateway_child() {
                     let principal = PrincipalId::new(owner).unwrap();
                     let credential = CredentialId::new(format!("{owner}-phone")).unwrap();
                     let grants = if read {
-                        vec!["conversation.read", "conversation.write", "server.read"]
+                        nessa_types::permissions::work_and(&["conversation.read", "server.read"])
                     } else {
-                        vec!["conversation.write", "server.read"]
+                        nessa_types::permissions::work_and(&["server.read"])
                     };
                     owners
                         .snapshots

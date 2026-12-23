@@ -465,7 +465,7 @@ fn enrollment_syntax_is_strict_and_domain_values_are_validated() {
         );
     }
     let mut invalid = hello.clone();
-    invalid["public"]["class"] = json!("conversation.write");
+    invalid["public"]["class"] = json!("sessions.change");
     assert_eq!(
         decode_reply(&serde_json::to_vec(&invalid).unwrap()).unwrap_err(),
         NativeWireError::Invalid
@@ -513,7 +513,7 @@ fn enrollment_syntax_is_strict_and_domain_values_are_validated() {
         NativeWireError::Invalid
     );
     let mut bad_grant = good.clone();
-    bad_grant["status"]["consent"]["action"] = json!("conversation.write");
+    bad_grant["status"]["consent"]["action"] = json!("sessions.change");
     assert_eq!(
         decode_reply(&serde_json::to_vec(&bad_grant).unwrap()).unwrap_err(),
         NativeWireError::Correlation(PairingError::Invalid)

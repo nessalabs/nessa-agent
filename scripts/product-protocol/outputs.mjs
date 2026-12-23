@@ -29,9 +29,11 @@ export const productOutputs = {
   answerShapes: "packages/nessa-client/src/generated/product-shapes.ts",
   methodMap: "packages/nessa-client/src/generated/product-methods.ts",
   methodRules: "packages/nessa-client/src/generated/product-method-rules.ts",
+  methodGroups: "packages/nessa-client/src/generated/product-groups.ts",
   rust: "crates/nessa-protocol/src/product/generated.rs",
   rustMethods: "crates/nessa-protocol/src/product/methods.rs",
   rustValues: "crates/nessa-product-values/src/generated.rs",
   appRights: "crates/nessa-types/src/app_rights.rs",
+  permissions: "crates/nessa-types/src/permissions.rs",
   rustContract: "crates/nessa-protocol/src/product_contract/generated.rs",
 }

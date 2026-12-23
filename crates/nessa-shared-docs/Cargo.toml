@@ -46,6 +46,7 @@ yrs = "0.28.2"
 nessa-account-key-core = { path = "../nessa-account-key-core" }
 nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }
 nessa-shared-docs = { path = ".", features = ["stand-in"] }
+nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 getrandom = "0.3"
 axum = { version = "0.8", features = ["ws"] }
 nessa-docs-core = { path = "../nessa-docs-core" }

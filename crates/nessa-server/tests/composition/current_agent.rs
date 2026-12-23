@@ -382,7 +382,7 @@ fn resolver_keyed(
             let rules = root.join("permission-rules");
             nessa_local_storage::create_directory(&rules).unwrap();
             Arc::new(
-                crate::conversation::infrastructure::PermissionMemory::open(
+                nessa_conversation_stores::infrastructure::PermissionMemory::open(
                     &rules.join("permission-rules.sqlite3"),
                     Arc::new(SystemClock),
                 )
@@ -1085,7 +1085,7 @@ fn service(root: &Path, resolver: Arc<CurrentAgentResolver>) -> ConversationServ
                 nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
-            environment: crate::conversation::infrastructure::in_process_environment().into(),
+            environment: nessa_conversation_stores::infrastructure::in_process_environment().into(),
         },
         ConversationLimits::default(),
         Some(root.join("workspace").to_string_lossy().into_owned()),
@@ -2316,7 +2316,7 @@ fn kiro_status(root: &Path, body: &str) -> (PathBuf, PathBuf) {
     std::fs::write(
         &script,
         format!(
-            "#!/bin/sh\n[ \"$1\" = whoami ] || exit 9\ntouch '{}'\n{body}\n",
+            "#!/bin/sh\n[ \"$1\" = whoami ] || exit 9\n[ \"$KIRO_NO_AUTO_UPDATE\" = 1 ] || exit 8\ntouch '{}'\n{body}\n",
             asked.display()
         ),
     )

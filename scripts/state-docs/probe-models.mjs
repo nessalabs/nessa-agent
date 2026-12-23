@@ -46,7 +46,6 @@ import { probes as cloudSocket } from "./probes/cloud-socket.mjs"
 import { probes as pageBuilders } from "./probes/page-builders.mjs"
 import { probes as artifactRecents } from "./probes/artifact-recents.mjs"
 import { probes as artifactStore } from "./probes/artifact-store.mjs"
-import { probes as artifactFollow } from "./probes/artifact-follow.mjs"
 import { probes as libraryFolders } from "./probes/library-folders.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
 import { probes as chatImageView } from "./probes/chat-image-view.mjs"
@@ -83,6 +82,7 @@ import { probes as remoteHost } from "./probes/remote-host.mjs"
 import { probes as sshWeb } from "./probes/ssh-web.mjs"
 import { probes as hostBundle } from "./probes/host-bundle.mjs"
 import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
+import { probes as cloudBoxMachine } from "./probes/cloud-box-machine.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
 import { probes as browserPageCover } from "./probes/browser-page-cover.mjs"
 import { probes as projectTabPlaces } from "./probes/project-tab-places.mjs"
@@ -248,7 +248,6 @@ const probes = [
   ...cloudSocket,
   ...pageBuilders,
   ...artifactStore,
-  ...artifactFollow,
   ...libraryFolders,
   ...chatDetails,
   ...chatImageView,
@@ -283,6 +282,7 @@ const probes = [
   ...sshWeb,
   ...hostBundle,
   ...cloudBoxInstall,
+  ...cloudBoxMachine,
   ...browserTabPreview,
   ...browserPageCover,
   ...projectTabPlaces,

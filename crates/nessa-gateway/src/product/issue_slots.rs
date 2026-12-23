@@ -1,12 +1,12 @@
 use super::super::provider_slots::McpSlots;
 use super::super::socket::{failure, success};
 use super::{json, Answer, Call, Refused};
-use crate::installed_apps::transfer::{TransferError, Transfers};
 use crate::providers::slot_pages::{OpenedPage, SlotPages};
 use crate::providers::slots::{
     fits_call, fits_page, slot_input, CommentOutcome, ProviderSlots, ReactOutcome, ReactionTarget,
     SlotError, SlotName, SlotWriter,
 };
+use nessa_installed_apps::transfer::{TransferError, Transfers};
 use nessa_issues::domain::ProjectId;
 use nessa_protocol::product::generated as wire;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};

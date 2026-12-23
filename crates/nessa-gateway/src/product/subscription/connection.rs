@@ -17,14 +17,13 @@ use crate::product::{
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
-    product_method, ArtifactSubscribeParams, ArtifactUnsubscribeParams,
-    ConversationSubscribeEventsParams, ConversationSubscribeListParams,
+    product_method, ConversationSubscribeEventsParams, ConversationSubscribeListParams,
     ConversationSubscribeParams, ConversationSubscribeResult, ConversationSubscriptionErrorCode,
     ConversationUnsubscribeParams, GrantStreamCursor, GrantsPageParams, GrantsSubscribeParams,
     GrantsUnsubscribeParams, IssuePageParams, IssueSubscribeParams, IssueUnsubscribeParams,
-    MAX_CONNECTION_ARTIFACT_SUBSCRIPTIONS, MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS,
-    MAX_CONNECTION_GRANT_SUBSCRIPTIONS, MAX_CONNECTION_ISSUE_SUBSCRIPTIONS,
-    MAX_CONNECTION_LIST_SUBSCRIPTIONS, MAX_EVENT_SUBSCRIPTION_KINDS, MIN_EVENT_SUBSCRIPTION_KINDS,
+    MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_CONNECTION_GRANT_SUBSCRIPTIONS,
+    MAX_CONNECTION_ISSUE_SUBSCRIPTIONS, MAX_CONNECTION_LIST_SUBSCRIPTIONS,
+    MAX_EVENT_SUBSCRIPTION_KINDS, MIN_EVENT_SUBSCRIPTION_KINDS,
     NON_NULL_EVENT_SUBSCRIPTION_OPTIONS, UNIQUE_EVENT_SUBSCRIPTION_KINDS,
 };
 use nessa_protocol::product::passive_read::decimal_u64;
@@ -74,8 +73,6 @@ impl ConnectionSubscriptions {
                 | product_method::GRANTS_PAGE
                 | product_method::GRANTS_UNSUBSCRIBE
                 | product_method::ISSUE_SUBSCRIBE
-                | product_method::ARTIFACT_SUBSCRIBE
-                | product_method::ARTIFACT_UNSUBSCRIBE
                 | product_method::ISSUE_PAGE
                 | product_method::ISSUE_UNSUBSCRIBE
         )
@@ -89,24 +86,15 @@ impl ConnectionSubscriptions {
             .retain(|entry| !entry.task.is_finished() || deliveries.has(&entry.id));
     }
 
-    /// Whether `method` stops a subscription: the socket admits it before
-    /// [`Self::begin`] is asked (row S29).
     pub fn stops(method: &str) -> bool {
         matches!(
             method,
             product_method::CONVERSATION_UNSUBSCRIBE
                 | product_method::GRANTS_UNSUBSCRIBE
                 | product_method::ISSUE_UNSUBSCRIBE
-                | product_method::ARTIFACT_UNSUBSCRIBE
         )
     }
 
-    /// Begin, or stop, one subscription. The answer for the ordinary lane, or
-    /// `None` when the subscription's task answers through its own place,
-    /// after its first read (row S1). Nothing here admits the request: the
-    /// socket admitted an unsubscribe before asking, and a subscription's
-    /// task admits it before registering anything and again for each batch
-    /// (`authorize_batch`, row S29).
     pub fn begin(
         &mut self,
         state: &ProductRouteState,
@@ -227,13 +215,6 @@ impl ConnectionSubscriptions {
                     return Some(invalid());
                 };
                 params.subscription_id
-            } else if frame.method == product_method::ARTIFACT_UNSUBSCRIBE {
-                let Ok(params) =
-                    serde_json::from_value::<ArtifactUnsubscribeParams>(frame.params.clone())
-                else {
-                    return Some(invalid());
-                };
-                params.subscription_id
             } else if frame.method == product_method::GRANTS_UNSUBSCRIBE {
                 let Ok(params) =
                     serde_json::from_value::<GrantsUnsubscribeParams>(frame.params.clone())
@@ -297,17 +278,6 @@ impl ConnectionSubscriptions {
                 after: super::issues::after(params.after.as_ref()),
                 owner: params.owner.map(|owner| (owner.kind, owner.id)),
             }
-        } else if frame.method == product_method::ARTIFACT_SUBSCRIBE {
-            let Ok(params) =
-                serde_json::from_value::<ArtifactSubscribeParams>(frame.params.clone())
-            else {
-                return Some(invalid());
-            };
-            let Ok(artifact) = crate::product::artifact_comments::artifact(&params.artifact_id)
-            else {
-                return Some(invalid());
-            };
-            Target::Artifact(artifact)
         } else if frame.method == product_method::GRANTS_SUBSCRIBE {
             let Ok(params) = serde_json::from_value::<GrantsSubscribeParams>(frame.params.clone())
             else {
@@ -400,10 +370,7 @@ impl ConnectionSubscriptions {
         };
         let service = state.conversation.service.clone();
         match target {
-            Target::View { .. }
-            | Target::List { .. }
-            | Target::Events { .. }
-            | Target::Artifact(_)
+            Target::View { .. } | Target::List { .. } | Target::Events { .. }
                 if service.is_none() =>
             {
                 return not_configured()
@@ -465,14 +432,6 @@ impl ConnectionSubscriptions {
                     .filter(|entry| matches!(entry.target, Target::Issues { .. }))
                     .count(),
                 "socket.issue_subscriptions",
-            )),
-            Target::Artifact(_) => Some((
-                MAX_CONNECTION_ARTIFACT_SUBSCRIPTIONS,
-                self.entries
-                    .iter()
-                    .filter(|entry| matches!(entry.target, Target::Artifact(_)))
-                    .count(),
-                "socket.artifact_subscriptions",
             )),
             Target::Grants { .. } => None,
         };

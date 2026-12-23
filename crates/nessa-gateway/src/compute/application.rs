@@ -17,7 +17,7 @@ use zeroize::Zeroizing;
 
 pub use nessa_compute::application::Initiator;
 
-use crate::secrets::{SecretStore, SecretUnavailable};
+use nessa_vault::application::{SecretStore, SecretUnavailable};
 
 pub const SWEEP_EVERY: Duration = Duration::from_secs(60);
 

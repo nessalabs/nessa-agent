@@ -3,9 +3,9 @@ import test from "node:test"
 import { environmentPortViolations } from "./environment-port.mjs"
 
 const adapters = [
-  "crates/nessa-conversation/src/infrastructure/environment.rs",
-  "crates/nessa-conversation/src/infrastructure/sandbox_environment.rs",
-  "crates/nessa-conversation/src/infrastructure/team_environment.rs",
+  "crates/nessa-conversation-stores/src/infrastructure/environment.rs",
+  "crates/nessa-conversation-stores/src/infrastructure/sandbox_environment.rs",
+  "crates/nessa-conversation-stores/src/infrastructure/team_environment.rs",
 ]
 
 test("each adapter implements the port and the service and composition name it", () => {
@@ -36,7 +36,7 @@ test("each adapter implements the port and the service and composition name it",
 test("a second adapter in product source is refused, wherever it is", () => {
   for (const path of [
     "crates/nessa-server/src/conversation/infrastructure/ssh.rs",
-    "crates/nessa-conversation/src/infrastructure/ssh_environment/environment.rs",
+    "crates/nessa-conversation-stores/src/infrastructure/ssh_environment/environment.rs",
     "crates/nessa-server/src/product/environments.rs",
   ])
     for (const source of [

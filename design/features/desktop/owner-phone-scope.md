@@ -34,7 +34,8 @@ Sources, each quoted where a rule below rests on it:
   `issue.comment`." "The administration of a task board (`issue.setSource`,
   `issue.sync`, `issue.linkExternal`, `issue.readGithub`, `issue.readSource`,
   `issue.setHelper`) and the methods the app does not call (`issue.list`,
-  `issue.readText`) stay refused."
+  `issue.readText`) stay refused." The action each publishes is now `issues.read`
+  or `issues.change`.
 
 ## Observations and assumptions
 
@@ -132,7 +133,7 @@ Saurav's sign-off.
 
 | Row | Principal | Action | Resource | Context | Intent says | Code says | Source | Signed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| D1 | the owner's phone | `channel.list` | the owner's gateway | `conversation.write` | nothing | allowed (`owner-phone.channel-list`) | the policy's comment only | no |
+| D1 | the owner's phone | `channel.list` | the owner's gateway | `projects.read` | nothing | allowed (`owner-phone.channel-list`) | the policy's comment only | no |
 | D2 | the owner's phone | `channel.create` | the owner's gateway | its published action | nothing | refused: a project names a folder on the owner's computer | the policy's comment only | no |
 | D3 | the owner's phone | `server.health`, `server.reach`, `agents.follow` | the owner's gateway | `server.read` | nothing | allowed (`owner-phone.configured-runtimes`) | the policy only | no |
 
@@ -143,7 +144,7 @@ Saurav's sign-off.
 
 ## Verification
 
-- `crates/nessa-conversation/tests/conversation/owner_phone_table.rs`.
+- `crates/nessa-conversation-stores/tests/conversation/owner_phone_table.rs`.
 - `crates/nessa-gateway/tests/conversation/owner_phone_tasks.rs`: a paired
   phone's task requests through the request admission and the issues
   handler, on its owner's board, refused on another person's board, and

@@ -8,6 +8,7 @@ use super::{
     snapshot,
     stream_fact::{self, FrameStep, FrameValidator},
 };
+use crate::stream_incarnation::stream_incarnation;
 use event_stream::{EventId, NewEvent, Payload};
 use nessa_agent_domain::agent_execution::{
     executions::ExecutionId,
@@ -679,7 +680,7 @@ impl TranscriptFold {
         CommittedSession::from_transcript(
             SessionId::new(self.scope.stream().as_str())
                 .map_err(|_| StorageError::IdentityMismatch)?,
-            self.scope.incarnation().clone(),
+            stream_incarnation(self.scope.incarnation()),
             self.downloaded(),
             observed_head,
             self.applied(),
@@ -1114,7 +1115,7 @@ mod tests {
     use super::*;
     use crate::{
         save_group::{Header, SaveIdentity, EMPTY_CHAIN},
-        stream_fact::FramedFact,
+        stream_fact::{FramedFact, MAX_PIECE_BYTES},
     };
     use nessa_agent_domain::agent_execution::{
         executions::{
@@ -1239,7 +1240,7 @@ mod tests {
     fn framed_save(payload: &[u8], base: u64, generation: u64, start: u64) -> Vec<NewEvent> {
         let scope = scope();
         let binding = SessionSaveGeneration::record(
-            scope.stream().clone(),
+            SessionId::new(scope.stream().as_str()).unwrap(),
             *Uuid::parse_str(scope.incarnation().as_str())
                 .unwrap()
                 .as_bytes(),
@@ -2651,7 +2652,7 @@ mod tests {
         complete: bool,
     ) -> Vec<Record> {
         let binding = SessionSaveGeneration::record(
-            fold.scope.stream().clone(),
+            SessionId::new(fold.scope.stream().as_str()).unwrap(),
             *Uuid::parse_str(fold.scope.incarnation().as_str())
                 .unwrap()
                 .as_bytes(),
@@ -3352,7 +3353,7 @@ mod tests {
     ) -> (Vec<Record>, Vec<Record>) {
         let payload = snapshot::encode_semantic_batch(changes).unwrap();
         let binding = SessionSaveGeneration::record(
-            fold.scope.stream().clone(),
+            SessionId::new(fold.scope.stream().as_str()).unwrap(),
             *Uuid::parse_str(fold.scope.incarnation().as_str())
                 .unwrap()
                 .as_bytes(),
@@ -4419,5 +4420,185 @@ mod tests {
         assert_eq!(fold.snapshot().unwrap().id.as_str(), "conversation");
         assert_eq!(fold.snapshot().unwrap().invocations.len(), 1);
         assert_eq!(fold.snapshot().unwrap().invocations[0].events.len(), 1);
+    }
+
+    fn draw(state: &mut u64, below: u64) -> u64 {
+        *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut mixed = *state;
+        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        (mixed ^ (mixed >> 31)) % below
+    }
+
+    fn facts(
+        fold: &TranscriptFold,
+        generation: u64,
+        facts: &[Option<&[SessionChange]>],
+    ) -> Vec<Record> {
+        let binding = SessionSaveGeneration::record(
+            SessionId::new(fold.scope.stream().as_str()).unwrap(),
+            *Uuid::parse_str(fold.scope.incarnation().as_str())
+                .unwrap()
+                .as_bytes(),
+            fold.applied(),
+            generation,
+        );
+        let identity = SaveIdentity::binding(&binding).unwrap();
+        let (mut laid, mut count, mut chain) = (Vec::new(), 0, EMPTY_CHAIN);
+        for changes in facts {
+            let payload = changes.map_or_else(Vec::new, |changes| {
+                snapshot::encode_semantic_batch(changes).unwrap()
+            });
+            let kind = if changes.is_some() {
+                FactKind::SaveUnit
+            } else {
+                FactKind::SaveComplete
+            };
+            let header = Header::unit(identity.clone(), count, chain, &payload);
+            let fact = FramedFact {
+                key: FactKey::new(kind, None, count).unwrap(),
+                body: header.encode(&payload),
+            };
+            let start = fold.downloaded() + laid.len() as u64 + 1;
+            let frames = stream_fact::frame_fact(&fact, start).unwrap();
+            laid.extend(records(&fold.scope, start, &frames));
+            if changes.is_some() {
+                chain = header.chain(payload.len() as u64);
+                count += 1;
+            }
+        }
+        laid
+    }
+
+    fn drawn_save(shape: usize, seed: &mut u64, fold: &TranscriptFold, at: u64) -> Vec<Record> {
+        let state = fold.snapshot().expect("an opened session");
+        let turn = format!("turn-{at}");
+        let accepted = accepted_input(&turn);
+        let long = |seed: &mut u64| {
+            let length = MAX_PIECE_BYTES + draw(seed, 1024) as usize;
+            SessionChange::ProviderObservation(ExecutionEvent::new(
+                ExecutionId::new(turn.as_str()).unwrap(),
+                ExecutionUpdate::Message(MessageChunk::text("x".repeat(length))),
+            ))
+        };
+        let start = fold.downloaded() + 1;
+        match shape {
+            0 => {
+                let queued = accepted_input(&format!("queued-{at}"));
+                let units = [&[accepted][..], &[text_observation(&turn)], &[queued]];
+                facts(
+                    fold,
+                    at,
+                    &[Some(units[0]), Some(units[1]), Some(units[2]), None],
+                )
+            }
+            1 => {
+                let more = [text_observation(&turn)];
+                facts(fold, at, &[Some(&[accepted]), None, Some(&more), None])
+            }
+            2 => one_unit(fold, &[accepted, long(seed)], at),
+            3 => {
+                let count = state.invocations.len() as u64;
+                let name = (count > 0).then(|| {
+                    let turn = draw(seed, count) as usize;
+                    state.invocations[turn].request.execution_id.as_str()
+                });
+                one_unit(fold, &[text_observation(name.unwrap_or("nobody"))], at)
+            }
+            4 => {
+                let after = ExecutionSessionId::new(format!("remote-{at}")).unwrap();
+                let moved = SessionChange::ProviderContext {
+                    before: state.provider_context.clone(),
+                    after: ProviderContext::recorded_after(after, 0),
+                };
+                one_unit(fold, &[moved, accepted], at)
+            }
+            5 => {
+                let after = format!("workspace-{at}");
+                let moved = SessionChange::ProviderIdentityChanged {
+                    before: state.provider.clone(),
+                    after: ProviderIdentity::new("provider", "model", after).unwrap(),
+                };
+                one_unit(fold, &[moved], at)
+            }
+            6 => records(
+                &fold.scope,
+                start,
+                &framed_save(b"{", fold.applied(), at, start),
+            ),
+            7 => one_unit(fold, &[accepted, text_observation("nobody")], at),
+            8 => one_unit(fold, &[contradictory_open()], at),
+            9 => with_foreign_tail(one_unit(fold, &[accepted], at)),
+            10 => {
+                let mut save = one_unit(fold, &[accepted], at);
+                save[0].payload = vec![0xff];
+                save
+            }
+            _ => {
+                let payload = snapshot::encode_semantic_batch(&[accepted, long(seed)]).unwrap();
+                let cut = framed_save(&payload, fold.applied(), at, start);
+                let abort = stream_fact::test_abort_event(&cut[0], start + 1);
+                let again = framed_save(&payload, fold.applied(), at, start + 3);
+                let mut save = records(&fold.scope, start, &cut[..2]);
+                save.extend(records(&fold.scope, start + 2, &[abort]));
+                save.extend(records(&fold.scope, start + 3, &again));
+                save
+            }
+        }
+    }
+
+    #[test]
+    fn a_checkpoint_at_any_record_and_the_rest_equal_the_whole_history() {
+        const SHAPES: usize = 12;
+        let (mut drawn, mut read) = ([0; SHAPES], [0; SHAPES]);
+        for session in 0..24 {
+            let mut seed = session;
+            let scope = scope();
+            let mut whole = TranscriptFold::new(scope.clone()).unwrap();
+            let mut history = records(&scope, 1, &save_frames(opened(), 0, 0));
+            whole.apply(&history).unwrap();
+            for generation in 1..=10 {
+                let shape = draw(&mut seed, SHAPES as u64) as usize;
+                let mut save = drawn_save(shape, &mut seed, &whole, generation);
+                let gaps = whole.unreadable().len();
+                if generation == 10 && draw(&mut seed, 2) == 0 {
+                    save.pop();
+                }
+                whole.apply(&save).unwrap();
+                history.extend(save);
+                drawn[shape] += 1;
+                read[shape] += usize::from(whole.unreadable().len() == gaps);
+            }
+
+            let mut before = TranscriptFold::new(scope.clone()).unwrap();
+            for cut in 0..=history.len() {
+                if cut > 0 {
+                    before.apply(&history[cut - 1..cut]).unwrap();
+                }
+                let checkpoint = before.checkpoint().unwrap();
+                let mut resumed =
+                    TranscriptFold::restore(scope.clone(), before.applied(), &checkpoint).unwrap();
+                let mut rest = &history[before.applied() as usize..];
+                while !rest.is_empty() {
+                    let page = 1 + draw(&mut seed, rest.len() as u64) as usize;
+                    resumed.apply(&rest[..page]).unwrap();
+                    rest = &rest[page..];
+                }
+                let at = format!("session {session}, record {cut}");
+                assert_eq!(resumed.snapshot(), whole.snapshot(), "{at}");
+                assert_eq!(resumed.unreadable(), whole.unreadable(), "{at}");
+                assert_eq!(resumed.applied(), whole.applied(), "{at}");
+                assert_eq!(resumed.fact_count(), whole.fact_count(), "{at}");
+                assert_eq!(resumed.checkpoint(), whole.checkpoint(), "{at}");
+                resumed.assert_retained_accounting();
+            }
+        }
+        for (shape, (drawn, read)) in drawn.into_iter().zip(read).enumerate() {
+            if (6..=10).contains(&shape) {
+                assert!(read < drawn, "shape {shape} never left a gap");
+            } else {
+                assert!(read > 0, "shape {shape} was never read whole");
+            }
+        }
     }
 }

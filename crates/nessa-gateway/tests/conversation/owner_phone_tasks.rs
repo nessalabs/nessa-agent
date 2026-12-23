@@ -59,7 +59,8 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             owner_phone_purpose: phone.registry.clone(),
             owner_phone_policy: Arc::new(
-                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                    .unwrap(),
             ),
             owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
             uptime_clock: clock,
@@ -240,7 +241,7 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
     nessa_local_storage::create_directory(&root).unwrap();
     service.bind_channels(
         Arc::new(
-            crate::conversation::infrastructure::LocalChannelStore::open(
+            nessa_conversation_stores::infrastructure::LocalChannelStore::open(
                 &root.join("channels.sqlite3"),
             )
             .unwrap(),
@@ -313,7 +314,8 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             owner_phone_purpose: phone.registry.clone(),
             owner_phone_policy: Arc::new(
-                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                    .unwrap(),
             ),
             owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
             uptime_clock: clock,

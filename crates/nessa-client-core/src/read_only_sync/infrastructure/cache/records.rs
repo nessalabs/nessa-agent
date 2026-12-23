@@ -6,6 +6,7 @@ use crate::read_only_sync::{
     },
     domain::CacheReset,
 };
+use nessa_agent_engine::agent_execution::sessions::{CommittedStatus, StorageError};
 use nessa_auth::application::ports::Clock;
 use nessa_local_database::{
     rusqlite::{Connection, TransactionBehavior},
@@ -14,10 +15,7 @@ use nessa_local_database::{
 use nessa_projection::{earlier_turns, retained_activity, retained_view, NoMcpToolUis};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::conversation::view::{ConversationBound, ConversationEarlier};
-use nessa_sdk::application::agent_execution::sessions::{CommittedStatus, StorageError};
-use nessa_sdk::infrastructure::session_storage::{
-    TranscriptError, TranscriptFold, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
-};
+use nessa_session_records::{TranscriptError, TranscriptFold, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES};
 use nessa_sync::replication::{
     application::{ReplicaStore, StoreError},
     domain::{Checkpoint, CommitPlan, Id, Scope},
@@ -786,17 +784,16 @@ fn open_error(error: OpenError) -> CacheError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_auth::application::ports::Clock;
-    use nessa_sdk::application::agent_execution::{
+    use nessa_agent_domain::agent_execution::sessions::{
+        ExecutionSessionId, ProviderContext, SessionId,
+    };
+    use nessa_agent_engine::agent_execution::{
         providers::ProviderIdentity,
         sessions::{SessionChange, SessionSaveUnit, SessionStorage},
     };
-    use nessa_sdk::domain::agent_execution::sessions::{
-        ExecutionSessionId, ProviderContext, SessionId,
-    };
-    use nessa_sdk::infrastructure::session_storage::{
-        RecordReadStatus, RecordStorage, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
-    };
+    use nessa_auth::application::ports::Clock;
+    use nessa_session_records::{RecordReadStatus, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES};
+    use nessa_session_store::RecordStorage;
     use nessa_sync::replication::{
         application::ReplicaStore,
         domain::{validate_page, Checkpoint, Id, Limits, Page, PageRequest, Record},
@@ -898,7 +895,7 @@ mod tests {
     }
 
     fn page_through(
-        source: &mut nessa_sdk::infrastructure::session_storage::NessaRecordSource,
+        source: &mut nessa_session_store::NessaRecordSource,
         scope: &Scope,
         after: u64,
     ) -> Vec<Record> {

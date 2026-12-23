@@ -3,8 +3,13 @@ import { maskRustNonCode } from "./rust-boundaries.mjs"
 const CRATES = [
   "nessa-account-key",
   "nessa-conversation",
+  "nessa-conversation-stores",
   "nessa-copies",
   "nessa-gateway",
+  "nessa-gateway-desk",
+  "nessa-gateway-work",
+  "nessa-installed-apps",
+  "nessa-machine-keys",
   "nessa-publish",
   "nessa-server",
   "nessa-shared-docs",

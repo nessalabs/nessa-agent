@@ -338,10 +338,11 @@ Recipient
   role: string
 
 Actions on an Actor            Request context
-  server.read                    (none)
+  server.read                    permission: string, the action asked
   credential.manage
   conversation.read
-  conversation.write
+  sessions.change                  and one for each other permission of a
+                                   person's own work
   environment.serve
 
 credential.hold on a Holder      action: string, path: string
@@ -409,7 +410,7 @@ Some policies are built from stored data: a Drive grant's tool allow and deny
 patterns, the remembered permission rules, and a folder grant's command rules.
 Those are validated with the checked-in bundle once for the exact input they
 were built from, then reused
-([`validated.rs`](../../../crates/nessa-conversation/src/infrastructure/validated.rs)).
+([`validated.rs`](../../../crates/nessa-conversation-stores/src/infrastructure/validated.rs)).
 Each owner has one slot: a Drive grant, the remembered rule set, or the folder
 rule set. A slot holds the input and what validating it gave, a failure
 included. The same input reuses the answer. Any other input, such as a grant
@@ -428,7 +429,7 @@ stateDiagram-v2
 ```
 
 The exhaustive property test in
-[`tests/conversation/validated.rs`](../../../crates/nessa-conversation/tests/conversation/validated.rs)
+[`tests/conversation/validated.rs`](../../../crates/nessa-conversation-stores/tests/conversation/validated.rs)
 checks every sequence of up to six lookups against this model.
 
 There is still a cost. We construct request data, project entities, and evaluate
@@ -444,7 +445,7 @@ sets, we need measurements and a suitable freshness/admission contract.
 ## 12. How a new feature would use this
 
 The Cedar profile now includes `conversation.read` for passive sync admission.
-The existing `conversation.read` product view still requires `conversation.write`
+The existing `conversation.read` product view still requires `sessions.read`
 because it can open an Agent; bounded passive routes land in #296 and #297.
 For another action, follow this path:
 

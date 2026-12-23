@@ -28,6 +28,7 @@ use nessa_auth::{
     },
 };
 use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
+use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
 use nessa_device_pairing::{
     application::{
         ActivationError, Approval, CleanupError, PairingReceivers, PublicationGuard,
@@ -44,10 +45,7 @@ use nessa_protocol::pairing::{
 use nessa_server::composition::conversation_receivers::ConversationReceivers;
 use nessa_server::{
     app::dependencies::RuntimeDependencies,
-    conversation::{
-        domain::{PairedReceiver, ReceiverBinding},
-        infrastructure::LocalReceiverAuthority,
-    },
+    conversation::domain::{PairedReceiver, ReceiverBinding},
 };
 use std::{
     net::{SocketAddr, TcpStream},
@@ -403,7 +401,7 @@ async fn approval_stages_pairs_and_publishes_a_device_credential() {
     );
     assert!(allows(&fixture, &session, "conversation.read").await);
     assert!(!allows(&fixture, &session, "credential.manage").await);
-    assert!(!allows(&fixture, &session, "conversation.write").await);
+    assert!(!allows(&fixture, &session, "sessions.change").await);
     claimed.finish(&fixture).await;
 }
 

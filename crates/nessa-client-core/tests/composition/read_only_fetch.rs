@@ -10,11 +10,11 @@ use crate::read_only_sync::infrastructure::gateway::tests::session::{
 };
 use crate::read_only_sync::infrastructure::gateway::GatewayConnection;
 use crate::read_only_sync::infrastructure::held_file::DiskFiles;
+use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::product_method;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame};
-use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::cell::Cell;

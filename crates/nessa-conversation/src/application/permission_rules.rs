@@ -1,6 +1,5 @@
 //! Scoped permission rules: one tool in one workspace, granted by the owner.
 //!
-//! The store and the Cedar adapter live under `infrastructure/permission_rules`.
 //! A miss asks the person. A failure to read the rules also asks: a broken
 //! store never allows or denies a tool on its own. Creating, listing, and
 //! revoking are the other way: a failure refuses the change and writes nothing.

@@ -17,7 +17,7 @@ async fn session(
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        &["server.read", "credential.manage", "conversation.write"],
+        &nessa_types::permissions::work_and(&["server.read", "credential.manage"]),
     );
     let mut state = state.with_groups(
         store.clone(),
@@ -25,7 +25,7 @@ async fn session(
         store.clone(),
     );
     state.reads.conversation_access = Some(std::sync::Arc::new(
-        crate::conversation::infrastructure::CedarConversationAccessPolicy::new()
+        nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy::new()
             .unwrap()
             .with_groups(store),
     ));

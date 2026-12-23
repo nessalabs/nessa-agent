@@ -3,10 +3,10 @@
     "id": "S1",
     "item": "`conversations/metadata.sqlite3` `LocalConversationStore`",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/store.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/store.rs",
       "crates/nessa-conversation/src/application/ports.rs",
-      "crates/nessa-conversation/src/infrastructure/store/export.rs",
-      "crates/nessa-conversation/src/infrastructure/store_reset.rs"
+      "crates/nessa-conversation-stores/src/infrastructure/store/export.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/store_reset.rs"
     ],
     "parts": [
       {
@@ -23,10 +23,10 @@
     "id": "S2",
     "item": "`access-grants/access-grants.sqlite3` (ATTACHed as `grants`)",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/store/grant_database.rs",
-      "crates/nessa-conversation/src/infrastructure/store.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/store/grant_database.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/store.rs",
       "crates/nessa-conversation/src/application/share_grants.rs",
-      "crates/nessa-conversation/src/infrastructure/share_rows.rs"
+      "crates/nessa-conversation-stores/src/infrastructure/share_rows.rs"
     ],
     "parts": [
       {
@@ -43,7 +43,7 @@
     "id": "S3",
     "item": "`conversations/channels.sqlite3`",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/channels.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/channels.rs",
       "crates/nessa-conversation/src/application/service/channels.rs"
     ],
     "parts": [
@@ -77,7 +77,7 @@
     "id": "S6",
     "item": "`conversations/thread-reports.sqlite3`",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/thread_reports.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/thread_reports.rs",
       "crates/nessa-conversation/src/application/service/thread_reports.rs"
     ],
     "parts": [
@@ -94,7 +94,7 @@
     "id": "S7",
     "item": "`conversations/scheduled-chat-messages.sqlite3`",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/scheduled_messages.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/scheduled_messages.rs",
       "crates/nessa-conversation/src/application/service/scheduled_messages.rs"
     ],
     "parts": [
@@ -111,7 +111,7 @@
     "id": "S9c",
     "item": "`permission-rules.sqlite3`",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/permission_rules/store.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/permission_rules/store.rs",
       "crates/nessa-server/src/composition/agent.rs"
     ],
     "parts": [
@@ -285,7 +285,7 @@
     "id": "S18e",
     "item": "`trusted-apps.json`, `installed-apps.sqlite3`, app grant `decisions.jsonl` **[new: decisions]**",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/trusted_apps.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/trusted_apps.rs",
       "crates/nessa-server/src/composition/installed_apps.rs",
       "crates/nessa-app-package/src/infrastructure/installed_store.rs",
       "crates/nessa-app-package/src/infrastructure/grants.rs"
@@ -389,9 +389,9 @@
   },
   {
     "id": "N3",
-    "item": "OS keychain secrets (`github-sign-in`, `github-inbox-key`, `vault-device-key`, voice key, remote gateways) via `nessa-gateway::secrets::SecretStore`",
+    "item": "OS keychain secrets (`github-sign-in`, `github-inbox-key`, `vault-device-key`, voice key, remote gateways) via `nessa_vault::application::SecretStore`",
     "sites": [
-      "crates/nessa-gateway/src/secrets/mod.rs",
+      "crates/nessa-vault/src/application/named_secret.rs",
       "crates/nessa-server/src/composition/vault.rs",
       "crates/nessa-gateway/src/voice/application.rs"
     ],
@@ -436,7 +436,7 @@
     "id": "A22",
     "item": "Background-task shepherd, terminal hub `links`, PTYs, `workspace_windows`, unlocked vault session",
     "sites": [
-      "crates/nessa-gateway/src/terminal/hub.rs",
+      "crates/nessa-gateway-desk/src/terminal/hub.rs",
       "crates/nessa-conversation/src/application/workspace_windows.rs",
       "crates/nessa-server/src/composition/vault_session.rs"
     ],
@@ -542,7 +542,7 @@
     "id": "S9b",
     "item": "`receiver-access/receiver-access.sqlite3`",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/receiver_authority.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/receiver_authority.rs",
       "crates/nessa-server/src/composition/local_auth.rs"
     ],
     "parts": [
@@ -559,7 +559,7 @@
     "id": "S14",
     "item": "Audit directories (`conversations/audit/{creation,deletion,approval-mode,file-links,turn-origins,mcp-apps,agent-tools,changes,window-control,settings,ownership,drive-tools,warm-up,mcp-servers,github}`, execution audit)",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/audit.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/audit.rs",
       "crates/nessa-server/src/composition/local_auth.rs"
     ],
     "parts": [

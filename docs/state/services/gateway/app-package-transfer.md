@@ -11,8 +11,8 @@ summary: An app package or page larger than one socket frame goes to the gateway
   transfer instead of carrying the bytes; the install still verifies the package
   and installs it only when its digest is the one the owner reviewed.
 sources:
-  - crates/nessa-gateway/src/installed_apps/transfer.rs
-  - crates/nessa-gateway/src/installed_apps/application.rs
+  - crates/nessa-installed-apps/src/transfer.rs
+  - crates/nessa-installed-apps/src/application.rs
   - crates/nessa-gateway/src/product/installed_apps.rs
   - crates/nessa-app-package/src/infrastructure/inline.rs
   - packages/nessa-client/src/presentation/apps-api.ts
@@ -22,9 +22,9 @@ model:
   config: tla/services/gateway/AppPackageTransfer.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-02T08:21:53.095Z
+  date: 2026-12-23T13:05:43.079Z
   config: tla/services/gateway/AppPackageTransfer.cfg
-  modelDigest: ba2e5188ff0ec4b6756ad88e65c1e5f22dcef08510165fee6e43d2890f581271
+  modelDigest: 93f8b1d9f393fae9c4da4496c14159ab95041d617fbed2e95f519974ec02a386
   states: 288
   held:
     - TypeOK
@@ -69,7 +69,7 @@ stateDiagram-v2
   that never existed. So there is no question of who may reach a transfer,
   and no policy decision to make or audit: the decisions that matter are
   the methods that make a transfer (the apps methods, admitted as
-  `credential.manage`, and `issue.slot`, admitted as `conversation.write`)
+  `credential.manage`, and `issue.slot`, admitted as `issues.change`)
   and the install, which is audited. Reading back a transfer the
   connection was answered is `conversation.read`.
 - **Whole or nothing.** Parts are taken in order; a part at any other

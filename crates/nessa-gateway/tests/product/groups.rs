@@ -141,7 +141,7 @@ pub(crate) async fn session(
     *authority.snapshot.lock().unwrap() = snapshot_with(
         role,
         MembershipStatus::Active,
-        &["server.read", "credential.manage", "conversation.write"],
+        &nessa_types::permissions::work_and(&["server.read", "credential.manage"]),
     );
     let state = state
         .with_groups(store.clone(), owning_nothing(), store.clone())
@@ -412,7 +412,7 @@ async fn every_share_change_holds_the_registry_admission_first() {
     *authority.snapshot.lock().unwrap() = super::super::socket::route_fixture::snapshot_with(
         MembershipRole::Admin,
         nessa_auth::domain::MembershipStatus::Active,
-        &["conversation.write"],
+        &nessa_types::permissions::work_and(&[]),
     );
     let state = state.with_groups(store, owning_nothing(), admission.clone());
     let signed_in = AuthenticateSession {

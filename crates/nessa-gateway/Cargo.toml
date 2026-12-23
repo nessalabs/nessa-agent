@@ -9,18 +9,15 @@ description = "The Nessa gateway's request path: sockets, product routes, admiss
 [features]
 # Lets nessa-server's tests use the gateway fixtures these tests use.
 test-support = [
+    "dep:nessa-conversation-stores",
     "nessa-conversation/test-support",
+    "nessa-conversation-stores/test-support",
     "nessa-device-pairing/test-support",
 ]
-# Terminals (docs/design/terminals.md). The serving process supervises
-# nessa-terminal-helper and does not link libghostty-vt.
-terminals = []
-# The helper binary's engine. Enabling this in the same cargo invocation as
-# nessa-server links libghostty-vt into nessa; build the helper on its own.
-terminal-engine = ["dep:pty-runtime", "dep:pty-runtime-infrastructure"]
 
 [dependencies]
 nessa-host-core = { path = "../nessa-host-core" }
+nessa-gateway-desk = { path = "../nessa-gateway-desk" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-gateway-follows = { path = "../nessa-gateway-follows" }
 nessa-login-shell = { path = "../nessa-login-shell" }
@@ -51,6 +48,7 @@ nessa-aws-setup = { path = "../nessa-aws-setup" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-compute = { path = "../nessa-compute" }
 nessa-conversation = { path = "../nessa-conversation" }
+nessa-conversation-stores = { path = "../nessa-conversation-stores", optional = true }
 nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-copies = { path = "../nessa-copies" }
 nessa-changes = { path = "../nessa-changes" }
@@ -70,6 +68,7 @@ nessa-projection = { path = "../nessa-projection" }
 # H of ADR 252). Without the example's command line.
 nessa-client-core = { path = "../nessa-client-core", default-features = false }
 nessa-sdk = { path = "../nessa-sdk" }
+nessa-session-records = { path = "../nessa-session-records" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["http"] }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 # The deployment lease the namespace lock is, on one machine (ADR 1705).
@@ -82,7 +81,7 @@ nessa-model-egress = { path = "../nessa-model-egress" }
 nessa-sync = { workspace = true }
 nessa-images = { path = "../nessa-images" }
 nessa-app-package = { path = "../nessa-app-package", features = ["disposable-store"] }
-nessa-apps-core = { path = "../nessa-apps-core" }
+nessa-installed-apps = { path = "../nessa-installed-apps" }
 nessa-types = { path = "../nessa-types" }
 nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
 zeroize = "=1.9.0"
@@ -123,7 +122,7 @@ hex = "0.4"
 # A resolved Windows path without the `\\?\` prefix, so a channel's folder is
 # kept, shown and handed to an agent as the person knows it.
 dunce = "1"
-# The tool policy's evaluator (conversation/infrastructure/tool_policy/cedar),
+# The tool policy's evaluator (nessa-conversation-stores, infrastructure/tool_policy/cedar),
 # the same pinned build nessa-auth and nessa-backup embed.
 cedar-policy = { version = "=4.12.0", default-features = false }
 # Keying each MCP server's configuration digest with a per-process secret,
@@ -149,14 +148,9 @@ jsonschema = { version = "0.60.2", default-features = false }
 dbus-secret-service = { version = "=4.1.0", default-features = false, features = ["crypto-rust", "vendored"] }
 
 [target.'cfg(unix)'.dependencies]
-pty-runtime = { git = "https://github.com/nessalabs/pty-runtime", rev = "c68837e2b7bf1c9009e1a4587a1a58107ec0425c", optional = true, default-features = false, features = ["ghostty"] }
-pty-runtime-infrastructure = { git = "https://github.com/nessalabs/pty-runtime", rev = "c68837e2b7bf1c9009e1a4587a1a58107ec0425c", optional = true, features = ["ghostty"] }
-workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "f665dbf2972efed3d6f34518c8bd1d14554a4de4" }
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "8c9968e07bf6b168fcdd3fedee890e09057821f0" }
 # Opening the gateway log without following a link where it should be.
 libc = "0.2"
-# `nessa env serve` runs command leases' commands in process scopes of their
-# own, as the Nessa MCP shell tool does; the same pinned revision.
-shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Nessa-owned agent API keys live in the login keychain. This crate is already
@@ -168,6 +162,9 @@ security-framework = "3.7"
 security-framework-sys = "2.17"
 
 [dev-dependencies]
+nessa-apps-core = { path = "../nessa-apps-core" }
+nessa-gateway-work = { path = "../nessa-gateway-work" }
+nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-gateway-follows = { path = "../nessa-gateway-follows", features = ["contract-tests"] }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-builders = { path = "../nessa-builders", features = ["stand-in"] }
@@ -178,6 +175,7 @@ nessa-compute = { path = "../nessa-compute", features = ["contract-tests"] }
 nessa-policy-table = { path = "../nessa-policy-table" }
 # The conversation fixtures the gateway's own tests build conversations with.
 nessa-conversation = { path = "../nessa-conversation", features = ["contract-tests", "test-support"] }
+nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 # Ephemeral isolated TLS recipients use real platform verification with a
 # fresh CA and short-lived server-auth leaf, including on macOS.
 rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "ring"] }

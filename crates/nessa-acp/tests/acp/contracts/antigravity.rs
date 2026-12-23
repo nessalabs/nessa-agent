@@ -2,7 +2,7 @@
 //! and the thinking levels its models offer reach a provider, and what it does
 //! not offer is refused there.
 use super::support::*;
-use crate::vendors::{bind as bind_agent, BindingRequest, Bound};
+use crate::vendors::{bind as bind_agent, BindingRequest};
 use nessa_agent_domain::model_metadata::entities::ModelMetadata;
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_agent_engine::agent_execution::providers::NativeHooksSwitch;
@@ -44,7 +44,7 @@ fn request(mode: ApprovalMode) -> (tempfile::TempDir, BindingRequest) {
     )
 }
 
-fn bind(mode: ApprovalMode) -> Result<Bound, AgentError> {
+fn bind(mode: ApprovalMode) -> Result<BoundProgram, AgentError> {
     let (_root, request) = request(mode);
     bind_agent(nessa_types::agents::AgentId::ANTIGRAVITY, request)
 }

@@ -23,6 +23,9 @@ use nessa_auth::{
     domain::{AudienceId, Credential, CredentialId, Grant, OrganizationId, Resource, ResourceId},
 };
 use nessa_client_core::pairing::NativeEnrollmentClient;
+use nessa_conversation_stores::infrastructure::{
+    CedarConversationAccessPolicy, LocalConversationStore, NessaCatalogueReadSource,
+};
 use nessa_device_pairing::infrastructure::{
     NativeEnrollmentConnections, NativeEnrollmentListener, ProtectedSessions, TcpEnrollmentAccept,
 };
@@ -50,9 +53,6 @@ use nessa_server::{
             RecordReadSource, ShareConversation, ShareGrants,
         },
         domain::{Capabilities, Conversation},
-        infrastructure::{
-            CedarConversationAccessPolicy, LocalConversationStore, NessaCatalogueReadSource,
-        },
     },
     product::{DeviceCredentials, NativeSessions, ProductDependencies, ProductRouteState},
 };
@@ -175,7 +175,7 @@ fn sessions_on(
         ProductDependencies {
             owner_phone_purpose: fixture.registry.clone(),
             owner_phone_policy: Arc::new(
-                nessa_server::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
                     .unwrap(),
             ),
             owner_phone_receivers: Some(fixture.receivers.clone()),

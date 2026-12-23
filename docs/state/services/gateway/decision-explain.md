@@ -13,9 +13,9 @@ sources:
   - crates/nessa-conversation-core/src/decision_explain.rs
   - crates/nessa-conversation/src/application/service/decision_log.rs
   - crates/nessa-conversation/src/application/access_policy.rs
-  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/decisions.cedar
-  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/ownership.cedar
-  - crates/nessa-conversation/src/infrastructure/store.rs
+  - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/decisions.cedar
+  - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/ownership.cedar
+  - crates/nessa-conversation-stores/src/infrastructure/store.rs
   - design/features/agents/decision-settlement.md
   - design/features/desktop/decision-overview.md
 sourceRevision: "c6d5f314eed3538840b1092b8deecaa479f16eb6"
@@ -58,7 +58,7 @@ stateDiagram-v2
 ## Who owns what
 
 - **Whether the ask is confirmed, who settled it, and when**: `owner_decisions`
-  in `crates/nessa-conversation/src/infrastructure/store.rs`, written only by
+  in `crates/nessa-conversation-stores/src/infrastructure/store.rs`, written only by
   the settle path (`settle.rs`).
 - **Who may explain an ask**: Cedar action `decision.explain` in
   `decisions.cedar` and `ownership.cedar` (`settlerOnly`, within the 10-minute

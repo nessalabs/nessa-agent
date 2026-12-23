@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 import { NessaSessionUnavailableError } from "../application/managed-session.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { PageErrorCode } from "../generated/product.js"
-import { createPagesApi, pageBounds, PAGE_FILES_TIMEOUT_MS } from "./pages-api.js"
+import { createPagesApi, pageBounds } from "./pages-api.js"
 
 const pageId = `page_${"0".repeat(32)}`
 const artifactId = "1".repeat(32)
@@ -23,11 +23,7 @@ describe("Nessa pages API", () => {
     expect(request.mock.calls).toEqual([
       ["page.find", { artifactId }],
       ["page.delete", { requestId, pageId, expectedChange: 3 }],
-      [
-        "page.publish",
-        { requestId, artifactId, version: 2 },
-        { atLeastMs: PAGE_FILES_TIMEOUT_MS },
-      ],
+      ["page.publish", { requestId, artifactId, version: 2 }, { atLeastMs: 120_000 }],
     ])
   })
 

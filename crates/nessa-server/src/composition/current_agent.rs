@@ -16,6 +16,7 @@ use nessa_gateway::agents::domain::SignInVersion;
 use nessa_sdk::application::agent_execution::providers::{
     ApprovalMode, ExecutableUseGuard, ExecutableUseSnapshot, UserImageSource,
 };
+use nessa_sdk::infrastructure::acp::vendors::own_login;
 use nessa_types::agents::runtimes::RuntimeRefusal;
 use tokio::sync::Semaphore;
 
@@ -82,7 +83,7 @@ pub(super) struct CurrentAgentResolverInput {
     pub(super) native_hooks: Arc<crate::agents::infrastructure::NativeHooksPreferences>,
     pub(super) started_sources: Arc<super::agent::StartedSources>,
     pub(super) catalog: Arc<dyn nessa_catalog::application::CatalogReader>,
-    pub(super) permission_memory: Arc<crate::conversation::infrastructure::PermissionMemory>,
+    pub(super) permission_memory: Arc<nessa_conversation_stores::infrastructure::PermissionMemory>,
     pub(super) warm_up: CurrentKeyedWarmUp,
     /// Where OpenCode's execution audit is also told as turn spans.
     pub(super) telemetry: nessa_telemetry::Telemetry,
@@ -661,13 +662,13 @@ impl AtCapture {
             return Ok(Some(KeyedSignIn::Key(key)));
         }
         let agent = profile.spec().agent;
-        let Some(own) = profile
+        let own = profile
             .spec()
             .launch
             .own_sign_in
-            .then(|| own_sign_in(agent))
-            .flatten()
-        else {
+            .then(|| own_sign_in(agent).zip(own_login(agent)))
+            .flatten();
+        let Some((status, login)) = own else {
             return Ok(None);
         };
         let runtime = match launch {
@@ -675,10 +676,11 @@ impl AtCapture {
             Ok(None) => return Ok(None),
             Err(_) => return Err(ProbeFailure::Unanswered),
         };
+        let launched = agent::launch_environment(agent, &self.provider.capture);
         let files = AgentLaunchFiles {
             command: runtime.command.executable().to_owned(),
             paths: runtime.paths(),
-            environment: agent::launch_environment(agent, &self.provider.capture),
+            environment: (login.environment)(&launched),
         };
         let Ok(mut pending) = self.probe_cleanup.lock() else {
             return Err(ProbeFailure::Unanswered);
@@ -692,12 +694,12 @@ impl AtCapture {
             &runtime.command,
             || Err(ProbeFailure::Unanswered),
             |answer| matches!(answer, Err(ProbeFailure::CleanupUnconfirmed)),
-            || (own.status)(&files),
+            || status(&files),
         )?;
         if !signed_in {
             return Ok(None);
         }
-        (own.folder)(&files.environment)
+        (login.folder)(&launched)
             .map(|folder| Some(KeyedSignIn::Own(folder)))
             .ok_or(ProbeFailure::Unanswered)
     }
@@ -1288,13 +1290,14 @@ impl ConversationAgentSource for CurrentAgentResolver {
 }
 
 struct HelperPermissionRules {
-    evaluator: Option<nessa_conversation::infrastructure::CedarToolPolicyEvaluator>,
+    evaluator: Option<nessa_conversation_stores::infrastructure::CedarToolPolicyEvaluator>,
 }
 
 impl HelperPermissionRules {
     fn new() -> Self {
         Self {
-            evaluator: nessa_conversation::infrastructure::CedarToolPolicyEvaluator::new().ok(),
+            evaluator: nessa_conversation_stores::infrastructure::CedarToolPolicyEvaluator::new()
+                .ok(),
         }
     }
 }

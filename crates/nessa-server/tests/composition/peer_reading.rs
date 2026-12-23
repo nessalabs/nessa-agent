@@ -18,10 +18,6 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::Creation;
 use crate::conversation::domain::{Conversation, ConversationDeletion, ShareAccess};
-use crate::conversation::infrastructure::{
-    LocalConversationStore, LocalReceiverAuthority, NessaCatalogueReadSource,
-    NessaRecordReadSource, TestReadGate,
-};
 use crate::product::shared_chat::SharedChats;
 use crate::product::{ProductDependencies, ProductRouteState};
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
@@ -41,6 +37,10 @@ use nessa_auth::domain::{
 };
 use nessa_client_core::retained::{
     FollowRule, RetainedCache, FOLLOW_KEEP_MAX, FOLLOW_KEEP_MIN, HANDSHAKE,
+};
+use nessa_conversation_stores::infrastructure::{
+    LocalConversationStore, LocalReceiverAuthority, NessaCatalogueReadSource,
+    NessaRecordReadSource, TestReadGate,
 };
 use nessa_device_pairing::infrastructure::PairingOwnerCommands;
 use nessa_peer_gateways::application::{
@@ -140,14 +140,10 @@ pub(super) async fn owned(
             credential_id: uuid(),
             issued_at: SystemClock.unix_seconds(),
             expires_at: None,
-            grants: [
-                "conversation.read",
-                "conversation.write",
-                "credential.manage",
-            ]
-            .into_iter()
-            .map(grant)
-            .collect(),
+            grants: nessa_types::permissions::work_and(&["conversation.read", "credential.manage"])
+                .into_iter()
+                .map(grant)
+                .collect(),
         })
         .unwrap();
     let session = AuthenticateSession {
@@ -270,8 +266,9 @@ impl Peer {
             ProductDependencies {
                 owner_phone_purpose: auth.clone(),
                 owner_phone_policy: Arc::new(
-                    crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
-                        .unwrap(),
+                    nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new(
+                    )
+                    .unwrap(),
                 ),
                 owner_phone_receivers: None,
                 verifier: auth.clone(),

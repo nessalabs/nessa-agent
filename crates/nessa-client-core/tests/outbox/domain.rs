@@ -5,9 +5,9 @@ use super::{
     PhoneFailure, PhoneImage, PhoneIntent, PhoneOutcome, PhoneRecord, ReceiptEffect, ReceiptStage,
     SendAnswer, UnknownCause, FOREGROUND_SENDS,
 };
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
+use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
 use nessa_protocol::product_contract::generated::{ConversationErrorCode, MAX_MCP_MESSAGE_BYTES};
-use nessa_sdk::domain::agent_execution::executions::ExecutionId;
-use nessa_sdk::domain::common::value_objects::{ImageMediaType, Sha256Digest};
 
 const CONVERSATION: &str = "01234567-89ab-4cde-8f01-23456789abcd";
 

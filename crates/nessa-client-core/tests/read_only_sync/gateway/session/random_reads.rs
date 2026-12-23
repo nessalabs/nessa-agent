@@ -6,7 +6,7 @@ use nessa_protocol::product::generated::{
     ConversationRecordsHeadParams, ConversationRecordsPageParams,
 };
 use nessa_protocol::product::{catalogue_read, record_read};
-use nessa_sdk::infrastructure::session_storage::physical_record_schema;
+use nessa_session_records::physical_record_schema;
 use nessa_sync::replication::catalogue::{ManifestPage, ResolvedEntry};
 use nessa_sync::replication::domain::{Page, Record};
 use serde::de::DeserializeOwned;

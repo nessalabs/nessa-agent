@@ -89,7 +89,7 @@ device unpaired it is refused, and changes nothing.
 
 "May this reader read this conversation" has one owner, the conversation
 access policy (`ConversationAccessPolicyEvaluator`, answered by Cedar in
-`conversation/infrastructure/access_policy/cedar/`), asked through
+`nessa-conversation-stores/src/infrastructure/access_policy/cedar/`), asked through
 `PairedAccess` with the facts `share_grants` reads:
 
 - **Who is a grantee** is decided by construction. A session whose credential
@@ -353,7 +353,7 @@ sequenceDiagram
 
 Slice J4 of #707 answers "may this turn call this tool?" with Cedar, behind
 the application's `ToolPolicyEvaluator` port
-(`conversation/infrastructure/tool_policy/cedar/`). [Checking a Drive turn's
+(`nessa-conversation-stores/src/infrastructure/tool_policy/cedar/`). [Checking a Drive turn's
 tools](#checking-a-drive-turns-tools) says where it is asked.
 
 Cedar sees facts: who started the turn (the owner, or a grant with its
@@ -545,11 +545,11 @@ Slice J2 of #707 admits a Drive grant's commands: `conversation.send`,
 `.receipt` for those commands. One function admits every socket request,
 `product::read_access::admit_request`:
 
-- **The owner's surfaces**, and every method outside Cedar's
-  `conversation.write`, are admitted by the method's grant exactly as
+- **The owner's surfaces**, and every method whose permission is not
+  one of a person's own work, are admitted by the method's grant exactly as
   before.
-- **A paired session** is refused `forbidden` every `conversation.write`
-  method, even when Cedar grants it that, except the reads, lists and
+- **A paired session** is refused `forbidden` every method of a
+  person's own work, even when Cedar grants it that permission, except the reads, lists and
   subscriptions that ask its grants again (rows G12, G13) and the Drive
   commands (row J12). So a device never acts as its owner beyond what a
   share admits; Drive never deletes, archives, exports, re-shares or changes
@@ -609,7 +609,7 @@ socket hands it to `submit_command`, and the turn is saved with it.
   attributed by their action context alone (the device's surface and the
   request id), as before.
 - **An app's message is the owner's.** An app's calls ask for
-  `conversation.write`, which no paired session is admitted for, so an app's
+  `plugins.change`, which no paired session is admitted for, so an app's
   message always comes from the owner's own surface.
 
 ```mermaid
@@ -639,7 +639,7 @@ sequenceDiagram
 Slice J3a of #707 adds `conversation.message`: a note left in a
 conversation, saved with who left it, that starts no turn and steers none.
 The owner's surfaces leave notes on the method's Cedar grant,
-`conversation.write`, like any other write. A paired session leaves one
+`sessions.change`, like any other write. A paired session leaves one
 when it holds a Comment or a Drive grant on the conversation it names
 (`conversation.comment` through `PairedAccess`, the same path a Drive
 command takes with `conversation.drive`);
@@ -932,7 +932,7 @@ row's tests are named by the row: the transitions in
 - **Rows G12 and G13 are defence in depth.** Pairing mints only
   `conversation.read`, so Cedar already refuses a real device the socket's
   `conversation.*` reads, lists and subscriptions; their tests give the device
-  `conversation.write` to reach the grant check behind Cedar.
+  the work permissions to reach the grant check behind Cedar.
 - **Existing paired devices see nothing after upgrade** until their owner
   shares conversations with them, from the share dialog above.
 - **The metadata file is version 6.** Replacing the role column with the
@@ -944,7 +944,7 @@ row's tests are named by the row: the transitions in
   no migration.
 - **An owner's write asks the receiver authority.** Telling a paired
   session from the owner's needs its receiver binding, so every
-  `conversation.write` request on a gateway that pairs reads it, as
+  request of a person's own work on a gateway that pairs reads it, as
   `conversation.read` already did; when it cannot be read the request is
   refused `temporarily_unavailable`.
 - **A driver shares its owner's request ids.** Receipts are keyed by
@@ -978,7 +978,7 @@ row's tests are named by the row: the transitions in
 ## State and order table
 
 Each row has at least one test. Store tests are in
-`crates/nessa-conversation/tests/conversation/store.rs`, admission tests in
+`crates/nessa-conversation-stores/tests/conversation/store.rs`, admission tests in
 `crates/nessa-conversation/tests/conversation/passive_read.rs`, socket tests in
 `crates/nessa-gateway/tests/product/socket/subscriptions.rs`, unless named
 otherwise.
@@ -1017,7 +1017,7 @@ otherwise.
 | J35 | R1 is explicitly revoked; R2 and R3 of the same principal are independently granted, including no-ops; R1 is later granted again | R1's head moves on its own removal and stays there during later activity it cannot see. R2 and R3 keep their own rows. Regranting R1 moves its head and returns the row again. | `paired_catalogue_seeded_mock_agent_stress_seed_1`, `paired_catalogue_seeded_mock_agent_stress_seed_7`, `paired_catalogue_seeded_mock_agent_stress_seed_41`, `paired_catalogue_seeded_mock_agent_stress_under_load` (`tests/product/socket/subscriptions/paired_lists/stress.rs`) |
 | J10 | One page of `conversation.shares`: the page size of grants, each a Drive grant with the largest policy (both pattern lists full, 16 hosts of 253 bytes), every text at its longest, a cursor, and the catalogue revision at the largest safe integer | Fits one frame (`MAX_PAYLOAD_BYTES`); the schema states the page size, the grant cap, the host bounds the domain enforces, and the revision bound. A later page resumes after the cursor and names the same revision | `a_full_page_of_largest_grants_fits_one_frame`, `a_shares_page_resumes_after_its_cursor`, `the_schema_states_the_share_bounds_the_domain_enforces` (`tests/product/read_access.rs`); `shares_returns_one_page_and_refuses_a_page_size_past_its_bound` |
 | J11 | A paired session with pairing's `conversation.read` and a Drive grant sends, steers, stops, answers, cancels, or asks a receipt, naming the granted conversation; then naming another of the owner's | Admitted, and its message starts a turn there; the other is `conversation_not_found` | `a_drive_grant_drives_only_the_conversation_it_names` |
-| J12 | A paired session, holding `conversation.write` and a Drive grant, calls any other method whose grant is `conversation.write`; or, holding a Read or Comment grant, a Drive command. A peer holding Drive is admitted for a Drive command and refused delete, archive, and a model change | `forbidden` for the owner commands; the Drive command is admitted | `a_paired_session_writes_only_what_a_drive_grant_admits` |
+| J12 | A paired session, holding every work permission and a Drive grant, calls any other method that asks for one; or, holding a Read or Comment grant, a Drive command. A peer holding Drive is admitted for a Drive command and refused delete, archive, and a model change | `forbidden` for the owner commands; the Drive command is admitted | `a_paired_session_writes_only_what_a_drive_grant_admits` |
 | J13 | A Drive grant lowered to Read, then revoked; the device unpaired; or a device without pairing's `conversation.read` | The next command `forbidden`, `conversation_not_found`, `unauthorized`, and `forbidden` before its grant is read | `a_drive_grant_lowered_revoked_or_unpaired_drives_no_more` |
 | J14 | A driver's message, or receipt, naming an image or a linked file; a driver asking the receipt of a create | `forbidden` | `a_driver_sends_text_and_names_nothing_of_the_owners` |
 | J15 | The owner's turn, before and while devices are paired, from the owner's own unbound surface; a driver's sent and steered turns; the driver's retry of the same request, and its next turn, after the owner changed the grant's policy | Saved as the owner's; as the grant with the revision read for it, and no copy of its role; the retry answered from its receipt with the first revision kept, the next turn with the new revision; the owner's turns with tools not checked, the driver's checked. A grant initiation survives a record checkpoint and its restore | `a_turn_is_saved_with_who_started_it`; `a_grant_initiation_survives_a_checkpoint_and_its_restore` (`nessa-sdk` `transcript.rs`) |
@@ -1032,7 +1032,7 @@ otherwise.
 | J24 | A turn that took notes is dispatched; a note's text trying to close its block; the largest message with 8 notes at their longest; the view of a conversation with notes, past 64, and past its byte budget | The provider gets the notes, with author kind and surface, as one labelled JSON block before the person's words; the text stays inside its entry; it fits one frame. The view lists the newest 64 with state, turn, reason, the turn they follow and author; they yield after the transcript and before artifacts | `an_idle_queued_turn_hands_the_provider_the_notes_it_took` (`nessa-sdk` `agents.rs`); `notes_go_before_the_persons_words_as_one_labelled_block_of_json`, `a_note_cannot_close_its_block_or_pass_for_another`, `notes_are_counted_against_the_frame` (`nessa-sdk` `prompt_content.rs`); `a_saved_note_is_given_to_the_model_with_its_author_and_surface` (`nessa-sdk` `sessions/notes.rs`); `the_view_shows_each_note_where_it_stands_and_who_left_it`, `the_view_lists_the_newest_notes_and_they_yield_after_the_transcript` (`nessa-protocol` `projection.rs`) |
 | J26 | A driver's send or steer with the conversation in Auto; with no Drive tools bound, on OpenCode, or with no journal entry for the revision; back in Ask; a retry of an admitted turn in Auto; a grant's turn saved unchecked by an older gateway; the owner's message meanwhile; a revision's policy read after later changes and a revoke | `drive_policy_unenforceable`, nothing saved; admitted in Ask; the retry answered from what was saved; a grant's turn not saved as checked settled unsent; the owner's admitted; each revision's policy as its journal entry says, `None` for a revision that is no Drive grant of that party there | `a_drive_turn_is_refused_where_its_tools_cannot_be_checked`; `a_drive_turn_is_admitted_with_the_agents_hooks_on` and `a_queued_drive_turn_is_sent_when_the_agents_hooks_are_allowed_meanwhile` (hooks allowed admit and send the turn: they run beside the policy); `j26_a_drive_turn_nothing_can_check_is_refused_and_reaches_no_agent` (`tests/conversation/leases.rs`); `a_grant_turn_not_saved_as_checked_is_not_sent` (`nessa-sdk` `hooks/observation_window.rs`); `only_agents_that_ask_have_a_checked_source` (`tests/conversation/drive_tools.rs`); `a_revisions_policy_is_read_from_its_journal_entry` (`tests/conversation/store.rs`) |
 | J27 | A driver's turn asks permission for a tool its grant's policy refuses; one it allows (`all`); the owner's turn asks the same; a policy not kept, unbound, or that cannot be evaluated; another initiator steers a running turn | Refused as the hook, the turn goes on, the reason naming the grant, revision, tool and rules; left to the person; left to the person; refused; queued as a turn of its own, never injected | `a_drivers_tool_call_is_checked_against_the_grants_policy`; `a_grants_call_is_decided_by_its_policy_at_the_turns_revision`, `a_grants_call_nothing_can_check_is_refused`, `the_owners_turn_is_never_refused` (`tests/conversation/drive_tools.rs`); `native_steering_from_another_initiator_waits_for_its_own_turn` (`nessa-sdk` `contracts/agents.rs`) |
-| J28 | A driver's turn calls the gateway's `run`, `artifacts_publish` or `artifacts_fetch` under `read_only_tools`; `run` under `all`; `run` under `all` with the Drive tool audit unavailable | Refused with why, each decision in the audit, no lease record, the host asked nothing; runs as the owner's would, after its decision and rule are in the audit, but only on a host both the gateway grants commands on and the grant's own `commandHosts` names (a grant naming none runs nowhere); refused, nothing run | `j28_the_gateways_own_tools_are_checked_against_a_drive_grants_policy`, `j28_a_drive_grant_allowed_run_runs_a_command_as_the_owner_would`, `a_drive_grants_run_goes_only_to_the_hosts_its_policy_names`, `j28_an_allowed_run_whose_decision_cannot_be_recorded_is_refused` (`tests/conversation/leases.rs`); `a_decision_is_written_once_and_acknowledged_again`, `a_contradicting_record_for_the_same_decision_is_refused` (`conversation/infrastructure/drive_tool_audit.rs`) |
+| J28 | A driver's turn calls the gateway's `run`, `artifacts_publish` or `artifacts_fetch` under `read_only_tools`; `run` under `all`; `run` under `all` with the Drive tool audit unavailable | Refused with why, each decision in the audit, no lease record, the host asked nothing; runs as the owner's would, after its decision and rule are in the audit, but only on a host both the gateway grants commands on and the grant's own `commandHosts` names (a grant naming none runs nowhere); refused, nothing run | `j28_the_gateways_own_tools_are_checked_against_a_drive_grants_policy`, `j28_a_drive_grant_allowed_run_runs_a_command_as_the_owner_would`, `a_drive_grants_run_goes_only_to_the_hosts_its_policy_names`, `j28_an_allowed_run_whose_decision_cannot_be_recorded_is_refused` (`tests/conversation/leases.rs`); `a_decision_is_written_once_and_acknowledged_again`, `a_contradicting_record_for_the_same_decision_is_refused` (`nessa-conversation-stores/src/infrastructure/drive_tool_audit.rs`) |
 | J29 | A share made, one changing nothing, its retries after later changes, a revoke, and a grant after that revoke | Answers the revision the grant holds once made: the new one, or the one kept; a retry answers its first answer, not what is held now; a revoke answers no revision; the grant after it takes a revision past every one before | `a_share_answers_the_policy_revision_it_left_and_a_retry_answers_the_same` (`tests/conversation/store.rs`); `share_answers_its_revision_and_refuses_a_stale_expected_one` (`tests/product/socket/subscriptions.rs`) |
 | J30 | A share or unshare naming `expectedPolicyRevision`: the one held; another (the grant changed or revoked since); 0 with no grant held, and 0 once one is; a retry of the share or the revoke that moved it; past 2^53 − 1; none named | Made, and the share answers the new revision; refused `share_grant_changed` in the transaction, the grant, journal and catalogue unchanged; 0 is made as a first grant and refused once a grant is held; the retry answered from its journal row before the comparison; `invalid_request`; made whatever is held, as before | `a_change_naming_a_revision_the_grant_no_longer_holds_is_refused_and_writes_nothing`, `a_first_grant_naming_no_revision_is_refused_once_another_landed` (`tests/conversation/store.rs`); `share_answers_its_revision_and_refuses_a_stale_expected_one` (`tests/product/socket/subscriptions.rs`) |
 | J31 | A Drive grant revoked, or its policy changed, after `policy_at` read the admitted revision and before the turn is saved; the same revoke held off until that save commits; a stalled save on one conversation while another is revoked and sends; a retry of the saved turn after the revoke; a revision that is not the live grant's, a missing grant, or a revision cell that cannot be read | A queued turn is refused `revoked` with nothing saved. A native steer that was saved and then refused before injection is `revoked_after_save`: the attempt is settled as refused and nothing reached the agent. The command receipt is settled as `refused_after_save`, and the same request is answered `revoked_after_save` again. A native steer that was saved and then could not be checked because the grant record could not be read is `unavailable_after_save`: nothing reached the agent. The command receipt is settled as `unavailable_after_save`, and the same request is answered `unavailable_after_save` again. A change that waited on the save applies once a queued turn's save has committed, and for a native steer once the provider operation has started, before the response wait. A native steer that panics before the provider starts that operation, or whose control stops before that operation is polled, releases the permit then, so an unshare of that grant is not blocked for the cleanup or the remaining settlement. The other conversation's revoke and Drive turn finish during the stall. A retry of the saved turn is answered from its receipt. A revision that is not the live grant's is refused `revoked`. That refusal settles the command as `no_effect`, and the same request is answered `revoked` again. A change cancelled while its write runs keeps the grant's permit until the write finishes, so a hold cannot read the revision that write is about to replace | `a_grant_revoked_during_admission_starts_no_turn`, `a_grant_change_waits_until_the_turn_is_saved`, `a_stalled_save_on_one_conversation_does_not_block_another`, `a_saved_drive_turn_is_retried_after_its_grant_is_revoked`, `a_revoked_admission_settles_the_command_and_the_same_request_is_revoked_again` (`tests/conversation/leases.rs`); `a_turn_is_saved_only_while_its_grant_stays_at_the_admitted_revision`, `a_cancelled_grant_change_keeps_its_permit_until_the_write_finishes` (`tests/conversation/store.rs`); `a_saved_steer_revoked_after_save_settles_the_command_and_the_same_request_is_refused_again`, `a_saved_steer_unavailable_after_save_settles_the_command_and_the_same_request_is_unavailable_again` (`tests/conversation/leases.rs`); `c13_a_saved_steer_unavailable_after_save_does_not_drop_the_contexts_it_carried` (`tests/conversation/app_messages.rs`); `scheduling_a_saved_check_releases_when_the_provider_takes_the_steer`, `scheduling_a_panicked_native_steer_does_not_block_unshare` (`nessa-sdk` `scheduling.rs`); `scheduling_a_close_before_native_steer_is_polled_releases_the_save_check` (`nessa-sdk` `coordination.rs`) |

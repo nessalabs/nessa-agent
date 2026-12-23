@@ -21,7 +21,6 @@ use nessa_agent_domain::agent_execution::{
     },
     sessions::SessionId,
 };
-use nessa_sync::replication::domain::Id;
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, error::Error, fmt, future::Future, mem, pin::Pin, sync::Arc};
 
@@ -29,10 +28,12 @@ use std::{collections::HashMap, error::Error, fmt, future::Future, mem, pin::Pin
 pub type StorageFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, StorageError>> + Send + 'a>>;
 
 mod save;
+mod stream_incarnation;
 pub use save::{
     SessionLoad, SessionLoadState, SessionSaveBackend, SessionSaveGeneration, SessionSaveReceipt,
     SessionSaveUnit,
 };
+pub use stream_incarnation::StreamIncarnation;
 
 /// Failure to acquire access, read, validate, or persist a session.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -240,7 +241,7 @@ impl UnreadablePart {
 #[derive(Clone, Debug)]
 pub struct CommittedSession {
     id: SessionId,
-    incarnation: Id,
+    incarnation: StreamIncarnation,
     position: u64,
     downloaded: u64,
     observed_head: u64,
@@ -264,7 +265,7 @@ impl CommittedSession {
         snapshot: Option<SessionSnapshot>,
         status: CommittedStatus,
     ) -> Result<Self, StorageError> {
-        let incarnation = Id::new(&incarnation)
+        let incarnation = StreamIncarnation::new(&incarnation)
             .map_err(|_| StorageError::Corrupt("committed read incarnation is invalid".into()))?;
         if !status.validates(position, downloaded, observed_head, snapshot.is_some()) {
             return Err(StorageError::Corrupt(
@@ -296,7 +297,7 @@ impl CommittedSession {
     #[doc(hidden)]
     pub fn from_transcript(
         id: SessionId,
-        incarnation: Id,
+        incarnation: StreamIncarnation,
         downloaded: u64,
         observed_head: u64,
         applied: u64,
@@ -1071,8 +1072,8 @@ pub trait SessionStorage: Send + Sync {
     /// The default cannot tell whether a session exists without acquiring it,
     /// so it acquires it exactly as [`Self::open`] does and returns `Some`,
     /// creating whatever that creates. `RecordStorage` and
-    /// `InMemoryStorage` override it and create no session stream
-    /// (`opening_an_existing_session_creates_nothing_for_one_that_never_was`).
+    /// `InMemoryStorage` override it and create no session stream; the shared
+    /// contract (`contract_tests.rs`) asks this of them.
     ///
     /// # Errors
     /// The same as [`Self::open`]: [`StorageError::Busy`] while another owner

@@ -31,7 +31,7 @@ async fn a_rule_store_that_breaks_answers_try_again_and_keeps_the_rule() {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        &["conversation.write"],
+        &nessa_types::permissions::work_and(&[]),
     );
     let state = state.with_permission_rules(rules.clone());
     let session = authenticate(&state).await;

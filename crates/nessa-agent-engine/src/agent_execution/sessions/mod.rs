@@ -87,6 +87,9 @@ mod artifacts;
 pub(crate) mod attachment;
 #[doc(hidden)]
 pub mod committed_changes;
+#[cfg(feature = "contract-tests")]
+#[doc(hidden)]
+pub mod contract_tests;
 // Immutable committed event DTOs and the observation port; no execution authority.
 mod events;
 pub use events::{
@@ -147,7 +150,7 @@ pub use storage::{
     InvocationRecord, InvocationSchedulingEvent, ProviderContext, QueueHistoryRecord,
     SessionChange, SessionLoad, SessionLoadState, SessionSaveBackend, SessionSaveGeneration,
     SessionSaveReceipt, SessionSaveUnit, SessionSnapshot, SessionStorage, SessionStorageLease,
-    SteeringFailure, StorageError, StorageFuture, StorageShutdownFailure,
+    SteeringFailure, StorageError, StorageFuture, StorageShutdownFailure, StreamIncarnation,
     SubmissionAcknowledgement, SubmissionEffect, UnreadablePart,
 };
 pub use turn_outcomes::{HostTurnOutcome, TurnOutcomeError, TurnOutcomeRecord};

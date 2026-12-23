@@ -3,10 +3,10 @@
 // `apps_not_configured` without a store, and a reviewed package installed,
 // read back byte for byte, listed and removed through the real SQLite store.
 use super::*;
-use crate::installed_apps::application::{
+use nessa_installed_apps::application::{
     AppsAudit, AppsRecord, AuditUnavailable, InstalledApps, AppStore,
 };
-use crate::installed_apps::infrastructure::{CedarAppVersionPolicy, SqliteAppStore};
+use nessa_gateway_work::installed_apps::{CedarAppVersionPolicy, SqliteAppStore};
 
 /// The apps audit; refuses every record while `.1` is set.
 #[derive(Default)]
@@ -221,7 +221,7 @@ async fn without_a_store_every_method_says_it_is_not_configured() {
 #[tokio::test]
 async fn a_caller_without_credential_manage_installs_nothing() {
     let (state, session, kept, _folder) =
-        owner(&["conversation.write"], MembershipRole::Member).await;
+        owner(&nessa_types::permissions::work_and(&[]), MembershipRole::Member).await;
     let starter = with(
         "1",
         "apps.starter",
@@ -829,7 +829,7 @@ fn spec_plugin_006_approving_and_blocking_are_admitted_as_organization_policy() 
 #[tokio::test]
 async fn spec_plugin_006_a_member_neither_approves_nor_blocks() {
     let (state, session, kept, _folder) =
-        owner(&["conversation.write"], MembershipRole::Member).await;
+        owner(&nessa_types::permissions::work_and(&[]), MembershipRole::Member).await;
     for (id, method, params) in [
         (
             "1",
@@ -893,7 +893,7 @@ async fn spec_plugin_006_an_approval_or_block_that_names_nothing_valid_is_refuse
 
 mod credentials {
     use super::*;
-    use crate::installed_apps::application::{
+    use nessa_installed_apps::application::{
         AppCredentialAuthority, AppsCaller, AppsCause, AppsEvent, CredentialRefusal,
         IssuedAppCredential,
     };
@@ -1938,7 +1938,7 @@ mod catalogue {
     #[tokio::test]
     async fn spec_plugin_018_a_session_without_credential_manage_reads_no_catalogue() {
         let (state, session, _kept, _folder) =
-            owner(&["conversation.write"], MembershipRole::Member).await;
+            owner(&nessa_types::permissions::work_and(&[]), MembershipRole::Member).await;
         for (method, params) in [
             ("apps.catalogue", json!({})),
             (
@@ -2279,7 +2279,7 @@ mod catalogue {
         let last = kept.0.lock().unwrap().last().unwrap().event.clone();
         assert!(matches!(
             &last,
-            crate::installed_apps::application::AppsEvent::ApprovalChangeFailed {
+            nessa_installed_apps::application::AppsEvent::ApprovalChangeFailed {
                 digest,
                 reason: "team_rules_full",
                 ..
@@ -2302,7 +2302,7 @@ mod catalogue {
 
 mod admission {
     use super::*;
-    use crate::installed_apps::application::{
+    use nessa_installed_apps::application::{
         AppCredentialAuthority, AppStore, AppsCaller, CredentialRefusal, IssuedAppCredential,
         SetupChoice,
     };
@@ -2839,7 +2839,7 @@ mod admission {
         use crate::conversation::domain::{
             ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
         };
-        use crate::conversation::infrastructure::{
+        use nessa_conversation_stores::infrastructure::{
             CedarConversationAccessPolicy, LocalChannelFolders, LocalChannelStore,
         };
         use nessa_apps_core::setup::SetupStep;
@@ -3881,7 +3881,7 @@ mod admission {
     #[tokio::test]
     async fn spec_apptab_001_a_persons_session_opens_no_apps_tab() {
         let (state, session, _kept, _folder) =
-            owner(&["conversation.write"], MembershipRole::Admin).await;
+            owner(&nessa_types::permissions::work_and(&[]), MembershipRole::Admin).await;
         let refused = dispatch(&state, &session, with("one", "tab.open", page())).await;
         assert_eq!(code_of(refused), "forbidden");
     }

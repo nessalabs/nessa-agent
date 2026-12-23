@@ -81,13 +81,15 @@ mod gateway {
             ));
         }
         if chat {
-            grants.push(Grant::new(
-                Action::new("conversation.write").unwrap(),
-                Resource::new(
-                    organization.clone(),
-                    ResourceId::new("gateway-resource").unwrap(),
-                ),
-            ));
+            grants.extend(nessa_types::permissions::WORK.map(|action| {
+                Grant::new(
+                    Action::new(action).unwrap(),
+                    Resource::new(
+                        organization.clone(),
+                        ResourceId::new("gateway-resource").unwrap(),
+                    ),
+                )
+            }));
         }
         {
  let credential = Credential::new(
@@ -531,7 +533,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
                     nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
                 ),
                 clock: Arc::new(conversation_support::TestClock),
-                environment: crate::conversation::infrastructure::in_process_environment().into(),
+                environment: nessa_conversation_stores::infrastructure::in_process_environment().into(),
             },
             ConversationLimits::default(),
             Some("/workspace".into()),

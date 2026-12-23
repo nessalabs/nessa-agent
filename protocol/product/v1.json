@@ -34,7 +34,6 @@
     "listTargets": 2,
     "grantTargets": 1,
     "issueTargets": 4,
-    "artifactTargets": 8,
     "deliveryTimeoutMs": 10000
   },
   "x-followLimits": { "follows": 64, "readsAtOnce": 4, "askAgainMs": 60000 },
@@ -179,7 +178,7 @@
         "organizations": {
           "type": "array",
           "maxItems": 1000,
-          "x-whole": "crates/nessa-gateway/src/enterprise/application.rs#MAX_STATUS_ORGANIZATIONS",
+          "x-whole": "crates/nessa-enterprise/src/link/application.rs#MAX_STATUS_ORGANIZATIONS",
           "items": { "$ref": "#/$defs/EnterpriseOrganization" },
           "description": "The organizations the view lists, this one first, at most 1000."
         },
@@ -477,7 +476,7 @@
         "invites": {
           "type": "array",
           "maxItems": 256,
-          "x-whole": "crates/nessa-gateway/src/enterprise/application.rs#MAX_OPEN_INVITES",
+          "x-whole": "crates/nessa-enterprise/src/link/application.rs#MAX_OPEN_INVITES",
           "items": { "$ref": "#/$defs/EnterpriseOpenInvite" },
           "description": "Open invites in the held enterprise view."
         },
@@ -1599,7 +1598,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 458,
+          "maxItems": 457,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -1816,7 +1815,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/ProductGrant" },
           "minItems": 1,
-          "maxItems": 16,
+          "maxItems": 64,
           "description": "Requested action/resource restrictions; at least one is required."
         }
       },
@@ -4066,14 +4065,14 @@
     "ArtifactChanged": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One change to an artifact the session follows, by itself or in a conversation, with the artifact's change number. Several changes made close together may come as one event of each kind.",
+      "description": "One change to an artifact of a conversation the session follows, with the artifact's change number. Several changes made close together may come as one event of each kind.",
       "properties": {
         "conversationId": {
           "type": "string",
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "The followed conversation that holds the artifact, as a canonical lowercase hyphenated UUID. Absent when the artifact is followed by itself."
+          "description": "The followed conversation that holds the artifact, as a canonical lowercase hyphenated UUID."
         },
         "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
         "kind": { "$ref": "#/$defs/ArtifactChangeKind", "description": "What changed." },
@@ -4087,7 +4086,7 @@
           "description": "The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final."
         }
       },
-      "required": ["artifactId", "kind", "change"]
+      "required": ["conversationId", "artifactId", "kind", "change"]
     },
     "ConversationArtifactReference": {
       "type": "object",
@@ -11018,7 +11017,7 @@
       "description": "The apps the person always allows (apps.trusted): every MCP server whose app was answered \"Always allow this app\", in name order. An app listed here sends messages as the person without a review.",
       "properties": {
         "servers": {
-          "x-whole": "crates/nessa-conversation/src/infrastructure/trusted_apps.rs#MAX_TRUSTED_APPS",
+          "x-whole": "crates/nessa-conversation-stores/src/infrastructure/trusted_apps.rs#MAX_TRUSTED_APPS",
           "type": "array",
           "maxItems": 256,
           "items": {
@@ -12040,7 +12039,7 @@
       "description": "Every installed app, in identity order (apps.installed). An empty list means none is installed.",
       "properties": {
         "apps": {
-          "x-whole": "crates/nessa-gateway/src/installed_apps/application.rs#MAX_INSTALLED_APPS",
+          "x-whole": "crates/nessa-installed-apps/src/application.rs#MAX_INSTALLED_APPS",
           "type": "array",
           "maxItems": 256,
           "items": { "$ref": "#/$defs/InstalledApp" },
@@ -12149,7 +12148,7 @@
       "description": "The versions the person could add or update to (apps.catalogue): those compiled into Nessa and those this gateway's admins approved, sorted by name then version, each version once (one both shipped and approved is Nessa's), none Cedar answers blocked, and none of an installed app but the shipped version it updates to, which names what it replaces. Empty means nothing to add or update.",
       "properties": {
         "entries": {
-          "x-whole": "crates/nessa-gateway/src/installed_apps/application.rs#MAX_CATALOGUE_ENTRIES",
+          "x-whole": "crates/nessa-installed-apps/src/application.rs#MAX_CATALOGUE_ENTRIES",
           "type": "array",
           "maxItems": 264,
           "items": { "$ref": "#/$defs/AppCatalogueEntry" },
@@ -12287,7 +12286,7 @@
         "ended": {
           "type": "array",
           "description": "The apps the request ended, over all its tries, in identity order.",
-          "x-whole": "crates/nessa-gateway/src/installed_apps/application.rs#MAX_INSTALLED_APPS",
+          "x-whole": "crates/nessa-installed-apps/src/application.rs#MAX_INSTALLED_APPS",
           "maxItems": 256,
           "items": {
             "type": "string",
@@ -14837,8 +14836,8 @@
     },
     "FollowErrorCode": {
       "type": "string",
-      "enum": ["follow_limit_reached"],
-      "description": "Refusals of an open beside the shared ones. follow_limit_reached: this connection follows as much as it may."
+      "enum": ["follow_limit_reached", "artifact_not_found"],
+      "description": "What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read."
     },
     "ConversationSetApprovalModeParams": {
       "type": "object",
@@ -15472,7 +15471,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/ProductGrant" },
           "minItems": 1,
-          "maxItems": 16,
+          "maxItems": 64,
           "description": "Complete canonical ordered action/resource set. No singular grant alias."
         }
       },
@@ -16390,7 +16389,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
-          "description": "The credential a claim of this code mints: server.read and conversation.write on this gateway, the same as nessa auth token issues."
+          "description": "The credential a claim of this code mints: server.read and every permission of a person's own work, on this gateway, the same as nessa auth token issues."
         },
         "expiresAt": {
           "type": "integer",
@@ -18307,7 +18306,7 @@
           "description": "Original action identifier."
         },
         "rules": {
-          "x-whole": "crates/nessa-conversation/src/infrastructure/permission_rules/memory.rs#MAX_RULES",
+          "x-whole": "crates/nessa-conversation-stores/src/infrastructure/permission_rules/memory.rs#MAX_RULES",
           "type": "array",
           "maxItems": 256,
           "items": { "$ref": "#/$defs/PermissionRule" },
@@ -21793,7 +21792,7 @@
       "description": "The person's terminals on this gateway, oldest first. After this answer the connection is sent terminal.listed whenever the list changes.",
       "properties": {
         "terminals": {
-          "x-whole": "crates/nessa-gateway/src/terminal/model.rs#MAX_TERMINALS_PER_OWNER",
+          "x-whole": "crates/nessa-gateway-desk/src/terminal/model.rs#MAX_TERMINALS_PER_OWNER",
           "type": "array",
           "maxItems": 64,
           "items": { "$ref": "#/$defs/TerminalSummary" },
@@ -28197,25 +28196,25 @@
       },
       "required": ["requestId", "artifactId", "conversationId"]
     },
-    "ArtifactSubscribeParams": {
+    "ArtifactFollowParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Follow one artifact by artifact.changed events on this connection, without following a chat.",
+      "description": "Follow one artifact, without following a chat. Where it stands is told at once and each time it changed. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended.",
       "properties": {
+        "followId": { "$ref": "#/$defs/FollowId" },
         "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." }
       },
-      "required": ["artifactId"]
+      "required": ["followId", "artifactId"]
     },
-    "ArtifactSubscribeResult": {
+    "ArtifactFollowed": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The subscription, and where the artifact stands as it starts.",
+      "description": "Where a followed artifact stands. Several changes made close together come as one.",
       "properties": {
-        "subscriptionId": {
-          "$ref": "#/$defs/ConversationSubscriptionId",
-          "description": "The subscription."
+        "version": {
+          "$ref": "#/$defs/ArtifactVersion",
+          "description": "Its newest version."
         },
-        "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
         "change": {
           "type": "integer",
           "minimum": 1,
@@ -28223,19 +28222,7 @@
           "description": "The artifact's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown."
         }
       },
-      "required": ["subscriptionId", "artifactId", "change"]
-    },
-    "ArtifactUnsubscribeParams": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "Stop following one artifact.",
-      "properties": {
-        "subscriptionId": {
-          "$ref": "#/$defs/ConversationSubscriptionId",
-          "description": "The subscription."
-        }
-      },
-      "required": ["subscriptionId"]
+      "required": ["version", "change"]
     },
     "ArtifactFolder": {
       "type": "object",

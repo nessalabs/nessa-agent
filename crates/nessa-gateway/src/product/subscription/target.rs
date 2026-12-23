@@ -42,7 +42,7 @@ use nessa_protocol::product::passive_read::decimal_u64;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use nessa_sdk::application::agent_execution::sessions::{
-    ArtifactId, ChangeWatchError, ChangeWatchState, CommittedChangeWatch, StorageError,
+    ChangeWatchError, ChangeWatchState, CommittedChangeWatch, StorageError,
 };
 use nessa_timer::clock::{timeout_at, Instant};
 use serde_json::Value;
@@ -157,7 +157,6 @@ pub(in crate::product) enum Target {
         /// is the caller's own.
         owner: Option<(String, String)>,
     },
-    Artifact(ArtifactId),
 }
 
 impl Target {
@@ -191,7 +190,6 @@ impl Target {
                     ..
                 },
             ) => project == other && owner == other_owner,
-            (Self::Artifact(artifact), Self::Artifact(other)) => artifact == other,
             _ => false,
         }
     }
@@ -203,7 +201,6 @@ impl Target {
             Self::List { .. } => product_method::CONVERSATION_SUBSCRIBE_LIST,
             Self::Grants { .. } => product_method::GRANTS_SUBSCRIBE,
             Self::Issues { .. } => product_method::ISSUE_SUBSCRIBE,
-            Self::Artifact(_) => product_method::ARTIFACT_SUBSCRIBE,
         }
     }
 
@@ -216,7 +213,6 @@ impl Target {
             }
             Self::Grants { .. } => product_method::GRANTS_UNSUBSCRIBE,
             Self::Issues { .. } => product_method::ISSUE_UNSUBSCRIBE,
-            Self::Artifact(_) => product_method::ARTIFACT_UNSUBSCRIBE,
         }
     }
 }
@@ -353,7 +349,7 @@ impl Sources {
                         .map(|peers| peers.shared_chat_changes()),
                 }
             }
-            Target::Grants { .. } | Target::Issues { .. } | Target::Artifact(_) => Self {
+            Target::Grants { .. } | Target::Issues { .. } => Self {
                 records: None,
                 catalogue: Vec::new(),
                 catalogue_owners: Vec::new(),
@@ -450,7 +446,7 @@ pub(super) async fn authorize_batch(
             (None, admitted)
         }
         Target::List { .. } => (Some(read_access::admit_list(state, &current).await?), None),
-        Target::Grants { .. } | Target::Issues { .. } | Target::Artifact(_) => (None, None),
+        Target::Grants { .. } | Target::Issues { .. } => (None, None),
     };
     Ok(BatchAdmission {
         session: current,
@@ -470,7 +466,7 @@ enum Batch {
         /// How far the read itself got, which a read behind the view moves
         /// though `cursor` stays (`CommittedCursor::read_through`).
         read: Cursor,
-        live_route: Option<PeerLiveRecordSelection>,
+        live_route: Option<Box<PeerLiveRecordSelection>>,
         granted: Option<Box<GrantedConversationRead>>,
         artifacts: Option<Vec<ArtifactIndexEntry>>,
     },
@@ -556,13 +552,9 @@ async fn read_batch(
             },
         };
         let read = match (target, service) {
-            (
-                Target::Events { .. }
-                | Target::Grants { .. }
-                | Target::Issues { .. }
-                | Target::Artifact(_),
-                _,
-            ) => return Err("invalid_request".to_owned()),
+            (Target::Events { .. } | Target::Grants { .. } | Target::Issues { .. }, _) => {
+                return Err("invalid_request".to_owned())
+            }
             (_, None) => {
                 drop(permit);
                 return Err(not_configured());
@@ -598,7 +590,7 @@ async fn read_batch(
                                 position: cursor.read_through,
                             },
                             cursor: cursor_of(cursor),
-                            live_route: read.live_route,
+                            live_route: read.live_route.map(Box::new),
                             granted: admitted.granted.map(Box::new),
                             artifacts,
                         })
@@ -1022,9 +1014,6 @@ pub(super) async fn run(mut run: Run) {
         };
         return super::issues::run(run, pages).await;
     }
-    if matches!(run.target, Target::Artifact(_)) {
-        return super::artifacts::run(run).await;
-    }
     let live = match (&run.target, run.focus.take(), &run.state.linking.peers) {
         (Target::View { conversation, .. }, Some(focus), Some(peers))
             if peers.live_records_enabled() =>
@@ -1098,8 +1087,7 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
         Target::List { .. }
         | Target::Events { .. }
         | Target::Grants { .. }
-        | Target::Issues { .. }
-        | Target::Artifact(_) => None,
+        | Target::Issues { .. } => None,
     };
     let mut sent = Sent::new(deliveries.clone(), id.clone(), after.clone());
     let mut feed = ListFeed::new(id.clone());
@@ -1186,7 +1174,7 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
             }
         };
         let route = routes.as_ref().and_then(|_| match &batch {
-            Batch::View { live_route, .. } => live_route.clone(),
+            Batch::View { live_route, .. } => live_route.as_deref().cloned(),
             _ => None,
         });
         let Some(more) = sent.deliver(batch).await else {
@@ -1257,6 +1245,12 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
 mod tests {
     use super::*;
     use crate::product::event_sequence::EventSequence;
+    use nessa_sdk::application::agent_execution::sessions::committed_changes::{
+        CommittedChangeRegistration, CommittedChangeSignal,
+    };
+
+    struct Registered;
+    impl CommittedChangeRegistration for Registered {}
 
     #[test]
     fn two_boards_with_one_project_filter_are_two_subscriptions() {
@@ -1509,15 +1503,14 @@ mod tests {
         };
         struct Unregistered;
         impl CatalogueWatchRegistration for Unregistered {}
-        let directory = tempfile::tempdir().unwrap();
-        let changes = nessa_sdk::infrastructure::session_storage::RecordStorage::new(
-            directory.path().join("records.sqlite"),
-        )
-        .unwrap();
+        let changes = Arc::new(CommittedChangeSignal::default());
         let signal = Arc::new(CatalogueChangeSignal::default());
         let (live, receiver) = watch::channel(0u64);
         let mut sources = Sources {
-            records: Some(changes.watch_any_committed().unwrap()),
+            records: Some(CommittedChangeWatch::new(
+                changes.clone(),
+                Box::new(Registered),
+            )),
             catalogue_owners: Vec::new(),
             catalogue: vec![CatalogueChangeWatch::new(
                 signal.clone(),
@@ -1529,6 +1522,7 @@ mod tests {
         assert!(!sources.drain().await.catalogue, "nothing waiting");
         live.send(1).unwrap();
         signal.publish();
+        changes.publish();
         let drained = sources.drain().await;
         assert!(drained.catalogue, "the catalogue's notice is said");
         assert!(!drained.shared, "a catalogue notice is not a peer cache");
@@ -1546,18 +1540,13 @@ mod tests {
         assert!(drained.shared, "a peer-cache notice is said");
         assert!(!drained.catalogue);
         assert!(waits(&mut sources).await);
-        drop(changes);
     }
 
     /// Row S19 at the source level.
     #[tokio::test]
     async fn a_closed_source_ends_the_subscription() {
-        let directory = tempfile::tempdir().unwrap();
-        let changes = nessa_sdk::infrastructure::session_storage::RecordStorage::new(
-            directory.path().join("records.sqlite"),
-        )
-        .unwrap();
-        let records = changes.watch_any_committed().unwrap();
+        let changes = Arc::new(CommittedChangeSignal::default());
+        let records = CommittedChangeWatch::new(changes.clone(), Box::new(Registered));
         let mut sources = Sources {
             catalogue_owners: Vec::new(),
             records: Some(records),
@@ -1565,7 +1554,7 @@ mod tests {
             live: None,
             shared_chats: None,
         };
-        drop(changes);
+        changes.close();
         assert!(matches!(sources.changed().await, Wake::Closed));
     }
 }

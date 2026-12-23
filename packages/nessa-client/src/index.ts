@@ -1,9 +1,12 @@
 export {
   NessaClient,
+  connect,
   guestReaches,
   guestReachPorts,
   type GuestReachOptions,
 } from "./entrances/nessa-client.js"
+export type { ConnectedClient } from "./entrances/connected-client.js"
+export type { ClientGroups } from "./presentation/client-groups.js"
 export {
   type GatewayClient,
   createSubscriptionGate,
@@ -33,8 +36,6 @@ export {
   type AgentsApi,
   type AgentAccountsApi,
   type RecordReadApi,
-  type ArtifactSubscription,
-  type ArtifactSubscriptionHandlers,
   type ListSubscriptionHandlers,
   type Subscription,
   type SubscriptionApi,
@@ -372,6 +373,8 @@ export {
   AppsErrorCode,
   AppRight,
   appRightsIncluded,
+  ownerPhonePermissions,
+  workPermissions,
   type AppCatalogueEntry,
   type AppPackage,
   type AppPackageAsset,
@@ -555,6 +558,7 @@ export type {
   AgentExecutableInvalidDetails,
   AgentRuntimeRateLimitedDetails,
   AgentsListResult,
+  ArtifactFollowed,
   AgentsDescribeResult,
   AgentDescription,
   AgentAccountKind,

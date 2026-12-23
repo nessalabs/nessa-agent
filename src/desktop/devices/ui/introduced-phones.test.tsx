@@ -46,7 +46,7 @@ const phone: IntroducedPhone = {
 const linkedPhone: LinkedDevice = {
   credentialId: "phone-credential",
   issuedAt: 1_700_000_000,
-  fullAccess: true,
+  access: "full",
 }
 
 function gatewayWith(overrides: Partial<DevicesGateway> = {}) {

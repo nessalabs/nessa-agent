@@ -107,7 +107,7 @@ fn rule_change_authorized_fixture() -> (ProductRouteState, Arc<Authority>) {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
-        &["server.read", "conversation.write"],
+        &nessa_types::permissions::work_and(&["server.read"]),
     );
     (state, authority)
 }
@@ -494,7 +494,7 @@ async fn forward_rule_changes_stops_after_revocation_deactivation_or_browser_log
                 *authority.snapshot.lock().unwrap() = snapshot_with(
                     MembershipRole::Member,
                     MembershipStatus::Disabled,
-                    &["server.read", "conversation.write"],
+                    &nessa_types::permissions::work_and(&["server.read"]),
                 );
             }
             Invalidation::LogoutBrowserSession => {
@@ -530,7 +530,7 @@ async fn forward_rule_changes_denies_owner_phone_without_passive_read() {
         }
     }
 
-    let phone = nessa_conversation::owner_phone_test_support::fixture().await;
+    let phone = nessa_conversation_stores::owner_phone_test_support::fixture().await;
     let (service, _, _, _) = conversation_support::fixture(
         crate::conversation::application::ConversationLimits::default(),
     );
@@ -547,10 +547,10 @@ async fn forward_rule_changes_denies_owner_phone_without_passive_read() {
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             owner_phone_purpose: phone.registry.clone(),
             owner_phone_policy: Arc::new(
-                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
             ),
             owner_phone_receivers: Some(Arc::new(
-                nessa_conversation::owner_phone_test_support::ActualHolding(
+                nessa_conversation_stores::owner_phone_test_support::ActualHolding(
                     phone.receivers.clone(),
                 ),
             )),

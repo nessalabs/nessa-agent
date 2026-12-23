@@ -4,6 +4,7 @@ use crate::domain::{
     AudienceId, Credential, CredentialId, Grant, Membership, MembershipId, MembershipRole,
     MembershipStatus, OrganizationId, PrincipalId, PrincipalKind, ResourceId,
 };
+use nessa_types::permissions::{work_and, WORK};
 
 fn request_values() -> (AuthContext, Action, Resource, AccessSnapshot) {
     let principal_id = PrincipalId::new("principal-1").unwrap();
@@ -83,7 +84,6 @@ fn checked_in_bundle_is_valid() {
 fn read_grant_allows_only_read_for_its_exact_resource() {
     let (context, _, resource, mut snapshot) = request_values();
     let read = Action::new("conversation.read").unwrap();
-    let write = Action::new("conversation.write").unwrap();
     snapshot.credential = Credential::new(
         context.credential_id().clone(),
         context.principal_id().clone(),
@@ -99,10 +99,13 @@ fn read_grant_allows_only_read_for_its_exact_resource() {
         evaluator.evaluate(&context, &read, &resource, &snapshot),
         Ok(Decision::Allow)
     );
-    assert_eq!(
-        evaluator.evaluate(&context, &write, &resource, &snapshot),
-        Ok(Decision::Deny)
-    );
+    for work in WORK {
+        let work = Action::new(work).unwrap();
+        assert_eq!(
+            evaluator.evaluate(&context, &work, &resource, &snapshot),
+            Ok(Decision::Deny)
+        );
+    }
     let other = Resource::new(
         context.organization_id().clone(),
         ResourceId::new("another-gateway").unwrap(),
@@ -198,12 +201,7 @@ fn which_grants_each_kind_may_hold() {
             "{allowed}"
         );
     }
-    for refused in [
-        "conversation.write",
-        "credential.manage",
-        "server.read",
-        "anything.else",
-    ] {
+    for refused in work_and(&["credential.manage", "server.read", "anything.else"]) {
         assert_eq!(
             hold(PrincipalKind::Gateway, refused),
             Ok(Decision::Deny),
@@ -215,12 +213,7 @@ fn which_grants_each_kind_may_hold() {
         PrincipalKind::Agent,
         PrincipalKind::Integration,
     ] {
-        for allowed in [
-            "server.read",
-            "credential.manage",
-            "conversation.read",
-            "conversation.write",
-        ] {
+        for allowed in work_and(&["server.read", "credential.manage", "conversation.read"]) {
             assert_eq!(
                 hold(kind, allowed),
                 Ok(Decision::Allow),
@@ -483,14 +476,13 @@ fn webhook_path_holds_only_an_integration_conversation_read_grant() {
         PrincipalKind::Integration,
         PrincipalKind::Gateway,
     ] {
-        for action in [
+        for action in work_and(&[
             "conversation.read",
-            "conversation.write",
             "credential.manage",
             "server.read",
             "environment.serve",
             "anything.else",
-        ] {
+        ]) {
             let expected = if kind == PrincipalKind::Integration && action == "conversation.read" {
                 Decision::Allow
             } else {
@@ -656,7 +648,7 @@ fn only_an_active_credential_admin(action: &str) {
     );
     snapshot.membership = membership(MembershipRole::Admin, MembershipStatus::Active);
     snapshot.credential = holding(vec![Grant::new(
-        Action::new("conversation.write").unwrap(),
+        Action::new("sessions.change").unwrap(),
         resource.clone(),
     )]);
     assert_eq!(
@@ -783,5 +775,70 @@ fn visitor_statement_refuses_device_pairing_with_server_read() {
             Ok(expected),
             "{cause:?}"
         );
+    }
+}
+
+#[test]
+fn spec_authz_008_a_person_holds_only_listed_permissions() {
+    let schema: serde_json::Value = serde_json::from_str(include_str!("schema.json")).unwrap();
+    let evaluator = CedarPolicyEvaluator::new().unwrap();
+    let may = work_and(&["server.read", "conversation.read", "credential.manage"]);
+    let actions = schema["Nessa"]["actions"].as_object().unwrap();
+    assert!(may.iter().all(|action| actions.contains_key(*action)));
+    for action in actions.keys() {
+        let expected = if may.contains(&action.as_str()) {
+            Decision::Allow
+        } else {
+            Decision::Deny
+        };
+        assert_eq!(
+            evaluator.may_hold(
+                PrincipalKind::Human,
+                &gateway_grant(action),
+                IssuePath::Bootstrap
+            ),
+            Ok(expected),
+            "{action}"
+        );
+    }
+}
+
+#[test]
+fn spec_authz_007_one_permission_one_thing() {
+    let (context, _, resource, mut snapshot) = request_values();
+    let evaluator = CedarPolicyEvaluator::new().unwrap();
+    for role in [MembershipRole::Member, MembershipRole::Admin] {
+        snapshot.membership = Membership::new(
+            context.membership_id().clone(),
+            context.principal_id().clone(),
+            context.organization_id().clone(),
+            role,
+            MembershipStatus::Active,
+        );
+        for held in WORK.into_iter().chain(["conversation.write"]) {
+            snapshot.credential = Credential::new(
+                context.credential_id().clone(),
+                context.principal_id().clone(),
+                context.organization_id().clone(),
+                context.audience_id().clone(),
+                100,
+                200,
+                vec![Grant::new(Action::new(held).unwrap(), resource.clone())],
+            )
+            .unwrap();
+            for asked in work_and(&["server.read", "conversation.read", "credential.manage"]) {
+                let action = Action::new(asked).unwrap();
+                let expected = if asked == held {
+                    Decision::Allow
+                } else {
+                    Decision::Deny
+                };
+                assert_eq!(
+                    evaluator.evaluate(&context, &action, &resource, &snapshot),
+                    Ok(expected),
+                    "holds {held}, asks {asked}"
+                );
+            }
+        }
     }
 }

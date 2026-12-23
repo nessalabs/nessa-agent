@@ -1482,7 +1482,7 @@ mod tests {
                 credential_id: "credential".into(),
                 issued_at: Wall.unix_seconds(),
                 expires_at: None,
-                grants: ["conversation.read", "conversation.write", "server.read"]
+                grants: nessa_types::permissions::work_and(&["conversation.read", "server.read"])
                     .into_iter()
                     .map(grant)
                     .collect(),
@@ -1534,8 +1534,9 @@ mod tests {
             ProductDependencies {
                 owner_phone_purpose: auth.clone(),
                 owner_phone_policy: Arc::new(
-                    crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
-                        .unwrap(),
+                    nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new(
+                    )
+                    .unwrap(),
                 ),
                 owner_phone_receivers: None,
                 verifier: auth.clone(),

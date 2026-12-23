@@ -33,10 +33,6 @@
 //! earliest the environment's deadline can be. The environment, not this
 //! gateway, ends the lease once its own deadline passes
 //! ([`LeaseHold::ends`]).
-//!
-//! This module is the application's. The in-process adapter, the only one
-//! today, is `conversation::infrastructure::environment`; nothing in
-//! `product/` names either.
 use crate::timer::clock;
 use futures_util::FutureExt;
 use nessa_auth::application::ports::Clock;

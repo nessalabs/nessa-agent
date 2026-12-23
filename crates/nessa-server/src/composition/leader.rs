@@ -1,7 +1,7 @@
 use crate::core::RunError;
 use crate::env::{Environment, LocalLease, MissingNamespace, NamespaceLockError};
 use nessa_deployment::application::{
-    DeploymentLease, LeaderRoute, Leadership, LeadershipEnd, Published, Scheduler, Term,
+    DeploymentLease, Job, LeaderRoute, Leadership, LeadershipEnd, Published, Scheduler, Term,
     WorkloadIdentity,
 };
 use nessa_deployment::infrastructure::{MemoryLease, TermTasks};
@@ -27,6 +27,15 @@ pub(crate) struct Leader {
     sql: std::collections::BTreeMap<&'static str, OpenedStore>,
     key_wraps: Option<nessa_secrets::application::KeyWraps>,
     accepted_restore: Option<nessa_backup::application::AcceptedBinding>,
+}
+
+struct NamedJobs(Arc<TermTasks>);
+
+impl Scheduler for NamedJobs {
+    fn spawn(&self, name: &'static str, job: Job) {
+        let named = Box::pin(nessa_telemetry::background(name, job));
+        self.0.spawn(name, named);
+    }
 }
 
 #[derive(Clone)]
@@ -59,7 +68,7 @@ pub(crate) const SANDBOXES: SqlStoreSpec = SqlStoreSpec {
 pub(crate) const TEAM_PROFILES: SqlStoreSpec = SqlStoreSpec {
     name: "teamprofiles",
     file: "team-profiles.sqlite3",
-    schema: nessa_gateway::conversation::infrastructure::agent_profiles::SCHEMA,
+    schema: nessa_conversation_stores::infrastructure::agent_profiles::SCHEMA,
     opening: |path, error| opening_sql(crate::core::Dataset::TeamProfiles, path, error),
 };
 
@@ -139,7 +148,7 @@ pub(crate) const ENTERPRISE_OF_ONE: SqlStoreSpec = SqlStoreSpec {
 pub(crate) const ENTERPRISE_LINK: SqlStoreSpec = SqlStoreSpec {
     name: "enterpriselink",
     file: "enterprise-link.sqlite3",
-    schema: nessa_gateway::enterprise::infrastructure::link_store::SCHEMA,
+    schema: nessa_enterprise::link::infrastructure::link_store::SCHEMA,
     opening: |path, error| {
         RunError::Agent(format!(
             "enterprise-link store at {}: {error}",
@@ -396,7 +405,7 @@ fn start_older_stores_again(namespace: &Path, auth: Option<&Path>) -> Result<(),
             tracing::warn!("browser sessions were from an older build; browsers sign in once");
         }
     }
-    if crate::conversation::infrastructure::reset_older_stores(
+    if nessa_conversation_stores::infrastructure::reset_older_stores(
         &super::local_auth::conversation_root(namespace),
     )
     .map_err(|error| RunError::Agent(format!("conversation store reset: {error}")))?
@@ -589,7 +598,7 @@ impl Leader {
     }
 
     pub(crate) fn scheduler(&self) -> Arc<dyn Scheduler> {
-        self.tasks.clone()
+        Arc::new(NamedJobs(self.tasks.clone()))
     }
 
     #[cfg_attr(not(unix), allow(dead_code))]
@@ -627,7 +636,7 @@ impl Leader {
         let address = relay.address.clone();
         let grant = self.term.grant().clone();
         let retry = relay.retry;
-        self.tasks.spawn(
+        self.scheduler().spawn(
             "publish_route",
             Box::pin(async move {
                 loop {
@@ -746,6 +755,18 @@ mod tests {
     use nessa_sdk::application::agent_execution::sessions::SessionStorage;
 
     #[tokio::test]
+    async fn spec_devrun_002_a_job_of_the_leader_has_the_name_it_was_started_with() {
+        let (tell, name) = tokio::sync::oneshot::channel();
+        let job = Box::pin(async move {
+            tell.send(nessa_telemetry::Run::here().started_by().name())
+                .unwrap();
+        });
+        let jobs = NamedJobs(Arc::new(TermTasks::new()));
+        jobs.spawn("parking", job);
+        assert_eq!(name.await.unwrap(), "parking");
+    }
+
+    #[tokio::test]
     async fn a_restored_record_image_from_a_later_epoch_still_opens() {
         let directory = tempfile::tempdir().unwrap();
         let namespace = directory.path().join("namespace");
@@ -845,7 +866,7 @@ mod tests {
         let conversations = super::super::local_auth::conversation_root(&namespace);
         std::fs::create_dir_all(local_records(&namespace)).unwrap();
         nessa_local_database::rusqlite::Connection::open(
-            conversations.join(crate::conversation::infrastructure::METADATA_FILE),
+            conversations.join(nessa_conversation_stores::infrastructure::METADATA_FILE),
         )
         .unwrap()
         .execute_batch("CREATE TABLE kept (value TEXT); PRAGMA user_version = 1;")

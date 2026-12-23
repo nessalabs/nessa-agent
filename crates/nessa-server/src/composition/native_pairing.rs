@@ -27,7 +27,6 @@
 use super::peer_discovery::{LanTask, RegistryDiscovery};
 use super::runtime_config::{routable_advertised_host, NativeConfig, RelayAddress};
 use crate::composition::conversation_receivers::ConversationReceivers;
-use crate::conversation::infrastructure::LocalReceiverAuthority;
 use crate::core::{NativeFailure, NativeShutdownFailure, RunError};
 use crate::product::{DeviceCredentials, NativeSessions, ProductRouteState};
 use crate::relay::gateway::{
@@ -53,6 +52,7 @@ use nessa_auth::{
     domain::{pairing::OwnerPhoneRequest, AudienceId, Resource},
 };
 use nessa_client_core::retained::TranscriptAdvanced;
+use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
 use nessa_device_pairing::application::{Announced, LinkingAnnouncement, LinkingAnnouncer};
 use nessa_device_pairing::infrastructure::{
     restore_gateway_identity, GatewayPairing, InvitationEntropy, NativeEnrollmentConnections,

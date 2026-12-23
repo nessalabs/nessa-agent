@@ -64,7 +64,8 @@ async fn an_unopened_view_carries_the_conversations_model() {
             verifier: unused.clone(),
             owner_phone_purpose: unused.clone(),
             owner_phone_policy: Arc::new(
-                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                    .unwrap(),
             ),
             owner_phone_receivers: None,
             access: unused.clone(),
@@ -112,7 +113,8 @@ async fn confirmed_effect(effect: ConversationModelChangeEffect, expected: &str)
             verifier: unused.clone(),
             owner_phone_purpose: unused.clone(),
             owner_phone_policy: Arc::new(
-                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                    .unwrap(),
             ),
             owner_phone_receivers: None,
             access: unused.clone(),
@@ -572,7 +574,8 @@ fn reading_state() -> ProductRouteState {
             verifier: unused.clone(),
             owner_phone_purpose: unused.clone(),
             owner_phone_policy: Arc::new(
-                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                    .unwrap(),
             ),
             owner_phone_receivers: None,
             access: unused.clone(),

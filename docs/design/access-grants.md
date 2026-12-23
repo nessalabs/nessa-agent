@@ -97,11 +97,11 @@ Policy bundles, each the decider for its question:
 | Question | Bundle |
 | --- | --- |
 | Which grants a credential may hold, and who may be issued one | `crates/nessa-auth/src/adapters/cedar/policies.cedar` (`hold.peer` allows a gateway `conversation.read` and `environment.serve`) |
-| What the owner may do with a conversation | `crates/nessa-conversation/src/infrastructure/access_policy/cedar/ownership.cedar` |
-| What a paired reader may do | `crates/nessa-conversation/src/infrastructure/access_policy/cedar/readers.cedar` |
-| Who may share | `crates/nessa-conversation/src/infrastructure/access_policy/cedar/shares.cedar` |
-| Which tools a turn may call | `crates/nessa-conversation/src/infrastructure/tool_policy/cedar/tools.cedar` |
-| Who may edit a remembered permission rule | `crates/nessa-conversation/src/infrastructure/permission_rules/cedar/rules.cedar` (the owner; a grant is refused) |
+| What the owner may do with a conversation | `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/ownership.cedar` |
+| What a paired reader may do | `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/readers.cedar` |
+| Who may share | `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/shares.cedar` |
+| Which tools a turn may call | `crates/nessa-conversation-stores/src/infrastructure/tool_policy/cedar/tools.cedar` |
+| Who may edit a remembered permission rule | `crates/nessa-conversation-stores/src/infrastructure/permission_rules/cedar/rules.cedar` (the owner; a grant is refused) |
 
 In `ownership.cedar` the principal is a person on one of their own surfaces, and
 knowing an id grants nothing. The `owner` of a conversation, a catalogue, a
@@ -223,7 +223,7 @@ policy engine, a new crate, or a grant-by-list.
 | `paired.peer_gateway` | Not in this build's Cedar policies. `grant.comment` and `grant.drive` require the capability. A gateway principal is admitted by that capability. Startup does not delete the id out of an older conversation file. An older grant store is refused whole. That refusal does not open or delete the conversation file. |
 | A stored Drive role that a peer cannot use | `conversation.share` asks those permits before it writes. A denial writes nothing and returns the policy ids. The use case does not match a gateway principal on its own. The same permits deny a hand-built row at admission. |
 | `share_grants` key `(receiver_id, conversation_id)` | This build writes `(subject_kind, subject_id, resource_kind, resource_id)`. A paired device or gateway uses subject kind `receiver` and its receiver id, so two devices of one owner stay two rows. An integration or a later agent uses subject kind `principal`. One integration principal has one active webhook registration. The same-person link is not the subject. The directory slice does not change the key. A directory resource is minted once per `(environment, canonical path)`, and later subject grants on that same directory reuse it; there is no marker file. The grant store is its own file. A grant store at any other version is refused and not rewritten. Old `share_grants` rows left in the conversation file are not read and are not migrated. Refusing or deleting the grant store leaves conversations, deletions, and summaries in place. |
-| Credential `conversation.read`, `conversation.write`, `environment.serve` | Stay. They say whether this credential may read, may be the conversation authority, or may serve. They do not name a conversation or a directory. `hold.peer` stays as written. |
+| Credential `conversation.read`, the permissions of a person's own work, `environment.serve` | Stay. They say whether this credential may read, may be the conversation authority, or may serve. They do not name a conversation or a directory. `hold.peer` stays as written. |
 | `grants.json` on the environment | Stays on that machine, so the gateway cannot widen it. The same capability and constraint words. `domain::unwritten` stays the default facts (an absent ssh entry is the host's own set; an absent dialed gateway is empty). |
 | Gateway `denyPrograms` / `allowPrograms` | Stay the host's own program list in `commands.cedar`. A grant's command rules are a further constraint, deny wins. |
 | Remembered permission rules | Stay the owner's. `rules.cedar` already refuses a grant. |

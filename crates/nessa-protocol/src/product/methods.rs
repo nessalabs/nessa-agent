@@ -388,6 +388,20 @@ impl ErrorCode for FollowsStopError {
         match *self {}
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactFollowError {
+    FollowLimitReached,
+    ArtifactNotFound,
+}
+impl ErrorCode for ArtifactFollowError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
+            Self::ArtifactNotFound => "artifact_not_found",
+        }
+    }
+}
 pub struct SessionAuthenticate;
 impl Method for SessionAuthenticate {
     const NAME: &'static str = "session.authenticate";
@@ -443,7 +457,7 @@ impl Method for ProvidersCloseIssue {
     const NAME: &'static str = "providers.closeIssue";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("issues.change");
     type Params = dto::ProviderCloseParams;
     type Answer = dto::ProviderCloseResult;
     type Error = UnlistedCode;
@@ -703,7 +717,7 @@ impl Method for ConversationCreate {
     const NAME: &'static str = "conversation.create";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationCreateParams;
     type Answer = dto::ConversationCreateResult;
     type Error = UnlistedCode;
@@ -713,7 +727,7 @@ impl Method for ConversationRead {
     const NAME: &'static str = "conversation.read";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.read");
     type Params = dto::ConversationReadParams;
     type Answer = dto::ConversationView;
     type Error = UnlistedCode;
@@ -743,7 +757,7 @@ impl Method for ConversationList {
     const NAME: &'static str = "conversation.list";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.read");
     type Params = dto::ConversationListParams;
     type Answer = dto::ConversationListResult;
     type Error = UnlistedCode;
@@ -753,7 +767,7 @@ impl Method for ConversationObserve {
     const NAME: &'static str = "conversation.observe";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.read");
     type Params = dto::ConversationObserveParams;
     type Answer = dto::ConversationObserveResult;
     type Error = UnlistedCode;
@@ -763,7 +777,7 @@ impl Method for ConversationSend {
     const NAME: &'static str = "conversation.send";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationSendParams;
     type Answer = dto::ConversationReceipt;
     type Error = UnlistedCode;
@@ -773,7 +787,7 @@ impl Method for ConversationSteer {
     const NAME: &'static str = "conversation.steer";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationSendParams;
     type Answer = dto::ConversationReceipt;
     type Error = UnlistedCode;
@@ -783,7 +797,7 @@ impl Method for ConversationRemove {
     const NAME: &'static str = "conversation.remove";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationRemoveParams;
     type Answer = dto::ConversationMutationResult;
     type Error = UnlistedCode;
@@ -793,7 +807,7 @@ impl Method for ConversationStop {
     const NAME: &'static str = "conversation.stop";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationStopParams;
     type Answer = dto::ConversationCommandReceipt;
     type Error = UnlistedCode;
@@ -803,7 +817,7 @@ impl Method for ConversationReceipt {
     const NAME: &'static str = "conversation.receipt";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.read");
     type Params = dto::ConversationReceiptParams;
     type Answer = dto::ConversationReceiptResult;
     type Error = UnlistedCode;
@@ -813,7 +827,7 @@ impl Method for ConversationMessage {
     const NAME: &'static str = "conversation.message";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationMessageParams;
     type Answer = dto::ConversationMessageReceipt;
     type Error = UnlistedCode;
@@ -823,7 +837,7 @@ impl Method for ConversationMessageStatus {
     const NAME: &'static str = "conversation.messageStatus";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.read");
     type Params = dto::ConversationMessageStatusParams;
     type Answer = dto::ConversationMessageStatusResult;
     type Error = UnlistedCode;
@@ -833,7 +847,7 @@ impl Method for ConversationAnswer {
     const NAME: &'static str = "conversation.answer";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationAnswerParams;
     type Answer = dto::ConversationMutationResult;
     type Error = UnlistedCode;
@@ -843,7 +857,7 @@ impl Method for ConversationPermissionReview {
     const NAME: &'static str = "conversation.permissionReview";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.read");
     type Params = dto::ConversationPermissionReviewParams;
     type Answer = dto::ConversationPermissionReviewResult;
     type Error = UnlistedCode;
@@ -853,7 +867,7 @@ impl Method for ConversationQuestionReview {
     const NAME: &'static str = "conversation.questionReview";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.read");
     type Params = dto::ConversationQuestionReviewParams;
     type Answer = dto::ConversationQuestionReviewResult;
     type Error = UnlistedCode;
@@ -863,7 +877,7 @@ impl Method for ConversationAnswerQuestion {
     const NAME: &'static str = "conversation.answerQuestion";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationAnswerQuestionParams;
     type Answer = dto::ConversationMutationResult;
     type Error = UnlistedCode;
@@ -873,7 +887,7 @@ impl Method for ConversationCancel {
     const NAME: &'static str = "conversation.cancel";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationCancelParams;
     type Answer = dto::ConversationMutationResult;
     type Error = UnlistedCode;
@@ -883,7 +897,7 @@ impl Method for ConversationClose {
     const NAME: &'static str = "conversation.close";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationCloseParams;
     type Answer = dto::ConversationMutationResult;
     type Error = UnlistedCode;
@@ -893,7 +907,7 @@ impl Method for ConversationArchive {
     const NAME: &'static str = "conversation.archive";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationArchiveParams;
     type Answer = dto::ConversationMutationResult;
     type Error = UnlistedCode;
@@ -903,7 +917,7 @@ impl Method for ConversationUnarchive {
     const NAME: &'static str = "conversation.unarchive";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationArchiveParams;
     type Answer = dto::ConversationMutationResult;
     type Error = UnlistedCode;
@@ -913,7 +927,7 @@ impl Method for ConversationRename {
     const NAME: &'static str = "conversation.rename";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationRenameParams;
     type Answer = dto::ConversationMutationResult;
     type Error = UnlistedCode;
@@ -923,7 +937,7 @@ impl Method for ConversationDecisions {
     const NAME: &'static str = "conversation.decisions";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.read");
     type Params = dto::ConversationDecisionsParams;
     type Answer = dto::ConversationDecisionsResult;
     type Error = UnlistedCode;
@@ -933,7 +947,7 @@ impl Method for ConversationPauseAutoPick {
     const NAME: &'static str = "conversation.pauseAutoPick";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationPauseAutoPickParams;
     type Answer = dto::ConversationPauseAutoPickResult;
     type Error = UnlistedCode;
@@ -943,7 +957,7 @@ impl Method for DecisionExplain {
     const NAME: &'static str = "decision.explain";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::DecisionExplainParams;
     type Answer = dto::DecisionExplainResult;
     type Error = UnlistedCode;
@@ -953,7 +967,7 @@ impl Method for DecisionLog {
     const NAME: &'static str = "decision.log";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.read");
     type Params = dto::DecisionLogParams;
     type Answer = dto::DecisionLogResult;
     type Error = UnlistedCode;
@@ -963,7 +977,7 @@ impl Method for DecisionOverview {
     const NAME: &'static str = "decision.overview";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.read");
     type Params = dto::DecisionOverviewParams;
     type Answer = dto::DecisionOverviewResult;
     type Error = UnlistedCode;
@@ -973,7 +987,7 @@ impl Method for DecisionHelperSettings {
     const NAME: &'static str = "decision.helperSettings";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.read");
     type Params = dto::DecisionHelperSettingsParams;
     type Answer = dto::DecisionHelperSettingsState;
     type Error = UnlistedCode;
@@ -983,7 +997,7 @@ impl Method for DecisionSetHelper {
     const NAME: &'static str = "decision.setHelper";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::DecisionSetHelperParams;
     type Answer = dto::DecisionSetHelperResult;
     type Error = UnlistedCode;
@@ -993,7 +1007,7 @@ impl Method for DecisionHelperQueue {
     const NAME: &'static str = "decision.helperQueue";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.read");
     type Params = dto::DecisionHelperQueueParams;
     type Answer = dto::DecisionHelperQueueResult;
     type Error = UnlistedCode;
@@ -1003,7 +1017,7 @@ impl Method for DecisionShowAnyway {
     const NAME: &'static str = "decision.showAnyway";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::DecisionShowAnywayParams;
     type Answer = dto::DecisionShowAnywayResult;
     type Error = UnlistedCode;
@@ -1013,7 +1027,7 @@ impl Method for DecisionForgetNote {
     const NAME: &'static str = "decision.forgetNote";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::DecisionForgetNoteParams;
     type Answer = dto::DecisionForgetNoteResult;
     type Error = UnlistedCode;
@@ -1023,7 +1037,7 @@ impl Method for ProjectRules {
     const NAME: &'static str = "project.rules";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("projects.read");
     type Params = dto::ProjectRulesParams;
     type Answer = dto::ProjectRulesResult;
     type Error = UnlistedCode;
@@ -1033,7 +1047,7 @@ impl Method for RuleChange {
     const NAME: &'static str = "rule.change";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("projects.change");
     type Params = dto::RuleChangeParams;
     type Answer = dto::RuleChangeResult;
     type Error = UnlistedCode;
@@ -1043,7 +1057,7 @@ impl Method for ConversationDelete {
     const NAME: &'static str = "conversation.delete";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Deletions;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationDeleteParams;
     type Answer = dto::ConversationMutationResult;
     type Error = UnlistedCode;
@@ -1053,7 +1067,7 @@ impl Method for ConversationReorder {
     const NAME: &'static str = "conversation.reorder";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationReorderParams;
     type Answer = dto::ConversationReorderResult;
     type Error = UnlistedCode;
@@ -1113,7 +1127,7 @@ impl Method for ArtifactRevise {
     const NAME: &'static str = "artifact.revise";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("artifacts.change");
     type Params = dto::ArtifactReviseParams;
     type Answer = dto::ArtifactWriteResult;
     type Error = UnlistedCode;
@@ -1123,7 +1137,7 @@ impl Method for ArtifactSave {
     const NAME: &'static str = "artifact.save";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("artifacts.change");
     type Params = dto::ArtifactSaveParams;
     type Answer = dto::ArtifactSaveResult;
     type Error = UnlistedCode;
@@ -1133,7 +1147,7 @@ impl Method for TabOpen {
     const NAME: &'static str = "tab.open";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("window.change");
     type Params = dto::TabOpenParams;
     type Answer = dto::TabOpenResult;
     type Error = dto::TabErrorCode;
@@ -1163,7 +1177,7 @@ impl Method for RecordWrite {
     const NAME: &'static str = "record.write";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("records.change");
     type Params = dto::AppRecordWriteParams;
     type Answer = dto::AppRecordWriteResult;
     type Error = UnlistedCode;
@@ -1173,7 +1187,7 @@ impl Method for RecordDelete {
     const NAME: &'static str = "record.delete";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("records.change");
     type Params = dto::AppRecordDeleteParams;
     type Answer = dto::AppRecordDeleteResult;
     type Error = UnlistedCode;
@@ -1213,7 +1227,7 @@ impl Method for ArtifactComment {
     const NAME: &'static str = "artifact.comment";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("artifacts.change");
     type Params = dto::ArtifactCommentParams;
     type Answer = dto::ArtifactCommentResult;
     type Error = UnlistedCode;
@@ -1223,7 +1237,7 @@ impl Method for ArtifactReply {
     const NAME: &'static str = "artifact.reply";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("artifacts.change");
     type Params = dto::ArtifactReplyParams;
     type Answer = dto::ArtifactCommentResult;
     type Error = UnlistedCode;
@@ -1233,7 +1247,7 @@ impl Method for ArtifactResolve {
     const NAME: &'static str = "artifact.resolve";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("artifacts.change");
     type Params = dto::ArtifactResolveParams;
     type Answer = dto::ArtifactCommentResult;
     type Error = UnlistedCode;
@@ -1243,7 +1257,7 @@ impl Method for AttachmentBegin {
     const NAME: &'static str = "attachment.begin";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::UploadBegins;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("artifacts.change");
     type Params = dto::AttachmentBeginParams;
     type Answer = dto::AttachmentBeginResult;
     type Error = UnlistedCode;
@@ -1253,7 +1267,7 @@ impl Method for AttachmentWrite {
     const NAME: &'static str = "attachment.write";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("artifacts.change");
     type Params = dto::AttachmentWriteParams;
     type Answer = dto::AttachmentWriteResult;
     type Error = UnlistedCode;
@@ -1273,7 +1287,7 @@ impl Method for AgentAccountAdd {
     const NAME: &'static str = "agentAccount.add";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("agents.change");
     type Params = dto::AgentAccountAddParams;
     type Answer = dto::AgentAccount;
     type Error = UnlistedCode;
@@ -1283,7 +1297,7 @@ impl Method for AgentAccountRename {
     const NAME: &'static str = "agentAccount.rename";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("agents.change");
     type Params = dto::AgentAccountRenameParams;
     type Answer = dto::AgentAccount;
     type Error = UnlistedCode;
@@ -1293,7 +1307,7 @@ impl Method for AgentAccountSetDefault {
     const NAME: &'static str = "agentAccount.setDefault";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("agents.change");
     type Params = dto::AgentAccountSetDefaultParams;
     type Answer = dto::EmptyResult;
     type Error = UnlistedCode;
@@ -1303,7 +1317,7 @@ impl Method for AgentAccountSetKey {
     const NAME: &'static str = "agentAccount.setKey";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("agents.change");
     type Params = dto::AgentAccountSetKeyParams;
     type Answer = dto::AgentAccount;
     type Error = UnlistedCode;
@@ -1313,7 +1327,7 @@ impl Method for AgentAccountRemove {
     const NAME: &'static str = "agentAccount.remove";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("agents.change");
     type Params = dto::AgentAccountRemoveParams;
     type Answer = dto::AgentAccount;
     type Error = UnlistedCode;
@@ -1323,7 +1337,7 @@ impl Method for AgentAccountSignInCommand {
     const NAME: &'static str = "agentAccount.signInCommand";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("agents.change");
     type Params = dto::AgentAccountSignInCommandParams;
     type Answer = dto::AgentAccountSignInCommandResult;
     type Error = UnlistedCode;
@@ -1443,7 +1457,7 @@ impl Method for ConversationSetApprovalMode {
     const NAME: &'static str = "conversation.setApprovalMode";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationSetApprovalModeParams;
     type Answer = dto::ConversationSetApprovalModeResult;
     type Error = UnlistedCode;
@@ -1493,7 +1507,7 @@ impl Method for McpCallTool {
     const NAME: &'static str = "mcp.callTool";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::AppCalls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("plugins.change");
     type Params = dto::McpCallToolParams;
     type Answer = dto::McpCallToolResult;
     type Error = UnlistedCode;
@@ -1503,7 +1517,7 @@ impl Method for McpReadResource {
     const NAME: &'static str = "mcp.readResource";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::AppCalls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("plugins.change");
     type Params = dto::McpReadResourceParams;
     type Answer = dto::McpReadResourceResult;
     type Error = UnlistedCode;
@@ -1513,7 +1527,7 @@ impl Method for McpReleaseApp {
     const NAME: &'static str = "mcp.releaseApp";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("plugins.change");
     type Params = dto::McpReleaseAppParams;
     type Answer = dto::ConversationMutationResult;
     type Error = UnlistedCode;
@@ -1523,7 +1537,7 @@ impl Method for McpSendMessage {
     const NAME: &'static str = "mcp.sendMessage";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::AppCalls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("plugins.change");
     type Params = dto::McpSendMessageParams;
     type Answer = dto::McpSendMessageResult;
     type Error = UnlistedCode;
@@ -1533,7 +1547,7 @@ impl Method for McpUpdateModelContext {
     const NAME: &'static str = "mcp.updateModelContext";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::AppCalls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("plugins.change");
     type Params = dto::McpUpdateModelContextParams;
     type Answer = dto::ConversationMutationResult;
     type Error = UnlistedCode;
@@ -2153,7 +2167,7 @@ impl Method for GrantsSubscribe {
     const NAME: &'static str = "grants.subscribe";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sharing.read");
     type Params = dto::GrantsSubscribeParams;
     type Answer = dto::GrantsSubscribeResult;
     type Error = UnlistedCode;
@@ -2163,7 +2177,7 @@ impl Method for GrantsPage {
     const NAME: &'static str = "grants.page";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sharing.read");
     type Params = dto::GrantsPageParams;
     type Answer = Value;
     type Error = UnlistedCode;
@@ -2173,7 +2187,7 @@ impl Method for GrantsUnsubscribe {
     const NAME: &'static str = "grants.unsubscribe";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sharing.read");
     type Params = dto::GrantsUnsubscribeParams;
     type Answer = dto::ConversationSubscribeResult;
     type Error = UnlistedCode;
@@ -2183,7 +2197,7 @@ impl Method for ConversationSubscribe {
     const NAME: &'static str = "conversation.subscribe";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.read");
     type Params = dto::ConversationSubscribeParams;
     type Answer = dto::ConversationSubscribeResult;
     type Error = UnlistedCode;
@@ -2193,7 +2207,7 @@ impl Method for ConversationSubscribeList {
     const NAME: &'static str = "conversation.subscribeList";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.read");
     type Params = dto::ConversationSubscribeListParams;
     type Answer = dto::ConversationSubscribeResult;
     type Error = UnlistedCode;
@@ -2203,7 +2217,7 @@ impl Method for ConversationUnsubscribe {
     const NAME: &'static str = "conversation.unsubscribe";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.read");
     type Params = dto::ConversationUnsubscribeParams;
     type Answer = dto::ConversationSubscribeResult;
     type Error = UnlistedCode;
@@ -2273,7 +2287,7 @@ impl Method for ConversationPermissionRules {
     const NAME: &'static str = "conversation.permissionRules";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.read");
     type Params = dto::ConversationPermissionRulesParams;
     type Answer = dto::ConversationPermissionRulesResult;
     type Error = UnlistedCode;
@@ -2283,7 +2297,7 @@ impl Method for ConversationRevokePermissionRule {
     const NAME: &'static str = "conversation.revokePermissionRule";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationRevokePermissionRuleParams;
     type Answer = dto::ConversationRevokePermissionRuleResult;
     type Error = UnlistedCode;
@@ -2293,7 +2307,7 @@ impl Method for WorkspacePublish {
     const NAME: &'static str = "workspace.publish";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("window.change");
     type Params = dto::WorkspacePublishParams;
     type Answer = dto::WorkspacePublishResult;
     type Error = UnlistedCode;
@@ -2303,7 +2317,7 @@ impl Method for WorkspaceAnswer {
     const NAME: &'static str = "workspace.answer";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("window.change");
     type Params = dto::WorkspaceAnswerParams;
     type Answer = dto::WorkspaceAnswerResult;
     type Error = UnlistedCode;
@@ -2313,7 +2327,7 @@ impl Method for WorkspaceRead {
     const NAME: &'static str = "workspace.read";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("window.read");
     type Params = NoParams;
     type Answer = dto::WorkspaceReadResult;
     type Error = UnlistedCode;
@@ -2323,7 +2337,7 @@ impl Method for WorkspaceArrange {
     const NAME: &'static str = "workspace.arrange";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("window.change");
     type Params = dto::WorkspaceArrangeParams;
     type Answer = dto::WorkspaceControlResult;
     type Error = UnlistedCode;
@@ -2333,7 +2347,7 @@ impl Method for WorkspaceClosePane {
     const NAME: &'static str = "workspace.closePane";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("window.change");
     type Params = dto::WorkspaceClosePaneParams;
     type Answer = dto::WorkspaceControlResult;
     type Error = UnlistedCode;
@@ -2343,7 +2357,7 @@ impl Method for ChannelCreate {
     const NAME: &'static str = "channel.create";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("projects.change");
     type Params = dto::ChannelCreateParams;
     type Answer = dto::ChannelCreateResult;
     type Error = dto::ChannelErrorCode;
@@ -2353,7 +2367,7 @@ impl Method for OwnerTransfer {
     const NAME: &'static str = "owner.transfer";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::OwnerTransferParams;
     type Answer = dto::OwnerTransferResult;
     type Error = dto::ChannelErrorCode;
@@ -2363,7 +2377,7 @@ impl Method for OwnerChoices {
     const NAME: &'static str = "owner.choices";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.read");
     type Params = NoParams;
     type Answer = dto::OwnerChoicesResult;
     type Error = dto::ChannelErrorCode;
@@ -2373,7 +2387,7 @@ impl Method for OwnerPeople {
     const NAME: &'static str = "owner.people";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.read");
     type Params = dto::OwnerPeopleParams;
     type Answer = dto::OwnerPeopleResult;
     type Error = dto::ChannelErrorCode;
@@ -2383,7 +2397,7 @@ impl Method for ChannelList {
     const NAME: &'static str = "channel.list";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("projects.read");
     type Params = dto::ChannelListParams;
     type Answer = dto::ChannelListResult;
     type Error = dto::ChannelErrorCode;
@@ -2393,7 +2407,7 @@ impl Method for ChannelSetCoordinator {
     const NAME: &'static str = "channel.setCoordinator";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("projects.change");
     type Params = dto::ChannelSetCoordinatorParams;
     type Answer = dto::ChannelSetCoordinatorResult;
     type Error = dto::ChannelErrorCode;
@@ -2403,7 +2417,7 @@ impl Method for ChannelSetDefaults {
     const NAME: &'static str = "channel.setDefaults";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("projects.change");
     type Params = dto::ChannelSetDefaultsParams;
     type Answer = dto::ChannelSetDefaultsResult;
     type Error = dto::ChannelErrorCode;
@@ -2413,7 +2427,7 @@ impl Method for ChannelSetHome {
     const NAME: &'static str = "channel.setHome";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("projects.change");
     type Params = dto::ChannelSetHomeParams;
     type Answer = dto::ChannelSetHomeResult;
     type Error = dto::ChannelErrorCode;
@@ -2423,7 +2437,7 @@ impl Method for ChannelFolderPack {
     const NAME: &'static str = "channel.folderPack";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("projects.change");
     type Params = dto::ChannelFolderPackParams;
     type Answer = dto::ChannelFolderPackResult;
     type Error = dto::ChannelErrorCode;
@@ -2433,7 +2447,7 @@ impl Method for ChannelFolderRead {
     const NAME: &'static str = "channel.folderRead";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("projects.read");
     type Params = dto::ChannelFolderReadParams;
     type Answer = dto::ChannelFolderReadResult;
     type Error = dto::ChannelErrorCode;
@@ -2443,7 +2457,7 @@ impl Method for ChannelIcon {
     const NAME: &'static str = "channel.icon";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("projects.read");
     type Params = dto::ChannelIconParams;
     type Answer = dto::ChannelIconResult;
     type Error = dto::ChannelErrorCode;
@@ -2453,7 +2467,7 @@ impl Method for ChannelFolderSeed {
     const NAME: &'static str = "channel.folderSeed";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("projects.change");
     type Params = dto::ChannelFolderSeedParams;
     type Answer = dto::ChannelFolderSeedResult;
     type Error = dto::ChannelErrorCode;
@@ -2463,7 +2477,7 @@ impl Method for ReplyStyleRead {
     const NAME: &'static str = "replyStyle.read";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("projects.read");
     type Params = dto::ReplyStyleReadParams;
     type Answer = dto::ReplyStyles;
     type Error = UnlistedCode;
@@ -2473,7 +2487,7 @@ impl Method for ReplyStyleSet {
     const NAME: &'static str = "replyStyle.set";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("projects.change");
     type Params = dto::ReplyStyleSetParams;
     type Answer = dto::ReplyStyles;
     type Error = UnlistedCode;
@@ -2483,7 +2497,7 @@ impl Method for ConversationSubscribeEvents {
     const NAME: &'static str = "conversation.subscribeEvents";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.read");
     type Params = dto::ConversationSubscribeEventsParams;
     type Answer = dto::ConversationSubscribeResult;
     type Error = UnlistedCode;
@@ -2493,7 +2507,7 @@ impl Method for ConversationReadEarlier {
     const NAME: &'static str = "conversation.readEarlier";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.read");
     type Params = dto::ConversationReadEarlierParams;
     type Answer = dto::ConversationEarlier;
     type Error = UnlistedCode;
@@ -2543,7 +2557,7 @@ impl Method for ConversationPeek {
     const NAME: &'static str = "conversation.peek";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.read");
     type Params = dto::ConversationReadParams;
     type Answer = dto::ConversationPeekResult;
     type Error = UnlistedCode;
@@ -2553,7 +2567,7 @@ impl Method for ConversationSetModel {
     const NAME: &'static str = "conversation.setModel";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationSetModelParams;
     type Answer = dto::ConversationSetModelResult;
     type Error = UnlistedCode;
@@ -2563,7 +2577,7 @@ impl Method for ConversationSwitchAgent {
     const NAME: &'static str = "conversation.switchAgent";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationSwitchAgentParams;
     type Answer = dto::ConversationSwitchAgentResult;
     type Error = UnlistedCode;
@@ -2573,7 +2587,7 @@ impl Method for ConversationStartFresh {
     const NAME: &'static str = "conversation.startFresh";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationStartFreshParams;
     type Answer = dto::ConversationMutationResult;
     type Error = UnlistedCode;
@@ -2583,7 +2597,7 @@ impl Method for ConversationFork {
     const NAME: &'static str = "conversation.fork";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationForkParams;
     type Answer = dto::ConversationCreateResult;
     type Error = UnlistedCode;
@@ -2973,7 +2987,7 @@ impl Method for ConversationResetSandbox {
     const NAME: &'static str = "conversation.resetSandbox";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationResetSandboxParams;
     type Answer = dto::ConversationResetSandboxResult;
     type Error = UnlistedCode;
@@ -3013,7 +3027,7 @@ impl Method for VoiceStartCall {
     const NAME: &'static str = "voice.startCall";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("voice.change");
     type Params = dto::VoiceStartCallParams;
     type Answer = dto::VoiceCall;
     type Error = UnlistedCode;
@@ -3033,7 +3047,7 @@ impl Method for VoiceRenewCall {
     const NAME: &'static str = "voice.renewCall";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("voice.change");
     type Params = dto::VoiceCallLeaseParams;
     type Answer = dto::VoiceCallLeaseResult;
     type Error = UnlistedCode;
@@ -3043,7 +3057,7 @@ impl Method for VoiceEndCall {
     const NAME: &'static str = "voice.endCall";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("voice.change");
     type Params = dto::VoiceCallLeaseParams;
     type Answer = dto::EmptyResult;
     type Error = UnlistedCode;
@@ -3183,7 +3197,7 @@ impl Method for IssueCreate {
     const NAME: &'static str = "issue.create";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("issues.change");
     type Params = dto::IssueCreateParams;
     type Answer = dto::IssueCreateResult;
     type Error = dto::IssueErrorCode;
@@ -3193,7 +3207,7 @@ impl Method for IssueList {
     const NAME: &'static str = "issue.list";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("issues.read");
     type Params = dto::IssueListParams;
     type Answer = dto::IssueListResult;
     type Error = dto::IssueErrorCode;
@@ -3203,7 +3217,7 @@ impl Method for IssueRead {
     const NAME: &'static str = "issue.read";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("issues.read");
     type Params = dto::IssueReadParams;
     type Answer = dto::IssueReadResult;
     type Error = dto::IssueErrorCode;
@@ -3213,7 +3227,7 @@ impl Method for IssueSlot {
     const NAME: &'static str = "issue.slot";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("issues.change");
     type Params = dto::IssueSlotParams;
     type Answer = dto::IssueSlotResult;
     type Error = dto::IssueErrorCode;
@@ -3223,7 +3237,7 @@ impl Method for IssueSlotCall {
     const NAME: &'static str = "issue.slotCall";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("issues.change");
     type Params = dto::IssueSlotCallParams;
     type Answer = dto::IssueSlotCallResult;
     type Error = dto::IssueErrorCode;
@@ -3233,7 +3247,7 @@ impl Method for IssueSlotClose {
     const NAME: &'static str = "issue.slotClose";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("issues.change");
     type Params = dto::IssueSlotCloseParams;
     type Answer = dto::EmptyResult;
     type Error = dto::IssueErrorCode;
@@ -3243,7 +3257,7 @@ impl Method for IssueReadText {
     const NAME: &'static str = "issue.readText";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("issues.read");
     type Params = dto::IssueReadTextParams;
     type Answer = dto::IssueReadTextResult;
     type Error = dto::IssueErrorCode;
@@ -3253,7 +3267,7 @@ impl Method for IssueUpdate {
     const NAME: &'static str = "issue.update";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("issues.change");
     type Params = dto::IssueUpdateParams;
     type Answer = dto::IssueUpdateResult;
     type Error = dto::IssueErrorCode;
@@ -3263,7 +3277,7 @@ impl Method for IssueSetStatus {
     const NAME: &'static str = "issue.setStatus";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("issues.change");
     type Params = dto::IssueSetStatusParams;
     type Answer = dto::IssueSetStatusResult;
     type Error = dto::IssueErrorCode;
@@ -3273,7 +3287,7 @@ impl Method for IssueHandOff {
     const NAME: &'static str = "issue.handOff";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("issues.change");
     type Params = dto::IssueHandOffParams;
     type Answer = dto::IssueHandOffResult;
     type Error = dto::IssueErrorCode;
@@ -3283,7 +3297,7 @@ impl Method for IssueSetHelper {
     const NAME: &'static str = "issue.setHelper";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("issues.change");
     type Params = dto::IssueSetHelperParams;
     type Answer = dto::IssueSetHelperResult;
     type Error = dto::IssueErrorCode;
@@ -3293,7 +3307,7 @@ impl Method for IssueComment {
     const NAME: &'static str = "issue.comment";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("issues.change");
     type Params = dto::IssueCommentParams;
     type Answer = dto::IssueCommentResult;
     type Error = dto::IssueErrorCode;
@@ -3303,7 +3317,7 @@ impl Method for IssueLinkExternal {
     const NAME: &'static str = "issue.linkExternal";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("issues.change");
     type Params = dto::IssueLinkExternalParams;
     type Answer = dto::IssueLinkExternalResult;
     type Error = dto::IssueErrorCode;
@@ -3313,7 +3327,7 @@ impl Method for ChangesRead {
     const NAME: &'static str = "changes.read";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::ChangeReads;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("projects.read");
     type Params = dto::ChangesReadParams;
     type Answer = dto::ChangesReadResult;
     type Error = dto::ChangesErrorCode;
@@ -3323,7 +3337,7 @@ impl Method for ChangesFile {
     const NAME: &'static str = "changes.file";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::ChangeReads;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("projects.read");
     type Params = dto::ChangesFileParams;
     type Answer = dto::ChangesFileResult;
     type Error = dto::ChangesErrorCode;
@@ -3333,7 +3347,7 @@ impl Method for ChangesGuideRead {
     const NAME: &'static str = "changes.guide.read";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::ChangeReads;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("projects.read");
     type Params = dto::ChangesGuideReadParams;
     type Answer = dto::ChangesGuideReadResult;
     type Error = dto::ChangesErrorCode;
@@ -3343,7 +3357,7 @@ impl Method for ChangesGuideSet {
     const NAME: &'static str = "changes.guide.set";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::ChangeReads;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("projects.change");
     type Params = dto::ChangesGuideSetParams;
     type Answer = dto::ChangesGuideSetResult;
     type Error = dto::ChangesErrorCode;
@@ -3353,7 +3367,7 @@ impl Method for IssueReadSource {
     const NAME: &'static str = "issue.readSource";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("issues.read");
     type Params = dto::IssueReadSourceParams;
     type Answer = dto::IssueSourceResult;
     type Error = dto::IssueErrorCode;
@@ -3363,7 +3377,7 @@ impl Method for IssueSetSource {
     const NAME: &'static str = "issue.setSource";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("issues.change");
     type Params = dto::IssueSetSourceParams;
     type Answer = dto::IssueSourceResult;
     type Error = dto::IssueErrorCode;
@@ -3373,7 +3387,7 @@ impl Method for IssueSync {
     const NAME: &'static str = "issue.sync";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("issues.change");
     type Params = dto::IssueSyncParams;
     type Answer = dto::IssueSyncResult;
     type Error = dto::IssueErrorCode;
@@ -3383,7 +3397,7 @@ impl Method for IssueReadGithub {
     const NAME: &'static str = "issue.readGithub";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("issues.read");
     type Params = dto::IssueReadGithubParams;
     type Answer = dto::IssueReadGithubResult;
     type Error = dto::IssueErrorCode;
@@ -3393,7 +3407,7 @@ impl Method for IssueSubscribe {
     const NAME: &'static str = "issue.subscribe";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("issues.read");
     type Params = dto::IssueSubscribeParams;
     type Answer = dto::IssueSubscribeResult;
     type Error = UnlistedCode;
@@ -3403,7 +3417,7 @@ impl Method for IssuePage {
     const NAME: &'static str = "issue.page";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("issues.read");
     type Params = dto::IssuePageParams;
     type Answer = dto::IssuePageResult;
     type Error = UnlistedCode;
@@ -3413,7 +3427,7 @@ impl Method for IssueUnsubscribe {
     const NAME: &'static str = "issue.unsubscribe";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("issues.read");
     type Params = dto::IssueUnsubscribeParams;
     type Answer = dto::ConversationSubscribeResult;
     type Error = UnlistedCode;
@@ -3423,7 +3437,7 @@ impl Method for ShareGrant {
     const NAME: &'static str = "share.grant";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sharing.change");
     type Params = dto::ShareGrantParams;
     type Answer = dto::ShareChangeResult;
     type Error = dto::ShareErrorCode;
@@ -3433,7 +3447,7 @@ impl Method for ShareRevoke {
     const NAME: &'static str = "share.revoke";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sharing.change");
     type Params = dto::ShareRevokeParams;
     type Answer = dto::ShareChangeResult;
     type Error = dto::ShareErrorCode;
@@ -3443,7 +3457,7 @@ impl Method for ShareList {
     const NAME: &'static str = "share.list";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sharing.read");
     type Params = dto::ShareListParams;
     type Answer = dto::ShareListResult;
     type Error = dto::ShareErrorCode;
@@ -3453,7 +3467,7 @@ impl Method for ShareReceived {
     const NAME: &'static str = "share.received";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sharing.read");
     type Params = dto::ShareReceivedParams;
     type Answer = dto::ShareReceivedResult;
     type Error = dto::ShareErrorCode;
@@ -3463,7 +3477,7 @@ impl Method for ShareChats {
     const NAME: &'static str = "share.chats";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sharing.read");
     type Params = dto::ShareChatsParams;
     type Answer = dto::ShareChatsResult;
     type Error = dto::ShareErrorCode;
@@ -3473,7 +3487,7 @@ impl Method for ShareCandidates {
     const NAME: &'static str = "share.candidates";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sharing.read");
     type Params = dto::ShareCandidatesParams;
     type Answer = dto::ShareCandidatesResult;
     type Error = dto::ShareErrorCode;
@@ -3483,7 +3497,7 @@ impl Method for OrgKeys {
     const NAME: &'static str = "org.keys";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.read");
     type Params = NoParams;
     type Answer = dto::OrgKeysResult;
     type Error = dto::OrgErrorCode;
@@ -3493,7 +3507,7 @@ impl Method for OrgAttestGateway {
     const NAME: &'static str = "org.attestGateway";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::OrgAttestGatewayParams;
     type Answer = dto::OrgStatementResult;
     type Error = dto::OrgErrorCode;
@@ -3503,7 +3517,7 @@ impl Method for OrgAttestSession {
     const NAME: &'static str = "org.attestSession";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::OrgAttestSessionParams;
     type Answer = dto::OrgStatementResult;
     type Error = dto::OrgErrorCode;
@@ -3513,7 +3527,7 @@ impl Method for ShareOffer {
     const NAME: &'static str = "share.offer";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sharing.change");
     type Params = dto::ShareOfferParams;
     type Answer = dto::ShareOfferResult;
     type Error = dto::OrgErrorCode;
@@ -3523,7 +3537,7 @@ impl Method for ShareOfferRevoke {
     const NAME: &'static str = "share.offerRevoke";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sharing.change");
     type Params = dto::ShareOfferRevokeParams;
     type Answer = dto::EmptyResult;
     type Error = dto::OrgErrorCode;
@@ -3533,7 +3547,7 @@ impl Method for ShareOffers {
     const NAME: &'static str = "share.offers";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sharing.read");
     type Params = dto::ShareOffersParams;
     type Answer = dto::ShareOffersResult;
     type Error = dto::OrgErrorCode;
@@ -3573,7 +3587,7 @@ impl Method for EnterpriseStatus {
     const NAME: &'static str = "enterprise.status";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.read");
     type Params = NoParams;
     type Answer = dto::EnterpriseStatusResult;
     type Error = UnlistedCode;
@@ -3623,7 +3637,7 @@ impl Method for EnterpriseInvites {
     const NAME: &'static str = "enterprise.invites";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.read");
     type Params = NoParams;
     type Answer = dto::EnterpriseInvitesResult;
     type Error = UnlistedCode;
@@ -3633,7 +3647,7 @@ impl Method for EnterprisePrepareAdmin {
     const NAME: &'static str = "enterprise.prepareAdmin";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.read");
     type Params = dto::EnterprisePrepareAdminParams;
     type Answer = dto::EnterprisePrepareAdminResult;
     type Error = UnlistedCode;
@@ -3643,7 +3657,7 @@ impl Method for EnterpriseInvite {
     const NAME: &'static str = "enterprise.invite";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::EnterpriseInviteParams;
     type Answer = dto::EnterpriseInviteResult;
     type Error = UnlistedCode;
@@ -3653,7 +3667,7 @@ impl Method for EnterpriseWithdrawInvite {
     const NAME: &'static str = "enterprise.withdrawInvite";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::EnterpriseWithdrawInviteParams;
     type Answer = dto::EnterpriseRevisionResult;
     type Error = UnlistedCode;
@@ -3663,7 +3677,7 @@ impl Method for EnterpriseRemoveOrg {
     const NAME: &'static str = "enterprise.removeOrg";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::EnterpriseRemoveOrgParams;
     type Answer = dto::EnterpriseRevisionResult;
     type Error = UnlistedCode;
@@ -3673,7 +3687,7 @@ impl Method for EnterpriseSetPolicy {
     const NAME: &'static str = "enterprise.setPolicy";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::EnterpriseSetPolicyParams;
     type Answer = dto::EnterpriseRevisionResult;
     type Error = UnlistedCode;
@@ -3683,7 +3697,7 @@ impl Method for EnterpriseSetIdentity {
     const NAME: &'static str = "enterprise.setIdentity";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::EnterpriseSetIdentityParams;
     type Answer = dto::EnterpriseRevisionResult;
     type Error = UnlistedCode;
@@ -3693,7 +3707,7 @@ impl Method for EnterpriseAdminsSet {
     const NAME: &'static str = "enterprise.admins.set";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::EnterpriseAdminsSetParams;
     type Answer = dto::EnterpriseRevisionResult;
     type Error = UnlistedCode;
@@ -3703,7 +3717,7 @@ impl Method for EnterprisePersonRename {
     const NAME: &'static str = "enterprise.person.rename";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::EnterprisePersonRenameParams;
     type Answer = dto::EnterpriseRevisionResult;
     type Error = UnlistedCode;
@@ -3713,7 +3727,7 @@ impl Method for EnterprisePersonSuspend {
     const NAME: &'static str = "enterprise.person.suspend";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::EnterprisePersonStandingParams;
     type Answer = dto::EnterpriseRevisionResult;
     type Error = UnlistedCode;
@@ -3723,7 +3737,7 @@ impl Method for EnterprisePersonRemove {
     const NAME: &'static str = "enterprise.person.remove";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::EnterprisePersonStandingParams;
     type Answer = dto::EnterpriseRevisionResult;
     type Error = UnlistedCode;
@@ -3733,7 +3747,7 @@ impl Method for EnterprisePersonRestore {
     const NAME: &'static str = "enterprise.person.restore";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::EnterprisePersonStandingParams;
     type Answer = dto::EnterpriseRevisionResult;
     type Error = UnlistedCode;
@@ -3753,7 +3767,7 @@ impl Method for OrgPolicyGet {
     const NAME: &'static str = "org.policy.get";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.read");
     type Params = NoParams;
     type Answer = dto::OrgPolicyGetResult;
     type Error = dto::OrgPolicyErrorCode;
@@ -3773,7 +3787,7 @@ impl Method for DirectorySearch {
     const NAME: &'static str = "directory.search";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.read");
     type Params = dto::DirectorySearchParams;
     type Answer = dto::DirectorySearchResult;
     type Error = dto::DirectoryErrorCode;
@@ -3783,7 +3797,7 @@ impl Method for DirectoryTeams {
     const NAME: &'static str = "directory.teams";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.read");
     type Params = dto::DirectoryTeamsParams;
     type Answer = dto::DirectoryTeamsResult;
     type Error = dto::DirectoryErrorCode;
@@ -3793,7 +3807,7 @@ impl Method for OrgLinkStatus {
     const NAME: &'static str = "org.linkStatus";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.read");
     type Params = NoParams;
     type Answer = dto::OrgLinkStatusResult;
     type Error = dto::OrgLinkErrorCode;
@@ -3803,7 +3817,7 @@ impl Method for GuestRefresh {
     const NAME: &'static str = "guest.refresh";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sharing.change");
     type Params = dto::GuestRefreshParams;
     type Answer = dto::GuestRefreshResult;
     type Error = dto::GuestErrorCode;
@@ -3933,7 +3947,7 @@ impl Method for ProfileList {
     const NAME: &'static str = "profile.list";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.read");
     type Params = dto::ProfileListParams;
     type Answer = dto::ProfileListResult;
     type Error = dto::ProfileErrorCode;
@@ -3943,7 +3957,7 @@ impl Method for ProfileSave {
     const NAME: &'static str = "profile.save";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::ProfileSaveParams;
     type Answer = dto::ProfileChangeResult;
     type Error = dto::ProfileErrorCode;
@@ -3953,7 +3967,7 @@ impl Method for ProfileRemove {
     const NAME: &'static str = "profile.remove";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::ProfileRemoveParams;
     type Answer = dto::ProfileChangeResult;
     type Error = dto::ProfileErrorCode;
@@ -3963,7 +3977,7 @@ impl Method for ProfileAttachConnector {
     const NAME: &'static str = "profile.attachConnector";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::ProfileConnectorParams;
     type Answer = dto::ProfileChangeResult;
     type Error = dto::ProfileErrorCode;
@@ -3973,7 +3987,7 @@ impl Method for ProfileDetachConnector {
     const NAME: &'static str = "profile.detachConnector";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::ProfileConnectorParams;
     type Answer = dto::ProfileChangeResult;
     type Error = dto::ProfileErrorCode;
@@ -3983,7 +3997,7 @@ impl Method for ConnectorList {
     const NAME: &'static str = "connector.list";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.read");
     type Params = dto::ConnectorListParams;
     type Answer = dto::ConnectorListResult;
     type Error = dto::ConnectorErrorCode;
@@ -3993,7 +4007,7 @@ impl Method for ConnectorCreate {
     const NAME: &'static str = "connector.create";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::ConnectorCreateParams;
     type Answer = dto::ConnectorChangeResult;
     type Error = dto::ConnectorErrorCode;
@@ -4003,7 +4017,7 @@ impl Method for ConnectorRemove {
     const NAME: &'static str = "connector.remove";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::ConnectorRefParams;
     type Answer = dto::ConnectorChangeResult;
     type Error = dto::ConnectorErrorCode;
@@ -4013,7 +4027,7 @@ impl Method for ConversationSetProfile {
     const NAME: &'static str = "conversation.setProfile";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationSetProfileParams;
     type Answer = dto::ConversationMutationResult;
     type Error = UnlistedCode;
@@ -4023,7 +4037,7 @@ impl Method for ConnectorAuthorize {
     const NAME: &'static str = "connector.authorize";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::ConnectorRefParams;
     type Answer = dto::ConnectorAuthorizeResult;
     type Error = dto::ConnectorErrorCode;
@@ -4033,7 +4047,7 @@ impl Method for ConnectorRevoke {
     const NAME: &'static str = "connector.revoke";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::ConnectorRefParams;
     type Answer = dto::ConnectorChangeResult;
     type Error = dto::ConnectorErrorCode;
@@ -4043,7 +4057,7 @@ impl Method for GithubAppRead {
     const NAME: &'static str = "githubApp.read";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.read");
     type Params = dto::GithubAppReadParams;
     type Answer = dto::GithubAppReadResult;
     type Error = dto::ConnectorErrorCode;
@@ -4053,7 +4067,7 @@ impl Method for GithubAppRegister {
     const NAME: &'static str = "githubApp.register";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::GithubAppRegisterParams;
     type Answer = dto::GithubAppRegisterResult;
     type Error = dto::ConnectorErrorCode;
@@ -4163,7 +4177,7 @@ impl Method for ArtifactCreate {
     const NAME: &'static str = "artifact.create";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("artifacts.change");
     type Params = dto::ArtifactCreateParams;
     type Answer = dto::ArtifactPlacement;
     type Error = dto::LibraryErrorCode;
@@ -4173,7 +4187,7 @@ impl Method for ArtifactRename {
     const NAME: &'static str = "artifact.rename";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("artifacts.change");
     type Params = dto::ArtifactRenameParams;
     type Answer = dto::ArtifactPlacement;
     type Error = dto::LibraryErrorCode;
@@ -4183,7 +4197,7 @@ impl Method for ArtifactMove {
     const NAME: &'static str = "artifact.move";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("artifacts.change");
     type Params = dto::ArtifactMoveParams;
     type Answer = dto::ArtifactPlacement;
     type Error = dto::LibraryErrorCode;
@@ -4193,7 +4207,7 @@ impl Method for ArtifactDelete {
     const NAME: &'static str = "artifact.delete";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("artifacts.change");
     type Params = dto::ArtifactDeleteParams;
     type Answer = dto::LibraryChangeResult;
     type Error = dto::LibraryErrorCode;
@@ -4213,7 +4227,7 @@ impl Method for ArtifactLink {
     const NAME: &'static str = "artifact.link";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("artifacts.change");
     type Params = dto::ArtifactLinkParams;
     type Answer = dto::LibraryChangeResult;
     type Error = dto::LibraryErrorCode;
@@ -4223,30 +4237,20 @@ impl Method for ArtifactUnlink {
     const NAME: &'static str = "artifact.unlink";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("artifacts.change");
     type Params = dto::ArtifactLinkParams;
     type Answer = dto::LibraryChangeResult;
     type Error = dto::LibraryErrorCode;
 }
-pub struct ArtifactSubscribe;
-impl Method for ArtifactSubscribe {
-    const NAME: &'static str = "artifact.subscribe";
+pub struct ArtifactFollow;
+impl Method for ArtifactFollow {
+    const NAME: &'static str = "artifact.follow";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.read");
-    type Params = dto::ArtifactSubscribeParams;
-    type Answer = dto::ArtifactSubscribeResult;
-    type Error = UnlistedCode;
-}
-pub struct ArtifactUnsubscribe;
-impl Method for ArtifactUnsubscribe {
-    const NAME: &'static str = "artifact.unsubscribe";
-    const CHANGES: bool = false;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
-    type Params = dto::ArtifactUnsubscribeParams;
-    type Answer = dto::ConversationSubscribeResult;
-    type Error = UnlistedCode;
+    type Params = dto::ArtifactFollowParams;
+    type Answer = dto::EmptyResult;
+    type Error = ArtifactFollowError;
 }
 pub struct FolderList;
 impl Method for FolderList {
@@ -4263,7 +4267,7 @@ impl Method for FolderCreate {
     const NAME: &'static str = "folder.create";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("artifacts.change");
     type Params = dto::FolderCreateParams;
     type Answer = dto::FolderChangeResult;
     type Error = dto::LibraryErrorCode;
@@ -4273,7 +4277,7 @@ impl Method for FolderRename {
     const NAME: &'static str = "folder.rename";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("artifacts.change");
     type Params = dto::FolderRenameParams;
     type Answer = dto::FolderChangeResult;
     type Error = dto::LibraryErrorCode;
@@ -4283,7 +4287,7 @@ impl Method for FolderMove {
     const NAME: &'static str = "folder.move";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("artifacts.change");
     type Params = dto::FolderMoveParams;
     type Answer = dto::FolderChangeResult;
     type Error = dto::LibraryErrorCode;
@@ -4293,7 +4297,7 @@ impl Method for FolderDelete {
     const NAME: &'static str = "folder.delete";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("artifacts.change");
     type Params = dto::FolderDeleteParams;
     type Answer = dto::LibraryChangeResult;
     type Error = dto::LibraryErrorCode;
@@ -4343,7 +4347,7 @@ impl Method for DocChange {
     const NAME: &'static str = "doc.change";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("docs.change");
     type Params = dto::DocChangeParams;
     type Answer = dto::DocChangeResult;
     type Error = dto::DocErrorCode;
@@ -4363,7 +4367,7 @@ impl Method for DocDone {
     const NAME: &'static str = "doc.done";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.write");
+    const GRANT: Option<&'static str> = Some("docs.change");
     type Params = dto::DocDoneParams;
     type Answer = dto::DocDoneResult;
     type Error = dto::DocErrorCode;

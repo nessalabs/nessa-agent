@@ -17,7 +17,7 @@ sources:
   - crates/nessa-gateway/src/product/voice.rs
   - crates/nessa-conversation/src/application/service/voice_reads.rs
   - crates/nessa-conversation/src/application/service/settle.rs
-  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/decisions.cedar
+  - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/decisions.cedar
   - src/desktop/voice/application/voice-controller.ts
   - src/desktop/workspace/model/decisions-viewer.ts
   - src/desktop/workspace/ui/decisions/decisions-talk.tsx
