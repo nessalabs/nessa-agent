@@ -13,6 +13,7 @@ nessa-https-archives = { path = "../nessa-https-archives" }
 nessa-auth-core = { path = "../nessa-auth-core" }
 nessa-deployment-core = { path = "../nessa-deployment-core" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
+nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-mcp-auth-core = { path = "../nessa-mcp-auth-core" }
 nessa-sdk = { path = "../nessa-sdk" }
 nessa-sql = { path = "../nessa-sql" }
@@ -34,6 +35,7 @@ url = "2"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
+nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 tokio = { version = "1", features = ["test-util"] }
 
 [[test]]

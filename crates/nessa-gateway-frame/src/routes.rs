@@ -64,8 +64,26 @@ impl Routes {
         self
     }
 
+    #[must_use]
+    pub fn set_up(mut self, area: Self) -> Self {
+        for (name, route) in area.by_name {
+            let waits = |route: &Route| route.start.is_none();
+            assert!(
+                self.by_name.get(name).is_some_and(waits),
+                "{name} is not a method that waits to be set up"
+            );
+            self.by_name.insert(name, route);
+        }
+        self
+    }
+
     pub fn answers(&self, method: &str) -> bool {
         self.by_name.contains_key(method)
+    }
+
+    pub fn waiting(&self) -> Vec<&'static str> {
+        let waits = self.by_name.values().filter(|route| route.start.is_none());
+        waits.map(|route| route.name).collect()
     }
 
     pub(crate) fn find(&self, method: &str) -> Option<&Route> {

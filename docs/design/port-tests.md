@@ -57,6 +57,15 @@ take the fake by the feature. nessa-conversation does this for remembered rules
 and waiting reviews, and nessa-gateway's tests use its
 [fake](../../crates/nessa-conversation/src/application/stand_ins/permission_rules.rs).
 
+Agent programs have this too, behind the engine's existing `test-support` feature: one
+[contract](../../crates/nessa-agent-engine/src/agent_execution/providers/contract_tests.rs)
+runs on the engine's
+[`StandInAgent`](../../crates/nessa-agent-engine/src/agent_execution/providers/stand_in.rs)
+and on every program nessa-acp runs. A test that needs an agent takes the
+stand-in, and tells it which turn stalls, dies, is unreadable or loses its answer.
+The engine names itself in its own `[dev-dependencies]` because its tests are a
+separate program, which `any(test, …)` does not reach.
+
 ## What goes in the contract, and what doesn't
 
 - In it: what the caller relies on. A write can be read back, a stale guard is

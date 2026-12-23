@@ -402,6 +402,98 @@ impl ErrorCode for ArtifactFollowError {
         }
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderListError {
+    LibraryStorageUnavailable,
+}
+impl ErrorCode for FolderListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::LibraryStorageUnavailable => "library_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderCreateError {
+    FolderNotFound,
+    ProjectNotFound,
+    DifferentOwner,
+    LibraryLimitReached,
+    RequestConflict,
+    LibraryStorageUnavailable,
+}
+impl ErrorCode for FolderCreateError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FolderNotFound => "folder_not_found",
+            Self::ProjectNotFound => "project_not_found",
+            Self::DifferentOwner => "different_owner",
+            Self::LibraryLimitReached => "library_limit_reached",
+            Self::RequestConflict => "request_conflict",
+            Self::LibraryStorageUnavailable => "library_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderRenameError {
+    FolderNotFound,
+    StaleChange,
+    RequestConflict,
+    LibraryStorageUnavailable,
+}
+impl ErrorCode for FolderRenameError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FolderNotFound => "folder_not_found",
+            Self::StaleChange => "stale_change",
+            Self::RequestConflict => "request_conflict",
+            Self::LibraryStorageUnavailable => "library_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderMoveError {
+    FolderNotFound,
+    ProjectNotFound,
+    FolderCycle,
+    DifferentOwner,
+    LibraryLimitReached,
+    RequestConflict,
+    LibraryStorageUnavailable,
+}
+impl ErrorCode for FolderMoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FolderNotFound => "folder_not_found",
+            Self::ProjectNotFound => "project_not_found",
+            Self::FolderCycle => "folder_cycle",
+            Self::DifferentOwner => "different_owner",
+            Self::LibraryLimitReached => "library_limit_reached",
+            Self::RequestConflict => "request_conflict",
+            Self::LibraryStorageUnavailable => "library_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderDeleteError {
+    FolderNotFound,
+    RequestConflict,
+    LibraryStorageUnavailable,
+}
+impl ErrorCode for FolderDeleteError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FolderNotFound => "folder_not_found",
+            Self::RequestConflict => "request_conflict",
+            Self::LibraryStorageUnavailable => "library_storage_unavailable",
+        }
+    }
+}
 pub struct SessionAuthenticate;
 impl Method for SessionAuthenticate {
     const NAME: &'static str = "session.authenticate";
@@ -4260,7 +4352,7 @@ impl Method for FolderList {
     const GRANT: Option<&'static str> = Some("conversation.read");
     type Params = dto::FolderListParams;
     type Answer = dto::FolderListResult;
-    type Error = dto::LibraryErrorCode;
+    type Error = FolderListError;
 }
 pub struct FolderCreate;
 impl Method for FolderCreate {
@@ -4270,7 +4362,7 @@ impl Method for FolderCreate {
     const GRANT: Option<&'static str> = Some("artifacts.change");
     type Params = dto::FolderCreateParams;
     type Answer = dto::FolderChangeResult;
-    type Error = dto::LibraryErrorCode;
+    type Error = FolderCreateError;
 }
 pub struct FolderRename;
 impl Method for FolderRename {
@@ -4280,7 +4372,7 @@ impl Method for FolderRename {
     const GRANT: Option<&'static str> = Some("artifacts.change");
     type Params = dto::FolderRenameParams;
     type Answer = dto::FolderChangeResult;
-    type Error = dto::LibraryErrorCode;
+    type Error = FolderRenameError;
 }
 pub struct FolderMove;
 impl Method for FolderMove {
@@ -4290,7 +4382,7 @@ impl Method for FolderMove {
     const GRANT: Option<&'static str> = Some("artifacts.change");
     type Params = dto::FolderMoveParams;
     type Answer = dto::FolderChangeResult;
-    type Error = dto::LibraryErrorCode;
+    type Error = FolderMoveError;
 }
 pub struct FolderDelete;
 impl Method for FolderDelete {
@@ -4300,7 +4392,7 @@ impl Method for FolderDelete {
     const GRANT: Option<&'static str> = Some("artifacts.change");
     type Params = dto::FolderDeleteParams;
     type Answer = dto::LibraryChangeResult;
-    type Error = dto::LibraryErrorCode;
+    type Error = FolderDeleteError;
 }
 pub struct DocJoin;
 impl Method for DocJoin {

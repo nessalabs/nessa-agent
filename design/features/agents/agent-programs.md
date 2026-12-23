@@ -58,10 +58,14 @@ flowchart LR
   Required scenarios: adapter-not-named
 - **PROGRAM-003**: An agent program is one module of the adapter and one line in its list. Shared adapter code names no program.
   Required scenarios: one-line-each, shared-code-names-no-program
+- **PROGRAM-004**: Every agent program keeps one contract: turns are answered in order under their own id, a refused handoff sends nothing, one turn runs at a time, a turn dropped or closed before its files were ready was never sent and leaves nothing behind, cancelling a turn leaves the session running, a close ends the running turn as cancelled and says so when a failure or a deadline was the reason, a second close says what the first said, a failure no one heard of is told to the next turn once, a session no one holds or reads ends its agent, a closed session takes another turn and comes back under its id, and an agent that dies, answers something unreadable or loses its answer is cleaned up and never reported as finished. The stand-in keeps the same contract as the real programs.
+  Required scenarios: every-program, a-catalog-agent, stand-in
 - **PROGRAM-005**: The adapter says where an agent's own login lives for exactly the agents whose descriptor says they run on one.
   Required scenarios: own-logins-match-descriptors
 - **PROGRAM-006**: A program the gateway starts gets exactly the arguments, folder and variables it was given and none of the gateway's own, its cleanup says the same thing twice, and a program that is not there is refused. The stand-in keeps the same contract as the real one.
   Required scenarios: stand-in, supervised
+- **PROGRAM-007**: A turn whose agent dies, answers something unreadable or loses its answer is saved as failed, with why and with what the agent had said, and is sent once. A turn whose agent goes silent ends as cancelled when the agent is closed.
+  Required scenarios: broken-turns-settle, stalled-turn-ends-with-close
 
 ## Checks
 
@@ -70,5 +74,10 @@ flowchart LR
 | PROGRAM-001 | `spec_program_001_bound_with_this_start` in `crates/nessa-acp/tests/acp/contracts/programs.rs`; the gateway's side is `spec_program_001_*` in `crates/nessa-gateway/tests/agents/launched_provider.rs` |
 | PROGRAM-002 | `scripts/architecture/agent-programs.test.mjs` |
 | PROGRAM-003 | `scripts/architecture/agent-programs.test.mjs`; `spec_agent_001_registries_match_descriptors` holds the list to the descriptors |
+| PROGRAM-004 | `agent_program_contract` in `crates/nessa-agent-engine/src/agent_execution/providers/contract_tests.rs`, run on the stand-in in `crates/nessa-agent-engine/tests/application/agent_execution/providers/stand_in.rs` and on every program in `crates/nessa-acp/tests/acp/contracts/programs.rs` |
 | PROGRAM-005 | `spec_program_005_own_logins_match_descriptors` in `crates/nessa-acp/tests/acp/vendors.rs` |
 | PROGRAM-006 | `local_programs_contract` in `crates/nessa-gateway/src/core/local_programs/contract_tests.rs`, run on the stand-in there and on the real one in `crates/nessa-server/src/infrastructure/local_programs.rs` |
+| PROGRAM-007 | `spec_program_007_*` in `crates/nessa-agent-engine/tests/application/agent_execution/providers/stand_in.rs` |
+
+Claude, Codex, OpenCode and Kiro each run a whole conversation in the evaluation
+suite's `provider-conversation-lifecycle` story (TURN-001).

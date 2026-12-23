@@ -22,7 +22,7 @@ use nessa_artifacts::{
     application::{
         ArtifactOwner, ArtifactStore, ArtifactWrite, VersionAsk, VersionDraft, WriteTarget,
     },
-    infrastructure::{Faults, FaultyRecords, MemoryBytes, MemoryRecords, RecordsFault},
+    infrastructure::{Faults, FaultyRecords, Gate, MemoryBytes, MemoryRecords, RecordsFault},
 };
 use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
 use nessa_auth::application::ports::AccessError;

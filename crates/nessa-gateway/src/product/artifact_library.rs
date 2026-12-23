@@ -8,6 +8,7 @@ use crate::conversation::application::{
     LibraryReach, LibraryRow, LibrarySort,
 };
 use crate::conversation::domain::ChannelId;
+use crate::conversation::library_wire::place_told;
 use nessa_artifacts::{application::LibraryPlace, domain::FolderId};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
@@ -184,7 +185,7 @@ fn wire_row(sort: LibrarySort, row: LibraryRow) -> ArtifactLibraryRow {
             LibraryReach::Share => ArtifactReach::Share,
         },
         channel_id: row.channel,
-        place: row.place.as_ref().map(super::folders::wire_place),
+        place: row.place.as_ref().map(place_told),
         change: row.artifact.change,
         chat_title: row.title,
         opened_at: row.artifact.opened_at_ms,

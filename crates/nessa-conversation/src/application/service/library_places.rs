@@ -198,7 +198,41 @@ impl ConversationService {
         change: LibraryChange,
     ) -> Result<Arranged, ConversationError> {
         let service = self.clone();
-        supervised(async move { service.change_library_admitted(&caller, change).await }).await
+        supervised(async move {
+            let changed = service
+                .change_library_admitted(&caller, change.clone())
+                .await;
+            match changed {
+                Err(
+                    gone @ (ConversationError::Library(LibraryRefusal::FolderNotFound)
+                    | ConversationError::ArtifactNotFound),
+                ) => service.arranged_before(&caller, change).await?.ok_or(gone),
+                changed => changed,
+            }
+        })
+        .await
+    }
+
+    async fn arranged_before(
+        &self,
+        caller: &ConversationCaller,
+        change: LibraryChange,
+    ) -> Result<Option<Arranged>, ConversationError> {
+        let ask = self.arrange_ask(caller, change)?;
+        self.artifacts()?.arranged(ask).await.map_err(store_error)
+    }
+
+    fn arrange_ask(
+        &self,
+        caller: &ConversationCaller,
+        change: LibraryChange,
+    ) -> Result<ArrangeAsk, ConversationError> {
+        let person = Owner::person(caller.organization_id.clone(), caller.principal_id.clone());
+        Ok(ArrangeAsk {
+            arrange: change.arrange(person, true),
+            by: caller.actor()?,
+            at_ms: self.inner.clock.unix_milliseconds(),
+        })
     }
 
     async fn change_library_admitted(
@@ -209,11 +243,7 @@ impl ConversationService {
         let _admission = self.admit().await?;
         let store = self.artifacts()?;
         let person = Owner::person(caller.organization_id.clone(), caller.principal_id.clone());
-        let ask = ArrangeAsk {
-            arrange: change.clone().arrange(person.clone(), true),
-            by: caller.actor()?,
-            at_ms: self.inner.clock.unix_milliseconds(),
-        };
+        let ask = self.arrange_ask(caller, change.clone())?;
         if let Some(before) = store.arranged(ask.clone()).await.map_err(store_error)? {
             return Ok(before);
         }

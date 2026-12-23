@@ -2950,7 +2950,6 @@ mod admission {
             state: state
                 .with_groups(
                     gateway.registry.clone(),
-                    crate::product::groups::tests::owning_nothing(),
                     gateway.registry.clone(),
                 )
                 .with_conversations(Arc::new(conversations))

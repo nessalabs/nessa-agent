@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
 mod caller;
+mod connection;
 mod end;
 mod enter;
 mod handle;
@@ -11,6 +12,10 @@ mod routes;
 pub mod testing;
 
 pub use caller::{AdmittedAs, Caller};
+pub use connection::{
+    ConnectionGone, ConnectionId, ConnectionIds, Event, OnConnection, OnConnections, Opened,
+    PerConnection, Tell, UntilItEnds,
+};
 pub use end::{End, How};
 pub use enter::{Admitted, Request, WayIn};
 pub use handle::{Handle, Refused};

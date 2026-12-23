@@ -1462,6 +1462,29 @@ fn startup_logs_the_reason_when_terminals_are_unavailable() {
 }
 
 #[tokio::test]
+async fn spec_gwcall_013_nothing_waits_in_a_composed_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    nessa_local_storage::create_directory(&data).unwrap();
+    let env = MockEnv::new()
+        .set("NESSA_DATA_DIR", data.to_str().unwrap())
+        .set("NESSA_STAGE", "ci")
+        .set("NESSA_IDENTITY_PROVIDER", "oidc")
+        .set("NESSA_IDENTITY_ISSUER", "https://id.example")
+        .set("NESSA_IDENTITY_CLIENT_ID", "client")
+        .set("NESSA_IDENTITY_MEMBERS", "roster")
+        .set("NESSA_IDENTITY_FIRST_ADMIN", "ada@example.com");
+    let config = Environment::load(&env).unwrap();
+    let leader = super::super::leader::lead_now(&config).await.unwrap();
+    let product = product_state(&config, Arc::new(StartupClock), None, &leader)
+        .await
+        .unwrap();
+    assert_eq!(product.routes.methods_not_set_up(), Vec::<&str>::new());
+    drop(product);
+    leader.release().await.unwrap();
+}
+
+#[tokio::test]
 async fn hosted_first_boot_initializes_registry_without_local_tokens_and_is_idempotent() {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("data");

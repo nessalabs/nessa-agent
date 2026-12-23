@@ -187,7 +187,7 @@ impl SocketUploads {
         let ticket = ticket.to_owned();
         let uploads = self.clone();
         let owned = upload.clone();
-        tokio::spawn(async move {
+        nessa_telemetry::spawn(async move {
             let outcome = service
                 .receive(&ticket, None, Box::new(PieceBody(received)))
                 .await;
