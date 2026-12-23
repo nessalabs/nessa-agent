@@ -39,7 +39,6 @@ export function validateExternalRustTypes(definitions) {
   }
 }
 
-/** `x-refuses-null` holds only for a field that may be left out and that Rust reads through a generated struct. */
 export function validateRefusedNulls(definitions) {
   for (const [name, definition] of Object.entries(definitions)) {
     const required = new Set(definition.required ?? [])

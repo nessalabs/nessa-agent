@@ -27,10 +27,6 @@
 //! `shared_chat` reads a peer cache into `conversation.list` and
 //! `conversation.read` for the owner's own surface. The cache stays its own
 //! database. A write on that chat is refused here; the grantor is not called.
-//!
-//! `chat_access` answers, for a handler in an area's crate, whether a caller
-//! may change a chat and who the change is made as. `acting` says who a
-//! command works as when it came through a grant or a share.
 
 mod acting;
 mod admission;
