@@ -245,3 +245,38 @@ describe("WireSession", () => {
     expect(close).toHaveBeenCalledOnce()
   })
 })
+
+it.each([
+  [undefined, undefined],
+  ["no", "no"],
+  ["unknown", "unknown"],
+  ["perhaps", "unknown"],
+  [null, "unknown"],
+])(
+  "reads whether a refused request happened (%s) and ignores what it doesn't know",
+  async (said, told) => {
+    vi.stubGlobal("WebSocket", { OPEN: 1 })
+    try {
+      let deliver = (_event: { data: string }) => {}
+      let id = ""
+      const session = new WireSession({
+        readyState: 1,
+        close() {},
+        send: (text: string) => {
+          id = (JSON.parse(text) as { id: string }).id
+        },
+        addEventListener: (type: string, listener: typeof deliver) => {
+          if (type === "message") deliver = listener
+        },
+      } as unknown as WebSocket)
+      const refused = session.request("group.rename", {}).catch((error: unknown) => error)
+      const error = { code: "name_taken", message: "taken", applied: said, hint: "later" }
+      deliver({ data: JSON.stringify({ type: "res", id, ok: false, error }) })
+      const thrown = await refused
+      expect(thrown).toBeInstanceOf(NessaRpcError)
+      expect(thrown).toMatchObject({ code: "name_taken", applied: told })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  },
+)

@@ -127,7 +127,6 @@ export function parseResponseFrame(value: unknown): ResFrame | null {
   if (value.ok) return value as unknown as ResFrame
 
   if (!isRecord(value.error)) return null
-  if (!hasOnlyKeys(value.error, ["code", "message", "details"])) return null
   if (
     typeof value.error.code !== "string" ||
     [...value.error.code].length < frameScalars.errorCodeMinLength
