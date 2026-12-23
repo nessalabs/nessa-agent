@@ -2,11 +2,11 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_account_key::application::SignedIn;
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::application::ArtifactStore;
 use nessa_cloud_contract::{Mode, PageKind, PageRole};
 use nessa_docs::domain::{Author, AuthorKind, Caller, DocId, PersonId};
 use nessa_publish::{application::Ledger, domain::PageRecord};
-use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use nessa_shared_docs::application::{
     NotKnown, Shared, SharedApp, SharedDoc, SharedNow, SharedPages,
 };

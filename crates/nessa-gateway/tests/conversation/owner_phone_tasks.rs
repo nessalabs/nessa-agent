@@ -221,7 +221,7 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
     use crate::conversation::domain::{
         ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
     };
-    use nessa_sdk::domain::agent_execution::executions::Initiation;
+    use nessa_agent_domain::agent_execution::executions::Initiation;
     use nessa_session_view::domain::ConversationApprovalMode::Auto;
     use nessa_session_view::domain::ConversationId;
 

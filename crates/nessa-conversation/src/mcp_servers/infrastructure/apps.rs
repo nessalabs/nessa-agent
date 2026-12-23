@@ -1,10 +1,10 @@
 use crate::application::{McpAppFailure, McpAppFuture, McpApps};
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_domain::mcp_apps::{ListedTool, UiResource, UiResourceUri};
+use nessa_agent_ports::agent_execution::mcp_servers::{McpError, McpSessionCalls};
 use nessa_protocol::product_contract::generated::{
     MCP_APP_CALL_TIMEOUT_MS, MCP_APP_READ_TIMEOUT_MS,
 };
-use nessa_sdk::application::agent_execution::mcp_servers::{McpError, McpSessionCalls};
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::domain::mcp_apps::{ListedTool, UiResource, UiResourceUri};
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};
 

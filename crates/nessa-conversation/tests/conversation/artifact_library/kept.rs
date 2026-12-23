@@ -1,10 +1,10 @@
 use super::*;
 use crate::application::{ArtifactReach, CommentAsk, ConversationError, SubmittedArtifact};
+use nessa_agent_ports::agent_execution::sessions::PublishedFile;
 use nessa_artifacts::{
     domain::CommentText,
     infrastructure::{Faults, Gate, RecordsFault},
 };
-use nessa_sdk::application::agent_execution::sessions::PublishedFile;
 
 const PLAN: &[(&str, &str, &str)] = &[(ARTIFACT_A, "Plan.md", "text/markdown")];
 

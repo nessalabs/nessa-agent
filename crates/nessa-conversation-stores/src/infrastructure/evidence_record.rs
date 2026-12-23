@@ -7,8 +7,8 @@
 //! reconciles with the evidence it left, and contradictory evidence for one
 //! identity fails closed.
 use crate::application::{ConversationError, ConversationFuture};
+use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_local_storage::{open, sync_directory, OpenMode, PrivateTempFile};
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use nessa_telemetry::{Fact, Run, MOST_ID};
 use serde_json::Value;
 use sha2::{Digest, Sha256};

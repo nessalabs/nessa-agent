@@ -9,12 +9,12 @@ use crate::conversation_test_support::{
     MemoryListing, MemoryRepository, MemorySummaries, Provider, ProviderFactory,
     RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_sdk::application::agent_execution::providers::{
+use nessa_agent_ports::agent_execution::providers::{
     CleanupReport, ExecutionReport, ObservationFailure, ObservationFailureCause,
     ProviderExecutionReply, ProviderSessionState,
 };
-use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_session_store::InMemoryStorage;
 use nessa_session_view::view::ConversationMessageStatus;
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex as StdMutex;
@@ -137,7 +137,7 @@ impl Durable {
                 provider_sessions: claude_erasers(),
                 deletion_budgets: DELETION_BUDGETS,
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
                 clock: Arc::new(TestClock),
                 environment: crate::infrastructure::in_process_environment().into(),
@@ -276,7 +276,7 @@ async fn a_turn_running_at_shutdown_is_resumed_at_the_next_start() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn spec_ttoken_012_a_turn_refused_for_budget_before_a_restart_is_not_resumed() {
-    use nessa_sdk::application::agent_execution::sessions::HostTurnOutcome;
+    use nessa_agent_ports::agent_execution::sessions::HostTurnOutcome;
     let durable = Durable::new();
     let first = durable.start();
     let (id, release) = running_turn(&first, &durable).await;

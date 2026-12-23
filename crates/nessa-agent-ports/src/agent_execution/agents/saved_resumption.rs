@@ -134,9 +134,31 @@ pub fn owed_turn_ids(snapshot: &SessionSnapshot) -> Vec<ExecutionId> {
     owed_ids(snapshot, |_| true)
 }
 
-/// Those of [`owed_turn_ids`] whose words will be sent to the agent again.
-pub fn resumable_turn_ids(snapshot: &SessionSnapshot) -> Vec<ExecutionId> {
-    owed_ids(snapshot, |owing| matches!(owing, Owing::Resume { .. }))
+/// What the saved history says will become of the words of turns that ended.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct EndedTurns {
+    /// Those of [`owed_turn_ids`] whose words are owed to the agent again. An
+    /// exhausted chain is here until the host declines it.
+    pub resumable: Vec<ExecutionId>,
+    /// Those that will never be sent: the host stopped them before the agent was
+    /// given the words, in this turn or an earlier one of its chain, and a newer
+    /// message or a usage limit left them behind before anybody decided about
+    /// them. Sending one again as a new message repeats nothing.
+    pub unsent: Vec<ExecutionId>,
+}
+
+/// [`EndedTurns`] of a saved session, in one reading of its history.
+pub fn ended_turns(snapshot: &SessionSnapshot) -> EndedTurns {
+    let (owed, unsent) = saved_turns::left(snapshot);
+    let id = |index: usize| snapshot.invocations[index].request.execution_id.clone();
+    EndedTurns {
+        resumable: owed
+            .into_iter()
+            .filter(|owed| matches!(owed.owing, Owing::Resume { .. }))
+            .map(|owed| id(owed.index))
+            .collect(),
+        unsent: unsent.into_iter().map(id).collect(),
+    }
 }
 
 /// Those of [`owed_turn_ids`] the agent had finished: only their result or

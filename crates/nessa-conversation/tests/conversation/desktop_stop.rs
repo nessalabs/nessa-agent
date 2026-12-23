@@ -12,9 +12,9 @@ use crate::conversation_test_support::{
     mode_agents, AcceptingCreationAudit, AcceptingDeletionAudit, MemoryListing, MemoryRepository,
     MemorySummaries, ProviderFactory, RecordingModeExecutionAudit, TestClock, DELETION_BUDGETS,
 };
+use nessa_agent_ports::agent_execution::providers::ApprovalMode as ProviderMode;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_sdk::application::agent_execution::providers::ApprovalMode as ProviderMode;
-use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_session_store::InMemoryStorage;
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::view::ConversationMessageStatus;
 use nessa_types::agents::AgentId;
@@ -160,7 +160,7 @@ impl Fixture {
                 },
                 environment: crate::infrastructure::in_process_environment().into(),
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
                 clock: Arc::new(TestClock),
             },
@@ -795,7 +795,7 @@ async fn desktop_stop_after_reopening(attachment_waits: bool) {
         },
         SubmissionMode::Queue,
         Writer::Person(
-            nessa_sdk::domain::agent_execution::executions::Initiation::owner(),
+            nessa_agent_domain::agent_execution::executions::Initiation::owner(),
             true,
         ),
         false,

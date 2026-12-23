@@ -44,18 +44,16 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use nessa_auth::application::ports::{AccessError, Clock};
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_local_database::rusqlite::Connection;
-use nessa_sdk::application::agent_execution::commands::{
+use nessa_agent_domain::agent_execution::executions::Initiation;
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::commands::{
     CreationFuture, CreationReceipt, CreationStorage, CreationStorageError, CreationStorageLease,
     MutationFailure, MutationOutcome, MutationReceipt, MutationStage,
 };
-use nessa_sdk::application::agent_execution::sessions::{
-    SessionStorage, StorageError, StorageFuture,
-};
-use nessa_sdk::domain::agent_execution::executions::Initiation;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::sessions::{SessionStorage, StorageError, StorageFuture};
+use nessa_auth::application::ports::{AccessError, Clock};
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_local_database::rusqlite::Connection;
 
 use super::{
     renew_while_held, schedule_caller, HistoryGeneration, PlanToken, PreferenceCommandOutcome,
@@ -79,9 +77,9 @@ use crate::conversation_test_support::{
 };
 use crate::domain::ContinuationCause;
 use crate::infrastructure::LocalScheduledMessages;
+use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
-use nessa_sdk::infrastructure::session_storage::RecordStorage;
+use nessa_session_store::RecordStorage;
 use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationSummary,
 };
@@ -1327,10 +1325,8 @@ impl SessionStorage for UnreadableSessions {
     fn read_committed(
         &self,
         _: SessionId,
-    ) -> StorageFuture<
-        '_,
-        Option<nessa_sdk::application::agent_execution::sessions::CommittedSession>,
-    > {
+    ) -> StorageFuture<'_, Option<nessa_agent_ports::agent_execution::sessions::CommittedSession>>
+    {
         Box::pin(async {
             Err(StorageError::Io(
                 "the committed session could not be read".into(),
@@ -1341,10 +1337,8 @@ impl SessionStorage for UnreadableSessions {
     fn open(
         &self,
         _: SessionId,
-    ) -> StorageFuture<
-        '_,
-        Box<dyn nessa_sdk::application::agent_execution::sessions::SessionStorageLease>,
-    > {
+    ) -> StorageFuture<'_, Box<dyn nessa_agent_ports::agent_execution::sessions::SessionStorageLease>>
+    {
         Box::pin(async {
             Err(StorageError::Io(
                 "the committed session could not be read".into(),
@@ -4442,7 +4436,7 @@ async fn an_admitted_scheduled_continuation_is_not_an_explicit_person_turn() {
         .expect("the scheduled command was actually saved in the SDK history");
     assert_eq!(
         automatic.request.user_message.sender(),
-        &nessa_sdk::domain::agent_execution::prompts::MessageSender::Person
+        &nessa_agent_domain::agent_execution::prompts::MessageSender::Person
     );
     let classified_after_automatic = service
         .person_turns(&id, &automatic_caller, &history)
@@ -4598,8 +4592,8 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
     assert!(!live.agent.awaits_close());
     assert!(matches!(
         live.agent.attachment_status().phase(),
-        nessa_sdk::application::agent_execution::agents::AttachmentPhase::Attached
-            | nessa_sdk::application::agent_execution::agents::AttachmentPhase::Absent
+        nessa_agent_ports::agent_execution::agents::AttachmentPhase::Attached
+            | nessa_agent_ports::agent_execution::agents::AttachmentPhase::Absent
     ));
     // Observe the same full slot precondition without widening the private
     // resumption helper's production visibility for this test.

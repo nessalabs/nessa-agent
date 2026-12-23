@@ -1,3 +1,4 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 pub mod folders;
+pub mod github;
 pub mod installed_apps;

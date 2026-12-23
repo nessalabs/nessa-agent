@@ -2,9 +2,9 @@
 //! written over by a record that says something else.
 use super::*;
 use crate::domain::ProviderSessionErasure;
+use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// A clock a test moves by hand.
