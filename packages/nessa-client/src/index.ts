@@ -378,7 +378,8 @@ export {
 } from "./presentation/apps-api.js"
 export {
   AppsErrorCode,
-  AppCapability,
+  AppRight,
+  appRightsIncluded,
   type AppCatalogueEntry,
   type AppPackage,
   type AppPackageAsset,

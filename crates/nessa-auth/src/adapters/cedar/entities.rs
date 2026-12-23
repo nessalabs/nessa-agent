@@ -38,7 +38,7 @@ pub(super) fn entities(
     .map_err(|_| AccessError::Unavailable)?;
     let resource = Entity::new(
         cedar_uid("Nessa::Resource", resource.id().as_str())?,
-        ResourceAttributes::from(resource).into_cedar(),
+        ResourceAttributes::from(resource).into_cedar()?,
         Default::default(),
     )
     .map_err(|_| AccessError::Unavailable)?;
@@ -108,7 +108,7 @@ fn principal_and_resource<const N: usize>(
     let resource_uid = cedar_uid("Nessa::Resource", resource.id().as_str())?;
     let resource = Entity::new(
         resource_uid.clone(),
-        ResourceAttributes::from(resource).into_cedar(),
+        ResourceAttributes::from(resource).into_cedar()?,
         Default::default(),
     )
     .map_err(|_| AccessError::Unavailable)?;

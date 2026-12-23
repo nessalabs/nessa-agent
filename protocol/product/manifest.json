@@ -1,6 +1,23 @@
 {
   "version": 1,
   "path": "/session",
+  "rightGroups": {
+    "chats": {
+      "everywhere": true
+    },
+    "issues": {
+      "everywhere": true
+    },
+    "artifacts": {
+      "everywhere": false
+    },
+    "records": {
+      "everywhere": false
+    },
+    "workspace": {
+      "everywhere": false
+    }
+  },
   "methods": {
     "session.authenticate": {
       "params": "SessionAuthenticateParams",
@@ -191,6 +208,7 @@
     "conversation.create": {
       "params": "ConversationCreateParams",
       "grant": "conversation.write",
+      "right": "chats.change",
       "lane": "requests",
       "result": "ConversationCreateResult"
     },
@@ -198,6 +216,7 @@
       "guest": true,
       "params": "ConversationReadParams",
       "grant": "conversation.write",
+      "right": "chats.read",
       "lane": "requests",
       "result": "ConversationView"
     },
@@ -216,6 +235,7 @@
     "conversation.list": {
       "params": "ConversationListParams",
       "grant": "conversation.write",
+      "right": "chats.read",
       "lane": "requests",
       "result": "ConversationListResult"
     },
@@ -223,6 +243,7 @@
       "guest": true,
       "params": "ConversationObserveParams",
       "grant": "conversation.write",
+      "right": "chats.read",
       "lane": "requests",
       "result": "ConversationObserveResult"
     },
@@ -230,6 +251,7 @@
       "guest": true,
       "params": "ConversationSendParams",
       "grant": "conversation.write",
+      "right": "chats.change",
       "lane": "requests",
       "result": "ConversationReceipt"
     },
@@ -237,6 +259,7 @@
       "guest": true,
       "params": "ConversationSendParams",
       "grant": "conversation.write",
+      "right": "chats.change",
       "lane": "requests",
       "result": "ConversationReceipt"
     },
@@ -250,6 +273,7 @@
       "guest": true,
       "params": "ConversationStopParams",
       "grant": "conversation.write",
+      "right": "chats.change",
       "lane": "controls",
       "result": "ConversationCommandReceipt"
     },
@@ -257,6 +281,7 @@
       "guest": true,
       "params": "ConversationReceiptParams",
       "grant": "conversation.write",
+      "right": "chats.read",
       "lane": "requests",
       "result": "ConversationReceiptResult"
     },
@@ -271,6 +296,7 @@
       "guest": true,
       "params": "ConversationMessageStatusParams",
       "grant": "conversation.write",
+      "right": "chats.read",
       "lane": "requests",
       "result": "ConversationMessageStatusResult"
     },
@@ -465,36 +491,42 @@
     "artifact.save": {
       "params": "ArtifactSaveParams",
       "grant": "conversation.write",
+      "right": "artifacts.change",
       "lane": "controls",
       "result": "ArtifactSaveResult"
     },
     "record.list": {
       "params": "AppRecordListParams",
       "grant": "conversation.read",
+      "right": "records.read",
       "lane": "controls",
       "result": "AppRecordListResult"
     },
     "record.read": {
       "params": "AppRecordReadParams",
       "grant": "conversation.read",
+      "right": "records.read",
       "lane": "controls",
       "result": "AppRecordReadResult"
     },
     "record.write": {
       "params": "AppRecordWriteParams",
       "grant": "conversation.write",
+      "right": "records.change",
       "lane": "controls",
       "result": "AppRecordWriteResult"
     },
     "record.delete": {
       "params": "AppRecordDeleteParams",
       "grant": "conversation.write",
+      "right": "records.change",
       "lane": "controls",
       "result": "AppRecordDeleteResult"
     },
     "reference.open": {
       "params": "ReferenceOpenParams",
       "grant": "conversation.read",
+      "right": "workspace.change",
       "lane": "controls",
       "result": "ReferenceOpenResult"
     },
@@ -1284,6 +1316,7 @@
       "guest": true,
       "params": "ConversationReadEarlierParams",
       "grant": "conversation.write",
+      "right": "chats.read",
       "lane": "requests",
       "result": "ConversationEarlier"
     },
@@ -1339,6 +1372,7 @@
     "conversation.fork": {
       "params": "ConversationForkParams",
       "grant": "conversation.write",
+      "right": "chats.change",
       "lane": "requests",
       "result": "ConversationCreateResult"
     },
@@ -1681,6 +1715,7 @@
     "issue.create": {
       "params": "IssueCreateParams",
       "grant": "conversation.write",
+      "right": "issues.change",
       "lane": "requests",
       "result": "IssueCreateResult"
     },
@@ -1688,6 +1723,7 @@
       "guest": true,
       "params": "IssueListParams",
       "grant": "conversation.write",
+      "right": "issues.read",
       "lane": "requests",
       "result": "IssueListResult"
     },
@@ -1695,6 +1731,7 @@
       "guest": true,
       "params": "IssueReadParams",
       "grant": "conversation.write",
+      "right": "issues.read",
       "lane": "requests",
       "result": "IssueReadResult"
     },

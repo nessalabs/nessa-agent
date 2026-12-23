@@ -1,17 +1,13 @@
 {
   "schemaVersion": 1,
   "appId": "experiments",
-  "packageVersion": "0.3.0",
+  "packageVersion": "0.4.0",
   "entrypoint": "index.html",
   "icon": null,
   "requestedCapabilities": [
-    "records",
-    "list",
-    "read",
-    "create",
-    "send",
-    "stop",
-    "tabs"
+    "records.change",
+    "chats.change",
+    "workspace.change"
   ],
   "views": [
     {
@@ -26,8 +22,8 @@
   "assets": [
     {
       "path": "index.html",
-      "sizeBytes": 546740,
-      "sha256": "eccb5e4923fd6d9b9eb224a313aef8bc5d8728dcebd8c76216bd0a2650920e20"
+      "sizeBytes": 553967,
+      "sha256": "0b975ce602e2cbb89c3c934942c8a160f355d2058cfc7349b3184c4dc67d6478"
     }
   ]
 }

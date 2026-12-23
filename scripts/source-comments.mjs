@@ -14,6 +14,8 @@ export const cleanRust = [
   "crates/nessa-github-provider/",
   "crates/nessa-server/src/composition/github_issue_provider.rs",
   "crates/nessa-catalog/",
+  "crates/nessa-compute/",
+  "crates/nessa-lambda-client/",
   "crates/nessa-deployment/",
   "crates/nessa-agent-launch/",
   "crates/nessa-sandbox/",
@@ -59,6 +61,7 @@ export const cleanCss = [
 ]
 
 export const cleanScripts = [
+  "packages/modal-client/",
   "src/desktop/issues/",
   "src/desktop/toasts/",
   "src/desktop/teams/",

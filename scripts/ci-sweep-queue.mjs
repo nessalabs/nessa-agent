@@ -3,6 +3,9 @@ import { pathToFileURL } from "node:url"
 
 export const WAITING_STATUSES = ["queued", "pending", "waiting", "requested"]
 
+export const hasStarted = (jobs) =>
+  jobs.some((job) => !WAITING_STATUSES.includes(job.status))
+
 export function mainSweepPlan(runs) {
   const waiting = runs.filter(
     (run) =>
@@ -103,7 +106,12 @@ function runsIn(repository, statuses, filter) {
 export function whyLeftAlone(run, repository, read) {
   const { status } = read(`repos/${repository}/actions/runs/${run.id}`)
   if (!stillSwept(run, status)) return `is ${status} now`
-  if (!run.closedBranch) return null
+  if (!run.closedBranch) {
+    const { jobs } = read(
+      `repos/${repository}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`,
+    )
+    return hasStarted(jobs) ? "has started its jobs" : null
+  }
   const head = encodeURIComponent(run.closedBranch)
   const openPulls = read(`repos/${repository}/pulls?state=open&head=${head}`)
   return openPulls.length > 0 ? "has an open pull request" : null

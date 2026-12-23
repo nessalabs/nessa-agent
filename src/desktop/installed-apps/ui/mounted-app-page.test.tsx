@@ -676,7 +676,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     )
     const dynamicPkg: CheckedAppPackage = {
       ...basePkg,
-      review: { ...basePkg.review, requestedCapabilities: ["read"] },
+      review: { ...basePkg.review, requestedCapabilities: ["chats.read"] },
     }
     const issueCredential = vi.fn().mockResolvedValue({
       credential: "cred-secret",
