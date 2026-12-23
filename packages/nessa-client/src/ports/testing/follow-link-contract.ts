@@ -31,7 +31,7 @@ function ear() {
 }
 
 export function followLinkContract(name: string, make: FollowLinkHarness): void {
-  describe(`${name} keeps the follow link's contract`, () => {
+  describe(`[FOLLOW-024|test|real-and-pretend-link] ${name} keeps the follow link's contract`, () => {
     const watching = (harness = make()) => {
       const news: string[] = []
       const stop = harness.link.watch({

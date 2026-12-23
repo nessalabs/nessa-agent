@@ -128,7 +128,7 @@ followLinkContract("The pretend link", () => {
   }
 })
 
-it("follows across a lost connection from the last place taken, and stops with the loop", async () => {
+it("[FOLLOW-024|test|on-from-the-last-place] follows across a lost connection from the last place taken, and stops with the loop", async () => {
   const { connection, follows, call, opens, tell, stopped, idOf, nothingLeft } = fixture()
   const loop = follows.follow(call)
   const first = loop.next()
@@ -160,7 +160,7 @@ const thrown = async (fail: (f: ReturnType<typeof fixture>) => void) => {
   return { error, ...made }
 }
 
-it("throws an open that was turned down, with what the method says about its code", async () => {
+it("[FOLLOW-024|test|turned-down] throws an open that was turned down, with what the method says about its code", async () => {
   for (const [code, listed] of [
     ["follow_limit_reached", true],
     ["forbidden", true],
@@ -181,7 +181,7 @@ it("throws an open that was turned down, with what the method says about its cod
   }
 })
 
-it("throws the refusal that ended a follow, and says so when it has no reason", async () => {
+it("[FOLLOW-024|test|refused] throws the refusal that ended a follow, and says so when it has no reason", async () => {
   const refused = await thrown(({ end }) =>
     end({ again: false, refusal: { code: "forbidden", details: { by: "rule" } } }),
   )
@@ -195,7 +195,7 @@ it("throws the refusal that ended a follow, and says so when it has no reason", 
   expect((silent.error as Refusal).message).toContain("without a reason")
 })
 
-it("throws what it cannot read and lets the gateway stop", async () => {
+it("[FOLLOW-024|test|unreadable] throws what it cannot read and lets the gateway stop", async () => {
   for (const part of [{ change: "seven" }, { change: 7, whole: "yes" }]) {
     const { error, stopped } = await thrown(({ tell }) => tell(part))
     expect(error).toBeInstanceOf(TypeError)
@@ -205,7 +205,7 @@ it("throws what it cannot read and lets the gateway stop", async () => {
   expect(ended.error).toBeInstanceOf(TypeError)
 })
 
-it("throws when the client closes and when an open is too large to send", async () => {
+it("[FOLLOW-024|test|closed-or-too-large] throws when the client closes and when an open is too large to send", async () => {
   const closed = await thrown(({ connection }) => connection.become("closed"))
   expect(closed.error).toMatchObject({ reason: "not_connected", applied: "no" })
   expect(closed.error).toBeInstanceOf(CallFailed)
@@ -221,7 +221,7 @@ it("throws when the client closes and when an open is too large to send", async 
   made.nothingLeft()
 })
 
-it("opens again after a pause when an open could not be sent", async () => {
+it("[FOLLOW-024|test|not-sent] opens again after a pause when an open could not be sent", async () => {
   const { connection, clock, follows, call, opens, tell } = fixture()
   connection.nextSend = {
     type: "not_sent",
@@ -236,14 +236,14 @@ it("opens again after a pause when an open could not be sent", async () => {
   expect((await next).value).toEqual({ start: true, changes: [1] })
 })
 
-it("throws what sending throws, and leaves nothing", async () => {
+it("[FOLLOW-024|test|sending-throws] throws what sending throws, and leaves nothing", async () => {
   const { connection, follows, call, nothingLeft } = fixture()
   connection.nextSend = new Error("cannot be written")
   await expect(follows.follow(call).next()).rejects.toThrow("cannot be written")
   nothingLeft()
 })
 
-it("ignores events that name no open follow", () => {
+it("[FOLLOW-024|test|strange-events] ignores events that name no open follow", () => {
   const { connection, follows, call, tell } = fixture()
   void follows.follow(call).next()
   for (const payload of [undefined, null, 1, {}, { followId: 1 }, { followId: "f9" }])

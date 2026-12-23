@@ -21,7 +21,7 @@ use nessa_timer::clock;
 use serde::de::DeserializeOwned;
 use std::{sync::Arc, time::Duration};
 
-const MOST_ANSWERS_WAITING: usize = 4 * MAX_CONNECTION_FOLLOWS;
+pub(crate) const MOST_ANSWERS_WAITING: usize = 4 * MAX_CONNECTION_FOLLOWS;
 
 const LIMITS: Limits = Limits {
     follows: MAX_CONNECTION_FOLLOWS,

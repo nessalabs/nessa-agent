@@ -129,12 +129,12 @@ fn refusal(told: &Value) -> String {
 }
 
 #[tokio::test]
-async fn the_agents_keep_what_every_source_promises() {
+async fn spec_follow_022_the_agents_keep_what_every_source_promises() {
     whole_contract(&AgentsFixture::new().await).await;
 }
 
 #[tokio::test]
-async fn the_agents_are_told_as_they_are_listed_and_again_only_when_they_change() {
+async fn spec_follow_022_as_they_are_listed_and_again_only_when_they_change() {
     let fixture = AgentsFixture::new().await;
     let mut client = fixture.followed().await;
     fixture.switch(true).await;
@@ -153,7 +153,7 @@ async fn the_agents_are_told_as_they_are_listed_and_again_only_when_they_change(
 }
 
 #[tokio::test]
-async fn review_notices_and_follows_share_one_numbering() {
+async fn spec_follow_023_review_notices_and_follows_share_one_numbering() {
     let fixture = SubscriptionFixture::new().await;
     let (_rules, board) = open_rules();
     let state = fixture.state.clone().with_permission_rules(board.clone());
@@ -182,7 +182,7 @@ async fn review_notices_and_follows_share_one_numbering() {
 }
 
 #[tokio::test]
-async fn a_stopped_follow_says_nothing_more_and_its_id_is_free() {
+async fn spec_follow_023_a_stopped_follow_says_nothing_more() {
     let fixture = AgentsFixture::new().await;
     let mut client = fixture.followed().await;
     grants(&fixture.inner.authority, &["server.read"]);
@@ -198,7 +198,7 @@ async fn a_stopped_follow_says_nothing_more_and_its_id_is_free() {
 }
 
 #[tokio::test]
-async fn a_slow_client_gets_the_newest_agents_and_not_each_step() {
+async fn spec_follow_023_a_slow_client_gets_the_newest() {
     let fixture = AgentsFixture::new().await;
     let mut client = fixture.followed().await;
     tokio::time::pause();
@@ -217,7 +217,7 @@ async fn a_slow_client_gets_the_newest_agents_and_not_each_step() {
 }
 
 #[tokio::test]
-async fn a_client_that_takes_nothing_is_told_to_follow_again() {
+async fn spec_follow_023_a_client_that_takes_nothing_follows_again() {
     let fixture = AgentsFixture::new().await;
     let mut client = fixture.followed().await;
     tokio::time::pause();
@@ -232,7 +232,7 @@ async fn a_client_that_takes_nothing_is_told_to_follow_again() {
 }
 
 #[tokio::test]
-async fn changed_agents_leave_the_chat_list_alone() {
+async fn spec_follow_022_changed_agents_leave_the_chat_list_alone() {
     let fixture = AgentsFixture::new().await;
     let mut client = fixture.followed().await;
     let list = client.ask("conversation.subscribeList", json!({})).await;
@@ -247,7 +247,7 @@ async fn changed_agents_leave_the_chat_list_alone() {
 }
 
 #[tokio::test]
-async fn following_the_agents_ends_with_its_connection() {
+async fn spec_follow_023_a_follow_ends_with_its_connection() {
     let fixture = AgentsFixture::new().await;
     let held = fixture.hooks.readers();
     let client = fixture.followed().await;
@@ -263,7 +263,7 @@ async fn following_the_agents_ends_with_its_connection() {
 }
 
 #[tokio::test]
-async fn whoever_may_list_the_agents_may_follow_them_and_no_one_else() {
+async fn spec_follow_022_whoever_may_list_the_agents_may_follow_them() {
     let fixture = AgentsFixture::new().await;
     for (action, allowed) in [
         ("server.read", true),
@@ -286,7 +286,7 @@ async fn whoever_may_list_the_agents_may_follow_them_and_no_one_else() {
 }
 
 #[tokio::test]
-async fn access_that_is_taken_away_ends_the_follow_before_the_next_read() {
+async fn spec_follow_022_access_that_is_taken_away_ends_the_follow() {
     let fixture = AgentsFixture::new().await;
     let mut client = fixture.followed().await;
     grants(&fixture.inner.authority, &["conversation.write"]);
@@ -296,7 +296,7 @@ async fn access_that_is_taken_away_ends_the_follow_before_the_next_read() {
 }
 
 #[tokio::test]
-async fn a_bad_ask_and_one_follow_too_many_are_refused() {
+async fn spec_follow_023_a_bad_ask_and_one_follow_too_many_are_refused() {
     let fixture = AgentsFixture::new().await;
     let mut client = fixture.inner.connect();
     for params in [
@@ -323,7 +323,7 @@ async fn a_bad_ask_and_one_follow_too_many_are_refused() {
 }
 
 #[tokio::test]
-async fn a_client_that_asks_and_never_listens_loses_its_connection() {
+async fn spec_follow_023_who_asks_and_never_listens_loses_the_connection() {
     let fixture = AgentsFixture::new().await;
     let mut client = fixture.inner.connect();
     tokio::time::pause();

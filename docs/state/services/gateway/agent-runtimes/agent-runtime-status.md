@@ -49,7 +49,7 @@ modelCheck:
 
 The status, its fields and the generation rule are C7's. `HostRuntimes` is the
 only writer; every reader (`agents.runtimeStatus`, `agents.list`,
-`agents.subscribe`, readiness, admission) reads the one published value.
+`agents.follow`, readiness, admission) reads the one published value.
 `GET /onboarding/agents` reads the
 [agent readiness cache](../agent-readiness-cache.md), which a published change
 refreshes.
@@ -80,7 +80,7 @@ passed 3, and could show `ready` for a program that is now `outdated`.
 | Method | Kind | Cedar (C7) | What it does |
 | --- | --- | --- | --- |
 | `agents.runtimeStatus` | read | `server.read` | Returns the published status of every agent with its generation and `snapshotId`. Never starts a process. |
-| `agents.recheckRuntimes { agent? , requestId }` | command | `runtime.manage`, six per gateway a minute ([pin command](runtime-pin-command.md#re-check-budget)) | Calls `HostRuntimes::recheck`, which recaptures (single flight) and re-probes; answers the new generation at once. The window shows "Checking" until a status at or after that generation arrives on `agents.subscribe`. |
+| `agents.recheckRuntimes { agent? , requestId }` | command | `runtime.manage`, six per gateway a minute ([pin command](runtime-pin-command.md#re-check-budget)) | Calls `HostRuntimes::recheck`, which recaptures (single flight) and re-probes; answers the new generation at once. The window shows "Checking" until a status at or after that generation arrives on `agents.follow`. |
 | `agents.setExecutablePath { agent, path \| null, requestId }` | command | `runtime.manage` | Asks `HostRuntimes::validate_candidate`; refuses `agent_executable_invalid` with the reason and stores nothing; otherwise writes the pin to `launch-sources.json` (requested record, file replaced, outcome record) and calls `after_pin_change`, which starts a new generation ([pin command](runtime-pin-command.md)). A pin to an outdated or blocked copy is stored and the status says so. `null` clears it. Live processes keep their program; the next opening uses the pin. |
 
 On team sandboxes and hosted team gateways both commands answer

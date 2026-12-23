@@ -1,5 +1,5 @@
 ---- MODULE DesktopCatalogFollow ----
-\* The window follows one gateway's agents.list: agents.subscribe pushes each
+\* The window follows one gateway's agents.list: agents.follow tells each
 \* listing, in order on its connection, and agents.list answers a one-time
 \* read the index asks for. The gateway publishes catalog snapshots, numbered
 \* within a process start (epoch), and changes its default agent without a new

@@ -60,7 +60,7 @@ const offered = {
 }
 
 describe("authenticated agent choices", () => {
-  it("follows the agents as they are listed, and throws ones it cannot read", async () => {
+  it("[FOLLOW-022|test|read-as-they-are-listed] follows the agents as they are listed, and throws ones it cannot read", async () => {
     const { connection, follower } = followed()
     const agents = createAgentsApi({ request: vi.fn() }, follower).follow()
     const tell = (change: unknown) =>
