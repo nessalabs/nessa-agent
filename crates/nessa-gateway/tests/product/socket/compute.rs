@@ -10,7 +10,7 @@ use zeroize::Zeroizing;
 use crate::compute::application::{
     AccountAudit, AccountEvent, AccountMaker, ComputeAccount, ComputeDesk, OfferedKey,
 };
-use crate::secrets::{SecretStore, SecretUnavailable};
+use nessa_vault::application::{SecretStore, SecretUnavailable};
 
 const KEY: &str = "lambda-route-key";
 
