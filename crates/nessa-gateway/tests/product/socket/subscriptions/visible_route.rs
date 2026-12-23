@@ -1,11 +1,11 @@
 use super::*;
 use crate::conversation::application::WorkspaceWindows;
-use crate::conversation::domain::{
+use nessa_auth::domain::{pairing::DeviceKey, OrganizationId, PrincipalId};
+use nessa_sync::replication::domain::{Id, Scope};
+use nessa_windows_core::{
     PaneContent, WindowArrangement, WindowColumn, WindowPane, WindowPanel, WindowShowing,
     WorkspaceWindow,
 };
-use nessa_auth::domain::{pairing::DeviceKey, OrganizationId, PrincipalId};
-use nessa_sync::replication::domain::{Id, Scope};
 use std::{
     sync::{Arc, Mutex},
     time::Duration,
@@ -131,6 +131,12 @@ async fn only_the_focused_scope_is_held_while_warm_views_survive_close() {
     let (window_slot, _commands) = windows.open(
         OrganizationId::new("org").unwrap(),
         PrincipalId::new("owner").unwrap(),
+        1,
+    );
+    let focus = windows.focus(
+        OrganizationId::new("org").unwrap(),
+        PrincipalId::new("owner").unwrap(),
+        1,
     );
     let (send_events, mut events) = mpsc::unbounded_channel();
     let slot = Arc::new(Slot {
@@ -138,8 +144,8 @@ async fn only_the_focused_scope_is_held_while_warm_views_survive_close() {
         changed: watch::channel(0).0,
         events: send_events,
     });
-    let (warm_a, worker_a) = slot.watch(window_slot.focus(), a.clone(), route_a.clone());
-    let (warm_b, worker_b) = slot.watch(window_slot.focus(), b.clone(), route_b.clone());
+    let (warm_a, worker_a) = slot.watch(focus.clone(), a.clone(), route_a.clone());
+    let (warm_b, worker_b) = slot.watch(focus.clone(), b.clone(), route_b.clone());
 
     window_slot.publish("window", 1, Some(window(a)));
     assert_eq!(event(&mut events).await, Event::Held(route_a.clone()));
@@ -147,7 +153,7 @@ async fn only_the_focused_scope_is_held_while_warm_views_survive_close() {
     assert_eq!(event(&mut events).await, Event::Released(route_a));
     assert_eq!(event(&mut events).await, Event::Held(route_b.clone()));
 
-    let (other_b, worker_other) = slot.watch(window_slot.focus(), b.clone(), route_b.clone());
+    let (other_b, worker_other) = slot.watch(focus.clone(), b.clone(), route_b.clone());
     assert_eq!(event(&mut events).await, Event::Held(route_b.clone()));
     drop(other_b);
     assert_eq!(event(&mut events).await, Event::Released(route_b.clone()));

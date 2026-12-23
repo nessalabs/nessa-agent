@@ -8,10 +8,10 @@ use crate::application::{
     ConversationError, ConversationFuture, WindowControlAudit, WindowControlAuditRecord,
     WindowControlOutcome, WindowControlVia,
 };
-use crate::domain::WindowAction;
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::create_directory;
 use nessa_telemetry::Fact;
+use nessa_windows_core::WindowAction;
 use serde_json::{json, Value};
 use std::{path::PathBuf, sync::Arc};
 
@@ -92,8 +92,8 @@ pub fn stored(record: &WindowControlAuditRecord) -> Value {
         "windowId": record.window_id,
         "action": action(&record.action),
         "severity": match record.action.severity() {
-            crate::domain::WindowActionSeverity::Arrange => "arrange",
-            crate::domain::WindowActionSeverity::Destructive => "destructive",
+            nessa_windows_core::WindowActionSeverity::Arrange => "arrange",
+            nessa_windows_core::WindowActionSeverity::Destructive => "destructive",
         },
         "policies": record.policies,
         "outcome": outcome,

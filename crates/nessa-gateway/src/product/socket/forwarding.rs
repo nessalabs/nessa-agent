@@ -14,7 +14,7 @@ use tokio::sync::{mpsc, watch, Semaphore};
 use super::standing::{close_reason, current_session_now};
 use super::writer::{QueuedResponse, WireResponse};
 use crate::conversation::application::{
-    AccessDecision, ReviewBoard, ReviewNoticeAuditFailure, ReviewNoticeClaim, WindowCommand,
+    AccessDecision, ReviewBoard, ReviewNoticeAuditFailure, ReviewNoticeClaim,
 };
 use crate::product::read_access::ReviewNoticeVisibility;
 use crate::product::state::ProductRouteState;
@@ -110,29 +110,6 @@ impl Drop for BrowserAgentReset {
             _record_work: None,
             _mount: None,
         });
-    }
-}
-
-pub(super) async fn forward_window_commands(
-    mut commands: mpsc::Receiver<WindowCommand>,
-    send: mpsc::Sender<QueuedResponse>,
-    slots: Arc<Semaphore>,
-) {
-    while let Some(command) = commands.recv().await {
-        let Ok(permit) = slots.clone().acquire_owned().await else {
-            break;
-        };
-        let queued = QueuedResponse {
-            message: WireResponse::WindowCommand {
-                payload: Box::new(crate::product::workspace::command(&command)),
-            },
-            _slot: Arc::new(permit),
-            _record_work: None,
-            _mount: None,
-        };
-        if send.send(queued).await.is_err() {
-            break;
-        }
     }
 }
 

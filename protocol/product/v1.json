@@ -11574,6 +11574,11 @@
       },
       "required": ["deleted"]
     },
+    "ReferenceErrorCode": {
+      "type": "string",
+      "enum": ["not_found"],
+      "description": "Why nothing is opened. not_found: no such chat, or not one the app may read."
+    },
     "ReferenceKind": {
       "type": "string",
       "enum": ["chat"],
@@ -22054,6 +22059,16 @@
         }
       },
       "required": ["terminalId", "title", "command", "savedAtMs", "comesBack", "open"]
+    },
+    "WindowErrorCode": {
+      "type": "string",
+      "enum": [
+        "conversation_not_found",
+        "window_unavailable",
+        "window_busy",
+        "window_not_answering"
+      ],
+      "description": "Why the gateway did not get a window to change: the conversation is gone or not the person's to read; no such window is open; the window still owes too many answers; or it did not answer in time."
     },
     "PreviewErrorCode": {
       "type": "string",

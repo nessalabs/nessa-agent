@@ -131,9 +131,12 @@ export const methodErrorEnums = {
   PreviewErrorCode: ["preview."],
   RecordReadErrorCode: ["conversation.recordsHead", "conversation.recordsPage"],
   ShareErrorCode: ["share."],
+  ReferenceErrorCode: ["reference.open"],
   TabErrorCode: ["tab.open"],
   TerminalErrorCode: ["terminal."],
   VaultErrorCode: ["vault."],
+  WindowErrorCode: ["workspace.arrange", "workspace.closePane"],
+  WorkspaceCommandRefusal: ["workspace.arrange", "workspace.closePane"],
 }
 
 export function errorEnumsByMethod(methods, defs, table = methodErrorEnums) {

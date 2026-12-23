@@ -18,10 +18,6 @@ use crate::application::{
     MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS, MAX_TURN_HOPS, PROJECT_RULES_TOOL,
     PUBLISH_FILE_TOOL, PUBLISH_PAGE_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
 };
-use crate::domain::{
-    OpenPlace, PaneContent, WidgetRef, WindowAction, WindowPanel, WindowShowing, WindowSide,
-    WindowView,
-};
 use crate::mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer};
 use crate::mcp_servers::decision_helper_tools;
 use crate::mcp_servers::helper_answers;
@@ -53,6 +49,10 @@ use nessa_session_view::view::{
 use nessa_timer::clock::Instant;
 use nessa_types::agents::AgentId;
 use nessa_types::agents::ListedAgents;
+use nessa_windows_core::{
+    OpenPlace, PaneContent, WidgetRef, WindowAction, WindowPanel, WindowShowing, WindowSide,
+    WindowView,
+};
 use serde::{Deserialize, Deserializer};
 use serde_json::{json, Value};
 use std::{
@@ -3687,11 +3687,11 @@ mod tests {
 
     #[test]
     fn spec_apppane_006_read_window_names_an_apps_pane_by_app_and_view() {
-        use crate::application::PublishedWindow;
-        use crate::domain::{
+        use nessa_types::app_identity::{AppViewId, ExtensionAppId};
+        use nessa_windows_core::PublishedWindow;
+        use nessa_windows_core::{
             AppViewRef, WindowArrangement, WindowColumn, WindowPane, WorkspaceWindow,
         };
-        use nessa_types::app_identity::{AppViewId, ExtensionAppId};
         let app = AppViewRef::new(
             ExtensionAppId::new("notes").unwrap(),
             AppViewId::new("aside").unwrap(),
@@ -3726,8 +3726,8 @@ mod tests {
 
     #[test]
     fn read_window_says_each_pane_in_words_and_where_the_caller_is() {
-        use crate::application::PublishedWindow;
-        use crate::domain::{
+        use nessa_windows_core::PublishedWindow;
+        use nessa_windows_core::{
             WidgetRef, WindowArrangement, WindowColumn, WindowPane, WorkspaceWindow,
         };
         let me = ConversationId::new("0b3b8f0e-6f43-4a51-9d55-0e7e4f7f8a11").unwrap();
@@ -3832,8 +3832,8 @@ mod tests {
 
     #[test]
     fn read_window_says_the_focused_chats_panel() {
-        use crate::application::PublishedWindow;
-        use crate::domain::{
+        use nessa_windows_core::PublishedWindow;
+        use nessa_windows_core::{
             WidgetRef, WindowArrangement, WindowColumn, WindowPane, WorkspaceWindow,
         };
         let me = ConversationId::new("0b3b8f0e-6f43-4a51-9d55-0e7e4f7f8a11").unwrap();
@@ -3931,8 +3931,8 @@ mod tests {
 
     #[test]
     fn read_window_names_the_focused_pane_says_what_is_covered_and_fits_one_result() {
-        use crate::application::PublishedWindow;
-        use crate::domain::{WindowArrangement, WindowColumn, WindowPane, WorkspaceWindow};
+        use nessa_windows_core::PublishedWindow;
+        use nessa_windows_core::{WindowArrangement, WindowColumn, WindowPane, WorkspaceWindow};
         let me = ConversationId::new("0b3b8f0e-6f43-4a51-9d55-0e7e4f7f8a11").unwrap();
         let shown = |showing, focused| {
             Arc::new(

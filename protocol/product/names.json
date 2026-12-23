@@ -5585,7 +5585,8 @@
       "terminal_limit": "terminal_limit_reached",
       "terminal_resume_rules_limit": "terminal_resume_rule_limit_reached",
       "terminal_resume_storage_unavailable": "terminal_resume_unavailable"
-    }
+    },
+    "WindowErrorCode": { "conversation_not_found": "session_not_found" }
   },
   "mergedErrors": {
     "follow_limit_reached": ["follow_limit_reached", "subscription_capacity"],

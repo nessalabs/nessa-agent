@@ -3105,14 +3105,14 @@ admission evidence and its audit port; `infrastructure/agent_tool_audit.rs`
 persists it. The built-in collection in relay composition keeps these tools
 independent of optional environment commands. See the [ordering and ownership
 contract](design/agent-thread-tools.md). `read_window` reads the
-windows `product/workspace.rs` holds for each connection — panes and the
+windows `nessa-gateway-desk/src/window_methods/` keeps for each connection — panes and the
 focused chat's right panel — in
 `application/workspace_windows.rs` (domain shape in
-`domain/value_objects/workspace_window.rs`), through
+`nessa-windows-core/src/window.rs`), through
 `service/tools/workspace_windows.rs`. The window tools (`arrange_window`,
 `show_panel_tab`, `open_thread`, `focus_pane`, `close_pane`) call
 `control_window` there, which sends a `WindowAction`
-(`domain/value_objects/window_action.rs`) to the window and records it with
+(`nessa-windows-core/src/action.rs`) to the window and records it with
 `application/window_control_audit.rs` (`infrastructure/window_control_audit.rs`
 persists it); see [the window an agent
 shares](design/agent-window.md).

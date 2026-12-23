@@ -84,6 +84,7 @@ nessa-images = { path = "../nessa-images" }
 nessa-app-package = { path = "../nessa-app-package", features = ["disposable-store"] }
 nessa-installed-apps = { path = "../nessa-installed-apps" }
 nessa-types = { path = "../nessa-types" }
+nessa-windows-core = { path = "../nessa-windows-core" }
 nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
 zeroize = "=1.9.0"
 fs2 = "0.4"

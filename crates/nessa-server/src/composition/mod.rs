@@ -164,6 +164,7 @@ mod mcp_transport_authorization;
 
 mod previews;
 mod provisioning;
+mod references;
 
 #[cfg(unix)]
 mod warm_up;
@@ -193,4 +194,5 @@ mod vault;
 
 mod desk_area;
 mod vault_session;
+mod windows;
 mod work_area;

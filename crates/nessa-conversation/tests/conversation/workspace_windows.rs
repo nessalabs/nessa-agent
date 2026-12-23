@@ -2,10 +2,15 @@
 //! newest revision wins however the publications arrive, and nobody reads
 //! another person's windows.
 use super::*;
-use crate::domain::{
+use nessa_windows_core::{
     PaneContent, WindowAction, WindowArrangement, WindowColumn, WindowPane, WindowPanel,
     WindowShowing,
 };
+
+fn focus_of(slot: &WindowSlot) -> WindowFocus {
+    let (organization, principal) = slot.owner.clone();
+    slot.windows.focus(organization, principal, slot.id)
+}
 
 fn window(sidebar: bool) -> WorkspaceWindow {
     WorkspaceWindow::new(
@@ -46,7 +51,7 @@ const B: &str = "1c4c9f1f-7054-4b62-8e66-1f8f5f8f9b22";
 fn a_window_is_held_from_its_publication_until_its_connection_closes() {
     let windows = WorkspaceWindows::new();
     let (org, principal) = owner("owner");
-    let first = windows.open(org.clone(), principal.clone()).0;
+    let first = windows.open(org.clone(), principal.clone(), 1).0;
     // Connected, nothing said yet: no window to read.
     assert!(sidebars(&windows, "owner").is_empty());
     assert_eq!(
@@ -56,7 +61,7 @@ fn a_window_is_held_from_its_publication_until_its_connection_closes() {
             applied: true
         }
     );
-    let second = windows.open(org, principal).0;
+    let second = windows.open(org, principal, 2).0;
     second.publish(B, 1, Some(window(false)));
     // The most recently published first.
     assert_eq!(sidebars(&windows, "owner"), [(1, false), (1, true)]);
@@ -78,7 +83,7 @@ fn a_window_is_held_from_its_publication_until_its_connection_closes() {
 fn the_newest_revision_wins_whichever_arrives_last() {
     let windows = WorkspaceWindows::new();
     let (org, principal) = owner("owner");
-    let slot = windows.open(org, principal).0;
+    let slot = windows.open(org, principal, 3).0;
     slot.publish(A, 5, Some(window(true)));
     assert_eq!(
         slot.publish(A, 4, Some(window(false))),
@@ -98,9 +103,9 @@ fn a_window_that_reconnects_is_one_window_not_two() {
     let windows = WorkspaceWindows::new();
     let (org, principal) = owner("owner");
     // The connection a window left behind, not yet seen to close.
-    let stale = windows.open(org.clone(), principal.clone()).0;
+    let stale = windows.open(org.clone(), principal.clone(), 4).0;
     stale.publish(A, 4, Some(window(true)));
-    let fresh = windows.open(org, principal).0;
+    let fresh = windows.open(org, principal, 5).0;
     fresh.publish(A, 5, Some(window(false)));
     assert_eq!(sidebars(&windows, "owner"), [(5, false)]);
     // A late answer on the old connection says less than the window's newest.
@@ -152,10 +157,10 @@ fn chat_window(focused: &ConversationId, showing: WindowShowing) -> WorkspaceWin
 async fn window_focus_tracks_replacement_and_withdrawal_on_its_own_slot() {
     let windows = WorkspaceWindows::new();
     let (org, principal) = owner("owner");
-    let first = windows.open(org.clone(), principal.clone()).0;
-    let second = windows.open(org.clone(), principal.clone()).0;
-    let focus = first.focus();
-    let other = second.focus();
+    let first = windows.open(org.clone(), principal.clone(), 6).0;
+    let second = windows.open(org.clone(), principal.clone(), 7).0;
+    let focus = focus_of(&first);
+    let other = focus_of(&second);
     let a = ConversationId::new(A).unwrap();
     let b = ConversationId::new(B).unwrap();
 
@@ -177,7 +182,7 @@ async fn window_focus_tracks_replacement_and_withdrawal_on_its_own_slot() {
     let restored_b = focus.current().unwrap();
     assert_eq!(restored_b.conversation(), &b);
 
-    let replacement = windows.open(org, principal).0;
+    let replacement = windows.open(org, principal, 8).0;
     replacement.publish(A, 5, Some(chat_window(&b, WindowShowing::Panes)));
     assert_eq!(next_focus(&focus, Some(restored_b)).await, None);
     assert!(
@@ -187,7 +192,7 @@ async fn window_focus_tracks_replacement_and_withdrawal_on_its_own_slot() {
     );
     assert_eq!(focus.current(), None);
 
-    let newest = replacement.focus();
+    let newest = focus_of(&replacement);
     let shown_b = newest.current();
     drop(replacement);
     assert_eq!(next_focus(&newest, shown_b).await, None);
@@ -205,9 +210,9 @@ fn an_old_focus_loses_its_lease_before_the_observer_runs() {
 
     let windows = WorkspaceWindows::new();
     let (org, principal) = owner("owner");
-    let slot = windows.open(org.clone(), principal.clone()).0;
-    let other_slot = windows.open(org.clone(), principal.clone()).0;
-    let focus = slot.focus();
+    let slot = windows.open(org.clone(), principal.clone(), 9).0;
+    let other_slot = windows.open(org.clone(), principal.clone(), 10).0;
+    let focus = focus_of(&slot);
     let a = ConversationId::new(A).unwrap();
     let shown = chat_window(&a, WindowShowing::Panes);
     slot.publish(A, 1, Some(shown.clone()));
@@ -218,7 +223,7 @@ fn an_old_focus_loses_its_lease_before_the_observer_runs() {
         .unwrap();
 
     other_slot.publish(B, 1, Some(shown.clone()));
-    let other_focus = other_slot.focus();
+    let other_focus = focus_of(&other_slot);
     let retired_other = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let other = other_focus
         .hold(&other_focus.current().unwrap(), || {
@@ -246,7 +251,7 @@ fn an_old_focus_loses_its_lease_before_the_observer_runs() {
         .unwrap();
     drop(stale);
     assert!(!retired_next.load(Ordering::SeqCst));
-    let replacement = windows.open(org, principal).0;
+    let replacement = windows.open(org, principal, 11).0;
     replacement.publish(A, 4, Some(shown));
     assert!(retired_next.load(Ordering::SeqCst));
     assert!(!retired_other.load(Ordering::SeqCst));
@@ -262,7 +267,7 @@ fn an_old_focus_loses_its_lease_before_the_observer_runs() {
 fn nobody_reads_another_persons_windows() {
     let windows = WorkspaceWindows::new();
     let (org, principal) = owner("owner");
-    let slot = windows.open(org, principal).0;
+    let slot = windows.open(org, principal, 12).0;
     slot.publish(A, 1, Some(window(true)));
     assert!(sidebars(&windows, "other").is_empty());
     let (_, owner) = owner("owner");
@@ -273,7 +278,7 @@ fn nobody_reads_another_persons_windows() {
 
 fn sidebar(open: bool) -> WindowAction {
     WindowAction::Show {
-        side: crate::domain::WindowSide::Sidebar,
+        side: nessa_windows_core::WindowSide::Sidebar,
         open,
     }
 }
@@ -282,8 +287,8 @@ fn sidebar(open: bool) -> WindowAction {
 async fn a_command_goes_to_the_connection_holding_the_window_and_its_answer_comes_back() {
     let windows = WorkspaceWindows::new();
     let (org, principal) = owner("owner");
-    let (stale, mut stale_commands) = windows.open(org.clone(), principal.clone());
-    let (fresh, mut fresh_commands) = windows.open(org.clone(), principal.clone());
+    let (stale, mut stale_commands) = windows.open(org.clone(), principal.clone(), 13);
+    let (fresh, mut fresh_commands) = windows.open(org.clone(), principal.clone(), 14);
     stale.publish(A, 1, Some(window(true)));
     // The window came back on another connection: that one holds it now.
     fresh.publish(A, 2, Some(window(true)));
@@ -316,7 +321,7 @@ fn a_command_for_a_window_nobody_holds_is_refused() {
             .unwrap_err(),
         CommandRefusal::Gone
     );
-    let (slot, _commands) = windows.open(org.clone(), principal.clone());
+    let (slot, _commands) = windows.open(org.clone(), principal.clone(), 15);
     slot.publish(A, 1, Some(window(true)));
     // Another person's window is not theirs to change.
     let (_, stranger) = owner("stranger");
@@ -340,7 +345,7 @@ fn a_command_for_a_window_nobody_holds_is_refused() {
 async fn a_window_that_stops_answering_is_busy_and_its_closing_ends_every_wait() {
     let windows = WorkspaceWindows::new();
     let (org, principal) = owner("owner");
-    let (slot, commands) = windows.open(org.clone(), principal.clone());
+    let (slot, commands) = windows.open(org.clone(), principal.clone(), 16);
     slot.publish(A, 1, Some(window(true)));
     let waits: Vec<_> = (0..MAX_WINDOW_COMMANDS)
         .map(|_| windows.command(&org, &principal, A, sidebar(true)).unwrap())
@@ -362,7 +367,7 @@ async fn a_window_that_stops_answering_is_busy_and_its_closing_ends_every_wait()
 async fn a_wait_for_a_revision_ends_once_it_is_published() {
     let windows = WorkspaceWindows::new();
     let (org, principal) = owner("owner");
-    let (slot, _commands) = windows.open(org.clone(), principal.clone());
+    let (slot, _commands) = windows.open(org.clone(), principal.clone(), 17);
     slot.publish(A, 1, Some(window(true)));
     let waiting = {
         let windows = windows.clone();

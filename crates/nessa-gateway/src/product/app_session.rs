@@ -535,17 +535,7 @@ async fn dispatch(
         AppRightGroup::Workspace if method == ProductMethod::TabOpen => {
             app_tabs::answer(state, session, &frame.id).await
         }
-        AppRightGroup::Workspace if method == ProductMethod::ReferenceOpen => {
-            super::app_references::open(state, session, frame).await
-        }
-        AppRightGroup::Workspace if method == ProductMethod::WorkspaceRead => {
-            let person = session.binding().person();
-            super::workspace::read(state, app, Some(person), frame).await
-        }
-        AppRightGroup::Workspace => {
-            let person = session.binding().person();
-            super::workspace::control(state, app, Some(person), frame).await
-        }
+        AppRightGroup::Workspace => nothing_done(&frame.id, "forbidden"),
         AppRightGroup::Records => nothing_done(&frame.id, "forbidden"),
         AppRightGroup::Issues => match own_project {
             Some(project) => {

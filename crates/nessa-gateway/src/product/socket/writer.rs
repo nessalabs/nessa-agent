@@ -12,7 +12,7 @@ use futures_util::{Sink, SinkExt, Stream};
 use nessa_product_values::ProductLane;
 use nessa_protocol::product::generated::{
     PairingWaiting, PermissionReviewWaiting, ProductMethod, RuleChanged, SessionTermination,
-    WorkspaceCommand, MAX_RECORD_RESPONSE_BYTES,
+    MAX_RECORD_RESPONSE_BYTES,
 };
 use nessa_protocol::product_contract::generated::SessionCloseReason;
 use nessa_protocol::protocol::{OutgoingMessage, MAX_PAYLOAD_BYTES};
@@ -81,9 +81,6 @@ pub(super) enum WireResponse {
     PairingWaiting {
         payload: Box<PairingWaiting>,
         generation: u64,
-    },
-    WindowCommand {
-        payload: Box<WorkspaceCommand>,
     },
     Pushed {
         name: &'static str,
@@ -405,7 +402,6 @@ pub(super) async fn send_queued<S: Sink<Message> + Unpin>(
         }
         WireResponse::ReviewWaiting { .. }
         | WireResponse::PairingWaiting { .. }
-        | WireResponse::WindowCommand { .. }
         | WireResponse::Pushed { .. }
         | WireResponse::RuleChanged { .. } => Err(()),
     }
@@ -441,7 +437,6 @@ pub(super) async fn send_record_queued<S: Sink<Message> + Unpin>(
         message @ (WireResponse::Board(_)
         | WireResponse::ReviewWaiting { .. }
         | WireResponse::PairingWaiting { .. }
-        | WireResponse::WindowCommand { .. }
         | WireResponse::Pushed { .. }
         | WireResponse::RuleChanged { .. }) => {
             drop((slot, record_work, mount));
@@ -491,17 +486,6 @@ fn number_review_notice(message: WireResponse, sequence: &EventSequence) -> Opti
     if let WireResponse::Pushed { name, payload } = &message {
         let seq = sequence.next()?;
         let frame = EventFrame::push(name, payload.as_ref(), seq, 0).ok()?;
-        return Some(WireResponse::ordinary(OutgoingMessage::Event(frame)));
-    }
-    if let WireResponse::WindowCommand { payload } = &message {
-        let seq = sequence.next()?;
-        let frame = EventFrame::push(
-            product_event::WORKSPACE_COMMAND,
-            payload,
-            seq,
-            payload.command_id,
-        )
-        .ok()?;
         return Some(WireResponse::ordinary(OutgoingMessage::Event(frame)));
     }
     if let WireResponse::PairingWaiting {

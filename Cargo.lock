@@ -4636,6 +4636,7 @@ dependencies = [
  "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
+ "nessa-windows-core",
  "regex",
  "reqwest 0.13.4",
  "serde",
@@ -4695,6 +4696,7 @@ dependencies = [
  "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
+ "nessa-windows-core",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -5003,6 +5005,7 @@ dependencies = [
  "nessa-types",
  "nessa-vault",
  "nessa-webhooks",
+ "nessa-windows-core",
  "rcgen",
  "reqwest 0.13.4",
  "ring",
@@ -5057,6 +5060,7 @@ dependencies = [
  "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
+ "nessa-windows-core",
  "pty-runtime",
  "pty-runtime-infrastructure",
  "reqwest 0.13.4",
@@ -5999,6 +6003,7 @@ dependencies = [
  "nessa-types",
  "nessa-vault",
  "nessa-webhooks",
+ "nessa-windows-core",
  "reqwest 0.13.4",
  "rustls",
  "serde",
@@ -6249,6 +6254,14 @@ dependencies = [
  "tokio",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "nessa-windows-core"
+version = "0.1.0"
+dependencies = [
+ "nessa-conversation-core",
+ "nessa-types",
 ]
 
 [[package]]

@@ -3079,7 +3079,7 @@ mod admission {
                 let params = json!({ "kind": "chat", "conversationId": NO_CHAT });
                 let refused = asked_of(&mut peer, "open", "reference.open", params).await;
                 assert_eq!(refused["error"]["code"], "not_found", "{refused}");
-                assert_eq!(refused["error"]["applied"], "unknown", "{refused}");
+                assert_eq!(refused["error"]["applied"], "no", "{refused}");
             }
         }
         assert!(reached >= 2, "{reached} reads were routed");

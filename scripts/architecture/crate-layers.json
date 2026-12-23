@@ -152,6 +152,11 @@
     "nessa-types": {
       "layer": "domain"
     },
+    "nessa-windows-core": {
+      "layer": "domain",
+      "only": ["nessa-conversation-core", "nessa-types"],
+      "beside": ["nessa-conversation-core", "nessa-types"]
+    },
     "nessa-vault-core": {
       "layer": "domain"
     },

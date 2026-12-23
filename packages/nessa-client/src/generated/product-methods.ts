@@ -1060,7 +1060,11 @@ export interface ProductMethods {
       | "apps_audit_unavailable"
       | "apps_storage_unavailable"
   }
-  "reference.open": { params: ReferenceOpenParams; result: ReferenceOpenResult }
+  "reference.open": {
+    params: ReferenceOpenParams
+    result: ReferenceOpenResult
+    errors: "not_found"
+  }
   "artifact.comments": { params: ArtifactCommentsParams; result: ArtifactCommentsResult }
   "artifact.replies": { params: ArtifactRepliesParams; result: ArtifactRepliesResult }
   "artifact.comment": {
@@ -1536,13 +1540,52 @@ export interface ProductMethods {
     result: ConversationRevokePermissionRuleResult
     requestId: true
   }
-  "workspace.publish": { params: WorkspacePublishParams; result: WorkspacePublishResult }
-  "workspace.answer": { params: WorkspaceAnswerParams; result: WorkspaceAnswerResult }
-  "workspace.read": { params: Record<string, never>; result: WorkspaceReadResult }
-  "workspace.arrange": { params: WorkspaceArrangeParams; result: WorkspaceControlResult }
+  "workspace.publish": {
+    params: WorkspacePublishParams
+    result: WorkspacePublishResult
+    errors: never
+  }
+  "workspace.answer": {
+    params: WorkspaceAnswerParams
+    result: WorkspaceAnswerResult
+    errors: never
+  }
+  "workspace.read": {
+    params: Record<string, never>
+    result: WorkspaceReadResult
+    errors: never
+  }
+  "workspace.arrange": {
+    params: WorkspaceArrangeParams
+    result: WorkspaceControlResult
+    errors:
+      | "conversation_not_found"
+      | "window_unavailable"
+      | "window_busy"
+      | "window_not_answering"
+      | "conversation_not_listed"
+      | "not_on_screen"
+      | "tab_not_found"
+      | "no_session_list"
+      | "no_chat_focused"
+      | "no_room"
+      | "covered"
+  }
   "workspace.closePane": {
     params: WorkspaceClosePaneParams
     result: WorkspaceControlResult
+    errors:
+      | "conversation_not_found"
+      | "window_unavailable"
+      | "window_busy"
+      | "window_not_answering"
+      | "conversation_not_listed"
+      | "not_on_screen"
+      | "tab_not_found"
+      | "no_session_list"
+      | "no_chat_focused"
+      | "no_room"
+      | "covered"
   }
   "channel.create": {
     params: Omit<ChannelCreateParams, "requestId">

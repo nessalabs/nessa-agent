@@ -1,4 +1,6 @@
-use nessa_browser_sessions::domain::value_objects::{Lifetime, FUTURE_TOLERANCE_SECONDS, IDLE_SECONDS};
+use nessa_browser_sessions::domain::value_objects::{
+    Lifetime, FUTURE_TOLERANCE_SECONDS, IDLE_SECONDS,
+};
 #[test]
 fn rolling_idle_deadlines_preserve_creation() {
     let original = Lifetime::new(100).unwrap();
