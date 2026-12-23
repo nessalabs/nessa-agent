@@ -3,7 +3,7 @@ import { renameContract } from "./contract.mjs"
 import { applyEdits, joinEdits } from "./edits.mjs"
 import { changesIn, planRename } from "./plan.mjs"
 import { schemaReadEdits } from "./schema-reads.mjs"
-import { decideText, textMatches } from "./text.mjs"
+import { decideText, textMatches, wordsOfPlan, wordsOfTable } from "./text.mjs"
 
 const languageOf = (file) => (file.endsWith(".rs") ? "rust" : "typescript")
 
@@ -18,11 +18,19 @@ function namesDeclared(before, after) {
     }))
 }
 
-export async function renameProduct({ tree, table, earlier, decisions, tools }) {
+export async function renameProduct({ tree, table, earlier = [], decisions, tools }) {
   const contract = tree.contract()
   const plan = planRename({ table, earlier, contract })
   const changes = changesIn(plan)
-  if (sum(changes) === 0) return { changes, files: new Map(), problems: [] }
+  if (sum(changes) === 0) {
+    const words = wordsOfTable(table, earlier, tree.elsewhere())
+    const { undecided } = decideText({
+      matches: textMatches({ files: tree.sources(), words }),
+      decisions,
+      taken: new Set(),
+    })
+    return { changes, files: new Map(), problems: [], undecided }
+  }
 
   const generator = joinEdits(
     tree.generatorSources().flatMap(([file, text]) => schemaReadEdits(file, text, plan)),
@@ -33,9 +41,13 @@ export async function renameProduct({ tree, table, earlier, decisions, tools }) 
   const generate = (options) =>
     tools.generate(renameContract(contract, plan, options), generatorFiles)
   const generated = await generate({ apart: false })
+  const left = planRename({ table, earlier, contract: tree.contractIn(generated) })
+  if (sum(changesIn(left)) > 0)
+    throw new Error("the generator did not work from the renamed contract")
   const declared = namesDeclared(tree.generated(), await generate({ apart: true }))
   const compiled = []
   const missed = []
+  const read = new Set()
   for (const [language, rename] of [
     ["typescript", tools.typescript],
     ["rust", tools.rust],
@@ -45,14 +57,16 @@ export async function renameProduct({ tree, table, earlier, decisions, tools }) 
     )
     compiled.push(...result.edits)
     missed.push(...result.missed)
+    for (const file of result.read ?? []) read.add(file)
   }
-  const written = (file) => generated.has(file) || generatorFiles.has(file)
-  const uses = compiled.filter(({ file }) => !written(file))
+  const uses = [...compiled, ...[...generator.values()].flat()].filter(
+    ({ file }) => !generated.has(file),
+  )
   const text = decideText({
     matches: textMatches({
-      files: tree.sources().filter(([file]) => !written(file)),
-      plan,
-      permissions: tree.permissions(),
+      files: tree.sources().filter(([file]) => !generated.has(file)),
+      words: wordsOfPlan(plan, tree.elsewhere()),
+      compiled: (file) => file.endsWith(".rs") || read.has(file),
     }),
     decisions,
     taken: new Set(uses.map(({ file, start }) => `${file}:${start}`)),
@@ -66,7 +80,6 @@ export async function renameProduct({ tree, table, earlier, decisions, tools }) 
   const edits = joinEdits([...uses, ...text.edits])
   const files = new Map([
     ...generated,
-    ...generatorFiles,
     ...[...edits].map(([file, list]) => [file, applyEdits(tree.read(file), list)]),
   ])
   return { changes, files, edits, problems, undecided: text.undecided }
@@ -74,8 +87,9 @@ export async function renameProduct({ tree, table, earlier, decisions, tools }) 
 
 export function finish(result, { dryRun, write }) {
   const open = result.problems.length + (result.undecided?.length ?? 0)
-  if (dryRun || result.files.size === 0) return { open, wrote: false, failed: false }
+  if (dryRun) return { open, wrote: false, failed: false }
   if (open > 0) return { open, wrote: false, failed: true }
+  if (result.files.size === 0) return { open, wrote: false, failed: false }
   write(result.files)
   return { open, wrote: true, failed: false }
 }

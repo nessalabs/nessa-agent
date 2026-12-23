@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process"
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -10,7 +11,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { productOutputs } from "../product-protocol/outputs.mjs"
+import { productOutputs, protocolOutputs } from "../product-protocol/outputs.mjs"
 
 const directory = "protocol/product"
 const samples = { ConversationView: "samples/conversation-read.json" }
@@ -30,17 +31,20 @@ const isText = (file) =>
 
 const readJson = (root, file) => JSON.parse(readFileSync(join(root, file), "utf8"))
 
-export function readContract(root) {
+export const readContract = (root) =>
+  contractFrom((file) => readFileSync(join(root, file), "utf8"))
+
+export function contractFrom(read) {
   const contract = Object.fromEntries(
     Object.entries(parts).map(([part, file]) => [
       part,
-      readJson(root, join(directory, file)),
+      JSON.parse(read(join(directory, file))),
     ]),
   )
   contract.samples = Object.fromEntries(
     Object.entries(samples).map(([type, file]) => [
       type,
-      readJson(root, join(directory, file)),
+      JSON.parse(read(join(directory, file))),
     ]),
   )
   return contract
@@ -83,18 +87,54 @@ export function writeFiles(root, files) {
   }
 }
 
-export function formatFiles(root, files) {
-  const format = (program, args, pattern) => {
-    const chosen = files.filter((file) => pattern.test(file))
-    if (chosen.length)
-      execFileSync(program, [...args, ...chosen], { cwd: root, stdio: "inherit" })
+function inCopy(root, use) {
+  const copy = mkdtempSync(join(tmpdir(), "rename-product-"))
+  try {
+    symlinkSync(join(root, "node_modules"), join(copy, "node_modules"))
+    return use(copy)
+  } finally {
+    rmSync(copy, { recursive: true, force: true })
   }
-  format("npx", ["prettier", "--write", "--log-level", "warn"], /\.(tsx?|mjs|json)$/)
-  format("rustfmt", ["--edition", "2021"], /\.rs$/)
+}
+
+export function formatted(root, files) {
+  const pretty = [...files.keys()].filter((file) => /\.(tsx?|mjs|json)$/.test(file))
+  const rust = [...files].filter(([file]) => file.endsWith(".rs"))
+  return inCopy(root, (copy) => {
+    for (const file of ["package.json", "prettier.config.js", ".prettierignore"])
+      if (existsSync(join(root, file)))
+        writeFileSync(join(copy, file), readFileSync(join(root, file)))
+    writeFiles(copy, files)
+    for (let at = 0; at < pretty.length; at += 500)
+      execFileSync(
+        "npx",
+        ["prettier", "--write", "--log-level", "warn", ...pretty.slice(at, at + 500)],
+        { cwd: copy, stdio: ["ignore", "ignore", "inherit"] },
+      )
+    const result = new Map(
+      [...files.keys()].map((file) => [file, readFileSync(join(copy, file), "utf8")]),
+    )
+    for (const [file, text] of rust)
+      result.set(
+        file,
+        execFileSync("rustfmt", ["--edition", "2021"], {
+          cwd: root,
+          input: text,
+          encoding: "utf8",
+          maxBuffer: 1 << 28,
+        }),
+      )
+    return result
+  })
 }
 
 const generator = "scripts/generate-product-protocol.mjs"
 const generatorParts = "scripts/product-protocol"
+const otherProtocol = "protocol/manifest.json"
+const otherFiles = new Set([
+  otherProtocol,
+  ...Object.values(protocolOutputs).map(({ path }) => path),
+])
 const ownText =
   /^(protocol\/product\/|scripts\/rename-product|scripts\/product-protocol\/names|design\/features\/gateway\/product-(names|rename)\.md$)/
 
@@ -106,6 +146,7 @@ export function openTree(root) {
   return {
     read,
     contract: () => readContract(root),
+    contractIn: (files) => contractFrom((file) => files.get(file)),
     generated: () => new Map(outputs.map((file) => [file, read(file)])),
     generatorSources: () =>
       [
@@ -117,14 +158,21 @@ export function openTree(root) {
     sources: () =>
       git(root, ["ls-files", "-z"])
         .split("\0")
-        .filter((file) => isText(file) && !ownText.test(file) && !outputs.includes(file))
+        .filter(
+          (file) =>
+            isText(file) &&
+            !ownText.test(file) &&
+            !outputs.includes(file) &&
+            !otherFiles.has(file),
+        )
         .map((file) => [file, read(file)]),
-    permissions() {
+    elsewhere() {
       const { manifest } = readContract(root)
       const { policyChecks } = readTable(root)
       return new Set([
         ...Object.values(manifest.methods).map(({ grant }) => grant),
         ...Object.keys(policyChecks),
+        ...Object.keys(readJson(root, otherProtocol).methods),
       ])
     },
   }
@@ -144,15 +192,13 @@ const needed = [
 ]
 
 export function generatorIn(root) {
-  return (contract, generatorFiles) => {
-    const copy = mkdtempSync(join(tmpdir(), "rename-product-"))
-    try {
+  return (contract, generatorFiles) =>
+    inCopy(root, (copy) => {
       const archive = execFileSync("git", ["archive", "HEAD", ...needed], {
         cwd: root,
         maxBuffer: 1 << 30,
       })
       execFileSync("tar", ["x", "-C", copy], { input: archive })
-      symlinkSync(join(root, "node_modules"), join(copy, "node_modules"))
       const contractTexts = contractFiles(contract)
       writeFiles(copy, contractTexts)
       writeFiles(copy, generatorFiles)
@@ -168,8 +214,5 @@ export function generatorIn(root) {
       return new Map(
         [...files].map((file) => [file, readFileSync(join(copy, file), "utf8")]),
       )
-    } finally {
-      rmSync(copy, { recursive: true, force: true })
-    }
-  }
+    })
 }

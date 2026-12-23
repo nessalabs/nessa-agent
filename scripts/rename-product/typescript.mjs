@@ -43,12 +43,36 @@ function serviceFor(root, project) {
   return ts.createLanguageService(host)
 }
 
+function nameAt(program, path, position) {
+  const tree = program.getSourceFile(path)
+  const visit = (node) =>
+    ts.forEachChild(node, (child) =>
+      child.getStart(tree) <= position && position < child.getEnd()
+        ? (visit(child) ?? child)
+        : undefined,
+    )
+  return visit(tree)
+}
+
+function isMember(program, path, position) {
+  const { parent } = nameAt(program, path, position)
+  return ts.isTypeElement(parent) || ts.isObjectLiteralElement(parent)
+}
+
+function keyBefore(program, path, position) {
+  const name = nameAt(program, path, position)
+  return name && ts.isShorthandPropertyAssignment(name.parent) ? `${name.text}: ` : ""
+}
+
 export function typescriptEdits({ root, projects, declared }) {
   const edits = []
   const missed = []
+  const read = new Set()
   for (const project of projects) {
     const service = serviceFor(root, project)
     const program = service.getProgram()
+    for (const { fileName } of program.getSourceFiles())
+      read.add(relative(root, fileName))
     const covered = new Map()
     for (const { file, names } of declared) {
       const path = join(root, file)
@@ -56,8 +80,9 @@ export function typescriptEdits({ root, projects, declared }) {
       for (const { start, from, to } of names) {
         const known = covered.get(`${file}:${start}`)
         if (known === to) continue
+        const member = isMember(program, path, start)
         const places = service.findRenameLocations(path, start, false, false, {
-          providePrefixAndSuffixTextForRename: true,
+          providePrefixAndSuffixTextForRename: member,
         })
         if (!places) {
           missed.push({ project, file, start, from, to })
@@ -72,12 +97,15 @@ export function typescriptEdits({ root, projects, declared }) {
             start: textSpan.start,
             end: textSpan.start + textSpan.length,
             from,
-            to: prefixText + to + suffixText,
+            to: `${member ? prefixText : keyBefore(program, fileName, textSpan.start)}${to}${suffixText}`,
           })
         }
       }
     }
     service.dispose()
   }
-  return { edits, missed }
+  for (const { file, names } of declared)
+    if (!read.has(file))
+      missed.push({ file, ...names[0], why: "no project reads this file" })
+  return { edits, missed, read }
 }

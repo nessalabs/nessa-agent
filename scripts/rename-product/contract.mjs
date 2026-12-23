@@ -3,8 +3,16 @@ const definitionPath = "#/$defs/"
 const isObject = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value)
 
-const mapObject = (object, change) =>
-  Object.fromEntries(Object.entries(object).map(([key, value]) => change(key, value)))
+function mapObject(object, change) {
+  const entries = Object.entries(object).map(([key, value]) => change(key, value))
+  const result = Object.fromEntries(entries)
+  if (Object.keys(result).length < entries.length) {
+    const names = entries.map(([key]) => key)
+    const twice = names.find((name, index) => names.indexOf(name) < index)
+    throw new Error(`${twice} would be the name of two things in one place`)
+  }
+  return result
+}
 
 export function renamer(plan) {
   const target = (map, name) => map?.get(name)?.target ?? name
@@ -75,13 +83,19 @@ export function renameSample(type, sample, schema, plan) {
   const fits = (value, node) => {
     if (node.$ref)
       return fits(value, schema.$defs[node.$ref.slice(definitionPath.length)])
+    if (node.const !== undefined) return value === node.const
     if (value === null) return node.type === "null" || node.type?.includes?.("null")
     if (Array.isArray(value)) return Boolean(node.items)
     if (isObject(value))
       return (
         Boolean(node.properties) &&
         (node.required ?? []).every((name) => Object.hasOwn(value, name)) &&
-        Object.keys(value).every((name) => Object.hasOwn(node.properties, name))
+        Object.entries(value).every(
+          ([name, part]) =>
+            Object.hasOwn(node.properties, name) &&
+            (node.properties[name].const === undefined ||
+              node.properties[name].const === part),
+        )
       )
     return !node.enum || node.enum.includes(value)
   }

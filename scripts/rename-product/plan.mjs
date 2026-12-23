@@ -40,8 +40,20 @@ export function propertiesOf(definition, names = new Set()) {
 }
 
 export function valuesOf(definition, field) {
-  const holder = field ? definition?.properties?.[field] : definition
-  return new Set(holder?.enum ?? holder?.items?.enum ?? [])
+  const found = new Set()
+  const visit = (node, at) => {
+    if (Array.isArray(node)) for (const part of node) visit(part, at)
+    else if (node && typeof node === "object")
+      for (const [key, part] of Object.entries(node))
+        if (key === "properties")
+          for (const [name, inner] of Object.entries(part)) visit(inner, name)
+        else if (key === "enum" && at === field)
+          for (const value of part) found.add(value)
+        else if (key === "const" && at === field) found.add(part)
+        else visit(part, at)
+  }
+  visit(definition, undefined)
+  return found
 }
 
 function planMethods(table, earlier, contract) {
@@ -91,6 +103,8 @@ function uniformFields(definitions, fields) {
 }
 
 export function planRename({ table, earlier = [], contract }) {
+  const methods = planMethods(table, earlier, contract)
+  const events = planEvents(table, earlier, contract)
   const definitions = contract.schema.$defs
   const types = renames(
     "type",
@@ -129,6 +143,15 @@ export function planRename({ table, earlier = [], contract }) {
       const present = valuesOf(definition, field)
       const holder = present.size ? field : olderField
       const held = present.size ? present : valuesOf(definition, holder)
+      for (const [value, target] of Object.entries(targets))
+        if (
+          ![
+            value,
+            target,
+            ...earlier.map((old) => own(own(old[section], place) ?? {}, value)),
+          ].some((name) => held.has(name))
+        )
+          throw new Error(`value ${place}: ${value} is not in the contract`)
       const changes = new Map(
         Object.entries(targets).filter(([value]) => held.has(value)),
       )
@@ -140,8 +163,8 @@ export function planRename({ table, earlier = [], contract }) {
       values.set(holder ? `${now}.${holder}` : now, changes)
     }
   return {
-    methods: planMethods(table, earlier, contract),
-    events: planEvents(table, earlier, contract),
+    methods,
+    events,
     types,
     fields,
     everywhere: uniformFields(definitions, fields),

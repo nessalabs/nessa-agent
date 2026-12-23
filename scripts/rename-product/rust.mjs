@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 
 const settings = {
   checkOnSave: false,
-  cargo: { targetDir: true },
+  cargo: { targetDir: true, features: "all" },
   cachePriming: { enable: true },
   files: { exclude: ["node_modules", "target"] },
 }
@@ -116,10 +116,13 @@ export async function rustEdits({
   const edits = []
   const missed = []
   const covered = new Map()
+  let health
   try {
     const quiet = new Promise((resolve) =>
       server.listen(({ method, params }) => {
-        if (method === "experimental/serverStatus" && params.quiescent) resolve()
+        if (method !== "experimental/serverStatus") return
+        health = params
+        if (params.quiescent) resolve()
       }),
     )
     await server.request("initialize", {
@@ -133,6 +136,9 @@ export async function rustEdits({
     })
     server.notify("initialized", {})
     await quiet
+    if (health.health === "error")
+      throw new Error(`${program} can't read the code: ${health.message}`)
+    if (health.message) report?.(`${program}: ${health.message}`)
     for (const { file, names } of declared) {
       const uri = pathToFileURL(join(root, file)).href
       const { text, lines } = textOf(file)

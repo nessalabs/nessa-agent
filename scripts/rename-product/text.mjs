@@ -1,66 +1,94 @@
 import { matchesGlob } from "node:path"
-import { tokenPatterns } from "./align.mjs"
+import { wordsOnly } from "./words.mjs"
 
-function wordsToFind(plan, permissions) {
+function wordList() {
   const words = new Map()
-  const add = (kind, from, to, certain) => {
-    if (from === to) return
-    const known = words.get(from)
-    if (!known) words.set(from, { kind, targets: new Set([to]), certain })
-    else {
-      known.targets.add(to)
+  return {
+    words,
+    add(kind, from, targets, certain) {
+      if (targets.every((to) => to === from)) return
+      const known = words.get(from) ?? { kind, targets: new Set(), certain }
+      for (const to of targets) known.targets.add(to)
       known.certain &&= certain
-    }
+      words.set(from, known)
+    },
   }
+}
+
+export function wordsOfPlan(plan, elsewhere) {
+  const { words, add } = wordList()
   for (const map of [plan.methods, plan.events])
     for (const [from, { target }] of map)
-      add("method", from, target, !permissions.has(from))
-  for (const [from, { target }] of plan.types) add("type", from, target, false)
+      add("method", from, [target], !elsewhere.has(from))
+  for (const [from, { target }] of plan.types) add("type", from, [target], false)
   for (const map of plan.fields.values())
-    for (const [from, { target }] of map) add("field", from, target, false)
+    for (const [from, { target }] of map)
+      if (from !== target)
+        add("field", from, plan.everywhere.has(from) ? [target] : [target, from], false)
   for (const map of plan.values.values())
-    for (const [from, to] of map) add("value", from, to, false)
+    for (const [from, to] of map) add("value", from, [to], false)
   return words
 }
 
-function withoutCode(file, text) {
-  const language = file.endsWith(".rs")
-    ? "rust"
-    : /\.(tsx?|mjs|js)$/.test(file) && "typescript"
-  if (!language) return text
-  const blank = (part) => part.replace(/[^\n]/g, " ")
-  let result = ""
-  let at = 0
-  for (const { 0: token, index } of text.matchAll(tokenPatterns[language])) {
-    if (!/^(\/\/|\/\*|["'`]|r#"|b")/.test(token)) continue
-    result += blank(text.slice(at, index))
-    result += token.startsWith("`") ? token.replace(/\$\{[^}]*\}/g, blank) : token
-    at = index + token.length
+export function wordsOfTable(table, earlier, elsewhere) {
+  const { words, add } = wordList()
+  const sections = {
+    method: (from) => ({ ...from.methods, ...from.comingMethods, ...from.events }),
+    type: (from) => from.types,
   }
-  return result + blank(text.slice(at))
+  const nameOf = (row) => row?.name ?? row
+  for (const [kind, rows] of Object.entries(sections)) {
+    const now = rows(table)
+    const used = new Set(Object.values(now).map(nameOf))
+    for (const [original, row] of Object.entries(now))
+      for (const from of [original, ...earlier.map((old) => nameOf(rows(old)[original]))])
+        if (from && !used.has(from) && !elsewhere.has(from))
+          add(kind, from, [nameOf(row)], false)
+  }
+  return words
 }
 
-export function textMatches({ files, plan, permissions }) {
-  const words = wordsToFind(plan, permissions)
-  const found = []
+const patterns = [
+  {
+    kinds: ["method"],
+    pattern: /(?<![\w.])[a-z]\w*(?:\.[a-z]\w*)+(?![\w(]|\.\w)/gi,
+  },
+  {
+    kinds: ["type", "field", "value"],
+    pattern: /(?<=(["'`]))[A-Za-z]\w*(?=\\?\1)/g,
+  },
+  { kinds: ["type"], pattern: /\b[A-Z][a-z]\w*[A-Z]\w*\b/g },
+]
+const untypedCode = {
+  kinds: ["type", "field"],
+  pattern: /(?<![\w$])[A-Za-z]\w*(?![\w$])/g,
+}
+const isCode = (file) => /\.(tsx?|mjs|js|swift|py|rs)$/.test(file)
+
+export function textMatches({ files, words, compiled = () => true }) {
+  const found = new Map()
   for (const [file, source] of files) {
-    const text = withoutCode(file, source)
-    const add = (start, from) => {
-      const word = words.get(from)
-      if (!word) return
-      const targets = [...word.targets]
-      found.push({ file, start, end: start + from.length, from, ...word, targets })
+    const search = (text, { kinds, pattern }, inCode) => {
+      for (const { 0: from, index: start } of text.matchAll(pattern)) {
+        const word = words.get(from)
+        const place = `${file}:${start}`
+        if (!word || !kinds.includes(word.kind) || found.has(place)) continue
+        found.set(place, {
+          file,
+          start,
+          end: start + from.length,
+          from,
+          kind: inCode ? "code" : word.kind,
+          targets: [...word.targets],
+          certain: word.certain,
+        })
+      }
     }
-    for (const match of text.matchAll(
-      /(?<![\w.])[a-z][\w]*(?:\.[a-z]\w*)+(?![\w(]|\.\w)/gi,
-    ))
-      if (words.get(match[0])?.kind === "method") add(match.index, match[0])
-    for (const match of text.matchAll(/(?<=(["'`]))[A-Za-z]\w*(?=\1)/g))
-      if (words.get(match[0])?.kind !== "type") add(match.index, match[0])
-    for (const match of text.matchAll(/\b[A-Z][a-z]\w*[A-Z]\w*\b/g))
-      if (words.get(match[0])?.kind === "type") add(match.index, match[0])
+    const text = wordsOnly(file, source)
+    for (const each of patterns) search(text, each, false)
+    if (isCode(file) && !compiled(file)) search(source, untypedCode, true)
   }
-  return found
+  return [...found.values()]
 }
 
 const decides = (decision, match) =>

@@ -7,8 +7,8 @@ Saurav approved one clean rename of the API before there are plugins by others
 [`names.json`](../../../protocol/product/names.json), and
 [one set of names](product-names.md) explains them. The rename touches thousands
 of places in Rust and TypeScript, while other work goes on in the same files. So
-a script does it, from the table. When a name changes, or other work arrives with
-today's names, the script runs again.
+a script does it, from the table. When a name changes, the script runs again. Other
+work that still has today's names runs it on its own branch, before it is merged.
 
 - Work: [nessa-agent#2634](https://github.com/nessalabs/nessa-agent/issues/2634),
   piece X.
@@ -47,7 +47,17 @@ flowchart LR
   and prose are no names to a compiler. A method or event name with a dot in
   a string is one of ours, unless a permission has the same name. Every other
   match needs a line in `decisions.json`, which says by path and word to rename it
-  or to keep it. Without one, nothing is written.
+  or to keep it. Without one, nothing is written. A field that keeps its name in one
+  type and changes in another needs the new name in that line too. Reviews, decision
+  records and evidence say what was, so they keep their words.
+- **Some code no compiler reads**: scripts in plain JavaScript, Swift, and packages
+  outside the three TypeScript projects. There the names in the code itself are
+  listed as well.
+- **The other protocol stays.** `protocol/manifest.json` and what is generated from it
+  belong to the transport. The script doesn't touch those files, and asks about a name
+  that both protocols have.
+- **When the contract has only new names**, the script looks for old ones that are left
+  in text, and fails when it finds one without a decision to keep it.
 
 ## Running it
 
@@ -60,6 +70,10 @@ node scripts/rename-product.mjs --from <commit with an earlier names.json>
 It reads the last commit, so commit first. It needs `rust-analyzer`
 (`rustup component add rust-analyzer`), about 11 GB of memory and a quarter of an
 hour. The report has every edit and every undecided match with its line.
+
+rust-analyzer reads the code for the computer it runs on. Code only for macOS or
+Windows isn't renamed on Linux. It fails to compile in CI, and a person changes it
+there. What rust-analyzer couldn't load is printed when it starts.
 
 To bring in a branch that still has today's names, run the script on that branch
 first and then merge. Both sides then have the new names.
@@ -81,14 +95,14 @@ first and then merge. Both sides then have the new names.
 - **RENAME-001**: The plan has one new name for each thing in the contract. A thing the table doesn't know, or that has both its old and its new name in the contract, stops the script.
   Required scenarios: todays-names, earlier-table, both-at-once, unknown-thing, two-names
 - **RENAME-002**: The contract keeps its shape and its order. A field is renamed by the type it is in, also in samples, so `revision` can become `ifRevision` in one type and stay in another.
-  Required scenarios: field-by-type, nested-and-referenced, samples, merged-codes
+  Required scenarios: field-by-type, nested-and-referenced, samples, merged-codes, one-name-twice
 - **RENAME-003**: Every declared name that differs between the old and the new generated code is renamed, and nothing else. Code that differs in more than names stops the script.
   Required scenarios: declarations, comments-left, other-difference
 - **RENAME-004**: Every use a compiler can see gets the new name, and code that only shares the word doesn't. Two different new names for one place stop the script.
-  Required scenarios: typescript-uses, same-word-elsewhere, shorthand, rust-uses, disagreement
+  Required scenarios: typescript-uses, same-word-elsewhere, shorthand, re-exports, unread-file, rust-uses, disagreement
 - **RENAME-005**: Every match in text is renamed or kept by a decision that is written down. An undecided match stops the script. A decision that matches nothing is refused.
-  Required scenarios: method-in-string, permission-of-the-same-name, undecided, stale-decision
-- **RENAME-006**: A second run changes nothing. A run from an earlier table ends with the same contract as a run from today's names.
-  Required scenarios: twice, by-way-of-an-earlier-table
-- **RENAME-007**: A dry run writes nothing and lists every edit it would make. A run that stops has written nothing.
+  Required scenarios: method-in-string, permission-of-the-same-name, the-other-protocol, every-kind-of-text, code-no-compiler-reads, records, undecided, stale-decision
+- **RENAME-006**: A second run changes nothing, and fails when an old method, event or type name is left in text without a decision. A run from an earlier table ends with the same contract as a run from today's names.
+  Required scenarios: twice, old-names-left, by-way-of-an-earlier-table
+- **RENAME-007**: A dry run writes nothing and lists every edit it would make. A run that stops, also because a file can't be formatted, has written nothing.
   Required scenarios: dry-run, stopped-run

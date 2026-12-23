@@ -7,7 +7,7 @@ import { lineIndex, rustEdits } from "./rename-product/rust.mjs"
 import { finish, renameProduct } from "./rename-product/rename.mjs"
 import {
   changedFiles,
-  formatFiles,
+  formatted,
   generatorIn,
   openTree,
   readTable,
@@ -83,8 +83,7 @@ for (const problem of result.problems.slice(0, 20)) say(problem)
 const { open, wrote, failed } = finish(result, {
   dryRun: options["dry-run"],
   write(files) {
-    writeFiles(root, files)
-    formatFiles(root, [...files.keys()])
+    writeFiles(root, formatted(root, files))
   },
 })
 if (open) say(`${result.problems.length} problems, ${result.undecided.length} undecided`)

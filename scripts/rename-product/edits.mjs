@@ -14,7 +14,7 @@ export function joinEdits(edits) {
   for (const edit of byPlace.values())
     files.set(edit.file, [...(files.get(edit.file) ?? []), edit])
   for (const [file, list] of files) {
-    list.sort((one, other) => one.start - other.start)
+    list.sort((one, other) => one.start - other.start || one.end - other.end)
     for (let index = 1; index < list.length; index += 1)
       if (list[index].start < list[index - 1].end)
         throw new Error(`${file} at ${list[index].start}: two edits overlap`)
