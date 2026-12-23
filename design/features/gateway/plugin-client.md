@@ -16,7 +16,8 @@ Sources:
 - Nessa puts the client into the page as it opens it, as `window.nessa`
   (`NessaPage` in `@nessa/client`). A plugin that packed its own copy would keep
   the version it was built with.
-- The client is the same `NessaClient`. What differs is its session: `PageSession`
+- The client is the `GatewayClient` that every `NessaClient` is. What differs is
+  its session: `PageSession`
   sends each request to the window as `nessa/call`, in place of a WebSocket. So a
   method added to the client is in every page with nothing written for plugins.
 - The window relays as before ([PLUGIN-003](plugins.md)): on the app's own
@@ -47,7 +48,8 @@ Sources:
   `conversation.peek`, which is not open to an app.
 - `client.productSession` throws, since the page has no handshake of its own.
 - An upload or an MCP app's resource needs the network, which a page has not.
-- The client adds about 650 KB of script to each page, parsed as it opens.
+- The client adds about 550 KB of script to each page, parsed as it opens. A test holds it
+  under a limit ([CALL-009](../client/calls.md)).
 
 ## Requirements
 
@@ -95,7 +97,7 @@ Sources:
 ## Verification
 
 - PAGECLIENT-002, 003, 004, 005, 006, 007:
-  `packages/nessa-client/src/composition/page.test.ts`.
+  `packages/nessa-client/src/entrances/page-client.test.ts`.
 - PAGECLIENT-001: `src/desktop/widgets/app/sandbox/page-client.test.ts` (the script
   as the window ships it, run in a page) and
   `src/desktop/widgets/app/ui/sandboxed-document-frame.test.tsx`.

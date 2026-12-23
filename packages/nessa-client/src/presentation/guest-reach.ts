@@ -8,36 +8,42 @@ import { StageConfigError } from "../domain/stage.js"
 import type { ProductConnectOptions } from "../application/options.js"
 import type { CredentialSource } from "../ports/credential-source.js"
 import { RetryableConnectError } from "../ports/retryable-connect-error.js"
-import { NessaClient } from "./nessa-client.js"
+import type { GatewayClient } from "./gateway-client.js"
 
 /** How long a bridged session waits for the window's credential before the reach tries again. */
 export const GUEST_CREDENTIAL_MS = 15_000
 
-export type GuestReachOptions = {
+export type Connect<Client> = (options: ProductConnectOptions) => Promise<Client>
+
+export type GuestReachOptions<Client extends GatewayClient> = {
   /** A session on the organization's gateway, as the teammate. */
-  org: NessaClient
+  org: GatewayClient
   /** A session on the teammate's own gateway, which holds the guest key and bridges. */
-  laptop: NessaClient
+  laptop: GatewayClient
   /** How the window connects to its own gateway: the bridged sessions open there with the same bearer credential (a browser cookie session has no guest route). */
   connect: Omit<ProductConnectOptions, "auth"> & {
     url: string
     auth?: { credential: string }
   }
-  changed(gatewayKey: string, view: GuestReachView<NessaClient> | undefined): void
+  changed(gatewayKey: string, view: GuestReachView<Client> | undefined): void
 }
 
 /** Reach every personal gateway an offers read names, through the window's own gateway (`read` after each `share.offers`). */
-export function guestReaches(options: GuestReachOptions): GuestReaches<NessaClient> {
+export function guestReaches<Client extends GatewayClient>(
+  options: GuestReachOptions<Client>,
+  connect: Connect<Client>,
+): GuestReaches<Client> {
   if (options.connect.auth !== undefined && !("credential" in options.connect.auth))
     throw new StageConfigError(
       "guestReaches needs a bearer credential; a browser cookie session has no guest route",
     )
-  return new GuestReaches(guestReachPorts(options), options.changed)
+  return new GuestReaches(guestReachPorts(options, connect), options.changed)
 }
 
-export function guestReachPorts(
-  options: GuestReachOptions,
-): GuestReachPorts<NessaClient> {
+export function guestReachPorts<Client extends GatewayClient>(
+  options: GuestReachOptions<Client>,
+  connect: Connect<Client>,
+): GuestReachPorts<Client> {
   const bridged = new NessaClientConfig({
     retry: { maxAttempts: 1 },
     reconnect: { enabled: false },
@@ -56,7 +62,7 @@ export function guestReachPorts(
       const credentialSource = options.connect.credentialSource
       return untilAborted(
         () =>
-          NessaClient.connect({
+          connect({
             ...options.connect,
             ...(credentialSource
               ? {
