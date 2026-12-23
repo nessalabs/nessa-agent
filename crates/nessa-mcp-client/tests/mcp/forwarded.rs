@@ -2,15 +2,15 @@
 //! S11 of the "Forwarded results" table in `docs/design/mcp-connections.md`,
 //! and rows A1–A6 and A9 of "Forwarded arguments", each test named after its
 //! row. The store's own bound and replacement (S9, S10, A7, A8) are tested
-//! with it, in `crates/nessa-agent-engine/tests/application/agent_execution/mcp_servers/forwarded.rs`.
+//! with it, in `crates/nessa-agent-ports/tests/application/agent_execution/mcp_servers/forwarded.rs`.
 use super::super::{framing::MAX_FRAME_BYTES, McpOwner, McpSession};
 use super::fixture::{Behaviour, FixtureLauncher};
 use super::{conversation, servers, Harness};
 use nessa_agent_domain::agent_execution::tools::{
     McpCallArguments, ToolCallId, ToolContent, MAX_MCP_ARGUMENTS_BYTES, MAX_STRUCTURED_RESULT_BYTES,
 };
-use nessa_agent_engine::agent_execution::mcp_servers::STRUCTURED_RESULT_OMITTED;
-use nessa_agent_engine::agent_execution::provider_fields::MAX_IDENTIFIER_BYTES;
+use nessa_agent_ports::agent_execution::mcp_servers::STRUCTURED_RESULT_OMITTED;
+use nessa_agent_ports::agent_execution::provider_fields::MAX_IDENTIFIER_BYTES;
 use serde_json::{json, Value};
 use std::{
     pin::Pin,

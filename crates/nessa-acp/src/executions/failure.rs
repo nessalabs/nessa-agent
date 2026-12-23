@@ -1,6 +1,6 @@
 //! Combine operation, teardown audit, and process cleanup evidence without precedence loss.
 use nessa_agent_domain::agent_execution::permissions::PermissionCancellationReason;
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     agents::AgentError,
     executions::ExecutionController,
     providers::{FinalizedExecutionProjection, FinalizedFailureComponent, SessionCloseRequest},

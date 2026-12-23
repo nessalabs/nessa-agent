@@ -11,8 +11,8 @@ use super::{
 };
 use event_stream::{Cursor, EventReader, PageLimits, StreamId, StreamKey};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
-use nessa_agent_engine::agent_execution::caller_wake::contain_caller_wake;
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::caller_wake::contain_caller_wake;
+use nessa_agent_ports::agent_execution::sessions::{
     CommittedEvent, CommittedEventCursor, CommittedEventPage, CommittedEventReader, EventFuture,
     EventRead, EventReadError, EventReadLimits, EventStart, StorageError,
 };
@@ -448,7 +448,7 @@ fn map_fold(error: TranscriptError) -> EventReadError {
 mod tests {
     use super::*;
     use event_stream::{EventSink, NewEvent};
-    use nessa_agent_engine::agent_execution::{
+    use nessa_agent_ports::agent_execution::{
         providers::ProviderIdentity,
         sessions::{
             records::{FactKey, FactKind},

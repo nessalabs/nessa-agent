@@ -267,14 +267,12 @@ const board = sharedBoard(owner, "local", project)
 const issues = inMemoryIssues()
 const theirBoard = sharedBoard(owner, reachedId, theirProject)
 const theirIssues = inMemoryIssues()
+let taskFollows = 0
 const theirGateway = {
   ...theirIssues,
   follow: (...args: Parameters<typeof theirIssues.follow>) => {
-    const feed = theirIssues.follow(...args)
-    document.documentElement.dataset.taskSubscriptions = String(
-      theirIssues.calls.filter((call) => call === "subscribe").length,
-    )
-    return feed
+    document.documentElement.dataset.taskFollows = String(++taskFollows)
+    return theirIssues.follow(...args)
   },
 }
 const theirIssueId = theirIssues.seed({

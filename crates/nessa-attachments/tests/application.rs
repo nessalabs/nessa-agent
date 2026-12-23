@@ -16,7 +16,7 @@ use crate::test_support::{
     RecordingAudit, StubNormalizer, CONVERSATION, NOW_MS, OTHER_CONVERSATION,
 };
 use futures_util::FutureExt;
-use nessa_agent_engine::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use serde_json::Value;
 use std::{
     io::Write,

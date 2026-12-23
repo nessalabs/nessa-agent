@@ -591,9 +591,12 @@
     "issue.setSource": { "changes": true, "repeat": "once" },
     "issue.sync": { "changes": true, "repeat": "once" },
     "issue.readGithub": { "changes": false, "repeat": "safe" },
-    "issue.subscribe": { "changes": false, "repeat": "safe" },
-    "issue.page": { "changes": false, "repeat": "safe" },
-    "issue.unsubscribe": { "changes": false, "repeat": "safe" },
+    "issue.follow": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["follow_limit_reached", "issue_not_permitted"]
+    },
+    "issue.children": { "changes": false, "repeat": "safe" },
     "share.grant": { "changes": true, "repeat": "once" },
     "share.revoke": { "changes": true, "repeat": "once" },
     "share.list": { "changes": false, "repeat": "safe" },

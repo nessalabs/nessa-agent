@@ -20,7 +20,7 @@
 #[cfg(unix)]
 pub use super::process::spawn_held_std;
 use super::process::{ProcessInput, ProcessOutput, ProcessScope};
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     agents::AgentError,
     providers::{CloseOutcome, HarnessCleanupFuture, HarnessControl, HarnessProcess},
 };

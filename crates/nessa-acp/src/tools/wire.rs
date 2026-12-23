@@ -4,7 +4,7 @@ use nessa_agent_domain::agent_execution::tools::{
     FileLocation, FilePath, ToolCallId, ToolCallInput, ToolCallUpdate, ToolContent, ToolKind,
     ToolStatus, MAX_TOOL_INPUT_BYTES,
 };
-use nessa_agent_engine::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use serde_json::Value;
 
 /// Bounded display text for a structurally valid tool result Nessa cannot render.

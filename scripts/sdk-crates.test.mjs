@@ -8,13 +8,19 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf
 const selected = (command) =>
   [...command.matchAll(/-p (nessa-[a-z-]+)/g)].map((match) => match[1])
 
-test("the SDK crates are nessa-sdk and every crate it re-exports", () => {
+test("the SDK crates are nessa-sdk and every crate it re-exports, itself or through the engine", () => {
   const manifest = read("crates/nessa-sdk/Cargo.toml")
   const dependencies = manifest.split("[dependencies]\n")[1].split("\n[")[0]
   const names = [...dependencies.matchAll(/^(nessa-[a-z-]+) = /gm)].map(
     (match) => match[1],
   )
-  assert.deepEqual([...SDK_CRATES].sort(), [...names, "nessa-sdk"].sort())
+  const throughEngine = [
+    ...read("crates/nessa-agent-engine/src/lib.rs").matchAll(/^pub use (nessa_\w+)::/gm),
+  ].map((match) => match[1].replaceAll("_", "-"))
+  assert.deepEqual(
+    [...SDK_CRATES].sort(),
+    [...new Set([...names, ...throughEngine, "nessa-sdk"])].sort(),
+  )
 })
 
 test("every command over the SDK selects all of its crates", () => {

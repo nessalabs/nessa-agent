@@ -1,12 +1,12 @@
 use super::support::*;
 use crate::vendors::{bind, AcpProgram, BindingRequest};
 use nessa_agent_domain::model_metadata::value_objects::ModelProvider;
-use nessa_agent_engine::agent_execution::providers::{
+use nessa_agent_launch::vendors::adapter_versions;
+use nessa_agent_ports::agent_execution::providers::{
     contract_tests::{agent_program_contract, ProgramHarness},
     stand_in::Conduct,
     AgentProgram, CredentialEnvironment, NativeHooksSwitch, ProcessAdmission, ProviderOpenRequest,
 };
-use nessa_agent_launch::vendors::adapter_versions;
 use nessa_types::agents::{
     launch::{OpeningLease, OpeningPurpose, OpeningRefusal, Unrecorded},
     vendors, AgentId, AgentRegistry, EnabledLaunch, StandardAcpEntry, StandardAcpFacts,

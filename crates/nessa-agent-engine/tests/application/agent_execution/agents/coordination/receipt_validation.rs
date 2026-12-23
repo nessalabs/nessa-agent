@@ -142,7 +142,7 @@ async fn received_permission_receipt_finishes_validation_after_close() {
             } else {
                 let permission = permission.into_answered(&execution, &option).unwrap();
                 *backend.answer.lock().unwrap() = Some(
-                    PermissionResolution::new(
+                    nessa_agent_ports::runner::permission_resolution(
                         ExecutionSessionId::new("handoff").unwrap(),
                         permission,
                         receipt_input,

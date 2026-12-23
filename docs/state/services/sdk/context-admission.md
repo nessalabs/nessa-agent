@@ -11,7 +11,7 @@ parent: sdk
 sourceRevision: "719dfce93892e09dcb95e86a060b6d2f42c8f3cc"
 sources:
   - crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs
-  - crates/nessa-agent-engine/src/agent_execution/providers/ports.rs
+  - crates/nessa-agent-ports/src/agent_execution/providers/ports.rs
   - crates/nessa-agent-domain/src/agent_execution/sessions/value_objects/attachment.rs
   - crates/nessa-acp/src/vendors/claude/sessions/binding.rs
   - crates/nessa-gateway/src/agents/infrastructure/vendors/claude/credentialed.rs

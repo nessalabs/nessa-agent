@@ -11,6 +11,7 @@ use crate::agent_execution::{
     },
     sessions::SessionStorageLease,
 };
+use nessa_agent_ports::runner::ProviderSessionControls as _;
 use std::{
     future::poll_fn,
     panic::{catch_unwind, AssertUnwindSafe},

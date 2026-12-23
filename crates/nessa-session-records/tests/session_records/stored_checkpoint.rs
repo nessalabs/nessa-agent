@@ -1,7 +1,7 @@
 //! A transcript fold whose records come from a real store.
 
 use super::TranscriptFold;
-use nessa_agent_engine::agent_execution::sessions::{LeaseRecord, SessionChange, SessionSnapshot};
+use nessa_agent_ports::agent_execution::sessions::{LeaseRecord, SessionChange, SessionSnapshot};
 use nessa_sync::replication::domain::Id;
 
 fn id(value: &str) -> Id {
@@ -17,7 +17,7 @@ pub(super) fn checkpoint_fixture_with_leases(
 ) -> TranscriptFold {
     std::thread::spawn(move || {
         use crate::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
-        use nessa_agent_engine::agent_execution::sessions::{SessionSaveUnit, SessionStorage};
+        use nessa_agent_ports::agent_execution::sessions::{SessionSaveUnit, SessionStorage};
         use nessa_session_store::RecordStorage;
         use nessa_sync::replication::{
             application::RecordSource, domain::PageRequest, infrastructure::MAX_PAGE_PAYLOAD,

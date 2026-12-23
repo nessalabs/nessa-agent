@@ -46,8 +46,6 @@
 //! its validated snapshot. Pending operations retain the lease until
 //! they finish. Erasing a session resets its stream under that lease. `paths`
 //! identifies stale JSONL history so the record adapter refuses it unchanged.
-//! `memory` names the records codec through this crate's root, because
-//! nessa-agent-engine's tests compile that file with a codec of their own.
 //! The append that plants unmarked record fixtures compiles with the
 //! `test-support` feature, or with this crate's own tests.
 // Outside tests, time is read only through nessa_timer::clock and a process is
@@ -70,7 +68,7 @@ mod save_batch;
 mod stream_fact;
 mod terminal_discovery;
 pub use memory::InMemoryStorage;
-pub use nessa_agent_engine::agent_execution::sessions::RuntimeMessageCommitClock;
+pub use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_session_records::{save_group, snapshot};
 pub use ownership::SqliteOwnershipStore;
 pub use record::{RecordStorage, MAX_STORED_RECORD_BYTES};

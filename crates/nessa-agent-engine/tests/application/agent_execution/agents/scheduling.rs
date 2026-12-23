@@ -14,7 +14,6 @@ use crate::agent_execution::{
     },
 };
 use crate::dto::{ModalitiesDto, ModelMetadataDto};
-use crate::in_memory_storage::InMemoryStorage;
 use nessa_agent_domain::agent_execution::{
     executions::{QueueMutation, QueueRemovalCause, SchedulingInitiator},
     prompts::{PromptText, UserMessage},
@@ -25,6 +24,7 @@ use nessa_agent_domain::{
     model_metadata::value_objects::{Modalities, ModelFeatures},
 };
 use nessa_agent_engine::agent_execution::providers::HarnessHostIdentity;
+use nessa_session_store::InMemoryStorage;
 use std::{
     future::Future,
     pin::Pin,
@@ -1491,7 +1491,7 @@ async fn close_report_bounds_bulk_cancellation_debt_without_releasing_its_facts(
             })
         }
     }
-    let count = super::super::error_limits::DiagnosticTreeLimits::DEPTH + 2;
+    let count = super::super::DiagnosticTreeLimits::DEPTH + 2;
     let audit = Arc::new(FailedCancellations(AtomicUsize::new(0)));
     let agent = prepared(Arc::new(InMemoryStorage::new()), audit.clone()).await;
     let invocation = agent.inner.invocation.lock().await;

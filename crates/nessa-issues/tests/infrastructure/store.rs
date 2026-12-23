@@ -546,7 +546,13 @@ async fn paging_by_change_under_random_writes_never_repeats_and_the_feed_covers_
             });
         }
         let changed: std::collections::HashSet<_> = store
-            .changed_since(owner("a"), Some(project.clone()), start.change_seq, 10_000)
+            .changed_since(
+                owner("a"),
+                Some(project.clone()),
+                start.change_seq,
+                only(0, None),
+                10_000,
+            )
             .await
             .unwrap()
             .into_iter()
@@ -855,19 +861,27 @@ async fn a_closed_issue_commented_on_after_the_cutoff_is_in_the_closed_page() {
         .unwrap()
         .unwrap();
     let page = store
-        .by_number(owner("a"), Some(project.clone()), 0, Some(50), 10)
+        .changed_since(
+            owner("a"),
+            Some(project.clone()),
+            0,
+            only(u64::from(u32::MAX), Some(50)),
+            10,
+        )
         .await
         .unwrap();
-    assert_eq!(
-        page.issues.len(),
-        1,
-        "closed before the cutoff, written after it"
-    );
+    assert_eq!(page.len(), 1, "closed before the cutoff, written after it");
     let later = store
-        .by_number(owner("a"), Some(project), 0, Some(101), 10)
+        .changed_since(
+            owner("a"),
+            Some(project),
+            0,
+            only(u64::from(u32::MAX), Some(101)),
+            10,
+        )
         .await
         .unwrap();
-    assert!(later.issues.is_empty());
+    assert!(later.is_empty());
 }
 
 async fn move_under(store: &LocalIssueStore, id: &IssueId, parent: Option<&IssueId>, now: i64) {
@@ -913,23 +927,39 @@ async fn a_closed_parent_whose_child_moves_in_or_out_after_the_cutoff_is_in_the_
         .await
         .unwrap()
         .unwrap();
-    let closed_in = |page: &crate::application::NumberPage| {
-        page.issues.iter().any(|issue| issue.id == parent.id)
-    };
+    let closed_in = |page: &[Issue]| page.iter().any(|issue| issue.id == parent.id);
     move_under(&store, &child.id, Some(&parent.id), 100).await;
     let page = store
-        .by_number(owner("a"), Some(project.clone()), 0, Some(50), 10)
+        .changed_since(
+            owner("a"),
+            Some(project.clone()),
+            0,
+            only(u64::from(u32::MAX), Some(50)),
+            10,
+        )
         .await
         .unwrap();
     assert!(closed_in(&page), "a child moved in after the cutoff");
     move_under(&store, &child.id, None, 200).await;
     let page = store
-        .by_number(owner("a"), Some(project.clone()), 0, Some(150), 10)
+        .changed_since(
+            owner("a"),
+            Some(project.clone()),
+            0,
+            only(u64::from(u32::MAX), Some(150)),
+            10,
+        )
         .await
         .unwrap();
     assert!(closed_in(&page), "a child moved out after the cutoff");
     let later = store
-        .by_number(owner("a"), Some(project), 0, Some(201), 10)
+        .changed_since(
+            owner("a"),
+            Some(project),
+            0,
+            only(u64::from(u32::MAX), Some(201)),
+            10,
+        )
         .await
         .unwrap();
     assert!(!closed_in(&later));
@@ -1263,7 +1293,7 @@ async fn every_project_counts_its_open_issues_and_pages_and_follows_them_all() {
     );
 
     let changed: Vec<_> = store
-        .changed_since(owner("a"), None, start.change_seq, 64)
+        .changed_since(owner("a"), None, start.change_seq, only(0, None), 64)
         .await
         .unwrap()
         .into_iter()
@@ -1271,28 +1301,27 @@ async fn every_project_counts_its_open_issues_and_pages_and_follows_them_all() {
         .collect();
     assert_eq!(changed, ["One", "Two", "Three", "Four"]);
 
-    let open = store.by_number(owner("a"), None, 0, None, 2).await.unwrap();
-    assert_eq!(
-        open.issues
-            .iter()
-            .map(|issue| issue.title.as_str())
-            .collect::<Vec<_>>(),
-        ["One", "Two"]
-    );
-    assert!(!open.complete);
-    let rest = store
-        .by_number(owner("a"), None, open.issues[1].number.get(), Some(0), 10)
+    let head = store.head(owner("a")).await.unwrap().change_seq;
+    let titles = |issues: Vec<Issue>| -> Vec<String> {
+        issues
+            .into_iter()
+            .map(|issue| issue.title.as_str().to_owned())
+            .collect()
+    };
+    let open = store
+        .changed_since(owner("a"), None, start.change_seq, only(head, None), 2)
         .await
         .unwrap();
-    assert_eq!(
-        rest.issues
-            .iter()
-            .map(|issue| issue.title.as_str())
-            .collect::<Vec<_>>(),
-        ["Three", "Four"],
-        "a closed issue changed after the cutoff is paged too"
-    );
-    assert!(rest.complete);
+    let place = open[1].change_seq;
+    assert_eq!(titles(open), ["One", "Two"]);
+    for (old, rest) in [
+        (only(head, None), vec!["Three"]),
+        (only(head, Some(0)), vec!["Three", "Four"]),
+        (only(head - 1, None), vec!["Three", "Four"]),
+    ] {
+        let told = store.changed_since(owner("a"), None, place, old, 10).await;
+        assert_eq!(titles(told.unwrap()), rest, "{old:?}");
+    }
 }
 
 fn brief_states(store: &LocalIssueStore) -> Vec<(i64, String, String)> {
@@ -1755,4 +1784,8 @@ async fn spec_plugin_010_an_app_is_stored_only_beside_a_person() {
     assert!(insert("person", "p").is_ok());
     assert!(actor_via("thread", "t", Some("student-workspace")).is_err());
     assert!(actor_via("person", "p", Some("Not An App")).is_err());
+}
+
+fn only(until: u64, since: Option<i64>) -> crate::application::OldClosed {
+    crate::application::OldClosed { until, since }
 }

@@ -1,7 +1,7 @@
 //! Presentation preserves independent typed evidence and redacts adapter diagnostics.
 use super::*;
 use crate::read_only_sync::application::{driver::CapturedCheck, GatewayError, GatewayOutcome};
-use nessa_agent_engine::agent_execution::sessions::StorageError;
+use nessa_agent_ports::agent_execution::sessions::StorageError;
 use nessa_sync::replication::application::SyncError;
 
 #[test]

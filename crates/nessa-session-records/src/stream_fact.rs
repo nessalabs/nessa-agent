@@ -4,7 +4,7 @@
 
 use event_stream::{EventId, NewEvent, Payload, SchemaId, SchemaRef};
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
-use nessa_agent_engine::agent_execution::sessions::records::{FactKey, FactKind};
+use nessa_agent_ports::agent_execution::sessions::records::{FactKey, FactKind};
 use sha2::{Digest, Sha256};
 
 const VERSION: u8 = 1;

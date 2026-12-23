@@ -468,7 +468,8 @@ fn a_share_reaches_only_the_issue_methods_that_read_or_comment() {
             ("issue.read", SharedAction::Read),
             ("issue.readText", SharedAction::Read),
             ("issue.comment", SharedAction::Comment),
-            ("issue.subscribe", SharedAction::Read),
+            ("issue.follow", SharedAction::Read),
+            ("issue.children", SharedAction::Read),
         ]
     );
 }
@@ -476,13 +477,11 @@ fn a_share_reaches_only_the_issue_methods_that_read_or_comment() {
 #[test]
 fn a_guest_calls_exactly_the_issue_methods_a_share_reaches() {
     use nessa_protocol::product::generated::ProductMethod;
-    let rides_subscribe = ["issue.page", "issue.unsubscribe"];
     for method in ProductMethod::ALL
         .iter()
         .filter(|method| method.as_str().starts_with("issue."))
     {
-        let reached =
-            shared_action(method.as_str()).is_some() || rides_subscribe.contains(&method.as_str());
+        let reached = shared_action(method.as_str()).is_some();
         assert_eq!(method.guest(), reached, "{}", method.as_str());
     }
 }
@@ -517,14 +516,14 @@ fn a_guest_calls_only_the_methods_listed_here() {
         "conversation.subscribe",
         "conversation.subscribeEvents",
         "conversation.unsubscribe",
+        "follows.stop",
         "guest.refresh",
+        "issue.children",
         "issue.comment",
+        "issue.follow",
         "issue.list",
-        "issue.page",
         "issue.read",
         "issue.readText",
-        "issue.subscribe",
-        "issue.unsubscribe",
         "share.chats",
         "share.received",
     ];
