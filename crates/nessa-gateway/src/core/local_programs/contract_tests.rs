@@ -3,11 +3,14 @@ use nessa_sdk::application::agent_execution::agents::AgentError;
 use std::{path::Path, time::Duration};
 use tokio::io::AsyncReadExt;
 
+pub const REPORTER: &str = r#"#!/bin/sh
+echo "at $(/bin/pwd)"
+for each in "$@"; do echo "argument $each"; done
+/usr/bin/env | while IFS= read -r each; do echo "variable $each"; done
+"#;
+
 const GRACE: Duration = Duration::from_secs(5);
 
-/// `reporter` is a program that prints one line for its folder as
-/// `at <folder>`, one for each argument as `argument <value>`, and one for
-/// each variable as `variable <name>=<value>`, then ends.
 pub async fn local_programs_contract(
     programs: &dyn LocalPrograms,
     reporter: &Path,

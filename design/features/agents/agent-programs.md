@@ -52,8 +52,8 @@ flowchart LR
 
 ## Requirements
 
-- **PROGRAM-001**: Every start of an agent that Nessa keeps a credential for is bound with the credential read for that start, and asks the gateway's gate before each local process. Everything else stays as composed.
-  Required scenarios: bound-with-this-start
+- **PROGRAM-001**: Every start of an agent that Nessa keeps a credential for is bound with the credential read for that start, and asks the gateway's gate before each local process. Everything else stays as composed. A program for another agent than the launch is refused.
+  Required scenarios: bound-with-this-start, each-start-reads-again, another-agent-refused
 - **PROGRAM-002**: No shipped source of the gateway or the conversations names the ACP adapter. What they need from it they ask of a port, or read as a value.
   Required scenarios: adapter-not-named
 - **PROGRAM-005**: The adapter says where an agent's own login lives for exactly the agents whose descriptor says they run on one.
@@ -65,7 +65,7 @@ flowchart LR
 
 | Rule | Check |
 | --- | --- |
-| PROGRAM-001 | `spec_program_001_bound_with_this_start` in `crates/nessa-acp/tests/acp/contracts/programs.rs`; the gateway's side in `crates/nessa-gateway/tests/agents/launched_provider.rs` |
+| PROGRAM-001 | `spec_program_001_bound_with_this_start` in `crates/nessa-acp/tests/acp/contracts/programs.rs`; the gateway's side is `spec_program_001_*` in `crates/nessa-gateway/tests/agents/launched_provider.rs` |
 | PROGRAM-002 | `scripts/architecture/agent-programs.test.mjs` |
 | PROGRAM-005 | `spec_program_005_own_logins_match_descriptors` in `crates/nessa-acp/tests/acp/vendors.rs` |
 | PROGRAM-006 | `local_programs_contract` in `crates/nessa-gateway/src/core/local_programs/contract_tests.rs`, run on the stand-in there and on the real one in `crates/nessa-server/src/infrastructure/local_programs.rs` |

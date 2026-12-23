@@ -18,7 +18,7 @@ impl LocalPrograms for SupervisedPrograms {
 #[cfg(all(test, unix))]
 mod tests {
     use super::SupervisedPrograms;
-    use nessa_gateway::core::local_programs::contract_tests::local_programs_contract;
+    use nessa_gateway::core::local_programs::contract_tests::{local_programs_contract, REPORTER};
     use std::os::unix::fs::PermissionsExt;
 
     #[tokio::test]
@@ -26,11 +26,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let workspace = folder.path().canonicalize().unwrap();
         let reporter = workspace.join("reporter");
-        std::fs::write(
-            &reporter,
-            "#!/bin/sh\necho \"at $(/bin/pwd)\"\nfor each in \"$@\"; do echo \"argument $each\"; done\n/usr/bin/env | while IFS= read -r each; do echo \"variable $each\"; done\n",
-        )
-        .unwrap();
+        std::fs::write(&reporter, REPORTER).unwrap();
         std::fs::set_permissions(&reporter, std::fs::Permissions::from_mode(0o700)).unwrap();
         local_programs_contract(&SupervisedPrograms, &reporter, &workspace).await;
     }

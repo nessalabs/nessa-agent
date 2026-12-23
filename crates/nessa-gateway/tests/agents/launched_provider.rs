@@ -735,3 +735,106 @@ async fn native_in_process_launch_records_a_subscription_lease_until_retired() {
     drop(lease);
     assert_eq!(records.started_with("personal-codex", AgentId::CODEX), None);
 }
+
+struct RecordingProgram {
+    program: AcpProgram,
+    bound: Mutex<Vec<(CredentialEnvironment, Arc<dyn ProcessAdmission>)>>,
+}
+
+impl AgentProgram for RecordingProgram {
+    fn agent(&self) -> AgentId {
+        self.program.agent()
+    }
+
+    fn credentials(&self) -> &CredentialEnvironment {
+        self.program.credentials()
+    }
+
+    fn bind(
+        &self,
+        credentials: CredentialEnvironment,
+        admission: Arc<dyn ProcessAdmission>,
+    ) -> Result<BoundProgram, AgentError> {
+        self.bound
+            .lock()
+            .unwrap()
+            .push((credentials.clone(), admission.clone()));
+        self.program.bind(credentials, admission)
+    }
+}
+
+struct RotatingCredentials(AtomicUsize);
+
+impl AgentCredentialSource for RotatingCredentials {
+    fn read(&self, _: AgentId) -> Result<Option<AgentCredential>, AgentCredentialFailure> {
+        let read = self.0.fetch_add(1, Ordering::SeqCst) + 1;
+        AgentCredential::new(
+            AgentCredentialKind::ApiKey,
+            format!("key-{read}").into_bytes(),
+        )
+        .map(Some)
+        .map_err(|_| AgentCredentialFailure::Invalid)
+    }
+}
+
+#[tokio::test]
+async fn spec_program_001_each_start_binds_the_credential_it_read_and_the_gate() {
+    let root = tempfile::tempdir().unwrap();
+    let mut request = fixture_request(root.path());
+    request.config.credential_environment =
+        BTreeMap::from([("ANTHROPIC_API_KEY".into(), "composed".into())]);
+    let program = Arc::new(RecordingProgram {
+        program: AcpProgram::new(AgentId::CLAUDE, request),
+        bound: Mutex::default(),
+    });
+    let gate = recording_gate(false);
+    let provider = LaunchedProvider::launch(
+        LaunchIdentity::default_of(AgentId::CLAUDE),
+        gate.clone(),
+        program.clone(),
+        Some(Arc::new(RotatingCredentials(AtomicUsize::new(0)))),
+    )
+    .unwrap()
+    .provider;
+    provider.opening(None).await.unwrap();
+    provider.opening(None).await.unwrap();
+    provider.deleter().await.unwrap();
+
+    let bound = program.bound.lock().unwrap();
+    let keys: Vec<_> = bound
+        .iter()
+        .map(|(credentials, _)| credentials.clone())
+        .collect();
+    let key = |value: &str| BTreeMap::from([("ANTHROPIC_API_KEY".into(), value.into())]);
+    assert_eq!(
+        keys,
+        [key("composed"), key("key-1"), key("key-2"), key("key-3")]
+    );
+    for (_, admission) in bound.iter() {
+        drop(admission.admit(OpeningPurpose::Turn).unwrap());
+    }
+    assert_eq!(
+        *gate.admitted.lock().unwrap(),
+        vec![OpeningPurpose::Turn; bound.len()]
+    );
+}
+
+#[test]
+fn spec_program_001_a_program_for_another_agent_is_refused() {
+    let root = tempfile::tempdir().unwrap();
+    let credentials = Arc::new(CountingCredentials {
+        reads: AtomicUsize::new(0),
+        failure: None,
+    });
+    let launched = LaunchedProvider::launch(
+        LaunchIdentity::default_of(AgentId::CODEX),
+        Arc::new(AdmitAll),
+        Arc::new(AcpProgram::new(
+            AgentId::CLAUDE,
+            fixture_request(root.path()),
+        )),
+        Some(credentials.clone()),
+    );
+    assert!(matches!(launched, Err(AgentError::Configuration(_))));
+    assert_eq!(credentials.reads.load(Ordering::SeqCst), 0);
+}

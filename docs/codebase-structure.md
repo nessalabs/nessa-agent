@@ -1159,9 +1159,12 @@ The `nessa-gateway` crate (`crates/nessa-gateway/src/`) is the gateway's request
 path: the product socket and its routes (`product`), admission, the HTTP server
 (`server`), the gateway's features (agents, devices, webhooks, voice and
 the rest), and process infrastructure (`core`: logging, launch, shutdown).
-nessa-server is composition only: `composition/` reads configuration, wires the
+nessa-server is composition: `composition/` reads configuration, wires the
 gateway to its stores and features and starts it, `bootstrap.rs` runs the
-process, and the binaries live beside them. It re-exports the gateway's modules
+process, and the binaries live beside them. `infrastructure/` holds the gateway ports that
+only the agent program adapter can answer, because no other crate may name it:
+[starting a program](../design/features/agents/agent-programs.md) and running an
+account's sign-out. It re-exports the gateway's modules
 under their old paths, so composition code reads as it did. Tests that drive
 composition (`composition::cleanup_product`, the restore planner, webhook
 delivery through the product cleanup) stay in `crates/nessa-server/tests/`; the

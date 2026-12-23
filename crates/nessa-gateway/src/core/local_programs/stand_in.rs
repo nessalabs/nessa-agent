@@ -7,7 +7,6 @@ use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Duration};
 
 type Output = Arc<dyn Fn(ProgramStart<'_>) -> Vec<u8> + Send + Sync>;
 
-/// Programs that run nowhere: each prints what its function returns and ends.
 #[derive(Clone, Default)]
 pub struct StandInPrograms {
     installed: HashMap<PathBuf, Output>,

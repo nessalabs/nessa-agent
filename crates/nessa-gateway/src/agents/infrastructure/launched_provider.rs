@@ -2,12 +2,6 @@
 //! opening gate before each process starts, and, for an agent whose
 //! credential Nessa keeps, that credential read again at each start.
 //!
-//! ```text
-//! LaunchIdentity + AgentProgram ──bind──▶ binding (identity, capabilities, context)
-//! open / delete ──▶ kept credential? read it ──▶ bind again with it
-//!               ──▶ each process: OpeningGate::admit(identity, purpose) ──▶ lease ──▶ start
-//! ```
-//!
 //! The binding asks the gate before every local process it starts, and the
 //! process holds the lease it was given until it ends.
 //!
@@ -84,6 +78,13 @@ impl LaunchedProvider {
         program: Arc<dyn AgentProgram>,
         credentials: Option<Arc<dyn AgentCredentialSource>>,
     ) -> Result<Launch, AgentError> {
+        if program.agent() != identity.agent {
+            return Err(AgentError::Configuration(format!(
+                "a program for {} was given to a launch of {}",
+                program.agent().name(),
+                identity.agent.name()
+            )));
+        }
         let admission: Arc<dyn ProcessAdmission> = Arc::new(GateAdmission {
             gate,
             identity: identity.clone(),
@@ -317,8 +318,6 @@ impl ProviderSessionDeleter for Launched {
     }
 }
 
-/// `composed` with the credential `source` keeps for `agent` now, for a
-/// process that is not a launch of its own. `None` when it cannot be read.
 pub async fn current_credentials(
     agent: AgentId,
     composed: CredentialEnvironment,

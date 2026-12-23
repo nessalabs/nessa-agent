@@ -177,14 +177,8 @@ pub(crate) fn sign_ins() -> HashMap<AgentId, SignIn> {
     ])
 }
 
-/// Asks an agent whether it is signed in on its own login, by running the
-/// program of the given launch in exactly that launch's environment.
 pub type OwnSignInStatus = fn(&AgentLaunchFiles) -> Result<bool, ProbeFailure>;
 
-/// How `agent` says it is signed in on the login its own `terminal_sign_in`
-/// makes, for when Nessa keeps no key: exactly the agents whose descriptor's
-/// `ApiKeyLaunch::own_sign_in` is set (a test pairs the two), on a platform
-/// where a launch can link that login into its private home.
 pub fn own_sign_in(agent: AgentId) -> Option<OwnSignInStatus> {
     (cfg!(unix) && agent == AgentId::KIRO).then_some(kiro::sign_in)
 }

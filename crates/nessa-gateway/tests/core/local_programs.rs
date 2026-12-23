@@ -1,4 +1,4 @@
-use super::contract_tests::local_programs_contract;
+use super::contract_tests::{local_programs_contract, REPORTER};
 use super::stand_in::StandInPrograms;
 use super::*;
 use nessa_sdk::infrastructure::harness_process::SupervisedHarness;
@@ -19,6 +19,17 @@ impl LocalPrograms for Supervised {
 
 pub(crate) fn supervised() -> Arc<dyn LocalPrograms> {
     Arc::new(Supervised)
+}
+
+#[tokio::test]
+async fn spec_program_006_supervised_programs_keep_the_contract() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = tempfile::tempdir().unwrap();
+    let workspace = folder.path().canonicalize().unwrap();
+    let reporter = workspace.join("reporter");
+    std::fs::write(&reporter, REPORTER).unwrap();
+    std::fs::set_permissions(&reporter, std::fs::Permissions::from_mode(0o700)).unwrap();
+    local_programs_contract(supervised().as_ref(), &reporter, &workspace).await;
 }
 
 #[tokio::test]

@@ -99,7 +99,7 @@ person can close it
 
 ## Verification
 
-- KIROSI-001: `spec_kirosi_001_*` in `crates/nessa-gateway/tests/agents/kiro.rs` (no eval story: the eval world runs Kiro as a configured agent, which is never asked `whoami`), and `spec_kirosi_001_login_environment` in `crates/nessa-acp/tests/acp/vendors/kiro/sessions/launch.rs`.
+- KIROSI-001: `spec_kirosi_001_*` in `crates/nessa-gateway/tests/agents/kiro.rs`, `spec_kirosi_002_login` in `crates/nessa-server/tests/composition/current_agent.rs`, whose Kiro refuses to answer outside its login environment (no eval story: the eval world runs Kiro as a configured agent, which is never asked `whoami`), and `spec_kirosi_001_login_environment` in `crates/nessa-acp/tests/acp/vendors/kiro/sessions/launch.rs`.
 - KIROSI-002: `spec_kirosi_002_*` in `crates/nessa-server/tests/composition/current_agent.rs`.
 - KIROSI-003: `spec_kirosi_003_*` in `crates/nessa-acp/tests/acp/vendors/kiro/sessions/launch.rs`; the start order and its refusal are the model `PrivateStart.tla` on [Start an agent in a private home](../../../docs/state/services/sdk/private-start.md), `spec_kirosi_003_link_refused_by_the_kiro_binding` in `crates/nessa-acp/tests/acp/contracts/configuration.rs`, and `a_refused_build_spawns_nothing_and_releases_its_home` in `crates/nessa-acp/tests/acp/process.rs`. No eval story: the eval world runs Kiro as a configured agent with a key, which is never handed a login folder.
 - KIROSI-004, KIROSI-006: `[KIROSI-004|test|...]`, `[KIROSI-006|test|...]` in `src/onboarding/ui/selected-agent-setup.test.tsx`; the panel's `[KIROSI-006|test|panel]` in `src/conversation/ui/conversation-notification.test.ts`.

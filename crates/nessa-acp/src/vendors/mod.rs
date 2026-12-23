@@ -94,6 +94,10 @@ impl AcpProgram {
 }
 
 impl AgentProgram for AcpProgram {
+    fn agent(&self) -> AgentId {
+        self.agent
+    }
+
     fn credentials(&self) -> &CredentialEnvironment {
         &self.request.config.credential_environment
     }

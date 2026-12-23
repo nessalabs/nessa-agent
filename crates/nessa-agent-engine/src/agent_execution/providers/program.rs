@@ -12,6 +12,7 @@
 use super::{AgentProvider, ProcessAdmission, ProviderSessionDeleter};
 use crate::agent_execution::agents::AgentError;
 use nessa_agent_domain::agent_execution::leases::SandboxProfiles;
+use nessa_types::agents::AgentId;
 use std::{collections::BTreeMap, ffi::OsString, sync::Arc};
 
 /// The variables that carry a launch's credentials, by name.
@@ -19,6 +20,9 @@ pub type CredentialEnvironment = BTreeMap<OsString, OsString>;
 
 /// One composed launch of an agent program, which can be bound any number of times.
 pub trait AgentProgram: Send + Sync {
+    /// The agent this launch runs.
+    fn agent(&self) -> AgentId;
+
     /// The credential variables composition gave this launch.
     fn credentials(&self) -> &CredentialEnvironment;
 
