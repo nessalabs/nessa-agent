@@ -525,18 +525,8 @@
     },
     {
       "from": "nessa-artifacts",
-      "to": "nessa-protocol",
-      "piece": "C"
-    },
-    {
-      "from": "nessa-artifacts",
       "to": "nessa-sdk",
       "piece": "S"
-    },
-    {
-      "from": "nessa-attachments",
-      "to": "nessa-protocol",
-      "piece": "C"
     },
     {
       "from": "nessa-attachments",
@@ -547,11 +537,6 @@
       "from": "nessa-catalog",
       "to": "nessa-sdk",
       "piece": "S"
-    },
-    {
-      "from": "nessa-changes",
-      "to": "nessa-protocol",
-      "piece": "C"
     },
     {
       "from": "nessa-client-core",
@@ -872,11 +857,6 @@
       "from": "nessa-terminal-helper",
       "to": "nessa-gateway",
       "piece": "P"
-    },
-    {
-      "from": "nessa-webhooks",
-      "to": "nessa-protocol",
-      "piece": "C"
     }
   ]
 }

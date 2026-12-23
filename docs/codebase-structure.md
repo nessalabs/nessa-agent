@@ -1223,7 +1223,14 @@ owns the pure decision to accept a native model change, recover its effect,
 hand the chat to a new session, or keep the prior model. Its Kani proofs
 live in `src/selection_proofs.rs` and its exhaustive table test in
 `tests/selection.rs`. The conversation service gathers facts and carries out
-the decision under the submission lock.
+the decision under the submission lock. It also owns
+[`ConversationId`](../crates/nessa-conversation-core/src/conversation_id.rs), so the
+crates that store files, artifacts and webhook deliveries by conversation name it
+without the wire contract.
+
+`nessa-changes` answers in its own types. What the wire says about a change, and the
+published shape a guide must fit, are in nessa-conversation's `changes_wire`, which the
+gateway and the agent tools both use.
 
 The `nessa-conversation` crate (`crates/nessa-conversation/src/`) groups durable
 conversation ownership and access (domain), shared Agent orchestration

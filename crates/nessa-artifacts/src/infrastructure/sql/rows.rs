@@ -6,7 +6,7 @@ use crate::application::{
 use crate::application::{Changed, RecordsError, StoredFile};
 use crate::domain::{BlobName, Place};
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, OwnerRef};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource, PublishedFile},

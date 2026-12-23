@@ -3,7 +3,7 @@ use crate::application::{
     ChangesFuture, StoreFuture, Tracked, TrackedRow, Untracked, UntrackedPath,
 };
 use crate::domain::{ObjectFormat, ObjectId};
-use crate::infrastructure::SchemaGuideShape;
+use crate::plain_guides::PlainGuides;
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -226,11 +226,7 @@ fn fixture() -> (Arc<Disk>, Arc<Guides>, ChangesService) {
     disk.put("gone.txt", Some("x\ny\nz\n"), None);
     disk.put("new.txt", None, Some("n\n"));
     let guides = Arc::new(Guides::default());
-    let service = ChangesService::new(
-        disk.clone(),
-        guides.clone(),
-        Arc::new(SchemaGuideShape::new()),
-    );
+    let service = ChangesService::new(disk.clone(), guides.clone(), Arc::new(PlainGuides));
     (disk, guides, service)
 }
 

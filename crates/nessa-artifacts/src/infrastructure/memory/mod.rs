@@ -23,7 +23,7 @@ use nessa_artifacts_core::{
     Target, WriteDecision,
 };
 use nessa_auth::domain::Owner;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
     sessions::{is_document, ArtifactId, ArtifactName, PublishedFile},

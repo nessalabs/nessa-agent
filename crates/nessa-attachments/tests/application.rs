@@ -861,7 +861,7 @@ async fn spec_catalog_010_an_image_is_fitted_to_its_own_conversations_model() {
     normalizer.only = Some(nessa_types::agents::AgentId::CLAUDE);
     let fixture = Fixture::with_normalizer(AttachmentLimits::default(), normalizer);
     fixture.ownership.models.lock().unwrap().insert(
-        nessa_protocol::conversation::domain::ConversationId::new(OTHER_CONVERSATION).unwrap(),
+        nessa_conversation_core::ConversationId::new(OTHER_CONVERSATION).unwrap(),
         ImageModel::new(
             nessa_types::agents::AgentId::OPENCODE,
             "opencode/minimax-m3",

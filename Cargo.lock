@@ -4162,8 +4162,8 @@ dependencies = [
  "nessa-artifacts",
  "nessa-artifacts-core",
  "nessa-auth",
+ "nessa-conversation-core",
  "nessa-local-storage",
- "nessa-protocol",
  "nessa-sdk",
  "nessa-sql",
  "nessa-timer",
@@ -4187,9 +4187,9 @@ dependencies = [
  "getrandom 0.3.4",
  "image",
  "nessa-auth",
+ "nessa-conversation-core",
  "nessa-images",
  "nessa-local-storage",
- "nessa-protocol",
  "nessa-sdk",
  "nessa-sync",
  "nessa-timer",
@@ -4384,19 +4384,14 @@ version = "0.1.0"
 name = "nessa-changes"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
- "jsonschema",
  "libc",
  "nessa-projection-core",
- "nessa-protocol",
  "nessa-timer",
- "serde",
  "serde_json",
  "sha1",
  "sha2 0.10.9",
  "tempfile",
  "tokio",
- "tracing",
 ]
 
 [[package]]
@@ -4490,6 +4485,7 @@ dependencies = [
  "getrandom 0.3.4",
  "hmac 0.12.1",
  "image",
+ "jsonschema",
  "libc",
  "memchr",
  "minisign-verify",
@@ -5282,7 +5278,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "url",
- "uuid",
  "zeroize",
 ]
 
@@ -5689,6 +5684,7 @@ dependencies = [
  "fs2",
  "hmac 0.12.1",
  "nessa-auth",
+ "nessa-conversation-core",
  "nessa-https-archives",
  "nessa-local-database",
  "nessa-local-storage",

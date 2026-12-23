@@ -2,7 +2,7 @@ use super::{ArtifactOwner, VersionDraft};
 use crate::domain::{CommentId, Place, ProjectId};
 use crate::domain::{WholeWriter, WriteAsk};
 use nessa_auth::domain::Owner;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, ArtifactName, ArtifactReplacement},
