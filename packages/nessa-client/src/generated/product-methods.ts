@@ -100,6 +100,8 @@ import type {
   ArtifactCommentsResult,
   ArtifactCreateParams,
   ArtifactDeleteParams,
+  ArtifactFollowParams,
+  ArtifactFollowed,
   ArtifactGetParams,
   ArtifactGetResult,
   ArtifactLibraryParams,
@@ -119,9 +121,6 @@ import type {
   ArtifactReviseParams,
   ArtifactSaveParams,
   ArtifactSaveResult,
-  ArtifactSubscribeParams,
-  ArtifactSubscribeResult,
-  ArtifactUnsubscribeParams,
   ArtifactVersionsParams,
   ArtifactVersionsResult,
   ArtifactWriteResult,
@@ -1694,13 +1693,11 @@ export interface ProductMethods {
     result: LibraryChangeResult
     requestId: true
   }
-  "artifact.subscribe": {
-    params: ArtifactSubscribeParams
-    result: ArtifactSubscribeResult
-  }
-  "artifact.unsubscribe": {
-    params: ArtifactUnsubscribeParams
-    result: ConversationSubscribeResult
+  "artifact.follow": {
+    params: ArtifactFollowParams
+    result: EmptyResult
+    change: ArtifactFollowed
+    errors: "follow_limit_reached" | "artifact_not_found"
   }
   "folder.list": {
     params: FolderListParams

@@ -364,8 +364,12 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
   "artifact.chats": { changes: false, repeat: "safe", requestId: false },
   "artifact.link": { changes: true, repeat: "once", requestId: true },
   "artifact.unlink": { changes: true, repeat: "once", requestId: true },
-  "artifact.subscribe": { changes: false, repeat: "safe", requestId: false },
-  "artifact.unsubscribe": { changes: false, repeat: "safe", requestId: false },
+  "artifact.follow": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["follow_limit_reached", "artifact_not_found"],
+  },
   "folder.list": {
     changes: false,
     repeat: "safe",

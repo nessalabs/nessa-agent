@@ -224,7 +224,11 @@
     "agents.applyLaunchSources": { "changes": true, "repeat": "once" },
     "agents.setLaunchSource": { "changes": true, "repeat": "once" },
     "agents.setNativeHooks": { "changes": true, "repeat": "once" },
-    "agents.follow": { "changes": false, "repeat": "safe", "errors": ["follow_limit_reached"] },
+    "agents.follow": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["follow_limit_reached"]
+    },
     "follows.stop": { "changes": false, "repeat": "safe", "errors": [] },
     "agents.runtimeStatus": { "changes": false, "repeat": "safe" },
     "agents.recheckRuntimes": { "changes": true, "repeat": "once" },
@@ -576,8 +580,11 @@
     "artifact.chats": { "changes": false, "repeat": "safe" },
     "artifact.link": { "changes": true, "repeat": "once" },
     "artifact.unlink": { "changes": true, "repeat": "once" },
-    "artifact.subscribe": { "changes": false, "repeat": "safe" },
-    "artifact.unsubscribe": { "changes": false, "repeat": "safe" },
+    "artifact.follow": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["follow_limit_reached", "artifact_not_found"]
+    },
     "folder.list": {
       "changes": false,
       "repeat": "safe",

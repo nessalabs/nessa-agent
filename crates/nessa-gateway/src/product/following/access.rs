@@ -1,4 +1,4 @@
-use crate::product::{socket::admit_now, state::ProductRouteState};
+use crate::product::{artifacts::own_session, socket::admit_now, state::ProductRouteState};
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_follows::{Access, NotRead, Refusal};
@@ -9,6 +9,7 @@ pub(super) struct SessionAccess {
     pub state: ProductRouteState,
     pub session: AuthenticatedSession,
     pub method: &'static str,
+    pub own: bool,
 }
 
 #[async_trait]
@@ -17,9 +18,15 @@ impl Access for SessionAccess {
 
     async fn admit(&self) -> Result<AuthenticatedSession, NotRead> {
         let _turn = request_turn(&self.state).await?;
-        admit_now(&self.state, &self.session, self.method)
+        let session = admit_now(&self.state, &self.session, self.method)
             .await
-            .map_err(not_admitted)
+            .map_err(not_admitted)?;
+        if self.own {
+            own_session(&self.state, &session)
+                .await
+                .map_err(not_admitted)?;
+        }
+        Ok(session)
     }
 }
 
