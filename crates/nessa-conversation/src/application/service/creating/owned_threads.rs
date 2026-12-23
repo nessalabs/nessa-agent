@@ -1053,7 +1053,7 @@ impl Resources {
                     &place,
                 )
                 .await?;
-            let manager = super::super::callers_run::open_session(
+            let manager = crate::application::callers_run::open_session(
                 conversation_session(&self.id),
                 service.inner.storage.clone(),
                 service.inner.message_commit_clock.clone(),
