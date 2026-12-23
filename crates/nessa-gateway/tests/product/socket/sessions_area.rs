@@ -4,16 +4,27 @@ use async_trait::async_trait;
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused, Routes};
 use nessa_product_values::{Method, SharedRefusal};
 use nessa_protocol::product::generated::{
-    ConversationCommandReceipt, ConversationCommandStage, ConversationStopParams, ShareErrorCode,
+    ConversationCommandReceipt, ConversationCommandStage, ConversationMessageParams, ConversationMessageReceipt, ConversationMessageState, ConversationStopParams, ShareErrorCode,
     ShareReceivedParams, ShareReceivedResult,
 };
-use nessa_protocol::product::methods::{ConversationStop, ShareReceived};
+use nessa_protocol::product::methods::{ConversationMessage, ConversationStop, ShareReceived};
 use serde_json::{json, Value};
 
 pub(super) const STOP: &str = "conversation.stop";
 
 pub(super) fn stop(conversation: &str) -> Value {
     json!({ "conversationId": conversation, "requestId": "stop", "executionId": "run" })
+}
+
+pub(super) const MESSAGE: &str = "conversation.message";
+
+pub(super) fn message(conversation: &str) -> Value {
+    json!({
+        "conversationId": conversation,
+        "requestId": "message",
+        "text": "hello",
+        "delivery": "next_turn",
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -36,6 +47,7 @@ impl SessionsArea {
         });
         let routes = Routes::new()
             .on::<ConversationStop, _>(&area)
+            .on::<ConversationMessage, _>(&area)
             .on::<ShareReceived, _>(&area);
         (area, routes)
     }
@@ -90,6 +102,27 @@ impl Handle<ShareReceived> for SessionsArea {
                 shares: vec![],
                 server_now_ms: 1,
                 next: None,
+            },
+        )
+    }
+}
+
+#[async_trait]
+impl Handle<ConversationMessage> for SessionsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: ConversationMessageParams,
+    ) -> Result<ConversationMessageReceipt, Refused<<ConversationMessage as Method>::Error>> {
+        self.reach(
+            caller,
+            ConversationMessageReceipt {
+                request_id: params.request_id,
+                message_id: "message".to_owned(),
+                accepted_at_ms: 1,
+                delivery_state: ConversationMessageState::Recorded,
+                execution_id: None,
+                retired_reason: None,
             },
         )
     }

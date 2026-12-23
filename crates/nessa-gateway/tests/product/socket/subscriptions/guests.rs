@@ -1153,7 +1153,7 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
 
 #[tokio::test]
 async fn spec_gwcall_014_a_visitor_by_the_share() {
-    use super::super::sessions_area::{stop, Handler, SessionsArea, STOP};
+    use super::super::sessions_area::{message, Handler, SessionsArea, MESSAGE};
     use nessa_gateway_frame::{testing, AdmittedAs};
 
     let Linked {
@@ -1173,18 +1173,18 @@ async fn spec_gwcall_014_a_visitor_by_the_share() {
     let kai = testing::person("org:acme/kai", "organization");
     let (read, unshared) = (fixture.create().await, fixture.create().await);
     share_with_kai(&fixture, &read).await;
-    share_with_kai_to(ShareRole::Use, &fixture, &fixture.id).await;
+    share_with_kai_to(ShareRole::Comment, &fixture, &fixture.id).await;
     let ask = |method: &str, params: Value| {
         let mut frame = request("one", method);
         frame.params = params;
         crate::product::visitor::shared_answer(&state, &kai, frame)
     };
     for (chat, code) in [(&unshared, "conversation_not_found"), (&read, "forbidden")] {
-        let refused = ask(STOP, stop(&chat.to_string())).await;
+        let refused = ask(MESSAGE, message(&chat.to_string())).await;
         assert!(refused_with(&refused, code), "{code}");
     }
     assert!(area.reached_by().is_empty());
-    assert!(ask(STOP, stop(&fixture.id.to_string())).await.is_success());
+    assert!(ask(MESSAGE, message(&fixture.id.to_string())).await.is_success());
     assert!(ask("share.received", json!({})).await.is_success());
     let person = "org:acme/kai".to_owned();
     assert_eq!(
