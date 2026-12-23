@@ -10,6 +10,7 @@ use crate::conversation::application::{
     ConversationService, LibraryChange, LibraryRefusal,
 };
 use crate::conversation::library_wire::{place_asked, place_told};
+use crate::product::method_list::ProductMethod;
 use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
 use nessa_agent_ports::agent_execution::sessions::{ArtifactName, PublishedFile};
 use nessa_artifacts::domain::Place;
