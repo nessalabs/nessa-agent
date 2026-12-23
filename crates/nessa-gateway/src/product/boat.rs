@@ -2,9 +2,9 @@
 #[cfg(unix)]
 use super::socket::success;
 use super::{socket::failure, state::ProductRouteState};
+use nessa_auth::application::session::AuthenticatedSession;
 #[cfg(unix)]
 use nessa_gateway_machines::workspaces::domain::Failure;
-use nessa_auth::application::session::AuthenticatedSession;
 #[cfg(unix)]
 use nessa_protocol::product::generated::BoatSaveParams;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
@@ -73,7 +73,9 @@ pub(super) async fn dispatch(
                 },
             );
         }
-        let Some(settings) = service.settings(nessa_gateway_machines::workspaces::domain::Cloud::Boat) else {
+        let Some(settings) =
+            service.settings(nessa_gateway_machines::workspaces::domain::Cloud::Boat)
+        else {
             return failure(&frame.id, "boat_unavailable");
         };
         let mut status = match settings.read().await {

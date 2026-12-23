@@ -6,14 +6,14 @@ use super::{
     },
 };
 use crate::agent_warm_up::domain::{RuntimeFingerprint, WarmUpCause, WarmUpState};
-use nessa_auth::application::ports::Clock;
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_engine::agent_execution::{
     agents::{Agent, AgentError, AgentInitializationError, AttachmentRequest},
     executions::ExecutionAudit,
     permissions::ActionContext,
     providers::AgentProvider,
     sessions::{MessageCommitClock, SessionManager, SessionStorage},
 };
+use nessa_auth::application::ports::Clock;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,

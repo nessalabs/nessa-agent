@@ -2,11 +2,11 @@
 use crate::agent_warm_up::application::{
     ProviderFailure, WarmUpAudit, WarmUpAuditRecord, WarmUpError, WarmUpFuture,
 };
-use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_engine::agent_execution::{
     agents::{AgentError, AttachmentFailureCode, AttachmentPhase},
     permissions::ActionContext,
 };
+use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
 use nessa_telemetry::{Fact, Run};
 use serde_json::json;
 use serde_json::Value;
@@ -113,9 +113,9 @@ fn error(failure: &AgentError) -> Value {
             "kind": "usage_limit",
             "provider": limit.provider().agent().name(),
             "recovery": match limit.recovery() {
-                nessa_sdk::application::agent_execution::agents::UsageLimitRecovery::TimedReset => "timed_reset",
-                nessa_sdk::application::agent_execution::agents::UsageLimitRecovery::UserAction => "user_action",
-                nessa_sdk::application::agent_execution::agents::UsageLimitRecovery::Unknown => "unknown",
+                nessa_agent_engine::agent_execution::agents::UsageLimitRecovery::TimedReset => "timed_reset",
+                nessa_agent_engine::agent_execution::agents::UsageLimitRecovery::UserAction => "user_action",
+                nessa_agent_engine::agent_execution::agents::UsageLimitRecovery::Unknown => "unknown",
             },
             "resetsAtMs": limit.resets_at_ms(),
         }),

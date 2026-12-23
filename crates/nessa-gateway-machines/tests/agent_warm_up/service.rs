@@ -5,24 +5,26 @@ use crate::agent_warm_up::application::{
     WarmUpCompletionRecordDelivery, WarmUpEffect, WarmUpError, WarmUpFuture, WarmUpLaunchOwnership,
     WarmUpRecords, WarmUpSessionPorts,
 };
-use nessa_conversation::conversation_test_support::{AcceptingAudit, Provider, ProviderFactory, TestClock};
-use nessa_sdk::application::agent_execution::agents::{
+use nessa_agent_domain::effective_capabilities::value_objects::EffectiveCapabilities;
+use nessa_agent_engine::agent_execution::agents::{
     AgentError, AgentFuture, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
 };
-use nessa_sdk::application::agent_execution::executions::{
+use nessa_agent_engine::agent_execution::executions::{
     AttachmentAuditStage, ExecutionAudit, ExecutionAuditRecord,
 };
-use nessa_sdk::application::agent_execution::providers::HarnessHostIdentity;
-use nessa_sdk::application::agent_execution::providers::{
+use nessa_agent_engine::agent_execution::providers::HarnessHostIdentity;
+use nessa_agent_engine::agent_execution::providers::{
     AgentProvider, CleanupFuture, CleanupReport, CloseOutcome, ProviderCleanup, ProviderIdentity,
     ProviderOpenError, ProviderOpenFuture, ProviderOpenRequest, SessionCloseRequest,
 };
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_agent_engine::agent_execution::sessions::{
     ProviderContext, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
     SessionSaveUnit, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
 };
-use nessa_sdk::domain::effective_capabilities::value_objects::EffectiveCapabilities;
-use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_conversation::conversation_test_support::{
+    AcceptingAudit, Provider, ProviderFactory, TestClock,
+};
+use nessa_session_store::InMemoryStorage;
 use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},
     Arc, Mutex,
@@ -108,7 +110,7 @@ fn fixture_with(
             WarmUpSessionPorts {
                 storage,
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_agent_engine::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
             },
             records.clone(),
@@ -204,7 +206,7 @@ struct FailPublicationLease {
 impl SessionStorage for FailPublicationStorage {
     fn open(
         &self,
-        id: nessa_sdk::domain::agent_execution::sessions::SessionId,
+        id: nessa_agent_domain::agent_execution::sessions::SessionId,
     ) -> StorageFuture<'_, Box<dyn SessionStorageLease>> {
         Box::pin(async move {
             Ok(Box::new(FailPublicationLease {
@@ -426,7 +428,7 @@ async fn provider_open_failure_reports_retained_cleanup_handle_ownership() {
         WarmUpSessionPorts {
             storage: Arc::new(InMemoryStorage::new()),
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_engine::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
         },
         records.clone(),
@@ -472,7 +474,7 @@ async fn provider_open_failure_without_resources_reports_confirmed_absence() {
         WarmUpSessionPorts {
             storage: Arc::new(InMemoryStorage::new()),
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_engine::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
         },
         records.clone(),

@@ -1,6 +1,6 @@
 use crate::agent_warm_up::domain::{RuntimeFingerprint, WarmUpCause, WarmUpState};
-use nessa_sdk::application::agent_execution::agents::AgentError;
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
+use nessa_agent_engine::agent_execution::agents::AgentError;
+use nessa_agent_engine::agent_execution::permissions::ActionContext;
 use std::{
     error::Error,
     fmt::{self, Display, Formatter},

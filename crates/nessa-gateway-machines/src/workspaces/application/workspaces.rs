@@ -3,12 +3,12 @@
 //! wakes, stops and removes a VM there (ADR 1417). Every gateway runs only
 //! its own agents, so no conversation runs in a VM through this gateway; a
 //! Cloud Box runs a gateway of its own.
-pub use nessa_conversation::domain::RestCause;
 use crate::workspaces::domain::{
     AdmissionRejection, Admitted, BoatConnection, BoxRest, Cloud, CloudAccount, CloudConnection,
     Failure, PublicOrigin, RefusalDisposition, VmSpec,
 };
 use async_trait::async_trait;
+pub use nessa_conversation::domain::RestCause;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 

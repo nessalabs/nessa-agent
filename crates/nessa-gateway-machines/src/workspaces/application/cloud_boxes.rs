@@ -18,12 +18,12 @@
 //! ```
 
 use super::workspaces::Settings;
-use nessa_timer::clock;
 use crate::workspaces::domain::{
     Admitted, BoxRest, Cloud, CloudBoxEndpoint, CloudBoxEnrollment, CloudBoxError, CloudBoxId,
     CloudBoxName, CloudBoxRecord, CloudBoxState, CloudBoxSummary, CloudBoxUrl, CloudConnection,
     Failure,
 };
+use nessa_timer::clock;
 use std::{
     collections::HashMap,
     future::Future,

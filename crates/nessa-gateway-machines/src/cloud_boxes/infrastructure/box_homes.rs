@@ -1,9 +1,9 @@
+use crate::workspaces::application::{BoxFuture, BoxHomes, CloudBoxes};
+use crate::workspaces::domain::{CloudBoxError, CloudBoxId};
 use nessa_conversation::application::{
     ConversationError, ConversationFuture, ConversationService, HomeBoxHold, HomeBoxes,
 };
 use nessa_conversation::domain::PlaceBox;
-use crate::workspaces::application::{BoxFuture, BoxHomes, CloudBoxes};
-use crate::workspaces::domain::{CloudBoxError, CloudBoxId};
 use std::sync::{Arc, Weak};
 
 pub fn bind_box_homes(service: &ConversationService, boxes: &Arc<CloudBoxes>) {

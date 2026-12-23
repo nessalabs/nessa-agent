@@ -7,10 +7,10 @@ publish = false
 description = "The gateway's handlers for the machines and agent programs a gateway uses"
 
 [dependencies]
+nessa-agent-engine = { path = "../nessa-agent-engine" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-protocol = { path = "../nessa-protocol" }
-nessa-sdk = { path = "../nessa-sdk" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 serde = { version = "1", features = ["derive"] }
@@ -38,8 +38,9 @@ workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "f66
 zeroize = "=1.9.0"
 
 [dev-dependencies]
+nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
-nessa-sdk = { path = "../nessa-sdk", features = ["test-support"] }
+nessa-session-store = { path = "../nessa-session-store" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
 axum = { version = "0.8", features = ["ws"] }

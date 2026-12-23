@@ -1,4 +1,10 @@
 use super::*;
+use crate::workspaces::application::{
+    BoxGateway, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxStore,
+};
+use crate::workspaces::domain::{Admitted, Cloud, CloudBoxName, CloudBoxRecord, CloudConnection};
+use crate::workspaces::infrastructure::FileCloudBoxStore;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
     ChannelError, ChannelStore, ConversationCaller, PlacedChannel,
 };
@@ -7,12 +13,6 @@ use nessa_conversation::domain::{
     ChannelPath, ChannelResources, ChannelTwin,
 };
 use nessa_conversation::infrastructure::{LocalChannelFolders, LocalChannelStore};
-use crate::workspaces::application::{
-    BoxGateway, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxStore,
-};
-use crate::workspaces::domain::{Admitted, Cloud, CloudBoxName, CloudBoxRecord, CloudConnection};
-use crate::workspaces::infrastructure::FileCloudBoxStore;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
 use std::sync::Mutex;
@@ -63,7 +63,8 @@ async fn a_box_that_is_a_home_is_not_deleted_and_only_a_held_box_becomes_one() {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("conversations");
     nessa_local_storage::create_directory(&private).unwrap();
-    let (service, _, _, _) = nessa_conversation::conversation_test_support::fixture(Default::default());
+    let (service, _, _, _) =
+        nessa_conversation::conversation_test_support::fixture(Default::default());
     let channels = Arc::new(LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap());
     service.bind_channels(
         channels.clone(),

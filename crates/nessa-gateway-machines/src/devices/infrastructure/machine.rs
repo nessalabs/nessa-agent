@@ -1,8 +1,8 @@
 //! [`MachineProbe`] over `sysinfo`: the host's name, system, processors,
 //! memory, and its local disks.
 use crate::devices::application::MachineProbe;
-use nessa_timer::clock;
 use nessa_protocol::lease::{MachineDisk, MachineReport, MAX_MACHINE_DISKS, MAX_MACHINE_FIGURE};
+use nessa_timer::clock;
 use std::{
     path::PathBuf,
     sync::{Mutex, PoisonError, TryLockError},

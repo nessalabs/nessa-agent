@@ -1,7 +1,12 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
-import { CRATE_LAYERS, crateLayerBase, crateLayerFailures } from "./crate-layers.mjs"
+import {
+  CRATE_LAYERS,
+  crateLayerBase,
+  crateLayerFailures,
+  withEmptyAreas,
+} from "./crate-layers.mjs"
 
 const layers = [
   "domain",
@@ -110,6 +115,20 @@ test("[BORDER-002] a build, optional or platform dependency counts like any othe
     { name: "store", kind: null, target: "cfg(windows)" },
   ])
     only(crateLayerFailures(workspace({ turns: [dep] }), tableWith()), /on store/)
+})
+
+test("[BORDER-002] an optional dependency that only test features turn on is a test's", () => {
+  const optional = { name: "store", kind: null, optional: true }
+  const packages = (features) =>
+    workspace({ program: [optional] }).map((pkg) =>
+      pkg.name === "program" ? { ...pkg, features } : pkg,
+    )
+  const lent = { "test-support": ["dep:store"] }
+  assert.deepEqual(crateLayerFailures(packages(lent), tableWith()), [])
+  only(
+    crateLayerFailures(packages({ ...lent, fast: ["dep:store"] }), tableWith()),
+    /on store/,
+  )
 })
 
 test("[BORDER-006] a use case names no I/O tool unless its crate is a whole context", () => {
@@ -329,7 +348,9 @@ test("[BORDER-005] the gateway may name an area's crate from the change that fir
   only(failures([people], ["gate-work"]), /which only shrinks/)
   only(failures([names("gate-people", { piece: "S" })], ["gate-people"]), /only shrinks/)
   only(failures([{ ...people, from: "program" }], ["gate-people"]), /which only shrinks/)
-  only(failures([people, people], ["gate-people"]), /twice/)
+  const twice = failures([people, people], ["gate-people"])
+  assert.match(twice.join("\n"), /is in "toRemove" twice/)
+  assert.match(twice.join("\n"), /gate-people was added/)
   only(
     failures([people, names("store")], ["gate-people"]),
     /nessa-gateway -> store was added/,
@@ -384,7 +405,13 @@ test("[BORDER-005] an area's crate is empty while its manifest names no crate of
     if (path === `fork:${CRATE_LAYERS}`) return JSON.stringify(table)
     return manifests[path.replace("fork:crates/", "").replace("/Cargo.toml", "")]
   }
-  assert.deepEqual(crateLayerBase({}, show, () => "fork").empty, ["gate-people"])
+  const base = crateLayerBase({}, show, () => "fork")
+  assert.deepEqual(withEmptyAreas(base, show).empty, ["gate-people"])
+  assert.equal(withEmptyAreas(null, show), null)
+  assert.deepEqual(withEmptyAreas({ ref: "fork", missing: true }, show), {
+    ref: "fork",
+    missing: true,
+  })
 })
 
 test("[BORDER-006] a whole crate keeps its mark under a new name, once", () => {
@@ -436,8 +463,7 @@ test("[BORDER-005] the list is compared with the request's base, or with the bra
     ([command, ...rest]) => {
       const ref = rest.at(-1).replace("^{commit}", "").split(":")[0]
       if (!refs.includes(ref)) return undefined
-      if (command === "rev-parse") return "abc"
-      return rest.at(-1).endsWith(CRATE_LAYERS) ? JSON.stringify(atBase) : undefined
+      return command === "rev-parse" ? "abc" : JSON.stringify(atBase)
     }
   const never = () => assert.fail("CI asks for no local base")
   const onRequest = {
@@ -448,13 +474,12 @@ test("[BORDER-005] the list is compared with the request's base, or with the bra
   assert.deepEqual(crateLayerBase(onRequest, git("origin/wave"), never), {
     ref: "origin/wave",
     table: atBase,
-    empty: [],
   })
   const unfetched = crateLayerBase(onRequest, git(), never)
   only(crateLayerFailures(workspace(), tableWith(), unfetched), /is not fetched/)
   assert.deepEqual(
     crateLayerBase({}, git("fork"), () => "fork"),
-    { ref: "fork", table: atBase, empty: [] },
+    { ref: "fork", table: atBase },
   )
   assert.equal(
     crateLayerBase({}, git(), () => null),

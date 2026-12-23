@@ -102,7 +102,7 @@ examples.
   [gate 19](CODING_STANDARDS.md#gates): where its check goes and how it is
   written.
 - [Adding a check to CI](CODING_STANDARDS.md#adding-a-check-to-ci) — CI rules,
-  new `nessa-*-core` crate registration, and diff-scoped local checks
+  how a new crate joins the shared steps, and diff-scoped local checks
   (`just test plan|unit|ci|kani|models`).
 
 A desktop pull request puts its verification on the PR as text: no

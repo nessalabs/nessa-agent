@@ -3,7 +3,7 @@
 //! the writer.
 use super::{DurableWarmUpAudit, ProviderFailure, WarmUpAudit, WarmUpAuditRecord};
 use crate::agent_warm_up::domain::{RuntimeFingerprint, WarmUpCause, WarmUpState};
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_engine::agent_execution::{
     agents::{
         AgentError, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
         AttachmentFailureCode, AttachmentPhase, ProviderDiagnostic,

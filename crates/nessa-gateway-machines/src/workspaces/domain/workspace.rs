@@ -106,7 +106,11 @@ impl CloudConnection {
     /// The spec a new VM is made with. On Boat, `pinned` (the image this
     /// build pins) or else the saved image, in the saved environment; on
     /// Agent37, the saved template release, which is its own pin.
-    pub fn new_vm(&self, pinned: Option<&str>, auto_stop: nessa_conversation::domain::VmLifetime) -> VmSpec {
+    pub fn new_vm(
+        &self,
+        pinned: Option<&str>,
+        auto_stop: nessa_conversation::domain::VmLifetime,
+    ) -> VmSpec {
         match self {
             Self::Boat(connection) => connection.new_vm(pinned, auto_stop),
             Self::Agent37(connection) => VmSpec {
@@ -197,7 +201,11 @@ impl BoatConnection {
     }
     /// The spec a new VM is made with: this connection's environment, and
     /// `pinned` (the image this build pins) or else the image saved here.
-    pub fn new_vm(&self, pinned: Option<&str>, auto_stop: nessa_conversation::domain::VmLifetime) -> VmSpec {
+    pub fn new_vm(
+        &self,
+        pinned: Option<&str>,
+        auto_stop: nessa_conversation::domain::VmLifetime,
+    ) -> VmSpec {
         VmSpec {
             image: pinned.unwrap_or(&self.image).to_owned(),
             environment: self.environment.clone(),

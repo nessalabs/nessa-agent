@@ -3,9 +3,9 @@
 #[cfg(unix)]
 use super::socket::success;
 use super::{socket::failure, state::ProductRouteState};
+use nessa_auth::application::session::AuthenticatedSession;
 #[cfg(unix)]
 use nessa_gateway_machines::workspaces::domain::{Cloud, Failure};
-use nessa_auth::application::session::AuthenticatedSession;
 #[cfg(unix)]
 use nessa_protocol::product::generated::{Cloud as WireCloud, CloudChooseParams};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};

@@ -967,7 +967,10 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_devices(mut self, devices: Arc<nessa_gateway_machines::devices::application::Devices>) -> Self {
+    pub fn with_devices(
+        mut self,
+        devices: Arc<nessa_gateway_machines::devices::application::Devices>,
+    ) -> Self {
         self.machines.devices = Some(devices);
         self
     }
