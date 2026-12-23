@@ -22,7 +22,6 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
       .filter(([, ms]) => ms !== undefined),
   )
   expect(slow).toEqual({
-    "credential.issue": 45_000,
     "conversation.delete": 243_000 + travelMs,
     "conversation.send": 363_000 + travelMs,
     "conversation.steer": 363_000 + travelMs,
@@ -40,6 +39,7 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "mcp.sendMessage": mcpAppCallTiming.callDeadlineMs + travelMs,
     "mcp.updateModelContext": mcpAppCallTiming.callDeadlineMs + travelMs,
     "mcpServers.inspect": mcpServerInspect.requestDeadlineMs + travelMs,
+    "credential.issue": 40_000 + travelMs,
     "enterprise.join": 120_000 + travelMs,
     "enterprise.repin": 120_000 + travelMs,
     "page.publish": 120_000 + travelMs,
