@@ -8,7 +8,7 @@ mod infrastructure;
 pub use nessa_conversation as conversation;
 pub use nessa_gateway::{
     agents, app, attachments, browser_session, cli, core, desktop_runtime, env, external_events,
-    github, github_relay, guest_bridge, health, host_install, limits, mcp_servers, product, relay,
+    github_relay, guest_bridge, health, host_install, limits, mcp_servers, product, relay,
     remote_gateways, server, timer, vault, web_app, webhooks,
 };
 use nessa_gateway_desk::{host_client, terminal};

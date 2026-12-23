@@ -1,6 +1,6 @@
 //! The gateway log must describe the opening that actually failed.
 use super::{opening_failure_report, report_opening_failure, AgentError, ConversationId};
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     agents::{AgentStartupContext, AgentStartupPhase, AgentStartupStep},
     sessions::StorageError,
 };

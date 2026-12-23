@@ -1,8 +1,8 @@
 use super::changes;
 use crate::conversation::application::ArtifactIndexEntry;
+use nessa_agent_ports::agent_execution::sessions::{ArtifactId, ArtifactName};
 use nessa_artifacts::domain::{Place, ProjectId};
 use nessa_protocol::product::generated::ArtifactChanged;
-use nessa_sdk::application::agent_execution::sessions::{ArtifactId, ArtifactName};
 
 fn entry(byte: u8, version: u32, change: u64) -> ArtifactIndexEntry {
     ArtifactIndexEntry {

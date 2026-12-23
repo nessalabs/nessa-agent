@@ -9,10 +9,10 @@ use crate::application::{
     AppHoldings, DecisionsRead, RequestShape, StoredHelperSettings, ThreadAccess,
     LIST_RECORDS_TOOL, READ_RECORD_TOOL, WRITE_RECORD_TOOL,
 };
+use nessa_agent_domain::agent_execution::executions::Initiator;
+use nessa_agent_ports::agent_execution::sessions::SubmissionEffect;
 use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::sessions::SubmissionEffect;
-use nessa_sdk::domain::agent_execution::executions::Initiator;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationSummary};
 use nessa_session_view::view::{OwnerAsk, RaisedAccess};
 use nessa_types::app_rights::AppRight;

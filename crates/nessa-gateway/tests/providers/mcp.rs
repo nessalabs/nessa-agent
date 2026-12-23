@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub(crate) fn connections() -> McpConnections {
-    let clock = Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new());
+    let clock = Arc::new(nessa_agent_ports::clock::RuntimeClock::new());
     let over = nessa_mcp_client::McpServers::new(Vec::new(), clock.clone()).unwrap();
     McpConnections {
         over: Arc::new(over),

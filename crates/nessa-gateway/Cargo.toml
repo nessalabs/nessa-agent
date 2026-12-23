@@ -21,6 +21,7 @@ nessa-host-core = { path = "../nessa-host-core" }
 nessa-gateway-desk = { path = "../nessa-gateway-desk" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-github = { path = "../nessa-github" }
+nessa-github-access = { path = "../nessa-github-access" }
 nessa-gateway-follows = { path = "../nessa-gateway-follows" }
 nessa-gateway-machines = { path = "../nessa-gateway-machines" }
 nessa-login-shell = { path = "../nessa-login-shell" }
@@ -69,7 +70,8 @@ nessa-projection = { path = "../nessa-projection" }
 # A peer gateway dials another gateway as a client (ADR 483, amended for slice
 # H of ADR 252). Without the example's command line.
 nessa-client-core = { path = "../nessa-client-core", default-features = false }
-nessa-sdk = { path = "../nessa-sdk" }
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-session-records = { path = "../nessa-session-records" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["http"] }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
@@ -155,11 +157,11 @@ nessa-keychain = { path = "../nessa-keychain" }
 security-framework = "3.7"
 
 [dev-dependencies]
-nessa-github-https = { path = "../nessa-github-https" }
 nessa-keychain = { path = "../nessa-keychain" }
 nessa-mcp-client = { path = "../nessa-mcp-client" }
 nessa-apps-core = { path = "../nessa-apps-core" }
 nessa-gateway-work = { path = "../nessa-gateway-work" }
+nessa-github-access = { path = "../nessa-github-access", features = ["test-support"] }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-gateway-follows = { path = "../nessa-gateway-follows", features = ["contract-tests"] }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
@@ -194,7 +196,12 @@ nessa-device-pairing = { path = "../nessa-device-pairing", features = ["test-sup
 nessa-backup = { path = "../nessa-backup", features = ["test-support"] }
 # Plants an unmarked session record. A production build of this crate does not
 # enable it.
-nessa-sdk = { path = "../nessa-sdk", features = ["test-support"] }
+nessa-acp = { path = "../nessa-acp" }
+nessa-agent-domain = { path = "../nessa-agent-domain", features = ["test-support"] }
+nessa-agent-engine = { path = "../nessa-agent-engine", features = ["test-support"] }
+nessa-agent-ports = { path = "../nessa-agent-ports", features = ["test-support"] }
+nessa-session-records = { path = "../nessa-session-records", features = ["test-support"] }
+nessa-session-store = { path = "../nessa-session-store", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
 tokio = { version = "1", features = ["test-util", "io-util"] }
 # Only to build the pixels a substitute system decoder hands back. The image

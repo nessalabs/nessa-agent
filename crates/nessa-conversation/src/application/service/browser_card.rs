@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_browser_contracts::bridge::ActStep;
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_session_view::view::{
     ConversationBrowserAsk, ConversationBrowserStep, ConversationBrowserStepKind,
     ConversationBrowserTool, MAX_BROWSER_STEP_TEXT_CHARS,

@@ -1,8 +1,8 @@
 use crate::application::{
     FileChunks, FolderFile, FolderFileRefusal, FolderFiles, FolderPath, PublishFuture,
 };
-use nessa_sdk::application::agent_execution::sessions::PublishedFile;
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use nessa_agent_domain::common::value_objects::Sha256Digest;
+use nessa_agent_ports::agent_execution::sessions::PublishedFile;
 use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::io::{ErrorKind, Read, Seek, SeekFrom};

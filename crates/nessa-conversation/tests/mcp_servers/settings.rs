@@ -19,9 +19,9 @@ use crate::mcp_servers::infrastructure::settings_test_support::{
     ScriptedInspector, UNPARSEABLE,
 };
 use crate::mcp_servers::infrastructure::{sdk_server, LaunchSettings, LOCK_WAIT};
-use nessa_sdk::infrastructure::{
-    acp::sessions::MAX_MCP_SERVERS, clock::RuntimeClock, mcp::MCP_SESSION_VARIABLE,
-};
+use nessa_acp::sessions::MAX_MCP_SERVERS;
+use nessa_agent_ports::clock::RuntimeClock;
+use nessa_mcp_client::MCP_SESSION_VARIABLE;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -1838,7 +1838,7 @@ fn a_remote_url_is_the_sdks_to_accept() {
     ));
     assert_eq!(
         launches.launch_set(&[bad]).unwrap_err(),
-        nessa_sdk::infrastructure::acp::sessions::McpServerProblem::Url {
+        nessa_acp::sessions::McpServerProblem::Url {
             server: "docs".into()
         }
     );
@@ -2210,7 +2210,7 @@ async fn a_remove_of_a_server_not_live_from_a_list_past_a_bound_keeps_the_set() 
 /// by its entry's index and its length: never the name, nor any value.
 #[test]
 fn a_name_past_the_bound_is_logged_by_its_index_and_length_alone() {
-    use nessa_sdk::infrastructure::acp::sessions::MAX_MCP_SERVER_NAME_BYTES;
+    use nessa_acp::sessions::MAX_MCP_SERVER_NAME_BYTES;
     #[derive(Clone, Default)]
     struct Capture(Arc<std::sync::Mutex<Vec<u8>>>);
     impl std::io::Write for Capture {
@@ -2262,7 +2262,7 @@ fn a_name_past_the_bound_is_logged_by_its_index_and_length_alone() {
 /// A name at the bound is read.
 #[tokio::test]
 async fn a_stored_name_past_the_sdks_bound_makes_the_configuration_invalid() {
-    use nessa_sdk::infrastructure::acp::sessions::MAX_MCP_SERVER_NAME_BYTES;
+    use nessa_acp::sessions::MAX_MCP_SERVER_NAME_BYTES;
     let at = "a".repeat(MAX_MCP_SERVER_NAME_BYTES);
     let files = MemoryFiles::holding(config(vec![entry(&at)]));
     let (settings, _) = settings_for(files, Arc::new(RecordingAudit::default()));

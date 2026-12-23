@@ -3,18 +3,17 @@
 use super::*;
 use crate::application::environment::{LeaseHold, LeaseRelease};
 use crate::infrastructure::DurableOwnershipAudit;
-use nessa_sdk::application::agent_execution::commands::{
+use nessa_agent_domain::agent_execution::leases::{LeaseEndCause, LeasePhase};
+use nessa_agent_domain::agent_execution::subagents::{
+    HostActor, Initiator, LifetimeCause, LifetimeState,
+};
+use nessa_agent_engine::agent_execution::subagents::CloseCommand;
+use nessa_agent_ports::agent_execution::commands::{
     CreationBinding, CreationFuture, CreationReceipt, CreationStage, CreationStorage,
     CreationStorageLease, MutationReceipt,
 };
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::application::agent_execution::subagents::{
-    CloseCommand, LiveRoom, OwnershipFailure, OwnershipStore,
-};
-use nessa_sdk::domain::agent_execution::leases::{LeaseEndCause, LeasePhase};
-use nessa_sdk::domain::agent_execution::subagents::{
-    HostActor, Initiator, LifetimeCause, LifetimeState,
-};
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::subagents::{LiveRoom, OwnershipFailure, OwnershipStore};
 use std::collections::HashSet;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::AtomicUsize;

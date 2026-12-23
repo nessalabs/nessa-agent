@@ -4,14 +4,10 @@
 //! large its arguments are, and whether a person must review it. Which
 //! server it may reach and which tools it may call there are Cedar's
 //! (`conversation::application::AppCallPolicyEvaluator`, ADR 803 step 4).
-use nessa_sdk::domain::mcp_apps::ListedTool;
+use nessa_agent_domain::mcp_apps::ListedTool;
 
-/// The most an app's tool arguments may be, encoded. The SDK's
-/// [`MAX_MCP_ARGUMENTS_BYTES`](nessa_sdk::domain::agent_execution::tools::MAX_MCP_ARGUMENTS_BYTES):
-/// one bound for a review, an app's own call, and the arguments a
-/// conversation view carries. Not a second limit.
 pub const MAX_APP_ARGUMENTS_BYTES: usize =
-    nessa_sdk::domain::agent_execution::tools::MAX_MCP_ARGUMENTS_BYTES;
+    nessa_agent_domain::agent_execution::tools::MAX_MCP_ARGUMENTS_BYTES;
 /// The most a tool's answer to an app may be, encoded.
 pub const MAX_APP_RESULT_BYTES: usize = 56 * 1024;
 

@@ -56,11 +56,11 @@ use crate::application::ReceiverAuthority;
 use crate::domain::{
     Capabilities, Capability, Conversation, ReceiverBinding, ShareAccess, ToolPolicy,
 };
+use nessa_agent_domain::agent_execution::executions::Initiator;
+use nessa_agent_ports::agent_execution::sessions::{NoteCandidates, NoteRecord};
 use nessa_auth::application::ports::{AccessHold, AccessReader};
 use nessa_auth::domain::{AuthContext, CredentialId, PrincipalId, Resource};
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::sessions::{NoteCandidates, NoteRecord};
-use nessa_sdk::domain::agent_execution::executions::Initiator;
 use nessa_session_view::fence_capture::FenceCapture;
 use nessa_session_view::read_scope::ReadRefusal;
 use std::sync::Arc;

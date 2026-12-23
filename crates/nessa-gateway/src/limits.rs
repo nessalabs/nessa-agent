@@ -25,6 +25,7 @@ use crate::product::{
 };
 use crate::providers::slot_pages::MAX_CONNECTION_PAGES;
 use crate::providers::slots::MAX_PAGE_BYTES;
+use nessa_agent_ports::agent_execution::sessions::{NoteRecord, NoteText};
 use nessa_app_package::MAX_PAGE_RECORDS;
 use nessa_attachments::application::HeldReads;
 use nessa_attachments::domain::Attachment;
@@ -48,7 +49,6 @@ use nessa_protocol::product::generated::{
     SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
 };
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
-use nessa_sdk::application::agent_execution::sessions::{NoteRecord, NoteText};
 use std::collections::BTreeMap;
 use std::time::Duration;
 

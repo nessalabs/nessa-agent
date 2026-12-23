@@ -1,9 +1,9 @@
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_agent_domain::agent_execution::executions::InvocationStage;
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::sessions::{
     CommittedSession, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
     SessionSaveUnit, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
 };
-use nessa_sdk::domain::agent_execution::executions::InvocationStage;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,

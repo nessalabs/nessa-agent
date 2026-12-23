@@ -1,7 +1,7 @@
 use super::contract_tests::{local_programs_contract, REPORTER};
 use super::stand_in::StandInPrograms;
 use super::*;
-use nessa_sdk::infrastructure::harness_process::SupervisedHarness;
+use nessa_acp::harness_process::SupervisedHarness;
 use std::sync::Arc;
 
 struct Supervised;

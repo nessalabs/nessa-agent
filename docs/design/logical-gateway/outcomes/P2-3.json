@@ -408,7 +408,7 @@
   {
     "id": "N4",
     "item": "GitHub sign-in token vault (`github/sign-in.json`, `entries.enc`)",
-    "sites": ["crates/nessa-gateway/src/github/infrastructure/token_vault.rs"],
+    "sites": ["crates/nessa-gateway-work/src/github/token_vault.rs"],
     "parts": [
       {
         "outcome": "port",

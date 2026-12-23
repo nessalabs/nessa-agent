@@ -6,10 +6,10 @@
 //! ```
 use async_trait::async_trait;
 use futures_util::StreamExt;
-use nessa_https_archives::infrastructure::https_archives::install_tls_backend;
-use nessa_sdk::application::agent_execution::mcp_servers::{
+use nessa_agent_ports::agent_execution::mcp_servers::{
     HttpBody, HttpChunks, HttpExchange, HttpFailure, HttpMethod, HttpRequest, HttpResponse,
 };
+use nessa_https_archives::infrastructure::https_archives::install_tls_backend;
 use std::{pin::Pin, time::Duration};
 
 /// How long a connect may take before the exchange is unreachable. A request

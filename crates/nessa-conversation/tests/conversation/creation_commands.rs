@@ -18,8 +18,9 @@ use crate::{
         infrastructure::LocalConversationStore,
     },
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_domain::agent_execution::subagents::TaskDigest;
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_agent_ports::agent_execution::{
     agents::AgentError,
     commands::{
         CreationReceipt, CreationStage, CreationStorage, CreationStorageError,
@@ -27,8 +28,8 @@ use nessa_sdk::application::agent_execution::{
     },
     sessions::{SessionSnapshot, SessionStorage, StorageError},
 };
-use nessa_sdk::domain::agent_execution::subagents::TaskDigest;
-use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_session_store::RecordStorage;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
 use std::io::ErrorKind;
@@ -2262,10 +2263,8 @@ async fn ready_creation_publishes_a_real_empty_transcript_for_passive_reads() {
                 after: 0,
                 target: head.head,
                 max_records: 16,
-                max_payload_bytes:
-                    nessa_sdk::infrastructure::session_storage::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
-                max_record_bytes:
-                    nessa_sdk::infrastructure::session_storage::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
+                max_payload_bytes: nessa_session_records::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
+                max_record_bytes: nessa_session_records::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
             }),
             RecordReadLease::new(()),
         )

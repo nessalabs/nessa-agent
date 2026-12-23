@@ -15,7 +15,7 @@ pub mod core;
 pub use nessa_conversation::desktop_runtime;
 pub mod env;
 pub mod external_events;
-pub mod github;
+pub(crate) mod github;
 pub mod github_relay;
 pub mod guest_bridge;
 pub mod health;

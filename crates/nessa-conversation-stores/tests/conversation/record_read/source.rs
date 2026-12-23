@@ -1,16 +1,14 @@
 //! Actual SDK physical reads, worker ownership and shutdown.
 use super::*;
 use crate::application::RecordReadValue;
+use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
+use nessa_agent_ports::agent_execution::{
+    providers::ProviderIdentity,
+    sessions::{ProviderContext, SessionChange, SessionSaveUnit, SessionStorage},
+};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::{
-    application::agent_execution::{
-        providers::ProviderIdentity,
-        sessions::{ProviderContext, SessionChange, SessionSaveUnit, SessionStorage},
-    },
-    domain::agent_execution::sessions::ExecutionSessionId,
-    infrastructure::session_storage::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
-};
+use nessa_session_records::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
 use nessa_sync::replication::domain::PageRequest;
 use std::{
     future::Future,

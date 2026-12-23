@@ -423,3 +423,54 @@ fn spec_embed_014_messages_stopped_behind_a_failure_are_let_go_once_overtaken() 
         assert!(messages.kept() <= 2);
     }
 }
+
+fn left_unsent(messages: &Messages<&'static str>, id: &'static str) -> bool {
+    messages.fate(&id).unwrap().was_left_unsent()
+}
+
+#[test]
+fn spec_embed_019_a_message_the_host_stopped_in_the_queue_was_left_unsent() {
+    for cause in [Cause::Restart, Cause::RunnerStopped] {
+        let queued = session(&[("a", Sent::Queued, &[Step::Ended(cause)])]);
+        assert!(left_unsent(&queued, "a"), "{cause:?}");
+        let steps = [Step::NotTaken, Step::Ended(cause)];
+        let steered = session(&[("a", Sent::IntoRunningTurn, &steps)]);
+        assert!(left_unsent(&steered, "a"), "{cause:?}");
+    }
+}
+
+#[test]
+fn spec_embed_019_a_message_somebody_decided_about_was_not_left_unsent() {
+    let left = Step::Ended(Cause::Restart);
+    let deciding = [left, Step::Declined];
+    let decided = [left, Step::Declined, Step::Ended(Cause::Final)];
+    let given_up = [left, Step::Ended(Cause::Final)];
+    let asked = [Step::StopAsked(Cause::Stopped), left];
+    for steps in [&deciding[..], &decided, &given_up, &asked] {
+        let messages = session(&[("a", Sent::Queued, steps)]);
+        assert!(!left_unsent(&messages, "a"), "{steps:?}");
+    }
+}
+
+#[test]
+fn spec_embed_019_a_message_a_person_stopped_or_the_agent_may_have_was_not_left_unsent() {
+    let ran = [Step::Dispatched, Step::Ended(Cause::Restart)];
+    let stopped = [Step::Ended(Cause::Stopped)];
+    let withdrawn = [Step::Ended(Cause::Final)];
+    for steps in [&ran[..], &stopped, &withdrawn] {
+        let messages = session(&[("a", Sent::Queued, steps)]);
+        assert!(!left_unsent(&messages, "a"), "{steps:?}");
+    }
+    let unsure = [Step::Ended(Cause::Restart)];
+    let steered = session(&[("a", Sent::IntoRunningTurn, &unsure)]);
+    assert!(!left_unsent(&steered, "a"));
+}
+
+#[test]
+fn spec_embed_019_a_message_an_earlier_try_gave_was_not_left_unsent() {
+    let ran = [Step::Dispatched, Step::Ended(Cause::Restart)];
+    let mut messages = session(&[("a", Sent::Queued, &ran)]);
+    messages.resume(&"a", true).unwrap();
+    run(&mut messages, "a", &[Step::Ended(Cause::Restart)]);
+    assert!(!left_unsent(&messages, "a"));
+}
