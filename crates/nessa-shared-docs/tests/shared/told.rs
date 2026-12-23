@@ -1,7 +1,8 @@
-use crate::world::World;
+use crate::world::{World, PAGE};
 use nessa_cloud_contract::Mode;
-use nessa_shared_docs::application::{Carried, KeyProblem, SettleProblem};
+use nessa_shared_docs::application::{Carried, LiveService};
 use nessa_shared_docs::domain::Rest;
+use nessa_shared_docs::stand_ins::Fault;
 use nessa_telemetry::testing::{told_lines_in, Told};
 use nessa_timer::clock;
 use std::time::Duration;
@@ -41,7 +42,8 @@ async fn spec_devrun_010_a_shared_page_tells_what_became_of_it() {
         told.in_run(&request),
         [
             "shared_page.key_set page=page_told",
-            "shared_page.content_set page=page_told"
+            "shared_page.content_set page=page_told",
+            "shared_page.ready page=page_told"
         ]
     );
     let told = told.works(TOLD);
@@ -59,13 +61,33 @@ async fn spec_devrun_010_a_shared_page_tells_what_became_of_it() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn spec_devrun_010_content_that_was_not_moved_is_not_told() {
-    let told = told_lines_in(async {
-        let mut world = World::shared(Mode::Public, "a plan").await;
-        world.switch(Mode::Private);
-        world.keys.fail_next(KeyProblem::Later);
-        assert_eq!(world.settle().await, Err(SettleProblem::Later));
-    })
-    .await;
-    assert_eq!(told, [""; 0]);
+async fn spec_devrun_010_a_key_or_content_is_told_only_once_the_cloud_has_it() {
+    for at in 0..10 {
+        let told = told_lines_in(async {
+            let mut world = World::shared(Mode::Public, "a plan").await;
+            world.switch(Mode::Private);
+            (0..at).for_each(|_| world.live.fail_next(Fault::Passes));
+            world.live.fail_next(Fault::Offline);
+            let settled = world.settle().await;
+            world.live.clear_faults();
+            let page = world.live.page(PAGE).await.unwrap();
+            let run = nessa_telemetry::Run::here();
+            let fact = nessa_telemetry::Fact::new("test.cloud_has")
+                .number("key", u64::from(page.key.is_some()))
+                .number("content", u64::from(page.waits_for_content != Some(true)))
+                .number("ready", u64::from(settled.is_ok()));
+            run.raise(fact);
+        })
+        .await;
+        let has = |name: &str| u64::from(told.iter().any(|line| line.starts_with(name)));
+        let is_told = format!(
+            "test.cloud_has key={} content={} ready={}",
+            has("shared_page.key_set"),
+            has("shared_page.content_set"),
+            has("shared_page.ready "),
+        );
+        assert_eq!(told.last(), Some(&is_told), "step {at}: {told:?}");
+        let not_ready = has("shared_page.not_ready cause=try_again");
+        assert_eq!(not_ready + has("shared_page.ready "), 1);
+    }
 }

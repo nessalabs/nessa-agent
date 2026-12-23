@@ -20,22 +20,6 @@ impl Asker {
     }
 }
 
-pub(super) async fn answering<T>(
-    askers: &mut Vec<Asker>,
-    work: impl Future<Output = Kept<T>>,
-) -> Kept<T> {
-    let run = askers.iter().rev().find_map(|asker| asker.run.clone());
-    let done = match run {
-        Some(run) => run.carry(work).await,
-        None => work.await,
-    };
-    let answer = done.as_ref().map(|_| ()).map_err(|then| *then);
-    for asker in askers.drain(..) {
-        let _gone = asker.answer.send(answer);
-    }
-    done
-}
-
 pub(super) struct Status {
     page: String,
     shown: watch::Sender<Carried>,
@@ -59,9 +43,43 @@ impl Status {
             return;
         };
         let mut told = self.told.lock().unwrap_or_else(PoisonError::into_inner);
+        if now == Carried::Away && *told != Some(Carried::InStep) {
+            return;
+        }
         if told.replace(now) != Some(now) {
             Run::here().raise(fact.id("page", &self.page));
         }
+    }
+
+    pub(super) async fn answering<T>(
+        &self,
+        askers: &mut Vec<Asker>,
+        work: impl Future<Output = Kept<T>>,
+    ) -> Kept<T> {
+        let run = askers.iter().rev().find_map(|asker| asker.run.clone());
+        let done = match run {
+            Some(run) => run.carry(work).await,
+            None => work.await,
+        };
+        let answer = done.as_ref().map(|_| ()).map_err(|then| *then);
+        for asker in askers.drain(..) {
+            if let Some(run) = asker.run {
+                run.raise(outcome(answer).id("page", &self.page));
+            }
+            let _gone = asker.answer.send(answer);
+        }
+        done
+    }
+}
+
+fn outcome(answer: Result<(), Then>) -> Fact {
+    let not_ready = |cause| Fact::new("shared_page.not_ready").word("cause", cause);
+    match answer {
+        Ok(()) => Fact::new("shared_page.ready"),
+        Err(Then::JoinAgain { .. }) => not_ready("try_again"),
+        Err(Then::ReadPage) => not_ready("page_changed"),
+        Err(Then::SignIn) => not_ready("sign_in_required"),
+        Err(Then::Rest(rest)) => not_ready(rest_text(rest)),
     }
 }
 

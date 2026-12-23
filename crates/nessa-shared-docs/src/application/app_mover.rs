@@ -3,7 +3,7 @@ use super::locked::{Bytes, Cover};
 use super::page_side::{is_not_found, Kept, PageSide};
 use super::ports::{AppChange, MovingProblem, SharedDocPorts};
 use super::rooms::Rooms;
-use super::told::{answering, Asker, Status};
+use super::told::{Asker, Status};
 use crate::domain::{after_end, after_join_refusal, Rest, Then};
 use nessa_cloud_contract::{LiveMessage, LiveMessageRequest, LivePage, Mode};
 use nessa_shared_docs_core::switch::Step;
@@ -66,7 +66,7 @@ impl AppMover {
 
     pub(super) async fn turn(&mut self, settled: &mut Vec<Asker>, status: &Status) -> Then {
         loop {
-            let page = match answering(settled, self.settle()).await {
+            let page = match status.answering(settled, self.settle()).await {
                 Ok(page) => page,
                 Err(then) => return then,
             };

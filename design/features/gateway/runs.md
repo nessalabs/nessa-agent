@@ -88,7 +88,7 @@ records. A fact may be lost and never stops anything.
 | DEVRUN-007 | Nothing leaves this computer. The records never slow or stop the work: a full queue or a full disk loses them. | `a_full_queue_drops_and_counts`, `a_run_log_keeps_no_spans`, composition tests |
 | DEVRUN-008 | An outage, of our cloud or of the gateway, told in the share box, a page's settings, the toast of either, the account key's dialogs and rows, the syncing switch, the usage, the sign-in, the webhooks page and the toasts of the Library has its run as a code, `7K2M-Q4RT-9XWB`, which a button copies. A sign-in that ends after the browser opened keeps the run that started it, as `runId` of its status, when this computer could not save it or its record. A refusal, a connection that dropped and an answer that can't be read have none. | `[DEVRUN-008]`, `spec_devrun_008_*`, the stories `share-box-error-code`, `nessa-cloud-usage` and `nessa-cloud-webhooks` |
 | DEVRUN-009 | An error the window did not handle is one line in `host.log`: its name, the files and lines it came from and where it was drawn, never its words. Each kind is told once per window, and at most 50. | `[DEVRUN-009]` |
-| DEVRUN-010 | A change of a page, the sign-in, the account key, the vault, GitHub, voice, an app, an agent, a remote gateway, a conversation, its turns, a setting, the copies in our cloud or a shared page is a fact of the run that made it, told once its audit record is kept. A shared page has no such record: it is told once it is so. A request that is carried out again is told again, in its own run. Its name says what happened, and it says why. It never says who, which app, a path, or the name of what is in the vault. | `spec_devrun_010_*`, the story `run-log-lost-answer` |
+| DEVRUN-010 | A change of a page, the sign-in, the account key, the vault, GitHub, voice, an app, an agent, a remote gateway, a conversation, its turns, a setting, the copies in our cloud or a shared page is a fact of the run that made it, told once its audit record is kept. A shared page has no such record: it is told once it is so. A request that is carried out again is told again, in its own run, except a choice about copies, which is kept once. Its name says what happened, and it says why. It never says who, which app, a path, or the name of what is in the vault. | `spec_devrun_010_*`, the story `run-log-lost-answer` |
 
 ## Events
 
@@ -129,11 +129,15 @@ name is not a valid record, and `fact` in the other audits.
 | `settings.change_requested`, `changed`, `unchanged`, `change_failed` | somebody changes something in Settings, or an app changes a project. `channel_folder_copied`: a project's folder was packed to be copied | `setting`, `channel`, `request` |
 | `copies.starting`, `started`, `stopping`, `stopped`, `change_refused`, `step_failed` | sending copies to our cloud is turned on or off, by a person, a sign-out or another device. `step_failed`: starting or stopping didn't work, told once until something changes | `asked`, `artifact`, `cause` |
 | `copies.artifact_left_out`, `artifact_included`, `copy_saved`, `copy_failed`, `copy_no_room`, `copy_removed`, `copy_remove_failed` | a person chooses whether an artifact is copied, or its copy changes. `change`: the count of its changes that was copied | `artifact`, `change`, `cause` |
-| `shared_page.key_set`, `content_set` | our cloud took a new key or new content for a shared document or app, as when it goes public or private | `page` |
+| `shared_page.key_set`, `content_set`, `ready`, `not_ready` | our cloud took a new key or new content for a shared document or app, as when it goes public or private; then what the person who asked for it was answered | `page`, `cause` |
 | `shared_page.in_step`, `connection_ended`, `not_carried` | a shared document has everything on both sides, or an app was moved; its connection ended and is made again; or it isn't carried for now, and `cause` says why | `page`, `cause` |
 
 A shared page has a run for each connection, called `shared_page`. What a person's
-change of it does until the page is ready is in the run of that request.
+change of it does until the page is ready is in the run of that request; when two
+wait for the same page, in the later one, and both are told `ready` or `not_ready`.
+A key or content whose answer was lost is told as the failure of that call only. A
+page that is no longer shared gets no last event, and a copy that was already in our
+cloud is told as `copy_saved` too, when this computer notes it.
 
 A turn has a run of its own, called `turn`, from `admitted` to its end, also when
 that comes much later. `turn` is the same in the request that sent it. A `turn` or

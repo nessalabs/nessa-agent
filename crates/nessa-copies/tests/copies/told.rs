@@ -1,5 +1,8 @@
-use crate::world::{by, settle, turn_on, World, DESK, PERSON};
-use nessa_copies::domain::KeyProblem;
+use crate::world::{by, id, settle, turn_on, World, DESK, ME, PERSON};
+use nessa_copies::application::CopiesStore;
+use nessa_copies::domain::{KeyProblem, LeaveOut};
+use nessa_copies::infrastructure::{SqlCopies, SCHEMA};
+use nessa_sql::{params, Epoch, SqlStore};
 use nessa_telemetry::testing::{told_lines_in, Told};
 use std::sync::Arc;
 use std::time::Duration;
@@ -45,17 +48,28 @@ async fn spec_devrun_010_copies_tell_what_became_of_them() {
 
 #[tokio::test]
 async fn spec_devrun_010_a_change_that_was_not_kept_is_not_told() {
+    let dir = tempfile::tempdir().unwrap();
+    let private = dir.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("copies.db");
+    let sql = SqlStore::sqlite(&path, SCHEMA, Epoch::new(1).unwrap()).unwrap();
+    let copies = SqlCopies::new(sql.clone());
+    let wish = |request: &str, left_out| LeaveOut {
+        account: id(ME),
+        artifact: id("a"),
+        left_out,
+        by: by(),
+        request: request.into(),
+        at_ms: 1,
+    };
     let told = told_lines_in(async {
-        let world = World::new();
-        let copies = world.copies();
-        world
-            .store
-            .faults
-            .always(nessa_copies::stand_ins::Fault::Refuse);
-        copies.set(by(), "r", true).await.unwrap_err();
+        copies.leave_out(wish("r1", true)).await.unwrap();
+        let dropped = sql.write(|tx| tx.execute("DROP TABLE events", params![]));
+        dropped.unwrap();
+        copies.leave_out(wish("r2", false)).await.unwrap_err();
     })
     .await;
-    assert_eq!(told, [""; 0]);
+    assert_eq!(told, ["copies.artifact_left_out artifact=a"]);
 }
 
 #[tokio::test(start_paused = true)]
