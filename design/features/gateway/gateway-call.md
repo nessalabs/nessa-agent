@@ -250,6 +250,16 @@ no area sets up fails the test that composes a real server.
   couldn't be saved, or whose key couldn't be kept or put back, says that it may have
   happened. One that breaks answers `account_store_unavailable`, and one
   that takes more than 25 seconds is refused as unknown.
+- `agents.*`, the agents' programs: params that can't be read are refused as
+  `invalid_request` before a gateway without agents says so. `agents.list` says
+  `temporarily_unavailable` when the list can't be made, where it said that no agents
+  are configured. For the native hooks, the launch source and the restart that applies
+  it, a record that couldn't be written is `agent_runtime_audit_failed` instead of
+  `audit_unavailable`, a choice that couldn't be stored is
+  `agent_runtime_storage_failed`, and a request id used for another choice is
+  `request_reused` instead of `invalid_request`. A gateway that can't start itself
+  again says `gateway_cannot_restart` instead of `unsupported`. Our windows show the
+  same words for these as before.
 - Everything else answers as before, with the same codes.
 
 ## Adversarial review

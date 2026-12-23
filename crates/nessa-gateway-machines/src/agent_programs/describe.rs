@@ -1,7 +1,8 @@
+use nessa_conversation::application::agent_profiles::team_agent;
 use nessa_protocol::product::generated::{
     AgentAccountKind, AgentDescription, AgentLaunch, AgentsDescribeResult,
 };
-use nessa_types::agents::{vendors, AccountKind, Credential, RegistryEntry};
+use nessa_types::agents::{AccountKind, Credential, RegistryEntry};
 
 use crate::agents::application::GatewayCatalog;
 
@@ -57,8 +58,7 @@ fn description(entry: &RegistryEntry) -> AgentDescription {
         offered_at_setup: agent.offered_at_setup,
         catalog_provider: agent.catalog_provider.into(),
         model_maker: agent.model_maker.into(),
-        runs_team_profiles: vendors::compiled(entry.id())
-            .is_some_and(|compiled| compiled.runs_team_profiles()),
+        runs_team_profiles: team_agent(entry.id()),
         mark: agent.mark.into(),
         figure: agent.figure.map(Into::into),
         sign_in_art: agent.sign_in_art.into(),

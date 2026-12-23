@@ -28,6 +28,9 @@ impl LaunchSourceAudit for Restarts {
         Ok(false)
     }
     fn record(&self, _: &LaunchSourceEvidence) -> Result<(), LaunchSourceAuditFailed> {
+        if self.refuse.load(Ordering::SeqCst) {
+            return Err(LaunchSourceAuditFailed);
+        }
         Ok(())
     }
     fn record_restart(
@@ -103,6 +106,19 @@ fn change(source: LaunchSourceChoice, request_id: &str) -> LaunchSourceChange {
 }
 
 fn setup(stored_mock: bool, restart: Option<Arc<TheRun>>) -> Setup {
+    let mut listed = catalog();
+    listed.agents = serde_json::from_value(json!([
+        { "agent": "codex", "defaultModel": "m", "models": [], "launchSource": "default" }
+    ]))
+    .unwrap();
+    listing(stored_mock, restart, Arc::new(listed))
+}
+
+fn listing(
+    stored_mock: bool,
+    restart: Option<Arc<TheRun>>,
+    listed: Arc<dyn AgentsListing>,
+) -> Setup {
     let directory = tempfile::tempdir().unwrap();
     let audit = Arc::new(Restarts::default());
     let sources =
@@ -112,14 +128,9 @@ fn setup(stored_mock: bool, restart: Option<Arc<TheRun>>) -> Setup {
             .set(change(LaunchSourceChoice::Mock, "set-1"))
             .unwrap();
     }
-    let mut listed = catalog();
-    listed.agents = serde_json::from_value(json!([
-        { "agent": "codex", "defaultModel": "m", "models": [], "launchSource": "default" }
-    ]))
-    .unwrap();
     let mut parts = parts();
     parts.shown.launch_sources = Some(sources.clone());
-    parts.shown.listing = Some(Arc::new(listed));
+    parts.shown.listing = Some(listed);
     parts.restart = restart.map(|run| run as Arc<dyn GatewayRestart>);
     Setup {
         area: AgentProgramsArea::new(parts),
@@ -172,6 +183,34 @@ async fn a_set_with_a_request_id_outside_the_schema_bounds_is_refused() {
             nothing("invalid_request")
         );
     }
+}
+
+async fn choose(setup: &Setup, agent: &str, source: &str, request_id: &str) -> Result<Value, Said> {
+    let params = json!({ "requestId": request_id, "agent": agent, "source": source });
+    call::<AgentsSetLaunchSource>(&setup.area, params).await
+}
+
+#[tokio::test]
+async fn a_launch_source_that_can_not_be_set_says_whether_it_may_be() {
+    let setup = setup(true, None);
+    assert_eq!(
+        choose(&setup, "quokka", "mock", "r1").await,
+        nothing("invalid_request")
+    );
+    setup.audit.refuse.store(true, Ordering::SeqCst);
+    assert_eq!(
+        choose(&setup, "codex", "default", "r2").await,
+        unknown("agent_runtime_audit_failed")
+    );
+}
+
+#[tokio::test]
+async fn a_restart_waits_for_agents_that_can_be_listed() {
+    let setup = listing(true, None, Arc::new(Unlistable));
+    assert_eq!(
+        apply(&setup, "r1").await,
+        nothing("temporarily_unavailable")
+    );
 }
 
 #[tokio::test]

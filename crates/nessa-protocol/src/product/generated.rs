@@ -5609,7 +5609,11 @@ pub struct AgentsRuntimeStatusResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentsRecheckRuntimesParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub agent: Option<String>,
     pub request_id: String,
 }

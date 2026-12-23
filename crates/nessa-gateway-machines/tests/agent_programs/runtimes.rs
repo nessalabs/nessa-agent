@@ -151,6 +151,9 @@ impl HostRuntimes for Runtimes {
 
     fn validate_candidate(&self, _: AgentId, path: &Path) -> Result<(), CandidateRefusal> {
         self.validated.lock().unwrap().push(path.to_owned());
+        if self.unavailable {
+            return Err(CandidateRefusal::Unavailable);
+        }
         if let Some(reason) = *self.invalid.lock().unwrap() {
             return Err(CandidateRefusal::Invalid(reason));
         }
@@ -181,7 +184,7 @@ struct Setup {
     runtimes: Arc<Runtimes>,
     audit: Arc<Audit>,
     sources: Arc<LaunchSourcePreferences>,
-    _directory: tempfile::TempDir,
+    directory: tempfile::TempDir,
 }
 
 fn rate_limited(answer: Result<Value, Said>) -> u64 {
@@ -206,7 +209,7 @@ fn setup(runtimes: Arc<Runtimes>) -> Setup {
         runtimes,
         audit,
         sources,
-        _directory: directory,
+        directory,
     }
 }
 
@@ -520,4 +523,39 @@ async fn spec_runupd_003_retry_after_other_agent() {
         .await
         .unwrap();
     assert_eq!(answer["status"]["path"], "/usr/local/bin/claude");
+}
+
+#[tokio::test]
+async fn a_pin_that_can_not_be_checked_or_stored_says_whether_it_may_be_in_effect() {
+    let mut runtimes = Arc::into_inner(Runtimes::new(false, None)).unwrap();
+    runtimes.unavailable = true;
+    let unchecked = setup(Arc::new(runtimes));
+    let path = json!("/usr/local/bin/claude");
+    assert_eq!(
+        pin(&unchecked, path.clone(), "pin-1").await,
+        nothing("temporarily_unavailable")
+    );
+    assert!(unchecked.audit.records.lock().unwrap().is_empty());
+    let unstored = setup(Runtimes::new(false, None));
+    std::fs::remove_dir_all(unstored.directory.path()).unwrap();
+    assert_eq!(
+        pin(&unstored, path, "pin-1").await,
+        unknown("agent_runtime_storage_failed")
+    );
+}
+
+#[tokio::test]
+async fn a_launch_source_that_can_not_be_stored_or_reuses_a_request_says_so() {
+    let setup = setup(Runtimes::new(false, None));
+    let choose = |source: &str, request_id: &str| {
+        let params = json!({ "agent": "codex", "source": source, "requestId": request_id });
+        call::<AgentsSetLaunchSource>(&setup.area, params)
+    };
+    choose("mock", "r1").await.unwrap();
+    assert_eq!(choose("default", "r1").await, nothing("request_reused"));
+    std::fs::remove_dir_all(setup.directory.path()).unwrap();
+    assert_eq!(
+        choose("default", "r2").await,
+        unknown("agent_runtime_storage_failed")
+    );
 }

@@ -1,8 +1,9 @@
 use std::sync::{Arc, Mutex};
 
+use nessa_catalog::application::CatalogSnapshot;
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_gateway_frame::Handle;
-use nessa_gateway_machines::agent_programs::ShownAgents;
+use nessa_gateway_machines::agent_programs::{AgentsListing, ShownAgents};
 use nessa_gateway_machines::agents::application::{
     AgentProbe, AgentProbeEvidence, AgentReadinessCache, CallerKindSource,
 };
@@ -27,6 +28,14 @@ struct AnAgent;
 impl CallerKindSource for AnAgent {
     fn caller_kind(&self, _: &str) -> &'static str {
         "agent"
+    }
+}
+
+struct Unlistable;
+
+impl AgentsListing for Unlistable {
+    fn list(&self, _: &CatalogSnapshot) -> Result<AgentsListResult, String> {
+        Err("no model".into())
     }
 }
 

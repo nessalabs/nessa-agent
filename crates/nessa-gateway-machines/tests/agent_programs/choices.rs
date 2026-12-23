@@ -1,23 +1,18 @@
 use std::path::Path;
 
 use nessa_auth::application::ports::Clock;
-use nessa_catalog::application::CatalogSnapshot;
-use nessa_gateway_machines::agent_programs::AgentsListing;
 use nessa_gateway_machines::agents::application::{
     AgentEnabler, EnablementAttempt, EnablementAudit, EnablementAuditFailed, EnablementCommand,
     EnablementCommands, EnablementOutcome, EnablementRefusal, EnablementState, EnablerRefusal,
+    NativeHooksError,
 };
 use nessa_gateway_machines::agents::infrastructure::NativeHooksPreferences;
 
+use nessa_gateway_frame::Refused;
+use nessa_product_values::SharedRefusal;
+use nessa_protocol::product::methods::AgentsSetNativeHooksError;
+
 use super::*;
-
-struct Unlistable;
-
-impl AgentsListing for Unlistable {
-    fn list(&self, _: &CatalogSnapshot) -> Result<AgentsListResult, String> {
-        Err("no model".into())
-    }
-}
 
 #[tokio::test]
 async fn agents_are_listed_or_the_gateway_says_why_not() {
@@ -109,8 +104,21 @@ async fn hooks_that_can_not_be_changed_say_so() {
     );
 }
 
+#[test]
+fn hooks_that_were_not_stored_or_interrupted_may_be_in_effect() {
+    type Refusal = Refused<AgentsSetNativeHooksError>;
+    assert!(matches!(
+        Refusal::from(NativeHooksError::Storage),
+        Refused::Unknown(AgentsSetNativeHooksError::AgentRuntimeStorageFailed)
+    ));
+    assert!(matches!(
+        Refusal::from(NativeHooksError::Interrupted),
+        Refused::UnknownShared(SharedRefusal::Unavailable)
+    ));
+}
+
 #[tokio::test]
-async fn a_launch_source_is_refused_where_none_is_kept_or_offered() {
+async fn a_launch_source_is_refused_where_none_is_kept() {
     let mock = |agent: &str| json!({ "requestId": "r", "agent": agent, "source": "mock" });
     let none_kept = AgentProgramsArea::new(parts());
     assert_eq!(

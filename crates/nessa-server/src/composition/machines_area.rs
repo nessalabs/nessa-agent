@@ -102,3 +102,37 @@ impl GatewayRestart for RunRestart {
         self.0.request();
     }
 }
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::sync::Mutex;
+
+    use super::*;
+
+    #[test]
+    fn a_restart_of_the_run_is_held_once_and_told_as_it_ended() {
+        for (end, phase) in [
+            (RestartEnd::Exec, LaunchSourceRestartPhase::Exec),
+            (RestartEnd::ExecFailed, LaunchSourceRestartPhase::ExecFailed),
+            (RestartEnd::Cancelled, LaunchSourceRestartPhase::Cancelled),
+        ] {
+            let run = Arc::new(SelfRestart::default());
+            let restart = run_restart(run.clone());
+            let told = Arc::new(Mutex::new(Vec::new()));
+            let seen = told.clone();
+            let ended = Box::new(move |phase| seen.lock().unwrap().push(phase));
+            assert!(!restart.holds("r1"));
+            assert_eq!(restart.hold("r1", ended), RestartHold::Held);
+            assert!(restart.holds("r1"));
+            assert_eq!(
+                restart.hold("r1", Box::new(|_| ())),
+                RestartHold::AlreadyHeld
+            );
+            assert_eq!(restart.hold("r2", Box::new(|_| ())), RestartHold::Refused);
+            restart.begin();
+            assert!(run.restarts());
+            run.finish(end);
+            assert_eq!(*told.lock().unwrap(), [phase]);
+        }
+    }
+}
