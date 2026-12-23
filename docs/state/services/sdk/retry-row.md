@@ -26,9 +26,9 @@ model:
   config: tla/services/sdk/RetryRow.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T15:44:53.370Z
+  date: 2026-12-23T15:58:16.490Z
   config: tla/services/sdk/RetryRow.cfg
-  modelDigest: dabbabd322e620191e2afb655892344cb8d67e0f470d81a44829ec341a7bdf0e
+  modelDigest: 20a5599ff16658c2296a976a0ff957aaba96e9407aef017ba53986084bef7876
   states: 253
   held:
     - TypeOK
@@ -66,7 +66,7 @@ four Failed lines. The chat now folds the chain into one message.
 | How a try ended | its ending edge, the first scheduling edge that left Queued or Running (`InvocationRecord::ending`), with its result | the projection reads the status here; a `NotResumed` edge the host appends later says only that no try follows, and never changes it |
 | What the event feed says of a `NotResumed` edge | the edge's own cause and the stage before it (`event_read.rs`, `project_events`) | `state.changed` with status `not_resumed` after an ended turn; `cancelled` only when the edge is itself the ending |
 | Which ended turn is owed | the history's owed rule (`owed_turn_ids`), with a successor left in the chain | marked by the projection; a usage limit or a sign-in refusal is never marked |
-| Which ended turn was never sent | the history again (`ended_turns(..).unsent`): the host stopped it before the agent was given its words in any try | published as `notSent` when no try is owed; a turn a person stopped, or that may have reached the agent, never is |
+| Which ended turn was never sent | the history again (`ended_turns(..).unsent`): the host stopped it before the agent was given its words in any try, and a newer message left it behind | published as `notSent`; a turn anybody stopped or decided about, that shows an error, or that may have reached the agent, never is |
 | Whether a try will follow, and when | the gateway's retry loop (`failure_retry`: its unfinished mark, not left to the next opening, which the loop records when it gives up) | the gateway keeps `retryOwed` only while this holds, adds `retryAtMs`, and publishes a live change whenever it schedules or gives up |
 | What the row says | the window (`model/retry.ts`) | read from the chain's newest try alone; never kept |
 
@@ -83,7 +83,7 @@ stateDiagram-v2
     Running --> Failed: fails for good, or no try is left
     Running --> Stopped: the person stops it
     Running --> Waiting: the host stops it before the agent has it, a try is left
-    Waiting --> NotSent: a newer message goes past it, or the host declines, and no try reached the agent
+    Waiting --> NotSent: a newer message goes past it, and no try reached the agent
     Waiting --> Running: the gateway sends the next try
     Waiting --> Failed: the person sends a new message, the host declines, or the loop gives up
     Failed --> Waiting: the next opening takes the owed work up again
@@ -119,7 +119,7 @@ It checks that the chain never runs past its successors
 exactly when the gateway will send again (`WaitingIsOwed`), never shows a
 failure that will be retried (`NoFailureWhileOwed`), says a failure once no
 retry follows (`FinalFailureShown`), says "Not sent" exactly when no try reached
-the agent and none will (`NotSentIsTrue`), and leaves a first try that will not be
+the agent and a newer message left it behind (`NotSentIsTrue`), and leaves a first try that will not be
 retried as it always read (`FirstTryQuiet`, `RecoveredMeansRetried`).
 
 It also keeps each try's two scheduling facts
@@ -138,8 +138,8 @@ Negative controls in `scripts/state-docs/probes/retry-row.mjs` show the
 failure while a retry waits, forget the chain's bound, wait on a failure a
 newer message moved past, publish the history's mark after the loop gave
 up, read a try's status from its last edge, record `NotResumed` on a try
-that did not end owing work, and say "Not sent" of a message an earlier try gave
-or one that will still be sent. Each breaks its rule.
+that did not end owing work, and say "Not sent" of a message an earlier try gave,
+one that will still be sent, or one somebody decided about. Each breaks its rule.
 
 ## Where it is tested
 

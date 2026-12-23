@@ -83,6 +83,13 @@ export const probes = [
     name: "Say a message was not sent while the history still sends it",
     expectedRules: ["NotSentIsTrue"],
     mutate: (spec) =>
-      spec.replace("NotSent == NeverGiven /\\ ~HistoryOwed", "NotSent == NeverGiven"),
+      spec.replace("NotSent == NeverGiven /\\ moved", "NotSent == NeverGiven"),
+  },
+  {
+    document,
+    name: "Say a message was not sent after somebody decided to leave it",
+    expectedRules: ["NotSentIsTrue"],
+    mutate: (spec) =>
+      spec.replace("NeverGiven /\\ moved /\\ ~declined", "NeverGiven /\\ ~HistoryOwed"),
   },
 ]

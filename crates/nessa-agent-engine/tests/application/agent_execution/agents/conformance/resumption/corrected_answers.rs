@@ -422,7 +422,7 @@ async fn spec_embed_019_the_history_names_the_messages_that_were_never_sent() {
     bounded(agent.suspend(actor())).await.unwrap();
     let waiting = ended_turns(&storage.snapshot());
     let steer = request("correction").execution_id;
-    assert_eq!(waiting.unsent, std::slice::from_ref(&steer));
+    assert!(waiting.unsent.is_empty());
     assert!(waiting.resumable.contains(&steer));
     let (agent, _backend, storage) = workflow_from_storage(reopened(saved)).await;
     let later = bounded(Mode::Queued.start(agent.clone(), request("later"))).await;
@@ -444,6 +444,19 @@ async fn spec_embed_019_a_message_sent_after_a_restart_is_no_longer_unsent() {
     let resumed = bounded(agent.resume_turn(&owed, resumer())).await;
     assert!(matches!(resumed, Ok(Resumed::Continued(_))));
     assert!(ended_turns(&storage.snapshot()).unsent.is_empty());
+    bounded(agent.close(actor())).await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_embed_019_a_waiting_message_a_person_then_declined_is_not_unsent() {
+    let (agent, storage, _hold) = a_steer_waiting_in_the_queue().await;
+    bounded(agent.suspend(actor())).await.unwrap();
+    let (agent, _backend, storage, _hold) = restore_holding(reopened(storage.snapshot())).await;
+    let owed = agent.owed_turns().await.pop().unwrap();
+    bounded(agent.decline_turn(&owed, actor())).await.unwrap();
+    let later = ended_turns(&storage.snapshot());
+    assert!(later.unsent.is_empty());
+    assert!(!later.resumable.contains(owed.execution_id()));
     bounded(agent.close(actor())).await.unwrap();
 }
 

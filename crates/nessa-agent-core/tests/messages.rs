@@ -437,15 +437,19 @@ fn spec_embed_019_a_message_the_host_stopped_in_the_queue_was_left_unsent() {
         let steered = session(&[("a", Sent::IntoRunningTurn, &steps)]);
         assert!(left_unsent(&steered, "a"), "{cause:?}");
     }
-    let declined = [
-        Step::Ended(Cause::Restart),
-        Step::Declined,
-        Step::Ended(Cause::Final),
-    ];
-    assert!(left_unsent(
-        &session(&[("a", Sent::Queued, &declined)]),
-        "a"
-    ));
+}
+
+#[test]
+fn spec_embed_019_a_message_somebody_decided_about_was_not_left_unsent() {
+    let left = Step::Ended(Cause::Restart);
+    let deciding = [left, Step::Declined];
+    let decided = [left, Step::Declined, Step::Ended(Cause::Final)];
+    let given_up = [left, Step::Ended(Cause::Final)];
+    let asked = [Step::StopAsked(Cause::Stopped), left];
+    for steps in [&deciding[..], &decided, &given_up, &asked] {
+        let messages = session(&[("a", Sent::Queued, steps)]);
+        assert!(!left_unsent(&messages, "a"), "{steps:?}");
+    }
 }
 
 #[test]

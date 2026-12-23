@@ -201,11 +201,14 @@ pub(super) fn owed(snapshot: &SessionSnapshot, live: impl Fn(&ExecutionId) -> bo
 }
 
 /// The owed turns of `snapshot` when no process holds one, and the newest turns
-/// of the messages the host stopped before the agent was given their words. A
-/// turn can be both: the first says it may still be sent.
+/// of the messages that were left unsent for good.
 pub(super) fn left(snapshot: &SessionSnapshot) -> (Vec<Owed>, Vec<usize>) {
-    let read = read(&snapshot.invocations, &queued(snapshot));
-    (read.owed(|_| false), read.unsent.into_iter().collect())
+    let mut read = read(&snapshot.invocations, &queued(snapshot));
+    let owed = read.owed(|_| false);
+    for turn in &owed {
+        read.unsent.remove(&turn.index);
+    }
+    (owed, read.unsent.into_iter().collect())
 }
 
 fn owed_among(

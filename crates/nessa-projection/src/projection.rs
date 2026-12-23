@@ -1173,7 +1173,7 @@ impl Projection {
         for message in &mut self.view.messages {
             let id = message.execution_id.as_str();
             message.not_sent = (unsent.contains(id)
-                && !owed.contains(id)
+                && message.error.is_none()
                 && message.status == ConversationMessageStatus::Cancelled)
                 .then_some(true);
             message.retry_owed = (owed.contains(id)

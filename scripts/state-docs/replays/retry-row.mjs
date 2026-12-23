@@ -47,7 +47,8 @@ function isRetryOwed(tla) {
 }
 
 function isNotSent(tla) {
-  return tla.tries.every((status) => status === "unsent") && !isHistoryOwed(tla)
+  const declined = tla.edges.length > 1
+  return tla.tries.every((status) => status === "unsent") && tla.moved && !declined
 }
 
 function buildTurns(tla) {

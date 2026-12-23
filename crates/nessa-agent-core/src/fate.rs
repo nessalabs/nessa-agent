@@ -164,7 +164,6 @@ struct Turn {
     result: Option<Outcome>,
     end: Option<Cause>,
     declined: bool,
-    left_by_host: bool,
 }
 
 impl Turn {
@@ -176,7 +175,6 @@ impl Turn {
         result: None,
         end: None,
         declined: false,
-        left_by_host: false,
     };
 }
 
@@ -249,11 +247,7 @@ impl Fate {
             Step::NotTaken => turn.not_taken = true,
             Step::StopAsked(cause) => turn.stop = Some(cause),
             Step::Result(outcome) => turn.result = Some(outcome),
-            Step::Ended(cause) => {
-                let first = turn.end.replace(cause).is_none();
-                turn.left_by_host |=
-                    first && matches!(cause, Cause::Restart | Cause::RunnerStopped);
-            }
+            Step::Ended(cause) => turn.end = Some(cause),
             Step::Declined => turn.declined = true,
         }
         let settled = turn.end.is_some() && self.turn.end.is_some() && !owed;
@@ -295,11 +289,16 @@ impl Fate {
             }
     }
 
-    /// Whether the newest turn was ended by the host, not by a person, before
-    /// the agent was given the words in any turn. Unless it is still owed a turn
-    /// the message will never be sent, and its sender can send it again safely.
+    /// Whether the host ended the newest turn before the agent was given the words
+    /// in any turn, and nobody stopped it or decided about it since. Unless it is
+    /// still owed a turn it will never be sent, and sending it again is safe.
     pub fn was_left_unsent(&self) -> bool {
-        self.turn.left_by_host && !self.may_have_been_given()
+        let turn = &self.turn;
+        let host = |cause| matches!(cause, Cause::Restart | Cause::RunnerStopped);
+        turn.end.is_some_and(host)
+            && turn.stop.is_none_or(host)
+            && !turn.declined
+            && !self.may_have_been_given()
     }
 
     /// Whether the newest turn's ending is written down.
@@ -430,7 +429,6 @@ impl Fate {
                 result,
                 end,
                 declined: kani::any(),
-                left_by_host: kani::any(),
             },
             given_before: kani::any(),
             first_ran: kani::any(),
@@ -477,11 +475,7 @@ impl Fate {
             || turn.dispatched
             || turn.joined
             || (self.sent == Sent::Immediate && !turn.not_taken);
-        let host_end = matches!(turn.end, Some(Cause::Restart | Cause::RunnerStopped));
-        let left =
-            turn.left_by_host == host_end || (turn.left_by_host && turn.end == Some(Cause::Final));
         joined
-            && left
             && dispatched
             && not_taken
             && resumed

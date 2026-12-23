@@ -48,9 +48,10 @@ Owed == HistoryOwed /\ ~spent
 \* What the gateway publishes: the history's mark, kept only while the
 \* retry loop holds it.
 RetryOwed == HistoryOwed /\ ~spent
-\* The agent was given the words in no try, and the history sends no other.
+\* The agent was given the words in no try, a newer message went past it, and
+\* nobody decided about it. A decision can be a person's stop, so it says no more.
 NeverGiven == \A i \in 1..Len(tries) : tries[i] = "unsent"
-NotSent == NeverGiven /\ ~HistoryOwed
+NotSent == NeverGiven /\ moved /\ ~declined
 Caption ==
   IF RetryOwed THEN "waiting"
   ELSE IF NotSent THEN "unsent"
@@ -145,11 +146,11 @@ FinalFailureShown ==
 FirstTryQuiet ==
   (Len(tries) = 1 /\ ~Owed /\ Latest \notin {"passing", "final", "unsent"}) => Caption = "none"
 \* "Not sent" is said exactly when the agent was given the words in no try and
-\* no other will be sent, so a message that may have reached it never says so.
+\* a newer message left them behind, so a message that may have reached it never says so.
 NotSentIsTrue ==
   (Caption = "unsent") <=>
     ((\A i \in 1..Len(tries) : tries[i] = "unsent")
-      /\ (moved \/ declined \/ Len(tries) > MaxResumes))
+      /\ moved /\ ~declined)
 \* "Retried" is said only for a chain that had more than one try.
 RecoveredMeansRetried == Caption = "recovered" => Len(tries) > 1
 =============================================================================

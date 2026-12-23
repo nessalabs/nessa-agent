@@ -279,9 +279,10 @@ pub struct EndedTurns {
     /// Those of [`owed_turn_ids`] whose words are owed to the agent again. An
     /// exhausted chain is here until the host declines it.
     pub resumable: Vec<ExecutionId>,
-    /// Those the host stopped before the agent was given the words, in this turn
-    /// or an earlier one of its chain. One that is not also resumable will never
-    /// be sent, and sending it again as a new message repeats nothing.
+    /// Those that will never be sent: the host stopped them before the agent was
+    /// given the words, in this turn or an earlier one of its chain, a newer
+    /// message left them behind, and nobody decided about them. Sending one
+    /// again as a new message repeats nothing.
     pub unsent: Vec<ExecutionId>,
 }
 

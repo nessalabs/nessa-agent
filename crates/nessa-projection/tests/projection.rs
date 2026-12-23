@@ -4418,6 +4418,19 @@ fn spec_embed_019_a_message_a_person_stopped_or_that_ran_is_not_marked_not_sent(
         let view = projected(vec![never_given(&id, cause), answered("later")]);
         assert_eq!(view.messages[0].not_sent, None, "{cause:?}");
     }
+    let mut stopped_later = never_given(&id, SchedulingCause::RunnerStopped);
+    stopped_later.scheduling.push(InvocationSchedulingEvent {
+        before: Some(InvocationStage::Cancelled),
+        cause: SchedulingCause::NotResumed,
+        ..stopped_later.scheduling[1].clone()
+    });
+    let view = projected(vec![stopped_later, answered("later")]);
+    assert_eq!(view.messages[0].not_sent, None);
+    let mut unsaved = never_given(&id, SchedulingCause::RunnerStopped);
+    unsaved.result = Some(Err(AgentError::Closed));
+    let view = projected(vec![unsaved, answered("later")]);
+    assert!(view.messages[0].error.is_some());
+    assert_eq!(view.messages[0].not_sent, None);
     let view = projected(vec![failed_turn(&id, overloaded()), answered("later")]);
     assert_eq!(view.messages[0].not_sent, None);
 }

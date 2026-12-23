@@ -5208,7 +5208,7 @@
         },
         "notSent": {
           "type": "boolean",
-          "description": "True when this turn was stopped by the host before the agent was given its words, no earlier try of its chain gave them either, and the history will not send it again, as when a later message went past it. Never with retryOwed. Absent otherwise."
+          "description": "True when the host stopped this turn before the agent was given its words, no earlier try of its chain gave them either, and a newer message left it behind, so nothing will send it. Never with retryOwed, or once anybody stopped or declined it. Absent otherwise."
         },
         "retryAtMs": {
           "type": "integer",
