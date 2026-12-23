@@ -1,3 +1,7 @@
+use nessa_auth::application::ports::AccessError;
+use nessa_auth::application::session::EnterGuestSession;
+use nessa_auth::application::session::GuestEntry;
+use nessa_auth::application::session::GuestRefusal;
 use std::sync::Arc;
 
 use axum::extract::ws::Message;
@@ -24,9 +28,7 @@ use nessa_timer::clock::{timeout_at, Instant};
 use uuid::Uuid;
 
 use super::org_attest_method;
-use super::standing::{
-    admission_code, close_reason, current_identity, enter_guest, guest_admits, Entered, Standing,
-};
+use super::standing::{admission_code, close_reason, current_identity, guest_admits, Standing};
 use super::writer::{close_session, send, send_error};
 use crate::browser_session::application::{
     invalidation_reason, BrowserSessionVerifier, ReadBrowserSession,
@@ -37,27 +39,18 @@ use crate::product::state::{note_limit, ProductRouteState};
 use crate::product::wire::ready_frame;
 use crate::timer::clock;
 
-/// How credential evidence presented on one kind of connection is checked.
-/// It is the only thing that differs between the browser socket and a native
-/// device connection; authentication itself stays with `AuthenticateSession`
-/// and every later admission with this socket (design row PR1).
 pub trait SessionProof<S>: Send + Sync {
-    /// The verifier for evidence presented on `socket`. It may borrow what the
-    /// socket proved, but holds nothing of the socket across authentication.
     fn verifier<'a>(
         &'a self,
         socket: &'a S,
         state: &'a ProductRouteState,
     ) -> Box<dyn CredentialVerifier + 'a>;
 
-    /// The key this socket's transport proved, for a guest's statement.
     fn proved_key(&self, _socket: &S) -> Option<DeviceKey> {
         None
     }
 }
 
-/// The browser socket's proof: the opaque bearer secret, checked by the
-/// composed `state.verifier`.
 pub(in crate::product) struct BearerProof;
 
 impl<S> SessionProof<S> for BearerProof {
@@ -201,8 +194,6 @@ where
     })))
 }
 
-/// Surface and client id a successful handshake named. Neither grants
-/// permissions; the credential's principal is the identity.
 pub(in crate::product) struct RecordedHandshake {
     pub(in crate::product) client_id: String,
     pub(super) surface_kind: &'static str,
@@ -211,9 +202,6 @@ pub(in crate::product) struct RecordedHandshake {
     pub(in crate::product) surface: serde_json::Value,
 }
 
-/// Write the handshake's surface to the gateway log. The callsite is not
-/// cached: a test that authenticates before a subscriber exists must not
-/// silence this line for the rest of the process.
 pub(super) fn record_authenticated_surface(principal_id: &str, handshake: &RecordedHandshake) {
     static CALLSITE: tracing::callsite::DefaultCallsite =
         tracing::callsite::DefaultCallsite::new(&META);
@@ -285,8 +273,6 @@ pub(super) fn record_authenticated_surface(principal_id: &str, handshake: &Recor
     });
 }
 
-/// Refuse an instance the product schema does not admit. Kind is the generated
-/// enum, so an unknown kind never reaches here.
 pub(super) fn bounded_surface(
     params: &SessionAuthenticateParams,
 ) -> Result<RecordedHandshake, &'static str> {
@@ -307,7 +293,7 @@ pub(super) fn bounded_surface(
     })
 }
 
-pub(super) async fn receive_authentication<S, P>(
+async fn receive_authentication<S, P>(
     socket: &mut S,
     state: &ProductRouteState,
     nonce: &str,
@@ -460,10 +446,6 @@ where
     Ok((frame.id, session, handshake))
 }
 
-/// The socket's event sequence: `session.challenge` is its first event, and
-/// every event after authentication (subscription frames and review notices,
-/// from the connection's [`EventSequence`]) continues from here, so one socket
-/// never repeats a sequence number.
 pub(in crate::product) const CHALLENGE_EVENT_SEQUENCE: u64 = 1;
 
 pub(in crate::product) fn session_ready(
@@ -508,8 +490,6 @@ pub(in crate::product) fn session_ready(
     )
 }
 
-/// Who a handshake signed in: a person's surface, an organization's guest,
-/// or an installed app.
 enum Entered {
     Person(AuthenticatedSession),
     Guest(AuthenticatedSession, Box<SocketJournal>),

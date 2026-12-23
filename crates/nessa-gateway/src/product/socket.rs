@@ -2548,8 +2548,6 @@ fn device_list(
 }
 #[cfg(test)]
 mod tests {
-    use crate::conversation::application::ReviewBoard;
-    use futures_util::SinkExt;
     use super::super::state::SessionSettings;
     use super::forwarding::{
         ReviewNoticePublicationFailure, SelectionDiscard, SpentSelectionPasses,
@@ -2560,10 +2558,12 @@ mod tests {
     use super::writer::{send_queued, send_record_queued};
     use super::*;
     use crate::browser_session::domain::value_objects::RemovalReason;
+    use crate::conversation::application::ReviewBoard;
     use crate::conversation::application::ReviewNoticeAuditFailure;
     use crate::conversation::domain::Creation;
     use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
     use crate::product::subscription::SubscriptionDeliveries;
+    use futures_util::SinkExt;
     use nessa_auth::application::dto::{CredentialGrantDto, ResourceDto};
     use nessa_auth::application::ports::{CredentialEvidence, Decision};
     use nessa_auth::application::session::{AuthenticateSession, ResumeSession};

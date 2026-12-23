@@ -8,7 +8,7 @@ use nessa_protocol::product::generated::{
     product_event, product_method, PermissionReviewNotice, PermissionReviewWaiting, RuleChanged,
 };
 use nessa_protocol::product_contract::generated::SessionCloseReason;
-use nessa_protocol::protocol::{EventFrame, OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
+use nessa_protocol::protocol::{RequestFrame, MAX_PAYLOAD_BYTES};
 use tokio::sync::{mpsc, watch, Semaphore};
 
 use super::standing::{close_reason, current_session_now};
@@ -16,7 +16,6 @@ use super::writer::{QueuedResponse, WireResponse};
 use crate::conversation::application::{
     AccessDecision, ReviewBoard, ReviewNoticeAuditFailure, ReviewNoticeClaim, WindowCommand,
 };
-use crate::product::event_sequence::EventSequence;
 use crate::product::read_access::ReviewNoticeVisibility;
 use crate::product::state::ProductRouteState;
 
@@ -114,8 +113,6 @@ impl Drop for BrowserAgentReset {
     }
 }
 
-/// Send each change asked of this connection's window, in the order asked.
-/// A command waits for a place on the ordinary lane as a review notice does.
 pub(super) async fn forward_window_commands(
     mut commands: mpsc::Receiver<WindowCommand>,
     send: mpsc::Sender<QueuedResponse>,
@@ -305,8 +302,6 @@ pub(super) async fn forward_doc_signals(
     }
 }
 
-/// Send each terminal event for this connection, in the order its views
-/// were given them. A `Listed` reads the owner's list as it is now.
 pub(super) async fn forward_terminal_signals(
     mut signals: crate::terminal::TerminalSignals,
     hub: Arc<crate::terminal::TerminalHub>,
@@ -362,42 +357,24 @@ pub(super) async fn forward_terminal_signals(
     }
 }
 
-/// Publish the reviews still waiting, then wait for the next change.
-///
-/// Each frame is the whole set, so a missed one is repaired by the next and
-/// a surface that connects while a review is up sees it. The writer takes
-/// the frame's sequence number as it sends, with the socket's other events.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ReviewNoticePublicationFailure {
     Audit(ReviewNoticeAuditFailure),
     Authority(AccessError),
-    /// Every selection pass was thrown away; each entry says which check
-    /// threw that pass away, in order.
     Unstable(SpentSelectionPasses),
 }
 
-/// Most selection passes one publication may throw away before it closes the
-/// socket. Each pass writes audit records, so the bound keeps a socket whose
-/// access never settles from writing them without end.
 pub(super) const MAX_SELECTION_PASSES: usize = 3;
 
-/// The check that threw a selection pass away. It names the check only, never
-/// a conversation, review, principal or revision, so it can be logged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SelectionDiscard {
-    /// Two audited reviews were selected under different authority revisions.
     MixedAuthorityRevisions,
-    /// The session's authority revision moved after the reviews were selected.
     AuthorityMoved,
-    /// Two reviews of one conversation were selected with different claims.
     ClaimsDisagreed,
-    /// A selected review's claim no longer names the current conversation row.
     ClaimChanged,
-    /// The board's visibility moved, or a counter was spent, during selection.
     VisibilityMoved,
 }
 
-/// The checks that threw away each pass of one publication, in order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct SpentSelectionPasses(pub(super) [Option<SelectionDiscard>; MAX_SELECTION_PASSES]);
 
@@ -433,13 +410,6 @@ pub(super) async fn forward_review_notices(
     session: AuthenticatedSession,
     mut authority_updates: watch::Receiver<u64>,
 ) -> Result<(), ReviewNoticePublicationFailure> {
-    // Passes spent because access itself moved while selecting: who may see
-    // what, or the authority revision. Those are rare, and each pass writes
-    // audit records, so continuous change closes the socket. Reviews coming
-    // and going on the board are ordinary traffic: under many busy agents the
-    // board can change during every audit, and closing every socket for it
-    // dropped clients mid-command. A pass the board alone outdated is
-    // published, less what settled meanwhile.
     let mut passes = SpentSelectionPasses::default();
     'snapshots: loop {
         if passes.exhausted() {
@@ -447,8 +417,6 @@ pub(super) async fn forward_review_notices(
         }
         let (generation, reviews) = board.current();
         let visibility = board.visibility();
-        // Observe before either await: a later authority update stays pending
-        // while this admitted snapshot filters or waits for publication capacity.
         drop(authority_updates.borrow_and_update());
         let mut visible = Vec::with_capacity(reviews.len());
         let mut selected_revision = None;
@@ -486,10 +454,6 @@ pub(super) async fn forward_review_notices(
                 passes.discard(SelectionDiscard::AuthorityMoved);
                 continue 'snapshots;
             }
-            // The claim was read with the row Cedar saw. It still has to name
-            // that row at this authority snapshot. The board is checked after
-            // this await; checking it before would admit a candidate the board
-            // drops while the claim read waits.
             let Some(metadata) = state.reads.review_metadata.as_ref() else {
                 return Err(ReviewNoticePublicationFailure::Audit(
                     ReviewNoticeAuditFailure::Unavailable,
@@ -515,7 +479,6 @@ pub(super) async fn forward_review_notices(
                 }
             }
             if !board.is_current(generation, visibility) {
-                // A spent counter never matches, so it counts as access moving.
                 let board_moved = current.revision == revision
                     && board.visibility() == visibility
                     && generation != u64::MAX
@@ -524,22 +487,10 @@ pub(super) async fn forward_review_notices(
                     passes.discard(SelectionDiscard::VisibilityMoved);
                     continue 'snapshots;
                 }
-                // Only the board moved, with the same access: this selection
-                // still holds for every review it kept that is still waiting,
-                // so it is published without those that settled, under the
-                // generation it was taken at. The board is past that
-                // generation, so the next pass starts at once and adds what
-                // came since. Redoing it instead never finished while busy
-                // agents changed the board during every audit, and no card
-                // was shown until its review was denied for want of an answer.
                 let (_, waiting) = board.current();
                 visible.retain(|review| waiting.contains(review));
             }
         }
-        // Stable audited selection admits this candidate. As with other gateway
-        // responses, its subsequent UI-capacity wait may finish after revocation;
-        // an authority update stays pending for the next replacement.
-        // One title read per conversation, however many of its reviews wait.
         let mut titles = HashMap::<String, Option<String>>::new();
         let mut reviews = Vec::with_capacity(visible.len());
         for review in visible {
@@ -589,9 +540,6 @@ pub(super) async fn forward_review_notices(
     Ok(())
 }
 
-/// The conversation's name as `conversation.list` shows it, so a notice can
-/// name a conversation its client has not listed yet: a review can reach a
-/// client before the list frame that names its conversation.
 pub(super) async fn review_title(
     state: &ProductRouteState,
     conversation_id: &str,
@@ -601,14 +549,8 @@ pub(super) async fn review_title(
     conversations.title(&id).await
 }
 
-/// Room an event frame needs around its payload: its kind, name, number
-/// and generation.
 pub(super) const REVIEW_FRAME_ROOM: usize = 512;
 
-/// The waiting set, without titles when they would take it past one frame:
-/// a frame over the limit closes the socket, and the client that reconnects
-/// is sent the same set again. A notice without a title names the
-/// conversation by id.
 pub(super) fn fitted_review_set(reviews: Vec<PermissionReviewNotice>) -> PermissionReviewWaiting {
     let mut set = PermissionReviewWaiting { reviews };
     let fits = serde_json::to_vec(&set)

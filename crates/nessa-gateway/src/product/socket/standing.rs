@@ -1,4 +1,3 @@
-use std::sync::Arc;
 use std::time::Duration;
 
 use nessa_auth::application::authorization::AuthorizeAction;
@@ -6,10 +5,9 @@ use nessa_auth::application::ports::{
     AccessError, AccessRefusal, AccessSnapshot, Decision, SessionEvidence,
 };
 use nessa_auth::application::session::{
-    AuthenticatedSession, EnterGuestSession, GuestCallFacts, GuestEntry, GuestRefusal,
-    ReadCurrentSession, ResumeSession, ScopedAppSession, SessionEnd, GUEST_CREDENTIAL_PREFIX,
+    AuthenticatedSession, GuestCallFacts, ReadCurrentSession, ResumeSession, SessionEnd,
+    GUEST_CREDENTIAL_PREFIX,
 };
-use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::Action;
 use nessa_protocol::product::generated::{action_for_method, ProductMethod};
 use nessa_protocol::product_contract::generated::SessionCloseReason;
@@ -19,12 +17,9 @@ use crate::browser_session::application::{
     invalidation_reason, BrowserSessionVerifier, ReadBrowserSession,
 };
 use crate::browser_session::domain::value_objects::RemovalReason;
-use crate::product::session_journal::SocketJournal;
 use crate::product::state::ProductRouteState;
 use crate::timer::clock;
 
-/// What a session stands on now: the registry's credential, or a guest's
-/// live statement held by the guest roster.
 pub(in crate::product) enum Standing {
     Registry(Box<AccessSnapshot>),
     Guest { revision: u64 },
@@ -159,10 +154,6 @@ pub(super) fn guest_current(
     ))
 }
 
-/// The one admission of an authenticated action, for a session whose
-/// identity was just found current: the method's grant under current policy,
-/// then browser presence. A request asks it once; a subscription asks it
-/// before every batch it reads (`subscription::authorize_batch`).
 pub(in crate::product) async fn admit_action(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -173,9 +164,6 @@ pub(in crate::product) async fn admit_action(
     admit_grant(state, session, action_name).await
 }
 
-/// [`admit_action`] for a grant named directly: `action_name` under current
-/// policy, then browser presence. A paired session's Drive command asks it
-/// for pairing's own grant (`read_access::admit_request`).
 pub(in crate::product) async fn admit_grant(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -374,7 +362,6 @@ pub(super) async fn current_session_error(
     current_identity(state, session).await.err()
 }
 
-/// The one mapping from an access error to how a live connection closes.
 pub(in crate::product) fn close_reason(error: AccessError) -> SessionCloseReason {
     match error.refusal() {
         None => SessionCloseReason::TemporaryUnavailable,
