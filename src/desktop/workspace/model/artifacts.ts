@@ -195,15 +195,23 @@ export function artifactNameParts(name: string): {
     : { stem, extension: name.slice(stem.length) }
 }
 
+export type NameFault = "empty" | "character" | "long"
+
+export type NameTyped =
+  | { readonly name: string; readonly fault?: undefined }
+  | { readonly name?: undefined; readonly fault: NameFault }
+
 export function artifactNamed(
   typed: string,
   extension: string,
   mostBytes: number,
-): string | undefined {
+): NameTyped {
   const stem = typed.trim()
   const name = `${stem}${extension}`
-  const fits = utf8.encode(name).byteLength <= mostBytes
-  return stem === "" || /[/\p{Cc}]/u.test(stem) || !fits ? undefined : name
+  if (stem === "") return { fault: "empty" }
+  if (/[/\p{Cc}]/u.test(stem)) return { fault: "character" }
+  if (utf8.encode(name).byteLength > mostBytes) return { fault: "long" }
+  return { name }
 }
 
 export function artifactTitleOf(name: string): string {

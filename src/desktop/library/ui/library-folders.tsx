@@ -27,6 +27,7 @@ import { artifactNamed } from "../../workspace/model/artifacts"
 import { folderKey, newFolderName, type LibraryFolder } from "../model/library-folders"
 import { sameFolder } from "../model/library-place"
 import type { LibraryRow } from "../model/library-row"
+import { nameFaultWords } from "./name-words"
 import { useFocusKept } from "./use-focus-kept"
 import { pendingOn } from "./use-library-folders"
 import type { LibraryShelf } from "./use-library-shelf"
@@ -153,19 +154,26 @@ export function LibraryAdd({
   )
 }
 
-function useFolderNameCheck(): (name: string) => boolean {
+type NameEnded =
+  | { readonly kind: "stillTyping" }
+  | { readonly kind: "ended"; readonly name: string | null }
+
+function useFolderNameEnd(): (typed: string | null) => NameEnded {
   const raise = useRaiseFailure()
   const resolve = useResolveFailure()
   return useCallback(
-    (name) => {
+    (typed) => {
       resolve(nameRefused)
-      if (artifactNamed(name, "", artifactBounds.nameBytes) !== undefined) return true
+      if (typed === null) return { kind: "ended", name: null }
+      const { name, fault } = artifactNamed(typed, "", artifactBounds.nameBytes)
+      if (fault === undefined) return { kind: "ended", name }
       raise({
         key: nameRefused,
         title: "Couldn’t use that name",
-        body: "A folder’s name can’t have a slash in it, or be this long.",
+        body: nameFaultWords[fault],
       })
-      return false
+      const typing = document.activeElement?.matches('[data-slot="folder-tile-field"]')
+      return typing ? { kind: "stillTyping" } : { kind: "ended", name: null }
     },
     [raise, resolve],
   )
@@ -175,7 +183,7 @@ export function FolderGrid({ shelf }: { shelf: LibraryShelf }) {
   const { folders, tiles, place, go } = shelf
   const [over, setOver] = useState<string | null>(null)
   const naming = place.naming?.kind === "new"
-  const fits = useFolderNameCheck()
+  const endName = useFolderNameEnd()
   const making = folders.pending?.kind === "create" ? folders.pending : null
   const drafting = naming || making !== null
   const focus = useFocusKept(
@@ -220,9 +228,10 @@ export function FolderGrid({ shelf }: { shelf: LibraryShelf }) {
               name={newFolderName}
               renaming
               onRenameEnd={(name) => {
-                if (name !== null && !fits(name)) return
+                const ended = endName(name)
+                if (ended.kind === "stillTyping") return
                 go({ type: "named" })
-                folders.create(name)
+                folders.create(ended.name)
               }}
             />
           </li>
@@ -248,7 +257,7 @@ function Folder({
   onOver: (key: string | null) => void
 }) {
   const after = useAfterMenuCloses()
-  const fits = useFolderNameCheck()
+  const endName = useFolderNameEnd()
   const pending = pendingOn(folders.pending, folder)
   const { naming } = place
   const from =
@@ -271,10 +280,11 @@ function Folder({
           aria-busy={pending !== null || undefined}
           renaming={from !== null}
           onRenameEnd={(next) => {
-            if (next !== null && !fits(next)) return
+            const ended = endName(next)
+            if (ended.kind === "stillTyping") return
             go({ type: "named" })
-            if (next !== null && from !== null && next !== from)
-              folders.rename(folder, from, next)
+            if (ended.name !== null && from !== null && ended.name !== from)
+              folders.rename(folder, from, ended.name)
           }}
           dropTarget={over && canDrop}
           aria-keyshortcuts="F2 Delete Meta+Backspace"

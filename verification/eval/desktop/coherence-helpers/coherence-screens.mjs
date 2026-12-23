@@ -3060,6 +3060,19 @@ export const screens = [
     await page.keyboard.press("F2")
     await page.locator('[data-slot="folder-tile-field"]').waitFor()
   }),
+  libraryActions("naming-refused", async (page) => {
+    await page.locator(FOLDER).first().focus()
+    await page.keyboard.press("F2")
+    await page.locator('[data-slot="folder-tile-field"]').fill("a/b")
+    await page.keyboard.press("Enter")
+    await page.getByText("Couldn’t use that name").waitFor()
+  }),
+  libraryActions("rename", async (page) => {
+    await page.locator("[data-library-card]").first().click({ button: "right" })
+    await page.getByRole("menuitem", { name: "Rename", exact: true }).click()
+    await page.getByRole("textbox", { name: "Name" }).fill("a/b")
+    await page.getByRole("alert").waitFor()
+  }),
   libraryActions("where-menu", async (page) => {
     await page.locator('[data-library-filter="where"]').click()
     await page.getByRole("menuitemradio").first().waitFor()

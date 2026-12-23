@@ -9,8 +9,14 @@ it("[LIBACT-012|test|names-that-fit] a new name keeps the ending, and one that n
   })
   expect(artifactNameParts("Makefile")).toEqual({ stem: "Makefile", extension: "" })
   expect(artifactNameParts(".env")).toEqual({ stem: ".env", extension: "" })
-  expect(artifactNamed("  Trip 2027 ", ".md", 255)).toBe("Trip 2027.md")
-  for (const typed of ["", "  ", "a/b", "a\nb", "é".repeat(127)])
-    expect(artifactNamed(typed, ".md", 255)).toBeUndefined()
-  expect(artifactNamed("é".repeat(126), ".md", 255)).toBeDefined()
+  expect(artifactNamed("  Trip 2027 ", ".md", 255)).toEqual({ name: "Trip 2027.md" })
+  for (const [typed, fault] of [
+    ["", "empty"],
+    ["  ", "empty"],
+    ["a/b", "character"],
+    ["a\nb", "character"],
+    ["é".repeat(127), "long"],
+  ] as const)
+    expect(artifactNamed(typed, ".md", 255)).toEqual({ fault })
+  expect(artifactNamed("é".repeat(126), ".md", 255).fault).toBeUndefined()
 })

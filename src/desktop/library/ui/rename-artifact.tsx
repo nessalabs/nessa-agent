@@ -4,6 +4,7 @@ import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { Input } from "@nessa-ui/react/input"
 import { artifactNamed, artifactNameParts } from "../../workspace/model/artifacts"
+import { nameFaultWords } from "./name-words"
 
 export function RenameArtifact({
   name,
@@ -20,7 +21,8 @@ export function RenameArtifact({
   const [typed, setTyped] = useState(stem)
   const form = useId()
   const field = useRef<HTMLInputElement>(null)
-  const next = artifactNamed(typed, extension, artifactBounds.nameBytes)
+  const { name: next, fault } = artifactNamed(typed, extension, artifactBounds.nameBytes)
+  const told = fault === undefined || fault === "empty" ? null : nameFaultWords[fault]
   return (
     <Dialog
       open
@@ -61,11 +63,17 @@ export function RenameArtifact({
         <Input
           ref={field}
           aria-label="Name"
+          aria-invalid={told !== null || undefined}
           value={typed}
           spellCheck={false}
           onFocus={(event) => event.target.select()}
           onChange={(event) => setTyped(event.target.value)}
         />
+        {told === null ? null : (
+          <p className="library-note library-name-fault" role="alert">
+            {told}
+          </p>
+        )}
       </form>
     </Dialog>
   )
