@@ -1,5 +1,5 @@
 use crate::world::{by, settle, signed_in, turn_on, World, DESK, ME, PERSON};
-use nessa_copies::application::{ChangeProblem, CopiesState, StatusProblem};
+use nessa_copies::application::{ChangeProblem, CopiesState, CopiesStore, StatusProblem};
 use nessa_copies::domain::{CopyEvent, KeyProblem};
 use nessa_copies::stand_ins::Fault;
 use std::sync::{Arc, Mutex};
@@ -382,10 +382,34 @@ async fn spec_copy_025_a_change_admitted_for_one_account_never_lands_in_another(
         account: Some("another account".into()),
         ..by()
     };
-    assert!(copies.set(for_another(), "on", true).await.is_err());
+    let on = copies.set(for_another(), "on", true).await;
+    assert_eq!(on, Err(ChangeProblem::NotConnected));
     assert_eq!(copies.status().await.unwrap().state, CopiesState::Off);
     let left_out = copies.set_artifact(for_another(), "one", "a", false).await;
     assert_eq!(left_out, Err(ChangeProblem::NotConnected));
+    world.sign_ins.set(Ok(None));
+    copies.set(for_another(), "on", true).await.unwrap_err();
+    let kept = world.store.store.events("another account").await.unwrap();
+    let kept: Vec<_> = kept
+        .iter()
+        .map(|one| {
+            (
+                one.account.as_deref(),
+                one.asked.as_deref(),
+                one.cause.as_str(),
+            )
+        })
+        .collect();
+    let another = Some("another account");
+    assert_eq!(
+        kept,
+        [
+            (another, Some("on"), "not_connected"),
+            (another, Some("leave_out"), "not_connected"),
+            (another, Some("on"), "not_connected"),
+        ]
+    );
+    world.sign_ins.set(Ok(Some(signed_in(ME, DESK))));
     copies.set(by(), "mine", true).await.unwrap();
     assert!(copies.set(for_another(), "off", false).await.is_err());
     settle(&copies).await;

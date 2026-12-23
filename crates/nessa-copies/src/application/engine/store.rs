@@ -86,13 +86,17 @@ impl PublisherStore<CopyHost> for KeptCopies {
     }
 
     async fn refused(&self, refused: Refused<ByPerson>) -> Result<(), StoreProblem> {
-        let cause = match refused.asked {
+        let (by, asked) = refused.asked.unzip();
+        let now = refused.account.map(|account| account.as_str().to_owned());
+        let admitted = by.as_ref().and_then(|by: &ByPerson| by.account.clone());
+        let is_another = admitted.is_some() && now.is_some() && admitted != now;
+        let cause = match by {
+            Some(_) if is_another => ChangeProblem::NotConnected.cause(),
             Some(_) => ChangeProblem::from(refused.why).cause(),
             None => why_text(refused.why),
         };
-        let (by, asked) = refused.asked.unzip();
         let refused = copies::Refused {
-            account: refused.account.map(|account| account.as_str().to_owned()),
+            account: admitted.or(now),
             artifact: None,
             asked: asked.map(asked_text),
             by,

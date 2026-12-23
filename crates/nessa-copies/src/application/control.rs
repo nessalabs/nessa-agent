@@ -80,7 +80,8 @@ impl From<Why> for ChangeProblem {
 }
 
 impl ChangeProblem {
-    pub(super) fn cause(self) -> &'static str {
+    #[must_use]
+    pub fn cause(self) -> &'static str {
         match self {
             Self::VaultLocked => "vault_locked",
             Self::NotConnected => "not_connected",
@@ -107,11 +108,20 @@ impl Copies {
     ) -> Result<CopiesStatus, ChangeProblem> {
         let request = remembered_as(request)?;
         let phase = if on {
-            self.publisher.turn_on(&by, &request, &by.principal).await?
+            self.publisher.turn_on(&by, &request, &by.principal).await
         } else {
-            self.publisher.turn_off(&by, &request).await?
+            self.publisher.turn_off(&by, &request).await
         };
-        self.counted(phase).await
+        match phase {
+            Ok(phase) => self.counted(phase).await,
+            Err(_) if self.is_signed_in_as_another(&by).await => Err(ChangeProblem::NotConnected),
+            Err(why) => Err(why.into()),
+        }
+    }
+
+    async fn is_signed_in_as_another(&self, by: &ByPerson) -> bool {
+        let now = self.ports.signed_in().await;
+        matches!(now, Ok(Some(now)) if !by.may_ask_for(&now.account))
     }
 
     pub async fn set_artifact(
@@ -121,7 +131,7 @@ impl Copies {
         artifact: &str,
         copy: bool,
     ) -> Result<CopiesStatus, ChangeProblem> {
-        let mut account = None;
+        let mut account = by.account.clone();
         let answer = self
             .include(&by, request, artifact, copy, &mut account)
             .await;

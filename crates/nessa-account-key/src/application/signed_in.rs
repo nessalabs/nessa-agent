@@ -21,6 +21,12 @@ pub struct SignInSpan {
     pub changes: u64,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Admitted {
+    pub session: Session,
+    pub span: SignInSpan,
+}
+
 #[async_trait]
 pub trait SignIns: Send + Sync {
     fn generation(&self) -> Option<u64>;

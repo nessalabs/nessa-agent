@@ -9,8 +9,8 @@ use zeroize::Zeroizing;
 use super::keys::hold;
 use super::requests::{digest_of, ForSomethingElse, Request, Requests};
 use super::{
-    AccountKeys, Action, ApprovalView, Caller, DeviceView, Initiator, Order, Progress, Session,
-    SignInSpan, SignedIn, Status, StatusView, StoreProblem, Upkept,
+    AccountKeys, Action, Admitted, ApprovalView, Caller, DeviceView, Initiator, Order, Progress,
+    Session, SignInSpan, SignedIn, Status, StatusView, StoreProblem, Upkept,
 };
 use crate::domain::{AccountKeyProblem, KeyServiceProblem};
 
@@ -197,14 +197,10 @@ impl AccountKeeper {
     pub async fn change(
         &self,
         caller: Caller,
-        within: SignInSpan,
+        admitted: Admitted,
         request: &str,
         change: Change,
     ) -> Result<StatusView, ChangeProblem> {
-        let order = self.admits(Initiator::Person(caller.clone())).await?;
-        if !within.is_still(&self.signed_in) {
-            return Err(AccountKeyProblem::NotConnected.into());
-        }
         if matches!(
             change,
             Change::SetServerAccess {
@@ -215,12 +211,19 @@ impl AccountKeeper {
             return Err(ChangeProblem::NotConfirmed);
         }
         let request = Request {
-            account: order.session().account.clone(),
-            principal: caller.principal_id,
+            account: admitted.session.account.clone(),
+            principal: caller.principal_id.clone(),
             id: request.to_owned(),
         };
         let mut requests = self.requests.lock().await;
-        self.keys.still(&order)?;
+        let order = match self.admits_within(admitted.span, &caller).await {
+            Ok(order) => order,
+            Err(problem) => {
+                self.records_refusal(caller, admitted.session, change, problem.cause())
+                    .await?;
+                return Err(problem.into());
+            }
+        };
         let before = requests
             .starts(&request, digest_of(&change.words()))
             .map_err(|ForSomethingElse| ChangeProblem::RequestReused)?;
@@ -259,6 +262,19 @@ impl AccountKeeper {
         drop(requests);
         let status = self.reads_status(&order).await;
         Ok(status.map_err(as_told_after_sending)?)
+    }
+
+    async fn admits_within(
+        &self,
+        span: SignInSpan,
+        caller: &Caller,
+    ) -> Result<Order, AccountKeyProblem> {
+        let order = self.admits(Initiator::Person(caller.clone())).await?;
+        if span.is_still(&self.signed_in) {
+            Ok(order)
+        } else {
+            Err(AccountKeyProblem::NotConnected)
+        }
     }
 
     pub async fn records_refusal(

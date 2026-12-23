@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use base64::Engine as _;
+use nessa_account_key::application::Admitted;
 use nessa_account_key::domain::{has_hex, DEVICE_PREFIX};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_conversation::application::artifact_kind;
@@ -23,7 +24,7 @@ use serde::Serialize;
 use super::{
     account_key::{a_token, MOST_CURSOR_BYTES},
     artifact_library::wire_kind,
-    cloud_account::{admits_its_person, Admitted, Refusal, Refused},
+    cloud_account::{admits_its_person, NotAdmitted, Refusal, Refused},
     socket::{failure, success},
     state::ProductRouteState,
 };
@@ -55,19 +56,26 @@ async fn its_person(
     asked: &Asked,
 ) -> Result<Option<Admitted>, Refused<CopiesErrorCode>> {
     let action = action_for_method(method.as_str()).ok_or(CopiesErrorCode::InvalidRequest)?;
-    match admits_its_person(state, session, &keeper.signed_in, action).await {
-        Ok(admitted) => Ok(Some(admitted)),
-        Err(Refusal::NobodySignedIn) if matches!(asked, Asked::Status | Asked::Find(_)) => Ok(None),
-        Err(Refusal::NobodySignedIn) => Err(CopiesErrorCode::NessaCloudNotConnected.into()),
-        Err(Refusal::VaultLocked) => Err(CopiesErrorCode::VaultLocked.into()),
-        Err(Refusal::StorageUnavailable) => Err(CopiesErrorCode::CopiesStorageUnavailable.into()),
-        Err(Refusal::SomebodyElses(of)) => {
-            if let Asked::Change(_, change) = asked {
-                records_refusal(keeper, person(session), of.account, change).await;
-            }
-            Err(Refused::SomebodyElses)
+    let Refusal { why, of } =
+        match admits_its_person(state, session, &keeper.signed_in, action).await {
+            Ok(admitted) => return Ok(Some(admitted)),
+            Err(refusal) => refusal,
+        };
+    let known = match why {
+        NotAdmitted::NobodySignedIn if matches!(asked, Asked::Status | Asked::Find(_)) => {
+            return Ok(None);
         }
+        NotAdmitted::NobodySignedIn => Some(ChangeProblem::NotConnected),
+        NotAdmitted::VaultLocked => Some(ChangeProblem::VaultLocked),
+        NotAdmitted::StorageUnavailable => Some(ChangeProblem::StorageUnavailable),
+        NotAdmitted::SomebodyElses => None,
+    };
+    if let Asked::Change(_, change) = asked {
+        let cause = known.map_or("forbidden", ChangeProblem::cause);
+        let account = of.map(|of| of.account);
+        records_refusal(keeper, person(session), account, change, cause).await;
     }
+    Err(known.map_or(Refused::SomebodyElses, |problem| refused(problem).into()))
 }
 
 async fn answer(
@@ -97,7 +105,7 @@ async fn answer(
         }
         Asked::Change(request_id, change) => {
             let by = ByPerson {
-                account: admitted.as_ref().map(|one| one.account.clone()),
+                account: admitted.as_ref().map(|one| one.session.account.clone()),
                 ..person(session)
             };
             let changed = makes(keeper, by, request_id.clone(), change).await?;
@@ -196,7 +204,13 @@ fn person(session: &AuthenticatedSession) -> ByPerson {
     }
 }
 
-async fn records_refusal(keeper: &CopyKeeper, by: ByPerson, account: String, change: &Change) {
+async fn records_refusal(
+    keeper: &CopyKeeper,
+    by: ByPerson,
+    account: Option<String>,
+    change: &Change,
+    cause: &'static str,
+) {
     let (artifact, asked) = match change {
         Change::Turn { on } => (None, Copies::asked_to_turn(*on)),
         Change::Include { artifact, copy } => {
@@ -205,10 +219,7 @@ async fn records_refusal(keeper: &CopyKeeper, by: ByPerson, account: String, cha
     };
     let copies = keeper.copies.clone();
     let recording = tokio::spawn(async move {
-        let account = Some(account);
-        copies
-            .refused(by, account, artifact, asked, "forbidden")
-            .await;
+        copies.refused(by, account, artifact, asked, cause).await;
     });
     if recording.await.is_err() {
         tracing::warn!("cloud copies: a refusal was not recorded");

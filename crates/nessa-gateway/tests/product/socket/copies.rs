@@ -309,6 +309,59 @@ async fn spec_copy_025_a_refusal_is_kept_for_the_account_it_was_made_for() {
 }
 
 #[tokio::test]
+async fn spec_copy_025_a_change_refused_for_a_new_sign_in_is_kept_for_the_earlier_one() {
+    let (_, mut first, _, _) = a_computer_with_copies().await;
+    let policy = first.state.policy.clone();
+    first.state.policy = Arc::new(ForgetsTheSignIn(first.signed_in.clone(), policy));
+    let off = json!({"requestId": "off", "on": false});
+    has_code(&first, "copies.set", off, "nessa_cloud_not_connected").await;
+    let servers = json!({"requestId": "servers", "on": true, "confirmed": true});
+    has_code(&first, "accountKey.setServerAccess", servers, "nessa_cloud_not_connected").await;
+    let events = first.records.events(USER).await.unwrap();
+    let last = events.last().unwrap();
+    let kept = (last.account.as_deref(), last.asked.as_deref(), last.cause.as_str());
+    assert_eq!(kept, (Some(USER), Some("off"), "not_connected"));
+    let records = first.records();
+    let kept: Vec<_> = records.iter().filter(|one| one["cause"] == "not_connected").collect();
+    assert_eq!(kept.len(), 1, "{records:?}");
+    assert_eq!((&kept[0]["account"], &kept[0]["outcome"]), (&json!(USER), &json!("failed")));
+}
+
+#[tokio::test]
+async fn spec_copy_014_a_change_asked_while_nobody_is_signed_in_is_recorded() {
+    let (_, first, _, plan) = a_computer_with_copies().await;
+    first.signs_out().await.unwrap();
+    let on = json!({"requestId": "late", "on": true});
+    has_code(&first, "copies.set", on, "nessa_cloud_not_connected").await;
+    first.vault.lock(&first.window.lease()).unwrap();
+    let one = json!({"requestId": "one", "artifactId": plan.to_string(), "copy": false});
+    has_code(&first, "copies.setArtifact", one, "vault_locked").await;
+    let events = first.records.events(USER).await.unwrap();
+    let last: Vec<_> = events[events.len() - 2..]
+        .iter()
+        .map(|one| (one.account.as_deref(), one.asked.as_deref(), one.cause.as_str()))
+        .collect();
+    let expected = [(None, Some("on"), "not_connected"), (None, Some("leave_out"), "vault_locked")];
+    assert_eq!(last, expected);
+    assert!(events[events.len() - 2..].iter().all(|one| one.principal.as_deref() == Some(first.me().as_str())));
+}
+
+#[tokio::test]
+async fn spec_copy_025_what_is_read_while_somebody_signs_in_is_not_answered() {
+    let (_, first, _, plan) = a_computer_with_copies().await;
+    for (method, params) in [
+        ("copies.status", json!({})),
+        ("copies.find", json!({"artifactIds": [plan.to_string()]})),
+    ] {
+        first.asks(method, params.clone()).await;
+        let (code, ()) = tokio::join!(first.refuses(method, params), async {
+            first.signed_in.connection_changed();
+        });
+        assert_eq!(code, "nessa_cloud_not_connected", "{method}");
+    }
+}
+
+#[tokio::test]
 async fn spec_copy_017_every_comment_and_reply_is_in_the_copy() {
     let (clouds, first, _, plan) = a_computer_with_copies().await;
     let minute = |n: u64| NOW_MS + n * 60_000;

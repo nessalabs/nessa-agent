@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_account_key::application::{
-    AccountKeeper, AccountKeys, Action, Change, ChangeProblem, DeviceView, Order, Outcome, Session,
-    Sessions, SignIn, SignInSpan, SignIns, SignedIn, Status, StatusView, StoreProblem,
+    AccountKeeper, AccountKeys, Action, Admitted, Change, ChangeProblem, DeviceView, Order,
+    Outcome, Session, Sessions, SignIn, SignIns, SignedIn, Status, StatusView, StoreProblem,
 };
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
 use nessa_account_key::infrastructure::stand_in::{Fault, Pause, SLOWED_SECONDS};
@@ -113,22 +113,28 @@ impl Gateway {
 
     async fn asks(&self, request: &str, change: Change) -> Result<Status, ChangeProblem> {
         let _ = self.signed_in.look().await;
-        let nobody = SignInSpan {
-            generation: 0,
-            changes: 0,
+        let Some(admitted) = self.admitted() else {
+            return Err(AccountKeyProblem::NotConnected.into());
         };
-        let within = self.signed_in.sign_in_and_span();
-        let within = within.map_or(nobody, |(_, span)| span);
-        self.asks_within(within, request, change).await
+        self.asks_within(admitted, request, change).await
+    }
+
+    fn admitted(&self) -> Option<Admitted> {
+        let (sign_in, span) = self.signed_in.sign_in_and_span()?;
+        let session = sign_in.session;
+        Some(Admitted { session, span })
     }
 
     async fn asks_within(
         &self,
-        within: SignInSpan,
+        admitted: Admitted,
         request: &str,
         change: Change,
     ) -> Result<Status, ChangeProblem> {
-        let view = self.keeper.change(caller(), within, request, change).await;
+        let view = self
+            .keeper
+            .change(caller(), admitted, request, change)
+            .await;
         view.map(|view| view.status)
     }
 }
@@ -799,13 +805,19 @@ async fn spec_copy_025_a_change_admitted_before_a_new_sign_in_is_never_made_in_i
         confirmed: true,
     };
     gateway.signed_in.look().await.unwrap();
-    let (_, earlier) = gateway.signed_in.sign_in_and_span().unwrap();
+    let earlier = gateway.admitted().unwrap();
+    let account = earlier.session.account.clone();
     gateway.vault.generation.fetch_add(1, Ordering::SeqCst);
     gateway.signs_in(Some(&laptop.account));
     let saves = laptop.directory.saves_sent();
     let nobody = Err(AccountKeyProblem::NotConnected.into());
     assert_eq!(gateway.asks_within(earlier, "on", on()).await, nobody);
     assert_eq!(laptop.directory.saves_sent(), saves);
+    let last = laptop.audit.records.lock().unwrap().last().cloned();
+    let last = last.unwrap();
+    assert_eq!((last.initiator, last.account), (by_person(), account));
+    let cause = "not_connected";
+    assert_eq!(last.outcome, Outcome::Failed { cause });
     gateway.asks("on", on()).await.unwrap();
     assert!(laptop.directory.saves_sent() > saves);
 }
