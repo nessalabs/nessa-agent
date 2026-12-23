@@ -44,7 +44,10 @@ Sources:
 - **A saved copy names no authors.** The room lets one person inside, the host,
   write the copy that stands for all changes so far. When that is somebody
   outside, their word is all the gateway has: new text in it is credited to the
-  page, not to a person, and it could carry text under somebody else's number.
+  page, not to a person, and it could carry text under somebody else's number,
+  also one from here that no open window has. If that person is offline with
+  typing they have not sent, that typing is ignored later. It takes a copy made
+  by hand by someone who may edit.
   A copy that puts other text under a number the document already has is
   replaced.
 - **An app's own code never runs in the gateway.** Moving an app's content runs
@@ -59,6 +62,16 @@ Sources:
   in it, the gateway keeps running and the page keeps waiting for its content.
 - The service sees who changes what and when, never the text of a private
   document. It could leave a change out or name the wrong person.
+- **The document's log and its saved versions are in two databases.** They can
+  go back to different moments. Text of a newer version is typed in again under
+  a new number of the gateway's own, which the room lacks. That is how the
+  gateway sees that its lost text is here twice. An agent's edit made before the
+  room was read again looks the same, and then what people outside typed on the
+  lost text is dropped with it.
+- **A change from the owner's account may hold somebody else's text**, because
+  the gateway sends again what a room lost. It is credited to the owner. If the
+  gateway's log had lost that person too, their number becomes the owner's, and
+  they type on once they open the page again.
 - People who may only comment can read here. A document's room carries no
   comments or actions in version one: no window sends them, and one that did
   would lose them with the next saved copy.
@@ -71,7 +84,8 @@ Sources:
   Model rules: gateway-shared-doc-switch#NothingLeftBehind, gateway-shared-doc-switch#PrivateStaysLocked, gateway-shared-doc-switch#EachRoomItsOwnKey, gateway-shared-doc-switch#OneKeyForRoom, gateway-shared-doc-switch#FilledBeforeOpen, gateway-shared-doc-switch#NeverStuck, gateway-shared-doc-switch#SwitchFinishes
 - **SHAREDDOC-003** [model]: The people who have a private page's key become the people on its list, and a removal that was answered is never undone by an earlier step.
   Model rules: gateway-shared-doc-keys#NeverGivenBack, gateway-shared-doc-keys#NeverStuck, gateway-shared-doc-keys#KeysFollowPeople
-- **SHAREDDOC-004** [provable]: From every valid state, each event keeps the carrier's state valid: it takes changes one number at a time, has at most one change waiting for an answer, sends only when caught up, never saves a copy past what it holds or while the room has something the document can't take, and a new generation starts it over.
+- **SHAREDDOC-004**: How far the room was read, what may be sent and what a saved copy holds are the sync engine's to say ([Carry a log to a remote room](https://github.com/nessalabs/sync-engine/blob/main/docs/state/shared-log-carry.md)): changes one number at a time, at most one of ours waiting for an answer, a copy made only from what the room has. The gateway gives a change to the document before it tells the carrier, compares the two while nobody can type in between, and begins with a new carrier when something doesn't add up.
+  Required scenarios: a-change-stays-small-after-many-corrections, a-welcome-that-does-not-add-up
 - **SHAREDDOC-005**: People typing here and outside at once, with lost connections, repeated messages and stopped gateways, end with the same text on both sides.
   Required scenarios: both-sides-type, connection-lost-before-the-answer, gateway-stops, random-edits, content-replaced-elsewhere, unsaved-content-comes-back, cursors-leave-with-the-connection, cursors-go-both-ways, who-is-shown-from-outside
 - **SHAREDDOC-006**: A change from outside is saved under the person Nessa Cloud names, after the owner's right to edit was asked again. A change under somebody else's writer number is not taken, and a change that is refused ties its number to nobody.
@@ -98,6 +112,8 @@ Sources:
   Required scenarios: removed-while-typing
 - **SHAREDDOC-018**: On a slow line sharing is slow, never stuck. Everything sent or read may take a minute and as long as its size needs at 32 KiB a second. Typing goes both ways while a saved copy is on its way, and the connection keeps saying it is there while changes that came in wait to be read.
   Required scenarios: typing-goes-on-during-a-slow-copy, a-large-change-leaves-on-a-slow-line, keeps-pinging-while-nobody-listens, larger-gets-longer
+- **SHAREDDOC-019**: When the gateway's document goes back to an earlier moment, after a power cut or from a backup, the room still has what it lost. It comes back with all that was typed on top. A change from the owner's own account may bring text under numbers from here, and nobody else's may. What the owner types on the web stays under their own number. When the document already got its text again from a newer saved version, taking it from the room too would show it twice, so the room's content is replaced with the document instead.
+  Required scenarios: the-log-went-back, the-log-went-back-and-its-versions-did-not, an-agent-edits-while-a-copy-is-saved-outside, a-packed-copy-brings-back-what-was-lost-here, the-owner-types-on-the-web-too
 
 ## Cost
 
@@ -105,7 +121,8 @@ n is the document's size, c the size of one change, p the people on a page, d
 the shared pages of a gateway.
 
 - A change either way: O(c) to lock and send, and O(n) to work out what the
-  room lacks. Changes made while one is on its way go together, so typing costs
+  room lacks. It carries only what the room lacks, and not what was deleted
+  before, so its size doesn't grow with the document's age. Changes made while one is on its way go together, so typing costs
   O(n) for each round trip, not for each letter.
 - Memory: O(n) twice for a page that is open, the document and the mirror.
 - One connection for each shared page. An idle one costs the service nothing.
@@ -121,7 +138,7 @@ the shared pages of a gateway.
 
 - [x] `model` SharedDocCarry, SharedDocSwitch and SharedDocKeys, with sixteen
   controls in `scripts/state-docs/probes/shared-doc.mjs`.
-- [x] `core` `nessa-shared-docs-core`: the carrier's state, the switch's next
+- [x] `core` `nessa-shared-docs-core`: the switch's next
   step, the difference of two lists, the answers to every end and refusal, and
   the key's name, with Kani proofs.
 - [x] `shell` `nessa-shared-docs`: the ports and a stand-in for each, the
@@ -131,6 +148,7 @@ the shared pages of a gateway.
 - [x] `apps` Moving an app's content on a switch, with the app script's own code.
 - [x] `wiring` Starting it in the gateway, over the kept pages, the account key
   and the people list.
+- [x] `engine` The carrying itself moved to the sync engine's `Carry`.
 - [x] `run` The local cloud from both sides. Start `pnpm local --fresh` in
   `nessa-pages`, then `cargo test -p nessa-shared-docs --test shared -- --ignored`.
 

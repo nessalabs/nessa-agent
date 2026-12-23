@@ -5,11 +5,19 @@ use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs::stand_ins::Fault;
 use nessa_docs_core::edits::Splice;
 use nessa_docs_core::version_timer::VERSION_AFTER_MS;
+use nessa_sync::shared_log::application::Merged;
 
 const FIRST_OUTSIDE: u32 = 1 << 31;
 
 fn mia() -> Outside {
     Outside::Person(PersonId::new("mia"))
+}
+
+fn page(room: Option<Vec<u8>>) -> Outside {
+    Outside::Several {
+        person: PersonId::new("page"),
+        room,
+    }
 }
 
 async fn typed(world: &World, writer: u32, text: &str) -> Vec<u8> {
@@ -66,14 +74,29 @@ async fn spec_shareddoc_006_another_persons_number() {
     let theirs = live.carry(carrier.live(), &zoe, &second).await;
     let inside = typed(&world, 900, " three").await;
     let ours = live.carry(carrier.live(), &mia(), &inside).await;
-    let several = Outside::Several(PersonId::new("page"));
-    let packed = live.carry(carrier.live(), &several, &inside).await;
+    let there = world.carrier().await.joined.change;
+    let several = page(Some(there));
+    let ben = world.join("ben").await;
+    let in_use = typed(&world, ben.live().writer.get(), " four").await;
+    let packed = live.carry(carrier.live(), &several, &in_use).await;
     for refused in [theirs, ours, packed] {
         assert_eq!(refused, Err(DocRefusal::InvalidChange));
     }
     let window = world.send(&carrier, &second).await;
     assert_eq!(window, Err(DocRefusal::InvalidChange));
     assert_eq!(world.text().await, "text one");
+}
+
+#[tokio::test]
+async fn spec_shareddoc_019_a_packed_copy_brings_back_what_was_lost_here() {
+    let world = World::new("text");
+    let lost = typed(&world, 900, " lost").await;
+    let carrier = world.carrier().await;
+    let several = page(Some(carrier.joined.change.clone()));
+    let live = &world.live;
+    let back = live.carry(carrier.live(), &several, &lost).await;
+    assert!(back.is_ok());
+    assert_eq!(world.text().await, "text lost");
 }
 
 #[tokio::test]
@@ -95,11 +118,11 @@ async fn spec_shareddoc_006_a_packed_copy_ties_no_number_to_anyone() {
     let world = World::new("text");
     let first = typed(&world, FIRST_OUTSIDE, " one").await;
     let carrier = world.carrier().await;
-    let several = Outside::Several(PersonId::new("page"));
+    let several = page(None);
     let live = &world.live;
     live.carry(carrier.live(), &several, &first).await.unwrap();
-    let have = YrsMerge.open(WriterId::new(7)).unwrap().state();
-    let all = live.lacking(carrier.live(), &have).await.unwrap();
+    let all = live.read_with(carrier.live(), |doc| Ok(doc.lacking(None)?));
+    let all = all.await.unwrap().unwrap();
     let mut copy = YrsMerge.open(WriterId::new(FIRST_OUTSIDE)).unwrap();
     copy.merge(&all).unwrap();
     let more = Splice {

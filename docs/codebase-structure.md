@@ -3173,7 +3173,7 @@ charts are [carrying edits](state/services/gateway/shared-doc.md),
 
 | Where | What it owns |
 | --- | --- |
-| `crates/nessa-shared-docs-core` | With no I/O: how far a room was read and what may be sent, the next step of a switch, whose key to give or take back, and how long to wait |
+| `crates/nessa-shared-docs-core` | With no I/O: the next step of a switch, whose key to give or take back, and how long to wait |
 | `crates/nessa-shared-docs/src/application/shared_docs.rs` | One carrier for each shared page: starting, stopping, settling after a switch |
 | `crates/nessa-shared-docs/src/application/carrier.rs` | One connection to a room: joining and everything it hears |
 | `crates/nessa-shared-docs/src/application/send.rs` | What goes to the room: changes, saved copies, replacements, cursors |

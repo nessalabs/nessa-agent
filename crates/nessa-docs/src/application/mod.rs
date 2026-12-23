@@ -6,6 +6,7 @@ mod session;
 mod tending;
 
 pub use host::{Fact, HostedLog, MarkdownHost};
+pub use merge::{HostedDoc, HostedMerge};
 pub use nessa_sync::shared_log::application::{MergeProblem, WhenEnded};
 pub use nessa_sync::shared_log::domain::Piece;
 pub use ports::{
@@ -13,5 +14,7 @@ pub use ports::{
     DocVersions, Draws, LiveEvent, LiveEvents, LogEntry, LoggedDoc, MergedDoc, NewVersion,
     NewestVersion, OwedRecord, Receipt, SavedChange, VersionRefusal, VersionsLeft,
 };
-pub use service::{JoinedDoc, LiveDocs, LiveId, NewText, Outside, OutsidePresence, Save};
+pub use service::{
+    JoinedDoc, LiveDocs, LiveId, NewText, Outside, OutsidePresence, RoomCarry, Save,
+};
 pub use tending::{keep_tended, TEND_EVERY};

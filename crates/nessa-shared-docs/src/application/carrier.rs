@@ -1,7 +1,6 @@
 use super::locked::Cover;
 use super::page_side::{Kept, PageSide};
 use super::ports::{RoomLine, SharedDocPorts};
-use super::room::{empty, Room};
 use super::rooms::Rooms;
 use super::signal::Cursor;
 use crate::domain::{after_change_refusal, after_end, after_join_refusal, ChangeThen, Rest, Then};
@@ -11,10 +10,11 @@ use nessa_cloud_contract::{
     LivePerson, LiveRefusal, Mode, Person, SavedContent,
 };
 use nessa_cloud_sealing::Entropy;
-use nessa_docs::application::{LiveEvents, LiveId, Outside, OutsidePresence};
+use nessa_docs::application::{LiveEvents, LiveId, Outside, OutsidePresence, RoomCarry};
 use nessa_docs::domain::{Caller, DocId, PersonId, WriterId};
-use nessa_shared_docs_core::carry::{Next, Welcome};
 use nessa_shared_docs_core::waits::join_wait_ms;
+use nessa_sync::shared_log::application::{CarryProblem, Content, TurnedDown};
+use nessa_sync::shared_log::domain::{Id, Next, Start, Welcome};
 use nessa_timer::clock;
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
@@ -45,6 +45,17 @@ pub enum Carried {
     Resting(Rest),
 }
 
+pub(super) struct Room {
+    id: String,
+    pub(super) carry: RoomCarry,
+}
+
+impl Room {
+    fn ours(&self, request: &str) -> Option<Id> {
+        Id::new(request).ok().filter(|id| self.carry.is_ours(id))
+    }
+}
+
 pub(super) struct Desk {
     pub(super) live: LiveId,
     pub(super) events: LiveEvents,
@@ -70,7 +81,6 @@ pub(super) struct Stay {
     pub(super) shown: HashMap<String, (PersonId, WriterId)>,
     pub(super) cursors: BTreeMap<WriterId, Cursor>,
     pub(super) cursors_at: Option<Instant>,
-    pub(super) must_replace: bool,
     pub(super) go_on_at: Option<Instant>,
     pub(super) resent: u32,
     pub(super) saving: Option<Saving>,
@@ -126,7 +136,6 @@ impl Stay {
             shown: HashMap::new(),
             cursors: BTreeMap::new(),
             cursors_at: None,
-            must_replace: false,
             go_on_at: None,
             resent: 0,
             saving: None,
@@ -169,7 +178,7 @@ impl Carrier {
 
     pub(super) fn left(&mut self) {
         if let Some(room) = &mut self.room {
-            room.carry.lost();
+            room.carry.left();
         }
     }
 
@@ -179,7 +188,11 @@ impl Carrier {
 
     pub(super) fn enter(&mut self, id: &str) -> Kept<&mut Room> {
         if self.room.as_ref().is_none_or(|room| room.id != id) {
-            self.room = Room::new(id.to_owned(), &*self.ports.merge);
+            let carry = self.ports.docs.room_carry().map_err(|_| Then::AGAIN)?;
+            self.room = Some(Room {
+                id: id.to_owned(),
+                carry,
+            });
         }
         self.room()
     }
@@ -251,7 +264,7 @@ impl Carrier {
         self.hear(&mut stay, first.ok().flatten()).await?;
         loop {
             self.pump(&mut stay).await?;
-            let in_step = self.room()?.carry.may_make() && !stay.desk.has_news;
+            let in_step = self.room()?.carry.is_even() && !stay.desk.has_news;
             status.send_replace(if in_step {
                 Carried::InStep
             } else {
@@ -313,15 +326,16 @@ impl Carrier {
                 content,
                 ..
             } => {
-                if self.room()?.is_ours(&request_id) && stay.is_me(&by) {
-                    return self.ours_came(stay, order);
+                let ours = self.room()?.ours(&request_id);
+                if let Some(request) = ours.filter(|_| stay.is_me(&by)) {
+                    return self.ours_came(stay, order, &request);
                 }
                 match self.room()?.carry.next(order) {
                     Next::Known => Ok(()),
                     Next::Gap => Err(Then::AGAIN),
-                    Next::Deal => {
+                    Next::Take => {
                         let cover = (request_id.as_str(), part);
-                        let fits = self.take_change(stay, &by, cover, &content).await?;
+                        let fits = self.take_change(stay, order, &by, cover, &content).await?;
                         if !fits {
                             tracing::warn!(
                                 page = %self.shared.page,
@@ -339,10 +353,8 @@ impl Carrier {
             LiveMessage::Placed {
                 request_id, order, ..
             } => {
-                if !self.room()?.is_ours(&request_id) {
-                    return Err(Then::AGAIN);
-                }
-                self.ours_came(stay, order)
+                let request = self.room()?.ours(&request_id).ok_or(Then::AGAIN)?;
+                self.ours_came(stay, order, &request)
             }
             LiveMessage::Refused {
                 request_id: None,
@@ -381,81 +393,99 @@ impl Carrier {
         welcome: Welcome,
         saved: Option<SavedContent>,
     ) -> Kept<()> {
-        let merge = self.ports.merge.clone();
-        let fresh = || empty(&*merge).ok_or(Then::AGAIN);
         let room = self.room()?;
-        let Ok(joined) = room.carry.joined(welcome) else {
+        let Ok(start) = room.carry.joined(welcome) else {
             tracing::warn!(room = %room.id, "the live service's welcome does not add up");
             self.room = None;
             return Err(Then::AGAIN);
         };
-        if joined.start_over {
-            room.ours = None;
-            room.mirror = fresh()?;
-        }
-        let Some(saved) = saved else {
+        let Some(saved) = saved.filter(|_| start == Start::Load) else {
             return Ok(());
         };
         let plain = self.side.read_saved(&stay.room, stay.mode, &saved).await?;
-        let mut mirror = fresh()?;
         let page = PersonId::new(format!("nessa-page:{}", self.shared.page));
-        let fits = match plain {
+        let fits = match &plain {
             Some(plain) => {
-                self.carry_in(&mut stay.desk, &Outside::Several(page), &plain)
-                    .await?
-                    && mirror.merge(&plain).is_ok()
+                let several = Outside::Several {
+                    person: page,
+                    room: None,
+                };
+                self.carry_in(&mut stay.desk, &several, plain).await?
             }
             None => false,
         };
-        let room = self.room()?;
-        room.mirror = mirror;
-        room.carry.loaded(fits);
-        Ok(())
+        let taken = plain
+            .as_ref()
+            .filter(|_| fits)
+            .map(|plain| plain.as_slice());
+        let loaded = self.room()?.carry.loaded(taken);
+        loaded.map_err(|problem| self.start_anew(problem))
     }
 
     async fn take_change(
         &mut self,
         stay: &mut Stay,
+        order: u64,
         by: &Person,
         (request, part): (&str, ChangePart),
         content: &LiveContent,
     ) -> Kept<bool> {
         if part != ChangePart::Content {
-            self.room()?.carry.dealt(true);
-            return Ok(true);
+            return self.took(order, Content::Nothing);
         }
         let cover = Cover::Change {
             room: &stay.room.clone(),
             request,
             part,
         };
-        let plain = self.side.open(stay.mode, content, cover).await?;
-        let by = Outside::Person(outside_person(by));
-        let fits = match &plain {
-            Some(plain) => self.carry_in(&mut stay.desk, &by, plain).await?,
-            None => false,
+        let Some(plain) = self.side.open(stay.mode, content, cover).await? else {
+            return self.took(order, Content::Unfit);
         };
-        let change = plain.as_ref().filter(|_| fits);
-        Ok(self.room()?.take(change.map(|change| change.as_slice())))
+        let person = outside_person(by);
+        let one = Outside::Person(person.clone());
+        let mut fits = self.carry_in(&mut stay.desk, &one, &plain).await?;
+        if !fits && stay.is_me(by) {
+            let copy = self.room()?.carry.copy();
+            let copy = copy.map_err(|problem| self.start_anew(problem))?;
+            let several = Outside::Several {
+                person,
+                room: copy.map(|copy| copy.bytes),
+            };
+            fits = self.carry_in(&mut stay.desk, &several, &plain).await?;
+        }
+        let content = if fits {
+            Content::Taken(&plain)
+        } else {
+            Content::Unfit
+        };
+        self.took(order, content)
     }
 
-    fn ours_came(&mut self, stay: &mut Stay, order: u64) -> Kept<()> {
+    fn took(&mut self, order: u64, content: Content<'_>) -> Kept<bool> {
+        let took = self.room()?.carry.took(order, content);
+        took.map_err(|problem| self.start_anew(problem))
+    }
+
+    pub(super) fn start_anew(&mut self, problem: CarryProblem) -> Then {
+        tracing::warn!(page = %self.shared.page, ?problem, "reading the room from its beginning again");
+        self.room = None;
+        Then::AGAIN
+    }
+
+    fn ours_came(&mut self, stay: &mut Stay, order: u64, request: &Id) -> Kept<()> {
         self.started_over = 0;
         stay.resent = 0;
-        let room = self.room()?;
-        match room.carry.next(order) {
-            Next::Deal => room.take_ours(),
-            Next::Known => room.forget_ours(),
-            Next::Gap => return Err(Then::AGAIN),
+        if self.room()?.carry.placed(order, request) == Next::Gap {
+            return Err(Then::AGAIN);
         }
         stay.desk.has_news = true;
         Ok(())
     }
 
     fn refused(&mut self, stay: &mut Stay, request: &str, error: &LiveRefusal) -> Kept<()> {
-        if !self.room()?.is_ours(request) {
+        let Some(request) = self.room()?.ours(request) else {
             return Ok(());
-        }
+        };
         match after_change_refusal(error) {
             ChangeThen::SendAgain { after_seconds } => {
                 let wait = match after_seconds {
@@ -464,13 +494,13 @@ impl Carrier {
                 };
                 stay.resent += 1;
                 stay.go_on_at = Some(clock::now() + wait);
-                self.room()?.carry.not_placed();
+                self.room()?.carry.turned_down(&request, TurnedDown::Later);
                 Ok(())
             }
             ChangeThen::NewKey => Err(Then::ReadPage),
             ChangeThen::ReplaceContent => {
-                stay.must_replace = true;
-                self.room()?.forget_ours();
+                let carry = &mut self.room()?.carry;
+                carry.turned_down(&request, TurnedDown::TooLarge);
                 Ok(())
             }
             ChangeThen::StartOver => {

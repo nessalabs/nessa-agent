@@ -18,6 +18,7 @@ stand-in = []
 [dependencies]
 nessa-shared-docs-core = { path = "../nessa-shared-docs-core" }
 nessa-docs = { path = "../nessa-docs" }
+nessa-sync = { workspace = true }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
 nessa-account-key = { path = "../nessa-account-key" }
