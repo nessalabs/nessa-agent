@@ -791,7 +791,8 @@ async fn cold_runtime(root: &std::path::Path, now: u64, http: Arc<dyn WebhookHtt
     ));
     restored
         .start_delivery(DeliveryDependencies {
-            metadata,
+            grants: metadata.clone(),
+            conversations: metadata,
             source,
             policy,
             capacity: Arc::new(Semaphore::new(1)),
