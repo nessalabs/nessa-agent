@@ -66,6 +66,7 @@ mod open_credentials;
 mod operations;
 mod ports;
 mod process_admission;
+mod program;
 mod reports;
 mod session;
 mod steering;
@@ -114,6 +115,7 @@ pub use ports::{
     OpenedProviderSession, ProviderSessionBackend,
 };
 pub use process_admission::ProcessAdmission;
+pub use program::{AgentProgram, BoundProgram, CredentialEnvironment};
 pub use reports::{
     CleanupFuture, CleanupReport, ExecutionReport, ExecutionReportSource, ObservationFailure,
     ObservationFailureCause, PromptUsage, ProviderExecutionFuture, ProviderExecutionReply,

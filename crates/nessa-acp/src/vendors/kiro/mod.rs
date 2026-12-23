@@ -24,9 +24,16 @@ pub mod sessions;
 pub(crate) mod tools;
 
 use crate::executions::usage_limit::UsageLimitFrame;
+use crate::vendors::OwnLogin;
 use crate::wire::{ErrorReading, StandardAcp};
 use nessa_agent_engine::agent_execution::agents::{AgentError, UsageLimit};
 use serde_json::Value;
+
+/// The login `kiro-cli login` makes.
+pub(super) const OWN_LOGIN: OwnLogin = OwnLogin {
+    folder: sessions::data_folder,
+    environment: sessions::login_environment,
+};
 
 /// Kiro's wire: plain ACP errors, and its one fixed preset.
 #[derive(Clone, Copy, Debug)]

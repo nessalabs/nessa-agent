@@ -6,7 +6,10 @@ use nessa_sdk::{
         agent_execution::prompts::SystemPrompt, common::value_objects::TokenLimits,
         model_metadata::entities::ModelMetadata,
     },
-    infrastructure::acp::sessions::AcpConfig,
+    infrastructure::acp::{
+        sessions::AcpConfig,
+        vendors::{bind, AcpProgram, BindingRequest},
+    },
 };
 use nessa_sdk::{
     application::{
@@ -21,6 +24,7 @@ use nessa_sdk::{
 };
 use nessa_types::agents::launch::AdmitAll;
 use std::{
+    collections::BTreeMap,
     path::Path,
     sync::{
         atomic::{AtomicUsize, Ordering},
@@ -171,7 +175,7 @@ fn launched(
     LaunchedProvider::launch(
         LaunchIdentity::default_of(AgentId::CLAUDE),
         Arc::new(AdmitAll),
-        request,
+        Arc::new(AcpProgram::new(AgentId::CLAUDE, request)),
         Some(credentials),
     )
     .unwrap()
@@ -236,7 +240,7 @@ fn context_restoration_delegates_without_reading_credentials() {
             failure,
         });
         let provider = fixture_provider(root.path(), credentials.clone());
-        let claude = bind(AgentId::CLAUDE, provider.request.clone())
+        let claude = bind(AgentId::CLAUDE, fixture_request(root.path()))
             .unwrap()
             .provider;
         for admitted in [false, true] {
@@ -263,7 +267,7 @@ fn an_invalid_configuration_is_refused_before_any_credential_read() {
         LaunchedProvider::launch(
             LaunchIdentity::default_of(AgentId::CLAUDE),
             Arc::new(AdmitAll),
-            request,
+            Arc::new(AcpProgram::new(AgentId::CLAUDE, request)),
             Some(credentials.clone()),
         ),
         Err(AgentError::Configuration(_))
@@ -591,14 +595,17 @@ fn gated_fixture(root: &Path, gate: Arc<RecordingGate>) -> Arc<LaunchedProvider>
     LaunchedProvider::launch(
         LaunchIdentity::default_of(AgentId::CLAUDE),
         gate,
-        request(
-            config,
-            template.model,
-            TokenLimits::new(900, 100).unwrap(),
-            template.audit,
-            prompt,
-            root,
-        ),
+        Arc::new(AcpProgram::new(
+            AgentId::CLAUDE,
+            request(
+                config,
+                template.model,
+                TokenLimits::new(900, 100).unwrap(),
+                template.audit,
+                prompt,
+                root,
+            ),
+        )),
         None,
     )
     .unwrap()
@@ -678,7 +685,7 @@ async fn spec_kirosi_007_opened() {
         LaunchedProvider::launch(
             LaunchIdentity::default_of(AgentId::KIRO),
             Arc::new(AdmitAll),
-            request,
+            Arc::new(AcpProgram::new(AgentId::KIRO, request)),
             Some(records.clone()),
         )
         .unwrap()
@@ -712,7 +719,10 @@ async fn native_in_process_launch_records_a_subscription_lease_until_retired() {
     let codex = LaunchedProvider::launch(
         LaunchIdentity::default_of(AgentId::CODEX),
         Arc::new(AdmitAll),
-        model_request(root.path(), "openai", "gpt-5.4"),
+        Arc::new(AcpProgram::new(
+            AgentId::CODEX,
+            model_request(root.path(), "openai", "gpt-5.4"),
+        )),
         Some(records.clone()),
     )
     .unwrap()
@@ -724,4 +734,133 @@ async fn native_in_process_launch_records_a_subscription_lease_until_retired() {
     );
     drop(lease);
     assert_eq!(records.started_with("personal-codex", AgentId::CODEX), None);
+}
+
+struct RecordingProgram {
+    program: AcpProgram,
+    bound: Mutex<Vec<(CredentialEnvironment, Arc<dyn ProcessAdmission>)>>,
+}
+
+impl AgentProgram for RecordingProgram {
+    fn agent(&self) -> AgentId {
+        self.program.agent()
+    }
+
+    fn credentials(&self) -> &CredentialEnvironment {
+        self.program.credentials()
+    }
+
+    fn bind(
+        &self,
+        credentials: CredentialEnvironment,
+        admission: Arc<dyn ProcessAdmission>,
+    ) -> Result<BoundProgram, AgentError> {
+        self.bound
+            .lock()
+            .unwrap()
+            .push((credentials.clone(), admission.clone()));
+        self.program.bind(credentials, admission)
+    }
+}
+
+struct RotatingCredentials(AtomicUsize);
+
+impl AgentCredentialSource for RotatingCredentials {
+    fn read(&self, _: AgentId) -> Result<Option<AgentCredential>, AgentCredentialFailure> {
+        let read = self.0.fetch_add(1, Ordering::SeqCst) + 1;
+        AgentCredential::new(
+            AgentCredentialKind::ApiKey,
+            format!("key-{read}").into_bytes(),
+        )
+        .map(Some)
+        .map_err(|_| AgentCredentialFailure::Invalid)
+    }
+}
+
+#[tokio::test]
+async fn spec_program_001_each_start_binds_the_credential_it_read_and_the_gate() {
+    let root = tempfile::tempdir().unwrap();
+    let mut request = fixture_request(root.path());
+    request.config.credential_environment =
+        BTreeMap::from([("ANTHROPIC_API_KEY".into(), "composed".into())]);
+    let program = Arc::new(RecordingProgram {
+        program: AcpProgram::new(AgentId::CLAUDE, request),
+        bound: Mutex::default(),
+    });
+    let gate = recording_gate(false);
+    let provider = LaunchedProvider::launch(
+        LaunchIdentity::default_of(AgentId::CLAUDE),
+        gate.clone(),
+        program.clone(),
+        Some(Arc::new(RotatingCredentials(AtomicUsize::new(0)))),
+    )
+    .unwrap()
+    .provider;
+    provider.opening(None).await.unwrap();
+    provider.opening(None).await.unwrap();
+    provider.deleter().await.unwrap();
+
+    let bound = program.bound.lock().unwrap();
+    let keys: Vec<_> = bound
+        .iter()
+        .map(|(credentials, _)| credentials.clone())
+        .collect();
+    let key = |value: &str| BTreeMap::from([("ANTHROPIC_API_KEY".into(), value.into())]);
+    assert_eq!(
+        keys,
+        [key("composed"), key("key-1"), key("key-2"), key("key-3")]
+    );
+    for (_, admission) in bound.iter() {
+        drop(admission.admit(OpeningPurpose::Turn).unwrap());
+    }
+    assert_eq!(
+        *gate.admitted.lock().unwrap(),
+        vec![OpeningPurpose::Turn; bound.len()]
+    );
+}
+
+#[test]
+fn spec_program_001_a_program_for_another_agent_is_refused() {
+    let root = tempfile::tempdir().unwrap();
+    let credentials = Arc::new(CountingCredentials {
+        reads: AtomicUsize::new(0),
+        failure: None,
+    });
+    let launched = LaunchedProvider::launch(
+        LaunchIdentity::default_of(AgentId::CODEX),
+        Arc::new(AdmitAll),
+        Arc::new(AcpProgram::new(
+            AgentId::CLAUDE,
+            fixture_request(root.path()),
+        )),
+        Some(credentials.clone()),
+    );
+    assert!(matches!(launched, Err(AgentError::Configuration(_))));
+    assert_eq!(credentials.reads.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn spec_program_001_discovery_reads_the_credential_and_stops_when_it_cannot() {
+    let composed = || BTreeMap::from([("ANTHROPIC_API_KEY".into(), "composed".into())]);
+    let rotating = Arc::new(RotatingCredentials(AtomicUsize::new(0)));
+    assert_eq!(
+        current_credentials(AgentId::CLAUDE, composed(), rotating).await,
+        Some(BTreeMap::from([(
+            "ANTHROPIC_API_KEY".into(),
+            "key-1".into()
+        )]))
+    );
+    let unreadable = Arc::new(CountingCredentials {
+        reads: AtomicUsize::new(0),
+        failure: Some(AgentCredentialFailure::Unavailable),
+    });
+    assert_eq!(
+        current_credentials(AgentId::CLAUDE, composed(), unreadable.clone()).await,
+        None
+    );
+    assert_eq!(
+        current_credentials(AgentId::CODEX, composed(), unreadable.clone()).await,
+        Some(composed())
+    );
+    assert_eq!(unreadable.reads.load(Ordering::SeqCst), 1);
 }

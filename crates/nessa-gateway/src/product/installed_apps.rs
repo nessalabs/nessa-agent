@@ -28,22 +28,22 @@ use std::sync::{Arc, Mutex};
 
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
-use crate::installed_apps::application::{
-    admits_use, caller_of, AppActivity, AppConversations, ApprovalChange, AppsError,
-    CatalogueEntry, Checked, Installed, IssuedAppCredential, Review, SetupChoice, UpdateApproval,
-    UpdateOutcome,
-};
-use crate::installed_apps::transfer::{
-    TransferError, Transfers, MAX_TRANSFER_BYTES, MAX_TRANSFER_PART_BYTES,
-};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
 use nessa_app_package::{
     fits_inline, AppCommand, AppView, CommandSubject, DesktopRequest, InlineAsset, InlinePackage,
     ServerRuntime, ViewOpens, ViewPlace,
 };
-use nessa_apps_core::source::AppSource;
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_installed_apps::application::{
+    admits_use, caller_of, AppActivity, AppConversations, ApprovalChange, AppsError,
+    CatalogueEntry, Checked, Installed, IssuedAppCredential, Review, SetupChoice, UpdateApproval,
+    UpdateOutcome,
+};
+use nessa_installed_apps::source::AppSource;
+use nessa_installed_apps::transfer::{
+    TransferError, Transfers, MAX_TRANSFER_BYTES, MAX_TRANSFER_PART_BYTES,
+};
 use nessa_protocol::product::generated::{
     AppCatalogueEntry, AppCatalogueTrust, AppCommand as WireAppCommand, AppDesktopRequest,
     AppPackage, AppPackageAsset, AppReview, AppServer, AppServerRuntime, AppSetupView, AppTransfer,
@@ -895,8 +895,8 @@ pub fn listing_fits(listed: &[Installed]) -> bool {
         .map(|app| InstalledApp {
             mounted_sidebar: Some(true),
             setup: Some(AppSetupView {
-                step: crate::installed_apps::application::step_name(
-                    nessa_apps_core::setup::SetupStep::Project,
+                step: nessa_installed_apps::application::step_name(
+                    nessa_installed_apps::setup::SetupStep::Project,
                 )
                 .to_owned(),
                 project_id: Some(format!("ch_{}", "a".repeat(10))),
@@ -911,7 +911,7 @@ pub fn listing_fits(listed: &[Installed]) -> bool {
 }
 
 fn wire_entry(entry: CatalogueEntry) -> Option<AppCatalogueEntry> {
-    use nessa_apps_core::update::VersionTrust;
+    use nessa_installed_apps::update::VersionTrust;
     let trust = match entry.trust {
         VersionTrust::MadeByNessa => AppCatalogueTrust::Nessa,
         VersionTrust::ApprovedByTeam => AppCatalogueTrust::Team,
@@ -948,7 +948,7 @@ pub fn catalogue_fits(entries: &[CatalogueEntry]) -> bool {
         .cloned()
         .filter_map(|entry| {
             wire_entry(CatalogueEntry {
-                trust: nessa_apps_core::update::VersionTrust::MadeByNessa,
+                trust: nessa_installed_apps::update::VersionTrust::MadeByNessa,
                 requested_capabilities: GrantedRight::ALL.to_vec(),
                 desktop: DesktopRequest::ALL.to_vec(),
                 ..entry
@@ -962,18 +962,18 @@ pub fn catalogue_fits(entries: &[CatalogueEntry]) -> bool {
 
 fn wire_setup(setup: nessa_app_package::AppSetup, setup_runs: bool) -> AppSetupView {
     let step = match admits_use(Some(&setup), setup_runs) {
-        true => nessa_apps_core::setup::SetupStep::Live,
+        true => nessa_installed_apps::setup::SetupStep::Live,
         false => setup.step,
     };
     AppSetupView {
-        step: crate::installed_apps::application::step_name(step).to_owned(),
+        step: nessa_installed_apps::application::step_name(step).to_owned(),
         project_id: setup.project_id,
         trust: wire_trust(setup.trust),
     }
 }
 
-fn wire_trust(trust: nessa_apps_core::update::VersionTrust) -> AppTrust {
-    use nessa_apps_core::update::VersionTrust;
+fn wire_trust(trust: nessa_installed_apps::update::VersionTrust) -> AppTrust {
+    use nessa_installed_apps::update::VersionTrust;
     match trust {
         VersionTrust::MadeByNessa => AppTrust::Nessa,
         VersionTrust::ApprovedByTeam => AppTrust::Team,

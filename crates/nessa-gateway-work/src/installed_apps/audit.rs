@@ -1,8 +1,3 @@
-//! Durable evidence of each app install and uninstall, in
-//! `<namespace>/conversations/audit/apps`: one private JSON file per record,
-//! named by its operation and phase, published once and synced, as the voice
-//! audit beside it is. The package's digest names what was installed; its
-//! bytes are never copied here.
 use std::{io::Write, path::PathBuf, sync::Arc};
 
 use nessa_auth::application::ports::Clock;
@@ -12,7 +7,7 @@ use serde_json::{json, Value};
 
 use nessa_apps_core::setup::SetupStep;
 
-use crate::installed_apps::application::{
+use nessa_installed_apps::application::{
     step_name, AppsAudit, AppsCause, AppsEvent, AppsRecord, AuditUnavailable, UpdateApprover,
 };
 
@@ -22,7 +17,6 @@ pub struct DurableAppsAudit {
 }
 
 impl DurableAppsAudit {
-    /// The audit in `directory`, created private by its first record.
     pub fn new(directory: PathBuf, clock: Arc<dyn Clock>) -> Self {
         Self { directory, clock }
     }
@@ -43,7 +37,6 @@ fn approver_name(approver: UpdateApprover) -> &'static str {
     }
 }
 
-/// The record's phase in its file name, and what it holds.
 fn stored(record: &AppsRecord) -> (&'static str, Value) {
     let (phase, kind, details) = match &record.event {
         AppsEvent::InstallRequested {
@@ -500,15 +493,20 @@ fn same_record(path: &std::path::Path, phase: &str, value: &Value) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::installed_apps::application::AppsCaller;
+    use nessa_installed_apps::application::AppsCaller;
+
+    struct Stopped;
+
+    impl Clock for Stopped {
+        fn unix_milliseconds(&self) -> u64 {
+            1_766_466_000_000
+        }
+    }
 
     #[tokio::test]
     async fn spec_devrun_010_an_app_is_told_by_what_happened_and_not_by_name() {
         let folder = tempfile::tempdir().unwrap();
-        let audit = DurableAppsAudit::new(
-            folder.path().join("audit"),
-            Arc::new(crate::told_facts::Stopped),
-        );
+        let audit = DurableAppsAudit::new(folder.path().join("audit"), Arc::new(Stopped));
         let record = |operation: &str, event| AppsRecord {
             operation_id: operation.into(),
             request_id: "r".into(),
@@ -533,7 +531,7 @@ mod tests {
                 also: Vec::new(),
             },
         );
-        let told = crate::told_facts::told_in(async {
+        let told = nessa_telemetry::testing::told_in(async {
             let installed = record("op1", AppsEvent::Installed { digest: "d".into() });
             audit.record(&installed).unwrap();
             assert_eq!(audit.record(&installed), Err(AuditUnavailable));

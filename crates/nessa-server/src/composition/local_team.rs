@@ -175,6 +175,7 @@ impl LocalTeamTurns {
             agent_homes: team_homes.clone(),
             sockets: sockets(namespace),
             token_ttl: DEFAULT_LEASE_TTL,
+            programs: Arc::new(crate::infrastructure::SupervisedPrograms),
         }));
         Ok(Some(Arc::new(Self {
             hosts,

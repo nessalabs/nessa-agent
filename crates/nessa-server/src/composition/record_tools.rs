@@ -3,8 +3,6 @@ use crate::conversation::application::{
     ConversationFuture, ConversationService, LIST_RECORDS_TOOL, READ_RECORD_TOOL,
     WRITE_RECORD_TOOL,
 };
-use crate::installed_apps::application::{reason, AppsError, InstalledApps};
-use crate::installed_apps::records::RecordsError;
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
 use nessa_app_package::{
     read_record_value, AppRecord, RecordKey, RecordPrefix, RecordValue, RecordWriter,
@@ -13,6 +11,8 @@ use nessa_app_package::{
 use nessa_apps_core::record::{Cursor, Expected};
 use nessa_auth::adapters::local::LocalCredentialStore;
 use nessa_auth::domain::{AudienceId, OrganizationId, PrincipalId};
+use nessa_installed_apps::application::{reason, AppsError, InstalledApps};
+use nessa_installed_apps::records::RecordsError;
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use nessa_session_view::domain::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;

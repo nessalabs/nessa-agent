@@ -352,10 +352,10 @@ pub struct AccountRoutes {
     pub nessa_cloud_usage: Option<Arc<crate::nessa_cloud::usage::CloudUsageReader>>,
     /// The owner's installed apps (`apps.starter` … `apps.uninstall`).
     /// `None` answers `apps_not_configured`.
-    pub apps: Option<Arc<crate::installed_apps::application::InstalledApps>>,
+    pub apps: Option<Arc<nessa_installed_apps::application::InstalledApps>>,
     /// This socket's held app transfers (`apps.transfer*`), attached when
     /// the connection opens and ended with it. `None` holds none.
-    pub app_transfers: Option<Arc<std::sync::Mutex<crate::installed_apps::transfer::Transfers>>>,
+    pub app_transfers: Option<Arc<std::sync::Mutex<nessa_installed_apps::transfer::Transfers>>>,
     /// Shared vault; each socket attaches a distinct non-owning lease.
     pub vault: Option<Arc<super::VaultRoutes>>,
     pub vault_lease: Option<nessa_vault::application::Lease>,
@@ -1050,7 +1050,7 @@ impl ProductRouteState {
     /// Register the installed-app store the apps methods answer for.
     pub fn with_apps(
         mut self,
-        apps: Arc<crate::installed_apps::application::InstalledApps>,
+        apps: Arc<nessa_installed_apps::application::InstalledApps>,
     ) -> Self {
         self.accounts.apps = Some(apps);
         self

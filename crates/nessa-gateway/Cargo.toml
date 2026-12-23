@@ -84,7 +84,7 @@ nessa-model-egress = { path = "../nessa-model-egress" }
 nessa-sync = { workspace = true }
 nessa-images = { path = "../nessa-images" }
 nessa-app-package = { path = "../nessa-app-package", features = ["disposable-store"] }
-nessa-apps-core = { path = "../nessa-apps-core" }
+nessa-installed-apps = { path = "../nessa-installed-apps" }
 nessa-types = { path = "../nessa-types" }
 nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
 zeroize = "=1.9.0"
@@ -170,6 +170,9 @@ security-framework = "3.7"
 security-framework-sys = "2.17"
 
 [dev-dependencies]
+nessa-apps-core = { path = "../nessa-apps-core" }
+nessa-gateway-work = { path = "../nessa-gateway-work" }
+nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-gateway-follows = { path = "../nessa-gateway-follows", features = ["contract-tests"] }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-builders = { path = "../nessa-builders", features = ["stand-in"] }

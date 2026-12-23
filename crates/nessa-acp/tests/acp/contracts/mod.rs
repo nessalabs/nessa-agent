@@ -43,6 +43,7 @@ mod live_presets;
 mod native_hooks;
 mod opencode;
 mod permissions;
+mod programs;
 mod prompts;
 mod restoration;
 mod sessions;

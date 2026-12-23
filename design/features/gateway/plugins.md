@@ -635,11 +635,11 @@ Cores, bounds and reused parts, before code.
     new action; `team_approved_packages` replaces `team_approved_versions`
     (store version 5), and `team_rules()` reads its keys.
   - Gateway: `apps.catalogue` and `apps.catalogueRead` in
-    `installed_apps/application.rs` beside `installed` and `read`;
+    `nessa-installed-apps/src/application.rs` beside `installed` and `read`;
     `apps.approveVersion` gains `package | transfer`; `catalogue_fits`
     beside `listing_fits`. `AppsCatalogueResult.entries` carries `x-whole`
     at the bound's owner, `MAX_CATALOGUE_ENTRIES` in
-    `installed_apps/application.rs`, which a compile-time assertion holds to
+    `nessa-installed-apps/src/application.rs`, which a compile-time assertion holds to
     `MAX_APPROVED_VERSIONS` plus `MAX_SHIPPED_VERSIONS`, which another holds
     the shipped list to.
   - Desktop: `src/desktop/settings/model/plugins.ts` gains the `catalogue`

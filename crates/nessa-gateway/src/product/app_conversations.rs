@@ -28,7 +28,7 @@ use crate::conversation::application::{
 use crate::conversation::domain::{
     ChannelDefaults, ChannelId, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
 };
-use crate::installed_apps::application::{
+use nessa_installed_apps::application::{
     AppActivity, AppActor, AppConversations, AppProjects, AppsCaller, ConversationsUnavailable,
 };
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
