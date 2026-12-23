@@ -9,6 +9,8 @@ export const look: Look | null =
     ? asked
     : null
 if (look) document.documentElement.dataset.icons = look === "mix" ? "solid" : look
+const askedFiles = new URLSearchParams(globalThis.location?.search).get("files")
+if (look && askedFiles === "glass") document.documentElement.dataset.files = "glass"
 export const greyFolders = look === "mono" || look === "mix"
 const isDark = () => document.documentElement.classList.contains("dark")
 
@@ -193,6 +195,7 @@ export function FileGlyph({
         </linearGradient>
       </defs>
       <path d={sheet} fill={`url(#${id})`} />
+      <path d={sheet} className="lab-rim" />
       {fold ? <path d={fold} className="lab-fold" /> : null}
       <g
         className="lab-ink"

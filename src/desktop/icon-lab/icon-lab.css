@@ -359,3 +359,44 @@ html[data-icons="mono"].dark:root,
 [data-icons] .project-tab-icon .lab-agent > svg {
   width: 100%;
 }
+
+.lab-rim {
+  display: none;
+}
+[data-files="glass"] .lab-rim {
+  display: block;
+  fill: none;
+  stroke: oklch(0.62 calc(var(--c) * 0.6) var(--h) / 0.4);
+  stroke-width: 0.5;
+}
+[data-files="glass"] .lab-file .lab-top {
+  stop-color: oklch(0.8 calc(var(--c) * 0.5) var(--h));
+  stop-opacity: 0.5;
+}
+[data-files="glass"] .lab-file .lab-bottom {
+  stop-color: oklch(0.76 calc(var(--c) * 0.6) var(--h));
+  stop-opacity: 0.32;
+}
+[data-files="glass"] .lab-file .lab-fold {
+  fill: oklch(0.7 calc(var(--c) * 0.6) var(--h) / 0.6);
+}
+[data-files="glass"] .lab-file .lab-ink {
+  color: oklch(0.48 calc(var(--c) * 0.85) var(--h));
+}
+[data-files="glass"].dark .lab-rim {
+  stroke: oklch(0.92 calc(var(--c) * 0.3) var(--h) / 0.34);
+}
+[data-files="glass"].dark .lab-file .lab-top {
+  stop-color: oklch(0.8 calc(var(--c) * 0.5) var(--h));
+  stop-opacity: 0.4;
+}
+[data-files="glass"].dark .lab-file .lab-bottom {
+  stop-color: oklch(0.72 calc(var(--c) * 0.6) var(--h));
+  stop-opacity: 0.2;
+}
+[data-files="glass"].dark .lab-file .lab-fold {
+  fill: oklch(0.92 calc(var(--c) * 0.35) var(--h) / 0.5);
+}
+[data-files="glass"].dark .lab-file .lab-ink {
+  color: oklch(0.93 calc(var(--c) * 0.4) var(--h));
+}
