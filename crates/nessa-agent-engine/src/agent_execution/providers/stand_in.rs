@@ -195,7 +195,7 @@ impl Line {
     }
 
     /// Start again after an end, once its failure was told.
-    fn live(&mut self) -> Result<u64, (AgentError, ProviderSessionState)> {
+    fn live(&mut self) -> Result<u64, ProviderOperationFailure> {
         let unread = self.unread;
         let run = self.run();
         let number = run.number;
@@ -205,11 +205,14 @@ impl Line {
         let state = ProviderSessionState::CleanupReported(ended.cleanup.clone());
         if let Some((error, _)) = &ended.failure {
             if !std::mem::replace(&mut ended.told, true) {
-                return Err((error.clone(), state));
+                return Err(ProviderOperationFailure::new(error.clone(), state));
             }
         }
         if unread {
-            return Err((AgentError::Backpressure, state));
+            return Err(ProviderOperationFailure::new(
+                AgentError::Backpressure,
+                state,
+            ));
         }
         ended.over = true;
         self.runs.push_back(Run {
@@ -446,11 +449,7 @@ impl Connection {
 
 impl ProviderSessionBackend for Connection {
     fn prepare_invocation(&self) -> ProviderOperationFuture<'_, ()> {
-        Box::pin(async {
-            step(&self.line, Line::live)
-                .map(|_| ())
-                .map_err(|(error, state)| ProviderOperationFailure::new(error, state))
-        })
+        Box::pin(async { step(&self.line, Line::live).map(|_| ()) })
     }
 
     fn supports_turn_cancel(&self) -> bool {
@@ -486,7 +485,10 @@ impl ProviderSessionBackend for Connection {
         Box::pin(async move {
             let number = match step(&self.line, Line::live) {
                 Ok(number) => number,
-                Err((error, state)) => return settled(None, Some(error), state),
+                Err(failure) => {
+                    let (error, state) = failure.into_parts();
+                    return settled(None, Some(error), state);
+                }
             };
             let mut line = self.line.subscribe();
             let prepared = tokio::select! {
