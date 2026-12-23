@@ -1,7 +1,4 @@
 //! Authenticated owner catalogue transport with bounded source-through-send ownership.
-//!
-//! `nessa_protocol::product::catalogue_read` maps generated DTOs. `ReadCatalogue` owns admission ordering; source
-//! workers own physical I/O and sync-engine validates finite passes and values.
 
 use super::super::passive_read::PUBLISHED_PASSIVE_READ_GRANTS;
 use super::super::state::ProductRouteState;
@@ -10,13 +7,13 @@ use crate::conversation::application::{
     ReadCatalogue, RecordReadLease,
 };
 use nessa_auth::application::{authorization::AuthorizeAction, session::AuthenticatedSession};
-use nessa_protocol::product::catalogue_read;
-use nessa_protocol::product::generated::{
+use nessa_contract_sessions::shapes::CatalogueReadErrorCode;
+use nessa_contract_sessions::shapes::{
     ConversationCatalogueHeadParams, ConversationCatalogueManifestParams,
     ConversationCatalogueResolveParams,
 };
+use nessa_product_codecs::catalogue_read;
 use nessa_protocol::product::passive_read::{decode_epoch, ReadEncodeError};
-use nessa_protocol::product_contract::generated::CatalogueReadErrorCode;
 use nessa_protocol::protocol::RequestFrame;
 use nessa_session_view::read_scope::ReadRefusal;
 

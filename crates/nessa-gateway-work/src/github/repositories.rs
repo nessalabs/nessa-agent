@@ -1,9 +1,10 @@
 use async_trait::async_trait;
+use nessa_contract_work::methods::GithubRepositories;
+use nessa_contract_work::methods::GithubRepositoriesError;
+use nessa_contract_work::shapes::{GithubRepositoriesResult, GithubRepository};
 use nessa_gateway_frame::{fit, Caller, Handle, Refused};
 use nessa_github::domain::GithubUserRead;
 use nessa_product_values::NoParams;
-use nessa_protocol::product::generated::{GithubRepositoriesResult, GithubRepository};
-use nessa_protocol::product::methods::{GithubRepositories, GithubRepositoriesError};
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
 use super::area::{Desk, Github};

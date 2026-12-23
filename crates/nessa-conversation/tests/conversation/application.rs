@@ -34,7 +34,7 @@ use nessa_agent_ports::agent_execution::providers::HarnessHostIdentity;
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_conversation_core::ConversationId;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::domain::{ConversationSummary, ConversationTitle};
 use nessa_session_view::view::{

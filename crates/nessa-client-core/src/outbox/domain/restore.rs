@@ -16,7 +16,7 @@ use super::{
     Cause, Delivery, Initiator, IntentEvent, LookupAnswer, PhoneFailure, PhoneIntent, PhoneOutcome,
     PhoneRecord, ReceiptEffect, ReceiptStage, SendAnswer, UnknownCause,
 };
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 
 /// Whether `incoming` should replace `stored`.
 ///

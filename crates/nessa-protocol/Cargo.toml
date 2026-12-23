@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version = "1.89"
 publish = false
-description = "What any client of the Nessa gateway needs to speak to it: wire frames, generated product DTOs, codecs, and native pairing framing"
+description = "What any client of the Nessa gateway needs to speak to it: wire frames, the handshake rules, and native pairing framing"
 
 [dependencies]
 base64 = "0.22"
@@ -23,6 +23,7 @@ url = "2"
 zeroize = "=1.9.0"
 
 [dev-dependencies]
+nessa-protocol = { path = "../nessa-protocol" }
 jsonschema = { version = "0.60.2", default-features = false }
 tempfile = "3"
 nessa-local-storage = { path = "../nessa-local-storage" }

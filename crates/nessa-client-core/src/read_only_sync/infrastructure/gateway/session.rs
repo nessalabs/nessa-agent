@@ -21,6 +21,31 @@ use crate::read_only_sync::application::{
     HeldFileRefusal, SubscriptionCode, SubscriptionRefusal,
 };
 use nessa_auth::adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport};
+use nessa_contract_desk::shapes::{FollowsChanged, FollowsEnded};
+use nessa_contract_people::shapes::GrantsFollowParams;
+use nessa_contract_sessions::shapes::{CatalogueReadErrorCode, RecordReadErrorCode};
+use nessa_contract_sessions::shapes::{
+    ConversationSubscribeResult, ConversationSubscriptionEndReason, ConversationSubscriptionEnded,
+};
+use nessa_contract_sessions::{
+    limits::TRANSCRIPT_STATES,
+    shapes::{ConversationSubscribeParams, ConversationUnsubscribeParams, ConversationViewed},
+};
+use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::{
+    limits::{
+        CONVERSATION_SUBSCRIPTION_ID_PATTERN, MAX_AUTH_CREDENTIAL_CHARACTERS,
+        MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
+        MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS,
+        PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION,
+    },
+    shapes::{
+        wire_shape_product_session_ready, wire_shape_session_authenticate_params,
+        wire_shape_session_challenge, ConversationViewCursor, EmptyResult, ProductClientMetadata,
+        ProductSessionReady, ProductSurface, ProductSurfaceKind, SessionAuthenticateParams,
+        SessionChallenge,
+    },
+};
 use nessa_protocol::clock::Clock;
 use nessa_protocol::pairing::{
     wire::{
@@ -28,27 +53,11 @@ use nessa_protocol::pairing::{
     },
     EnrollmentChannel, FrameReader, MAX_PROTECTED_RESPONSE_BYTES,
 };
-use nessa_protocol::product::generated::{
-    product_event, product_method, wire_shape_product_session_ready,
-    wire_shape_session_authenticate_params, wire_shape_session_challenge,
-    ConversationSubscribeParams, ConversationSubscribeResult, ConversationSubscriptionEndReason,
-    ConversationSubscriptionEnded, ConversationUnsubscribeParams, ConversationViewCursor,
-    ConversationViewed, EmptyResult, FollowsChanged, FollowsEnded, GrantsFollowParams,
-    ProductClientMetadata, ProductSessionReady, ProductSurface, ProductSurfaceKind,
-    SessionAuthenticateParams, SessionChallenge, CONVERSATION_SUBSCRIPTION_ID_PATTERN,
-    MAX_AUTH_CREDENTIAL_CHARACTERS, MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS,
-    MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS,
-    MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS, PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION,
-    TRANSCRIPT_STATES,
-};
 use nessa_protocol::product::handshake::{
     accepted_termination, authentication_close_reason, supports_product_version,
 };
 use nessa_protocol::product::passive_read::{
     conforming_view_cursor, encode_request, view_cursor_behind, ReadEncodeError,
-};
-use nessa_protocol::product_contract::generated::{
-    CatalogueReadErrorCode, ConversationErrorCode, RecordReadErrorCode,
 };
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage, ResponseFrame};
 use serde::de::DeserializeOwned;
@@ -269,16 +278,18 @@ impl Events {
     /// unexpected. A malformed termination is a protocol failure.
     fn observe(&mut self, event: EventFrame) -> Result<(), GatewayError> {
         match event.event.as_str() {
-            product_event::SESSION_TERMINATED => match accepted_termination(&event.payload) {
-                Some(termination) => Err(GatewayError::Closed(Some(termination.code))),
-                None => Err(GatewayError::Protocol),
-            },
-            product_event::CONVERSATION_VIEW => self.observe_view(event.payload),
-            product_event::CONVERSATION_SUBSCRIPTION_ENDED => {
+            nessa_product_values::events::SESSION_TERMINATED => {
+                match accepted_termination(&event.payload) {
+                    Some(termination) => Err(GatewayError::Closed(Some(termination.code))),
+                    None => Err(GatewayError::Protocol),
+                }
+            }
+            nessa_contract_sessions::events::CONVERSATION_VIEW => self.observe_view(event.payload),
+            nessa_contract_sessions::events::CONVERSATION_SUBSCRIPTION_ENDED => {
                 self.observe_subscription_end(event.payload)
             }
-            product_event::FOLLOWS_CHANGED => self.observe_change(event.payload),
-            product_event::FOLLOWS_ENDED => self.observe_end(event.payload),
+            nessa_contract_desk::events::FOLLOWS_CHANGED => self.observe_change(event.payload),
+            nessa_contract_desk::events::FOLLOWS_ENDED => self.observe_end(event.payload),
             _ => self.count_unexpected(),
         }
     }
@@ -582,7 +593,7 @@ impl Session {
             let challenge = loop {
                 match message {
                     OutgoingMessage::Event(event)
-                        if event.event == product_event::SESSION_CHALLENGE =>
+                        if event.event == nessa_product_values::events::SESSION_CHALLENGE =>
                     {
                         break shape_decode::<SessionChallenge>(
                             event.payload,
@@ -736,7 +747,7 @@ impl Session {
             ended: None,
         });
         let value = match self.rpc(
-            product_method::CONVERSATION_SUBSCRIBE,
+            nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE,
             params,
             RpcKind::Subscribe,
         ) {
@@ -793,7 +804,11 @@ impl Session {
             after,
         };
         let opened = self
-            .rpc(product_method::GRANTS_FOLLOW, &params, RpcKind::Subscribe)
+            .rpc(
+                nessa_contract_people::methods::names::GRANTS_FOLLOW,
+                &params,
+                RpcKind::Subscribe,
+            )
             .and_then(|answer| {
                 strict_decode::<EmptyResult>(answer).map_err(|error| self.fail(error))
             });
@@ -1011,7 +1026,7 @@ impl Session {
             .map(|inbox| inbox.id.clone())
             .ok_or(GatewayError::Busy)?;
         let value = self.rpc(
-            product_method::CONVERSATION_UNSUBSCRIBE,
+            nessa_contract_sessions::methods::names::CONVERSATION_UNSUBSCRIBE,
             &ConversationUnsubscribeParams {
                 subscription_id: id.clone(),
             },

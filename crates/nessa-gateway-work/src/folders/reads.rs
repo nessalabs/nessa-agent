@@ -1,14 +1,14 @@
 use async_trait::async_trait;
 use nessa_artifacts::application::Folder;
 use nessa_auth::domain::OwnerRef;
+use nessa_contract_work::methods::{FolderList, FolderListError};
+use nessa_contract_work::shapes::{
+    ArtifactFolder, ArtifactReach, FolderListParams, FolderListResult,
+};
 use nessa_conversation::domain::ChannelId;
 use nessa_conversation::library_wire::place_told;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::Method;
-use nessa_protocol::product::generated::{
-    ArtifactFolder, ArtifactReach, FolderListParams, FolderListResult,
-};
-use nessa_protocol::product::methods::{FolderList, FolderListError};
 
 use super::{malformed, FoldersArea, Unread};
 

@@ -3,11 +3,11 @@ mod handlers;
 use std::sync::Arc;
 
 use nessa_auth::application::ports::{AccessReader, Clock};
-use nessa_conversation::application::{ConversationCaller, ListedPermissionRule, RulePrincipal};
-use nessa_gateway_frame::Routes;
-use nessa_protocol::product::methods::{
+use nessa_contract_sessions::methods::{
     ConversationPermissionRules, ConversationRevokePermissionRule,
 };
+use nessa_conversation::application::{ConversationCaller, ListedPermissionRule, RulePrincipal};
+use nessa_gateway_frame::Routes;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RulesFailed {

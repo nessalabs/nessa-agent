@@ -1,19 +1,19 @@
 use async_trait::async_trait;
 use nessa_auth::application::org_publication::LeaveRequest;
+use nessa_contract_people::methods::{
+    EnterpriseInspectInvite, EnterpriseInspectInviteError, EnterpriseJoin, EnterpriseJoinError,
+    EnterpriseLeave, EnterpriseLeaveError, EnterpriseRepin, EnterpriseRepinError,
+};
+use nessa_contract_people::shapes::{
+    EnterpriseInspectInviteResult, EnterpriseJoinResult, EnterpriseLeaveResult,
+    EnterpriseRevisionResult, EnterpriseTokenParams,
+};
 use nessa_enterprise::domain::Refusal;
 use nessa_enterprise::link::application::{
     Asked, InspectInviteError, JoinOutcome, Left, Passed, RepinOutcome,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::{NoParams, SharedRefusal};
-use nessa_protocol::product::generated::{
-    EnterpriseInspectInviteResult, EnterpriseJoinResult, EnterpriseLeaveResult,
-    EnterpriseRevisionResult, EnterpriseTokenParams,
-};
-use nessa_protocol::product::methods::{
-    EnterpriseInspectInvite, EnterpriseInspectInviteError, EnterpriseJoin, EnterpriseJoinError,
-    EnterpriseLeave, EnterpriseLeaveError, EnterpriseRepin, EnterpriseRepinError,
-};
 
 use super::refusals::RefusedByEnterprise;
 use super::EnterpriseArea;

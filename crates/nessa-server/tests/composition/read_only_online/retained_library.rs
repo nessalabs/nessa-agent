@@ -18,10 +18,8 @@ use nessa_client_core::{
         RetainedEnrollmentClient, RetainedTranscript,
     },
 };
-use nessa_protocol::{
-    clock::Clock as MonotonicClock, pairing::wire::NativePairingStatus,
-    product::generated::ConversationViewCursor,
-};
+use nessa_product_values::shapes::ConversationViewCursor;
+use nessa_protocol::{clock::Clock as MonotonicClock, pairing::wire::NativePairingStatus};
 use nessa_session_view::domain::ConversationId;
 use serde_json::Value;
 use std::{

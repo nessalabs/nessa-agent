@@ -3,11 +3,10 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused, Routes};
 use nessa_product_values::{Method, SharedRefusal};
-use nessa_protocol::product::generated::{
-    ConversationCommandReceipt, ConversationCommandStage, ConversationMessageParams, ConversationMessageReceipt, ConversationMessageState, ConversationStopParams, ShareErrorCode,
-    ShareReceivedParams, ShareReceivedResult,
-};
-use nessa_protocol::product::methods::{ConversationMessage, ConversationStop, ShareReceived};
+use nessa_contract_people::shapes::{ShareErrorCode, ShareReceivedParams, ShareReceivedResult};
+use nessa_contract_sessions::shapes::{ConversationCommandReceipt, ConversationCommandStage, ConversationMessageParams, ConversationMessageReceipt, ConversationMessageState, ConversationStopParams};
+use nessa_contract_people::methods::ShareReceived;
+use nessa_contract_sessions::methods::{ConversationMessage, ConversationStop};
 use serde_json::{json, Value};
 
 pub(super) const STOP: &str = "conversation.stop";
