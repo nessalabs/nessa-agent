@@ -18,8 +18,8 @@ use super::{
 };
 use crate::agents::application::{AgentCredential, AgentCredentialKind, ProbeFailure};
 use nessa_catalog::application::CatalogSnapshot;
-use nessa_protocol::agents::AgentId;
 use nessa_types::agents::launch::ApiKeyLaunch;
+use nessa_types::agents::AgentId;
 use nessa_types::agents::{vendors, AgentDescriptor};
 
 /// A keyed agent: one whose descriptor says how it runs on a kept API key.

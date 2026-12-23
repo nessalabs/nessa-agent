@@ -3,7 +3,7 @@ use super::*;
 use crate::read_only_sync::domain::{
     Billing, Deferral, Interest, LinkSpec, Presence, Quote, Route, Subscription,
 };
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::catalogue::MAX_CATALOGUE_PAYLOAD_BYTES;
 use std::cell::Cell;
 use std::num::NonZeroU64;

@@ -91,7 +91,7 @@ fn model_request(root: &Path, provider: &str, model_id: &str) -> BindingRequest 
             documentation_url: "https://example.com".into(),
             provider_ids: Vec::new(),
         },
-        &nessa_protocol::agents::AgentRegistry::compiled(),
+        &nessa_types::agents::AgentRegistry::compiled(),
     )
     .unwrap();
     let config = AcpConfig {

@@ -10,9 +10,6 @@ use nessa_auth::{
     domain::{Action, AudienceId, Resource},
 };
 use nessa_cloud_contract::{Mode, PageAccess, PageKind, PageOptions, PageStanding};
-use nessa_protocol::conversation::view::{
-    ConversationPublishAccess, ConversationPublishAsk, ConversationPublishKind,
-};
 use nessa_publish::{
     application::{
         AuditRecord, Caller, CardAnswer, Offer, Outcome, PageAct, Pages, Publish, PublishFirst,
@@ -21,6 +18,9 @@ use nessa_publish::{
     domain::{public_address, PageProblem},
 };
 use nessa_publish_core::bounds::{is_name, is_note};
+use nessa_session_view::view::{
+    ConversationPublishAccess, ConversationPublishAsk, ConversationPublishKind,
+};
 use tokio::sync::watch;
 use url::Url;
 

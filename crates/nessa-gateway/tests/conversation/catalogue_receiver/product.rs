@@ -17,11 +17,10 @@ use conversation_support::{
     RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock,
 };
 use nessa_local_database::rusqlite::Connection;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId, ConversationSummary,
-};
-use nessa_protocol::conversation::read_scope::ReadRefusal;
+use nessa_types::agents::AgentId;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId, ConversationSummary};
+use nessa_session_view::read_scope::ReadRefusal;
 use nessa_protocol::product::catalogue_read;
 use nessa_protocol::product::generated::{
     CatalogueDescriptor, ConversationCatalogueHeadResult, ConversationCatalogueManifestResult,

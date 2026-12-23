@@ -14,11 +14,11 @@ sources:
   - "src/conversation/adapters/store/slice.ts"
   - "src/conversation/application/usecases/apply-view.ts"
   - "src/conversation/application/saved-tabs.ts"
-  - "crates/nessa-protocol/src/conversation/domain/conversation_summary.rs"
+  - "crates/nessa-session-view/src/domain/conversation_summary.rs"
   - "crates/nessa-conversation/src/application/service.rs"
   - "src/desktop/workspace/adapters/gateway/gateway-source.ts"
   - "verification/eval/desktop/stories/chat-rename.ts"
-  - "crates/nessa-protocol/src/conversation/catalogue_metadata.rs"
+  - "crates/nessa-session-view/src/catalogue_metadata.rs"
   - "src/conversation/ui/conversation-details.test.tsx"
   - "src/conversation/adapters/store/slice.test.ts"
   - "src/conversation/application/usecases/apply-view.test.ts"
@@ -87,7 +87,7 @@ stateDiagram-v2
 
 ## Further reading
 
-[Source](../../../../../src/panel/ui/app.tsx) · [Related source](../../../../../src/conversation/ui/conversation-details.tsx) · [Gateway title](../../../../../crates/nessa-protocol/src/conversation/domain/conversation_summary.rs) · [Related tests](../../../../../src/conversation/ui/conversation-details.test.tsx) · [Desktop rename story](../../../../../verification/eval/desktop/stories/chat-rename.ts)
+[Source](../../../../../src/panel/ui/app.tsx) · [Related source](../../../../../src/conversation/ui/conversation-details.tsx) · [Gateway title](../../../../../crates/nessa-session-view/src/domain/conversation_summary.rs) · [Related tests](../../../../../src/conversation/ui/conversation-details.test.tsx) · [Desktop rename story](../../../../../verification/eval/desktop/stories/chat-rename.ts)
 
 ## Model coverage
 
@@ -97,6 +97,6 @@ The panel tab owner, the gateway's title rule (`ConversationSummary::after_messa
 
 ## Bounded rule model
 
-The gateway's title rule is owned by `ConversationSummary` in nessa-protocol; the model holds it only as the input the panel tab reads. Two panel tabs, each on its own conversation, distinguish locally edited names from gateway titles. The gateway title of each conversation is none, the first message's, or a rename's. Renaming a tab targets its exact tab, marks the title as user-owned and leaves the gateway title alone (`LocalRenameStaysLocal`); later views cannot overwrite that choice (`EditedTitleRetained`). Empty trimmed names are refused. A message titles only an untitled conversation (`MessageKeepsTitle`), `conversation.rename` from another surface needs a listed conversation (one a person's message, or an agent's ask or reply, gave a summary), and a view reaching an unedited tab gives it the gateway's current title (`DerivedFollowsGateway`). The 120-character bound and detail-sheet fields are immutable projection/format contracts. Details show source evidence and do not authorize a tool or restart an agent. Tab restoration has its own identity model. The model checks design safety, not the implementation. It asserts no liveness and abstracts transport timing into nondeterministic completion order.
+The gateway's title rule is owned by `ConversationSummary` in nessa-session-view; the model holds it only as the input the panel tab reads. Two panel tabs, each on its own conversation, distinguish locally edited names from gateway titles. The gateway title of each conversation is none, the first message's, or a rename's. Renaming a tab targets its exact tab, marks the title as user-owned and leaves the gateway title alone (`LocalRenameStaysLocal`); later views cannot overwrite that choice (`EditedTitleRetained`). Empty trimmed names are refused. A message titles only an untitled conversation (`MessageKeepsTitle`), `conversation.rename` from another surface needs a listed conversation (one a person's message, or an agent's ask or reply, gave a summary), and a view reaching an unedited tab gives it the gateway's current title (`DerivedFollowsGateway`). The 120-character bound and detail-sheet fields are immutable projection/format contracts. Details show source evidence and do not authorize a tool or restart an agent. Tab restoration has its own identity model. The model checks design safety, not the implementation. It asserts no liveness and abstracts transport timing into nondeterministic completion order.
 
 Negative controls in `scripts/state-docs/probes/desktop.mjs`: a view that overwrites an edited tab breaks `EditedTitleRetained`; a message that retitles breaks `MessageKeepsTitle`; a panel rename sent to the gateway breaks `LocalRenameStaysLocal`; an unedited tab that keeps its first title after a rename elsewhere breaks `DerivedFollowsGateway`.

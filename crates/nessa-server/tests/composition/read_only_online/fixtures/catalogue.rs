@@ -8,10 +8,10 @@ use crate::conversation::domain::Creation;
 use crate::conversation::domain::{Conversation, ShareAccess};
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
 use nessa_conversation_stores::infrastructure::LocalConversationStore;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
+use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId, ConversationSummary,
 };
+use nessa_types::agents::AgentId;
 use std::io::{self, Write};
 use std::sync::Arc;
 use tokio::io::{stdin, AsyncBufReadExt, BufReader};

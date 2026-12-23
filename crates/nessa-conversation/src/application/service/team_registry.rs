@@ -9,12 +9,12 @@ use crate::application::{
 use crate::domain::ChannelId;
 use crate::domain::ProfileId;
 use nessa_auth::domain::{AppNamespace, GroupId, MembershipRole, OwnerRef};
+use nessa_conversation_core::ConversationId;
 use nessa_deployment_core::Revision;
 use nessa_mcp_authorization::application::team_connectors::{
     ConnectorApplied, ConnectorChange, ConnectorId, ConnectorSet, TeamConnector, TeamStoreError,
     GITHUB_APP_KIND,
 };
-use nessa_protocol::conversation::domain::ConversationId;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Eq, PartialEq)]

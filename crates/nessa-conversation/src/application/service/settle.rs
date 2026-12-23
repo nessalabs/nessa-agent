@@ -6,11 +6,9 @@ use crate::application::access_policy::{
 use crate::application::AskedOf;
 use crate::domain::Conversation;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::{
-    DecisionActor, DecisionSettings, OwnerAsk, SettleKind, Settlement,
-};
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::domain::agent_execution::executions::Initiator;
+use nessa_session_view::view::{DecisionActor, DecisionSettings, OwnerAsk, SettleKind, Settlement};
 use tokio::sync::OwnedMutexGuard;
 
 use super::turn_origins::TurnOrigin;

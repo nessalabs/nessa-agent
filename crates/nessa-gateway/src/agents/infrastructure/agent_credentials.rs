@@ -19,7 +19,7 @@ use serde::Deserialize;
 use crate::agents::application::{
     AgentCredential, AgentCredentialFailure, AgentCredentialKind, AgentCredentialSource,
 };
-use nessa_protocol::agents::AgentId;
+use nessa_types::agents::AgentId;
 
 const CREDENTIALS_JSON: &str =
     include_str!("../../../../../protocol/defaults/agent-credentials.json");

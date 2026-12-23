@@ -1,7 +1,7 @@
 use super::{list_entries, listed_ids, ConversationCaller, ConversationError, ConversationService};
 use crate::application::{ListedConversation, Reader};
 use crate::domain::{ChannelId, ConversationRefusal};
-use nessa_protocol::conversation::view::ConversationListEntry;
+use nessa_session_view::view::ConversationListEntry;
 
 /// The most chats one `share.chats` answer lists.
 pub const MAX_SHARED_CHATS: usize = 200;

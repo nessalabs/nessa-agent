@@ -83,7 +83,7 @@ fn status_script(body: &str) -> (tempfile::TempDir, AgentLaunchFiles) {
     std::fs::write(&script, format!("#!/bin/sh\n{body}\n")).unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
     let own_login =
-        nessa_sdk::infrastructure::acp::vendors::own_login(nessa_protocol::agents::AgentId::KIRO)
+        nessa_sdk::infrastructure::acp::vendors::own_login(nessa_types::agents::AgentId::KIRO)
             .expect("Kiro runs on its own login");
     let files = AgentLaunchFiles {
         command: script,

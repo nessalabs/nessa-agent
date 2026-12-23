@@ -7,11 +7,11 @@ use nessa_projection_core::pagination::{
     fit_tool_cap, next_fit_budget, resolve_transcript_end, PageStep, TranscriptPageStepper,
     TRANSCRIPT_PAGE_BYTES as PAGE_BYTES,
 };
-use nessa_protocol::conversation::domain::ConversationId;
 pub use nessa_protocol::product::generated::{
     SessionChild, SessionIdentity, TranscriptAttachment, TranscriptAttachmentRange, TranscriptPage,
     TranscriptTool, TranscriptTurn,
 };
+use nessa_session_view::domain::ConversationId;
 
 pub enum PageError {
     InvalidCursor,

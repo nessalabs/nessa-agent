@@ -22,10 +22,10 @@ use axum::{
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::{
-    conversation::domain::ConversationId,
     product::generated::PreviewOpenParams,
     protocol::{OutgoingMessage, RequestFrame},
 };
+use nessa_session_view::domain::ConversationId;
 use std::{
     collections::HashMap,
     sync::{

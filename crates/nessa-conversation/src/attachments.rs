@@ -18,7 +18,7 @@ use nessa_attachments::{
     domain::{Attachment, MediaType},
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::PublishedFile;
 use nessa_sdk::domain::agent_execution::prompts::ImageReference;
 use std::{future::Future, pin::Pin, sync::Arc};

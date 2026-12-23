@@ -10,7 +10,7 @@ use nessa_browser_contracts::{
     PublishedSite, ReadFinish, ReadMemory, ReadShape, Refusal, RequestId, ShotFinish, ShotMemory,
     ShotWire, TabId, WireRead, MAX_SCREENSHOT_BYTES, MAX_SCREENSHOT_LONG_EDGE_PX,
 };
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::permissions::{
     IdlePermissionRules, PermissionCaller, PermissionRules, RememberRequest,
 };
@@ -1890,7 +1890,7 @@ async fn spec_browser_037_a_tab_card_of_long_titles_and_hosts_stays_in_its_byte_
         .map(|tab| tab.title.len() + tab.site.len())
         .sum();
     assert!(
-        bytes <= nessa_protocol::conversation::view::MAX_BROWSER_CARD_TAB_BYTES,
+        bytes <= nessa_session_view::view::MAX_BROWSER_CARD_TAB_BYTES,
         "the rows fit the card's budget, so the review is never too large to show"
     );
     assert!(card.tabs_omitted > 0, "the tabs left out are counted");

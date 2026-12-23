@@ -12,7 +12,6 @@ use crate::conversation_test_support::{
 use crate::domain::Conversation;
 use crate::domain::Creation;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_sdk::application::agent_execution::sessions::StreamIncarnation;
 use nessa_sdk::application::agent_execution::sessions::{
     CommittedEvent, CommittedEventPage, CommittedEventReader, EventFuture, EventReadError,
@@ -20,6 +19,7 @@ use nessa_sdk::application::agent_execution::sessions::{
 };
 use nessa_sdk::domain::agent_execution::executions::{ExecutionId, ExecutionOutcome};
 use nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use std::{collections::VecDeque, sync::Mutex};
 use tokio::sync::oneshot;
 
@@ -45,7 +45,7 @@ async fn source_admission_cancel_and_deadline_release_the_tool_reader_slot() {
         let (release, read_release) = oneshot::channel();
         *metadata.metadata_load_gate.lock().unwrap() = Some((entered, read_release));
         let tools = ConversationTools::new(std::sync::Arc::new(
-            nessa_protocol::agents::AgentRegistry::compiled(),
+            nessa_types::agents::AgentRegistry::compiled(),
         ));
         tools.attach(service.clone());
         let (stop, stopped) = watch::channel(false);
@@ -271,7 +271,7 @@ async fn reader_open_reauthorization_and_read_obey_cancellation_and_setup_deadli
 async fn repeated_cancelled_observers_cannot_exceed_detached_source_capacity() {
     let (service, _provider, metadata, _storage) = support::fixture(ConversationLimits::default());
     let tools = ConversationTools::new(std::sync::Arc::new(
-        nessa_protocol::agents::AgentRegistry::compiled(),
+        nessa_types::agents::AgentRegistry::compiled(),
     ));
     tools.attach(service.clone());
     let mut releases = Vec::new();
