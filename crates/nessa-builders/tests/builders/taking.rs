@@ -516,6 +516,31 @@ async fn spec_pagebuild_012_a_copy_has_no_page() {
 }
 
 #[tokio::test]
+async fn spec_pagebuild_012_a_place_that_is_gone_makes_nothing_and_can_be_tried_again() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        both.service
+            .change(&both.page, |page| page.options.copies = true);
+        let me = caller();
+        let place = Place {
+            folder: Some("folder".into()),
+            project: None,
+        };
+        let copy = || both.maya.builders.copy(&me, "one", LINK, &place);
+        both.maya.shelf.lose_the_next_place();
+        let refused = copy().await.unwrap_err();
+        assert_eq!(refused, BuildersProblem::PlaceNotFound { project: false });
+        assert!(both.maya.shelf.artifacts().is_empty());
+        let records = both.maya.audit.records();
+        let ended = format!("{:?}", records.last().unwrap().outcome);
+        assert!(ended.contains("place_not_found"), "{ended}");
+        let copied = copy().await.unwrap();
+        assert_eq!(copy().await.unwrap(), copied);
+        assert_eq!(both.maya.shelf.artifacts().len(), 1);
+    }
+}
+
+#[tokio::test]
 async fn spec_pagebuild_012_copies_are_off() {
     for via in BOTH {
         let both = two_builders(via).await;

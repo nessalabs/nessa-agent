@@ -10,7 +10,7 @@ use crate::domain::ChannelId;
 use nessa_artifacts::{
     application::{
         Arrange, ArrangeAsk, Arranged, Artifact, ArtifactOwner, ArtifactWrite, Folder, FolderWalk,
-        ListedFolder, RequestScope, VersionAsk, VersionDraft, WriteTarget,
+        ListedFolder, RequestScope, VersionAsk, VersionDraft, WriteRequest, WriteTarget, Written,
     },
     domain::{FolderId, Place, ProjectId, ANCHORABLE_MEDIA_TYPE},
 };
@@ -19,7 +19,10 @@ use nessa_auth::{
     domain::{AppNamespace, Owner},
 };
 use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::sessions::{ArtifactId, ArtifactName, ArtifactSource};
+use nessa_sdk::{
+    application::agent_execution::sessions::{ArtifactId, ArtifactName, ArtifactSource},
+    domain::common::value_objects::MediaType,
+};
 use std::collections::HashMap;
 
 const NEW_DOCUMENT: &[u8] = b"\n";
@@ -56,6 +59,14 @@ pub enum LibraryChange {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewArtifact {
+    pub name: ArtifactName,
+    pub media_type: MediaType,
+    pub bytes: Vec<u8>,
+    pub place: Place,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FoldersPage {
     pub folders: Vec<Folder>,
     pub next: Option<u64>,
@@ -83,6 +94,19 @@ impl LibraryChange {
             },
             Self::MoveArtifact { id, place } => Arrange::MoveArtifact { id, place },
         }
+    }
+}
+
+pub fn library_place(folder: Option<&str>, channel: Option<&str>) -> Option<Place> {
+    match (folder, channel) {
+        (None, None) => Some(Place::Top),
+        (Some(id), None) => FolderId::parse(id).map(Place::Folder),
+        (None, Some(channel)) => ChannelId::new(channel)
+            .ok()
+            .as_ref()
+            .and_then(project_of)
+            .map(Place::Project),
+        (Some(_), Some(_)) => None,
     }
 }
 
@@ -268,9 +292,6 @@ impl ConversationService {
         name: ArtifactName,
         place: Place,
     ) -> Result<Artifact, ConversationError> {
-        let _admission = self.admit().await?;
-        let store = self.artifacts()?;
-        let author = caller.actor()?;
         let media_type = media_type_for(name.as_str());
         if media_type.as_str() != ANCHORABLE_MEDIA_TYPE {
             return Err(ConversationError::InvalidInput);
@@ -279,48 +300,96 @@ impl ConversationService {
             &caller.action_id,
             &serde_json::json!(["create", name.as_str(), place.to_string()]),
         )?;
+        let new = NewArtifact {
+            name,
+            media_type,
+            bytes: NEW_DOCUMENT.to_vec(),
+            place,
+        };
+        let _admission = self.admit().await?;
         let steady = self.inner.owner_moves.steady().await;
-        if let Some(made) = store
+        let made = match self.made_before(caller, &request).await? {
+            Some(made) => {
+                self.admit_owned(AccessAction::ArtifactArrange, caller, made.id, &steady)
+                    .await?;
+                made
+            }
+            None => self.make_new(caller, request, new, &steady).await?,
+        };
+        self.artifact_there(made.id).await
+    }
+
+    async fn made_before(
+        &self,
+        caller: &ConversationCaller,
+        request: &WriteRequest,
+    ) -> Result<Option<Written>, ConversationError> {
+        let author = caller.actor()?;
+        self.artifacts()?
             .answered(
                 RequestScope::Maker(author.principal_id().to_owned()),
-                author.clone(),
+                author,
                 request.clone(),
             )
             .await
-            .map_err(store_error)?
-        {
-            self.admit_owned(AccessAction::ArtifactArrange, caller, made.id, &steady)
-                .await?;
-            return self.artifact_there(made.id).await;
-        }
+            .map_err(store_error)
+    }
+
+    async fn make_new(
+        &self,
+        caller: &ConversationCaller,
+        request: WriteRequest,
+        new: NewArtifact,
+        steady: &OwnersSteady,
+    ) -> Result<Written, ConversationError> {
+        let store = self.artifacts()?;
+        let author = caller.actor()?;
         let owner = ArtifactOwner {
-            owner: self.owner_in(caller, &place, &steady).await?,
+            owner: self.owner_in(caller, &new.place, steady).await?,
             app: AppNamespace::DEFAULT,
         };
-        let made = store
-            .write(
-                NEW_DOCUMENT.to_vec(),
-                ArtifactWrite {
-                    target: WriteTarget::Unlinked {
-                        owner,
-                        name,
-                        fresh: fresh_id().ok_or(ConversationError::Unavailable)?,
-                        place,
-                    },
-                    ask: VersionAsk::Publish,
-                    request: Some(request),
-                    version: VersionDraft {
-                        media_type,
-                        source: ArtifactSource::Person,
-                        author,
-                        contributors: Vec::new(),
-                        recorded_at_ms: self.inner.clock.unix_milliseconds(),
-                    },
-                },
-            )
-            .await
-            .map_err(store_error)?;
-        self.artifact_there(made.id).await
+        let write = ArtifactWrite {
+            target: WriteTarget::Unlinked {
+                owner,
+                name: new.name,
+                fresh: fresh_id().ok_or(ConversationError::Unavailable)?,
+                place: new.place,
+            },
+            ask: VersionAsk::Publish,
+            request: Some(request),
+            version: VersionDraft {
+                media_type: new.media_type,
+                source: ArtifactSource::Person,
+                author,
+                contributors: Vec::new(),
+                recorded_at_ms: self.inner.clock.unix_milliseconds(),
+            },
+        };
+        store.write(new.bytes, write).await.map_err(store_error)
+    }
+
+    pub async fn make_artifact(
+        &self,
+        caller: ConversationCaller,
+        request: WriteRequest,
+        new: NewArtifact,
+    ) -> Result<Written, ConversationError> {
+        let service = self.clone();
+        supervised(async move { service.make_once(&caller, request, new).await }).await
+    }
+
+    async fn make_once(
+        &self,
+        caller: &ConversationCaller,
+        request: WriteRequest,
+        new: NewArtifact,
+    ) -> Result<Written, ConversationError> {
+        let _admission = self.admit().await?;
+        let steady = self.inner.owner_moves.steady().await;
+        match self.made_before(caller, &request).await? {
+            Some(made) => Ok(made),
+            None => self.make_new(caller, request, new, &steady).await,
+        }
     }
 
     pub async fn library_folders(
