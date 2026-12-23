@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 
-use crate::github::domain::AccessToken;
 use nessa_github::application::{AppPrivateKey, InstallationFacts};
+use nessa_github::domain::AccessToken;
 
 pub const TOKEN_MARGIN: Duration = Duration::from_secs(5 * 60);
 

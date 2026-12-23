@@ -1,6 +1,6 @@
 //! Real loopback HTTP cancellation, with a synthetic token and no provider traffic.
 use super::*;
-use crate::github::infrastructure::GithubApp;
+use nessa_github::application::GithubApp;
 use nessa_github_https::GithubHttps;
 use tokio::io::AsyncReadExt;
 
@@ -28,6 +28,7 @@ async fn cancelled_http_read_and_queued_read_release_disconnect() {
             fixture.store.clone(),
             fixture.audit.clone(),
             fixture.timer.clone(),
+            Arc::new(RunTasks),
         )
         .await,
     );

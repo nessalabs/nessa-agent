@@ -31,6 +31,10 @@ owns which crate may name which.
   Required scenarios: lost-answer, store-away, a-list-changes-nothing
 - **WORKAREA-007**: Every folder method first asks the area's door whether this caller may use the Library. A caller it refuses reaches nothing. A change is made as the caller, under the request's id.
   Required scenarios: the-door-refuses, as-the-caller, a-paired-device-through-the-real-gate, no-library
+- **WORKAREA-011**: What connecting, keeping, using and ending a GitHub sign-in does, for a person and for a team's app, is decided in `nessa-github-access`. It reaches GitHub, the vault, the audit and the signing key only through ports.
+  Required scenarios: the-border-check
+- **WORKAREA-012**: Work on a GitHub sign-in that outlives the request that asked for it (waiting for the person at GitHub, renewing a token, finishing a team app's registration) runs in the run of that request.
+  Required scenarios: the-spawner-keeps-its-run
 
 ## Plan
 
@@ -38,6 +42,8 @@ owns which crate may name which.
 | --- | --- | --- |
 | Use cases of plugins, and the ports `AppStore`, `AppsAudit`, `AppCredentialAuthority`, `AppConversations`, `AppProjects` | `nessa-installed-apps` | use cases |
 | The plugins' store and audit | `nessa-gateway-work` | adapters |
+| GitHub sign-in, the team's app and its tokens, and the ports `GithubTokenStore`, `GithubAccess`, `GithubAudit`, `GithubAppRegistry`, `AppJwtSigner`, `Tasks` | `nessa-github-access` | use cases |
+| The sign-in in the vault, its audit and the app's RSA signature | `nessa-gateway-work/src/github` | adapters |
 | Handlers of `folder.*`, and their port `Library` | `nessa-gateway-work/src/folders` | adapters |
 | Putting them together | `nessa-server/src/composition/installed_apps.rs` and `work_area.rs` | composition |
 
@@ -63,6 +69,9 @@ answers `unknown_method`: this gateway does not offer it. The methods of artifac
 
 What still sits in `nessa-gateway`, and why:
 
+- The handlers of `github.*`, which move next, and a `github` module that only
+  passes names on to `github_relay`. The webhook switch rewrites that relay,
+  so its files stay as they are until then.
 - The handlers of `apps.*`. They read and end transfers that belong to one
   connection, and the way in doesn't know the connection yet.
 - What a plugin itself calls (records, issues, artifacts). Plugins don't come
@@ -77,6 +86,10 @@ What still sits in `nessa-gateway`, and why:
 
 - WORKAREA-001: `nessa-installed-apps` in `scripts/architecture/crate-layers.json`,
   checked by `node scripts/check-architecture.mjs`.
+- WORKAREA-011: `nessa-github-access` in `scripts/architecture/crate-layers.json`,
+  checked by `node scripts/check-architecture.mjs`.
+- WORKAREA-012: `spec_workarea_012_sign_in_work_keeps_the_run_that_asked` in
+  `crates/nessa-gateway-work/tests/github.rs`.
 - WORKAREA-002: `store_work_keeps_its_run_and_a_broken_one_is_lost` in
   `crates/nessa-gateway-work/src/installed_apps/store.rs` for the real store, and
   `crates/nessa-installed-apps/tests/store_work.rs`.

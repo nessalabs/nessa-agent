@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
-use nessa_telemetry::Run;
+use crate::Tasks;
 use serde_json::Value;
 use tokio::{sync::watch, task::AbortHandle};
 use uuid::Uuid;
@@ -21,15 +21,15 @@ use super::ports::{
     AuditUnavailable, EndCause, GithubAccess, GithubAudit, GithubAuditEvent, GithubAuditRecord,
     GithubCaller, GithubTokenStore,
 };
-use crate::github::domain::{
-    AccessToken, ConnectEnd, GithubAccount, GithubReadKind, GithubRepository, GithubSignIn,
-    GithubStatus, GithubUserRead, GithubWriteKind,
-};
-use crate::timer::{within, Moment, Timer};
 use nessa_github::application::{
     account_step, poll_step, AccountStep, ApiFailure, DeviceCode, GithubApi, GithubReadFailure,
     PollStep,
 };
+use nessa_github::domain::{
+    AccessToken, ConnectEnd, GithubAccount, GithubReadKind, GithubRepository, GithubSignIn,
+    GithubStatus, GithubUserRead, GithubWriteKind,
+};
+use nessa_timer::{within, Moment, Timer};
 
 /// Why a change was not made as asked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,8 +72,8 @@ pub struct GithubLease {
 }
 
 impl GithubLease {
-    #[cfg(all(test, unix))]
-    pub(crate) fn for_tests(account: GithubAccount, token: AccessToken) -> Self {
+    #[cfg(feature = "test-support")]
+    pub fn for_tests(account: GithubAccount, token: AccessToken) -> Self {
         Self {
             generation: 1,
             serial: 1,
@@ -107,6 +107,7 @@ struct Inner {
     store: Arc<dyn GithubTokenStore>,
     audit: Arc<dyn GithubAudit>,
     timer: Arc<dyn Timer>,
+    tasks: Arc<dyn Tasks>,
     changes: Mutex<Option<(u64, GenerationGate)>>,
     sign_ins: AtomicU64,
     state: Mutex<State>,
@@ -177,6 +178,7 @@ impl GithubConnections {
         store: Arc<dyn GithubTokenStore>,
         audit: Arc<dyn GithubAudit>,
         timer: Arc<dyn Timer>,
+        tasks: Arc<dyn Tasks>,
     ) -> Self {
         let generation = access.generation();
         // The plaintext file is not the store. Remove it before asking whether
@@ -213,6 +215,7 @@ impl GithubConnections {
                 store,
                 audit,
                 timer,
+                tasks,
                 changes: Mutex::new(None),
                 sign_ins: AtomicU64::new(1),
                 state: Mutex::new(state),
@@ -685,14 +688,13 @@ impl GithubConnections {
         let published = inner
             .in_generation(generation, |state| {
                 let expires_at = inner.timer.now() + authorization.expires_in;
-                let poll = tokio::spawn(Run::here().carry(poll(
+                let poll = inner.tasks.spawn(Box::pin(poll(
                     Arc::downgrade(inner),
                     operation_id.clone(),
                     authorization.device_code,
                     authorization.interval,
                     expires_at,
-                )))
-                .abort_handle();
+                )));
                 *state = State::Connecting(Attempt {
                     generation,
                     operation_id: operation_id.clone(),
@@ -820,7 +822,7 @@ impl GithubConnections {
 
 /// What `disconnect` found held.
 enum Held {
-    SignedIn(crate::github::domain::GithubAccount),
+    SignedIn(nessa_github::domain::GithubAccount),
     Waiting,
     Nothing,
 }
@@ -876,7 +878,7 @@ impl Inner {
     ) -> tokio::sync::oneshot::Receiver<Option<AccessToken>> {
         let (tx, rx) = tokio::sync::oneshot::channel();
         let inner = self.clone();
-        tokio::spawn(Run::here().carry(async move {
+        self.tasks.spawn(Box::pin(async move {
             let outcome = inner
                 .refresh_after_unauthorized(generation, serial, &failed_token)
                 .await;

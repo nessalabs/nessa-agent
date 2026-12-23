@@ -1,10 +1,12 @@
 #![allow(clippy::disallowed_types)]
 
-use crate::application::{
+use nessa_changes::application::{
     BaseFacts, BlobRead, ChangesFuture, Opened, RepositoryReader, RepositoryRoot, SourceError,
     Tracked, TrackedRow, Untracked, UntrackedPath, WorktreeKind, WorktreeRead,
 };
-use crate::domain::{BlobHasher, ChangedStatus, ObjectFormat, ObjectId, RepoPath, GITLINK_MODE};
+use nessa_changes::domain::{
+    BlobHasher, ChangedStatus, ObjectFormat, ObjectId, RepoPath, GITLINK_MODE,
+};
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::io::{ErrorKind, Read, Write};
@@ -440,7 +442,7 @@ impl Git {
         };
         if metadata.file_type().is_symlink() {
             return Ok(std::fs::read_link(&full).ok().map(|target| {
-                crate::domain::blob_id(repository.format, &link_bytes(target.as_os_str()))
+                nessa_changes::domain::blob_id(repository.format, &link_bytes(target.as_os_str()))
             }));
         }
         if !metadata.is_file() {
@@ -840,5 +842,5 @@ impl RepositoryReader for GitRepositoryReader {
 }
 
 #[cfg(test)]
-#[path = "../../tests/infrastructure/git.rs"]
+#[path = "../tests/reader.rs"]
 mod tests;

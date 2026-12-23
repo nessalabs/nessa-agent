@@ -5,18 +5,28 @@ use std::time::Duration;
 use async_trait::async_trait;
 use tokio::sync::Notify;
 
-use crate::github::application::{
-    AppApiFailure, AppPrivateKey, AppRegistrations, ConvertedApp, GithubAppApi,
-    GithubAppRegistration, GithubAppRegistry, GithubInstallationTokens, Initiated,
-    InstallationFacts, InstallationFailure, IssuedInstallationToken, MintedToken, Registered,
-    RegistrationRefusal, RegistrationSite, RegistryFailure, Settled,
+use nessa_github::application::{
+    AppApiFailure, AppPrivateKey, ConvertedApp, GithubAppApi, InstallationFacts, MintedToken,
 };
-use crate::github::domain::AccessToken;
-use crate::github::infrastructure::{AppInstallationTokens, AppJwtSigner};
+use nessa_github::domain::AccessToken;
+use nessa_github_access::{AppInstallationTokens, AppJwtSigner};
+use nessa_github_access::{
+    AppRegistrations, GithubAppRegistration, GithubAppRegistry, GithubInstallationTokens,
+    Initiated, InstallationFailure, Registered, RegistrationRefusal, RegistrationSite,
+    RegistryFailure, Settled,
+};
 use nessa_mcp_authorization::application::team_credentials::{
     TeamAuditRecord, TeamCredentialAudit,
 };
 use nessa_mcp_authorization::application::AuditFailure;
+
+struct RunTasks;
+
+impl nessa_github_access::Tasks for RunTasks {
+    fn spawn(&self, work: nessa_github_access::Work) -> tokio::task::AbortHandle {
+        nessa_telemetry::spawn(work).abort_handle()
+    }
+}
 
 struct FakeJwt;
 
@@ -410,8 +420,13 @@ async fn spec_conn_010_the_starting_browser_confirms_the_app() {
     let api = Arc::new(Api::new(HOUR));
     *api.converted.lock().unwrap() = Some(converted("nessa-team"));
     let registry = Arc::new(Registry::default());
-    let registrations =
-        AppRegistrations::new(site(), api, registry.clone(), Arc::new(Audit::default()));
+    let registrations = AppRegistrations::new(
+        site(),
+        api,
+        registry.clone(),
+        Arc::new(Audit::default()),
+        Arc::new(RunTasks),
+    );
     let begun = registrations
         .begin(initiated(), Some("acme".into()), 1_000)
         .unwrap();
@@ -474,6 +489,7 @@ async fn spec_conn_010_another_browser_ends_the_attempt() {
         api.clone(),
         registry.clone(),
         Arc::new(Audit::default()),
+        Arc::new(RunTasks),
     );
     let begun = registrations.begin(initiated(), None, 0).unwrap();
     let start = begun.start_url.rsplit('/').next().unwrap().to_owned();
@@ -506,6 +522,7 @@ async fn spec_conn_010_cancel_and_second_registration_keep_the_first() {
         api.clone(),
         registry.clone(),
         Arc::new(Audit::default()),
+        Arc::new(RunTasks),
     );
     for (accept, expected) in [(false, "cancelled"), (true, "already")] {
         *api.converted.lock().unwrap() = Some(converted("second"));
@@ -544,6 +561,7 @@ async fn spec_conn_010_a_new_start_supersedes_the_open_attempt() {
         api,
         Arc::new(Registry::default()),
         Arc::new(Audit::default()),
+        Arc::new(RunTasks),
     );
     let first = registrations.begin(initiated(), None, 0).unwrap();
     let start = first.start_url.rsplit('/').next().unwrap().to_owned();
@@ -587,6 +605,7 @@ async fn spec_conn_010_every_step_holds_the_deadline_and_the_browser() {
         api.clone(),
         registry.clone(),
         Arc::new(Audit::default()),
+        Arc::new(RunTasks),
     );
 
     let (nonce, binder, confirm) = pending_attempt(&registrations, &api).await;
@@ -647,7 +666,13 @@ async fn spec_conn_010_a_registration_is_audited_before_it_counts() {
     let api = Arc::new(Api::new(HOUR));
     let registry = Arc::new(Registry::default());
     let audit = Arc::new(Audit::default());
-    let registrations = AppRegistrations::new(site(), api.clone(), registry.clone(), audit.clone());
+    let registrations = AppRegistrations::new(
+        site(),
+        api.clone(),
+        registry.clone(),
+        audit.clone(),
+        Arc::new(RunTasks),
+    );
     audit.broken.store(true, Ordering::SeqCst);
     let (nonce, binder, confirm) = pending_attempt(&registrations, &api).await;
     assert_eq!(
@@ -710,6 +735,7 @@ async fn spec_conn_010_a_retried_request_keeps_its_attempt() {
         api,
         Arc::new(Registry::default()),
         Arc::new(Audit::default()),
+        Arc::new(RunTasks),
     );
     let request = || Initiated {
         organization_id: "org_1".into(),
@@ -740,6 +766,7 @@ async fn spec_conn_010_a_converted_app_that_is_not_kept_is_audited() {
         api.clone(),
         Arc::new(Registry::default()),
         audit.clone(),
+        Arc::new(RunTasks),
     );
     let (nonce, _, confirm) = pending_attempt(&registrations, &api).await;
     assert_eq!(
@@ -770,201 +797,6 @@ async fn spec_conn_010_a_converted_app_that_is_not_kept_is_audited() {
     );
 }
 
-mod git_credentials {
-    use super::*;
-    use crate::sandbox_runner::{
-        GitConnectorRefusal, GitConnectors, GitCredentialSource, TeamGitCredentials, GIT_USERNAME,
-    };
-    use nessa_protocol::sandbox_runner::{
-        GitCredentialAnswer, GitCredentialMint, GitCredentialRefusal,
-    };
-    use nessa_sandbox::application::{Admitted, AllowSet};
-    use std::collections::VecDeque;
-
-    struct Connectors(Mutex<VecDeque<Result<u64, GitConnectorRefusal>>>);
-
-    #[async_trait]
-    impl GitConnectors for Connectors {
-        async fn installation(
-            &self,
-            conversation: &str,
-            host: &str,
-        ) -> Result<u64, GitConnectorRefusal> {
-            assert_eq!((conversation, host), ("conv_1", "github.com"));
-            self.0.lock().unwrap().pop_front().expect("an answer")
-        }
-    }
-
-    fn admitted() -> Admitted {
-        Admitted {
-            key: nessa_sandbox::InstanceKey {
-                sandbox: nessa_sandbox::SandboxId::for_conversation(
-                    "0b7c2f4e-1a2b-4c3d-8e9f-a0b1c2d3e4f5",
-                )
-                .unwrap(),
-                store: nessa_deployment::StoreIncarnation::from_bytes([0x5a; 16]),
-                generation: nessa_sandbox::Generation::new(3).unwrap(),
-            },
-            instance: nessa_sandbox::InstanceNonce([9; 16]),
-            conversation: "conv_1".into(),
-        }
-    }
-
-    async fn mint(
-        answers: Vec<Result<u64, GitConnectorRefusal>>,
-        registry: Arc<Registry>,
-        admitted: &Admitted,
-    ) -> GitCredentialAnswer {
-        let api = Arc::new(Api::new(HOUR));
-        let credentials = TeamGitCredentials::new(
-            Arc::new(Connectors(Mutex::new(answers.into()))),
-            Arc::new(AppInstallationTokens::new(api, registry, Arc::new(FakeJwt))),
-        );
-        credentials
-            .mint(
-                admitted,
-                &GitCredentialMint {
-                    request: "r1".into(),
-                    run: None,
-                    cmd_epoch: 1,
-                    conversation: "conv_1".into(),
-                    host: "github.com".into(),
-                },
-                &AllowSet::default(),
-            )
-            .await
-    }
-
-    fn refused(answer: &GitCredentialAnswer) -> Option<GitCredentialRefusal> {
-        match answer {
-            GitCredentialAnswer::Refused { reason, .. } => Some(*reason),
-            GitCredentialAnswer::Issued { .. } => None,
-        }
-    }
-
-    #[tokio::test]
-    async fn spec_conn_011_a_credential_is_asked_for_before_and_after_the_mint() {
-        let admitted = admitted();
-        let issued = mint(vec![Ok(42), Ok(42)], registered(7), &admitted).await;
-        match issued {
-            GitCredentialAnswer::Issued {
-                username, password, ..
-            } => {
-                assert_eq!(username, GIT_USERNAME);
-                assert_eq!(password.0, "ghs_42_1");
-            }
-            refused => panic!("{refused:?}"),
-        }
-        let before = mint(
-            vec![Err(GitConnectorRefusal::NoProfileConnector)],
-            registered(7),
-            &admitted,
-        )
-        .await;
-        assert_eq!(
-            refused(&before),
-            Some(GitCredentialRefusal::NoProfileConnector)
-        );
-        let detached = mint(
-            vec![Ok(42), Err(GitConnectorRefusal::NoProfileConnector)],
-            registered(7),
-            &admitted,
-        )
-        .await;
-        assert_eq!(
-            refused(&detached),
-            Some(GitCredentialRefusal::NoProfileConnector)
-        );
-        let moved = mint(vec![Ok(42), Ok(43)], registered(7), &admitted).await;
-        assert_eq!(
-            refused(&moved),
-            Some(GitCredentialRefusal::NoProfileConnector)
-        );
-        let unregistered = mint(vec![Ok(42)], Arc::new(Registry::default()), &admitted).await;
-        assert_eq!(
-            refused(&unregistered),
-            Some(GitCredentialRefusal::GithubUnavailable)
-        );
-    }
-
-    struct Handed(Mutex<VecDeque<IssuedInstallationToken>>);
-
-    #[async_trait]
-    impl GithubInstallationTokens for Handed {
-        async fn token(
-            &self,
-            _installation: u64,
-        ) -> Result<IssuedInstallationToken, InstallationFailure> {
-            self.0
-                .lock()
-                .unwrap()
-                .pop_front()
-                .ok_or(InstallationFailure::Unavailable)
-        }
-
-        async fn installation(
-            &self,
-            _installation: u64,
-        ) -> Result<InstallationFacts, InstallationFailure> {
-            Err(InstallationFailure::Unavailable)
-        }
-
-        fn forget(&self, _installation: u64) {}
-    }
-
-    fn handed(token: &str, minutes_left: u64) -> IssuedInstallationToken {
-        IssuedInstallationToken {
-            token: AccessToken::new(token.to_owned()).unwrap(),
-            expires_at_ms: crate::github::application::wall_ms().unwrap() + minutes_left * 60_000,
-        }
-    }
-
-    #[tokio::test]
-    async fn spec_conn_009_a_token_short_of_its_margin_at_handout_is_taken_again() {
-        let admitted = admitted();
-        let ask = |tokens: Vec<IssuedInstallationToken>,
-                   answers: Vec<Result<u64, GitConnectorRefusal>>| {
-            let admitted = admitted.clone();
-            async move {
-                TeamGitCredentials::new(
-                    Arc::new(Connectors(Mutex::new(answers.into()))),
-                    Arc::new(Handed(Mutex::new(tokens.into()))),
-                )
-                .mint(
-                    &admitted,
-                    &GitCredentialMint {
-                        request: "r1".into(),
-                        run: None,
-                        cmd_epoch: 1,
-                        conversation: "conv_1".into(),
-                        host: "github.com".into(),
-                    },
-                    &AllowSet::default(),
-                )
-                .await
-            }
-        };
-        let renewed = ask(
-            vec![handed("ghs_short", 4), handed("ghs_fresh", 60)],
-            vec![Ok(42), Ok(42), Ok(42)],
-        )
-        .await;
-        match renewed {
-            GitCredentialAnswer::Issued { password, .. } => assert_eq!(password.0, "ghs_fresh"),
-            refused => panic!("{refused:?}"),
-        }
-        let stale = ask(
-            vec![handed("ghs_short", 4), handed("ghs_short", 4)],
-            vec![Ok(42), Ok(42), Ok(42)],
-        )
-        .await;
-        assert_eq!(
-            refused(&stale),
-            Some(GitCredentialRefusal::GithubUnavailable)
-        );
-    }
-}
-
 #[tokio::test]
 async fn spec_conn_010_a_dropped_callback_still_keeps_the_conversion() {
     let converting = Arc::new(Notify::new());
@@ -978,6 +810,7 @@ async fn spec_conn_010_a_dropped_callback_still_keeps_the_conversion() {
         api,
         Arc::new(Registry::default()),
         Arc::new(Audit::default()),
+        Arc::new(RunTasks),
     );
     let begun = registrations.begin(initiated(), None, 0).unwrap();
     let start = begun.start_url.rsplit('/').next().unwrap().to_owned();

@@ -892,16 +892,15 @@ struct StoredGithubApp {
 }
 
 #[async_trait]
-impl nessa_gateway::github::application::GithubAppRegistry for DeploymentSecrets {
+impl nessa_github_access::GithubAppRegistry for DeploymentSecrets {
     async fn read(
         &self,
     ) -> Result<
-        Option<nessa_gateway::github::application::GithubAppRegistration>,
-        nessa_gateway::github::application::RegistryFailure,
+        Option<nessa_github_access::GithubAppRegistration>,
+        nessa_github_access::RegistryFailure,
     > {
-        use nessa_gateway::github::application::{
-            AppPrivateKey, GithubAppRegistration, RegistryFailure,
-        };
+        use nessa_github::application::AppPrivateKey;
+        use nessa_github_access::{GithubAppRegistration, RegistryFailure};
         let secrets = self.clone();
         let found = nessa_telemetry::blocking(move || {
             let at = SecretRef::new(SecretScope::Org, GITHUB_APP).map_err(|_| ())?;
@@ -926,12 +925,9 @@ impl nessa_gateway::github::application::GithubAppRegistry for DeploymentSecrets
 
     async fn create(
         &self,
-        registration: &nessa_gateway::github::application::GithubAppRegistration,
-    ) -> Result<
-        nessa_gateway::github::application::Registered,
-        nessa_gateway::github::application::RegistryFailure,
-    > {
-        use nessa_gateway::github::application::{Registered, RegistryFailure};
+        registration: &nessa_github_access::GithubAppRegistration,
+    ) -> Result<nessa_github_access::Registered, nessa_github_access::RegistryFailure> {
+        use nessa_github_access::{Registered, RegistryFailure};
         let body = Zeroizing::new(
             serde_json::to_vec(&StoredGithubApp {
                 app_id: registration.app_id,

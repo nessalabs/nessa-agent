@@ -10,8 +10,8 @@ summary: Every gateway read of GitHub with the person's sign-in goes through one
   back as an ETag, and a 304 is served the body that ETag named.
 sources:
   - docs/state/tla/services/gateway/GithubReadBudget.tla
-  - crates/nessa-gateway/src/github/application/budget.rs
-  - crates/nessa-gateway/src/github/application/connections.rs
+  - crates/nessa-github-access/src/budget.rs
+  - crates/nessa-github-access/src/connections.rs
   - crates/nessa-github/src/application/ports.rs
   - crates/nessa-github-https/src/api.rs
 diagramLinks: {}
