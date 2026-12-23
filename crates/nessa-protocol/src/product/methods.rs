@@ -1571,7 +1571,7 @@ impl Method for ServerHealth {
     const NAME: &'static str = "server.health";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("server.read");
+    const GRANT: Option<&'static str> = Some("machines.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = Value;
@@ -1582,7 +1582,7 @@ impl Method for ServerReach {
     const NAME: &'static str = "server.reach";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("server.read");
+    const GRANT: Option<&'static str> = Some("machines.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::ServerReachResult;
@@ -1902,7 +1902,7 @@ impl Method for ConversationRecordsHead {
     const NAME: &'static str = "conversation.recordsHead";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::RecordReads;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("sessions.history");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = dto::ConversationRecordsHeadParams;
     type Answer = dto::ConversationRecordsHeadResult;
@@ -1913,7 +1913,7 @@ impl Method for ConversationRecordsPage {
     const NAME: &'static str = "conversation.recordsPage";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::RecordReads;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("sessions.history");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = dto::ConversationRecordsPageParams;
     type Answer = dto::ConversationRecordsPageResult;
@@ -2276,7 +2276,7 @@ impl Method for ArtifactRead {
     const NAME: &'static str = "artifact.read";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::ArtifactReads;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactReadParams;
     type Answer = dto::ArtifactReadResult;
@@ -2287,7 +2287,7 @@ impl Method for ArtifactGet {
     const NAME: &'static str = "artifact.get";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactGetParams;
     type Answer = dto::ArtifactGetResult;
@@ -2298,7 +2298,7 @@ impl Method for ArtifactVersions {
     const NAME: &'static str = "artifact.versions";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactVersionsParams;
     type Answer = dto::ArtifactVersionsResult;
@@ -2309,7 +2309,7 @@ impl Method for ArtifactLibrary {
     const NAME: &'static str = "artifact.library";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactLibraryParams;
     type Answer = dto::ArtifactLibraryResult;
@@ -2320,7 +2320,7 @@ impl Method for ArtifactOpened {
     const NAME: &'static str = "artifact.opened";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactOpenedParams;
     type Answer = dto::ArtifactOpenedResult;
@@ -2364,7 +2364,7 @@ impl Method for RecordList {
     const NAME: &'static str = "record.list";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("records.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppRecordListParams;
     type Answer = dto::AppRecordListResult;
@@ -2375,7 +2375,7 @@ impl Method for RecordRead {
     const NAME: &'static str = "record.read";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("records.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppRecordReadParams;
     type Answer = dto::AppRecordReadResult;
@@ -2408,7 +2408,7 @@ impl Method for ReferenceOpen {
     const NAME: &'static str = "reference.open";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("window.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ReferenceOpenParams;
     type Answer = dto::ReferenceOpenResult;
@@ -2419,7 +2419,7 @@ impl Method for ArtifactComments {
     const NAME: &'static str = "artifact.comments";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactCommentsParams;
     type Answer = dto::ArtifactCommentsResult;
@@ -2430,7 +2430,7 @@ impl Method for ArtifactReplies {
     const NAME: &'static str = "artifact.replies";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactRepliesParams;
     type Answer = dto::ArtifactRepliesResult;
@@ -2496,7 +2496,7 @@ impl Method for AgentAccountList {
     const NAME: &'static str = "agentAccount.list";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("server.read");
+    const GRANT: Option<&'static str> = Some("agents.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::AgentAccountListResult;
@@ -2573,7 +2573,7 @@ impl Method for AgentsList {
     const NAME: &'static str = "agents.list";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("server.read");
+    const GRANT: Option<&'static str> = Some("agents.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::AgentsListResult;
@@ -2584,7 +2584,7 @@ impl Method for AgentsDescribe {
     const NAME: &'static str = "agents.describe";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("server.read");
+    const GRANT: Option<&'static str> = Some("agents.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::AgentsDescribeResult;
@@ -2628,7 +2628,7 @@ impl Method for AgentsFollow {
     const NAME: &'static str = "agents.follow";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("server.read");
+    const GRANT: Option<&'static str> = Some("agents.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AgentsFollowParams;
     type Answer = dto::EmptyResult;
@@ -2650,7 +2650,7 @@ impl Method for AgentsRuntimeStatus {
     const NAME: &'static str = "agents.runtimeStatus";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("server.read");
+    const GRANT: Option<&'static str> = Some("agents.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::AgentsRuntimeStatusResult;
@@ -2716,7 +2716,7 @@ impl Method for ConversationCatalogueHead {
     const NAME: &'static str = "conversation.catalogueHead";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::RecordReads;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("sessions.history");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = dto::ConversationCatalogueHeadParams;
     type Answer = dto::ConversationCatalogueHeadResult;
@@ -2727,7 +2727,7 @@ impl Method for ConversationCatalogueManifest {
     const NAME: &'static str = "conversation.catalogueManifest";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::RecordReads;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("sessions.history");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = dto::ConversationCatalogueManifestParams;
     type Answer = dto::ConversationCatalogueManifestResult;
@@ -2738,7 +2738,7 @@ impl Method for ConversationCatalogueResolve {
     const NAME: &'static str = "conversation.catalogueResolve";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::RecordReads;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("sessions.history");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = dto::ConversationCatalogueResolveParams;
     type Answer = dto::ConversationCatalogueResolveResult;
@@ -3101,7 +3101,7 @@ impl Method for AppsTransferRead {
     const NAME: &'static str = "apps.transferRead";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("plugins.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppsTransferReadParams;
     type Answer = dto::AppsTransferReadResult;
@@ -3112,7 +3112,7 @@ impl Method for PhoneEndpoint {
     const NAME: &'static str = "phone.endpoint";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("server.read");
+    const GRANT: Option<&'static str> = Some("machines.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PhoneEndpointParams;
     type Answer = dto::PhoneDiscovery;
@@ -3277,7 +3277,7 @@ impl Method for DevicesList {
     const NAME: &'static str = "devices.list";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("server.read");
+    const GRANT: Option<&'static str> = Some("machines.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::DevicesListResult;
@@ -3431,7 +3431,7 @@ impl Method for RemoteList {
     const NAME: &'static str = "remote.list";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("server.read");
+    const GRANT: Option<&'static str> = Some("machines.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::RemoteListResult;
@@ -3860,7 +3860,7 @@ impl Method for ConversationWhoami {
     const NAME: &'static str = "conversation.whoami";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("sessions.history");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ConversationWhoamiParams;
     type Answer = dto::SessionIdentity;
@@ -3871,7 +3871,7 @@ impl Method for ConversationReadTranscript {
     const NAME: &'static str = "conversation.readTranscript";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("sessions.history");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ConversationReadTranscriptParams;
     type Answer = dto::TranscriptPage;
@@ -3882,7 +3882,7 @@ impl Method for ConversationSearchTranscript {
     const NAME: &'static str = "conversation.searchTranscript";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("sessions.history");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ConversationSearchTranscriptParams;
     type Answer = dto::TranscriptPage;
@@ -3893,7 +3893,7 @@ impl Method for ConversationReadAttachment {
     const NAME: &'static str = "conversation.readAttachment";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::ArtifactReads;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("sessions.history");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ConversationReadAttachmentParams;
     type Answer = dto::TranscriptAttachmentRange;
@@ -4433,7 +4433,7 @@ impl Method for VoiceRead {
     const NAME: &'static str = "voice.read";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("voice.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::VoiceReadParams;
     type Answer = dto::VoiceReadResult;
@@ -5214,7 +5214,7 @@ impl Method for EnterprisePeople {
     const NAME: &'static str = "enterprise.people";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("organization.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::EnterprisePeopleParams;
     type Answer = dto::EnterprisePeopleResult;
@@ -5324,7 +5324,7 @@ impl Method for VisitorStatement {
     const NAME: &'static str = "visitor.statement";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("visitor.statement");
+    const GRANT: Option<&'static str> = Some("organization.visit");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::VisitorStatementParams;
     type Answer = dto::VisitorStatementResult;
@@ -5720,7 +5720,7 @@ impl Method for ArtifactChats {
     const NAME: &'static str = "artifact.chats";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactChatsParams;
     type Answer = dto::ArtifactChatsResult;
@@ -5753,7 +5753,7 @@ impl Method for ArtifactFollow {
     const NAME: &'static str = "artifact.follow";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ArtifactFollowParams;
     type Answer = dto::EmptyResult;
@@ -5764,7 +5764,7 @@ impl Method for FolderList {
     const NAME: &'static str = "folder.list";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::FolderListParams;
     type Answer = dto::FolderListResult;
@@ -5819,7 +5819,7 @@ impl Method for DocJoin {
     const NAME: &'static str = "doc.join";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::ArtifactReads;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("docs.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::DocJoinParams;
     type Answer = dto::DocJoinResult;
@@ -5830,7 +5830,7 @@ impl Method for DocKeep {
     const NAME: &'static str = "doc.keep";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::ArtifactReads;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("docs.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::DocKeepParams;
     type Answer = dto::DocKeepResult;
@@ -5841,7 +5841,7 @@ impl Method for DocPersonKey {
     const NAME: &'static str = "doc.personKey";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("docs.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::DocPersonKeyResult;
@@ -5852,7 +5852,7 @@ impl Method for DocPart {
     const NAME: &'static str = "doc.part";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::ArtifactReads;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("docs.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::DocPartParams;
     type Answer = dto::DocPartResult;
@@ -5874,7 +5874,7 @@ impl Method for DocPresence {
     const NAME: &'static str = "doc.presence";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("docs.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::DocPresenceParams;
     type Answer = dto::EmptyResult;
@@ -5896,7 +5896,7 @@ impl Method for DocLeave {
     const NAME: &'static str = "doc.leave";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("docs.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::DocLeaveParams;
     type Answer = dto::EmptyResult;

@@ -222,7 +222,8 @@ impl RegisterWebhook<'_> {
                     organization_id: intent.issue.membership.organization_id.clone(),
                 })
                 .await
-                .map_err(RegistrationFailure::Auth)?;
+                .map_err(RegistrationFailure::Auth)?
+                .credentials;
             if current
                 .iter()
                 .any(|saved| saved.organization_id != intent.issue.membership.organization_id)

@@ -5163,6 +5163,7 @@ dependencies = [
  "nessa-session-view",
  "nessa-timer",
  "nessa-types",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",

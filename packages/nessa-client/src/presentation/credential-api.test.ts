@@ -68,17 +68,27 @@ it("follows credential pages and refuses a non-advancing continuation", async ()
     expiresAt: null,
     revokedAt: null,
     grants: Array.from({ length: 17 }, (_, i) => ({
-      action: "conversation.read",
+      action: "sessions.history",
       resource: { organizationId: "org", id: `conversation-${i}` },
     })),
   })
-  const first = { credentials: [credential("a")], next: "a" }
+  const first = { credentials: [credential("a")], outdated: ["a"], next: "a" }
   const request = vi
     .fn()
     .mockResolvedValueOnce(first)
     .mockResolvedValueOnce({ credentials: [credential("b")] })
   const api = createCredentialApi({ request }, () => "unused")
-  expect(await api.list()).toEqual({ credentials: [credential("a"), credential("b")] })
+  expect(await api.list()).toEqual({
+    credentials: [credential("a"), credential("b")],
+    outdated: new Set(["a"]),
+  })
+  for (const outdated of ["a", ["b"]]) {
+    request.mockResolvedValueOnce({ credentials: [credential("a")], outdated })
+    await expect(api.list()).rejects.toThrow("outdated")
+  }
+  request.mockClear()
+  request.mockResolvedValueOnce(first).mockResolvedValueOnce({ credentials: [] })
+  await api.list()
   expect(request.mock.calls).toEqual([
     ["credential.list", {}],
     ["credential.list", { after: "a" }],

@@ -338,14 +338,10 @@ async fn gateway_child() {
                 credential_id: uuid(),
                 issued_at: SystemClock.unix_seconds(),
                 expires_at: None,
-                grants: nessa_types::permissions::work_and(&[
-                    "server.read",
-                    "conversation.read",
-                    "credential.manage",
-                ])
-                .into_iter()
-                .map(grant)
-                .collect(),
+                grants: nessa_types::permissions::person_and(&["credential.manage"])
+                    .into_iter()
+                    .map(grant)
+                    .collect(),
             })
             .unwrap();
         (gateway, organization, owner, Some(boot.evidence))
