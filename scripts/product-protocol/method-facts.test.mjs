@@ -21,7 +21,7 @@ const real = {
 }
 const facts = methodFacts(real)
 
-const CHANGES_WITHOUT_REQUEST_ID = 162
+const CHANGES_WITHOUT_REQUEST_ID = 163
 
 const small = (fact, { hint, name = "things.rename" } = {}) =>
   methodFacts({
@@ -29,12 +29,21 @@ const small = (fact, { hint, name = "things.rename" } = {}) =>
     methods: { "a.b": { params: "P" } },
     defs: {
       P: {
-        properties: { revision: {}, thingId: {}, requestId: {}, note: {} },
-        required: ["revision", "thingId", "requestId"],
+        properties: {
+          revision: { type: "integer" },
+          digest: { type: "string" },
+          thingId: {},
+          requestId: {},
+          note: {},
+        },
+        required: ["revision", "digest", "thingId", "requestId"],
       },
     },
     hints: hint === undefined ? {} : { "a.b": { readOnly: hint } },
-    names: { methods: { "a.b": { name } }, fields: { P: { revision: "ifRevision" } } },
+    names: {
+      methods: { "a.b": { name } },
+      fields: { P: { revision: "ifRevision", digest: "ifRevision" } },
+    },
   })
 
 test("[CONTRACT-011|test|every-method-has-a-row] a method without a row, or a row without a method, is refused", () => {
@@ -76,18 +85,22 @@ test("[CONTRACT-012|test|safe-for-a-reason] a change is safe only for a required
   assert.equal(change({ ends: "thingId" }, "calls.endCall")["a.b"].repeat, "safe")
   assert.throws(() => change({}), /for its guard or for what it ends/)
   assert.throws(() => change({ guard: "revision", ends: "thingId" }), /for its guard or/)
-  assert.throws(() => change({ proof: "crates/a.rs::b" }), /for its guard or/)
+  assert.throws(() => change({ proofs: ["crates/a.rs::b"] }), /for its guard or/)
   assert.throws(() => change({ guard: "note" }), /not a required param/)
   assert.throws(() => change({ guard: "thingId" }), /not a revision guard/)
+  assert.throws(() => change({ guard: "digest" }), /can come back/)
   assert.throws(() => change({ ends: "thingId" }), /does not end anything/)
   assert.throws(() => change({ ends: "thingId" }, "things.removed"), /does not end/)
 })
 
 test("[CONTRACT-013|test|remembered-is-proven] a remembered method names a test that is there", () => {
   const change = (fact) => small({ changes: true, repeat: "remembered", ...fact })
-  assert.equal(change({ proof: "crates/a/b.rs::c" })["a.b"].repeat, "remembered")
-  assert.throws(() => change({}), /names the test that proves it/)
-  assert.throws(() => change({ proof: "a.rs" }), /names the test that proves it/)
+  assert.equal(change({ proofs: ["crates/a/b.rs::c"] })["a.b"].repeat, "remembered")
+  assert.throws(() => change({}), /names the tests that prove it/)
+  assert.throws(
+    () => change({ proofs: ["crates/a.rs::b", "a.rs"] }),
+    /names the tests that prove it/,
+  )
   assert.throws(
     () =>
       methodFacts({
@@ -97,14 +110,18 @@ test("[CONTRACT-013|test|remembered-is-proven] a remembered method names a test 
           "group.rename": {
             changes: true,
             repeat: "remembered",
-            proof: "crates/a/b.rs::c",
+            proofs: ["crates/a/b.rs::c"],
           },
         },
       }),
     /needs a requestId/,
   )
-  for (const [method, { proof }] of Object.entries(table)) {
-    if (proof === undefined) continue
+  assert.throws(() => change({ proofs: [] }), /names the tests that prove it/)
+  const proven = Object.entries(table).flatMap(([method, { proofs = [] }]) =>
+    proofs.map((proof) => [method, proof]),
+  )
+  assert.ok(proven.length > 0)
+  for (const [method, proof] of proven) {
     const [path, name] = proof.split("::")
     assert.ok(existsSync(at(path)), `${method}: ${path}`)
     assert.match(

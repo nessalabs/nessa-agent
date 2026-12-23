@@ -16,7 +16,7 @@ of the wire, and the compiler should tell them when they disagree.
 
 - `protocol/product/manifest.json` is the only list of methods and
   `protocol/product/v1.json` the only owner of their shapes. Everything here is
-  generated from those two and `surface-hints.json`.
+  generated from those two, `method-facts.json` and `names.json`.
 - Nothing on the wire changes. A shared refusal has its new name in code and is
   spelled as today's answers spell it, so `busy` and `unavailable` are still one
   code on the wire. Handlers spell some of them in other ways: a reused
@@ -39,11 +39,18 @@ of the wire, and the compiler should tell them when they disagree.
   into the manifest once the main branch is merged into this build.
 - "Changes something" means something that outlives the connection. Following and
   its end change nothing in that sense.
-- A row is careful: a change is `once` until somebody shows otherwise. Creating a
-  session, sharing, publishing a draft and inviting to a page are near
-  `remembered`, and `once` until a test repeats them with the same and with other
-  params. An ending counts as safe only by an id that is never used again, so
-  uninstalling a plugin and deleting a box, whose ids can come back, are `once`.
+- A row is careful: a change is `once` until a test of that method repeats it
+  unchanged and with other params. Creating a session, renaming and linking, the
+  account key, and page changes other than publishing are `once` for now. The
+  account key's owner keeps request ids in memory only, so a repeat after a
+  restart would run again.
+- An ending is safe only when its id is never used again. Uninstalling a plugin,
+  deleting a box, removing a remote gateway, a helper note and a permission rule
+  are `once`: their ids come back or carry a newer decision. So is a change
+  guarded by a digest, because old content brings an old digest back.
+- Owners keep what they answered for a while, not for ever: artifacts and folders
+  the last 4096 requests, copies 30 days. A repeat comes soon after the first
+  send, never days later.
 - Nineteen method names are also names of shapes (`person.invite` and
   `PersonInvite`), so the method types have a module of their own.
 
@@ -71,9 +78,9 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: the-count-only-falls
 - **CONTRACT-011**: Each method has one row saying whether it changes something and what a repeat does. A method without a row stops the generator.
   Required scenarios: every-method-has-a-row, unknown-words
-- **CONTRACT-012**: A change is safe to repeat only when it needs the revision the caller read, or ends one thing by an id that is never used again.
+- **CONTRACT-012**: A change is safe to repeat only when it needs the revision the caller read, a number that only grows, or ends one thing by an id that is never used again.
   Required scenarios: safe-for-a-reason
-- **CONTRACT-013**: A change whose first answer is remembered names the test that repeats it.
+- **CONTRACT-013**: A change whose first answer is remembered names the tests that repeat it.
   Required scenarios: remembered-is-proven
 - **CONTRACT-014**: The number of changes that take no request id never grows.
   Required scenarios: the-count-only-falls

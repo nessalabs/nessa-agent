@@ -650,7 +650,7 @@ import type {
   WorkspacePublishResult,
 } from "./product"
 
-/** Every product method by its wire name, with the params it takes and what it answers. A request id belongs to the call, so it is not among the params. */
+/** Every product method by its wire name, with the params it takes and what it answers. The request id of a change belongs to the call, so it is not among the params. */
 export interface ProductMethods {
   "session.authenticate": {
     params: SessionAuthenticateParams

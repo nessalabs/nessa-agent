@@ -1,5 +1,5 @@
 const promises = ["safe", "remembered", "once"]
-const fields = ["changes", "repeat", "guard", "ends", "proof"]
+const fields = ["changes", "repeat", "guard", "ends", "proofs"]
 const endingVerb = /^(delete|remove|revoke|cancel|close|end|deny)([A-Z]|$)/
 
 export function methodFacts({ facts, methods, defs, hints, names }) {
@@ -18,7 +18,7 @@ export function methodFacts({ facts, methods, defs, hints, names }) {
       }
       for (const key of Object.keys(fact))
         if (!fields.includes(key)) refuse(`unknown field ${key}`)
-      const { changes, repeat, guard, ends, proof } = fact
+      const { changes, repeat, guard, ends, proofs } = fact
       if (typeof changes !== "boolean") refuse("changes must be true or false")
       if (!promises.includes(repeat))
         refuse(`repeat must be one of ${promises.join(", ")}`)
@@ -27,7 +27,7 @@ export function methodFacts({ facts, methods, defs, hints, names }) {
       const params = methods[method].params
       const takes = params === null ? {} : (defs[params].properties ?? {})
       const required = params === null ? [] : (defs[params].required ?? [])
-      const reasons = [guard, ends, proof].filter((reason) => reason !== undefined)
+      const reasons = [guard, ends, proofs].filter((reason) => reason !== undefined)
       if (!changes) {
         if (repeat !== "safe" || reasons.length)
           refuse("a method that changes nothing is safe to repeat, for no other reason")
@@ -35,12 +35,14 @@ export function methodFacts({ facts, methods, defs, hints, names }) {
       }
       if (repeat === "once" && reasons.length) refuse("once needs no reason")
       if (repeat === "safe") {
-        if (reasons.length !== 1 || proof !== undefined)
+        if (reasons.length !== 1 || proofs !== undefined)
           refuse("a change is safe to repeat for its guard or for what it ends")
         if (!required.includes(guard ?? ends))
           refuse(`${guard ?? ends} is not a required param`)
         if (guard !== undefined && names.fields[params]?.[guard] !== "ifRevision")
           refuse(`${guard} is not a revision guard in names.json`)
+        if (guard !== undefined && takes[guard].type !== "integer")
+          refuse(`${guard} is not a number that only grows, so it can come back`)
         if (
           ends !== undefined &&
           !endingVerb.test(names.methods[method].name.split(".").at(-1))
@@ -48,8 +50,13 @@ export function methodFacts({ facts, methods, defs, hints, names }) {
           refuse(`${names.methods[method].name} does not end anything`)
       }
       if (repeat === "remembered") {
-        if (reasons.length !== 1 || !/^crates\/.+\.rs::\w+$/.test(proof ?? ""))
-          refuse("remembered names the test that proves it, as path::test")
+        if (
+          reasons.length !== 1 ||
+          !Array.isArray(proofs) ||
+          proofs.length === 0 ||
+          !proofs.every((proof) => /^crates\/.+\.rs::\w+$/.test(proof))
+        )
+          refuse("remembered names the tests that prove it, as path::test")
         if (!required.includes("requestId")) refuse("remembered needs a requestId")
       }
       return [method, { changes, repeat, requestId: Object.hasOwn(takes, "requestId") }]
@@ -73,7 +80,7 @@ export function typescriptMethodRules(facts) {
 export interface ProductMethodRule {
   readonly changes: boolean
   readonly repeat: "safe" | "remembered" | "once"
-  /** Whether the params take the call's request id. */
+  /** Whether the change carries the id of its call. A read that asks about a request keeps that id in its params. */
   readonly requestId: boolean
 }
 

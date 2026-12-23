@@ -1631,7 +1631,7 @@ impl Method for AppsTransferWrite {
 pub struct AppsTransferRead;
 impl Method for AppsTransferRead {
     const NAME: &'static str = "apps.transferRead";
-    const CHANGES: bool = false;
+    const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.read");
     type Params = dto::AppsTransferReadParams;

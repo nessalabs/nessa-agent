@@ -39,20 +39,21 @@
   "conversation.send": {
     "changes": true,
     "repeat": "remembered",
-    "proof": "crates/nessa-conversation/tests/conversation/mutation_commands.rs::a_submit_identity_conflicts_with_changed_bytes_or_a_creation_request"
+    "proofs": [
+      "crates/nessa-conversation/tests/conversation/mutation_commands.rs::a_settled_submit_reopens_without_enqueueing_again",
+      "crates/nessa-conversation/tests/conversation/mutation_commands.rs::a_submit_identity_conflicts_with_changed_bytes_or_a_creation_request"
+    ]
   },
-  "conversation.steer": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-conversation/tests/conversation/mutation_commands.rs::a_submit_identity_conflicts_with_changed_bytes_or_a_creation_request"
-  },
+  "conversation.steer": { "changes": true, "repeat": "once" },
   "conversation.remove": { "changes": true, "repeat": "once" },
   "conversation.stop": { "changes": true, "repeat": "once" },
   "conversation.receipt": { "changes": false, "repeat": "safe" },
   "conversation.message": {
     "changes": true,
     "repeat": "remembered",
-    "proof": "crates/nessa-gateway/tests/product/socket/subscriptions.rs::a_retried_note_answers_its_first_receipt_and_another_conflicts"
+    "proofs": [
+      "crates/nessa-gateway/tests/product/socket/subscriptions.rs::a_retried_note_answers_its_first_receipt_and_another_conflicts"
+    ]
   },
   "conversation.messageStatus": { "changes": false, "repeat": "safe" },
   "conversation.answer": { "changes": true, "repeat": "once" },
@@ -73,7 +74,7 @@
   "decision.setHelper": { "changes": true, "repeat": "safe", "guard": "baseRev" },
   "decision.helperQueue": { "changes": false, "repeat": "safe" },
   "decision.showAnyway": { "changes": true, "repeat": "once" },
-  "decision.forgetNote": { "changes": true, "repeat": "safe", "ends": "noteId" },
+  "decision.forgetNote": { "changes": true, "repeat": "once" },
   "project.rules": { "changes": false, "repeat": "safe" },
   "rule.change": { "changes": true, "repeat": "once" },
   "conversation.delete": { "changes": true, "repeat": "safe", "ends": "conversationId" },
@@ -86,7 +87,10 @@
   "artifact.revise": {
     "changes": true,
     "repeat": "remembered",
-    "proof": "crates/nessa-artifacts/tests/artifacts/store.rs::spec_artstore_003_the_same_request_is_answered_once"
+    "proofs": [
+      "crates/nessa-artifacts/tests/artifacts/store.rs::spec_artstore_003_the_same_request_is_answered_once",
+      "crates/nessa-conversation/tests/conversation/publish_file.rs::a_revise_answers_its_retry_once_and_every_answer_lets_its_upload_go"
+    ]
   },
   "artifact.save": { "changes": true, "repeat": "once" },
   "tab.open": { "changes": true, "repeat": "once" },
@@ -100,13 +104,11 @@
   "artifact.comment": {
     "changes": true,
     "repeat": "remembered",
-    "proof": "crates/nessa-artifacts/tests/artifacts/comments.rs::spec_artstore_017_a_retried_comment_writes_nothing_more"
+    "proofs": [
+      "crates/nessa-artifacts/tests/artifacts/comments.rs::spec_artstore_017_a_retried_comment_writes_nothing_more"
+    ]
   },
-  "artifact.reply": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-artifacts/tests/artifacts/comments.rs::spec_artstore_017_a_retried_comment_writes_nothing_more"
-  },
+  "artifact.reply": { "changes": true, "repeat": "once" },
   "artifact.resolve": { "changes": true, "repeat": "once" },
   "attachment.begin": { "changes": true, "repeat": "once" },
   "attachment.write": { "changes": true, "repeat": "once" },
@@ -114,7 +116,9 @@
   "agentAccount.add": {
     "changes": true,
     "repeat": "remembered",
-    "proof": "crates/nessa-gateway/src/agents/application/accounts/tests.rs::a_retry_answers_the_first_account_and_another_add_under_its_id_is_refused"
+    "proofs": [
+      "crates/nessa-gateway/src/agents/application/accounts/tests.rs::a_retry_answers_the_first_account_and_another_add_under_its_id_is_refused"
+    ]
   },
   "agentAccount.rename": {
     "changes": true,
@@ -125,7 +129,9 @@
   "agentAccount.setKey": {
     "changes": true,
     "repeat": "remembered",
-    "proof": "crates/nessa-gateway/src/agents/application/accounts/tests.rs::a_key_retry_answers_its_first_result_and_another_key_under_its_id_is_refused"
+    "proofs": [
+      "crates/nessa-gateway/src/agents/application/accounts/tests.rs::a_key_retry_answers_its_first_result_and_another_key_under_its_id_is_refused"
+    ]
   },
   "agentAccount.remove": {
     "changes": true,
@@ -139,7 +145,10 @@
   "agents.setLaunchSource": {
     "changes": true,
     "repeat": "remembered",
-    "proof": "crates/nessa-gateway/src/agents/infrastructure/launch_sources.rs::a_request_id_reused_for_another_choice_is_refused_and_a_retry_finishes"
+    "proofs": [
+      "crates/nessa-gateway/src/agents/infrastructure/launch_sources.rs::a_retry_of_a_finished_command_never_undoes_a_later_one",
+      "crates/nessa-gateway/src/agents/infrastructure/launch_sources.rs::a_request_id_reused_for_another_choice_is_refused_and_a_retry_finishes"
+    ]
   },
   "agents.setNativeHooks": { "changes": true, "repeat": "once" },
   "agents.subscribe": { "changes": false, "repeat": "safe" },
@@ -159,8 +168,8 @@
   "mcp.sendMessage": { "changes": true, "repeat": "once" },
   "mcp.updateModelContext": { "changes": true, "repeat": "once" },
   "mcpServers.list": { "changes": false, "repeat": "safe" },
-  "mcpServers.save": { "changes": true, "repeat": "safe", "guard": "revision" },
-  "mcpServers.remove": { "changes": true, "repeat": "safe", "guard": "revision" },
+  "mcpServers.save": { "changes": true, "repeat": "once" },
+  "mcpServers.remove": { "changes": true, "repeat": "once" },
   "mcpServers.inspect": { "changes": true, "repeat": "once" },
   "mcpServers.authorize": { "changes": true, "repeat": "once" },
   "mcpServers.revoke": { "changes": true, "repeat": "once" },
@@ -185,7 +194,7 @@
   "apps.stop": { "changes": true, "repeat": "once" },
   "apps.transferBegin": { "changes": true, "repeat": "once" },
   "apps.transferWrite": { "changes": true, "repeat": "once" },
-  "apps.transferRead": { "changes": false, "repeat": "safe" },
+  "apps.transferRead": { "changes": true, "repeat": "once" },
   "phone.endpoint": { "changes": false, "repeat": "safe" },
   "phone.authorize": { "changes": true, "repeat": "once" },
   "phone.status": { "changes": false, "repeat": "safe" },
@@ -217,7 +226,7 @@
   "peer.follow": { "changes": true, "repeat": "once" },
   "remote.list": { "changes": false, "repeat": "safe" },
   "remote.add": { "changes": true, "repeat": "once" },
-  "remote.remove": { "changes": true, "repeat": "safe", "ends": "id" },
+  "remote.remove": { "changes": true, "repeat": "once" },
   "remote.credential": { "changes": true, "repeat": "once" },
   "grants.subscribe": { "changes": false, "repeat": "safe" },
   "grants.page": { "changes": false, "repeat": "safe" },
@@ -228,31 +237,29 @@
   "conversation.share": {
     "changes": true,
     "repeat": "remembered",
-    "proof": "crates/nessa-conversation/tests/conversation/store.rs::a_retried_share_replays_its_answer_and_never_undoes_a_later_unshare"
+    "proofs": [
+      "crates/nessa-conversation/tests/conversation/store.rs::a_retried_share_replays_its_answer_and_never_undoes_a_later_unshare"
+    ]
   },
-  "conversation.unshare": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-conversation/tests/conversation/store.rs::a_retried_share_replays_its_answer_and_never_undoes_a_later_unshare"
-  },
+  "conversation.unshare": { "changes": true, "repeat": "once" },
   "conversation.shares": { "changes": false, "repeat": "safe" },
   "directory.share": {
     "changes": true,
     "repeat": "remembered",
-    "proof": "crates/nessa-conversation/tests/conversation/directory_grants.rs::a_retried_request_answers_its_first_change_and_a_reused_id_conflicts"
+    "proofs": [
+      "crates/nessa-conversation/tests/conversation/directory_grants.rs::a_retried_request_answers_its_first_change_and_a_reused_id_conflicts"
+    ]
   },
   "directory.revoke": {
     "changes": true,
     "repeat": "remembered",
-    "proof": "crates/nessa-conversation/tests/conversation/directory_grants.rs::a_retried_request_answers_its_first_change_and_a_reused_id_conflicts"
+    "proofs": [
+      "crates/nessa-conversation/tests/conversation/directory_grants.rs::a_retried_request_answers_its_first_change_and_a_reused_id_conflicts"
+    ]
   },
   "directory.grants": { "changes": false, "repeat": "safe" },
   "conversation.permissionRules": { "changes": false, "repeat": "safe" },
-  "conversation.revokePermissionRule": {
-    "changes": true,
-    "repeat": "safe",
-    "ends": "ruleId"
-  },
+  "conversation.revokePermissionRule": { "changes": true, "repeat": "once" },
   "workspace.publish": { "changes": true, "repeat": "once" },
   "workspace.answer": { "changes": true, "repeat": "once" },
   "workspace.arrange": { "changes": true, "repeat": "once" },
@@ -350,7 +357,7 @@
   "issue.readText": { "changes": false, "repeat": "safe" },
   "issue.update": { "changes": true, "repeat": "safe", "guard": "version" },
   "issue.setStatus": { "changes": true, "repeat": "safe", "guard": "version" },
-  "issue.handOff": { "changes": true, "repeat": "safe", "guard": "version" },
+  "issue.handOff": { "changes": true, "repeat": "once" },
   "issue.setHelper": { "changes": true, "repeat": "safe", "guard": "version" },
   "issue.comment": { "changes": true, "repeat": "once" },
   "issue.linkExternal": { "changes": true, "repeat": "safe", "guard": "version" },
@@ -445,16 +452,8 @@
   "guest.hangUp": { "changes": true, "repeat": "once" },
   "visitor.statement": { "changes": true, "repeat": "once" },
   "budget.list": { "changes": false, "repeat": "safe" },
-  "budget.set": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-gateway/tests/product/budgets.rs::spec_budget_001_request_id_names_one_command"
-  },
-  "budget.remove": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-gateway/tests/product/budgets.rs::spec_budget_001_request_id_names_one_command"
-  },
+  "budget.set": { "changes": true, "repeat": "safe", "guard": "revision" },
+  "budget.remove": { "changes": true, "repeat": "safe", "guard": "revision" },
   "modelUsage.list": { "changes": false, "repeat": "safe" },
   "usage.summary": { "changes": false, "repeat": "safe" },
   "modelAccount.get": { "changes": false, "repeat": "safe" },
@@ -486,48 +485,35 @@
   "artifact.create": {
     "changes": true,
     "repeat": "remembered",
-    "proof": "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_a_lost_answer_is_given_again"
+    "proofs": [
+      "crates/nessa-conversation/tests/conversation/artifact_library/places.rs::spec_folder_009_a_new_artifact_needs_no_chat_and_is_made_once"
+    ]
   },
-  "artifact.rename": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_a_lost_answer_is_given_again"
-  },
+  "artifact.rename": { "changes": true, "repeat": "once" },
   "artifact.move": {
     "changes": true,
     "repeat": "remembered",
-    "proof": "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_a_lost_answer_is_given_again"
+    "proofs": [
+      "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_a_request_sent_again_gets_its_first_answer"
+    ]
   },
   "artifact.delete": { "changes": true, "repeat": "safe", "ends": "artifactId" },
   "artifact.chats": { "changes": false, "repeat": "safe" },
-  "artifact.link": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-artifacts/tests/artifacts/store.rs::spec_artstore_025_a_request_sent_again_never_links_or_unlinks_twice"
-  },
-  "artifact.unlink": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-artifacts/tests/artifacts/store.rs::spec_artstore_025_a_request_sent_again_never_links_or_unlinks_twice"
-  },
+  "artifact.link": { "changes": true, "repeat": "once" },
+  "artifact.unlink": { "changes": true, "repeat": "once" },
   "artifact.subscribe": { "changes": false, "repeat": "safe" },
   "artifact.unsubscribe": { "changes": false, "repeat": "safe" },
   "folder.list": { "changes": false, "repeat": "safe" },
   "folder.create": {
     "changes": true,
     "repeat": "remembered",
-    "proof": "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_a_lost_answer_is_given_again"
+    "proofs": [
+      "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_a_request_sent_again_gets_its_first_answer",
+      "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_one_id_makes_an_artifact_or_arranges_never_both"
+    ]
   },
-  "folder.rename": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_a_lost_answer_is_given_again"
-  },
-  "folder.move": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_a_lost_answer_is_given_again"
-  },
+  "folder.rename": { "changes": true, "repeat": "once" },
+  "folder.move": { "changes": true, "repeat": "once" },
   "folder.delete": { "changes": true, "repeat": "safe", "ends": "folderId" },
   "doc.join": { "changes": true, "repeat": "once" },
   "doc.keep": { "changes": true, "repeat": "once" },
@@ -546,36 +532,18 @@
   "page.publish": {
     "changes": true,
     "repeat": "remembered",
-    "proof": "crates/nessa-publish/tests/pages/changes.rs::spec_pagepub_006_a_used_request_id_changes_nothing_else"
+    "proofs": [
+      "crates/nessa-publish/tests/pages/publishing.rs::spec_pagepub_006_one_request_id_means_one_thing"
+    ]
   },
-  "page.restore": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-publish/tests/pages/changes.rs::spec_pagepub_006_a_used_request_id_changes_nothing_else"
-  },
+  "page.restore": { "changes": true, "repeat": "once" },
   "page.restoreSave": { "changes": true, "repeat": "once" },
-  "page.setAccess": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-publish/tests/pages/changes.rs::spec_pagepub_006_a_used_request_id_changes_nothing_else"
-  },
-  "page.setOptions": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-publish/tests/pages/changes.rs::spec_pagepub_006_a_used_request_id_changes_nothing_else"
-  },
-  "page.setLive": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-publish/tests/pages/changes.rs::spec_pagepub_006_a_used_request_id_changes_nothing_else"
-  },
+  "page.setAccess": { "changes": true, "repeat": "once" },
+  "page.setOptions": { "changes": true, "repeat": "once" },
+  "page.setLive": { "changes": true, "repeat": "once" },
   "page.setServerUnlock": { "changes": true, "repeat": "once" },
-  "page.takeDown": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-publish/tests/pages/changes.rs::spec_pagepub_006_a_used_request_id_changes_nothing_else"
-  },
-  "page.delete": { "changes": true, "repeat": "safe", "ends": "pageId" },
+  "page.takeDown": { "changes": true, "repeat": "once" },
+  "page.delete": { "changes": true, "repeat": "once" },
   "page.invite": { "changes": true, "repeat": "once" },
   "page.setRole": { "changes": true, "repeat": "once" },
   "page.removePerson": { "changes": true, "repeat": "once" },
@@ -589,75 +557,35 @@
   "copies.set": {
     "changes": true,
     "repeat": "remembered",
-    "proof": "crates/nessa-copies/tests/copies/changes.rs::the_same_request_gives_the_same_answer_and_a_reused_one_is_refused"
+    "proofs": [
+      "crates/nessa-copies/tests/copies/changes.rs::the_same_request_gives_the_same_answer_and_a_reused_one_is_refused"
+    ]
   },
   "copies.setArtifact": {
     "changes": true,
     "repeat": "remembered",
-    "proof": "crates/nessa-copies/tests/copies/changes.rs::the_same_request_gives_the_same_answer_and_a_reused_one_is_refused"
+    "proofs": [
+      "crates/nessa-copies/tests/copies/changes.rs::the_same_request_gives_the_same_answer_and_a_reused_one_is_refused"
+    ]
   },
   "copies.computers": { "changes": false, "repeat": "safe" },
   "copies.list": { "changes": false, "repeat": "safe" },
   "copies.find": { "changes": false, "repeat": "safe" },
   "copies.read": { "changes": false, "repeat": "safe" },
   "accountKey.status": { "changes": false, "repeat": "safe" },
-  "accountKey.create": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-account-key/tests/keeper.rs::spec_keyrun_006_the_same_request_makes_one_change"
-  },
-  "accountKey.requestApproval": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-account-key/tests/keeper.rs::spec_keyrun_006_the_same_request_makes_one_change"
-  },
-  "accountKey.confirmRequest": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-account-key/tests/keeper.rs::spec_keyrun_006_the_same_request_makes_one_change"
-  },
-  "accountKey.cancelRequest": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-account-key/tests/keeper.rs::spec_keyrun_006_the_same_request_makes_one_change"
-  },
+  "accountKey.create": { "changes": true, "repeat": "once" },
+  "accountKey.requestApproval": { "changes": true, "repeat": "once" },
+  "accountKey.confirmRequest": { "changes": true, "repeat": "once" },
+  "accountKey.cancelRequest": { "changes": true, "repeat": "once" },
   "accountKey.approvals": { "changes": false, "repeat": "safe" },
-  "accountKey.approve": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-account-key/tests/keeper.rs::spec_keyrun_006_the_same_request_makes_one_change"
-  },
-  "accountKey.deny": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-account-key/tests/keeper.rs::spec_keyrun_006_the_same_request_makes_one_change"
-  },
-  "accountKey.recover": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-account-key/tests/keeper.rs::spec_keyrun_006_the_same_request_makes_one_change"
-  },
+  "accountKey.approve": { "changes": true, "repeat": "once" },
+  "accountKey.deny": { "changes": true, "repeat": "once" },
+  "accountKey.recover": { "changes": true, "repeat": "once" },
   "accountKey.devices": { "changes": false, "repeat": "safe" },
-  "accountKey.removeDevice": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-account-key/tests/keeper.rs::spec_keyrun_006_the_same_request_makes_one_change"
-  },
-  "accountKey.replaceCode": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-account-key/tests/keeper.rs::spec_keyrun_006_the_same_request_makes_one_change"
-  },
-  "accountKey.acceptReplaced": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-account-key/tests/keeper.rs::spec_keyrun_006_the_same_request_makes_one_change"
-  },
-  "accountKey.setServerAccess": {
-    "changes": true,
-    "repeat": "remembered",
-    "proof": "crates/nessa-account-key/tests/keeper.rs::spec_keyrun_006_the_same_request_makes_one_change"
-  },
+  "accountKey.removeDevice": { "changes": true, "repeat": "once" },
+  "accountKey.replaceCode": { "changes": true, "repeat": "once" },
+  "accountKey.acceptReplaced": { "changes": true, "repeat": "once" },
+  "accountKey.setServerAccess": { "changes": true, "repeat": "once" },
   "accountKey.unlocks": { "changes": false, "repeat": "safe" },
   "nessaCloud.usage": { "changes": false, "repeat": "safe" }
 }
