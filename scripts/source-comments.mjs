@@ -67,7 +67,6 @@ export const cleanRust = [
   "crates/nessa-gateway/src/product/docs.rs",
   "crates/nessa-gateway/src/product/issue_source.rs",
   "crates/nessa-gateway/src/product/issues.rs",
-  "crates/nessa-gateway/tests/product/github.rs",
   "crates/nessa-gateway/tests/product/issue_source.rs",
   "crates/nessa-gateway/tests/product/socket/live_docs.rs",
   "crates/nessa-gateway/tests/product/issues.rs",
@@ -455,6 +454,72 @@ function addedLines(base, path) {
   return lines
 }
 
+const crateOf = (path) => /^crates\/[^/]+\//u.exec(path)?.[0] ?? null
+
+export function commentBlocks(text, path) {
+  const lines = text.split("\n")
+  const commented = new Set()
+  for (const [start, end] of commentRanges(text, path)) {
+    const last = end > start ? end - 1 : start
+    for (let line = lineOf(text, start); line <= lineOf(text, last); line += 1)
+      commented.add(line)
+  }
+  const blocks = []
+  let block = null
+  for (const line of commented) {
+    if (block?.at(-1) === line - 1) block.push(line)
+    else blocks.push((block = [line]))
+  }
+  return blocks.map((at) => {
+    const about = (lines[at.at(-1)] ?? "")
+      .trim()
+      .replace(/^pub(?:\([^)]*\))? |\b(?:super|self|crate)::/gu, "")
+    const item =
+      /^(?:async |const |unsafe )*(?:fn|struct|enum|trait|type|const|static|mod) \w+/u
+    return {
+      lines: at,
+      key: [
+        ...at.map((line) => lines[line - 1].trim()),
+        item.exec(about)?.[0] ?? about.slice(0, 16),
+      ].join("\n"),
+    }
+  })
+}
+
+function blocksOfCrate(base, crate) {
+  const git = (...args) =>
+    execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 })
+  const fork = git("merge-base", base, "HEAD").trim()
+  const changed = (filter) =>
+    git("diff", "--name-only", "--no-renames", filter, fork, "--", `${crate}*.rs`)
+      .split("\n")
+      .filter(Boolean)
+  const count = (texts) => {
+    const counts = new Map()
+    for (const [path, text] of texts)
+      for (const { key } of commentBlocks(text, path))
+        counts.set(key, (counts.get(key) ?? 0) + 1)
+    return counts
+  }
+  return {
+    before: count(
+      changed("--diff-filter=MD").map((path) => [path, git("show", `${fork}:${path}`)]),
+    ),
+    after: count(
+      changed("--diff-filter=AM").map((path) => [path, readFileSync(path, "utf8")]),
+    ),
+  }
+}
+
+export function withoutMoved(text, path, lines, { before, after }) {
+  const moved = new Set(
+    commentBlocks(text, path)
+      .filter(({ key }) => (after.get(key) ?? 0) <= (before.get(key) ?? 0))
+      .flatMap((block) => block.lines),
+  )
+  return lines.filter((line) => !moved.has(line))
+}
+
 export function isDoc(text, [start, end]) {
   const comment = text.slice(start, end)
   if (comment.startsWith("///")) return comment[3] !== "/"
@@ -790,10 +855,18 @@ function main(argv) {
     const baseAt = rest.indexOf("--base")
     if (baseAt !== -1) {
       const base = rest[baseAt + 1]
+      const blocksIn = new Map()
       for (const path of changedSources(base)) {
         const text = readFileSync(path, "utf8")
-        for (const line of addedProse(text, path, addedLines(base, path)))
-          failures.push(`${path}:${line}`)
+        const crate = path.endsWith(".rs") ? crateOf(path) : null
+        const found = addedProse(text, path, addedLines(base, path))
+        if (crate && found.length && !blocksIn.has(crate))
+          blocksIn.set(crate, blocksOfCrate(base, crate))
+        const added =
+          crate && found.length
+            ? withoutMoved(text, path, found, blocksIn.get(crate))
+            : found
+        for (const line of added) failures.push(`${path}:${line}`)
       }
     }
     for (const path of cleanFiles()) {

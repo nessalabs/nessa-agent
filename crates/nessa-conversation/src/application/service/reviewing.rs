@@ -1,3 +1,5 @@
+pub(super) mod answers;
+pub(super) mod approval_mode;
 pub(super) mod auto_picks;
 pub(super) mod decision_helper;
 pub(super) mod decision_log;

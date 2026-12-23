@@ -1,21 +1,13 @@
-/**
- * The gateway's stored MCP servers, for Settings › MCP servers: the window's
- * client (`client.mcpServers`) read into the model's words
- * (`model/mcp-servers.ts`). Who may manage servers is the gateway's to say,
- * by its answers; nothing here reads the credential's grants. Each refusal code and problem is
- * mapped by a total table, so a code the protocol adds is a type error here
- * rather than a sentence nobody wrote; a code this build does not know never
- * reaches the table (`NessaMcpServersError` narrows by membership).
- */
 import {
   mcpServerInspect,
   McpServerKind,
-  NessaMcpServersError,
+  mcpServersRefusal,
+  refusalCode,
+  type ClientGroups,
   type ConnectionState,
   type McpInspectedTool,
   type McpInspectedUi,
   type McpServerProblemCode,
-  type McpServersApi,
   type McpServersErrorCode,
   type McpServersInspectResult,
   type McpServersListResult,
@@ -39,9 +31,8 @@ import type {
   WriteResult,
 } from "../model/mcp-servers"
 
-/** What Settings asks of the window's gateway client. */
 export interface McpServersClient {
-  readonly mcpServers: McpServersApi
+  readonly calls: Pick<ClientGroups, "plugins">
   readonly connectionState: ConnectionState
   onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
 }
@@ -178,9 +169,9 @@ function refused(refusal: McpServersRefusal): Failure {
 
 /** What a failed call means to the tab. */
 export function failureOf(error: unknown): Failure {
-  if (!(error instanceof NessaMcpServersError)) return { kind: "unanswered" }
-  if (error.forbidden) return { kind: "forbidden" }
-  return error.refusal ? refused(error.refusal) : { kind: "unanswered" }
+  if (refusalCode(error) === "forbidden") return { kind: "forbidden" }
+  const refusal = mcpServersRefusal(error)
+  return refusal ? refused(refusal) : { kind: "unanswered" }
 }
 
 function serverList(result: McpServersListResult): ServerList {
@@ -281,7 +272,7 @@ export function mcpServersGateway(options: {
 }): McpServersGateway {
   const { connected, after } = options
   const retryMs = options.retryMs ?? 2_000
-  const api = () => connected().then((client) => client.mcpServers)
+  const api = () => connected().then((client) => client.calls.plugins)
   return {
     limits: { inspectDeadlineMs: mcpServerInspect.deadlineMs },
     follow(handler) {
@@ -325,12 +316,12 @@ export function mcpServersGateway(options: {
         cancelRetry()
       }
     },
-    list: () => outcome(async () => serverList(await (await api()).list())),
+    list: () => outcome(async () => serverList(await (await api()).listMcpServers())),
     save: (request) =>
       outcome(async () => {
         const { live } = await (
           await api()
-        ).save({
+        ).saveMcpServer({
           revision: request.revision,
           ...(request.previousName === undefined
             ? {}
@@ -358,13 +349,14 @@ export function mcpServersGateway(options: {
       outcome(async () => {
         const { live } = await (
           await api()
-        ).remove({ revision: request.revision, name: request.name })
+        ).deleteMcpServer({ revision: request.revision, name: request.name })
         return { live }
       }),
-    inspect: (name) => outcome(async () => inspection(await (await api()).inspect(name))),
+    inspect: (name) =>
+      outcome(async () => inspection(await (await api()).checkMcpServer({ name }))),
     authorize: (id, revision) =>
       outcome(async () => {
-        const result = await (await api()).authorize({ revision, id })
+        const result = await (await api()).authorizeMcpServer({ revision, id })
         return {
           status: result.status,
           ...(result.consentUrl === undefined ? {} : { consentUrl: result.consentUrl }),
@@ -372,7 +364,7 @@ export function mcpServersGateway(options: {
       }),
     revoke: (id, revision) =>
       outcome(async () => {
-        const result = await (await api()).revoke({ revision, id })
+        const result = await (await api()).revokeMcpServer({ revision, id })
         return { settled: result.settled }
       }),
   }

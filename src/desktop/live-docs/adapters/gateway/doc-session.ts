@@ -2,9 +2,9 @@ import {
   DocEndReason,
   DocErrorCode,
   DocPersonKind,
-  NessaDocError,
+  refusalAmong,
+  refusalCode,
   type DocPerson as WirePerson,
-  type DocsApi,
 } from "@nessa/client/internal"
 import type { Aside, Batch, Lock, Outbox, Place } from "@nessalabs/nessa-sync-web"
 import type { Keeping } from "../../application/kept"
@@ -22,6 +22,7 @@ import {
 import { notSavedReasons, type DocPerson, type NotSaved } from "../../model/doc"
 import { isAccessOver } from "./access-over"
 import type { DocLink } from "./doc-link"
+import type { GatewayDocs } from "./gateway-docs"
 import { keptCopy, type KeptCopy } from "./kept-copy"
 
 export interface GatewayDocOptions {
@@ -96,7 +97,7 @@ function connect(
   const artifactId = place.stream
   const keeping = listener === undefined ? undefined : options.keeping
   let state = listener === undefined ? newCourier : newDelivery
-  let docs: DocsApi | undefined
+  let docs: GatewayDocs | undefined
   let unfollow: (() => void) | undefined
   let quiet = listener === undefined
   let ended = false
@@ -274,7 +275,7 @@ function connect(
     }
   }
 
-  const theirs = async (from: DocsApi) => {
+  const theirs = async (from: GatewayDocs) => {
     await openBox()
     const secret = await from.personKey()
     const next = await options.lockOf(secret)
@@ -513,6 +514,8 @@ const LEAVE_WAIT_MS = 1_000
 
 class AnotherPerson extends Error {}
 
+const docRefusal = refusalAmong(DocErrorCode)
+
 function ignore() {}
 
 function notKept(cause: unknown): undefined {
@@ -520,7 +523,7 @@ function notKept(cause: unknown): undefined {
 }
 
 function answered(cause: unknown): boolean {
-  return cause instanceof NessaDocError && cause.refusal !== undefined
+  return docRefusal(cause) !== undefined
 }
 
 function person(writer: number, by: WirePerson, at?: Uint8Array): DocPerson {
@@ -578,9 +581,10 @@ const refusedForGood = new Set(["forbidden", "unknown_method"])
 
 function joinFailure(cause: unknown): JoinFailure {
   if (cause instanceof AnotherPerson) return "failed"
-  if (!(cause instanceof NessaDocError)) return "later"
-  if (cause.refusal !== undefined) return joinFailures[cause.refusal]
-  return cause.code !== undefined && refusedForGood.has(cause.code) ? "failed" : "later"
+  const refusal = docRefusal(cause)
+  if (refusal !== undefined) return joinFailures[refusal]
+  const code = refusalCode(cause)
+  return code !== undefined && refusedForGood.has(code) ? "failed" : "later"
 }
 
 function reasonOf(reason: string): NotSaved {
@@ -588,6 +592,6 @@ function reasonOf(reason: string): NotSaved {
 }
 
 function saveFailure(cause: unknown): SaveFailure {
-  if (!(cause instanceof NessaDocError) || cause.refusal === undefined) return "again"
-  return saveFailures[cause.refusal]
+  const refusal = docRefusal(cause)
+  return refusal === undefined ? "again" : saveFailures[refusal]
 }

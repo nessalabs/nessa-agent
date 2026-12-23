@@ -309,7 +309,7 @@ impl CompositionRoot {
                 .map_err(|error| RunError::Runtime(format!("headless vault task failed: {error}")))?
                 .map_err(|error| RunError::Authentication(error.to_string()))?;
                 if let Some(github) = &composed.routes.accounts.github {
-                    if github.connections.restore().await.is_err() {
+                    if github.restore().await.is_err() {
                         tracing::warn!(
                             "headless vault unlocked; saved GitHub connection could not be restored"
                         );
@@ -333,6 +333,7 @@ impl CompositionRoot {
             sandboxes,
             deployment_secrets,
             github_app,
+            github_live,
         } = composed;
         let conversations = product.conversation.service.clone();
         // Shared with the retirement below, which asks whether any of them may
@@ -511,22 +512,17 @@ impl CompositionRoot {
             .map_err(RunError::Serve)?;
         }
 
-        let _github_relay = product
-            .accounts
-            .github
-            .as_ref()
-            .and_then(|github| github.live.clone())
-            .and_then(|live| {
-                let sources = product
-                    .issues
-                    .as_ref()
-                    .and_then(|issues| issues.sources().cloned());
-                let linked = product
-                    .issues
-                    .as_ref()
-                    .and_then(|issues| issues.linked().cloned());
-                super::github_relay::start(&config, live, sources, linked)
-            });
+        let _github_relay = github_live.and_then(|live| {
+            let sources = product
+                .issues
+                .as_ref()
+                .and_then(|issues| issues.sources().cloned());
+            let linked = product
+                .issues
+                .as_ref()
+                .and_then(|issues| issues.linked().cloned());
+            super::github_relay::start(&config, live, sources, linked)
+        });
         let shutdown_product = product.clone();
         let mut router = http::router(product).merge(preview_routes(desk.previews));
         if let Some(sandboxes) = &sandboxes {

@@ -1,11 +1,13 @@
-import type { AgentAccountsApi, AgentAccountListResult } from "@nessa/client/internal"
+import type {
+  AgentAccountListResult,
+  AgentAccountSignInCommandResult,
+  ClientGroups,
+} from "@nessa/client/internal"
 import type { SignInAgent } from "../model/recovery"
 
-export type SignInCommand = Awaited<ReturnType<AgentAccountsApi["signInCommand"]>>
+export type SignInCommand = AgentAccountSignInCommandResult
 
-export interface SignInAccounts {
-  readonly agentAccounts: Pick<AgentAccountsApi, "list" | "signInCommand">
-}
+export type SignInCalls = Pick<ClientGroups, "agents">
 
 export interface TerminalSignIn {
   open(provider: SignInAgent, command: SignInCommand): Promise<void>
@@ -24,15 +26,15 @@ function defaultAccount(listed: AgentAccountListResult, provider: SignInAgent) {
 }
 
 export function gatewaySignIn(
-  client: () => SignInAccounts | undefined,
+  calls: () => SignInCalls | undefined,
   terminal: TerminalSignIn,
 ): GatewaySignIn {
   const command = async (provider: SignInAgent): Promise<SignInCommand | undefined> => {
-    const held = client()
+    const held = calls()
     if (held === undefined) return undefined
-    const chosen = defaultAccount(await held.agentAccounts.list(), provider)
+    const chosen = defaultAccount(await held.agents.listAccounts(), provider)
     if (chosen === undefined || chosen.kind !== "default") return undefined
-    return held.agentAccounts.signInCommand(provider, chosen.id)
+    return held.agents.getAccountSignInCommand({ agent: provider, id: chosen.id })
   }
   return {
     async signIn(provider) {

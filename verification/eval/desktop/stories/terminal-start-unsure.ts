@@ -6,7 +6,6 @@ const NAME = "Started after all"
 
 const started = {
   terminalId: `t_${"4".repeat(32)}`,
-  channelId: null,
   title: NAME,
   kind: "shell",
   requestId: "req-start-unsure",

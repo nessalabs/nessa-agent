@@ -2,13 +2,8 @@ import { describe, expect, it, vi } from "vitest"
 import protocol from "../../../../protocol/product/v1.json"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { DocErrorCode } from "../generated/product.js"
-import { toBase64 } from "./transfers.js"
-import {
-  createDocsApi,
-  docPieceBytes,
-  NessaDocError,
-  type DocsListener,
-} from "./docs-api.js"
+import { docPieceBytes, toBase64 } from "./transfers.js"
+import { createDocsApi, NessaDocError, type DocsListener } from "./docs-api.js"
 
 const liveId = "0123456789abcdef0123456789abcdef"
 const piece = docPieceBytes

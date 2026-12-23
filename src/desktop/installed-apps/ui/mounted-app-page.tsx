@@ -3,7 +3,6 @@ import pageClient from "virtual:nessa-page-client"
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { FailureArt, FailureState } from "@nessa-ui/react/failure-art"
-import { NessaRpcError } from "@nessa/client/internal"
 import { hasNativeHost, saveFile } from "../../../host"
 import { openInBrowser } from "../../settings/adapters/boat-gateway"
 import { CopyErrorDetails } from "../../ui/copy-error-details"
@@ -12,6 +11,7 @@ import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
 import { workspaceShortcuts } from "../../workspace/ui/layouts/shortcuts"
 import { useWorkspaceFrame } from "../../workspace/ui/workspace-frame"
 import { pressOf } from "../../adapters/key-bindings"
+import { goneFrom, unloadedDetails } from "../adapters/installed-apps-gateway"
 import { openStandaloneApp } from "../adapters/open-standalone-app"
 import { prepareMountedPackage } from "../model/mounted-package"
 import { listedDigest, seeListedDigest, unseenVersion } from "../model/mounted-version"
@@ -153,13 +153,10 @@ export function MountedAppPage({
       })
       .catch((cause: unknown) => {
         if (cancelled) return
-        const code = cause instanceof NessaRpcError ? cause.code : undefined
-        if (code === "app_not_installed") {
+        if (goneFrom(cause)) {
           setPhase({ kind: "not_installed" })
         } else {
-          const details =
-            code ??
-            (cause instanceof Error && cause.message ? cause.message : "unavailable")
+          const details = unloadedDetails(cause)
           setPhase({
             kind: "unavailable",
             message:
