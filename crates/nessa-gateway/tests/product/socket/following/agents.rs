@@ -377,6 +377,7 @@ async fn spec_follow_023_a_bad_ask_and_one_follow_too_many_are_refused() {
     assert_eq!(twice["error"]["code"], "invalid_request");
     let refused = client.follow("one more").await;
     assert_eq!(refused["error"]["code"], "follow_limit_reached");
+    assert_eq!(refused["error"]["applied"], "no");
     client.ask("follows.stop", json!({"followId": "0"})).await;
     assert_eq!(client.follow("one more").await["ok"], true);
     client.close().await;

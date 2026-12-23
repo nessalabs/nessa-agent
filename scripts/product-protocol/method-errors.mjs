@@ -38,6 +38,7 @@ export const methodErrorEnums = {
   ChangesErrorCode: ["changes."],
   ChannelErrorCode: ["channel.", "owner."],
   CloudBoxErrorCode: ["cloud.boxes."],
+  ComputeErrorCode: ["compute."],
   CloudErrorCode: ["cloud.read", "cloud.choose"],
   CloudUsageErrorCode: ["nessaCloud.usage"],
   ConnectorErrorCode: ["connector.", "githubApp."],

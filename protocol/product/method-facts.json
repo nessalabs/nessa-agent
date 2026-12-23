@@ -649,6 +649,20 @@
     "accountKey.acceptReplaced": { "changes": true, "repeat": "once" },
     "accountKey.setServerAccess": { "changes": true, "repeat": "once" },
     "accountKey.unlocks": { "changes": false, "repeat": "safe" },
-    "nessaCloud.usage": { "changes": false, "repeat": "safe" }
+    "nessaCloud.usage": { "changes": false, "repeat": "safe" },
+    "workspace.read": { "changes": false, "repeat": "safe" },
+    "compute.accounts": { "changes": false, "repeat": "safe" },
+    "compute.offers": { "changes": false, "repeat": "safe" },
+    "compute.groups": { "changes": false, "repeat": "safe" },
+    "compute.group": { "changes": false, "repeat": "safe" },
+    "compute.addresses": { "changes": false, "repeat": "safe" },
+    "compute.readJob": { "changes": false, "repeat": "safe" },
+    "compute.connect": { "changes": true, "repeat": "once" },
+    "compute.disconnect": { "changes": true, "repeat": "once" },
+    "compute.start": { "changes": true, "repeat": "once" },
+    "compute.stop": { "changes": true, "repeat": "once" },
+    "compute.run": { "changes": true, "repeat": "once" },
+    "compute.startJob": { "changes": true, "repeat": "once" },
+    "compute.stopJob": { "changes": true, "repeat": "once" }
   }
 }

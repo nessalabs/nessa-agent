@@ -749,6 +749,7 @@ mod mcp_app_lane {
         let message = response(&mut peer).await;
         assert_eq!(message["id"], "msg");
         assert_eq!(message["error"]["code"], "temporarily_unavailable");
+        assert_eq!(message["error"]["applied"], "no");
         assert_eq!(fixture.app_reviews().await.len(), 3);
         super::named(&captured, "socket.app_mount");
 

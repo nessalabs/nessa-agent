@@ -834,6 +834,7 @@ async fn spec_provider_015_linked_reviews() {
         }
         let (reply, events) = client.reply(mode).await;
         assert_eq!(reply["error"]["code"], "issues_unavailable", "{mode}");
+        assert_eq!(reply["error"]["applied"], "no", "{mode}");
         assert!(reply.get("payload").is_none());
         assert!(!json!([reply, events])
             .to_string()

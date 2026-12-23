@@ -183,6 +183,23 @@ import type {
   CloudChoice,
   CloudChooseParams,
   CloudUsage,
+  ComputeAccounts,
+  ComputeAddresses,
+  ComputeCloudParams,
+  ComputeConnectParams,
+  ComputeDisconnectParams,
+  ComputeGroup,
+  ComputeGroupParams,
+  ComputeGroups,
+  ComputeJobParams,
+  ComputeJobRead,
+  ComputeOffers,
+  ComputeReadJobParams,
+  ComputeRunParams,
+  ComputeRunResult,
+  ComputeStartJobParams,
+  ComputeStartParams,
+  ComputeStopResult,
   ConnectorAuthorizeResult,
   ConnectorChangeResult,
   ConnectorCreateParams,
@@ -650,6 +667,7 @@ import type {
   WorkspaceControlResult,
   WorkspacePublishParams,
   WorkspacePublishResult,
+  WorkspaceReadResult,
 } from "./product.js"
 
 /** Every product method by its wire name, with the params it takes and what it answers. Where requestId is true, the request id belongs to the call and is not among the params. Errors are the codes the method adds to the shared refusals; without them, its codes are not listed yet. A follow tells changes of the type named by change. */
@@ -1244,6 +1262,7 @@ export interface ProductMethods {
   }
   "workspace.publish": { params: WorkspacePublishParams; result: WorkspacePublishResult }
   "workspace.answer": { params: WorkspaceAnswerParams; result: WorkspaceAnswerResult }
+  "workspace.read": { params: Record<string, never>; result: WorkspaceReadResult }
   "workspace.arrange": { params: WorkspaceArrangeParams; result: WorkspaceControlResult }
   "workspace.closePane": {
     params: WorkspaceClosePaneParams
@@ -1884,6 +1903,19 @@ export interface ProductMethods {
     result: AccountKeyUnlocksResult
   }
   "nessaCloud.usage": { params: Record<string, never>; result: CloudUsage }
+  "compute.accounts": { params: Record<string, never>; result: ComputeAccounts }
+  "compute.connect": { params: ComputeConnectParams; result: ComputeAccounts }
+  "compute.disconnect": { params: ComputeDisconnectParams; result: ComputeAccounts }
+  "compute.offers": { params: ComputeCloudParams; result: ComputeOffers }
+  "compute.groups": { params: ComputeCloudParams; result: ComputeGroups }
+  "compute.group": { params: ComputeGroupParams; result: ComputeGroup }
+  "compute.start": { params: ComputeStartParams; result: ComputeGroup }
+  "compute.stop": { params: ComputeGroupParams; result: ComputeStopResult }
+  "compute.addresses": { params: ComputeGroupParams; result: ComputeAddresses }
+  "compute.run": { params: ComputeRunParams; result: ComputeRunResult }
+  "compute.startJob": { params: ComputeStartJobParams; result: EmptyResult }
+  "compute.readJob": { params: ComputeReadJobParams; result: ComputeJobRead }
+  "compute.stopJob": { params: ComputeJobParams; result: EmptyResult }
 }
 
 /** The codes any method may be refused with. */

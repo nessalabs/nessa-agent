@@ -146,7 +146,7 @@ it("[NINTRO-001|test|tile-appears-from-waiting-event] a pushed snapshot draws th
   expect(tile()?.querySelector(".devices-dot")?.getAttribute("data-status")).toBe(
     "waiting",
   )
-  expect(tile()?.textContent).toContain(allowPhoneText.waiting)
+  expect(tile()?.textContent).toContain(allowPhoneText.requested(""))
   await act(async () => fake.push([]))
   expect(tile()).toBeNull()
   await act(async () => root.unmount())

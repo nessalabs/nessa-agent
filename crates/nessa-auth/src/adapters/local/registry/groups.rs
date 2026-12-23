@@ -8,6 +8,7 @@
 use super::{LocalCredentialStore, LocalStoreError, Registry, RegistrySlot};
 use crate::{
     application::{
+        app_credential::is_app_principal,
         credential_registry::{CredentialRegistryFault, RegistryInvariant},
         dto::{InitiatorDto, MembershipStateDto, PrincipalKindDto},
         group_admin::{
@@ -609,6 +610,9 @@ impl GroupClosureReader for LocalCredentialStore {
         organization: &OrganizationId,
         principal: &PrincipalId,
     ) -> Result<GroupClosure, AccessError> {
+        if is_app_principal(principal) {
+            return Err(AccessError::Denied);
+        }
         self.with_published_registry(|registry| {
             let membership =
                 membership_of(registry, organization, principal).ok_or(AccessError::Denied)?;

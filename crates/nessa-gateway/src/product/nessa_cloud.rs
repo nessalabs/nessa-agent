@@ -151,12 +151,14 @@ fn to_wire_sign_in(sign_in: CloudSignInView) -> NessaCloudSignInState {
             url: (!url.is_empty()).then_some(url),
             provider: provider.map(to_wire_provider),
             cause: None,
+            run_id: None,
         },
-        CloudSignInView::Failed { cause } => NessaCloudSignInState {
+        CloudSignInView::Failed { cause, run } => NessaCloudSignInState {
             state: "failed".into(),
             url: None,
             provider: None,
             cause: Some(to_wire_cause(cause)),
+            run_id: run.map(|run| run.as_str().to_owned()),
         },
     }
 }

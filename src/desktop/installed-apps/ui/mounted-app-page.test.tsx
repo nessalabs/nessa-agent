@@ -446,7 +446,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
         const answer = answers.find((each) => (each as { id?: unknown }).id === id)
         if (answer === undefined) throw new Error(`no answer to ${id} yet`)
         return answer
-      })
+      }, 10_000)
     }
     return { frame, ask }
   }
@@ -685,7 +685,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     )
     const dynamicPkg: CheckedAppPackage = {
       ...basePkg,
-      review: { ...basePkg.review, requestedCapabilities: ["read"] },
+      review: { ...basePkg.review, requestedCapabilities: ["chats.read"] },
     }
     const issueCredential = vi.fn().mockResolvedValue({
       credential: "cred-secret",

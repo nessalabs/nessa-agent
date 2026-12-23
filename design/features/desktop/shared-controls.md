@@ -25,7 +25,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **SHAREDCTL-001**: Identity buttons, empty states, `Kbd` key caps, sidebar/list rows, and segmented overview filter controls match their kit component slots and window token scale.
+- **SHAREDCTL-001**: Identity buttons, empty states, `Kbd` key caps, sidebar/list rows, and the overview’s group heading buttons match their component slots and window token scale.
   Required scenarios: shared-controls-identity-empty-state-keycaps-rows-and-segmented
 
 ## Plan

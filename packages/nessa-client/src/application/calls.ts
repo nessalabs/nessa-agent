@@ -31,7 +31,7 @@ import type {
   ResultOf,
 } from "../ports/requester.js"
 import { CallFailed, Refusal } from "./call-errors.js"
-import { longestTimerMs } from "./longest-timer.js"
+import { longestTimerMs } from "../domain/longest-timer.js"
 
 export type CallParts = {
   readonly connection: Connection

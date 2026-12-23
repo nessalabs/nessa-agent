@@ -32,6 +32,7 @@ export type { AttachmentApi } from "./attachment-api.js"
 export type { McpAppsApi } from "./mcp-apps-api.js"
 export type { McpServersApi } from "./mcp-servers-api.js"
 export type { GithubApi } from "./github-api.js"
+export type { ComputeApi } from "./compute-api.js"
 export type { VoiceApi } from "./voice-api.js"
 export type { PairingApi } from "./pairing-api.js"
 export type { ConversationApi } from "./conversation-api.js"
@@ -54,6 +55,8 @@ export {
   type ThreadSubscribeOptions,
   type ThreadSubscription,
 } from "./thread-subscription.js"
+export type { AppRecordsApi } from "./app-records-api.js"
+export type { NessaPage, PageOpenOptions } from "./nessa-page.js"
 export type { RecordReadApi } from "./record-read-api.js"
 export type { AgentEnablementChoice, AgentsApi } from "./agents-api.js"
 export type { AgentAccountsApi } from "./agent-accounts-api.js"

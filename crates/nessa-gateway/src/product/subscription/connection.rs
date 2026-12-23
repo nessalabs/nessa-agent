@@ -11,7 +11,8 @@ use crate::product::{
     conversation::conversation_id,
     event_sequence::EventSequence,
     passive_read::deadlines::RECORD_SEND_TIMEOUT,
-    socket::{failure, success, valid_product_request},
+    refusals::nothing_done,
+    socket::{success, valid_product_request},
     state::{note_limit, ProductRouteState},
 };
 use nessa_auth::application::session::AuthenticatedSession;
@@ -114,7 +115,7 @@ impl ConnectionSubscriptions {
         slot: Arc<OwnedSemaphorePermit>,
         received_at: Instant,
     ) -> Option<OutgoingMessage> {
-        let invalid = || failure(&frame.id, ConversationErrorCode::InvalidRequest.as_str());
+        let invalid = || nothing_done(&frame.id, ConversationErrorCode::InvalidRequest.as_str());
         if !valid_product_request(&frame) {
             return Some(invalid());
         }
@@ -129,13 +130,13 @@ impl ConnectionSubscriptions {
                 .iter()
                 .find(|entry| entry.id == params.subscription_id.as_str())
             else {
-                return Some(failure(
+                return Some(nothing_done(
                     &frame.id,
                     ConversationSubscriptionErrorCode::UnknownSubscription.as_str(),
                 ));
             };
             let Some(pages) = &entry.pages else {
-                return Some(failure(
+                return Some(nothing_done(
                     &frame.id,
                     ConversationSubscriptionErrorCode::UnknownSubscription.as_str(),
                 ));
@@ -151,7 +152,7 @@ impl ConnectionSubscriptions {
                 })
                 .is_err()
             {
-                return Some(failure(
+                return Some(nothing_done(
                     &frame.id,
                     ConversationSubscriptionErrorCode::UnknownSubscription.as_str(),
                 ));
@@ -187,7 +188,7 @@ impl ConnectionSubscriptions {
                 return Some(invalid());
             }
             let unknown = || {
-                Some(failure(
+                Some(nothing_done(
                     &frame.id,
                     ConversationSubscriptionErrorCode::UnknownSubscription.as_str(),
                 ))
@@ -207,7 +208,7 @@ impl ConnectionSubscriptions {
                 parent,
                 owed: Owed::new(
                     &self.deliveries,
-                    failure(
+                    nothing_done(
                         &frame.id,
                         ConversationSubscriptionErrorCode::UnknownSubscription.as_str(),
                     ),
@@ -251,7 +252,7 @@ impl ConnectionSubscriptions {
             let Some(position) = self.entries.iter().position(|entry| {
                 entry.id == subscription_id && entry.target.stopped_by() == frame.method
             }) else {
-                return Some(failure(
+                return Some(nothing_done(
                     &frame.id,
                     ConversationSubscriptionErrorCode::UnknownSubscription.as_str(),
                 ));
@@ -392,7 +393,7 @@ impl ConnectionSubscriptions {
             }
         };
         let not_configured = || {
-            Some(failure(
+            Some(nothing_done(
                 &frame.id,
                 ConversationErrorCode::ConversationsNotConfigured.as_str(),
             ))
@@ -410,7 +411,7 @@ impl ConnectionSubscriptions {
             _ => {}
         }
         let capacity = || {
-            failure(
+            nothing_done(
                 &frame.id,
                 ConversationSubscriptionErrorCode::SubscriptionCapacity.as_str(),
             )
@@ -427,13 +428,13 @@ impl ConnectionSubscriptions {
             return Some(capacity());
         }
         if self.entries.iter().any(|entry| entry.target.same(&target)) {
-            return Some(failure(
+            return Some(nothing_done(
                 &frame.id,
                 ConversationSubscriptionErrorCode::SubscriptionDuplicate.as_str(),
             ));
         }
         let capacity = || {
-            failure(
+            nothing_done(
                 &frame.id,
                 ConversationSubscriptionErrorCode::SubscriptionCapacity.as_str(),
             )

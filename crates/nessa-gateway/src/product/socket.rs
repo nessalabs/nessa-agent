@@ -5,6 +5,7 @@ use super::following::{ConnectionFollows, NoRoom};
 use super::passive_read::deadlines::{PASSIVE_READ_TIMEOUT, RECORD_SEND_TIMEOUT};
 use super::read_access::ReviewNoticeVisibility;
 use super::record_read::refusal_code;
+use super::refusals::{from_handler, nothing_done};
 use super::request_runs::refused;
 use super::session_journal::SocketJournal;
 use super::state::{note_limit, ProductRouteState};
@@ -65,6 +66,7 @@ use nessa_protocol::protocol::{
     health_check_message, unique_envelope, EventFrame, OutgoingMessage, RequestFrame,
     ResponseFrame, MAX_PAYLOAD_BYTES,
 };
+use nessa_telemetry::{Failure, Run};
 use nessa_timer::clock::{interval, timeout, timeout_at, Elapsed, Instant};
 use serde_json::json;
 use std::collections::{HashMap, VecDeque};
@@ -959,6 +961,12 @@ impl WireResponse {
     fn record(text: String) -> Self {
         Self::Record { text }
     }
+    fn message(&self) -> Option<&OutgoingMessage> {
+        match self {
+            Self::Ordinary(message) => Some(message),
+            _ => None,
+        }
+    }
 }
 
 // The lane owns its lifetime, including ordinary wire refusals of passive reads.
@@ -1737,7 +1745,7 @@ async fn serve_authenticated<S>(
                     // frame (`a_mount_cap_refusal_waits_and_keeps_the_socket`).
                     note_limit("socket.app_mount");
                     refused(&state.runs, request.frame(), FULL);
-                    app_refusal = Some(failure(&request.frame().id, FULL));
+                    app_refusal = Some(nothing_done(&request.frame().id, FULL));
                     continue;
                 }
             }
@@ -1764,7 +1772,7 @@ async fn serve_authenticated<S>(
                 ResponseClass::Ordinary => "socket.ordinary_slots",
             });
             refused(&state.runs, request.frame(), FULL);
-            let response = failure(&request.frame().id, FULL);
+            let response = nothing_done(&request.frame().id, FULL);
             if app {
                 app_refusal = Some(response);
                 continue;
@@ -1796,7 +1804,7 @@ async fn serve_authenticated<S>(
                 admit_now(&state, &session, &frame.method)
                     .await
                     .err()
-                    .map(|code| failure(&frame.id, code))
+                    .map(|code| nothing_done(&frame.id, code))
             } else {
                 None
             };
@@ -1825,7 +1833,8 @@ async fn serve_authenticated<S>(
             Ok(admitted) => admitted,
             Err(full) => {
                 note_limit(full.limit_id);
-                let response = failure(&full.request_id, "temporarily_unavailable");
+                refused(&state.runs, &full.frame, FULL);
+                let response = nothing_done(&full.frame.id, FULL);
                 let queued = QueuedResponse {
                     message: WireResponse::ordinary(response),
                     _slot: slot,
@@ -1889,7 +1898,7 @@ async fn serve_authenticated<S>(
                         current_identity(&request_state, &request_session).await
                     else {
                         return Ok((
-                            WireResponse::ordinary(failure(&frame.id, "forbidden")),
+                            WireResponse::ordinary(nothing_done(&frame.id, "forbidden")),
                             class,
                             slot,
                             None,
@@ -2664,11 +2673,15 @@ async fn dispatch_passive_read(
     deadline: Instant,
 ) -> (WireResponse, Option<RecordReadLease>) {
     let method = frame.method.clone();
-    let answered = answer_passive_read(state, session, frame, lease, deadline).await;
-    if let WireResponse::Ordinary(response) = &answered.0 {
+    let run = super::request_runs::begin(&state.runs, &frame);
+    let answering = answer_passive_read(state, session, frame, lease, deadline);
+    let answer =
+        super::request_runs::answered(&run, &method, answering, |(answer, _)| answer.message())
+            .await;
+    if let Some(response) = answer.0.message() {
         super::conversation::trace_refused_command(&method, response);
     }
-    answered
+    answer
 }
 
 async fn answer_passive_read(
@@ -2686,7 +2699,7 @@ async fn answer_passive_read(
         };
         if !valid_product_request(&frame) {
             return (
-                WireResponse::ordinary(failure(&frame.id, "invalid_request")),
+                WireResponse::ordinary(nothing_done(&frame.id, "invalid_request")),
                 None,
             );
         }
@@ -2694,7 +2707,7 @@ async fn answer_passive_read(
             return (passive_access_failure(&frame.id, error), None);
         }
         if let Err(code) = super::owner_phone::admit_method(state, &current, &frame.method).await {
-            return (WireResponse::ordinary(failure(&frame.id, code)), None);
+            return (WireResponse::ordinary(nothing_done(&frame.id, code)), None);
         }
         let request_id = frame.id.clone();
         let result = if matches!(
@@ -2713,21 +2726,28 @@ async fn answer_passive_read(
         };
         match result {
             Ok((text, lease)) => (WireResponse::record(text), Some(lease)),
-            Err(code) => (WireResponse::ordinary(failure(&request_id, code)), None),
+            Err(code) => (
+                WireResponse::ordinary(nothing_done(&request_id, code)),
+                None,
+            ),
         }
     };
     let result = within_deadline(deadline, reading).await;
     result.unwrap_or_else(|| {
         (
-            WireResponse::ordinary(failure(&request_id, "read_timeout")),
+            WireResponse::ordinary(nothing_done(&request_id, "read_timeout")),
             None,
         )
     })
 }
 
 fn passive_access_failure(request_id: &str, error: AccessError) -> WireResponse {
+    if error.is_momentary() {
+        let failure = Failure::new("access", "read", admission_code(error));
+        Run::here().raise_failed(failure, None);
+    }
     let code = refusal_code(access_refusal(error));
-    WireResponse::ordinary(failure(request_id, code.as_str()))
+    WireResponse::ordinary(nothing_done(request_id, code.as_str()))
 }
 
 pub(super) fn refused_with(response: &OutgoingMessage, code: &str) -> bool {
@@ -2769,7 +2789,9 @@ async fn dispatch_on(
     let journal = places.journal;
     let run = super::request_runs::begin(&state.runs, admitted.request().frame());
     let answering = answer_request(state, session, admitted, places);
-    let response = super::request_runs::answered(&run, &method, answering).await;
+    let answered =
+        super::request_runs::answered(&run, &method, answering, |answer| Some(answer)).await;
+    let response = from_handler(&method, answered);
     super::conversation::trace_refused_command(&method, &response);
     if let Some(journal) = journal.filter(|_| refused_with(&response, "forbidden")) {
         journal.denied(session, &method);
@@ -2791,23 +2813,23 @@ async fn answer_request(
     let session_of_socket = session;
     let (session, standing) = match current_identity(state, session).await {
         Ok(current) => current,
-        Err(error) => return failure(&frame.id, admission_code(error)),
+        Err(error) => return nothing_done(&frame.id, admission_code(error)),
     };
     if !valid_product_request(frame) {
-        return failure(&frame.id, "invalid_request");
+        return nothing_done(&frame.id, "invalid_request");
     }
     if frame.method == PRODUCT_HANDSHAKE_METHOD {
-        return failure(&frame.id, "already_authenticated");
+        return nothing_done(&frame.id, "already_authenticated");
     }
     if frame.method == "auth.session" {
         if let Err(code) = super::owner_phone::admit_method(state, &session, &frame.method).await {
-            return failure(&frame.id, code);
+            return nothing_done(&frame.id, code);
         }
         if frame.params != json!({}) {
-            return failure(&frame.id, "invalid_request");
+            return nothing_done(&frame.id, "invalid_request");
         }
         if let Err(error) = ensure_browser_session_present(state, &session).await {
-            return failure(&frame.id, admission_code(error));
+            return nothing_done(&frame.id, admission_code(error));
         }
         return bounded_success(&frame.id, &session_ready(state, &session, &standing));
     }
@@ -2820,10 +2842,10 @@ async fn answer_request(
             match Authorized::new(request, initiation) {
                 Some(authorized) => dispatch_authorized(state, &session, authorized, places).await,
                 // Authorization refuses a method the manifest lacks first.
-                None => failure(&id, "unknown_method"),
+                None => nothing_done(&id, "unknown_method"),
             }
         }
-        Err(code) => failure(&frame.id, code),
+        Err(code) => nothing_done(&frame.id, code),
     }
 }
 
@@ -3084,18 +3106,21 @@ async fn apply_launch_sources(
     let report: crate::core::self_restart::RestartReport = {
         let sources = sources.clone();
         let record = record.clone();
+        let run = Run::here();
         Box::new(move |end| {
             let phase = match end {
                 RestartEnd::Exec => LaunchSourceRestartPhase::Exec,
                 RestartEnd::ExecFailed => LaunchSourceRestartPhase::ExecFailed,
                 RestartEnd::Cancelled => LaunchSourceRestartPhase::Cancelled,
             };
-            if sources.record_restart(&record, phase).is_err() {
-                tracing::error!(
-                    phase = phase.name(),
-                    "the launch sources restart outcome was not audited"
-                );
-            }
+            run.within(|| {
+                if sources.record_restart(&record, phase).is_err() {
+                    tracing::error!(
+                        phase = phase.name(),
+                        "the launch sources restart outcome was not audited"
+                    );
+                }
+            });
         })
     };
     match restart.schedule_for(&command, report) {
@@ -3192,6 +3217,50 @@ async fn set_native_hooks(
         Err(NativeHooksError::Storage | NativeHooksError::Interrupted) => {
             failure(&frame.id, "temporarily_unavailable")
         }
+    }
+}
+
+pub(super) async fn server_facts(
+    state: &ProductRouteState,
+    method: ProductMethod,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    if frame.params != json!({}) {
+        return failure(&frame.id, "invalid_request");
+    }
+    match method {
+        ProductMethod::ServerHealth => health_check_message(
+            &frame.id,
+            state.uptime_clock.elapsed_ms(),
+            state
+                .accounts
+                .webhooks
+                .as_ref()
+                .map(|runtime| runtime.status()),
+        )
+        .unwrap_or_else(|_| failure(&frame.id, "internal_error")),
+        ProductMethod::ServerReach => {
+            let tunnel = state
+                .linking
+                .tunnel
+                .as_ref()
+                .and_then(|tunnel| tunnel.address());
+            success(
+                &frame.id,
+                &nessa_protocol::product::generated::ServerReachResult {
+                    tunnel: tunnel.map(String::from),
+                    relay: served_relay(state),
+                },
+            )
+        }
+        ProductMethod::ServerActivity => success(&frame.id, &server_activity(state).await),
+        ProductMethod::DevicesList => {
+            let Some(devices) = state.machines.devices.as_ref() else {
+                return failure(&frame.id, "devices_unavailable");
+            };
+            success(&frame.id, &device_list(devices.list().await))
+        }
+        _ => failure(&frame.id, "unknown_method"),
     }
 }
 
@@ -3306,6 +3375,43 @@ fn browser_login_code(
     }
 }
 
+pub(super) async fn agents(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    method: ProductMethod,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    match method {
+        ProductMethod::AgentsList | ProductMethod::AgentsDescribe if frame.params != json!({}) => {
+            failure(&frame.id, "invalid_request")
+        }
+        ProductMethod::AgentsList => match state.agents_catalog_now() {
+            Some(catalog) => success(&frame.id, &catalog),
+            None => failure(&frame.id, "conversations_not_configured"),
+        },
+        ProductMethod::AgentsDescribe => success(
+            &frame.id,
+            &super::agents_describe::describe(&state.agents.gateway_catalog),
+        ),
+        ProductMethod::AgentsRuntimeStatus => super::agent_runtime::runtime_status(state, frame),
+        ProductMethod::AgentsRecheckRuntimes => {
+            super::agent_runtime::recheck_runtimes(state, session, frame).await
+        }
+        ProductMethod::AgentsSetExecutablePath => {
+            super::agent_runtime::set_executable_path(state, session, frame).await
+        }
+        ProductMethod::AgentsSetEnabled => {
+            super::agent_runtime::set_enabled(state, session, frame).await
+        }
+        ProductMethod::AgentsSetNativeHooks => set_native_hooks(state, session, frame).await,
+        ProductMethod::AgentsApplyLaunchSources => {
+            apply_launch_sources(state, session, frame).await
+        }
+        ProductMethod::AgentsSetLaunchSource => set_launch_source(state, session, frame).await,
+        _ => failure(&frame.id, "unknown_method"),
+    }
+}
+
 fn dispatch_authorized<'a>(
     state: &'a ProductRouteState,
     session: &'a AuthenticatedSession,
@@ -3344,34 +3450,21 @@ fn dispatch_authorized<'a>(
             Box::pin(std::future::ready(super::workspace::answer(window, frame)))
         }
         ProductMethod::WorkspaceArrange | ProductMethod::WorkspaceClosePane => {
-            Box::pin(async move { super::workspace::control(state, session, frame).await })
+            Box::pin(async move { super::workspace::control(state, session, None, frame).await })
         }
-        ProductMethod::AgentsList => Box::pin(std::future::ready(if frame.params != json!({}) {
-            failure(&frame.id, "invalid_request")
-        } else {
-            match state.agents_catalog_now() {
-                Some(catalog) => success(&frame.id, &catalog),
-                None => failure(&frame.id, "conversations_not_configured"),
-            }
-        })),
-        ProductMethod::AgentsDescribe => {
-            Box::pin(std::future::ready(if frame.params != json!({}) {
-                failure(&frame.id, "invalid_request")
-            } else {
-                success(
-                    &frame.id,
-                    &super::agents_describe::describe(&state.agents.gateway_catalog),
-                )
-            }))
+        ProductMethod::WorkspaceRead => {
+            Box::pin(async move { super::workspace::read(state, session, None, frame).await })
         }
-        ProductMethod::AgentsSetNativeHooks => {
-            Box::pin(async move { set_native_hooks(state, session, frame).await })
-        }
-        ProductMethod::AgentsApplyLaunchSources => {
-            Box::pin(async move { apply_launch_sources(state, session, frame).await })
-        }
-        ProductMethod::AgentsSetLaunchSource => {
-            Box::pin(async move { set_launch_source(state, session, frame).await })
+        ProductMethod::AgentsList
+        | ProductMethod::AgentsDescribe
+        | ProductMethod::AgentsRuntimeStatus
+        | ProductMethod::AgentsRecheckRuntimes
+        | ProductMethod::AgentsSetExecutablePath
+        | ProductMethod::AgentsSetEnabled
+        | ProductMethod::AgentsSetNativeHooks
+        | ProductMethod::AgentsApplyLaunchSources
+        | ProductMethod::AgentsSetLaunchSource => {
+            Box::pin(async move { agents(state, session, method, frame).await })
         }
         ProductMethod::AgentAccountList
         | ProductMethod::AgentAccountAdd
@@ -3381,20 +3474,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::AgentAccountSignInCommand
         | ProductMethod::AgentAccountRemove => {
             Box::pin(async move { super::agent_accounts::dispatch(state, session, frame).await })
-        }
-        ProductMethod::AgentsRuntimeStatus => Box::pin(std::future::ready(
-            super::agent_runtime::runtime_status(state, frame),
-        )),
-        ProductMethod::AgentsRecheckRuntimes => {
-            Box::pin(
-                async move { super::agent_runtime::recheck_runtimes(state, session, frame).await },
-            )
-        }
-        ProductMethod::AgentsSetExecutablePath => Box::pin(async move {
-            super::agent_runtime::set_executable_path(state, session, frame).await
-        }),
-        ProductMethod::AgentsSetEnabled => {
-            Box::pin(async move { super::agent_runtime::set_enabled(state, session, frame).await })
         }
         ProductMethod::ConversationWebhookCursor | ProductMethod::ConversationWebhookReset => {
             Box::pin(async move { super::webhook_reset::dispatch(state, session, frame).await })
@@ -3696,7 +3775,9 @@ fn dispatch_authorized<'a>(
         | ProductMethod::RecordRead
         | ProductMethod::RecordWrite
         | ProductMethod::RecordDelete
-        | ProductMethod::ReferenceOpen => Box::pin(async move { failure(&frame.id, "forbidden") }),
+        | ProductMethod::ReferenceOpen => {
+            Box::pin(async move { nothing_done(&frame.id, "forbidden") })
+        }
         ProductMethod::AttachmentWrite => {
             Box::pin(async move { super::attachment::dispatch_write(state, frame).await })
         }
@@ -3761,6 +3842,21 @@ fn dispatch_authorized<'a>(
         | ProductMethod::CloudBoxesRename
         | ProductMethod::CloudBoxesDelete => {
             Box::pin(async move { super::cloud_boxes::dispatch(state, session, frame).await })
+        }
+        ProductMethod::ComputeAccounts
+        | ProductMethod::ComputeConnect
+        | ProductMethod::ComputeDisconnect
+        | ProductMethod::ComputeOffers
+        | ProductMethod::ComputeGroups
+        | ProductMethod::ComputeGroup
+        | ProductMethod::ComputeStart
+        | ProductMethod::ComputeStop
+        | ProductMethod::ComputeAddresses
+        | ProductMethod::ComputeRun
+        | ProductMethod::ComputeStartJob
+        | ProductMethod::ComputeReadJob
+        | ProductMethod::ComputeStopJob => {
+            Box::pin(async move { super::compute::dispatch(state, session, frame).await })
         }
         ProductMethod::BoatStatus
         | ProductMethod::BoatSave
@@ -3936,22 +4032,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::RemoteCredential => Box::pin(std::future::ready(super::remote::dispatch(
             state, session, frame,
         ))),
-        ProductMethod::ServerReach => Box::pin(std::future::ready(if frame.params != json!({}) {
-            failure(&frame.id, "invalid_request")
-        } else {
-            let tunnel = state
-                .linking
-                .tunnel
-                .as_ref()
-                .and_then(|tunnel| tunnel.address());
-            success(
-                &frame.id,
-                &nessa_protocol::product::generated::ServerReachResult {
-                    tunnel: tunnel.map(String::from),
-                    relay: served_relay(state),
-                },
-            )
-        })),
         ProductMethod::BrowserLoginCode => {
             Box::pin(std::future::ready(if frame.params != json!({}) {
                 failure(&frame.id, "invalid_request")
@@ -3961,7 +4041,7 @@ fn dispatch_authorized<'a>(
         }
         ProductMethod::ProvidersCloseIssue => {
             let Some((connected, revision)) = places.close else {
-                return Box::pin(std::future::ready(failure(&frame.id, "forbidden")));
+                return Box::pin(std::future::ready(nothing_done(&frame.id, "forbidden")));
             };
             let connected = connected.clone();
             Box::pin(async move {
@@ -3971,12 +4051,12 @@ fn dispatch_authorized<'a>(
         ProductMethod::ProvidersProbe => {
             Box::pin(async move { super::provider_probe::dispatch(state, session, frame).await })
         }
-        ProductMethod::ServerActivity => Box::pin(async move {
-            if frame.params != json!({}) {
-                return failure(&frame.id, "invalid_request");
-            }
-            success(&frame.id, &server_activity(state).await)
-        }),
+        method @ (ProductMethod::ServerHealth
+        | ProductMethod::ServerReach
+        | ProductMethod::ServerActivity
+        | ProductMethod::DevicesList) => {
+            Box::pin(async move { server_facts(state, method, frame).await })
+        }
         ProductMethod::ServerDrain => Box::pin(async move {
             if frame.params != json!({}) {
                 return failure(&frame.id, "invalid_request");
@@ -4012,29 +4092,6 @@ fn dispatch_authorized<'a>(
         ProductMethod::ReplyStyleRead | ProductMethod::ReplyStyleSet => {
             Box::pin(async move { super::reply_style::dispatch(state, session, frame).await })
         }
-        ProductMethod::DevicesList => Box::pin(async move {
-            if frame.params != json!({}) {
-                return failure(&frame.id, "invalid_request");
-            }
-            let Some(devices) = state.machines.devices.as_ref() else {
-                return failure(&frame.id, "devices_unavailable");
-            };
-            success(&frame.id, &device_list(devices.list().await))
-        }),
-        ProductMethod::ServerHealth => Box::pin(std::future::ready(if frame.params != json!({}) {
-            failure(&frame.id, "invalid_request")
-        } else {
-            health_check_message(
-                &frame.id,
-                state.uptime_clock.elapsed_ms(),
-                state
-                    .accounts
-                    .webhooks
-                    .as_ref()
-                    .map(|runtime| runtime.status()),
-            )
-            .unwrap_or_else(|_| failure(&frame.id, "internal_error"))
-        })),
         ProductMethod::CredentialIssue => Box::pin(async move {
             let Some(admin) = state.accounts.admin.as_ref() else {
                 return failure(&frame.id, "credential_store_unavailable");
@@ -4278,9 +4335,10 @@ fn dispatch_authorized<'a>(
         | ProductMethod::IssuePage
         | ProductMethod::IssueUnsubscribe
         | ProductMethod::ArtifactSubscribe
-        | ProductMethod::ArtifactUnsubscribe => {
-            Box::pin(std::future::ready(failure(&frame.id, "unknown_method")))
-        }
+        | ProductMethod::ArtifactUnsubscribe => Box::pin(std::future::ready(nothing_done(
+            &frame.id,
+            "unknown_method",
+        ))),
     }
 }
 
@@ -4316,11 +4374,14 @@ fn correlatable_invalid_request(text: &str) -> Option<OutgoingMessage> {
     if request_id.is_empty() || request_id.len() > 256 {
         return None;
     }
-    Some(failure(request_id, "invalid_request"))
+    Some(nothing_done(request_id, "invalid_request"))
 }
 
 pub(super) fn bounded_success(id: &str, payload: &impl serde::Serialize) -> OutgoingMessage {
-    let response = success(id, payload);
+    bounded(id, success(id, payload))
+}
+
+pub(super) fn bounded(id: &str, response: OutgoingMessage) -> OutgoingMessage {
     if response
         .to_wire_text()
         .is_ok_and(|text| text.len() <= MAX_PAYLOAD_BYTES as usize)
@@ -4547,7 +4608,11 @@ async fn send_error<S: Sink<Message> + Unpin>(
     request_id: &str,
     code: &str,
 ) -> Result<(), ()> {
-    send(write_timeout, socket, failure(request_id, code)).await
+    let refusal = match code {
+        "authentication_required" => nothing_done(request_id, code),
+        _ => failure(request_id, code),
+    };
+    send(write_timeout, socket, refusal).await
 }
 
 pub(super) async fn send<S: Sink<Message> + Unpin>(
@@ -4770,6 +4835,7 @@ mod tests {
     use super::route_fixture::*;
     use super::*;
     use crate::conversation::domain::Creation;
+    use nessa_product_values::Applied;
 
     /// A writer's close slot whose owner ended without a reason.
     fn no_close() -> oneshot::Receiver<SessionCloseReason> {
@@ -5020,6 +5086,10 @@ mod tests {
 
     mod session_journal_tests {
         include!("../../tests/product/socket/session_journal.rs");
+    }
+
+    mod compute_tests {
+        include!("../../tests/product/socket/compute.rs");
     }
 
     mod voice_tests {
@@ -7124,6 +7194,92 @@ mod tests {
         assert_eq!(refused.error.unwrap().code, "invalid_request");
     }
 
+    async fn refusal_of(
+        state: &ProductRouteState,
+        session: &AuthenticatedSession,
+        method: &str,
+    ) -> Option<(String, Applied)> {
+        let mut frame = request("1", method);
+        frame.params = json!({ "nonsense": true });
+        let OutgoingMessage::Response(response) = dispatch(state, session, frame).await else {
+            panic!("response expected")
+        };
+        response.error.map(|error| (error.code, error.applied))
+    }
+
+    #[tokio::test]
+    async fn spec_contract_020_a_visitor_is_told_whether_a_refused_call_may_have_happened() {
+        let (state, _) = fixture(MembershipRole::Member);
+        let session = authenticate(&state).await;
+        let mut reads = 0;
+        for method in ProductMethod::ALL {
+            let name = method.as_str();
+            if method.changes() || !crate::product::visitor::dispatch_visitor_method(name) {
+                continue;
+            }
+            let answer =
+                crate::product::visitor::shared_answer(&state, &session, request("1", name)).await;
+            let OutgoingMessage::Response(response) = answer else {
+                panic!("response expected")
+            };
+            if let Some(error) = response.error {
+                reads += 1;
+                assert_eq!(error.applied, Applied::No, "{name} {}", error.code);
+            }
+        }
+        assert!(reads > 10, "{reads}");
+    }
+
+    #[tokio::test]
+    async fn spec_contract_020_a_change_that_reached_its_handler_may_have_happened() {
+        let (state, authority) = fixture(MembershipRole::Admin);
+        let session = authenticate(&state).await;
+        let (mut reads, mut changes) = (0, 0);
+        for method in ProductMethod::ALL {
+            let Some((code, applied)) = refusal_of(&state, &session, method.as_str()).await else {
+                continue;
+            };
+            let stopped_before = [
+                "unknown_method",
+                "already_authenticated",
+                "not_available_yet",
+            ];
+            let perhaps_not_built = code == "invalid_request"
+                && ["page.", "doc.", "accountKey."]
+                    .iter()
+                    .any(|area| method.as_str().starts_with(area));
+            let only_for_apps = matches!(
+                method,
+                ProductMethod::ArtifactSave
+                    | ProductMethod::TabOpen
+                    | ProductMethod::RecordWrite
+                    | ProductMethod::RecordDelete
+                    | ProductMethod::ReferenceOpen
+                    | ProductMethod::ProvidersCloseIssue
+            );
+            if !method.changes() || only_for_apps || stopped_before.contains(&code.as_str()) {
+                reads += 1;
+                assert_eq!(applied, Applied::No, "{} {code}", method.as_str());
+            } else if code != "forbidden" && !perhaps_not_built {
+                changes += 1;
+                assert_eq!(applied, Applied::Unknown, "{} {code}", method.as_str());
+            }
+        }
+        assert!(
+            reads > 100 && changes > 120,
+            "{reads} reads, {changes} changes"
+        );
+
+        let unknown = refusal_of(&state, &session, "nobody.knows").await.unwrap();
+        assert_eq!(unknown, ("unknown_method".into(), Applied::No));
+        *authority.snapshot.lock().unwrap() =
+            snapshot(MembershipRole::Member, MembershipStatus::Disabled);
+        for method in ProductMethod::ALL {
+            let refused = refusal_of(&state, &session, method.as_str()).await;
+            assert_eq!(refused.unwrap().1, Applied::No, "{}", method.as_str());
+        }
+    }
+
     #[tokio::test]
     async fn health_uses_real_cedar_and_current_membership() {
         let (state, authority) = fixture(MembershipRole::Member);
@@ -8180,6 +8336,8 @@ mod tests {
                     reads: AtomicU64::new(0),
                 });
                 state.reads.record_source = Some(Arc::new(UnreachableRecordSource));
+                let failures = FailuresTold::default();
+                let telemetry = failures.told_by(&mut state);
                 state.settings = SessionSettings::new(
                     Duration::from_secs(20),
                     Duration::from_secs(5),
@@ -8206,6 +8364,18 @@ mod tests {
                     .await
                     .unwrap()
                     .unwrap();
+                assert!(telemetry.flush(Duration::from_secs(10)));
+                assert_eq!(
+                    failures
+                        .0
+                        .lock()
+                        .unwrap()
+                        .iter()
+                        .filter(|told| told.ends_with(" read temporarily_unavailable"))
+                        .count(),
+                    usize::from(expected == "unverifiable"),
+                    "{error:?} {method}"
+                );
                 for (received, id, code) in [
                     (responses.remove(0), "outage", expected),
                     (responses.remove(0), "recovered", "invalid_request"),
@@ -8281,6 +8451,53 @@ mod tests {
             };
             assert_eq!(response.error.unwrap().code, "read_timeout");
         }
+    }
+
+    #[derive(Clone, Default)]
+    struct FailuresTold(Arc<Mutex<Vec<String>>>);
+    impl nessa_telemetry::Sink for FailuresTold {
+        fn emit(&self, event: &nessa_telemetry::Event) {
+            if let nessa_telemetry::Shape::Failed { run, failure, .. } = event.shape() {
+                let told = format!("{run} {} {}", failure.step(), failure.problem());
+                self.0.lock().unwrap().push(told);
+            }
+        }
+    }
+    impl FailuresTold {
+        fn told_by(&self, state: &mut ProductRouteState) -> nessa_telemetry::Telemetry {
+            let telemetry =
+                nessa_telemetry::Telemetry::new(vec![Box::new(self.clone())], 8).unwrap();
+            state.runs = nessa_telemetry::Runs::new(telemetry.clone());
+            telemetry
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_devrun_001_a_read_that_ran_out_of_time_is_told_under_its_own_id() {
+        let failures = FailuresTold::default();
+        let (mut state, _) = fixture(MembershipRole::Member);
+        let session = authenticate(&state).await;
+        let telemetry = failures.told_by(&mut state);
+        let read = async |state: &ProductRouteState, id: &str, kind: &str, time: Duration| {
+            let mut frame = request(id, "conversation.recordsHead");
+            frame.kind = kind.into();
+            dispatch_passive_read(
+                state,
+                &session,
+                frame,
+                RecordReadLease::new(()),
+                Instant::now() + time,
+            )
+            .await
+        };
+        read(&state, "0123456789AC", "refused", PASSIVE_READ_TIMEOUT).await;
+        state.access = Arc::new(PendingRecordAuthority);
+        read(&state, "0123456789AB", "req", Duration::from_millis(20)).await;
+        assert!(telemetry.flush(Duration::from_secs(10)));
+        assert_eq!(
+            *failures.0.lock().unwrap(),
+            ["0123456789AB conversation.recordsHead read_timeout"]
+        );
     }
 
     #[tokio::test(start_paused = true)]
@@ -10629,12 +10846,14 @@ mod tests {
                 AssignLimit::ChangeReads => ProductLane::ChangeReads,
             };
             state.admission.replace(lane, closed);
+            let failures = FailuresTold::default();
+            let telemetry = failures.told_by(&mut state);
             let session = authenticate(&state).await;
             let (socket, mut peer) = test_socket(None);
             let task = tokio::spawn(run_authenticated(socket, state, session));
             peer.input
                 .send(Ok(Message::Text(
-                    json!({"type": "req", "id": "busy", "method": method, "params": {}})
+                    json!({"type": "req", "id": "0123456789AB", "method": method, "params": {}})
                         .to_string()
                         .into(),
                 )))
@@ -10643,7 +10862,12 @@ mod tests {
                 panic!("refusal expected for {method}")
             };
             let value: Value = serde_json::from_str(&text).unwrap();
-            assert_eq!(value["id"], "busy");
+            assert_eq!(value["id"], "0123456789AB");
+            assert!(telemetry.flush(Duration::from_secs(10)));
+            assert_eq!(
+                *failures.0.lock().unwrap(),
+                [format!("0123456789AB {method} temporarily_unavailable")]
+            );
             assert_eq!(value["error"]["code"], "temporarily_unavailable");
             named(&captured, limit);
             task.abort();
@@ -10977,10 +11201,12 @@ mod tests {
         use crate::agents::infrastructure::LaunchSourcePreferences;
         use crate::core::self_restart::{Scheduled, SelfRestart};
         use nessa_protocol::agents::AgentId;
+        use nessa_telemetry::RunId;
 
         #[derive(Default)]
         struct Restarts {
             phases: Mutex<Vec<(String, LaunchSourceRestartPhase)>>,
+            runs: Mutex<Vec<RunId>>,
             refuse: AtomicBool,
         }
 
@@ -11005,6 +11231,7 @@ mod tests {
                 if self.refuse.load(Ordering::SeqCst) {
                     return Err(LaunchSourceAuditFailed);
                 }
+                self.runs.lock().unwrap().push(Run::here().id());
                 self.phases
                     .lock()
                     .unwrap()
@@ -11165,6 +11392,9 @@ mod tests {
                 phases(&setup).last(),
                 Some(&("r1".to_owned(), LaunchSourceRestartPhase::Exec))
             );
+            let runs = setup.audit.runs.lock().unwrap();
+            assert_eq!(runs.len(), 2);
+            assert_eq!(runs[0], runs[1]);
         }
 
         #[tokio::test]

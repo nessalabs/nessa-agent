@@ -65,7 +65,14 @@ Mount state is owned exclusively by the gateway (single authority, Gate 13):
 - **Single desktop reader/writer (`InstalledAppsProvider`):**
   - Lift `apps.installed()`, the `changes` mutation-epoch fence, `setMounted`, `uninstall`, and `keepOnlyInstalledApps` into `InstalledAppsProvider` (`src/desktop/installed-apps/ui/installed-apps-context.tsx`) so Settings, Sidebar rows, and `MountedAppPage` all read one reactive owner.
 
-## `@nessa/client`, `AppCapability`, and Voice Parity Roadmap
+- **The client in the page** ([PAGECLIENT](../../design/features/gateway/plugin-client.md)): the `nessa-page-client` Vite plugin (`src/desktop/widgets/app/sandbox/page-client.ts`) bundles `packages/nessa-client/src/entrances/page.ts` to one script. `MountedAppPage` hands it to `SandboxedDocumentFrame`, which writes it before the page's own HTML, so `window.nessa` is this build's client. Its `PageSession` speaks `nessa/call` where `ManagedSession` speaks to a socket; `pageMessages` in `@nessa/client` owns the names both sides use.
+
+## `@nessa/client`, app rights, and Voice Parity Roadmap
+
+The app access half of this roadmap is built another way: a method carries a
+`right` in the Product manifest and the app's credential holds rights
+([rights by group](../../design/features/gateway/plugin-rights.md)). The list below
+is the state this plan started from.
 
 1. **Current state (verified in `crates/nessa-auth`, `crates/nessa-gateway`, `crates/nessa-app-package`):**
    - `AppCapability` is closed to 6 conversation-only ops (`list`, `read`, `create`, `subscribe`, `stop`, `send`; `MAX_REQUESTED_CAPABILITIES = 5` in `static_package.rs:16`).
@@ -92,7 +99,7 @@ Mount state is owned exclusively by the gateway (single authority, Gate 13):
 | Desktop reactive inventory & mount mutations | `InstalledAppsProvider` (`src/desktop/installed-apps/ui/installed-apps-context.tsx`) | Separate `gateway.installed()` polling in Settings or Sidebar |
 | Active sidebar view (`tasks \| places \| shared \| library \| app`) & open `appId` | `src/desktop/workspace/model/sidebar-view.ts` (`nextSidebarView`) | Ad-hoc component state or overlays |
 | Sandboxed HTML frame, CSP, link handling, and theme/token injection | `SandboxedDocumentFrame` over `widgets/app/sandbox/proxy.html` + `csp.ts` | A second custom `<iframe>` renderer in `installed-apps/` |
-| What capabilities an app may call | Cedar policy + `AppCapability` grants on the app's integration principal | Frontend `if` checks |
+| What an app may call | Cedar policy + `AppRight` grants on the app's integration principal | Frontend `if` checks |
 | An installed app's session in this window, and its credential | `AppSessions` (`installed-apps/adapters/app-sessions.ts`) over `model/app-session-share.ts` | A credential per frame, or anything posted into the frame |
 | Voice WebRTC transport & ephemeral `clientSecret` | `src/desktop/voice/` (or mobile host) | Untrusted app frames |
 
@@ -135,6 +142,6 @@ Mount state is owned exclusively by the gateway (single authority, Gate 13):
 - **Slice 1 (this branch, `#2362`):**
   1. Gateway `InstalledAppStore` v2 (`mounted_sidebar`) + `apps.setMounted` RPC + single `InstalledAppsProvider` owner.
   2. `SidebarViewState` `"app"` view (`showApp`, `closeApp`, `appRemoved`), `PlaceContentProvider` `appView`, `IssuesSidebar` `PlaceRow` parity, and `SandboxedDocumentFrame` shared by `HtmlPage` and `MountedAppPage` (with TS digest verification, relative asset inlining, `linkScript`, and theme token injection).
-  3. Official Nessa-themed **Student Workspace Sample App** in `packages/nessa-client/examples/student-workspace/` deriving its light/dark palette from injected Nessa semantic tokens and restricting the pale diffuse wash (`design.md:52-54`) to the empty/header ground — shipping both `@nessa/client` typed core + unit tests and a self-contained static `AppPackage` (`manifest.json` + `index.html`) ready to install and mount in Slice 1.
+  3. Official Nessa-themed **Student Workspace Sample App** in `packages/nessa-client/examples/student-workspace/` deriving its light/dark palette from injected Nessa semantic tokens and restricting the pale diffuse wash (`design.md:52-54`) to the empty/header ground — shipping both a typed core with unit tests and a self-contained static `AppPackage` (`manifest.json` + `index.html`) ready to install and mount in Slice 1.
 - **Slice 2:** Dynamic app single-process attach (`application-framework.md` Slice 2/5), frame RPC proxy, `Channel.pinnedTabs` merged into `panels[sessionId]`, and paired/phone relay access (`apps.installed`/`apps.read` + `apps.call`).
 - **Slice 3:** Section CRUD (`channel.*`), mutable `Channel.icon`/`color`/`notes`, extended `AppCapability` domains (`channels`, `artifacts`, `issues`, `apps.kv`, host-mediated `voice`), Host-Action Bridge, and `.nessa-app` export/import.

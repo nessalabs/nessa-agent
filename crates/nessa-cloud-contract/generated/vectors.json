@@ -1,4 +1,496 @@
 {
+  "accounts": {
+    "settings": {
+      "tiers": {
+        "free": {
+          "storedBytes": 1073741824,
+          "pages": 10
+        },
+        "pro": {
+          "storedBytes": 107374182400,
+          "pages": 1000
+        },
+        "max": {
+          "storedBytes": 1073741824000,
+          "pages": 10000
+        },
+        "custom": {
+          "storedBytes": 1073741824000,
+          "pages": 10000
+        }
+      },
+      "guards": {
+        "pageBytes": 52428800,
+        "liveBytes": 26214400,
+        "peopleAtOnce": 50,
+        "publishesPerDay": 200,
+        "pageOpensPerDay": 100000,
+        "liveSecondsPerMonth": 3600000,
+        "devices": 50,
+        "webhookAddresses": 100,
+        "webhooksPerDay": 10000,
+        "webhookBytesWaiting": 52428800,
+        "webhookBytes": 1048576,
+        "requestsPerMinute": 3000
+      },
+      "newAccounts": {
+        "days": 7,
+        "tier": {
+          "storedBytes": 104857600,
+          "pages": 3
+        },
+        "guards": {
+          "pageBytes": 20971520,
+          "liveBytes": 26214400,
+          "peopleAtOnce": 10,
+          "publishesPerDay": 20,
+          "pageOpensPerDay": 1000,
+          "liveSecondsPerMonth": 360000,
+          "devices": 50,
+          "webhookAddresses": 100,
+          "webhooksPerDay": 1000,
+          "webhookBytesWaiting": 52428800,
+          "webhookBytes": 1048576,
+          "requestsPerMinute": 3000
+        }
+      },
+      "everyone": {
+        "storedBytes": 10737418240000,
+        "liveSecondsPerMonth": 1000000000,
+        "pageOpensPerDay": 100000000
+      },
+      "on": {
+        "publishing": true,
+        "live": true,
+        "copies": true,
+        "webhooks": true
+      }
+    },
+    "own": {
+      "plan": "free",
+      "standing": "by_age",
+      "tier": {},
+      "guards": {},
+      "on": {
+        "publishing": true,
+        "live": true,
+        "copies": true,
+        "webhooks": true
+      }
+    },
+    "limits": [
+      {
+        "name": "a free account on its first day",
+        "own": {},
+        "madeAtMs": 1798016400000,
+        "nowMs": 1798016400000,
+        "expect": {
+          "isNew": true,
+          "tier": {
+            "storedBytes": 104857600,
+            "pages": 3
+          },
+          "guards": {
+            "peopleAtOnce": 10,
+            "pageOpensPerDay": 1000
+          }
+        }
+      },
+      {
+        "name": "the last moment of being new",
+        "own": {},
+        "madeAtMs": 1797411600001,
+        "nowMs": 1798016400000,
+        "expect": {
+          "isNew": true
+        }
+      },
+      {
+        "name": "after a week",
+        "own": {},
+        "madeAtMs": 1797411600000,
+        "nowMs": 1798016400000,
+        "expect": {
+          "isNew": false,
+          "tier": {
+            "storedBytes": 1073741824,
+            "pages": 10
+          },
+          "guards": {
+            "pageBytes": 52428800,
+            "liveBytes": 26214400,
+            "peopleAtOnce": 50,
+            "publishesPerDay": 200,
+            "pageOpensPerDay": 100000,
+            "liveSecondsPerMonth": 3600000,
+            "devices": 50,
+            "webhookAddresses": 100,
+            "webhooksPerDay": 10000,
+            "webhookBytesWaiting": 52428800,
+            "webhookBytes": 1048576,
+            "requestsPerMinute": 3000
+          }
+        }
+      },
+      {
+        "name": "someone who pays is not new",
+        "own": {
+          "plan": "pro"
+        },
+        "madeAtMs": 1798016400000,
+        "nowMs": 1798016400000,
+        "expect": {
+          "isNew": false,
+          "tier": {
+            "storedBytes": 107374182400,
+            "pages": 1000
+          }
+        }
+      },
+      {
+        "name": "an operator trusts them",
+        "own": {
+          "standing": "trusted"
+        },
+        "madeAtMs": 1798016400000,
+        "nowMs": 1798016400000,
+        "expect": {
+          "isNew": false,
+          "tier": {
+            "storedBytes": 1073741824,
+            "pages": 10
+          }
+        }
+      },
+      {
+        "name": "an operator keeps them on the low limits, on any tier",
+        "own": {
+          "standing": "new",
+          "plan": "max"
+        },
+        "madeAtMs": 0,
+        "nowMs": 1798016400000,
+        "expect": {
+          "isNew": true,
+          "tier": {
+            "storedBytes": 104857600,
+            "pages": 3
+          }
+        }
+      },
+      {
+        "name": "an own value wins over the tier",
+        "own": {
+          "tier": {
+            "pages": 40
+          },
+          "guards": {
+            "peopleAtOnce": 0
+          }
+        },
+        "madeAtMs": 0,
+        "nowMs": 1798016400000,
+        "expect": {
+          "isNew": false,
+          "tier": {
+            "storedBytes": 1073741824,
+            "pages": 40
+          },
+          "guards": {
+            "peopleAtOnce": 0
+          }
+        }
+      },
+      {
+        "name": "an own value doesn't lift a new account's",
+        "own": {
+          "tier": {
+            "pages": 40
+          }
+        },
+        "madeAtMs": 1798016400000,
+        "nowMs": 1798016400000,
+        "expect": {
+          "isNew": true,
+          "tier": {
+            "pages": 3
+          }
+        }
+      }
+    ],
+    "valid": [
+      {
+        "type": "ServiceSettings",
+        "value": {
+          "tiers": {
+            "free": {
+              "storedBytes": 1073741824,
+              "pages": 10
+            },
+            "pro": {
+              "storedBytes": 107374182400,
+              "pages": 1000
+            },
+            "max": {
+              "storedBytes": 1073741824000,
+              "pages": 10000
+            },
+            "custom": {
+              "storedBytes": 1073741824000,
+              "pages": 10000
+            }
+          },
+          "guards": {
+            "pageBytes": 52428800,
+            "liveBytes": 26214400,
+            "peopleAtOnce": 50,
+            "publishesPerDay": 200,
+            "pageOpensPerDay": 100000,
+            "liveSecondsPerMonth": 3600000,
+            "devices": 50,
+            "webhookAddresses": 100,
+            "webhooksPerDay": 10000,
+            "webhookBytesWaiting": 52428800,
+            "webhookBytes": 1048576,
+            "requestsPerMinute": 3000
+          },
+          "newAccounts": {
+            "days": 7,
+            "tier": {
+              "storedBytes": 104857600,
+              "pages": 3
+            },
+            "guards": {
+              "pageBytes": 20971520,
+              "liveBytes": 26214400,
+              "peopleAtOnce": 10,
+              "publishesPerDay": 20,
+              "pageOpensPerDay": 1000,
+              "liveSecondsPerMonth": 360000,
+              "devices": 50,
+              "webhookAddresses": 100,
+              "webhooksPerDay": 1000,
+              "webhookBytesWaiting": 52428800,
+              "webhookBytes": 1048576,
+              "requestsPerMinute": 3000
+            }
+          },
+          "everyone": {
+            "storedBytes": 10737418240000,
+            "liveSecondsPerMonth": 1000000000,
+            "pageOpensPerDay": 100000000
+          },
+          "on": {
+            "publishing": true,
+            "live": true,
+            "copies": true,
+            "webhooks": true
+          }
+        }
+      },
+      {
+        "type": "OwnSettings",
+        "value": {
+          "plan": "free",
+          "standing": "by_age",
+          "tier": {},
+          "guards": {},
+          "on": {
+            "publishing": true,
+            "live": true,
+            "copies": true,
+            "webhooks": true
+          }
+        }
+      },
+      {
+        "type": "OverLimit",
+        "value": {
+          "code": "over_limit",
+          "message": "Shown in logs only",
+          "limit": "stored_bytes",
+          "allowed": 1073741824,
+          "used": 1073741823,
+          "asked": 10,
+          "tierHelps": true,
+          "whileNew": false
+        }
+      },
+      {
+        "type": "ProvenPerson",
+        "value": {
+          "issuer": "https://sign-in.example",
+          "subject": "248289761001",
+          "provedAtMs": 1798016400000,
+          "name": null,
+          "verifiedEmails": []
+        }
+      },
+      {
+        "type": "AccountId",
+        "value": "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+      },
+      {
+        "type": "AccountDeletion",
+        "value": {
+          "account": "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "askedAtMs": 1798016400000,
+          "left": [
+            "pages",
+            "unlocks"
+          ],
+          "finishedAtMs": null
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "type": "ServiceSettings",
+        "why": "more devices than one list can hold",
+        "value": {
+          "tiers": {
+            "free": {
+              "storedBytes": 1073741824,
+              "pages": 10
+            },
+            "pro": {
+              "storedBytes": 107374182400,
+              "pages": 1000
+            },
+            "max": {
+              "storedBytes": 1073741824000,
+              "pages": 10000
+            },
+            "custom": {
+              "storedBytes": 1073741824000,
+              "pages": 10000
+            }
+          },
+          "guards": {
+            "pageBytes": 52428800,
+            "liveBytes": 26214400,
+            "peopleAtOnce": 50,
+            "publishesPerDay": 200,
+            "pageOpensPerDay": 100000,
+            "liveSecondsPerMonth": 3600000,
+            "devices": 101,
+            "webhookAddresses": 100,
+            "webhooksPerDay": 10000,
+            "webhookBytesWaiting": 52428800,
+            "webhookBytes": 1048576,
+            "requestsPerMinute": 3000
+          },
+          "newAccounts": {
+            "days": 7,
+            "tier": {
+              "storedBytes": 104857600,
+              "pages": 3
+            },
+            "guards": {
+              "pageBytes": 20971520,
+              "liveBytes": 26214400,
+              "peopleAtOnce": 10,
+              "publishesPerDay": 20,
+              "pageOpensPerDay": 1000,
+              "liveSecondsPerMonth": 360000,
+              "devices": 50,
+              "webhookAddresses": 100,
+              "webhooksPerDay": 1000,
+              "webhookBytesWaiting": 52428800,
+              "webhookBytes": 1048576,
+              "requestsPerMinute": 3000
+            }
+          },
+          "everyone": {
+            "storedBytes": 10737418240000,
+            "liveSecondsPerMonth": 1000000000,
+            "pageOpensPerDay": 100000000
+          },
+          "on": {
+            "publishing": true,
+            "live": true,
+            "copies": true,
+            "webhooks": true
+          }
+        }
+      },
+      {
+        "type": "OwnSettings",
+        "why": "a negative limit",
+        "value": {
+          "plan": "free",
+          "standing": "by_age",
+          "tier": {
+            "pages": -1
+          },
+          "guards": {},
+          "on": {
+            "publishing": true,
+            "live": true,
+            "copies": true,
+            "webhooks": true
+          }
+        }
+      },
+      {
+        "type": "OwnSettings",
+        "why": "not a tier",
+        "value": {
+          "plan": "team",
+          "standing": "by_age",
+          "tier": {},
+          "guards": {},
+          "on": {
+            "publishing": true,
+            "live": true,
+            "copies": true,
+            "webhooks": true
+          }
+        }
+      },
+      {
+        "type": "ProvenPerson",
+        "why": "nobody in particular",
+        "value": {
+          "issuer": "https://sign-in.example",
+          "subject": "",
+          "provedAtMs": 1798016400000,
+          "name": null,
+          "verifiedEmails": []
+        }
+      },
+      {
+        "type": "ProvenPerson",
+        "why": "no time the person showed who they are",
+        "value": {
+          "issuer": "https://sign-in.example",
+          "subject": "1",
+          "name": null,
+          "verifiedEmails": []
+        }
+      },
+      {
+        "type": "AccountDeletion",
+        "why": "a part nobody listed",
+        "value": {
+          "account": "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "askedAtMs": 1798016400000,
+          "left": [
+            "notes"
+          ],
+          "finishedAtMs": null
+        }
+      },
+      {
+        "type": "DeleteAccountRequest",
+        "why": "another account can't be named",
+        "value": {
+          "requestId": "request_00000000000000000000000000000000",
+          "account": "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        }
+      }
+    ]
+  },
   "common": {
     "valid": [
       {
@@ -632,6 +1124,739 @@
       }
     }
   },
+  "devices": {
+    "valid": [
+      {
+        "type": "Device",
+        "value": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "kind": "computer",
+          "name": "Ann’s laptop",
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "sealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+          "reach": {
+            "relay": "wss://relay.example/r",
+            "nativeKey": "E75P6uryBMf9M1j8nAByGIHRdCeBKCJ-xnTzf3_pe20",
+            "sequence": 2,
+            "signature": "6ovpX66r1nDxcQwO95qUf_NJXXiaP_jgw3V4cVjTkQEQcZk1jY51H3_TOSHQdkGthmlGAtG8gHxKdkkceSeCDg"
+          },
+          "signedInAtMs": 1797930000000,
+          "seenAtMs": 1798012800000,
+          "revision": 2
+        }
+      },
+      {
+        "type": "Device",
+        "value": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "kind": "browser",
+          "name": "Ann’s laptop",
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "sealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+          "reach": null,
+          "signedInAtMs": 1797930000000,
+          "seenAtMs": 1798012800000,
+          "revision": 2
+        }
+      },
+      {
+        "type": "DeviceTokenClaims",
+        "value": {
+          "account": "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "issuedAtMs": 1797930000000
+        }
+      },
+      {
+        "type": "DeviceToken",
+        "value": "eyJhY2NvdW50IjoiYWNjb3VudF9hMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRldmljZSI6ImRldmljZV8wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNpZ25JbiI6InNpZ25faW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJpc3N1ZWRBdE1zIjoxNzk3OTMwMDAwMDAwfQ.b8mBYj69CvnpXkXFLA_JMCv41gHcx2eQdZh91gXLXmwjEktxBNw5aFUS2vOodC1smtom5q946aE-yXFbV6ReAg"
+      },
+      {
+        "type": "RequestProof",
+        "value": "1798016400000.0rvVzohCJexvUMmtxpeRW5wY3Vchdro5Ra3K4CkQ9ic.PoWKte1DsRJO3S6p3zAqsH5ZBur8wwXy_mibwJof8ZGyPYBD0Khwip-KPic4utADhAp8HeXiJodDLUMIQpxqBQ"
+      },
+      {
+        "type": "FinishSignInRequest",
+        "value": {
+          "code": "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY",
+          "device": "device_00000000000000000000000000000000",
+          "kind": "computer",
+          "name": "Ann’s laptop",
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "sealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+          "signature": "mwCPHzammAt3rph4a-nuq3_2JJBdCDNoFv7EzDYjmPwC7fCkrNlQ9IZh3oV_jiCeYZsRD1_BFS12HeY3NF-sCA"
+        }
+      },
+      {
+        "type": "StartSignInRequest",
+        "value": {
+          "device": "device_00000000000000000000000000000000",
+          "answerSealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+          "state": "ssssssssssssssssssssss",
+          "returnTo": "nessa://signed-in",
+          "kind": "computer",
+          "name": "Ann’s laptop",
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "sealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0"
+        }
+      },
+      {
+        "type": "SignInAnswer",
+        "value": {
+          "code": "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY"
+        }
+      },
+      {
+        "type": "PageVisitClaims",
+        "value": {
+          "kind": "page_visit",
+          "account": "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "origin": "https://k7w2m9x4q1zz.nessa.page",
+          "signedInAtMs": 1798010000000,
+          "issuedAtMs": 1798016400000,
+          "expiresAtMs": 1798020000000,
+          "signIn": "sign_in_11111111111111111111111111111111"
+        }
+      },
+      {
+        "type": "SignInEnded",
+        "value": {
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "left": [
+            "live",
+            "webhooks"
+          ]
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "type": "Device",
+        "why": "a reach that nobody signed",
+        "value": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "kind": "computer",
+          "name": "Ann’s laptop",
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "sealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+          "reach": {
+            "relay": "wss://relay.example/r",
+            "nativeKey": "E75P6uryBMf9M1j8nAByGIHRdCeBKCJ-xnTzf3_pe20",
+            "sequence": 2
+          },
+          "signedInAtMs": 1797930000000,
+          "seenAtMs": 1798012800000,
+          "revision": 2
+        }
+      },
+      {
+        "type": "Device",
+        "why": "not a kind",
+        "value": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "kind": "server",
+          "name": "Ann’s laptop",
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "sealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+          "reach": {
+            "relay": "wss://relay.example/r",
+            "nativeKey": "E75P6uryBMf9M1j8nAByGIHRdCeBKCJ-xnTzf3_pe20",
+            "sequence": 2,
+            "signature": "6ovpX66r1nDxcQwO95qUf_NJXXiaP_jgw3V4cVjTkQEQcZk1jY51H3_TOSHQdkGthmlGAtG8gHxKdkkceSeCDg"
+          },
+          "signedInAtMs": 1797930000000,
+          "seenAtMs": 1798012800000,
+          "revision": 2
+        }
+      },
+      {
+        "type": "DeviceTokenClaims",
+        "why": "no sign-in",
+        "value": {
+          "account": "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "device": "device_00000000000000000000000000000000",
+          "issuedAtMs": 1798016400000
+        }
+      },
+      {
+        "type": "RequestProof",
+        "why": "no time",
+        "value": ".0rvVzohCJexvUMmtxpeRW5wY3Vchdro5Ra3K4CkQ9ic.PoWKte1DsRJO3S6p3zAqsH5ZBur8wwXy_mibwJof8ZGyPYBD0Khwip-KPic4utADhAp8HeXiJodDLUMIQpxqBQ"
+      },
+      {
+        "type": "RequestProof",
+        "why": "a second spelling of the time",
+        "value": "01798016400000.0rvVzohCJexvUMmtxpeRW5wY3Vchdro5Ra3K4CkQ9ic.PoWKte1DsRJO3S6p3zAqsH5ZBur8wwXy_mibwJof8ZGyPYBD0Khwip-KPic4utADhAp8HeXiJodDLUMIQpxqBQ"
+      },
+      {
+        "type": "FinishSignInRequest",
+        "why": "unknown fields are refused",
+        "value": {
+          "code": "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY",
+          "device": "device_00000000000000000000000000000000",
+          "kind": "computer",
+          "name": "Ann’s laptop",
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "sealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+          "signature": "mwCPHzammAt3rph4a-nuq3_2JJBdCDNoFv7EzDYjmPwC7fCkrNlQ9IZh3oV_jiCeYZsRD1_BFS12HeY3NF-sCA",
+          "account": "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        }
+      },
+      {
+        "type": "FinishSignInRequest",
+        "why": "the device doesn't show its key",
+        "value": {
+          "code": "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY",
+          "device": "device_00000000000000000000000000000000",
+          "kind": "computer",
+          "name": "Ann’s laptop",
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "sealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0"
+        }
+      },
+      {
+        "type": "StartSignInRequest",
+        "why": "a state someone could guess",
+        "value": {
+          "device": "device_00000000000000000000000000000000",
+          "answerSealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+          "state": "1",
+          "returnTo": "nessa://signed-in",
+          "kind": "computer",
+          "name": "Ann’s laptop",
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "sealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0"
+        }
+      },
+      {
+        "type": "EndSignInRequest",
+        "why": "it has to say whether the device is removed",
+        "value": {}
+      },
+      {
+        "type": "PageVisitClaims",
+        "why": "nothing would end it when the person signs out",
+        "value": {
+          "kind": "page_visit",
+          "account": "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "origin": "https://k7w2m9x4q1zz.nessa.page",
+          "signedInAtMs": 1798010000000,
+          "issuedAtMs": 1798016400000,
+          "expiresAtMs": 1798020000000
+        }
+      },
+      {
+        "type": "SignInEnded",
+        "why": "saved copies stay when a sign-in ends",
+        "value": {
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "left": [
+            "copies"
+          ]
+        }
+      }
+    ],
+    "tokenKeys": [
+      "E5j2LG0aRXxRumpLXz29L2n8qTIWIY3ImX5Ba9F9k8o",
+      "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w"
+    ],
+    "body": "{\"through\":3}",
+    "requests": [
+      {
+        "name": "a signed request",
+        "request": {
+          "audience": "https://cloud.example",
+          "token": "eyJhY2NvdW50IjoiYWNjb3VudF9hMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRldmljZSI6ImRldmljZV8wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNpZ25JbiI6InNpZ25faW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJpc3N1ZWRBdE1zIjoxNzk3OTMwMDAwMDAwfQ.b8mBYj69CvnpXkXFLA_JMCv41gHcx2eQdZh91gXLXmwjEktxBNw5aFUS2vOodC1smtom5q946aE-yXFbV6ReAg",
+          "method": "POST",
+          "target": "/_api/v1/webhooks/confirm",
+          "proof": "1798016400000.0rvVzohCJexvUMmtxpeRW5wY3Vchdro5Ra3K4CkQ9ic.PoWKte1DsRJO3S6p3zAqsH5ZBur8wwXy_mibwJof8ZGyPYBD0Khwip-KPic4utADhAp8HeXiJodDLUMIQpxqBQ"
+        },
+        "row": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "seenAtMs": 1798012800000,
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+        },
+        "nowMs": 1798016400000,
+        "expect": "good"
+      },
+      {
+        "name": "two minutes on the way",
+        "request": {
+          "audience": "https://cloud.example",
+          "token": "eyJhY2NvdW50IjoiYWNjb3VudF9hMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRldmljZSI6ImRldmljZV8wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNpZ25JbiI6InNpZ25faW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJpc3N1ZWRBdE1zIjoxNzk3OTMwMDAwMDAwfQ.b8mBYj69CvnpXkXFLA_JMCv41gHcx2eQdZh91gXLXmwjEktxBNw5aFUS2vOodC1smtom5q946aE-yXFbV6ReAg",
+          "method": "POST",
+          "target": "/_api/v1/webhooks/confirm",
+          "proof": "1798016400000.0rvVzohCJexvUMmtxpeRW5wY3Vchdro5Ra3K4CkQ9ic.PoWKte1DsRJO3S6p3zAqsH5ZBur8wwXy_mibwJof8ZGyPYBD0Khwip-KPic4utADhAp8HeXiJodDLUMIQpxqBQ"
+        },
+        "row": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "seenAtMs": 1798012800000,
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+        },
+        "nowMs": 1798016520000,
+        "expect": "good"
+      },
+      {
+        "name": "a clock two minutes ahead",
+        "request": {
+          "audience": "https://cloud.example",
+          "token": "eyJhY2NvdW50IjoiYWNjb3VudF9hMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRldmljZSI6ImRldmljZV8wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNpZ25JbiI6InNpZ25faW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJpc3N1ZWRBdE1zIjoxNzk3OTMwMDAwMDAwfQ.b8mBYj69CvnpXkXFLA_JMCv41gHcx2eQdZh91gXLXmwjEktxBNw5aFUS2vOodC1smtom5q946aE-yXFbV6ReAg",
+          "method": "POST",
+          "target": "/_api/v1/webhooks/confirm",
+          "proof": "1798016400000.0rvVzohCJexvUMmtxpeRW5wY3Vchdro5Ra3K4CkQ9ic.PoWKte1DsRJO3S6p3zAqsH5ZBur8wwXy_mibwJof8ZGyPYBD0Khwip-KPic4utADhAp8HeXiJodDLUMIQpxqBQ"
+        },
+        "row": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "seenAtMs": 1798012800000,
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+        },
+        "nowMs": 1798016280000,
+        "expect": "good"
+      },
+      {
+        "name": "longer than two minutes on the way",
+        "request": {
+          "audience": "https://cloud.example",
+          "token": "eyJhY2NvdW50IjoiYWNjb3VudF9hMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRldmljZSI6ImRldmljZV8wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNpZ25JbiI6InNpZ25faW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJpc3N1ZWRBdE1zIjoxNzk3OTMwMDAwMDAwfQ.b8mBYj69CvnpXkXFLA_JMCv41gHcx2eQdZh91gXLXmwjEktxBNw5aFUS2vOodC1smtom5q946aE-yXFbV6ReAg",
+          "method": "POST",
+          "target": "/_api/v1/webhooks/confirm",
+          "proof": "1798016400000.0rvVzohCJexvUMmtxpeRW5wY3Vchdro5Ra3K4CkQ9ic.PoWKte1DsRJO3S6p3zAqsH5ZBur8wwXy_mibwJof8ZGyPYBD0Khwip-KPic4utADhAp8HeXiJodDLUMIQpxqBQ"
+        },
+        "row": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "seenAtMs": 1798012800000,
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+        },
+        "nowMs": 1798016520001,
+        "expect": "clock_off"
+      },
+      {
+        "name": "a clock too far ahead",
+        "request": {
+          "audience": "https://cloud.example",
+          "token": "eyJhY2NvdW50IjoiYWNjb3VudF9hMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRldmljZSI6ImRldmljZV8wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNpZ25JbiI6InNpZ25faW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJpc3N1ZWRBdE1zIjoxNzk3OTMwMDAwMDAwfQ.b8mBYj69CvnpXkXFLA_JMCv41gHcx2eQdZh91gXLXmwjEktxBNw5aFUS2vOodC1smtom5q946aE-yXFbV6ReAg",
+          "method": "POST",
+          "target": "/_api/v1/webhooks/confirm",
+          "proof": "1798016400000.0rvVzohCJexvUMmtxpeRW5wY3Vchdro5Ra3K4CkQ9ic.PoWKte1DsRJO3S6p3zAqsH5ZBur8wwXy_mibwJof8ZGyPYBD0Khwip-KPic4utADhAp8HeXiJodDLUMIQpxqBQ"
+        },
+        "row": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "seenAtMs": 1798012800000,
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+        },
+        "nowMs": 1798016279999,
+        "expect": "clock_off"
+      },
+      {
+        "name": "the device is not on the list",
+        "request": {
+          "audience": "https://cloud.example",
+          "token": "eyJhY2NvdW50IjoiYWNjb3VudF9hMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRldmljZSI6ImRldmljZV8wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNpZ25JbiI6InNpZ25faW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJpc3N1ZWRBdE1zIjoxNzk3OTMwMDAwMDAwfQ.b8mBYj69CvnpXkXFLA_JMCv41gHcx2eQdZh91gXLXmwjEktxBNw5aFUS2vOodC1smtom5q946aE-yXFbV6ReAg",
+          "method": "POST",
+          "target": "/_api/v1/webhooks/confirm",
+          "proof": "1798016400000.0rvVzohCJexvUMmtxpeRW5wY3Vchdro5Ra3K4CkQ9ic.PoWKte1DsRJO3S6p3zAqsH5ZBur8wwXy_mibwJof8ZGyPYBD0Khwip-KPic4utADhAp8HeXiJodDLUMIQpxqBQ"
+        },
+        "row": null,
+        "nowMs": 1798016400000,
+        "expect": "sign_in_required"
+      },
+      {
+        "name": "the device signed in again since",
+        "request": {
+          "audience": "https://cloud.example",
+          "token": "eyJhY2NvdW50IjoiYWNjb3VudF9hMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRldmljZSI6ImRldmljZV8wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNpZ25JbiI6InNpZ25faW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJpc3N1ZWRBdE1zIjoxNzk3OTMwMDAwMDAwfQ.b8mBYj69CvnpXkXFLA_JMCv41gHcx2eQdZh91gXLXmwjEktxBNw5aFUS2vOodC1smtom5q946aE-yXFbV6ReAg",
+          "method": "POST",
+          "target": "/_api/v1/webhooks/confirm",
+          "proof": "1798016400000.0rvVzohCJexvUMmtxpeRW5wY3Vchdro5Ra3K4CkQ9ic.PoWKte1DsRJO3S6p3zAqsH5ZBur8wwXy_mibwJof8ZGyPYBD0Khwip-KPic4utADhAp8HeXiJodDLUMIQpxqBQ"
+        },
+        "row": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_22222222222222222222222222222222",
+          "seenAtMs": 1798012800000,
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+        },
+        "nowMs": 1798016400000,
+        "expect": "sign_in_required"
+      },
+      {
+        "name": "another device's row",
+        "request": {
+          "audience": "https://cloud.example",
+          "token": "eyJhY2NvdW50IjoiYWNjb3VudF9hMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRldmljZSI6ImRldmljZV8wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNpZ25JbiI6InNpZ25faW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJpc3N1ZWRBdE1zIjoxNzk3OTMwMDAwMDAwfQ.b8mBYj69CvnpXkXFLA_JMCv41gHcx2eQdZh91gXLXmwjEktxBNw5aFUS2vOodC1smtom5q946aE-yXFbV6ReAg",
+          "method": "POST",
+          "target": "/_api/v1/webhooks/confirm",
+          "proof": "1798016400000.0rvVzohCJexvUMmtxpeRW5wY3Vchdro5Ra3K4CkQ9ic.PoWKte1DsRJO3S6p3zAqsH5ZBur8wwXy_mibwJof8ZGyPYBD0Khwip-KPic4utADhAp8HeXiJodDLUMIQpxqBQ"
+        },
+        "row": {
+          "device": "device_99999999999999999999999999999999",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "seenAtMs": 1798012800000,
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+        },
+        "nowMs": 1798016400000,
+        "expect": "sign_in_required"
+      },
+      {
+        "name": "the last hour it still counts without being used",
+        "request": {
+          "audience": "https://cloud.example",
+          "token": "eyJhY2NvdW50IjoiYWNjb3VudF9hMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRldmljZSI6ImRldmljZV8wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNpZ25JbiI6InNpZ25faW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJpc3N1ZWRBdE1zIjoxNzk3OTMwMDAwMDAwfQ.b8mBYj69CvnpXkXFLA_JMCv41gHcx2eQdZh91gXLXmwjEktxBNw5aFUS2vOodC1smtom5q946aE-yXFbV6ReAg",
+          "method": "POST",
+          "target": "/_api/v1/webhooks/confirm",
+          "proof": "1798016400000.0rvVzohCJexvUMmtxpeRW5wY3Vchdro5Ra3K4CkQ9ic.PoWKte1DsRJO3S6p3zAqsH5ZBur8wwXy_mibwJof8ZGyPYBD0Khwip-KPic4utADhAp8HeXiJodDLUMIQpxqBQ"
+        },
+        "row": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "seenAtMs": 1790240400001,
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+        },
+        "nowMs": 1798016400000,
+        "expect": "good"
+      },
+      {
+        "name": "unused for 90 days",
+        "request": {
+          "audience": "https://cloud.example",
+          "token": "eyJhY2NvdW50IjoiYWNjb3VudF9hMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRldmljZSI6ImRldmljZV8wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNpZ25JbiI6InNpZ25faW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJpc3N1ZWRBdE1zIjoxNzk3OTMwMDAwMDAwfQ.b8mBYj69CvnpXkXFLA_JMCv41gHcx2eQdZh91gXLXmwjEktxBNw5aFUS2vOodC1smtom5q946aE-yXFbV6ReAg",
+          "method": "POST",
+          "target": "/_api/v1/webhooks/confirm",
+          "proof": "1798016400000.0rvVzohCJexvUMmtxpeRW5wY3Vchdro5Ra3K4CkQ9ic.PoWKte1DsRJO3S6p3zAqsH5ZBur8wwXy_mibwJof8ZGyPYBD0Khwip-KPic4utADhAp8HeXiJodDLUMIQpxqBQ"
+        },
+        "row": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "seenAtMs": 1790240400000,
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+        },
+        "nowMs": 1798016400000,
+        "expect": "sign_in_required"
+      },
+      {
+        "name": "signed by another device",
+        "request": {
+          "audience": "https://cloud.example",
+          "token": "eyJhY2NvdW50IjoiYWNjb3VudF9hMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRldmljZSI6ImRldmljZV8wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNpZ25JbiI6InNpZ25faW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJpc3N1ZWRBdE1zIjoxNzk3OTMwMDAwMDAwfQ.b8mBYj69CvnpXkXFLA_JMCv41gHcx2eQdZh91gXLXmwjEktxBNw5aFUS2vOodC1smtom5q946aE-yXFbV6ReAg",
+          "method": "POST",
+          "target": "/_api/v1/webhooks/confirm",
+          "proof": "1798016400000.0rvVzohCJexvUMmtxpeRW5wY3Vchdro5Ra3K4CkQ9ic.JsMuxz7_zKwpmvlkRuqTWORIebkG8CyQttfimTILOlxwHZDJ148yiyEv8JVRMRsFl4NXJo4M5a5IxVsb57jIDw"
+        },
+        "row": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "seenAtMs": 1798012800000,
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+        },
+        "nowMs": 1798016400000,
+        "expect": "sign_in_required"
+      },
+      {
+        "name": "sent to another service",
+        "request": {
+          "audience": "https://unlock.example",
+          "token": "eyJhY2NvdW50IjoiYWNjb3VudF9hMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRldmljZSI6ImRldmljZV8wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNpZ25JbiI6InNpZ25faW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJpc3N1ZWRBdE1zIjoxNzk3OTMwMDAwMDAwfQ.b8mBYj69CvnpXkXFLA_JMCv41gHcx2eQdZh91gXLXmwjEktxBNw5aFUS2vOodC1smtom5q946aE-yXFbV6ReAg",
+          "method": "POST",
+          "target": "/_api/v1/webhooks/confirm",
+          "proof": "1798016400000.0rvVzohCJexvUMmtxpeRW5wY3Vchdro5Ra3K4CkQ9ic.PoWKte1DsRJO3S6p3zAqsH5ZBur8wwXy_mibwJof8ZGyPYBD0Khwip-KPic4utADhAp8HeXiJodDLUMIQpxqBQ"
+        },
+        "row": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "seenAtMs": 1798012800000,
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+        },
+        "nowMs": 1798016400000,
+        "expect": "sign_in_required"
+      },
+      {
+        "name": "another method",
+        "request": {
+          "audience": "https://cloud.example",
+          "token": "eyJhY2NvdW50IjoiYWNjb3VudF9hMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRldmljZSI6ImRldmljZV8wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNpZ25JbiI6InNpZ25faW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJpc3N1ZWRBdE1zIjoxNzk3OTMwMDAwMDAwfQ.b8mBYj69CvnpXkXFLA_JMCv41gHcx2eQdZh91gXLXmwjEktxBNw5aFUS2vOodC1smtom5q946aE-yXFbV6ReAg",
+          "method": "PUT",
+          "target": "/_api/v1/webhooks/confirm",
+          "proof": "1798016400000.0rvVzohCJexvUMmtxpeRW5wY3Vchdro5Ra3K4CkQ9ic.PoWKte1DsRJO3S6p3zAqsH5ZBur8wwXy_mibwJof8ZGyPYBD0Khwip-KPic4utADhAp8HeXiJodDLUMIQpxqBQ"
+        },
+        "row": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "seenAtMs": 1798012800000,
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+        },
+        "nowMs": 1798016400000,
+        "expect": "sign_in_required"
+      },
+      {
+        "name": "another path",
+        "request": {
+          "audience": "https://cloud.example",
+          "token": "eyJhY2NvdW50IjoiYWNjb3VudF9hMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRldmljZSI6ImRldmljZV8wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNpZ25JbiI6InNpZ25faW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJpc3N1ZWRBdE1zIjoxNzk3OTMwMDAwMDAwfQ.b8mBYj69CvnpXkXFLA_JMCv41gHcx2eQdZh91gXLXmwjEktxBNw5aFUS2vOodC1smtom5q946aE-yXFbV6ReAg",
+          "method": "POST",
+          "target": "/_api/v1/devices",
+          "proof": "1798016400000.0rvVzohCJexvUMmtxpeRW5wY3Vchdro5Ra3K4CkQ9ic.PoWKte1DsRJO3S6p3zAqsH5ZBur8wwXy_mibwJof8ZGyPYBD0Khwip-KPic4utADhAp8HeXiJodDLUMIQpxqBQ"
+        },
+        "row": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "seenAtMs": 1798012800000,
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+        },
+        "nowMs": 1798016400000,
+        "expect": "sign_in_required"
+      },
+      {
+        "name": "a query added on the way",
+        "request": {
+          "audience": "https://cloud.example",
+          "token": "eyJhY2NvdW50IjoiYWNjb3VudF9hMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRldmljZSI6ImRldmljZV8wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNpZ25JbiI6InNpZ25faW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJpc3N1ZWRBdE1zIjoxNzk3OTMwMDAwMDAwfQ.b8mBYj69CvnpXkXFLA_JMCv41gHcx2eQdZh91gXLXmwjEktxBNw5aFUS2vOodC1smtom5q946aE-yXFbV6ReAg",
+          "method": "POST",
+          "target": "/_api/v1/webhooks/confirm?through=4",
+          "proof": "1798016400000.0rvVzohCJexvUMmtxpeRW5wY3Vchdro5Ra3K4CkQ9ic.PoWKte1DsRJO3S6p3zAqsH5ZBur8wwXy_mibwJof8ZGyPYBD0Khwip-KPic4utADhAp8HeXiJodDLUMIQpxqBQ"
+        },
+        "row": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "seenAtMs": 1798012800000,
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+        },
+        "nowMs": 1798016400000,
+        "expect": "sign_in_required"
+      },
+      {
+        "name": "a proof made for another token",
+        "request": {
+          "audience": "https://cloud.example",
+          "token": "eyJhY2NvdW50IjoiYWNjb3VudF9hMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRldmljZSI6ImRldmljZV8wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNpZ25JbiI6InNpZ25faW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJpc3N1ZWRBdE1zIjoxNzk4MDE2NDAwMDAwfQ.cSOwfVFmVPTCfFNvTDNImT12eBPLt0lZyqLTWjHkh77tC7DddGK9ZpvSwtmvFbWA0JIxE8x5JGraftnH5u77BA",
+          "method": "POST",
+          "target": "/_api/v1/webhooks/confirm",
+          "proof": "1798016400000.0rvVzohCJexvUMmtxpeRW5wY3Vchdro5Ra3K4CkQ9ic.PoWKte1DsRJO3S6p3zAqsH5ZBur8wwXy_mibwJof8ZGyPYBD0Khwip-KPic4utADhAp8HeXiJodDLUMIQpxqBQ"
+        },
+        "row": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "seenAtMs": 1798012800000,
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+        },
+        "nowMs": 1798016400000,
+        "expect": "sign_in_required"
+      },
+      {
+        "name": "a token Nessa Cloud didn't sign",
+        "request": {
+          "audience": "https://cloud.example",
+          "token": "eyJhY2NvdW50IjoiYWNjb3VudF9hMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRldmljZSI6ImRldmljZV8wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNpZ25JbiI6InNpZ25faW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJpc3N1ZWRBdE1zIjoxNzk3OTMwMDAwMDAwfQ.e7eTJDjetZI_QON6UsPZHEReQ6tglKRCXSsO_MEH5bQVnksq0MFK2dW_lHlvB4BiGlpqDVZ3cAWeSuFigU_cAA",
+          "method": "POST",
+          "target": "/_api/v1/webhooks/confirm",
+          "proof": "1798016400000.0rvVzohCJexvUMmtxpeRW5wY3Vchdro5Ra3K4CkQ9ic.MSnx_3jbvIu69W6OS4-OVWAYOkjSvSui70RTeI9vTqmSZ9WWDXm1gYhtEPMGZEQP7yrEV6uGJapM62HCpQNwDg"
+        },
+        "row": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "seenAtMs": 1798012800000,
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+        },
+        "nowMs": 1798016400000,
+        "expect": "sign_in_required"
+      },
+      {
+        "name": "another time than the signed one",
+        "request": {
+          "audience": "https://cloud.example",
+          "token": "eyJhY2NvdW50IjoiYWNjb3VudF9hMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRldmljZSI6ImRldmljZV8wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNpZ25JbiI6InNpZ25faW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJpc3N1ZWRBdE1zIjoxNzk3OTMwMDAwMDAwfQ.b8mBYj69CvnpXkXFLA_JMCv41gHcx2eQdZh91gXLXmwjEktxBNw5aFUS2vOodC1smtom5q946aE-yXFbV6ReAg",
+          "method": "POST",
+          "target": "/_api/v1/webhooks/confirm",
+          "proof": "1798016400001.0rvVzohCJexvUMmtxpeRW5wY3Vchdro5Ra3K4CkQ9ic.PoWKte1DsRJO3S6p3zAqsH5ZBur8wwXy_mibwJof8ZGyPYBD0Khwip-KPic4utADhAp8HeXiJodDLUMIQpxqBQ"
+        },
+        "row": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "seenAtMs": 1798012800000,
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+        },
+        "nowMs": 1798016400000,
+        "expect": "sign_in_required"
+      },
+      {
+        "name": "another body than the signed one",
+        "request": {
+          "audience": "https://cloud.example",
+          "token": "eyJhY2NvdW50IjoiYWNjb3VudF9hMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRldmljZSI6ImRldmljZV8wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNpZ25JbiI6InNpZ25faW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJpc3N1ZWRBdE1zIjoxNzk3OTMwMDAwMDAwfQ.b8mBYj69CvnpXkXFLA_JMCv41gHcx2eQdZh91gXLXmwjEktxBNw5aFUS2vOodC1smtom5q946aE-yXFbV6ReAg",
+          "method": "POST",
+          "target": "/_api/v1/webhooks/confirm",
+          "proof": "1798016400000.8VtFtb799Lmywvj5lyCQXzEpEhfQnIQEiytFI0GPcGM.PoWKte1DsRJO3S6p3zAqsH5ZBur8wwXy_mibwJof8ZGyPYBD0Khwip-KPic4utADhAp8HeXiJodDLUMIQpxqBQ"
+        },
+        "row": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "seenAtMs": 1798012800000,
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+        },
+        "nowMs": 1798016400000,
+        "expect": "sign_in_required"
+      },
+      {
+        "name": "no proof",
+        "request": {
+          "audience": "https://cloud.example",
+          "token": "eyJhY2NvdW50IjoiYWNjb3VudF9hMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRldmljZSI6ImRldmljZV8wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNpZ25JbiI6InNpZ25faW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJpc3N1ZWRBdE1zIjoxNzk3OTMwMDAwMDAwfQ.b8mBYj69CvnpXkXFLA_JMCv41gHcx2eQdZh91gXLXmwjEktxBNw5aFUS2vOodC1smtom5q946aE-yXFbV6ReAg",
+          "method": "POST",
+          "target": "/_api/v1/webhooks/confirm",
+          "proof": ""
+        },
+        "row": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "seenAtMs": 1798012800000,
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+        },
+        "nowMs": 1798016400000,
+        "expect": "sign_in_required"
+      },
+      {
+        "name": "no token",
+        "request": {
+          "audience": "https://cloud.example",
+          "token": "",
+          "method": "POST",
+          "target": "/_api/v1/webhooks/confirm",
+          "proof": "1798016400000.0rvVzohCJexvUMmtxpeRW5wY3Vchdro5Ra3K4CkQ9ic.PoWKte1DsRJO3S6p3zAqsH5ZBur8wwXy_mibwJof8ZGyPYBD0Khwip-KPic4utADhAp8HeXiJodDLUMIQpxqBQ"
+        },
+        "row": {
+          "device": "device_00000000000000000000000000000000",
+          "signIn": "sign_in_11111111111111111111111111111111",
+          "seenAtMs": 1798012800000,
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+        },
+        "nowMs": 1798016400000,
+        "expect": "sign_in_required"
+      }
+    ],
+    "signIn": {
+      "audience": "https://cloud.example",
+      "promise": "sha256:b4e676e3c38dc1a6f640cad0082daa3e677fcf25fea0ba783a687f62f35d116c",
+      "request": {
+        "code": "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY",
+        "device": "device_00000000000000000000000000000000",
+        "kind": "computer",
+        "name": "Ann’s laptop",
+        "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+        "sealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+        "signature": "mwCPHzammAt3rph4a-nuq3_2JJBdCDNoFv7EzDYjmPwC7fCkrNlQ9IZh3oV_jiCeYZsRD1_BFS12HeY3NF-sCA"
+      }
+    },
+    "reach": {
+      "account": "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "device": "device_00000000000000000000000000000000",
+      "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+      "value": {
+        "relay": "wss://relay.example/r",
+        "nativeKey": "E75P6uryBMf9M1j8nAByGIHRdCeBKCJ-xnTzf3_pe20",
+        "sequence": 2,
+        "signature": "6ovpX66r1nDxcQwO95qUf_NJXXiaP_jgw3V4cVjTkQEQcZk1jY51H3_TOSHQdkGthmlGAtG8gHxKdkkceSeCDg"
+      }
+    },
+    "seeds": {
+      "note": "Test keys only: 32 equal bytes",
+      "token": 1,
+      "signing": 2,
+      "sealing": 5
+    }
+  },
+  "guests": {
+    "valid": [
+      {
+        "type": "OwnCopy",
+        "value": {
+          "page": "page_55555555555555555555555555555555",
+          "room": "room_cccccccccccccccccccccccccccccccc",
+          "generation": 1,
+          "changes": [
+            {
+              "requestId": "request_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "part": "content",
+              "data": "aGk",
+              "madeAtMs": 1798016400000,
+              "firstSentMs": null
+            }
+          ],
+          "addingAs": null,
+          "release": "release_44444444444444444444444444444444",
+          "pageRevision": 4
+        }
+      },
+      {
+        "type": "OwnCopy",
+        "value": {
+          "page": "page_55555555555555555555555555555555",
+          "room": "room_cccccccccccccccccccccccccccccccc",
+          "generation": 1,
+          "changes": [
+            {
+              "requestId": "request_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "part": "content",
+              "data": "aGk",
+              "madeAtMs": 1798016400000,
+              "firstSentMs": null
+            }
+          ],
+          "addingAs": "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "release": "release_44444444444444444444444444444444",
+          "pageRevision": 4
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "type": "OwnCopy",
+        "why": "no request id, so a repeat would be added twice",
+        "value": {
+          "page": "page_55555555555555555555555555555555",
+          "room": "room_cccccccccccccccccccccccccccccccc",
+          "generation": 1,
+          "changes": [
+            {
+              "part": "content",
+              "data": "aGk",
+              "madeAtMs": 1798016400000,
+              "firstSentMs": null
+            }
+          ],
+          "addingAs": null,
+          "release": "release_44444444444444444444444444444444",
+          "pageRevision": 4
+        }
+      },
+      {
+        "type": "OwnCopy",
+        "why": "nobody knows which content the changes fit",
+        "value": {
+          "page": "page_55555555555555555555555555555555",
+          "room": "room_cccccccccccccccccccccccccccccccc",
+          "changes": [
+            {
+              "requestId": "request_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "part": "content",
+              "data": "aGk",
+              "madeAtMs": 1798016400000,
+              "firstSentMs": null
+            }
+          ],
+          "addingAs": null,
+          "pageRevision": 4
+        }
+      }
+    ]
+  },
   "identity": {
     "valid": [
       {
@@ -1079,6 +2304,177 @@
         "nowMs": 1797933600000,
         "accepted": false
       }
+    ]
+  },
+  "inbox": {
+    "valid": [
+      {
+        "type": "WebhookContent",
+        "value": {
+          "query": "ref=main",
+          "headers": [
+            {
+              "name": "x-github-event",
+              "value": "cHVzaA"
+            },
+            {
+              "name": "x-note",
+              "value": ""
+            },
+            {
+              "name": "x-note",
+              "value": "_w"
+            }
+          ],
+          "body": "eyJhIjoxfQ"
+        }
+      },
+      {
+        "type": "WebhookContent",
+        "value": {
+          "query": "",
+          "headers": [],
+          "body": ""
+        }
+      },
+      {
+        "type": "LockedWebhook",
+        "value": {
+          "webhook": "webhook_44444444444444444444444444444444",
+          "order": 1,
+          "hook": "hook_33333333333333333333333333333333",
+          "receivedAtMs": 1798016400000,
+          "locked": "V9tLNZ8jrl4Ubk4lEgVnBHIlBjSMFQwUdT0Mkz0E1CElmJJF3vhO2L4mS9QN7O9UwoM2W69OEnd630zV3ulTfgVjp8pHLwGD6ccE20pDmvqN9SfhSiIsRNhHelAYXCKUZP0VpJIELVOBpxPaRDyVjg5tQo3okO73FWORhrqOcQlpoV7mF1tr-t9TQWyFCoSXi0jev9zQCU90FIw3lf8WDoAIzWEcwtLZf6zzOgN_9GmT3JTL2DOe_DZ6WaZt-DdVi6gpG42UrSqLcO7PuWwjM60NyhxbSxX2Up3D9TFt4oQ"
+        }
+      },
+      {
+        "type": "InboxRing",
+        "value": {
+          "kind": "ring",
+          "last": 0
+        }
+      },
+      {
+        "type": "ConfirmWebhooksRequest",
+        "value": {
+          "through": 0,
+          "inbox": "inbox_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "type": "WebhookContent",
+        "why": "a header name has one spelling",
+        "value": {
+          "query": "ref=main",
+          "headers": [
+            {
+              "name": "X-Note",
+              "value": ""
+            }
+          ],
+          "body": "eyJhIjoxfQ"
+        }
+      },
+      {
+        "type": "WaitingWebhooks",
+        "why": "it says what is lost",
+        "value": {
+          "webhooks": [],
+          "last": 0,
+          "inbox": "inbox_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        }
+      },
+      {
+        "type": "ConfirmWebhooksRequest",
+        "why": "below the first",
+        "value": {
+          "through": -1,
+          "inbox": "inbox_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        }
+      },
+      {
+        "type": "MakeHookRequest",
+        "why": "nobody names another computer",
+        "value": {
+          "requestId": "request_00000000000000000000000000000000",
+          "name": "GitHub",
+          "device": "device_00000000000000000000000000000000"
+        }
+      },
+      {
+        "type": "ConfirmWebhooksRequest",
+        "why": "an order means nothing without its inbox",
+        "value": {
+          "through": 1
+        }
+      }
+    ],
+    "webhook": {
+      "place": {
+        "account": "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "device": "device_00000000000000000000000000000000",
+        "hook": "hook_33333333333333333333333333333333",
+        "webhook": "webhook_44444444444444444444444444444444",
+        "receivedAtMs": 1798016400000
+      },
+      "content": {
+        "query": "ref=main",
+        "headers": [
+          {
+            "name": "x-github-event",
+            "value": "cHVzaA"
+          },
+          {
+            "name": "x-note",
+            "value": ""
+          },
+          {
+            "name": "x-note",
+            "value": "_w"
+          }
+        ],
+        "body": "eyJhIjoxfQ"
+      },
+      "sealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+      "sealingSecret": "BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU",
+      "oneTimeSecret": "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk",
+      "locked": "V9tLNZ8jrl4Ubk4lEgVnBHIlBjSMFQwUdT0Mkz0E1CElmJJF3vhO2L4mS9QN7O9UwoM2W69OEnd630zV3ulTfgVjp8pHLwGD6ccE20pDmvqN9SfhSiIsRNhHelAYXCKUZP0VpJIELVOBpxPaRDyVjg5tQo3okO73FWORhrqOcQlpoV7mF1tr-t9TQWyFCoSXi0jev9zQCU90FIw3lf8WDoAIzWEcwtLZf6zzOgN_9GmT3JTL2DOe_DZ6WaZt-DdVi6gpG42UrSqLcO7PuWwjM60NyhxbSxX2Up3D9TFt4oQ"
+    },
+    "padded": [
+      [
+        1,
+        1
+      ],
+      [
+        8,
+        8
+      ],
+      [
+        9,
+        10
+      ],
+      [
+        15,
+        16
+      ],
+      [
+        100,
+        104
+      ],
+      [
+        1000,
+        1024
+      ],
+      [
+        4097,
+        4352
+      ],
+      [
+        1000000,
+        1015808
+      ]
     ]
   },
   "keys": {
@@ -4730,6 +6126,201 @@
       }
     ]
   },
+  "links": {
+    "valid": [
+      {
+        "type": "PageLink",
+        "value": {
+          "page": "page_55555555555555555555555555555555",
+          "revision": 4,
+          "address": "k7w2m9x4q1zz",
+          "secret": "QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQE",
+          "url": "https://k7w2m9x4q1zz.nessa.page/_nessa/link/QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQE",
+          "key": null,
+          "linkSinceMs": 1798016400000
+        }
+      },
+      {
+        "type": "PageLink",
+        "value": {
+          "page": "page_55555555555555555555555555555555",
+          "revision": 4,
+          "address": "k7w2m9x4q1zz",
+          "secret": "QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQE",
+          "url": "https://k7w2m9x4q1zz.nessa.page/_nessa/link/QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQE",
+          "key": {
+            "key": "key_77777777777777777777777777777777",
+            "version": 1
+          },
+          "linkSinceMs": 1798016400000
+        }
+      },
+      {
+        "type": "ChangePageReachRequest",
+        "value": {
+          "requestId": "request_33333333333333333333333333333333",
+          "revision": 3,
+          "to": {
+            "reach": "link",
+            "key": null
+          }
+        }
+      },
+      {
+        "type": "PageRecord",
+        "value": {
+          "page": "page_55555555555555555555555555555555",
+          "kind": "app",
+          "address": "k7w2m9x4q1zz",
+          "options": {
+            "copies": false,
+            "searchable": false
+          },
+          "room": "room_66666666666666666666666666666666",
+          "standing": {
+            "state": "unpublished"
+          },
+          "draft": null,
+          "stoppedByNessa": false,
+          "revision": 4,
+          "createdAtMs": 1798010000000,
+          "reach": "link",
+          "locked": false,
+          "url": "https://k7w2m9x4q1zz.nessa.page"
+        }
+      },
+      {
+        "type": "PageRoom",
+        "value": {
+          "page": "page_55555555555555555555555555555555",
+          "room": "room_66666666666666666666666666666666",
+          "revision": 2,
+          "together": true,
+          "generation": 1,
+          "role": null,
+          "liveRole": "edit",
+          "reach": "link",
+          "locked": true,
+          "anyone": "edit",
+          "key": {
+            "key": "key_77777777777777777777777777777777",
+            "version": 1
+          },
+          "pageRevision": 4
+        }
+      },
+      {
+        "type": "SignInToPageRequest",
+        "value": {
+          "origin": "https://k7w2m9x4q1zz.nessa.page",
+          "valueDigest": "sha256:abababababababababababababababababababababababababababababababab",
+          "link": "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        }
+      },
+      {
+        "type": "SignInToPageRequest",
+        "value": {
+          "origin": "https://k7w2m9x4q1zz.nessa.page",
+          "valueDigest": "sha256:abababababababababababababababababababababababababababababababab"
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "type": "PageLink",
+        "why": "a short secret could be guessed",
+        "value": {
+          "page": "page_55555555555555555555555555555555",
+          "revision": 4,
+          "address": "k7w2m9x4q1zz",
+          "secret": "abc",
+          "url": "https://k7w2m9x4q1zz.nessa.page/_nessa/link/QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQE",
+          "key": null,
+          "linkSinceMs": 1798016400000
+        }
+      },
+      {
+        "type": "ChangePageReachRequest",
+        "why": "the key itself never goes to the service",
+        "value": {
+          "requestId": "request_33333333333333333333333333333333",
+          "revision": 3,
+          "to": {
+            "reach": "link",
+            "key": {
+              "key": "key_77777777777777777777777777777777",
+              "version": 1,
+              "secret": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            }
+          }
+        }
+      },
+      {
+        "type": "ChangePageReachRequest",
+        "why": "it has to say whether the page is locked",
+        "value": {
+          "requestId": "request_33333333333333333333333333333333",
+          "revision": 3,
+          "to": {
+            "reach": "link"
+          }
+        }
+      },
+      {
+        "type": "ReplaceLinkRequest",
+        "why": "Nessa Cloud makes the secret",
+        "value": {
+          "requestId": "request_33333333333333333333333333333333",
+          "revision": 3,
+          "secret": "QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQE"
+        }
+      },
+      {
+        "type": "ChangePageReachRequest",
+        "why": "a private page has no name here",
+        "value": {
+          "requestId": "request_33333333333333333333333333333333",
+          "revision": 3,
+          "to": {
+            "reach": "private",
+            "name": "secret plans"
+          }
+        }
+      },
+      {
+        "type": "PageRecord",
+        "why": "it has to say whether it is locked",
+        "value": {
+          "page": "page_55555555555555555555555555555555",
+          "kind": "app",
+          "address": "k7w2m9x4q1zz",
+          "options": {
+            "copies": false,
+            "searchable": false
+          },
+          "room": "room_66666666666666666666666666666666",
+          "standing": {
+            "state": "unpublished"
+          },
+          "draft": null,
+          "stoppedByNessa": false,
+          "revision": 4,
+          "createdAtMs": 1798010000000,
+          "reach": "link",
+          "url": "https://k7w2m9x4q1zz.nessa.page"
+        }
+      },
+      {
+        "type": "SignInToPageRequest",
+        "why": "the secret itself would stay in the browser's history",
+        "value": {
+          "origin": "https://k7w2m9x4q1zz.nessa.page",
+          "valueDigest": "sha256:abababababababababababababababababababababababababababababababab",
+          "link": "QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQE"
+        }
+      }
+    ]
+  },
   "live": {
     "valid": [
       {
@@ -6000,6 +7591,98 @@
         "js/app.js"
       ]
     }
+  },
+  "reports": {
+    "valid": [
+      {
+        "type": "ReportPageRequest",
+        "value": {
+          "requestId": "request_66666666666666666666666666666666",
+          "url": "https://k7w2m9x4q1zz.nessa.page/_nessa/link/QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQE",
+          "reason": "deceives",
+          "details": "It asks for my bank password.",
+          "email": "ann@example.com"
+        }
+      },
+      {
+        "type": "ReportPageRequest",
+        "value": {
+          "requestId": "request_66666666666666666666666666666666",
+          "url": "https://k7w2m9x4q1zz.nessa.page/_nessa/link/QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQE",
+          "reason": "something_else"
+        }
+      },
+      {
+        "type": "ReportCase",
+        "value": {
+          "page": "page_55555555555555555555555555555555",
+          "owner": "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "reach": "link",
+          "url": "https://k7w2m9x4q1zz.nessa.page",
+          "state": "open",
+          "revision": 2,
+          "reports": 2,
+          "reasons": [
+            {
+              "reason": "deceives",
+              "reports": 2
+            }
+          ],
+          "firstAtMs": 1797930000000,
+          "lastAtMs": 1798016400000,
+          "liveRelease": "release_66666666666666666666666666666666",
+          "waitingReleases": [
+            "release_66666666666666666666666666666666"
+          ],
+          "keptReleases": []
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "type": "ReportPageRequest",
+        "why": "not a reason",
+        "value": {
+          "requestId": "request_66666666666666666666666666666666",
+          "url": "https://k7w2m9x4q1zz.nessa.page/_nessa/link/QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQE",
+          "reason": "boring",
+          "details": "It asks for my bank password.",
+          "email": "ann@example.com"
+        }
+      },
+      {
+        "type": "ReportPageRequest",
+        "why": "too long to read",
+        "value": {
+          "requestId": "request_66666666666666666666666666666666",
+          "url": "https://k7w2m9x4q1zz.nessa.page/_nessa/link/QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQE",
+          "reason": "deceives",
+          "details": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "email": "ann@example.com"
+        }
+      },
+      {
+        "type": "JudgeReportsRequest",
+        "why": "nobody knows what was looked at",
+        "value": {
+          "requestId": "request_99999999999999999999999999999999",
+          "revision": 2,
+          "verdict": "keep",
+          "reason": "Fine"
+        }
+      },
+      {
+        "type": "JudgeReportsRequest",
+        "why": "a judgement needs a reason",
+        "value": {
+          "requestId": "request_99999999999999999999999999999999",
+          "revision": 2,
+          "lookedAt": "release_66666666666666666666666666666666",
+          "verdict": "keep",
+          "reason": ""
+        }
+      }
+    ]
   },
   "unlock": {
     "valid": [

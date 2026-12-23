@@ -67,7 +67,7 @@ function semesterNotes() {
     packageVersion: "1.0.0",
     entrypoint: "index.html",
     icon: null,
-    requestedCapabilities: ["create", "send", "tabs"],
+    requestedCapabilities: ["chats.change", "workspace.change"],
     views: [{ id: "home", title: "Semester", places: ["sidebar", "pane"] }],
     assets: [
       {
@@ -236,7 +236,7 @@ export default story(
     await row.click()
     await home.waitFor()
 
-    await owner.apps.setPermission(APP, "tabs", false, randomUUID())
+    await owner.apps.setPermission(APP, "workspace.change", false, randomUUID())
     await waitFor(
       async () => {
         await press("page")

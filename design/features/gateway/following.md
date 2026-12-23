@@ -329,8 +329,8 @@ retires the page and its model, or cuts them down to what is left.
 - **FOLLOW-023**: On a real connection, follows share the writer and the event numbers with everything else. An ask is answered without a request slot. A slow client gets the newest instead of each step, one that takes nothing is told to follow again, and one that asks without listening loses its connection.
   Required scenarios: review-notices-and-follows-share-one-numbering, a-stopped-follow-says-nothing-more, a-slow-client-gets-the-newest, a-client-that-takes-nothing-follows-again, a-follow-ends-with-its-connection, a-bad-ask-and-one-follow-too-many-are-refused, who-asks-and-never-listens-loses-the-connection
   Tier: pr
-- **FOLLOW-024**: The client's real link passes the tests of the pretend one that the loop is checked with. It goes on from the last place taken, and throws an open that was turned down, a refusal, and what it cannot read, which it also stops at the gateway.
-  Required scenarios: real-and-pretend-link, on-from-the-last-place, turned-down, refused, unreadable, closed-or-too-large, not-sent, sending-throws, strange-events
+- **FOLLOW-024**: The client's real link passes the tests of the pretend one that the loop is checked with. It goes on from the last place taken, and throws an open that was turned down, a refusal, and what it cannot read, which it also stops at the gateway. A client that nothing is told, such as a plugin's page, refuses to follow at once.
+  Required scenarios: a-client-that-is-told-nothing-refuses, real-and-pretend-link, on-from-the-last-place, turned-down, refused, unreadable, closed-or-too-large, not-sent, sending-throws, strange-events
   Tier: pr
 
 The model's own runs are replayed on the same code in `scripts/state-docs/replays/follow.mjs`.

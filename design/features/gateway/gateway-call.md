@@ -76,8 +76,9 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
   way in doesn't have yet. `Routes` refuses such a method.
 - `group.*` moves first and is the example to copy. Until the last area has
   moved, other methods go to the older function in `socket.rs`.
-- Whether something happened reaches the client when the wire carries `applied`
-  (contract piece, issue 2634). Until then it is recorded here.
+- Whether something happened reaches the client as `applied` on the refusal
+  ([CONTRACT-019](method-contract.md)). `product/refusals.rs` is the one place
+  that turns this rule's answer into that word.
 
 ## What changes for a person
 

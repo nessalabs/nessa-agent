@@ -14,8 +14,3 @@ export interface LinkedDevice {
    */
   readonly fullAccess: boolean
 }
-
-/** The day a device was linked, as both Settings and the share dialog say it: `2025-10-09`. */
-export function linkedOn(issuedAt: number): string {
-  return new Date(issuedAt * 1000).toISOString().slice(0, 10)
-}

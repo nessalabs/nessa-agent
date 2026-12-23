@@ -5,7 +5,8 @@ use super::{
 };
 use crate::product::{
     passive_read::deadlines::PASSIVE_READ_TIMEOUT,
-    socket::{failure, success, valid_product_request},
+    refusals::nothing_done,
+    socket::{success, valid_product_request},
     state::{note_limit, ProductRouteState},
     subscription::SubscriptionDeliveries,
 };
@@ -65,7 +66,7 @@ impl ConnectionFollows {
         }
         let answer = match self.handle(state, session, frame) {
             Ok(()) => success(&frame.id, &EmptyResult {}),
-            Err(code) => failure(&frame.id, code),
+            Err(code) => nothing_done(&frame.id, code),
         };
         self.say(answer);
         Ok(())

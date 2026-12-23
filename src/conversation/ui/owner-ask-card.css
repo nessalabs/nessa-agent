@@ -2,6 +2,12 @@
  * The owner-ask card (`owner-ask-card.tsx`): the question with its summary
  * under it, as one column of the header row the kit spreads apart.
  */
+.conversation-owner-ask [data-slot="questionnaire-header"] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: calc(var(--spacing) * 2);
+}
+
 .conversation-owner-ask-question {
   display: flex;
   min-width: 0;

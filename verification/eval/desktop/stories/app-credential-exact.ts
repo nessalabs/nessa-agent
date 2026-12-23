@@ -13,15 +13,9 @@ export default story(
   async ({ world, people }) => {
     const owner = await people.owner.client()
     const review = await install(owner, "exact", FULL)
-    assert.deepEqual(review.requestedCapabilities, [
-      "list",
-      "read",
-      "create",
-      "stop",
-      "send",
-    ])
+    assert.deepEqual(review.requestedCapabilities, ["chats.read", "chats.change"])
     const issued = await owner.apps.issueCredential("exact", randomUUID())
-    assert.deepEqual(issued.capabilities, ["list", "read", "create", "stop", "send"])
+    assert.deepEqual(issued.capabilities, ["chats.read", "chats.change"])
     assert.ok(
       await audited(world, "exact", "app_credential", "issued"),
       "the apps audit records the issue",
