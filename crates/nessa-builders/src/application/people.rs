@@ -162,6 +162,7 @@ impl PageBuilders {
             role: role_slug(role),
         };
         self.audited(caller, request, action, async {
+            self.parts.shelf.may_open_up(caller, page).await?;
             let asked = InviteRequest {
                 request_id: request_id_for("invite", page, request),
                 email: email.to_owned(),
@@ -203,6 +204,7 @@ impl PageBuilders {
         let was = before.as_ref().ok().and_then(|known| known.person.as_ref());
         let action = action(was.map(|was| page_role_slug(was.role)));
         self.audited(caller, request, action, async {
+            self.parts.shelf.may_open_up(caller, page).await?;
             before?;
             let asked = MemberRoleRequest {
                 request_id: request_id_for("set_role", page, request),

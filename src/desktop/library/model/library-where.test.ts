@@ -98,6 +98,7 @@ describe("what a card's menu offers", () => {
     page: undefined,
     copy: undefined,
     moves: { to: [], outOf: null },
+    renames: false,
     pageSettings: false,
     canCopy: true,
   }
@@ -127,5 +128,6 @@ describe("what a card's menu offers", () => {
     expect(sync("failed")).toEqual({ kind: "sync", on: true })
     expect(sync("off")).toEqual({ kind: "setUpSyncing" })
     expect(sync("not_copyable")).toBeUndefined()
+    expect(kinds({ renames: true })).toEqual([["open", "chat"], ["rename"]])
   })
 })

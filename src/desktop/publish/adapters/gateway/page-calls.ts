@@ -6,7 +6,6 @@ import type {
 } from "@nessa/client"
 import { CloudRefused } from "../../../cloud/model/refusal"
 import { parseQualifiedId } from "../../../workspace/model/gateway-id"
-import type { PageAccess } from "../../model/page"
 import type { FirstPublish, PageChange } from "../../model/page-change"
 import { artifactHere, type ArtifactHere } from "./artifact-here"
 import { askForMerge, chatOf, isAtWork, mergeWords, type AppChats } from "./merge-chat"
@@ -51,15 +50,6 @@ function seenClash(standing: PageStandingResult, overClash: number): number {
   return clashing.over
 }
 
-export async function asShown(
-  pages: PagesApi,
-  pageId: string,
-  access: PageAccess,
-): Promise<void> {
-  const { page } = await pages.read({ pageId })
-  if (page.summary.access !== access) throw new CloudRefused({ kind: "changed_since" })
-}
-
 async function chatArtifact(
   { artifacts }: PublishClient,
   artifactId: string | undefined,
@@ -77,7 +67,6 @@ async function mergeCall(
 ): Promise<PageCall> {
   const { pages } = client
   const { gatewayId, rawId: pageId } = parseQualifiedId(qualified)
-  await asShown(pages, pageId, access)
   const standing = await pages.standing({ pageId })
   const over = seenClash(standing, overClash)
   const here = await chatArtifact(client, standing.artifactId)
@@ -91,7 +80,12 @@ async function mergeCall(
   }
   const yours = merging ?? over
   return async (pages, requestId) => {
-    const { version: theirs } = await pages.checkOut({ requestId, pageId, over })
+    const { version: theirs } = await pages.checkOut({
+      requestId,
+      pageId,
+      access,
+      over,
+    })
     await askForMerge(chats, chat, mergeWords(here, { theirs, yours }), requestId)
   }
 }

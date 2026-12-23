@@ -1,13 +1,18 @@
+use std::sync::Arc;
+
+use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_builders::application::Caller as BuildersCaller;
 use nessa_cloud_contract::{
     AnyoneMay, Mode, PageAccess as Access, PageKind as Kind, PageOptions as Options,
     PageRole as Role, PageStanding,
 };
 use nessa_protocol::product::generated::{
     Page, PageAccess, PageAccessFixed, PageAnyoneRole, PageChangeResult, PageChangedDetails,
-    PageDeleteResult, PageErrorCode, PageFindResult, PageFirst, PageKind, PageListResult, PageLive,
-    PageOptions, PagePublishParams, PageRelease, PageReleasesResult, PageResult, PageRole,
-    PageState, PageSummary, PageVisitDay, PageVisitsResult, ProductMethod, ProductParams,
+    PageDeleteResult, PageDraft, PageErrorCode, PageFindResult, PageFirst, PageKind,
+    PageListResult, PageLive, PageOptions, PagePublishParams, PageRelease, PageReleasesResult,
+    PageResult, PageRole, PageState, PageSummary, PageVisitDay, PageVisitsResult, ProductMethod,
+    ProductParams,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_publish::{
@@ -22,11 +27,36 @@ use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use serde::Serialize;
 use time::OffsetDateTime;
 
+use crate::nessa_cloud::builders::{not_done, person};
+
 use super::{
     budgets::{MAX_CURSOR_BYTES, MAX_WIRE_INTEGER},
+    page_builds::{code_of, cut, PageViews, MOST_NAME_BYTES},
     socket::{failure, failure_with_details, success},
     state::ProductRouteState,
 };
+
+pub struct PublishedViews {
+    pages: Arc<Pages>,
+}
+
+impl PublishedViews {
+    pub fn new(pages: Arc<Pages>) -> Self {
+        Self { pages }
+    }
+}
+
+#[async_trait]
+impl PageViews for PublishedViews {
+    async fn view(&self, caller: &BuildersCaller, wanted: &str) -> Result<Page, PageErrorCode> {
+        let seen = self.pages.page(&person(caller), wanted).await;
+        match seen.map_err(Refused::from).and_then(|view| page(&view)) {
+            Ok(page) => Ok(page),
+            Err(Refused::Code(code)) => Err(code),
+            Err(Refused::Page(problem)) => Err(code_of(not_done(problem))),
+        }
+    }
+}
 
 const MOST_REQUEST_BYTES: usize = 256;
 const MOST_VERSIONS: u64 = ArtifactId::MAX_VERSIONS as u64;
@@ -217,13 +247,17 @@ fn refusal(id: &str, refused: Refused) -> OutgoingMessage {
     }
 }
 
+fn shown(name: Option<&str>) -> Option<String> {
+    name.map(|name| cut(name, MOST_NAME_BYTES).to_owned())
+}
+
 fn elsewhere(now: &Elsewhere) -> PageChangedDetails {
     PageChangedDetails {
         seen: now.seen,
         change: now.change,
         release: now.release.clone(),
-        person_id: None,
-        by: now.by.clone(),
+        person_id: now.person.clone(),
+        by: shown(now.by.as_deref()),
         at: now.at_ms,
     }
 }
@@ -419,7 +453,21 @@ fn page(view: &PageView) -> Result<Page, Refused> {
         badge: view.badge,
         server_unlock: (view.page.mode == Mode::Private).then_some(false),
         access_fixed: view.access_fixed.then_some(PageAccessFixed::SharedContent),
-        draft: None,
+        draft: view.draft.as_ref().map(|draft| PageDraft {
+            release: draft.release.clone(),
+            url: draft.url.clone(),
+            artifact_id: draft
+                .made_here
+                .as_ref()
+                .map(|(artifact, _)| artifact.clone()),
+            artifact_version: draft
+                .made_here
+                .as_ref()
+                .map(|(_, version)| u64::from(*version)),
+            by: shown(draft.by.as_deref()),
+            at: draft.at_ms,
+            has_live: draft.has_live,
+        }),
     })
 }
 
@@ -428,7 +476,7 @@ fn release(release: ReleaseView) -> PageRelease {
         release: release.release,
         artifact_version: release.artifact_version.map(u64::from),
         note: release.note,
-        by: release.by,
+        by: shown(release.by.as_deref()),
         at: release.at_ms,
         last_live_at: release.last_live_at_ms,
         live: release.live,

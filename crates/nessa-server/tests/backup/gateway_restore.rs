@@ -1775,6 +1775,7 @@ async fn spec_artstore_014_a_restored_gateway_starts_with_the_backups_artifacts(
                         },
                         name: ArtifactName::new("notes.txt").unwrap(),
                         fresh: ArtifactId::from_bytes([n; 16]),
+                        project: None,
                     },
                     ask: VersionAsk::Publish,
                     request: None,

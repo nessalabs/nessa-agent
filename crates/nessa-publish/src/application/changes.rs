@@ -165,8 +165,22 @@ impl Pages {
             .find_release(session, &ask.page, release)
             .await?
             .ok_or(PageProblem::ReleaseNotFound)?;
-        if found.last_live_at_ms.is_none() {
+        let is_draft = page
+            .draft
+            .as_ref()
+            .is_some_and(|draft| draft.release == release);
+        if found.last_live_at_ms.is_none() && !is_draft {
             return Err(PageProblem::ReleaseNotFound);
+        }
+        if !self
+            .world
+            .builders
+            .release_has_what_is_live(&page, release)
+            .await?
+        {
+            return Err(PageProblem::Stale(
+                self.elsewhere(session, &ask.page).await?,
+            ));
         }
         let claimed = self.claim(&ask.request, fresh).await?;
         let record = RequestRecord {
@@ -416,6 +430,11 @@ impl Pages {
             }
             Err(refused) => return Err(refused.problem()),
         }
+        self.world
+            .builders
+            .page_is_gone(&ask.page)
+            .await
+            .map_err(|_| PageProblem::Unconfirmed)?;
         self.world
             .ledger
             .forget_page(&session.account.id, &ask.page)
@@ -668,15 +687,23 @@ impl Pages {
         let PageStanding::Live { release, .. } = &page.standing else {
             return Ok(None);
         };
-        let version = self
+        let made_here = self
             .world
             .ledger
             .releases(&session.account.id, &page.page)
             .await?
             .into_iter()
             .find(|note| note.release == *release && note.artifact == record.artifact)
-            .map(|note| note.made_from.version)
-            .ok_or(PageProblem::ArtifactNotFound)?;
+            .map(|note| note.version);
+        let version = match made_here {
+            Some(version) => version,
+            None => self
+                .world
+                .builders
+                .version_with(caller, &page.page, &record.artifact, release)
+                .await?
+                .ok_or(PageProblem::ArtifactNotFound)?,
+        };
         self.world
             .artifacts
             .version(caller, &record.artifact, version)

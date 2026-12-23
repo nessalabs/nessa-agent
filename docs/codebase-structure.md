@@ -495,10 +495,14 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   from another part of the window.
 - A window's end of a live document
   ([contract](../design/features/desktop/live-doc-session.md)) is
-  `src/desktop/live-docs/`. `model/delivery.ts` owns what is not saved yet and
-  when to save, wait or join again. `application/ports.ts` is `DocSession`, what a
-  live editor reads. `adapters/gateway/` carries it over `client.docs`, and
-  `testing/docs-room.ts` is a gateway in memory. `model/shown.ts` owns what a
+  `src/desktop/live-docs/`. `model/delivery.ts` owns when to save,
+  wait or join again. What is not saved yet is in the sync engine's queue on this
+  computer's disk (`@nessalabs/nessa-sync-web`), which
+  `adapters/storage/window-outboxes.ts` opens and `adapters/crypto/typing-lock.ts`
+  locks. `adapters/gateway/courier.ts` sends what closed windows left.
+  `application/ports.ts` is `DocSession`, what a live editor reads.
+  `adapters/gateway/` carries it over `client.docs`, and `testing/` has a gateway
+  and windows in memory. `model/shown.ts` owns what a
   view shows of a live document
   ([contract](../design/features/desktop/live-doc-view.md)), `ui/use-live-doc.ts`
   follows it, and `ArtifactDocument` in the workspace draws it.
@@ -3204,6 +3208,8 @@ charts are [Build one app together](state/services/gateway/page-builders.md) and
 | `crates/nessa-builders/src/application` | `PageBuilders`: standing, taking in, copies, drafts, people and saves. The ports are in `ports.rs` |
 | `crates/nessa-builders/src/infrastructure` | The contract's requests and answers over `PagesWire`, the SQL record of releases and of requests, the audit files, and `stand_in` with faults a test can order |
 | `crates/nessa-gateway/src/product/page_people.rs`, `page_builds.rs` | The `page.*` requests of builders, mapped to `PageBuilders` |
+| `crates/nessa-gateway/src/nessa_cloud/builders` | The builders' ports in the gateway: `shelf.rs` over the artifact store, `wire.rs` over the signed-in account, `maker.rs` over publishing, `keys.rs`, and `gate.rs`, where publishing asks whether a version may go live |
+| `crates/nessa-server/src/composition/pages.rs` | Puts publishing and `PageBuilders` together, over the leader's `page-builders.sqlite3` |
 
 ```text
 page_people, page_builds      publishing
@@ -3213,18 +3219,20 @@ application::PageBuilders ──decides with──▶ nessa-builders-core
        │ asks
        ▼
 application::ports
-  Pages           ◀── infrastructure::WirePages ──▶ PagesWire, StandInPages
-  Shelf           ◀── StandInShelf
+  Pages           ◀── infrastructure::WirePages ──▶ PagesWire ◀── SignedInWire, StandInPages
+  Shelf           ◀── ArtifactShelf, StandInShelf
   ReleaseRecords  ◀── infrastructure::SqlReleaseRecords
   KeptRequests    ◀── infrastructure::SqlReleaseRecords
-  PageKeys, KeyTurn ◀── StandInKeys
-  ReleaseMaker    ◀── StandInMaker
+  PageKeys, KeyTurn ◀── shared_docs::BuilderKeys, PageKeysNotReady, StandInKeys
+  ReleaseMaker    ◀── PublishedReleases, StandInMaker
   BuildersAudit   ◀── infrastructure::DurableBuildersAudit
 ```
 
-No server builds `PageBuilders` yet: that waits for the artifact store, the
-HTTP client of publishing and the private docs part. Until then the methods
-answer `not_available_yet`.
+Which artifact is a page's is publishing's record; the shelf asks it and keeps
+no copy. The methods answer `not_available_yet` on a gateway that has no Nessa
+Cloud or could not open its records, and publishing puts nothing live while the
+gate has nobody to ask. The keys of private pages come from shared documents;
+when those could not start, `PageKeysNotReady` refuses what needs a key.
 
 ## Cloud copies
 

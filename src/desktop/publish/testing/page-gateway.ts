@@ -17,7 +17,7 @@ import type { OutgoingMessage } from "../../workspace/application/ports"
 import type { SessionStatus, SessionSummary } from "../../workspace/model/workspace-index"
 import type { ArtifactHere } from "../adapters/gateway/artifact-here"
 import type { PublishSource } from "../application/ports"
-import type { PageSummary, PersonRole, PublishedPage } from "../model/page"
+import type { PageAccess, PageSummary, PersonRole, PublishedPage } from "../model/page"
 import type { PageChange } from "../model/page-change"
 
 type Asked = Record<string, unknown>
@@ -279,19 +279,19 @@ export function pageGateway(
         ? await source.bring(requestId, {
             kind: "live",
             pageId,
-            access: (await source.page(pageId)).access,
+            access: params.access as PageAccess,
           })
-        : await merged(requestId, pageId)
+        : await merged(requestId, pageId, params.access as PageAccess)
     return broughtAnswer(params, artifact, version)
   }
-  const merged = async (requestId: string, pageId: string) => {
+  const merged = async (requestId: string, pageId: string, access: PageAccess) => {
     const clash = await source.clash(pageId)
     if (!clash) throw new Error("Nothing to merge")
     await source.change(requestId, {
       kind: "merge",
       pageId,
       overClash: clash.change,
-      access: (await source.page(pageId)).access,
+      access,
     })
     const page = await source.page(pageId)
     if (!page.artifact) throw new Error("No artifact")
@@ -458,6 +458,7 @@ export function pageGateway(
       recordedAt: (isPage ? found.page.ready?.at : undefined) ?? now,
       publisher: "agent",
       reach: "own",
+      change: 1,
     }
   }
   const request = async (method: string, params: unknown) => {

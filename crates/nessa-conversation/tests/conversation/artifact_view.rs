@@ -28,6 +28,7 @@ fn shown(source: ArtifactSource, comment: Option<ArtifactId>) -> serde_json::Val
             app: AppNamespace::DEFAULT,
         },
         name: ArtifactName::new("file.txt").unwrap(),
+        place: nessa_artifacts::domain::Place::Top,
         made_in: None,
         created_at_ms: 1,
         change: 3,

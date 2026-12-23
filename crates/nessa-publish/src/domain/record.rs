@@ -94,16 +94,10 @@ pub enum PageSlot {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Published {
-    pub version: u32,
-    pub digest: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReleaseNote {
     pub release: String,
     pub artifact: String,
-    pub made_from: Published,
+    pub version: u32,
     pub note: Option<String>,
 }
 

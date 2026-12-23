@@ -1,8 +1,8 @@
 use nessa_cloud_contract::PageStanding;
 
 use super::{
-    sightings::Sight, Caller, PageList, PageView, Pages, ReleaseList, ReleaseView, Session,
-    VisitDay,
+    service::person_of, sightings::Sight, Caller, PageList, PageView, Pages, ReleaseList,
+    ReleaseView, Session, VisitDay,
 };
 use crate::domain::{PageProblem, PageSlot};
 
@@ -84,6 +84,7 @@ impl Pages {
             .ledger
             .releases(&session.account.id, page)
             .await?;
+        let everyone = self.world.builders.everyone(page).await;
         let releases = listed
             .items
             .into_iter()
@@ -94,9 +95,10 @@ impl Pages {
                         &now.standing,
                         PageStanding::Live { release: live, .. } if *live == release.release
                     ),
-                    artifact_version: note.map(|note| note.made_from.version),
+                    artifact_version: note.map(|note| note.version),
                     note: note.and_then(|note| note.note.clone()),
-                    by: release.created_by,
+                    by: person_of(&everyone, &release.created_by)
+                        .and_then(|person| person.name.clone()),
                     at_ms: release.created_at_ms,
                     last_live_at_ms: release.last_live_at_ms,
                     release: release.release,

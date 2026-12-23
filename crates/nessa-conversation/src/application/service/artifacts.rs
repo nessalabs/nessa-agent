@@ -6,14 +6,14 @@ use super::publish_file::{fresh_id, unix_ms, PublishFileError, MAX_DOCUMENT_BYTE
 use super::{load_conversation, supervised, ConversationService};
 use crate::application::{
     AccessAction, AgentToolSource, AttachmentRelease, AttachmentReleaseCause, ConversationCaller,
-    ConversationError, HeldRange, HeldRangeError, RequestedConversation,
+    ConversationError, HeldRange, HeldRangeError, LibraryRefusal, RequestedConversation,
 };
 use crate::domain::{Conversation, ConversationDeletion};
 use nessa_artifacts::{
     application::{
         Artifact, ArtifactOwner, ArtifactStore, ArtifactStoreError, ArtifactVersion, ArtifactWrite,
-        ChatArtifacts, LinkedArtifact, RecordsError, VersionAsk, VersionDraft, WriteRequest,
-        WriteTarget, WritingChat, Written,
+        ChatArtifacts, LinkedArtifact, RecordsError, RequestScope, VersionAsk, VersionDraft,
+        WriteRequest, WriteTarget, WritingChat, Written,
     },
     domain::{CommentId, CommentRefusal, Refusal, WholeWriter},
 };
@@ -146,6 +146,11 @@ pub(in crate::application) fn store_error(error: ArtifactStoreError) -> Conversa
             Refusal::VersionCap => ConversationError::VersionCap,
             Refusal::Quota | Refusal::OwnerFull => ConversationError::Quota,
             Refusal::LinksFull => ConversationError::OutputsFull,
+            Refusal::FolderGone => ConversationError::Library(LibraryRefusal::FolderNotFound),
+            Refusal::FolderLoop => ConversationError::Library(LibraryRefusal::FolderLoop),
+            Refusal::FoldersFull => ConversationError::Library(LibraryRefusal::Full),
+            Refusal::OtherOwner => ConversationError::Library(LibraryRefusal::OtherOwner),
+            Refusal::KindChanged => ConversationError::Library(LibraryRefusal::KindChanged),
         },
         ArtifactStoreError::Records(RecordsError::CommentRefused(refusal)) => match refusal {
             CommentRefusal::ThreadsFull | CommentRefusal::RepliesFull => {
@@ -501,7 +506,7 @@ impl ConversationService {
             .collect())
     }
 
-    pub(super) async fn artifacts_changed(&self, artifact: ArtifactId) {
+    pub async fn artifacts_changed(&self, artifact: ArtifactId) {
         let Some(store) = self.artifact_store() else {
             return;
         };
@@ -564,7 +569,11 @@ impl ConversationService {
         )?;
         let answered = self
             .artifacts()?
-            .answered(id.clone(), actor.clone(), request.clone())
+            .answered(
+                RequestScope::Chat(id.clone()),
+                actor.clone(),
+                request.clone(),
+            )
             .await
             .map_err(store_error)?;
         let listed = match (self.linked_artifact(&id, ask.artifact).await, answered) {
@@ -579,7 +588,11 @@ impl ConversationService {
         let outcome = async {
             let store = self.artifacts()?;
             let answered = store
-                .answered(id.clone(), actor.clone(), request.clone())
+                .answered(
+                    RequestScope::Chat(id.clone()),
+                    actor.clone(),
+                    request.clone(),
+                )
                 .await
                 .map_err(store_error)?;
             if let Some(written) = answered {
@@ -775,6 +788,7 @@ impl ConversationService {
             ]),
         )?;
         let live = self.resolve(&id, &caller).await?;
+        let project = self.project_of_chat(&id).await?;
         let placed = self
             .artifacts()?
             .place(save.content)
@@ -789,6 +803,7 @@ impl ConversationService {
                     owner: owned_as(&admitted.record),
                     name: name.clone(),
                     fresh: fresh_id().ok_or(ConversationError::Unavailable)?,
+                    project,
                 },
                 ask: VersionAsk::Publish,
                 request: Some(request),
@@ -836,7 +851,11 @@ impl ConversationService {
         let store = self.artifacts().map_err(of_service)?;
         let _slot = self.inner.records.publishes().lock(&source.source).await;
         if let Some(written) = store
-            .answered(source.source.clone(), actor.clone(), request.clone())
+            .answered(
+                RequestScope::Chat(source.source.clone()),
+                actor.clone(),
+                request.clone(),
+            )
             .await
             .map_err(of_store)?
         {

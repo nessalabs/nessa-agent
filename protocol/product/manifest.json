@@ -428,20 +428,20 @@
       "guest": true,
       "params": "ArtifactGetParams",
       "grant": "conversation.read",
-      "lane": "artifactReads",
+      "lane": "requests",
       "result": "ArtifactGetResult"
     },
     "artifact.versions": {
       "guest": true,
       "params": "ArtifactVersionsParams",
       "grant": "conversation.read",
-      "lane": "artifactReads",
+      "lane": "requests",
       "result": "ArtifactVersionsResult"
     },
     "artifact.library": {
       "params": "ArtifactLibraryParams",
       "grant": "conversation.read",
-      "lane": "artifactReads",
+      "lane": "requests",
       "result": "ArtifactLibraryResult"
     },
     "artifact.opened": {
@@ -502,14 +502,14 @@
       "guest": true,
       "params": "ArtifactCommentsParams",
       "grant": "conversation.read",
-      "lane": "artifactReads",
+      "lane": "requests",
       "result": "ArtifactCommentsResult"
     },
     "artifact.replies": {
       "guest": true,
       "params": "ArtifactRepliesParams",
       "grant": "conversation.read",
-      "lane": "artifactReads",
+      "lane": "requests",
       "result": "ArtifactRepliesResult"
     },
     "artifact.comment": {
@@ -2321,7 +2321,7 @@
     "artifact.chats": {
       "params": "ArtifactChatsParams",
       "grant": "conversation.read",
-      "lane": "artifactReads",
+      "lane": "requests",
       "result": "ArtifactChatsResult"
     },
     "artifact.link": {
@@ -2351,7 +2351,7 @@
     "folder.list": {
       "params": "FolderListParams",
       "grant": "conversation.read",
-      "lane": "artifactReads",
+      "lane": "requests",
       "result": "FolderListResult"
     },
     "folder.create": {
@@ -2383,6 +2383,12 @@
       "grant": "conversation.read",
       "lane": "artifactReads",
       "result": "DocJoinResult"
+    },
+    "doc.typingKey": {
+      "params": "DocTypingKeyParams",
+      "grant": "conversation.read",
+      "lane": "requests",
+      "result": "DocTypingKeyResult"
     },
     "doc.part": {
       "params": "DocPartParams",

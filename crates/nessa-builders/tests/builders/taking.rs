@@ -4,10 +4,10 @@ use nessa_builders::application::{Action, How, Locked, Outcome, Place, TakenHow}
 use nessa_builders::domain::{digest_of, BuildersProblem, PagesProblem};
 use nessa_builders::infrastructure::stand_in::{Fault, StandInKeys, StandInService};
 use nessa_cloud_contract::{
-    KeyRef, PageKind, PrivateIndex, PublicFile, ReleaseContent, StoredFile,
+    InviteRole, KeyRef, Mode, PageKind, PrivateIndex, PublicFile, ReleaseContent, StoredFile,
 };
 
-use super::support::{caller, two_builders, Nessa, BOTH};
+use super::support::{caller, two_builders, Nessa, Via, BOTH};
 
 fn file(path: &str, bytes: &[u8]) -> PublicFile {
     PublicFile {
@@ -36,7 +36,7 @@ async fn spec_pagebuild_009_the_first_time_makes_the_artifact() {
         let taken = both
             .maya
             .builders
-            .take_in(&caller(), "take", &both.page, None)
+            .take_in(&caller(), "take", &both.page, Mode::Public, None)
             .await
             .unwrap();
 
@@ -60,7 +60,7 @@ async fn spec_pagebuild_009_it_becomes_the_next_version() {
         let hers = both
             .maya
             .builders
-            .take_in(&caller(), "one", &both.page, None)
+            .take_in(&caller(), "one", &both.page, Mode::Public, None)
             .await
             .unwrap()
             .filed
@@ -71,7 +71,7 @@ async fn spec_pagebuild_009_it_becomes_the_next_version() {
         let taken = both
             .maya
             .builders
-            .take_in(&caller(), "two", &both.page, None)
+            .take_in(&caller(), "two", &both.page, Mode::Public, None)
             .await
             .unwrap();
         assert_eq!(
@@ -83,7 +83,7 @@ async fn spec_pagebuild_009_it_becomes_the_next_version() {
         let nothing_new = both
             .maya
             .builders
-            .take_in(&caller(), "three", &both.page, None)
+            .take_in(&caller(), "three", &both.page, Mode::Public, None)
             .await
             .unwrap();
         assert_eq!(nothing_new.filed.version, 2);
@@ -98,13 +98,13 @@ async fn spec_pagebuild_009_the_same_request_again() {
         let once = both
             .maya
             .builders
-            .take_in(&caller(), "one", &both.page, None)
+            .take_in(&caller(), "one", &both.page, Mode::Public, None)
             .await
             .unwrap();
         let again = both
             .maya
             .builders
-            .take_in(&caller(), "one", &both.page, None)
+            .take_in(&caller(), "one", &both.page, Mode::Public, None)
             .await
             .unwrap();
         assert_eq!(once, again);
@@ -115,13 +115,13 @@ async fn spec_pagebuild_009_the_same_request_again() {
         let merged = both
             .maya
             .builders
-            .take_in(&caller(), "two", &both.page, Some(2))
+            .take_in(&caller(), "two", &both.page, Mode::Public, Some(2))
             .await
             .unwrap();
         let again = both
             .maya
             .builders
-            .take_in(&caller(), "two", &both.page, Some(2))
+            .take_in(&caller(), "two", &both.page, Mode::Public, Some(2))
             .await
             .unwrap();
         assert_eq!(merged, again);
@@ -136,7 +136,7 @@ async fn spec_pagebuild_009_unpublished_work_is_kept() {
         let hers = both
             .maya
             .builders
-            .take_in(&caller(), "one", &both.page, None)
+            .take_in(&caller(), "one", &both.page, Mode::Public, None)
             .await
             .unwrap()
             .filed
@@ -148,7 +148,7 @@ async fn spec_pagebuild_009_unpublished_work_is_kept() {
         let refused = both
             .maya
             .builders
-            .take_in(&caller(), "two", &both.page, None)
+            .take_in(&caller(), "two", &both.page, Mode::Public, None)
             .await
             .unwrap_err();
         assert_eq!(refused, BuildersProblem::UnpublishedVersions);
@@ -170,7 +170,7 @@ async fn spec_pagebuild_009_a_draft_that_never_went_live_is_unpublished_work() {
         let hers = both
             .maya
             .builders
-            .take_in(&caller(), "one", &both.page, None)
+            .take_in(&caller(), "one", &both.page, Mode::Public, None)
             .await
             .unwrap()
             .filed
@@ -183,7 +183,7 @@ async fn spec_pagebuild_009_a_draft_that_never_went_live_is_unpublished_work() {
         let refused = both
             .maya
             .builders
-            .take_in(&caller(), "two", &both.page, None)
+            .take_in(&caller(), "two", &both.page, Mode::Public, None)
             .await
             .unwrap_err();
         assert_eq!(refused, BuildersProblem::UnpublishedVersions);
@@ -197,7 +197,7 @@ async fn spec_pagebuild_009_over_a_version_that_is_not_the_newest() {
         let hers = both
             .maya
             .builders
-            .take_in(&caller(), "one", &both.page, None)
+            .take_in(&caller(), "one", &both.page, Mode::Public, None)
             .await
             .unwrap()
             .filed
@@ -210,7 +210,7 @@ async fn spec_pagebuild_009_over_a_version_that_is_not_the_newest() {
         let refused = both
             .maya
             .builders
-            .take_in(&caller(), "two", &both.page, Some(2))
+            .take_in(&caller(), "two", &both.page, Mode::Public, Some(2))
             .await
             .unwrap_err();
         assert_eq!(refused, BuildersProblem::NewerVersion { newest: 3 });
@@ -225,7 +225,7 @@ async fn spec_pagebuild_009_an_edit_lands_meanwhile() {
         let hers = both
             .maya
             .builders
-            .take_in(&caller(), "one", &both.page, None)
+            .take_in(&caller(), "one", &both.page, Mode::Public, None)
             .await
             .unwrap()
             .filed
@@ -237,7 +237,7 @@ async fn spec_pagebuild_009_an_edit_lands_meanwhile() {
         let refused = both
             .maya
             .builders
-            .take_in(&caller(), "two", &both.page, None)
+            .take_in(&caller(), "two", &both.page, Mode::Public, None)
             .await
             .unwrap_err();
         assert_eq!(refused, BuildersProblem::NewerVersion { newest: 2 });
@@ -258,13 +258,13 @@ async fn spec_pagebuild_009_a_page_with_nothing_live() {
         let dana = Nessa::of(&service, "user_dana", via);
         let refused = dana
             .builders
-            .take_in(&caller(), "one", &page, None)
+            .take_in(&caller(), "one", &page, Mode::Public, None)
             .await
             .unwrap_err();
         assert_eq!(refused, BuildersProblem::ReleaseNotFound);
         let unknown = dana
             .builders
-            .take_in(&caller(), "two", "page_none", None)
+            .take_in(&caller(), "two", "page_none", Mode::Public, None)
             .await
             .unwrap_err();
         assert_eq!(unknown, BuildersProblem::PageNotFound);
@@ -317,7 +317,7 @@ async fn spec_pagebuild_010_a_private_page_is_opened_with_its_key() {
 
         let taken = dana
             .builders
-            .take_in(&caller(), "one", &page, None)
+            .take_in(&caller(), "one", &page, Mode::Private, None)
             .await
             .unwrap();
         assert_eq!(
@@ -329,7 +329,7 @@ async fn spec_pagebuild_010_a_private_page_is_opened_with_its_key() {
         other.keys.refuse("locked");
         let refused = other
             .builders
-            .take_in(&caller(), "one", &page, None)
+            .take_in(&caller(), "one", &page, Mode::Private, None)
             .await
             .unwrap_err();
         assert_eq!(refused, BuildersProblem::KeyMissing);
@@ -349,7 +349,7 @@ async fn spec_pagebuild_010_more_than_one_file() {
         let dana = Nessa::of(&service, "user_dana", via);
         let refused = dana
             .builders
-            .take_in(&caller(), "one", &page, None)
+            .take_in(&caller(), "one", &page, Mode::Public, None)
             .await
             .unwrap_err();
         assert_eq!(refused, BuildersProblem::NotOneFile);
@@ -373,7 +373,7 @@ async fn spec_pagebuild_010_too_large() {
         let dana = Nessa::of(&service, "user_dana", via);
         let refused = dana
             .builders
-            .take_in(&caller(), "one", &page, None)
+            .take_in(&caller(), "one", &page, Mode::Public, None)
             .await
             .unwrap_err();
         assert_eq!(refused, BuildersProblem::TooLarge);
@@ -389,7 +389,7 @@ async fn spec_pagebuild_010_wrong_bytes() {
         let refused = both
             .maya
             .builders
-            .take_in(&caller(), "one", &both.page, None)
+            .take_in(&caller(), "one", &both.page, Mode::Public, None)
             .await
             .unwrap_err();
         assert_eq!(refused, BuildersProblem::Pages(PagesProblem::Malformed));
@@ -412,7 +412,7 @@ async fn spec_pagebuild_010_wrong_bytes_on_a_private_page() {
             let dana = Nessa::of(&service, "user_dana", via);
             let refused = dana
                 .builders
-                .take_in(&caller(), "one", &private.page, None)
+                .take_in(&caller(), "one", &private.page, Mode::Private, None)
                 .await
                 .unwrap_err();
             assert_eq!(refused, BuildersProblem::Pages(PagesProblem::Malformed));
@@ -559,7 +559,7 @@ async fn spec_pagebuild_018_before_and_after() {
         let both = two_builders(via).await;
         both.maya
             .builders
-            .take_in(&caller(), "one", &both.page, None)
+            .take_in(&caller(), "one", &both.page, Mode::Public, None)
             .await
             .unwrap();
         let records = both.maya.audit.records();
@@ -570,6 +570,7 @@ async fn spec_pagebuild_018_before_and_after() {
             records[0].action,
             Action::TakeIn {
                 page: both.page.clone(),
+                access: Mode::Public,
                 over: None
             }
         );
@@ -585,7 +586,7 @@ async fn spec_pagebuild_018_before_and_after() {
         assert_eq!(records[1].outcome, done(How::Made));
         both.maya
             .builders
-            .take_in(&caller(), "two", &both.page, None)
+            .take_in(&caller(), "two", &both.page, Mode::Public, None)
             .await
             .unwrap();
         assert_eq!(both.maya.audit.outcomes().pop(), Some(done(How::AlreadyIn)));
@@ -600,11 +601,80 @@ async fn spec_pagebuild_018_audit_unavailable() {
         let refused = both
             .maya
             .builders
-            .take_in(&caller(), "one", &both.page, None)
+            .take_in(&caller(), "one", &both.page, Mode::Public, None)
             .await
             .unwrap_err();
         assert_eq!(refused, BuildersProblem::AuditUnavailable);
         assert!(both.maya.pages.calls().is_empty());
         assert!(both.maya.shelf.artifacts().is_empty());
     }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_020_what_the_person_saw_goes_with_the_page() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        let maya = &both.maya;
+        let steps = [
+            ("made", Mode::Private),
+            ("already", Mode::Public),
+            ("added", Mode::Private),
+        ];
+        for (request, access) in steps {
+            if request == "added" {
+                both.dana.shelf.edit("app", b"second");
+                both.dana.publish(&both.page, "app", 2).await.unwrap();
+            }
+            let other = match access {
+                Mode::Public => Mode::Private,
+                Mode::Private => Mode::Public,
+            };
+            both.service.change(&both.page, |page| page.mode = access);
+            let late = maya
+                .builders
+                .take_in(
+                    &caller(),
+                    &format!("late-{request}"),
+                    &both.page,
+                    other,
+                    None,
+                )
+                .await;
+            assert_eq!(late, Err(PagesProblem::Changed.into()));
+            maya.builders
+                .take_in(&caller(), request, &both.page, access, None)
+                .await
+                .unwrap();
+            assert_eq!(maya.shelf.seen_as(&both.page), Some(access), "{request}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_021_someone_just_invited_can_start_building() {
+    let both = two_builders(Via::Wire).await;
+    both.dana
+        .builders
+        .invite(
+            &caller(),
+            "invite",
+            &both.page,
+            "user_lee@example.com",
+            InviteRole::Build,
+        )
+        .await
+        .unwrap();
+    let lee = Nessa::of(&both.service, "user_lee", Via::Wire);
+    let taken = lee
+        .builders
+        .take_in(&caller(), "take", &both.page, Mode::Public, None)
+        .await
+        .unwrap();
+    assert_eq!(taken.release, both.first);
+    let nobody = Nessa::of(&both.service, "user_nobody", Via::Wire);
+    let refused = nobody
+        .builders
+        .take_in(&caller(), "take", &both.page, Mode::Public, None)
+        .await;
+    assert_eq!(refused, Err(BuildersProblem::PageNotFound));
 }

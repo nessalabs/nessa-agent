@@ -1,5 +1,5 @@
 use super::{ArtifactOwner, VersionDraft};
-use crate::domain::CommentId;
+use crate::domain::{CommentId, Place, ProjectId};
 use crate::domain::{WholeWriter, WriteAsk};
 use nessa_auth::domain::Owner;
 use nessa_protocol::conversation::domain::ConversationId;
@@ -9,10 +9,6 @@ use nessa_sdk::application::agent_execution::{
 };
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use sha2::{Digest, Sha256};
-
-pub(crate) fn owned_text(owner: &ArtifactOwner) -> String {
-    format!("{}/{}", owner.app.as_str(), owner_text(&owner.owner))
-}
 
 pub(crate) fn owner_text(owner: &Owner) -> String {
     format!(
@@ -50,6 +46,13 @@ impl WriteRequest {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum RequestScope {
+    Chat(ConversationId),
+    Maker(String),
+    Artifact(ArtifactId),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WriteTarget {
     Named {
@@ -57,11 +60,13 @@ pub enum WriteTarget {
         owner: ArtifactOwner,
         name: ArtifactName,
         fresh: ArtifactId,
+        project: Option<ProjectId>,
     },
     Unlinked {
         owner: ArtifactOwner,
         name: ArtifactName,
         fresh: ArtifactId,
+        place: Place,
     },
     Artifact {
         id: ArtifactId,
@@ -76,6 +81,17 @@ pub struct WritingChat {
 }
 
 impl WriteTarget {
+    pub(crate) fn request_scope(&self, principal: &str) -> RequestScope {
+        match self {
+            Self::Named { conversation, .. } => RequestScope::Chat(conversation.clone()),
+            Self::Unlinked { .. } => RequestScope::Maker(principal.to_owned()),
+            Self::Artifact { id, chat } => match chat {
+                Some(chat) => RequestScope::Chat(chat.conversation.clone()),
+                None => RequestScope::Artifact(*id),
+            },
+        }
+    }
+
     pub(crate) fn chat(&self) -> Option<(&ConversationId, &Owner)> {
         match self {
             Self::Named {
@@ -201,12 +217,14 @@ pub enum AuditAction {
     NameTaken,
     Deleted,
     OwnerMoved,
+    Renamed,
+    Moved,
     ThreadResolved,
     ThreadReopened,
 }
 
 impl AuditAction {
-    pub(crate) const ALL: [Self; 9] = [
+    pub(crate) const ALL: [Self; 11] = [
         Self::Created,
         Self::Versioned,
         Self::Linked,
@@ -214,6 +232,8 @@ impl AuditAction {
         Self::NameTaken,
         Self::Deleted,
         Self::OwnerMoved,
+        Self::Renamed,
+        Self::Moved,
         Self::ThreadResolved,
         Self::ThreadReopened,
     ];
@@ -227,6 +247,8 @@ impl AuditAction {
             Self::NameTaken => "name_taken",
             Self::Deleted => "deleted",
             Self::OwnerMoved => "owner_moved",
+            Self::Renamed => "renamed",
+            Self::Moved => "moved",
             Self::ThreadResolved => "thread_resolved",
             Self::ThreadReopened => "thread_reopened",
         }

@@ -1597,7 +1597,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 442,
+          "maxItems": 443,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -3188,7 +3188,7 @@
         "change": {
           "type": "integer",
           "minimum": 1,
-          "description": "The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final."
+          "description": "The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final."
         }
       },
       "required": ["artifact", "change"]
@@ -3274,7 +3274,11 @@
           "minLength": 7,
           "maxLength": 13,
           "pattern": "^(default|ch_[a-z2-7]{10})$",
-          "description": "Only artifacts of chats in this project's channel; default is the default channel."
+          "description": "Only artifacts in this project, in a folder or not; default is outside any project. An artifact another person shared counts where its chat is."
+        },
+        "folderId": {
+          "$ref": "#/$defs/ArtifactFolderId",
+          "description": "Only artifacts directly in this folder."
         },
         "reach": {
           "$ref": "#/$defs/ArtifactReach",
@@ -3375,7 +3379,17 @@
           "minLength": 13,
           "maxLength": 13,
           "pattern": "^ch_[a-z2-7]{10}$",
-          "description": "The project channel its chat is in. Absent for a chat in the default channel."
+          "description": "The project it is in, or, for one another person shared, the project its chat is in. Absent outside any project."
+        },
+        "place": {
+          "$ref": "#/$defs/ArtifactPlace",
+          "description": "Where it is. Absent for one another person shared, which the caller can't move."
+        },
+        "change": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The artifact's change number. An answer with a lower one is older."
         },
         "chatTitle": {
           "type": "string",
@@ -3405,7 +3419,8 @@
         "digest",
         "recordedAt",
         "publisher",
-        "reach"
+        "reach",
+        "change"
       ]
     },
     "ArtifactLibraryResult": {
@@ -3518,7 +3533,7 @@
         "change": {
           "type": "integer",
           "minimum": 1,
-          "description": "The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final."
+          "description": "The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final."
         }
       },
       "required": ["artifactId", "versions", "change"]
@@ -3606,7 +3621,7 @@
         "change": {
           "type": "integer",
           "minimum": 1,
-          "description": "The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final."
+          "description": "The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final."
         }
       },
       "required": ["requestId", "artifactId", "version", "change"]
@@ -3851,7 +3866,7 @@
         "change": {
           "type": "integer",
           "minimum": 1,
-          "description": "The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. Later pages of one listing carry the same number and extend the view; pages whose numbers differ mean the threads changed between them, and the reader starts again from the first page."
+          "description": "The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. Later pages of one listing carry the same number and extend the view; pages whose numbers differ mean the threads changed between them, and the reader starts again from the first page."
         }
       },
       "required": ["artifactId", "comments", "change"]
@@ -3903,7 +3918,7 @@
         "change": {
           "type": "integer",
           "minimum": 1,
-          "description": "The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A replies page at the number the view shows, or higher, adds its replies to the thread it names; a higher number also means the reader lists the threads again."
+          "description": "The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A replies page at the number the view shows, or higher, adds its replies to the thread it names; a higher number also means the reader lists the threads again."
         }
       },
       "required": ["artifactId", "commentId", "replies", "change"]
@@ -4029,7 +4044,7 @@
         "change": {
           "type": "integer",
           "minimum": 1,
-          "description": "The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A write's answer acknowledges the write, the retry of one included; it is not merged into a view. A reader whose shown number is lower lists the threads again."
+          "description": "The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A write's answer acknowledges the write, the retry of one included; it is not merged into a view. A reader whose shown number is lower lists the threads again."
         }
       },
       "required": ["requestId", "comment", "change"]
@@ -4060,7 +4075,7 @@
         "change": {
           "type": "integer",
           "minimum": 1,
-          "description": "The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final."
+          "description": "The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final."
         }
       },
       "required": ["conversationId", "artifactId", "kind", "change"]
@@ -27769,18 +27784,20 @@
         "conversation_not_found",
         "stale_change",
         "folder_cycle",
+        "different_owner",
+        "type_changed",
         "library_limit_reached",
+        "artifact_storage_full",
         "links_full",
         "subscription_capacity",
         "subscription_duplicate",
         "unknown_subscription",
         "request_conflict",
-        "attachment_not_found",
         "attachment_cleanup_unavailable",
         "library_storage_unavailable",
         "library_audit_unavailable"
       ],
-      "description": "Why the gateway refused to change or list artifacts and folders. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found, folder_not_found, project_not_found and conversation_not_found also answer for one the caller may not reach. stale_change: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. library_limit_reached: there are as many folders, or folders inside each other, as the gateway keeps. links_full: the chat links as many artifacts as it may. subscription_capacity, subscription_duplicate and unknown_subscription mean what they mean for conversation.subscribe. attachment_not_found: the upload named is not held here, or no longer. attachment_cleanup_unavailable: the artifact is gone, and its bytes are still to be erased; the same request again finishes it. request_conflict: the request id was already used for something else. library_storage_unavailable: nothing was changed. library_audit_unavailable: the change's record could not be written, so it was not made."
+      "description": "Why the gateway refused to change or list artifacts and folders. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found, folder_not_found, project_not_found and conversation_not_found also answer for one the caller may not reach. stale_change: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. different_owner: a folder holds only what its own owner, a person or a team, has. type_changed: a new name keeps the artifact's type, which its extension says. library_limit_reached: the owner has as many folders, or folders inside each other, as the gateway keeps. artifact_storage_full: the artifacts hold as many bytes as the gateway keeps. links_full: the chat links as many artifacts as it may. subscription_capacity, subscription_duplicate and unknown_subscription mean what they mean for conversation.subscribe. attachment_cleanup_unavailable: the artifact is gone, and its bytes are still to be erased; the same request again finishes it. request_conflict: the request id was already used for something else. library_storage_unavailable: nothing was changed. library_audit_unavailable: the change's record could not be written, so it was not made."
     },
     "ArtifactPlace": {
       "type": "object",
@@ -27835,7 +27852,7 @@
     "ArtifactCreateParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Make an artifact without a chat. The name's extension decides its type, as for a file an agent publishes. Without upload it starts as a document that holds one empty line, and only a Markdown name is allowed.",
+      "description": "Make an artifact without a chat. It is a document that holds one empty line, so only a Markdown name is allowed (invalid_request otherwise). It belongs to the owner of the folder or project it is made in, and to the caller elsewhere. The same request again answers the same artifact, as it is then.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -27852,11 +27869,7 @@
           "pattern": "^[^\\u0000-\\u001f\\u007f/]+$",
           "description": "Its file name."
         },
-        "place": { "$ref": "#/$defs/ArtifactPlace", "description": "Where to put it." },
-        "upload": {
-          "$ref": "#/$defs/ArtifactUpload",
-          "description": "Its first version's bytes."
-        }
+        "place": { "$ref": "#/$defs/ArtifactPlace", "description": "Where to put it." }
       },
       "required": ["requestId", "name", "place"]
     },
@@ -27873,11 +27886,13 @@
           "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
         },
         "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
-        "expectedChange": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991,
-          "description": "The artifact's change number the caller last read. Another change since then refuses the call stale_change and changes nothing."
+        "expectedName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "pattern": "^[^\\u0000-\\u001f\\u007f/]+$",
+          "description": "The artifact's name when the caller began to type the new one. Another name since then refuses the call stale_change and changes nothing."
         },
         "name": {
           "type": "string",
@@ -27888,7 +27903,7 @@
           "description": "The new name."
         }
       },
-      "required": ["requestId", "artifactId", "expectedChange", "name"]
+      "required": ["requestId", "artifactId", "expectedName", "name"]
     },
     "ArtifactMoveParams": {
       "type": "object",
@@ -28086,6 +28101,41 @@
           "description": "Its name."
         },
         "place": { "$ref": "#/$defs/ArtifactPlace", "description": "Where it is." },
+        "channelId": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^ch_[a-z2-7]{10}$",
+          "description": "The project it is in, however deep inside other folders. Absent outside every project."
+        },
+        "reach": {
+          "$ref": "#/$defs/ArtifactReach",
+          "description": "Whose it is: own, or group for one a team of the caller has. It holds only what the same owner has."
+        },
+        "change": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The folder's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown."
+        }
+      },
+      "required": ["folderId", "name", "place", "reach", "change"]
+    },
+    "FolderPlacement": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A folder's name and place after a change.",
+      "properties": {
+        "folderId": { "$ref": "#/$defs/ArtifactFolderId", "description": "The folder." },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "pattern": "^[^\\u0000-\\u001f\\u007f/]+$",
+          "description": "Its name."
+        },
+        "place": { "$ref": "#/$defs/ArtifactPlace", "description": "Where it is." },
         "change": {
           "type": "integer",
           "minimum": 1,
@@ -28098,14 +28148,14 @@
     "FolderListParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "List every folder in the Library outside projects, or in one project, at any depth. Each names the folder it is in.",
+      "description": "List the folders the caller may read, at any depth, everywhere or in one project. Each names where it is. A page can hold fewer folders while next is present: page on next, never on the count.",
       "properties": {
         "channelId": {
           "type": "string",
           "minLength": 13,
           "maxLength": 13,
           "pattern": "^ch_[a-z2-7]{10}$",
-          "description": "The project. Absent for the Library outside projects."
+          "description": "Only folders in this project."
         },
         "cursor": {
           "$ref": "#/$defs/ListCursor",
@@ -28171,11 +28221,13 @@
           "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
         },
         "folderId": { "$ref": "#/$defs/ArtifactFolderId", "description": "The folder." },
-        "expectedChange": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991,
-          "description": "The folder's change number the caller last read. Another change since then refuses the call stale_change and changes nothing."
+        "expectedName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "pattern": "^[^\\u0000-\\u001f\\u007f/]+$",
+          "description": "The folder's name when the caller began to type the new one. Another name since then refuses the call stale_change and changes nothing."
         },
         "name": {
           "type": "string",
@@ -28186,7 +28238,7 @@
           "description": "The new name."
         }
       },
-      "required": ["requestId", "folderId", "expectedChange", "name"]
+      "required": ["requestId", "folderId", "expectedName", "name"]
     },
     "FolderMoveParams": {
       "type": "object",
@@ -28233,7 +28285,7 @@
           "x-utf8MaxBytes": 256,
           "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
         },
-        "folder": { "$ref": "#/$defs/ArtifactFolder", "description": "The folder." }
+        "folder": { "$ref": "#/$defs/FolderPlacement", "description": "The folder." }
       },
       "required": ["requestId", "folder"]
     },
@@ -28309,6 +28361,30 @@
         }
       },
       "required": ["liveId", "writerId", "canWrite", "head", "parts"]
+    },
+    "DocTypingKeyParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Ask for the key that locks the caller's own unsaved typing in one doc while it waits on the caller's disk.",
+      "properties": {
+        "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." }
+      },
+      "required": ["artifactId"]
+    },
+    "DocTypingKeyResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The same key every time for one person and one artifact id, and another key for anyone else. It says nothing about whether the artifact exists or may be opened.",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 44,
+          "maxLength": 44,
+          "contentEncoding": "base64",
+          "description": "32 bytes, standard base64 with padding."
+        }
+      },
+      "required": ["key"]
     },
     "DocPartParams": {
       "type": "object",
@@ -28780,7 +28856,7 @@
           "minLength": 1,
           "maxLength": 200,
           "x-utf8MaxBytes": 200,
-          "description": "Who published it."
+          "description": "Who published it. Absent when they are not on the page's list any more, or the list could not be read."
         },
         "at": {
           "type": "integer",
@@ -28793,7 +28869,7 @@
           "description": "Whether it holds the release that is live now. One that does not is refused by page.restore (stale_change) until the live release is taken in."
         }
       },
-      "required": ["release", "url", "by", "at", "hasLive"]
+      "required": ["release", "url", "at", "hasLive"]
     },
     "PageListParams": {
       "type": "object",
@@ -29022,7 +29098,7 @@
           "minLength": 1,
           "maxLength": 200,
           "x-utf8MaxBytes": 200,
-          "description": "Who made it."
+          "description": "Who made it. Absent when they are not on the page's list any more, or the list could not be read."
         },
         "at": {
           "type": "integer",
@@ -29038,7 +29114,7 @@
         },
         "live": { "type": "boolean", "description": "Whether it is the one people see." }
       },
-      "required": ["release", "by", "at", "live"]
+      "required": ["release", "at", "live"]
     },
     "PageReleasesResult": {
       "type": "object",
@@ -29489,12 +29565,16 @@
           "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
         },
         "pageId": { "$ref": "#/$defs/CloudPageId", "description": "The page." },
+        "access": {
+          "$ref": "#/$defs/PageAccess",
+          "description": "Whether the person was shown this page as public or private. Versions they publish leave this computer unlocked only while they saw it public and it is. Its owner's own choice (page.setAccess) is not changed."
+        },
         "over": {
           "$ref": "#/$defs/ArtifactVersion",
           "description": "Lay the live release over this version, the newest one here, though it was never published. The newer versions stay as earlier versions. A newer version than this one is refused (stale_change). Absent, versions that were never published are refused (unpublished_versions)."
         }
       },
-      "required": ["requestId", "pageId"]
+      "required": ["requestId", "pageId", "access"]
     },
     "PageArtifactResult": {
       "type": "object",

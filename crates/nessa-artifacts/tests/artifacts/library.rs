@@ -78,7 +78,7 @@ async fn spec_artstore_020_the_walk_gives_each_artifact_once_newest_first() {
         loop {
             let page = walk(&world, "ann", LibraryOrder::Newest { below }, 2).await;
             let Some(last) = page.last() else { break };
-            below = Some(last.place.seq);
+            below = Some(last.at.seq);
             seen.extend(page);
         }
         let ids: Vec<ArtifactId> = seen.iter().map(|row| row.id).collect();
@@ -190,7 +190,7 @@ async fn spec_artstore_021_recents_page_through_ties_without_a_repeat_or_a_gap()
         loop {
             let page = walk(&world, "ann", LibraryOrder::Recent { below }, 2).await;
             let Some(last) = page.last() else { break };
-            below = Some(last.place);
+            below = Some(last.at);
             seen.extend(page.iter().map(|row| row.id));
         }
         let expected = [5, 4, 1, 6, 3, 2, 0].map(|n: usize| made[n]);

@@ -2,11 +2,11 @@ use crate::{comments, support::*};
 use nessa_artifacts::{
     application::{ArtifactBytes, ArtifactStoreError, BytesError, RecordsError, StoredFile},
     application::{
-        ArtifactOwner, ArtifactWrite, AuditAction, Changed, ChatArtifacts, FencedChat, UnlinkBy,
-        VersionAsk, WriteRequest, WriteTarget,
+        ArtifactOwner, ArtifactWrite, AuditAction, Changed, ChatArtifacts, FencedChat,
+        RequestScope, UnlinkBy, VersionAsk, WriteRequest, WriteTarget,
     },
     domain::{
-        BlobName, Refusal, RoomLeft, WholeWriter, MAX_CHAT_LINKS, MAX_RECEIPTS, MAX_VERSIONS,
+        BlobName, Place, Refusal, RoomLeft, WholeWriter, MAX_CHAT_LINKS, MAX_RECEIPTS, MAX_VERSIONS,
     },
     infrastructure::{ArtifactFiles, BytesFault, Gate, RecordsFault, SqlArtifactRecords},
 };
@@ -264,10 +264,14 @@ async fn spec_artstore_003_the_same_request_is_answered_once() {
         assert_eq!((again.id, again.version, again.added), (first.id, 1, false));
         let kept = |request: &str, ask: &[u8]| {
             let request = WriteRequest::new(request, ask).unwrap();
-            world.store.answered(chat(1), by("another action"), request)
+            world
+                .store
+                .answered(RequestScope::Chat(chat(1)), by("another action"), request)
         };
         let ask = write().request.unwrap();
-        let answer = world.store.answered(chat(1), by("another action"), ask);
+        let answer = world
+            .store
+            .answered(RequestScope::Chat(chat(1)), by("another action"), ask);
         assert_eq!(answer.await.unwrap(), Some(again));
         assert_eq!(kept("r9", b"").await.unwrap(), None);
         assert_eq!(
@@ -1170,6 +1174,36 @@ async fn spec_artstore_015_room_left_is_what_the_next_write_may_hold() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_003_an_answer_is_found_where_it_was_asked() {
+    for world in worlds() {
+        let unlinked = ArtifactWrite {
+            target: WriteTarget::Unlinked {
+                owner: ann(),
+                name: name("trip.html"),
+                fresh: fresh(),
+                place: Place::Top,
+            },
+            ..asked(publish(1, "unused"), "r1")
+        };
+        let request = unlinked.request.clone().unwrap();
+        let maker = unlinked.version.author.principal_id().to_owned();
+        let made = world.store.write(b"one".to_vec(), unlinked).await.unwrap();
+        for (scope, found) in [
+            (RequestScope::Maker(maker.clone()), true),
+            (RequestScope::Maker("someone else".into()), false),
+            (RequestScope::Artifact(made.id), false),
+            (RequestScope::Chat(chat(1)), false),
+        ] {
+            let kept = world
+                .store
+                .answered(scope, by("another action"), request.clone());
+            let kept = kept.await.unwrap().map(|written| written.id);
+            assert_eq!(kept, found.then_some(made.id), "{}", world.kind);
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn spec_artstore_015_owner_bytes_full() {
     for world in worlds() {
         let unlinked = |owner| ArtifactWrite {
@@ -1177,6 +1211,7 @@ async fn spec_artstore_015_owner_bytes_full() {
                 owner,
                 name: name("big.txt"),
                 fresh: fresh(),
+                place: Place::Top,
             },
             ..publish(1, "unused")
         };
@@ -1214,6 +1249,7 @@ async fn spec_artstore_015_every_app_of_an_owner_counts() {
                 owner: notes.clone(),
                 name: name(&format!("{number}.txt")),
                 fresh: fresh(),
+                place: Place::Top,
             };
             world.records.write(
                 ArtifactWrite {

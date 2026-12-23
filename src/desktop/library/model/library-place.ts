@@ -1,3 +1,4 @@
+import type { ArtifactRef } from "../../cloud/model/artifact-ref"
 import type { ArtifactPlace } from "../../cloud/model/copies"
 
 export type LibraryTab = "recents" | "artifacts" | "projects"
@@ -9,15 +10,25 @@ export interface FolderRef {
   readonly folderId: string
 }
 
-export type FolderNaming =
-  { readonly kind: "new" } | { readonly kind: "rename"; readonly folder: FolderRef }
+export type LibraryNaming =
+  | { readonly kind: "new" }
+  | {
+      readonly kind: "rename"
+      readonly folder: FolderRef
+      readonly from: string
+    }
+  | {
+      readonly kind: "artifact"
+      readonly artifact: ArtifactRef
+      readonly from: string
+    }
 
 export interface LibraryPlace {
   readonly tab: LibraryTab
   readonly project: string | null
   readonly folder: FolderRef | null
   readonly where: LibraryWhere
-  readonly naming: FolderNaming | null
+  readonly naming: LibraryNaming | null
 }
 
 export type LibraryPlaceEvent =
@@ -28,7 +39,14 @@ export type LibraryPlaceEvent =
   | { readonly type: "top" }
   | { readonly type: "where"; readonly where: LibraryWhere }
   | { readonly type: "newFolder" }
-  | { readonly type: "renameFolder"; readonly folder: FolderRef }
+  | {
+      readonly type: "renameFolder"
+      readonly folder: FolderRef & { readonly name: string }
+    }
+  | {
+      readonly type: "renameArtifact"
+      readonly artifact: ArtifactRef & { readonly name: string }
+    }
   | { readonly type: "named" }
   | { readonly type: "folders"; readonly folders: readonly FolderRef[] }
   | {
@@ -96,8 +114,18 @@ export function stepLibraryPlace(
       }
     case "renameFolder":
       return showsFolders(place)
-        ? { ...place, naming: { kind: "rename", folder: event.folder } }
+        ? {
+            ...place,
+            naming: { kind: "rename", folder: event.folder, from: event.folder.name },
+          }
         : place
+    case "renameArtifact": {
+      const { gatewayId, artifactId, name } = event.artifact
+      return {
+        ...place,
+        naming: { kind: "artifact", artifact: { gatewayId, artifactId }, from: name },
+      }
+    }
     case "named":
       return place.naming === null ? place : { ...place, naming: null }
     case "folders":

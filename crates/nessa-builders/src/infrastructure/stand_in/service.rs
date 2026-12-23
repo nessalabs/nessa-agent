@@ -160,6 +160,10 @@ fn listed<Item: Clone>(items: &[Item], after: Option<&str>) -> Answer<(Vec<Item>
     Ok((items.get(from..to).unwrap_or_default().to_vec(), next))
 }
 
+fn email_of(account: &str) -> String {
+    format!("{account}@example.com")
+}
+
 impl StandInService {
     #[must_use]
     pub fn new() -> Arc<Self> {
@@ -757,6 +761,14 @@ impl StandInPages {
     pub(super) async fn live_page_served(&self, page: &str) -> Served<LivePage> {
         self.serve("live_page", page, |world, account| {
             let stored = world.stored(page)?;
+            let invited = stored.people.iter_mut().find(|member| {
+                member.account.is_none() && member.email.as_deref() == Some(&email_of(account))
+            });
+            if let Some(member) = invited {
+                member.account = Some(account.to_owned());
+                member.state = MemberState::Joined;
+                member.revision += 1;
+            }
             stored.role(account).ok_or(PagesProblem::NotFound)?;
             Ok(stored.live())
         })

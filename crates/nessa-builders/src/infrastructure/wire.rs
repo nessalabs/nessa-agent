@@ -32,9 +32,9 @@ pub struct WireAnswer {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WireProblem {
     NotConnected,
+    Locked,
     NotSent,
     NoAnswer,
-    TooLarge,
 }
 
 #[async_trait]
@@ -125,10 +125,10 @@ impl WirePages {
             Ok(answer) if (200..300).contains(&answer.status) => Ok(answer.body),
             Ok(answer) => Err(refusal(answer.status, &answer.body, change)),
             Err(WireProblem::NotConnected) => Err(PagesProblem::NotConnected),
+            Err(WireProblem::Locked) => Err(PagesProblem::Locked),
             Err(WireProblem::NotSent) => Err(PagesProblem::Unavailable),
             Err(_) if change => Err(PagesProblem::Unconfirmed),
             Err(WireProblem::NoAnswer) => Err(PagesProblem::Unavailable),
-            Err(WireProblem::TooLarge) => Err(PagesProblem::Malformed),
         }
     }
 
@@ -169,7 +169,13 @@ impl Pages for WirePages {
     }
 
     async fn page(&self, page: &str) -> Result<Page, PagesProblem> {
-        self.get(contract::READ_PAGE, &[("page", page)], None).await
+        let parts = [("page", page)];
+        match self.get(contract::READ_PAGE, &parts, None).await {
+            Err(PagesProblem::NotFound) if self.live_page(page).await.is_ok() => {
+                self.get(contract::READ_PAGE, &parts, None).await
+            }
+            answer => answer,
+        }
     }
 
     async fn releases(

@@ -1,10 +1,13 @@
 use super::{
-    Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditEntry, Changed, ChatArtifacts,
-    ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound, LibraryFacet, LibraryWalk,
-    Linked, LinkedArtifact, ListedArtifact, Marked, OpenedMark, Released, RemovedArtifact,
-    RepliesRead, UnlinkBy, WriteRequest, Written,
+    ArrangeAsk, Arranged, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditEntry,
+    Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound,
+    Folder, FolderAuditEntry, FolderWalk, LibraryFacet, LibraryWalk, Linked, LinkedArtifact,
+    ListedArtifact, ListedFolder, Marked, OpenedMark, Released, RemovedArtifact, RepliesRead,
+    RequestScope, UnlinkBy, WriteRequest, Written,
 };
-use crate::domain::{BlobName, CommentId, CommentRefusal, FoldedName, Refusal, RoomLeft};
+use crate::domain::{
+    BlobName, CommentId, CommentRefusal, FoldedName, FolderId, ProjectId, Refusal, RoomLeft,
+};
 use async_trait::async_trait;
 use nessa_auth::domain::Owner;
 use nessa_protocol::conversation::domain::ConversationId;
@@ -54,7 +57,7 @@ pub trait ArtifactRecords: Send + Sync {
 
     async fn answered(
         &self,
-        conversation: ConversationId,
+        scope: RequestScope,
         author: ActionContext,
         request: WriteRequest,
     ) -> Result<Option<Written>, RecordsError>;
@@ -99,6 +102,23 @@ pub trait ArtifactRecords: Send + Sync {
         by: ActionContext,
         at_ms: u64,
     ) -> Result<Vec<Changed>, RecordsError>;
+
+    async fn arrange(&self, ask: ArrangeAsk) -> Result<Arranged, RecordsError>;
+
+    async fn arranged(&self, ask: ArrangeAsk) -> Result<Option<Arranged>, RecordsError>;
+
+    async fn leave_project(
+        &self,
+        project: ProjectId,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<(), RecordsError>;
+
+    async fn folder(&self, id: FolderId) -> Result<Option<Folder>, RecordsError>;
+
+    async fn folders(&self, walk: FolderWalk) -> Result<Vec<ListedFolder>, RecordsError>;
+
+    async fn folder_audit(&self, id: FolderId) -> Result<Vec<FolderAuditEntry>, RecordsError>;
 
     async fn owned(
         &self,

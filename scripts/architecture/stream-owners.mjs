@@ -49,6 +49,19 @@ export const streamOwners = [
     ],
   },
   {
+    stream: "the Library's folders, and where its artifacts are",
+    owners: {
+      "src/desktop/": "src/desktop/library/adapters/gateway/folders.ts",
+      "src/": null,
+    },
+    fakes: [],
+    patterns: [
+      /["'`](?:folder\.(?:list|create|rename|move|delete)|artifact\.(?:create|rename|move))["'`]/,
+      /\bProductMethod\s*\.\s*(?:Folder(?:List|Create|Rename|Move|Delete)|Artifact(?:Create|Rename|Move))\b/,
+      /\blibrary\s*\??\.\s*(?:folders|createFolder|renameFolder|moveFolder|deleteFolder|createArtifact|renameArtifact|moveArtifact)\s*\(/,
+    ],
+  },
+  {
     stream: "an issue's reads and comments",
     owners: {
       "src/desktop/": "src/desktop/issues/adapters/gateway/issue-gateway.ts",

@@ -5,6 +5,7 @@ use nessa_agent_launch::spec::EgressProvider;
 use nessa_aws::AwsCredentials;
 use nessa_deployment::Epoch;
 use nessa_gateway::env::Environment;
+use nessa_gateway::live_docs::TypingKeys;
 use nessa_kms_aws::{Kms, KmsConfig, DEFAULT_CALL_TIMEOUT};
 use nessa_model_egress::application::{
     EgressStoreError, MintError, ModelKeyWriter, ModelKeys, ProviderKey, SignatureCheck,
@@ -30,6 +31,7 @@ pub(crate) const LOCAL: &str = "local";
 const KEY_FOLDER: &str = "secret-keys";
 const ATTEMPTS: usize = 8;
 const CONNECTOR_ROW_KEY: &str = "connector-credentials-key";
+const DOC_TYPING_KEY: &str = "live-document-typing-key";
 const SIGNING_KEY: &str = "the signing key did not open; the store was sealed with another key (restore that key, or remove the secrets store to start empty)";
 const RUNNER_TOKENS: SigningDomain = SigningDomain::new(b"nessa-sandbox-runner-token/v1");
 const TURN_TOKENS: SigningDomain = SigningDomain::new(nessa_agent_launch::protocol::SIGNING_DOMAIN);
@@ -279,6 +281,20 @@ impl DeploymentSecrets {
         })
         .await
         .map_err(|error| failed("connector key")(&error))?
+    }
+
+    pub(crate) async fn doc_typing_keys(&self) -> Result<TypingKeys, RunError> {
+        let secrets = self.clone();
+        tokio::task::spawn_blocking(move || {
+            let at = SecretRef::new(SecretScope::Deployment, DOC_TYPING_KEY)
+                .map_err(|error| failed("document typing key")(&error))?;
+            let root = secrets
+                .ensure_key(&at)
+                .map_err(|error| failed("document typing key")(&error))?;
+            Ok(TypingKeys::new(root.expose()))
+        })
+        .await
+        .map_err(|error| failed("document typing key")(&error))?
     }
 
     async fn change_model_key(

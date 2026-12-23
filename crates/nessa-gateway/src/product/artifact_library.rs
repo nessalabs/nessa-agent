@@ -8,7 +8,7 @@ use crate::conversation::application::{
     LibraryReach, LibraryRow, LibrarySort,
 };
 use crate::conversation::domain::ChannelId;
-use nessa_artifacts::application::LibraryPlace;
+use nessa_artifacts::{application::LibraryPlace, domain::FolderId};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
     ArtifactActorKind, ArtifactKind, ArtifactLibraryCursor, ArtifactLibraryParams,
@@ -94,6 +94,10 @@ fn ask(params: ArtifactLibraryParams) -> Result<LibraryAsk, ConversationError> {
             .channel_id
             .map(|channel| ChannelId::new(&channel).map_err(|_| ConversationError::InvalidInput))
             .transpose()?,
+        folder: params
+            .folder_id
+            .map(|id| FolderId::parse(&id).ok_or(ConversationError::InvalidInput))
+            .transpose()?,
         reach: params.reach.map(|reach| match reach {
             ArtifactReach::Own => LibraryReach::Own,
             ArtifactReach::Group => LibraryReach::Group,
@@ -116,7 +120,7 @@ fn fitted(
     let mut rows: Vec<(LibraryPlace, ArtifactLibraryRow)> = Vec::with_capacity(count);
     let mut used = 0_usize;
     for row in page.rows {
-        let place = row.artifact.place;
+        let place = row.artifact.at;
         let wire = wire_row(sort, row);
         let bytes = serde_json::to_vec(&wire)
             .map_err(|_| ConversationError::Metadata)?
@@ -158,7 +162,7 @@ fn wire_row(sort: LibrarySort, row: LibraryRow) -> ArtifactLibraryRow {
     ArtifactLibraryRow {
         recent_at: match sort {
             LibrarySort::Newest => None,
-            LibrarySort::Recent => Some(row.artifact.place.at),
+            LibrarySort::Recent => Some(row.artifact.at.at),
         },
         conversation_id: row.conversation.map(|chat| chat.to_string()),
         artifact_id: row.artifact.id.to_string(),
@@ -179,7 +183,9 @@ fn wire_row(sort: LibrarySort, row: LibraryRow) -> ArtifactLibraryRow {
             LibraryReach::Group => ArtifactReach::Group,
             LibraryReach::Share => ArtifactReach::Share,
         },
-        channel_id: row.channel.map(|channel| channel.as_str().to_owned()),
+        channel_id: row.channel,
+        place: row.place.as_ref().map(super::folders::wire_place),
+        change: row.artifact.change,
         chat_title: row.title,
         opened_at: row.artifact.opened_at_ms,
     }

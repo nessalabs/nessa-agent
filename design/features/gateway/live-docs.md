@@ -86,6 +86,8 @@ Sources:
   Required scenarios: the-thread-it-was-made-for, the-artifact-store-says-what-a-version-was-made-for
 - **LIVEDOC-020** [provable]: A writer number is given out once, also when the change log goes back to an earlier moment, as after a power cut or a restored backup. The gateway's own number is below every person's, so an agent's text comes before what someone typed at the same spot at the same time.
   Required scenarios: the-log-went-back, the-draw-was-given-out
+- **LIVEDOC-021**: `doc.typingKey` gives a person the same key for a document each time, also after the gateway restarts, and gives nobody else that key. No other document has it either.
+  Required scenarios: one-key-for-one-person-and-document, over-the-socket
 
 ## Cost
 

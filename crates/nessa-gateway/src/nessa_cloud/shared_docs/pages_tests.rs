@@ -130,6 +130,7 @@ impl Gateway {
                 },
                 name: ArtifactName::new("plan.md").unwrap(),
                 fresh: id,
+                place: nessa_artifacts::domain::Place::Top,
             },
             ask: VersionAsk::Publish,
             request: None,

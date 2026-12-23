@@ -1,7 +1,7 @@
 use serde::{de::DeserializeOwned, Serialize};
 
 use super::service::PageBuilders;
-use super::{Action, Caller, KeptRequest};
+use super::{Action, Caller, Filing, KeptRequest};
 use crate::domain::{request_key, BuildersProblem};
 
 pub(super) struct Asked {
@@ -79,18 +79,30 @@ impl PageBuilders {
         Ok(asked.remembered::<Plan, serde::de::IgnoredAny>(&kept)?.plan)
     }
 
-    pub(super) async fn finish(&self, asked: &Asked, answer: &impl Serialize) {
-        if let Ok(answer) = text(answer) {
-            let _ = self.parts.requests.finish(&asked.key, &answer).await;
-        }
+    pub(super) async fn finish<Answer: Serialize + DeserializeOwned>(
+        &self,
+        asked: &Asked,
+        answer: &Answer,
+    ) {
+        let _ = self.keep_answer(asked, answer).await;
+    }
+
+    pub(super) async fn keep_answer<Answer: Serialize + DeserializeOwned>(
+        &self,
+        asked: &Asked,
+        answer: &Answer,
+    ) -> Result<Answer, BuildersProblem> {
+        let answer = text(answer)?;
+        read(&self.parts.requests.finish(&asked.key, &answer).await?)
     }
 
     pub(super) async fn is_new(
         &self,
         caller: &Caller,
         asked: &Asked,
+        filing: Filing<'_>,
     ) -> Result<(), BuildersProblem> {
-        match self.parts.shelf.filed(caller, &asked.key).await? {
+        match self.parts.shelf.filed(caller, &asked.key, filing).await? {
             Some(_) if self.parts.requests.find(&asked.key).await?.is_none() => {
                 Err(BuildersProblem::RequestReused)
             }

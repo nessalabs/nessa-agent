@@ -11,7 +11,7 @@ use nessa_cloud_sealing::{ArtifactSecret, Entropy, SealingProblem};
 use nessa_publish::{
     application::*,
     infrastructure::{
-        stand_in::{Fault, Operation, PagesStandIn},
+        stand_in::{Fault, JustMe, Operation, PagesStandIn},
         SqliteLedger,
     },
 };
@@ -86,6 +86,16 @@ impl PageKeys for OneKey {
             secret: ArtifactSecret::read(&[7; 32]).unwrap(),
         })
     }
+
+    async fn shared_key_for_room(
+        &self,
+        caller: &Caller,
+        account: &str,
+        _owner: &str,
+        room: &str,
+    ) -> Result<KeySecret, KeyProblem> {
+        self.key_for_room(caller, account, room).await
+    }
 }
 
 #[derive(Default)]
@@ -153,7 +163,7 @@ impl Publishing {
             accounts: signed.clone(),
             artifacts: Arc::new(Held),
             keys: Arc::new(OneKey),
-            builders: Arc::new(NobodyElse),
+            builders: Arc::new(JustMe::new("user_1")),
             shared: Arc::new(AppsStay),
             ledger: Arc::new(SqliteLedger::open(&private.join("pages.sqlite3")).unwrap()),
             audit: audit.clone(),

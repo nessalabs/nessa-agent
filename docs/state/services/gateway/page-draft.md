@@ -58,7 +58,7 @@ stateDiagram-v2
 | A new draft replaces the one someone is closing | The close does nothing |
 | Someone publishes while a draft is being tested | The draft stays open for testing, and can't go live |
 | Someone publishes between the check and the switch | The switch is refused |
-| An old window puts a draft live that was closed or replaced | It is refused. Only the draft there is, or a release that was live before, can go live |
+| An old window puts a draft live that was closed or replaced | It is refused. Only the draft there is, or a release that was live before, can go live. A draft closed after the check still goes live, because Nessa pages checks only the change number |
 | An answer is lost | The same request is sent again, and changes nothing more |
 
 ## Rules the model checks
