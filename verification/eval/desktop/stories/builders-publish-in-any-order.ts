@@ -130,7 +130,8 @@ async function editsOfVersion(
   })
   const found = versions.find(({ version }) => version === wanted)
   assert.ok(found, `version ${wanted} is kept`)
-  const bytes = await client.attachments.fetch(chat, found)
+  const { digest, mimeType, size } = found
+  const bytes = await client.files.read({ conversationId: chat, digest, mimeType, size })
   return editsIn(await bytes.text())
 }
 

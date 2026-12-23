@@ -137,7 +137,7 @@ fn model_request(root: &Path, provider: &str, model_id: &str) -> BindingRequest 
         config,
         model,
         TokenLimits::new(100_000, 32_000).unwrap(),
-        Arc::new(crate::conversation_test_support::AcceptingAudit),
+        Arc::new(nessa_conversation_stores::conversation_test_support::AcceptingAudit),
         prompt,
         root,
     )
@@ -310,7 +310,7 @@ async fn an_unused_kept_credential_context_reopens_without_native_history() {
         let agent = Agent::prepare(
             provider,
             manager,
-            Arc::new(crate::conversation_test_support::AcceptingAudit),
+            Arc::new(nessa_conversation_stores::conversation_test_support::AcceptingAudit),
         )
         .await
         .unwrap();

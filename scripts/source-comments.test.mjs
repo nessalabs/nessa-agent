@@ -94,7 +94,7 @@ test("a prose comment on an added line is found, and an SDK doc comment is not",
 test("a doc comment outside the SDK is prose, including one merged with the account row", () => {
   const source =
     "    /// The row of `agent`'s account `id`, whoever owns it.\n    fn row() {}\n"
-  const gateway = "crates/nessa-gateway/src/agents/application/accounts.rs"
+  const gateway = "crates/nessa-gateway-machines/src/agents/application/accounts.rs"
   assert.equal(keepsDocumentation(gateway, source), false)
   assert.deepEqual(addedProse(source, gateway, new Set([1])), [1])
   assert.deepEqual(
@@ -153,7 +153,7 @@ test("a shell, Packer, or Cedar comment on an added line is found, and a directi
   assert.deepEqual(
     addedProse(
       cedar,
-      "crates/nessa-gateway/src/agents/infrastructure/accounts/cedar/policies.cedar",
+      "crates/nessa-gateway-machines/src/agents/infrastructure/accounts/cedar/policies.cedar",
       new Set([1]),
     ),
     [1],
@@ -193,7 +193,7 @@ test("a shell, Packer, or Cedar comment on an added line is found, and a directi
   assert.deepEqual(
     addedProse(
       cedarInline,
-      "crates/nessa-gateway/src/agents/infrastructure/accounts/cedar/policies.cedar",
+      "crates/nessa-gateway-machines/src/agents/infrastructure/accounts/cedar/policies.cedar",
       new Set([1, 2]),
     ),
     [1],

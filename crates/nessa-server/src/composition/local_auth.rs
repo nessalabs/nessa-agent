@@ -250,9 +250,9 @@ pub(super) async fn product_state(
         )),
     );
     let host_environment = super::host_environment::start(bundle);
-    let gateway_catalog = nessa_gateway::agents::application::GatewayCatalog::start(Arc::new(
-        catalog_service.catalog().clone(),
-    ));
+    let gateway_catalog = nessa_gateway_machines::agents::application::GatewayCatalog::start(
+        Arc::new(catalog_service.catalog().clone()),
+    );
     #[cfg(unix)]
     let host_launch =
         super::host_adapter::HostLaunch::start(&gateway_catalog, host_environment.clone());
@@ -1524,10 +1524,10 @@ pub(super) async fn product_state(
             .with_native_hooks(native_hooks)
             .with_launch_sources(launch_sources)
             .with_agent_enablements(Arc::new(
-                nessa_gateway::agents::application::EnablementCommands::new(
+                nessa_gateway_machines::agents::application::EnablementCommands::new(
                     Arc::new(super::catalog::CatalogEnabler(catalog_service.clone())),
                     Arc::new(
-                        nessa_gateway::agents::infrastructure::DurableEnablementAudit::new(
+                        nessa_gateway_machines::agents::infrastructure::DurableEnablementAudit::new(
                             super::catalog::namespace(directory)?,
                             Arc::new(SystemClock),
                         )
@@ -1721,7 +1721,7 @@ fn issue_provider(
 fn launch_files(
     agents: Option<&AgentsConfig>,
     unavailable: &HashSet<AgentId>,
-    captured: &nessa_gateway::agents::application::Capture,
+    captured: &nessa_gateway_machines::agents::application::Capture,
 ) -> HashMap<AgentId, AgentLaunchFiles> {
     agents
         .map(|agents| {
@@ -1766,7 +1766,7 @@ struct BuiltConversations {
     /// than the tail of [`product_state`]. See
     /// [`super::agent::ConfiguredAgents`].
     agent_probe: Arc<dyn AgentProbe>,
-    standard_sign_ins: Option<Arc<nessa_gateway::agents::application::StandardSignIns>>,
+    standard_sign_ins: Option<Arc<nessa_gateway_machines::agents::application::StandardSignIns>>,
     /// Fixed-provider preparations plus the current OpenCode resolver. Started
     /// by the server lifecycle once the gateway is listening, not here.
     warm_ups: Vec<StartupWarmUp>,
@@ -1789,8 +1789,8 @@ struct BuiltConversations {
 #[cfg_attr(not(unix), allow(dead_code))]
 struct ConversationSettings {
     catalog_service: Arc<nessa_catalog::application::CatalogService>,
-    gateway_catalog: nessa_gateway::agents::application::GatewayCatalog,
-    host_environment: Arc<dyn nessa_gateway::agents::application::HostEnvironment>,
+    gateway_catalog: nessa_gateway_machines::agents::application::GatewayCatalog,
+    host_environment: Arc<dyn nessa_gateway_machines::agents::application::HostEnvironment>,
     #[cfg(unix)]
     host: super::host_adapter::HostLaunch,
     stop_children_on_parent_stop: bool,
@@ -1826,7 +1826,7 @@ struct ConversationSettings {
     /// The origin this gateway's records carry when another reads them.
     record_origin: RecordId,
     /// The account registry: the gate every agent process is admitted by.
-    agent_accounts: Arc<nessa_gateway::agents::application::AgentAccounts>,
+    agent_accounts: Arc<nessa_gateway_machines::agents::application::AgentAccounts>,
 }
 
 #[cfg(not(unix))]
@@ -2186,11 +2186,12 @@ async fn conversations(
         local_team,
         agent_accounts,
     } = settings;
-    let startup_capture = nessa_gateway::agents::application::settled(&*host_environment).await;
-    let launches: Arc<dyn nessa_gateway::agents::application::AccountLaunches> =
+    let startup_capture =
+        nessa_gateway_machines::agents::application::settled(&*host_environment).await;
+    let launches: Arc<dyn nessa_gateway_machines::agents::application::AccountLaunches> =
         agent_accounts.clone();
     let gate: Arc<dyn nessa_types::agents::launch::OpeningGate> = Arc::new(
-        nessa_gateway::agents::application::AccountGate(agent_accounts),
+        nessa_gateway_machines::agents::application::AccountGate(agent_accounts),
     );
     let mut warm_ups = Vec::new();
     // The gateway holds the one connection to each MCP server (ADR 344), so
@@ -2921,14 +2922,15 @@ async fn conversations(
     );
     service.bind_setup_steps(setup_steps);
     let sign_in_evidence = Arc::new(SignInEvidenceStore::default());
-    let standard_sign_ins = Arc::new(nessa_gateway::agents::application::StandardSignIns::new(
-        resolver.clone(),
-    ));
-    let readiness_probe: Arc<dyn AgentProbe> =
-        Arc::new(nessa_gateway::agents::application::StandardReadiness::new(
+    let standard_sign_ins = Arc::new(
+        nessa_gateway_machines::agents::application::StandardSignIns::new(resolver.clone()),
+    );
+    let readiness_probe: Arc<dyn AgentProbe> = Arc::new(
+        nessa_gateway_machines::agents::application::StandardReadiness::new(
             resolver.clone(),
             standard_sign_ins.clone(),
-        ));
+        ),
+    );
     service.bind_sign_in_reports(Arc::new(SignInObserver::new(
         readiness_probe.clone(),
         sign_in_evidence.clone(),
@@ -2981,7 +2983,7 @@ fn environments(root: &Path) -> Environments {
 
 #[cfg(unix)]
 struct ComposedAgentsListing {
-    gateway: nessa_gateway::agents::application::GatewayCatalog,
+    gateway: nessa_gateway_machines::agents::application::GatewayCatalog,
     defaults: Vec<(AgentId, String, bool)>,
     selected: AgentId,
     started_sources: Arc<super::agent::StartedSources>,
@@ -2990,7 +2992,7 @@ struct ComposedAgentsListing {
 #[cfg(unix)]
 impl ComposedAgentsListing {
     fn new(
-        gateway: nessa_gateway::agents::application::GatewayCatalog,
+        gateway: nessa_gateway_machines::agents::application::GatewayCatalog,
         config: &AgentsConfig,
         configured: &HashSet<AgentId>,
         selected: AgentId,
@@ -3356,11 +3358,11 @@ fn agent_accounts(
     credentials: CredentialNamespace,
     catalog: Arc<dyn nessa_catalog::application::CatalogReader>,
     #[cfg(unix)] host: super::host_adapter::HostLaunch,
-) -> Result<Arc<nessa_gateway::agents::application::AgentAccounts>, RunError> {
-    use nessa_gateway::agents::application::{
+) -> Result<Arc<nessa_gateway_machines::agents::application::AgentAccounts>, RunError> {
+    use nessa_gateway_machines::agents::application::{
         gateway_run, AdmissionParts, AgentAccounts, ProcessGroups,
     };
-    use nessa_gateway::agents::infrastructure::accounts::{
+    use nessa_gateway_machines::agents::infrastructure::accounts::{
         agent_accounts_path, CedarAgentAccountPolicy, DiskAccountFolders, KeychainAccountKeys,
         RandomAccountIds, SqliteAgentAccounts, SystemProcessGroups,
     };
@@ -3389,7 +3391,7 @@ fn agent_accounts(
     )
     .with_keys(Arc::new(KeychainAccountKeys::new(credentials)))
     .with_removal(
-        Arc::new(nessa_gateway::agents::application::NoIdleHarnesses),
+        Arc::new(nessa_gateway_machines::agents::application::NoIdleHarnesses),
         Arc::new(crate::infrastructure::ProcessAccountSignOut),
     );
     #[cfg(unix)]
