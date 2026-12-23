@@ -10,6 +10,7 @@ import { qualifyEntityId } from "../../../workspace/model/gateway-id"
 import type { PageClash } from "../../model/clash"
 import {
   tidyAddressName,
+  withReady,
   type AddressOffer,
   type PageDraft,
   type PageKind,
@@ -115,9 +116,22 @@ function readyOf(
   standing: PageStandingResult | undefined,
 ): ReadyVersion | undefined {
   if (!here) return undefined
-  const isNewer =
-    liveVersion === undefined ? !standing?.published : here.version > liveVersion
-  return isNewer ? { version: here.version, at: here.recordedAt } : undefined
+  const version = standing?.newest ?? here.version
+  const isNewer = liveVersion === undefined ? !standing?.published : version > liveVersion
+  return isNewer ? { version, at: here.recordedAt } : undefined
+}
+
+export function pageAt(
+  page: PublishedPage,
+  here: ArtifactHere | undefined,
+  standing: PageStandingResult,
+): PublishedPage {
+  const { hasLive: _before, ...rest } = withReady(
+    page,
+    readyOf(here, page.liveVersion, standing),
+  )
+  const saysHasLive = page.liveVersion === undefined && standing.hasLive
+  return { ...rest, ...(saysHasLive ? { hasLive: true } : {}) }
 }
 
 export function pageOf(gatewayId: string, page: Page, around: AroundPage): PublishedPage {

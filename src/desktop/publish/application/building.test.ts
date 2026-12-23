@@ -21,12 +21,29 @@ describe("reading a page to build on", () => {
     const source: Partial<PublishSource> = {
       page: () => after({ pageId: "page", kind: "app", change: live } as PublishedPage),
       people: async () => ({ people: [] }),
-      clash: () => after(live > 1 ? clash : null),
+      building: (page) => after({ page, clash: live > 1 ? clash : null }),
     }
     const { standing, clash: found } = await readSharing(source as PublishSource, {
       pageId: "page",
     })
     expect(standing).toMatchObject({ page: { change: 1 } })
     expect(found).toEqual(clash)
+  })
+
+  it("[BUILDUI-002|test|one-answer] the version offered comes with the clash, not with the page read before it", async () => {
+    const page = { pageId: "page", kind: "app", ready: { version: 7, at: 1 } }
+    const source: Partial<PublishSource> = {
+      page: async () => page as PublishedPage,
+      people: async () => ({ people: [] }),
+      building: async (seen) => ({
+        page: { ...seen, ready: { version: 8, at: 2 } },
+        clash: null,
+      }),
+    }
+    const read = await readSharing(source as PublishSource, { pageId: "page" })
+    expect(read).toMatchObject({
+      standing: { page: { ready: { version: 8 } } },
+      clash: null,
+    })
   })
 })

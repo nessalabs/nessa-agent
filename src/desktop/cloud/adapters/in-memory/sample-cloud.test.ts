@@ -85,7 +85,7 @@ describe("the sample window's cloud", () => {
       for (const { pageId } of pages) {
         await cloud.publish.releases(pageId)
         await cloud.publish.people(pageId)
-        await cloud.publish.clash(pageId)
+        await cloud.publish.building(await cloud.publish.page(pageId))
         await cloud.publish.visits(pageId, 30)
         await cloud.publish.contentCopies(pageId)
       }

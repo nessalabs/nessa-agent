@@ -36,7 +36,7 @@ export function useSharing(source: PublishSource, subject: SharingSubject): Shar
     change: (requestId, change) => source.change(requestId, change),
     follow: (changed) => source.follow(changed),
   })
-  const { read, change, isOutdated, send, retry, dismiss, reread, readAfresh } = controls
+  const { read, change, send, retry, dismiss, reread } = controls
   const press = pressOf(held)
   const going = useSyncExternalStore(press.subscribe, press.going)
   const raise = useRaiseFailure()
@@ -69,28 +69,14 @@ export function useSharing(source: PublishSource, subject: SharingSubject): Shar
     () => ({
       read,
       change: isAnswered ? { kind: "none" } : change,
-      isOutdated,
       send,
       retry,
       dismiss,
       reread,
-      readAfresh,
       going,
       press,
     }),
-    [
-      read,
-      change,
-      isOutdated,
-      isAnswered,
-      send,
-      retry,
-      dismiss,
-      reread,
-      readAfresh,
-      going,
-      press,
-    ],
+    [read, change, isAnswered, send, retry, dismiss, reread, going, press],
   )
 }
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { clashIn } from "../../testing/clash-in"
 import {
   sampleCloud,
   sampleCloudScene,
@@ -84,14 +85,14 @@ describe("the publishing stand-in", () => {
       overClash: 1,
       access: "public",
     })
-    expect((await source.clash(pageId))?.merge).toEqual({ kind: "merging" })
+    expect((await clashIn(source, pageId))?.merge).toEqual({ kind: "merging" })
     passTime()
     expect(heard).toBe(2)
-    expect((await source.clash(pageId))?.merge).toEqual({ kind: "merged", version: 5 })
+    expect((await clashIn(source, pageId))?.merge).toEqual({ kind: "merged", version: 5 })
     const { change: over } = await source.page(pageId)
     await source.change("press-3", { kind: "update", pageId, version: 5, over })
     expect(await source.page(pageId)).toMatchObject({ liveVersion: 5 })
-    expect(await source.clash(pageId)).toBeNull()
+    expect(await clashIn(source, pageId)).toBeNull()
   })
 
   it("[CLOUDUI-010|test|builder] a builder publishes versions and changes nothing else", async () => {
@@ -139,7 +140,7 @@ describe("the publishing stand-in", () => {
       over: page.change,
     })
     expect((await refusalFrom(live)).kind).toBe("changed_since")
-    expect((await source.clash(pageId))?.merge.kind).toBe("not_started")
+    expect((await clashIn(source, pageId))?.merge.kind).toBe("not_started")
     await source.change("press-4", {
       kind: "merge",
       pageId,
@@ -147,7 +148,7 @@ describe("the publishing stand-in", () => {
       access: "public",
     })
     passTime()
-    expect((await source.clash(pageId))?.merge.kind).toBe("merged")
+    expect((await clashIn(source, pageId))?.merge.kind).toBe("merged")
     const old = source.change("press-5", {
       kind: "make_live",
       pageId,
@@ -163,7 +164,7 @@ describe("the publishing stand-in", () => {
     await source.change("press-1", { kind: "take_down", pageId, over })
     const up = { kind: "make_live", pageId, releaseId, over: over + 1 } as const
     await source.change("press-2", up)
-    expect((await source.clash(pageId))?.merge.kind).toBe("not_started")
+    expect((await clashIn(source, pageId))?.merge.kind).toBe("not_started")
   })
 
   it("[CLOUDUI-007|test|paused-mode] a page cannot change its mode while publishing is paused", async () => {
@@ -216,7 +217,7 @@ describe("the publishing stand-in", () => {
 
   it("[BUILDUI-002|test|merge-failed] a merge that failed can be asked for again", async () => {
     const { source, passTime } = worldOf("build-merge-failed")
-    expect((await source.clash(pageId))?.merge.kind).toBe("failed")
+    expect((await clashIn(source, pageId))?.merge.kind).toBe("failed")
     await source.change("press-1", {
       kind: "merge",
       pageId,
@@ -231,6 +232,6 @@ describe("the publishing stand-in", () => {
     })
     expect(await refusalFrom(again)).toEqual({ kind: "changed_since" })
     passTime()
-    expect((await source.clash(pageId))?.merge.kind).toBe("merged")
+    expect((await clashIn(source, pageId))?.merge.kind).toBe("merged")
   })
 })

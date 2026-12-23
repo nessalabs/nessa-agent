@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { clashIn } from "./clash-in"
 import { artifactRefKey, type ArtifactRef } from "../../cloud/model/artifact-ref"
 import {
   partContract,
@@ -430,7 +431,7 @@ export function publishContract(
 
     it("[BUILDUI-001|test|merge-over-clash] a merge is for the clash that was seen, and its number moves", async () => {
       const { source, pageId } = make("clashing")
-      const clash = await source.clash(pageId)
+      const clash = await clashIn(source, pageId)
       if (!clash) throw new Error("The world has no clash")
       const { ready, change: over, access } = await source.page(pageId)
       const update = {
@@ -444,7 +445,7 @@ export function publishContract(
       )
       const merge = { kind: "merge", pageId, overClash: clash.change, access } as const
       await source.change(nextId(), merge)
-      expect((await source.clash(pageId))?.change).not.toBe(clash.change)
+      expect((await clashIn(source, pageId))?.change).not.toBe(clash.change)
       expect((await refusalFrom(source.change(nextId(), merge))).kind).toBe(
         "changed_since",
       )
@@ -452,7 +453,7 @@ export function publishContract(
 
     it("[BUILDUI-001|test|merge-access-seen] a merge from a page shown with another access is refused and starts nothing", async () => {
       const { source, pageId } = make("clashing")
-      const clash = await source.clash(pageId)
+      const clash = await clashIn(source, pageId)
       if (!clash) throw new Error("The world has no clash")
       const { access } = await source.page(pageId)
       const late = source.change(nextId(), {
@@ -462,7 +463,7 @@ export function publishContract(
         access: access === "public" ? "private" : "public",
       })
       expect(await refusalFrom(late)).toEqual({ kind: "changed_since" })
-      expect(await source.clash(pageId)).toEqual(clash)
+      expect(await clashIn(source, pageId)).toEqual(clash)
     })
   })
 }

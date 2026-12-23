@@ -1,16 +1,7 @@
 import type { BringFrom, Brought } from "../model/bring"
-import type { PageClash } from "../model/clash"
-import type { PublishedPage } from "../model/page"
 import type { PagePerson } from "../model/people"
 import { everyRow } from "./every-row"
 import type { PublishSource } from "./ports"
-
-export function readClash(
-  source: Pick<PublishSource, "clash">,
-  seen: Pick<PublishedPage, "pageId">,
-): Promise<PageClash | null> {
-  return source.clash(seen.pageId)
-}
 
 export async function readEveryone(
   source: Pick<PublishSource, "people">,

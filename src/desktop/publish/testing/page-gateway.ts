@@ -1,3 +1,4 @@
+import { clashIn } from "./clash-in"
 import {
   NessaRpcError,
   NessaSessionUnavailableError,
@@ -239,7 +240,7 @@ export function pageGateway(
   }
   const standing = async (params: Asked) => {
     const page = await source.page(own(params.pageId))
-    const clash = await source.clash(page.pageId)
+    const clash = await clashIn(source, page.pageId)
     const { artifact, releaseId, publishedAt } = page
     const apart = clash?.merge.kind === "not_started" || clash?.merge.kind === "failed"
     return {
@@ -285,7 +286,7 @@ export function pageGateway(
     return broughtAnswer(params, artifact, version)
   }
   const merged = async (requestId: string, pageId: string, access: PageAccess) => {
-    const clash = await source.clash(pageId)
+    const clash = await clashIn(source, pageId)
     if (!clash) throw new Error("Nothing to merge")
     await source.change(requestId, {
       kind: "merge",
