@@ -1,13 +1,19 @@
 import assert from "node:assert/strict"
 import type { Page } from "playwright"
-import type { ConversationView } from "@nessa/client"
 import { openChat, runTurn } from "../../desktop/artifacts.ts"
 import { libraryRows } from "../../desktop/library.ts"
 import { chatRow } from "../../desktop/pages/rows.ts"
 import { end, publish, say, writeFile } from "../../desktop/steps/artifacts.ts"
-import type { AgentHandle } from "../../src/api.ts"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { isEnded } from "../turns.ts"
+import {
+  checkWholeChats,
+  fileOf,
+  promptOf,
+  replyOf,
+  scriptsPlayed,
+  type Sent,
+} from "../whole-chats.ts"
 
 const ROUNDS = 4
 const CHATS = 3
@@ -15,15 +21,7 @@ const MESSAGES = 4
 const STEP_MS = 30_000
 const SETTLE_MS = 60_000
 
-interface Sent {
-  readonly chat: string
-  readonly name: string
-}
-
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
-const promptOf = ({ name }: Sent) => `Prompt ${name}.`
-const spoken = (view: ConversationView) =>
-  view.messages.flatMap((each) => each.parts.map((part) => part.text ?? "")).join("")
 
 function chances(seed: number): () => number {
   let state = seed % 2147483648
@@ -50,45 +48,20 @@ async function sendInWindow(page: Page, sent: Sent): Promise<void> {
     .click({ timeout: STEP_MS })
 }
 
-async function queueFile(agent: AgentHandle, name: string): Promise<void> {
-  const steps = [
-    writeFile(`outputs/${name}.md`, `# ${name}\n`),
-    publish(`outputs/${name}.md`),
-    say(`Reply ${name}.`),
-    end,
-  ]
-  await agent.queueTurn({ steps }).catch((error: unknown) => {
-    if (!String(error).includes("has not played the turn queued before")) throw error
-  })
-}
-
-async function sendAgainWhereAsked(page: Page, chats: Iterable<string>): Promise<void> {
+async function sendAgainWhereAsked(
+  page: Page,
+  chats: Iterable<string>,
+): Promise<readonly string[]> {
+  const shown: string[] = []
   for (const chat of chats) {
     await show(page, chat)
-    const again = page.locator("[data-unsent-retry]:enabled").first()
+    shown.push(
+      (await page.locator(".workspace-conversation").first().innerText()).slice(-120),
+    )
+    const again = page.locator("[data-unsent] [data-unsent-retry]:enabled").first()
     if ((await again.count()) > 0) await again.click({ timeout: STEP_MS })
   }
-}
-
-function checkRecords(
-  chats: readonly string[],
-  views: readonly ConversationView[],
-  sent: readonly Sent[],
-): void {
-  for (const each of sent) {
-    const holding = views.flatMap((view, at) =>
-      view.messages
-        .filter((message) => message.userText === promptOf(each) && !message.resumedFrom)
-        .map(() => chats[at]),
-    )
-    assert.deepEqual(holding, [each.chat], `${promptOf(each)} is in its own chat once`)
-    const said = views.filter((view) => spoken(view).includes(`Reply ${each.name}.`))
-    const filed = views.filter((view) =>
-      (view.artifacts ?? []).some((file) => file.name === `${each.name}.md`),
-    )
-    assert.ok(said.length <= 1 && filed.length <= 1, `${each.name} is in one chat`)
-    if (said.length === 1) assert.deepEqual(filed, said, `${each.name}.md is beside it`)
-  }
+  return shown
 }
 
 export default story(
@@ -118,8 +91,19 @@ export default story(
     const window = await people.owner.window("chromium", { host: "desktop" })
     const { page } = window
     const sent: Sent[] = []
+    const scripts: string[] = []
 
     for (let round = 0; round < ROUNDS; round += 1) {
+      const script = `file${round}`
+      await codex.queueTurn({
+        steps: [
+          writeFile(`outputs/${fileOf(script)}`, `# ${script}\n`),
+          publish(`outputs/${fileOf(script)}`),
+          say(replyOf(script)),
+          end,
+        ],
+      })
+      scripts.push(script)
       const killed = (async () => {
         await pause(chance() * 2_500)
         await world.faults.kill("gateway", "SIGKILL")
@@ -132,7 +116,6 @@ export default story(
             chat: chats[Math.floor(chance() * CHATS)],
             name: `r${round}m${at}`,
           }
-          await queueFile(codex, next.name)
           await sendInWindow(page, next)
           sent.push(next)
           await pause(chance() * 400)
@@ -146,22 +129,37 @@ export default story(
           const read = await Promise.all(
             chats.map((chat) => owner.conversation.read(chat)),
           )
+          const taken = (each: Sent, view: (typeof read)[number]) =>
+            view.messages.some((message) => message.userText === promptOf(each))
           const missing = sent.filter(
-            (each) =>
-              !read[chats.indexOf(each.chat)].messages.some(
-                (message) => message.userText === promptOf(each),
-              ),
+            (each) => !taken(each, read[chats.indexOf(each.chat)]),
           )
-          await sendAgainWhereAsked(page, new Set(missing.map((each) => each.chat)))
-          return { read, missing }
+          const waiting = missing.map((each) => ({
+            name: each.name,
+            chat: chats.indexOf(each.chat),
+            takenIn: read.flatMap((view, at) => (taken(each, view) ? [at] : [])),
+          }))
+          const open = read.flatMap((view) =>
+            view.messages
+              .filter((message) => !isEnded(message.status))
+              .map(({ userText, status }) => ({ userText, status })),
+          )
+          const shown = await sendAgainWhereAsked(
+            page,
+            new Set(missing.map((each) => each.chat)),
+          )
+          return { waiting, open, shown, read }
         },
-        ({ read, missing }) =>
-          missing.length === 0 &&
-          read.every((view) => view.messages.every((each) => isEnded(each.status))),
+        ({ waiting, open }) => waiting.length === 0 && open.length === 0,
         AbortSignal.any([abort, AbortSignal.timeout(SETTLE_MS)]),
         "every message sent in the window to be taken and to end",
       )
-      checkRecords(chats, views.read, sent)
+      checkWholeChats(
+        new Map(chats.map((chat, at) => [chat, views.read[at]])),
+        sent,
+        scripts,
+        scriptsPlayed(await codex.frames(), scripts),
+      )
 
       for (const chat of chats) {
         await show(page, chat)
@@ -178,7 +176,7 @@ export default story(
           AbortSignal.any([abort, AbortSignal.timeout(STEP_MS)]),
           `the window to show ${latest.map(promptOf).join(" and ")} once`,
         )
-        assert.equal(await page.locator("[data-unsent-retry]").count(), 0)
+        assert.equal(await page.locator("[data-unsent]").count(), 0)
         assert.equal(
           await shown.locator(".workspace-dock textarea").first().inputValue(),
           "",
@@ -186,13 +184,20 @@ export default story(
       }
       const { rows, whole } = await libraryRows(owner)
       assert.ok(whole, "the Library was read whole")
+      const listed = rows.map((row) => row.artifactId)
+      assert.equal(new Set(listed).size, listed.length, "the Library lists no file twice")
       assert.deepEqual(
-        rows.map((row) => row.artifactId).sort(),
+        listed.sort(),
         views.read
           .flatMap((view) => (view.artifacts ?? []).map((file) => file.artifactId))
           .sort(),
-        "the Library lists each file once",
+        "the Library lists every file",
       )
     }
+    const played = scriptsPlayed(await codex.frames(), scripts)
+    assert.ok(
+      played.some(({ published }) => published),
+      "a file was published while the gateway was killed",
+    )
   },
 )
