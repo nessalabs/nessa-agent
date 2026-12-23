@@ -84,7 +84,6 @@ impl Here {
             shared: Arc::new(AppsStay),
             ledger: ledger.clone(),
             audit: publishing.audit.clone(),
-            pauses: Arc::new(NoWait),
             entropy: Arc::new(Fixed),
         }));
         let (conversations, ..) = chats(ConversationLimits::default());
@@ -290,6 +289,7 @@ async fn spec_pagebuild_022_a_stop_before_the_page_is_linked() {
         account: Account {
             id: "user_1".into(),
             username: Some("saurav".into()),
+            needs_username: false,
             badge: true,
         },
         pages: here.publishing.cloud.clone(),

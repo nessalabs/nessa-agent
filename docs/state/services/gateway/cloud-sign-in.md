@@ -17,10 +17,10 @@ model:
   config: tla/services/gateway/CloudSignIn.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T12:27:36.148Z
+  date: 2026-12-23T13:15:50.164Z
   config: tla/services/gateway/CloudSignIn.cfg
-  modelDigest: 0002d90a6ca46e678755785e5563289c56ead4ecef37036b13b0248ec30cf4b2
-  states: 736
+  modelDigest: 37ef1dba7694fe50fd6a466c076ee32bad19349853d84f2081f16f9a99453d8a
+  states: 1175
   held:
     - TypeOK
     - NoneIsForgotten
@@ -77,8 +77,15 @@ Each control in
 [cloud-sign-in.mjs](../../../../scripts/state-docs/probes/cloud-sign-in.mjs)
 takes one step away and breaks a rule.
 
+Two attempts can run at once: one that was cancelled after its code was spent,
+and the one the person started next.
+
 ## Left out
 
+- The answer to the one call that makes a sign-in is lost, however often it is
+  asked for. The gateway then never learns which sign-in it was. It stays on the
+  person's list of devices, and the next sign-in of the same person on this
+  device ends it.
 - The gateway stops between the service's answer and the write. That sign-in
   stays on the person's list of devices. Signing in again as the same person ends
   it, and so does removing it from the list.

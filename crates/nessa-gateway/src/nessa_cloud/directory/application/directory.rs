@@ -22,6 +22,11 @@ use crate::nessa_cloud::domain::listed_name;
 const POLL: Duration = Duration::from_secs(60);
 const TRIES: usize = 2;
 
+enum Change {
+    Nothing,
+    Described,
+}
+
 pub struct DirectoryInputs {
     pub connections: HeldConnections,
     pub devices: Arc<dyn AccountDevices>,
@@ -87,7 +92,10 @@ impl NessaCloudDirectory {
         if !is_due(told.as_ref(), sign_in, &wanted, now_ms) {
             return;
         }
-        let worked = self.tells(&holding, &wanted, now_ms).await;
+        let is_unrecorded = told
+            .as_ref()
+            .is_some_and(|told| told.sign_in == sign_in && !told.worked);
+        let worked = self.tells(&holding, &wanted, now_ms, is_unrecorded).await;
         self.set(if worked {
             wanted.state(now_ms)
         } else {
@@ -101,10 +109,16 @@ impl NessaCloudDirectory {
         });
     }
 
-    async fn tells(&self, holding: &Arc<Holding>, wanted: &Description, now_ms: u64) -> bool {
+    async fn tells(
+        &self,
+        holding: &Arc<Holding>,
+        wanted: &Description,
+        now_ms: u64,
+        is_unrecorded: bool,
+    ) -> bool {
         let event = match self.agrees(holding, wanted, now_ms).await {
-            Ok(None) => return true,
-            Ok(Some(device)) => CloudAuditEvent::DirectoryListed {
+            Ok((_, Change::Nothing)) if !is_unrecorded => return true,
+            Ok((device, _)) => CloudAuditEvent::DirectoryListed {
                 revision: device.revision,
             },
             Err(_) if holding.may_go_on().is_err() => return false,
@@ -121,7 +135,7 @@ impl NessaCloudDirectory {
         holding: &Arc<Holding>,
         wanted: &Description,
         now_ms: u64,
-    ) -> Result<Option<Device>, CallError> {
+    ) -> Result<(Device, Change), CallError> {
         let session = holding.pass().session();
         let mut tries = TRIES;
         loop {
@@ -146,7 +160,7 @@ impl NessaCloudDirectory {
                 _ => false,
             };
             if wanted.is_said_by(own, is_signed, &native_key.unwrap_or_default()) {
-                return Ok(None);
+                return Ok((own.clone(), Change::Nothing));
             }
             let reach = wanted.reach.as_ref().ok();
             let description = NewDescription {
@@ -157,7 +171,7 @@ impl NessaCloudDirectory {
             match self.inputs.devices.describe(holding, description).await {
                 Err(error)
                     if tries > 0 && matches!(error.refusal(), Some(Refusal::Changed { .. })) => {}
-                answer => return answer.map(Some),
+                answer => return answer.map(|device| (device, Change::Described)),
             }
         }
     }
