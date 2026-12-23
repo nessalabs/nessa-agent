@@ -433,7 +433,7 @@ export const artifactsSample: SampleSession = {
       32,
       [
         read("crates/nessa-vault/src/lib.rs"),
-        read("src-tauri/src/secrets/vault.rs"),
+        read("crates/nessa-vault/src/application/named_secret.rs"),
         text(
           "The passphrase only exists to derive the vault key, so the machine can hold that key instead. I wrote the plan up as a doc:",
         ),

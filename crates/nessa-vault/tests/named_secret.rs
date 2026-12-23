@@ -76,6 +76,8 @@ fn a_named_secret_reaches_its_own_entry_only_while_the_vault_is_open() {
     assert_eq!(voice.write_in(opened + 1, b"later"), Err(Failure::Locked));
     assert_eq!(voice.delete_in(opened + 1), Err(Failure::Locked));
     assert_eq!(voice.read().unwrap().unwrap().as_slice(), b"this time");
+    voice.delete_in(opened).unwrap();
+    assert_eq!(voice.read(), Ok(None));
 
     owner.close().unwrap();
     assert_eq!(other.read(), Err(SecretUnavailable::Locked));
