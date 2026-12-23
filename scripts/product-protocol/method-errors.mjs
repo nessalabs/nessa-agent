@@ -59,6 +59,7 @@ export const methodErrorEnums = {
   CloudBoxErrorCode: ["cloud.boxes."],
   ComputeErrorCode: ["compute."],
   CloudErrorCode: ["cloud.read", "cloud.choose"],
+  CredentialErrorCode: ["credential.", "browser.loginCode"],
   CloudUsageErrorCode: ["nessaCloud.usage"],
   ConnectorErrorCode: ["connector.", "githubApp."],
   ConversationErrorCode: ["conversation.send", ...voiceMethodsOfChats],

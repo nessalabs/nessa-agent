@@ -14,10 +14,11 @@ use nessa_conversation::{
 use nessa_protocol::{
     lease::Data,
     sandbox_runner::{
-        Adopted, Cleanup, EgressConnection, Exited, McpOpened, Output, OutputClosed, Started,
-        ACP_CHANNEL,
+        Adopted, Cleanup, EgressConnection, Exited, McpOpened, Output, OutputClosed,
+        SnapshotFailed, SnapshotFailure, Started, ACP_CHANNEL,
     },
 };
+use nessa_telemetry::testing::{told_lines_in, Told};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     sync::watch,
@@ -792,4 +793,70 @@ async fn a_gateway_that_serves_no_mcp_maps_no_stand_in_and_closes_what_opens() {
         panic!("expected the channel closed");
     };
     assert_eq!(closed.channel, "mcp:0");
+}
+
+#[tokio::test]
+async fn spec_devrun_010_a_reset_is_told_in_the_run_of_the_request_that_asked_for_it() {
+    let world = World::with_runs(HubTiming::default(), RunTiming::default()).await;
+    let (run, _key, _client) = opened(&world).await;
+    run.end(LeaseEndCause::Closed).await;
+    let told = told_lines_in(async {
+        world
+            .service()
+            .reset(CHAT, "user:ana")
+            .await
+            .unwrap()
+            .unwrap();
+    })
+    .await;
+    assert_eq!(
+        told,
+        [
+            format!("sandbox.reset conversation={CHAT} machine=1"),
+            format!("sandbox.machine_destroyed conversation={CHAT} machine=1 cause=reset"),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_devrun_010_an_idle_sandbox_that_could_not_be_saved_is_told_in_a_run_of_its_own() {
+    let process = Told::of_process();
+    let world = World::with_runs(
+        HubTiming::default(),
+        RunTiming {
+            idle_sleep: Duration::ZERO,
+            ..RunTiming::default()
+        },
+    )
+    .await;
+    let (run, _key, mut client) = opened(&world).await;
+    run.end(LeaseEndCause::Closed).await;
+    world.runs.clone().unwrap().tick_once().await;
+    let asked = loop {
+        match run_frame(&mut client).await {
+            Some(LeaderFrame::Snapshot(asked)) => break asked,
+            Some(_) => continue,
+            None => panic!("the runner was never asked to save"),
+        }
+    };
+    send(
+        &mut client,
+        RunnerFrame::SnapshotFailed(SnapshotFailed {
+            request: asked.request,
+            cmd_epoch: asked.cmd_epoch,
+            reason: SnapshotFailure::UploadFailed,
+        }),
+    )
+    .await;
+    let failed = format!("sandbox.sleep_failed conversation={CHAT} cause=runner");
+    for _ in 0..200 {
+        if !process.works("sandbox.sleep_failed").is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(
+        process.works("sandbox.sleep_failed"),
+        [("sandbox_sleep", failed)]
+    );
 }

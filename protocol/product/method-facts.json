@@ -15,10 +15,44 @@
     "server.activity": { "changes": false, "repeat": "safe" },
     "server.drain": { "changes": true, "repeat": "once" },
     "server.reopen": { "changes": true, "repeat": "once" },
-    "credential.issue": { "changes": true, "repeat": "once" },
-    "credential.issueWindow": { "changes": true, "repeat": "once" },
-    "credential.list": { "changes": false, "repeat": "safe" },
-    "credential.revoke": { "changes": true, "repeat": "safe", "ends": "credentialId" },
+    "credential.issue": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 40,
+      "errors": [
+        "credential_capacity",
+        "credential_conflict",
+        "credential_store_unavailable",
+        "display_name_required"
+      ]
+    },
+    "credential.issueWindow": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "credential_capacity",
+        "credential_conflict",
+        "credential_not_found",
+        "credential_store_unavailable"
+      ]
+    },
+    "credential.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["credential_store_unavailable"]
+    },
+    "credential.revoke": {
+      "changes": true,
+      "repeat": "safe",
+      "ends": "credentialId",
+      "errors": [
+        "audit_unavailable",
+        "credential_capacity",
+        "credential_conflict",
+        "credential_not_found",
+        "credential_store_unavailable"
+      ]
+    },
     "group.list": {
       "changes": false,
       "repeat": "safe",
@@ -177,7 +211,11 @@
         "group_store_unavailable"
       ]
     },
-    "browser.loginCode": { "changes": true, "repeat": "once" },
+    "browser.loginCode": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["browser_login_codes_full"]
+    },
     "conversation.create": {
       "changes": true,
       "repeat": "once",
@@ -681,9 +719,37 @@
       "repeat": "safe",
       "errors": ["not_a_member", "org_unavailable"]
     },
-    "org.link": { "changes": true, "repeat": "once" },
-    "org.gatewayProof": { "changes": true, "repeat": "once" },
-    "org.unlink": { "changes": true, "repeat": "once" },
+    "org.link": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "org_link_changed",
+        "org_link_unavailable",
+        "org_mismatch",
+        "person_mismatch",
+        "statement_bad_signature",
+        "statement_expired",
+        "statement_malformed",
+        "statement_not_yet_valid",
+        "statement_older",
+        "statement_other_gateway",
+        "statement_other_key",
+        "statement_other_organization",
+        "statement_too_long",
+        "statement_unknown_signer",
+        "statement_wrong_kind"
+      ]
+    },
+    "org.gatewayProof": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["org_link_unavailable", "org_mismatch", "person_mismatch"]
+    },
+    "org.unlink": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["org_link_unavailable"]
+    },
     "enterprise.status": {
       "changes": false,
       "repeat": "safe",
@@ -889,11 +955,41 @@
         "directory_view_too_old"
       ]
     },
-    "org.linkStatus": { "changes": false, "repeat": "safe" },
+    "org.linkStatus": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["org_link_unavailable"]
+    },
     "guest.refresh": { "changes": true, "repeat": "once" },
-    "guest.key": { "changes": true, "repeat": "once" },
-    "guest.dial": { "changes": true, "repeat": "once" },
-    "guest.hangUp": { "changes": true, "repeat": "once" },
+    "guest.key": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["guest_unavailable", "org_not_linked"]
+    },
+    "guest.dial": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "guest_capacity",
+        "guest_unavailable",
+        "org_not_linked",
+        "statement_bad_signature",
+        "statement_expired",
+        "statement_malformed",
+        "statement_not_yet_valid",
+        "statement_other_gateway",
+        "statement_other_key",
+        "statement_other_organization",
+        "statement_too_long",
+        "statement_unknown_signer",
+        "statement_wrong_kind"
+      ]
+    },
+    "guest.hangUp": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["guest_unavailable", "org_not_linked"]
+    },
     "visitor.statement": { "changes": true, "repeat": "once" },
     "budget.list": { "changes": false, "repeat": "safe" },
     "budget.set": { "changes": true, "repeat": "safe", "guard": "revision" },

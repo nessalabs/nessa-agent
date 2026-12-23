@@ -515,7 +515,6 @@ pub(super) async fn product_state(
     );
     let guest_routes = native.as_ref().map(|(prepared, _, _)| {
         Arc::new(nessa_gateway::product::GuestRoutes {
-            prover: prepared.gateway_prover(),
             roster: guest_roster.clone(),
             this_gateway: prepared.gateway_key(),
             organization: organization.clone(),
@@ -1329,6 +1328,9 @@ pub(super) async fn product_state(
     ));
     product = product.with_enterprise(linked);
     let mut attest = None;
+    let prover = native
+        .as_ref()
+        .map(|(prepared, _, _)| prepared.gateway_prover());
     let native = match native {
         Some((prepared, commands, peers)) => {
             let shared_chats = Arc::new(crate::product::shared_chat::PeerCacheChats::new(
@@ -1610,6 +1612,7 @@ pub(super) async fn product_state(
         roster,
         org_registry.clone(),
         attest,
+        prover,
     ) {
         product = product.with_areas(people);
     }
