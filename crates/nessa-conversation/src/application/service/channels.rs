@@ -33,10 +33,9 @@ use crate::domain::{
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::application::{app_credential::is_app_principal, owner_moves::OwnerMoving};
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
 use sha2::{Digest, Sha256};
 use std::{collections::HashMap, path::PathBuf, sync::Arc};

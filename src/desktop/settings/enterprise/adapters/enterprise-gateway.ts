@@ -5,7 +5,7 @@ import {
   type EnterpriseErrorCode,
   type EnterpriseLeaveErrorCode,
   type OrgPolicyErrorCode,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { LeaveRefusal, OrgRule, OrgRuleRead, RuleRefusal } from "../model/org-edit"
 import type {
   EnterpriseReadFailure,

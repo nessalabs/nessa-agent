@@ -39,7 +39,7 @@ import {
   NessaRequestTooLargeError,
   type McpAppsApi,
   type McpReadResourceResult,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { AppAddress, McpAppServer, ServerAnswer } from "../../application/ports"
 import type { JsonObject } from "../../model/json-rpc"
 

@@ -8,7 +8,7 @@ use nessa_gateway_frame::{LaneSizes, Lanes, Routes, WayIn};
 use nessa_gateway_frame_core::Happened;
 use nessa_gateway_sessions::stand_ins::StandInDoor;
 use nessa_gateway_sessions::{ChatUpkeep, Failed, Opened, UpkeepArea};
-use nessa_protocol::conversation::domain::ConversationTitle;
+use nessa_session_view::domain::ConversationTitle;
 use serde_json::{json, Value};
 
 const BUDGETS: &str = include_str!("../../../protocol/defaults/agent-startup-budgets.json");

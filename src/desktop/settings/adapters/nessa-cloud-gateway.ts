@@ -8,7 +8,7 @@ import {
   type NessaCloudApi,
   type NessaCloudDirectoryState,
   type NessaCloudStatus,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 
 export interface NessaCloudClient {
   readonly nessaCloud?: NessaCloudApi

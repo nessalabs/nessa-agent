@@ -4,7 +4,7 @@
 //! go with the conversation.
 use super::FilePlaces;
 use crate::application::{ConversationPlaces, PlacementError};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use std::path::PathBuf;
 
 const CONVERSATION: &str = "5c0a9f2e-1d3b-4c7a-8e6f-2b9d4a1c7e30";

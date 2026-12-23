@@ -8,7 +8,7 @@ import {
   useState,
   type RefObject,
 } from "react"
-import type { InstalledApp } from "@nessa/client"
+import type { InstalledApp } from "@nessa/client/internal"
 import { Breadcrumb } from "@nessa-ui/react/breadcrumb"
 import { Button } from "@nessa-ui/react/button"
 import { PageHeader } from "@nessa-ui/react/page-header"

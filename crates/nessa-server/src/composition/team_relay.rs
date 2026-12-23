@@ -5,12 +5,12 @@ use crate::mcp_servers::infrastructure::TeamSlot;
 use nessa_mcp_authorization::application::team_connectors::ConnectorId;
 use nessa_mcp_authorization::application::team_owner::TeamConnectorOwner;
 use nessa_mcp_authorization::application::{AdmissionRefusal, AdmittedToken};
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::mcp_servers::{
     Bearer, McpError, McpOwner, OpenMcpSession, RemoteAuthorization, RemoteMcpServer,
 };
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use nessa_sdk::infrastructure::mcp::McpServers;
+use nessa_session_view::domain::ConversationId;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use uuid::Uuid;

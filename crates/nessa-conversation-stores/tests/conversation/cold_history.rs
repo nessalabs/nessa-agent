@@ -1,5 +1,5 @@
 use crate::application::conversation_session;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::{
     CommittedFreshness, CommittedSession, SessionChange, SessionSaveUnit, SessionStorage,
     SessionStorageLease, StorageFuture,

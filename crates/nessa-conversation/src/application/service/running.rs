@@ -1,6 +1,6 @@
 //! The conversation open here now, and the turn it is running.
 use super::{ConversationError, ConversationService, LiveConversation};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
     sessions::{CurrentLease, InvocationRecord, SessionSnapshot, SubmissionEffect},

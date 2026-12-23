@@ -19,12 +19,12 @@ use nessa_auth::{
     application::{pairing::ClientPendingStore, ports::Clock as WallClock},
     domain::{pairing::DisclosedConsent, ResourceId},
 };
-#[cfg(feature = "joined-record-pilot")]
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::{
     clock::Clock as MonotonicClock,
     pairing::{socket::NativeWakeReport, wire::NativePairingStatus},
 };
+#[cfg(feature = "joined-record-pilot")]
+use nessa_session_view::domain::ConversationId;
 #[cfg(feature = "joined-record-pilot")]
 use nessa_sync::replication::domain::Id;
 #[cfg(feature = "test-support")]

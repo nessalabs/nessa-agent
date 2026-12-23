@@ -4,8 +4,8 @@ mod gateway {
     use super::super::conversation_support;
     use super::*;
     use crate::conversation::application::ConversationLimits;
-    use nessa_protocol::conversation::domain::ConversationId;
-    use nessa_protocol::conversation::view::RaisedAccess;
+    use nessa_session_view::domain::ConversationId;
+    use nessa_session_view::view::RaisedAccess;
     use nessa_protocol::protocol::ResponseFrame;
     use std::collections::HashMap;
     use tokio::sync::oneshot;
@@ -897,7 +897,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
 
     #[tokio::test]
     async fn decisions_list_what_was_asked_and_what_became_of_it_to_the_owner_alone() {
-        use nessa_protocol::conversation::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
+        use nessa_session_view::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
         let (service, _, _, _) = chat_fixture();
         let asks = service.clone();
         let state = chat_state().with_conversations(Arc::new(service));
@@ -917,7 +917,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         let none = chat_request(&state, &owner, "conversation.decisions", decisions()).await;
         assert_eq!(none.payload, Some(json!({"decisions": [], "complete": true})));
         let conversation =
-            nessa_protocol::conversation::domain::ConversationId::new(id).unwrap();
+            nessa_session_view::domain::ConversationId::new(id).unwrap();
         asks.ask_owner(
             &conversation,
             &nessa_auth::domain::PrincipalId::new("owner").unwrap(),
@@ -956,7 +956,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
                 background: None,
                 steps: Vec::new(),
                 asked_of: None,
-                kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+                kind: nessa_session_view::view::OwnerAskKind::Decision,
                 screening_deadline_ms: None,
                 stakes: None,
                 why_you: None,

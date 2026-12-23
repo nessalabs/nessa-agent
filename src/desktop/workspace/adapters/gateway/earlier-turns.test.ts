@@ -1,4 +1,4 @@
-import type { ConversationEarlier, ConversationMessage } from "@nessa/client"
+import type { ConversationEarlier, ConversationMessage } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import { view } from "./fake-gateway"
 import {

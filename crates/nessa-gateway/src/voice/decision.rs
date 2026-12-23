@@ -2,8 +2,8 @@ use serde_json::{json, Value};
 
 use super::domain::{INSTRUCTIONS, TOOLS};
 use crate::conversation::application::DecisionForCall;
-use nessa_protocol::conversation::view::AskUndo;
 use nessa_protocol::product::generated::VoiceToolName;
+use nessa_session_view::view::AskUndo;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CallSetup {
@@ -293,10 +293,8 @@ pub fn decisions_tools() -> Vec<ToolSpec> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_protocol::conversation::domain::ConversationId;
-    use nessa_protocol::conversation::view::{
-        AskAssumption, AssumptionBasis, OwnerAsk, OwnerAskChoice,
-    };
+    use nessa_session_view::domain::ConversationId;
+    use nessa_session_view::view::{AskAssumption, AssumptionBasis, OwnerAsk, OwnerAskChoice};
 
     #[test]
     fn each_read_tool_takes_the_arguments_voice_read_takes() {
@@ -376,7 +374,7 @@ mod tests {
                 background: Some("Three refunds arrived first.".into()),
                 steps: vec!["Read webhook.rs".into()],
                 asked_of: None,
-                kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+                kind: nessa_session_view::view::OwnerAskKind::Decision,
                 screening_deadline_ms: None,
                 stakes: None,
                 why_you: None,

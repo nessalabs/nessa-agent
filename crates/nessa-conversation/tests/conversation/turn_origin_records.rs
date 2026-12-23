@@ -15,10 +15,11 @@ use crate::conversation_test_support::{
 };
 use crate::infrastructure::ObservedExecutionAudit;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::{domain::ConversationId, view::AUTO_PICK_SURFACE};
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_session_view::view::AUTO_PICK_SURFACE;
 use nessa_telemetry::{Event, Shape, Sink, Telemetry, Value};
+use nessa_types::agents::AgentId;
 use std::collections::HashMap;
 use std::sync::{atomic::Ordering, Arc, Mutex};
 use std::time::Duration;

@@ -5,7 +5,7 @@ import { agentForCatalogProvider, agentChoice } from "../../onboarding/model/onb
  * released — a real desktop store around it, and animation frames a test
  * runs itself. Only tests import this.
  */
-import { conversationTitle } from "@nessa/client"
+import { conversationTitle } from "@nessa/client/internal"
 import { makeDesktopStore } from "../store"
 import type {
   OutgoingMessage,

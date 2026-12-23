@@ -221,7 +221,7 @@ mod mcp_app_lane {
 
         // Four destructive calls, each from its own mount: the lane is full.
         // One mount may hold only three (`one_mount_cannot_fill_the_app_lane`).
-        let mut opened = Vec::<nessa_protocol::conversation::view::ConversationPermission>::new();
+        let mut opened = Vec::<nessa_session_view::view::ConversationPermission>::new();
         for (n, request) in ["c1", "c2", "c3", "c4"].into_iter().enumerate() {
             send_command(
                 &peer,

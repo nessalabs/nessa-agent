@@ -7,7 +7,7 @@ use super::{
 };
 use crate::application::WaitingAutoPick;
 use crate::timer::clock;
-use nessa_protocol::conversation::view::AUTO_PICK_SURFACE;
+use nessa_session_view::view::AUTO_PICK_SURFACE;
 use std::time::Duration;
 
 /// The longest auto-pick sleeps before it looks again, even with nothing

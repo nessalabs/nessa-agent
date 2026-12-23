@@ -8,7 +8,7 @@ use nessa_gateway::product::{ChatAccess, ProductRouteState};
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_people::{GroupsArea, OwnersArea, PeopleArea, Roster, WhoReaches};
 use nessa_gateway_sessions::{ChatDoor, Opened, SessionsArea, Shut};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_session_view::domain::ConversationId;
 
 pub(super) fn people(
     product: &ProductRouteState,

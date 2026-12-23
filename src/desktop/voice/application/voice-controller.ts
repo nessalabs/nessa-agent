@@ -1,4 +1,8 @@
-import { VoiceReadTool, VoiceToolName, type VoiceReadArguments } from "@nessa/client"
+import {
+  VoiceReadTool,
+  VoiceToolName,
+  type VoiceReadArguments,
+} from "@nessa/client/internal"
 import type { CallAct, CallActAnswer } from "../../workspace/model/decisions-call"
 import { transcriptLinesKept, type VoicePhase } from "../model/phase"
 import { tidy } from "../model/tidy"

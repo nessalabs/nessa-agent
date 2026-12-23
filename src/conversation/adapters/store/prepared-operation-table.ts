@@ -1,4 +1,4 @@
-import type { PreparedSubmission } from "@nessa/client"
+import type { PreparedSubmission } from "@nessa/client/internal"
 import type { Receipt, Turn } from "../../model"
 
 export type PreparedOperation = {

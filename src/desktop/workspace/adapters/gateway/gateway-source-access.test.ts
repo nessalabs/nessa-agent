@@ -4,7 +4,7 @@
  * gateway (`conversation.create`'s `approvalMode`, `conversation.setApprovalMode`),
  * and the conversation's committed mode is what the transcript says.
  */
-import { NessaRpcError } from "@nessa/client"
+import { NessaRpcError } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import type { WorkspaceUpdate } from "../../application/ports"
 import { fakeGateway, gatewayConversationIds, view } from "./fake-gateway"

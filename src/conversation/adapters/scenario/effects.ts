@@ -2,7 +2,7 @@ import {
   preparedSubmissionFields,
   executionTargetConversation,
   type PreparedSubmission,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   AttachmentStagingError,
   ControlFailedError,

@@ -6,7 +6,7 @@ use tokio::sync::watch;
 use crate::agents::application::ports::{AgentProbe, AgentProbeEvidence};
 use crate::agents::domain::{SignInEvidence, SignInVersion};
 use nessa_conversation::application::{AgentSignInReports, TurnSignIn};
-use nessa_protocol::agents::AgentId;
+use nessa_types::agents::AgentId;
 
 /// The newest settled turn's sign-in evidence for each agent. It is the one
 /// owner of that fact; nothing is kept across a restart.

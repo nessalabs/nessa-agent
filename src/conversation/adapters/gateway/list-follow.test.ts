@@ -3,7 +3,7 @@ import {
   NessaRpcError,
   type ListSubscriptionHandlers,
   type NessaClient,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
 import { FOLLOW_RETRY_MS, gatewayEffects } from "./effects"
 

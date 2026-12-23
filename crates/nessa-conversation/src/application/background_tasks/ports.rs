@@ -1,6 +1,6 @@
 use super::BackgroundRecord;
 use crate::domain::{BackgroundCommand, BackgroundTaskId, TaskInitiator, TaskOutcome, TaskStop};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use std::{future::Future, pin::Pin};
 use tokio::sync::watch;
 

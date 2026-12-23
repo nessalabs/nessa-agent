@@ -1,5 +1,5 @@
 //! What a conversation is called and chosen with, as both ends read it:
-//! its identity, its model and approval choice, the summary a list shows, and
+//! its model and approval choice, the summary a list shows, and
 //! the identity of an owner's catalogue. Pure values; ownership, deletion and
 //! the receiver binding are the gateway's.
 mod catalogue_identity;

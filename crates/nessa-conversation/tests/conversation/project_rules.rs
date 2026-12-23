@@ -4,15 +4,16 @@ use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
 use nessa_auth::application::ports::{AccessError, Clock};
 use nessa_auth::domain::{GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_conversation_core::project_rules::RuleState;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId, ConversationSummary,
+use nessa_conversation_core::ConversationId;
+use nessa_sdk::domain::agent_execution::executions::Initiator;
+use nessa_session_view::domain::{
+    ConversationApprovalMode, ConversationModelId, ConversationSummary,
 };
-use nessa_protocol::conversation::view::{
+use nessa_session_view::view::{
     AskAssumption, AskUndo, AssumptionBasis, AutoPick, DecisionActor, OwnerAsk, OwnerAskChoice,
     OwnerAskKind, Settlement,
 };
-use nessa_sdk::domain::agent_execution::executions::Initiator;
+use nessa_types::agents::AgentId;
 
 use super::{
     format_stale_rule_basis, DecisionExplainedEvent, DecisionHelperHook, RuleChangeOp,
@@ -2875,7 +2876,7 @@ async fn spec_prul_004_active_session_two_turns_and_idempotent_retry() {
                 && v.messages.iter().all(|m| {
                     matches!(
                         m.status,
-                        nessa_protocol::conversation::view::ConversationMessageStatus::Completed
+                        nessa_session_view::view::ConversationMessageStatus::Completed
                     )
                 })
             {
@@ -2940,7 +2941,7 @@ async fn spec_prul_004_active_session_two_turns_and_idempotent_retry() {
                 && v.messages.iter().all(|m| {
                     matches!(
                         m.status,
-                        nessa_protocol::conversation::view::ConversationMessageStatus::Completed
+                        nessa_session_view::view::ConversationMessageStatus::Completed
                     )
                 })
             {

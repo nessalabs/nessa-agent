@@ -7,7 +7,7 @@ import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { act } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { permissionTargetConversation } from "@nessa/client"
+import { permissionTargetConversation } from "@nessa/client/internal"
 
 import type { AgentFeatures, Conversation } from "../model"
 import { ClockProvider } from "../../clock"

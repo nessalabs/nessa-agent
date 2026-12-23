@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState } from "react"
-import { AgentLaunchSource, AgentStartedSource } from "@nessa/client"
+import { AgentLaunchSource, AgentStartedSource } from "@nessa/client/internal"
 import { waitsForRestart, type LaunchSourceRow } from "../adapters/launch-sources-gateway"
 import { Group, ItemRow, RowAction, Toggle } from "./settings-controls"
 import { LaunchSourcesContext } from "./settings-wiring"

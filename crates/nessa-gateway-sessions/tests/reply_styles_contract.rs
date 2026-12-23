@@ -15,7 +15,7 @@ use nessa_conversation_stores::infrastructure::{LocalChannelFolders, LocalChanne
 use nessa_gateway_sessions::contract_tests::{reply_styles_contract, ReplyStylesHarness};
 use nessa_gateway_sessions::stand_ins::KeptReplyStyles;
 use nessa_gateway_sessions::{ReplyStyleChoices, ServiceReplyStyles, StylesFailed};
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 
 fn person(principal: &str, action_id: &str) -> ConversationCaller {
     ConversationCaller {

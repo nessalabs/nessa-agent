@@ -15,11 +15,11 @@ use nessa_gateway_sessions::contract_tests::{upkeep_contract, Listed, UpkeepHarn
 use nessa_gateway_sessions::stand_ins::{Chat, KeptUpkeep};
 use nessa_gateway_sessions::{ChatUpkeep, Failed, Opened, ServiceUpkeep};
 use nessa_product_values::Applied;
-use nessa_protocol::conversation::domain::{
+use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId, ConversationSummary,
     ConversationTitle,
 };
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
 
 fn person(principal: &str, request_id: &str) -> ConversationCaller {
     ConversationCaller {

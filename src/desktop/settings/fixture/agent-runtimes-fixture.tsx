@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react"
-import type { AgentRuntimeStatus } from "@nessa/client"
+import type { AgentRuntimeStatus } from "@nessa/client/internal"
 import type { CatalogLaunch } from "../model/catalog-enable"
 import {
   AgentRuntimesContext,

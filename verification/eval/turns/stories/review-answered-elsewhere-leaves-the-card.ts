@@ -58,7 +58,7 @@ async function answerFromAnotherClient(
   conversationId: string,
   review: string,
 ): Promise<void> {
-  const { permissionTargets } = await import("@nessa/client")
+  const { permissionTargets } = await import("@nessa/client/internal")
   const detail = await client.conversation.permissionReview(conversationId, review)
   const [target] = permissionTargets({ conversationId, permissions: [detail] })
   assert.ok(target, "the waiting review must have a target")

@@ -22,11 +22,6 @@ use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession}
 use nessa_auth::domain::{GroupId, MembershipRole, OwnerRef, PrincipalId, Resource};
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_projection::CommittedCursor;
-use nessa_protocol::conversation::view::{
-    ConversationBound, ConversationList, ConversationModelChangeEffect, ConversationObservation,
-    ConversationObservationCursor, ConversationPartPosition, ConversationPoint,
-    ConversationView as ApplicationConversationView,
-};
 use nessa_protocol::product::generated::{
     ApprovalMode as WireApprovalMode, ApprovalModeChoice, ConversationAnswerParams,
     ConversationAnswerQuestionParams, ConversationCancelParams, ConversationCloseParams,
@@ -75,12 +70,6 @@ use nessa_protocol::product::generated::{
 use nessa_protocol::product::passive_read::decimal_u64;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame, MAX_PAYLOAD_BYTES};
-use nessa_protocol::{
-    agents::AgentId,
-    conversation::domain::{
-        ConversationApprovalMode, ConversationId, ConversationModelId, ConversationTitle,
-    },
-};
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use nessa_sdk::application::agent_execution::{
     agents::{AgentError, AttachmentFailureCode, AttachmentPhase},
@@ -93,6 +82,16 @@ use nessa_sdk::application::agent_execution::{
     sessions::{NoteDelivery, NoteRetirementReason, NoteState},
 };
 use nessa_sdk::domain::agent_execution::executions::{Initiation, Initiator};
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{
+    ConversationApprovalMode, ConversationModelId, ConversationTitle,
+};
+use nessa_session_view::view::{
+    ConversationBound, ConversationList, ConversationModelChangeEffect, ConversationObservation,
+    ConversationObservationCursor, ConversationPartPosition, ConversationPoint,
+    ConversationView as ApplicationConversationView,
+};
+use nessa_types::agents::AgentId;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -159,7 +158,7 @@ fn agent_exit(error: &ConversationError) -> Option<serde_json::Value> {
         ) => exit,
         _ => return None,
     };
-    serde_json::to_value(nessa_protocol::conversation::view::ConversationAgentExit {
+    serde_json::to_value(nessa_session_view::view::ConversationAgentExit {
         code: exit.code,
         signal: exit.signal,
     })
@@ -1581,7 +1580,7 @@ pub(super) fn trace_refusal_causes(method: &str, error: &ConversationError) {
 /// Refuse a review's or a question's key that is not 32 lowercase hex
 /// digits, as the view lists it.
 fn interaction_key(key: &str) -> Result<(), ConversationError> {
-    if nessa_protocol::conversation::view::is_interaction_key(key) {
+    if nessa_session_view::view::is_interaction_key(key) {
         Ok(())
     } else {
         Err(ConversationError::InvalidInput)
@@ -2797,7 +2796,7 @@ fn list_result(listed: ConversationList, server_now_ms: u64) -> ConversationList
 }
 
 pub(super) fn wire_summary(
-    entry: nessa_protocol::conversation::view::ConversationListEntry,
+    entry: nessa_session_view::view::ConversationListEntry,
 ) -> ConversationSummary {
     ConversationSummary {
         conversation_id: entry.conversation_id,
@@ -2817,7 +2816,7 @@ pub(super) fn wire_summary(
 
 /// The questions a row lists, on the wire only when there are some.
 fn wire_questions(
-    questions: Vec<nessa_protocol::conversation::view::ConversationQuestionEntry>,
+    questions: Vec<nessa_session_view::view::ConversationQuestionEntry>,
 ) -> Option<Vec<nessa_protocol::product::generated::ConversationQuestionEntry>> {
     (!questions.is_empty()).then(|| {
         questions
@@ -2832,7 +2831,7 @@ fn wire_questions(
     })
 }
 
-fn wire_plan(plan: nessa_protocol::conversation::view::ListedPlan) -> ConversationPlanProgress {
+fn wire_plan(plan: nessa_session_view::view::ListedPlan) -> ConversationPlanProgress {
     ConversationPlanProgress {
         completed: plan.completed.into(),
         in_progress: plan.in_progress.into(),
@@ -2854,7 +2853,7 @@ fn clone_observe_cursor(cursor: &ConversationObserveCursor) -> ConversationObser
 }
 
 /// An agent's question to the owner as a list row carries it.
-fn wire_ask(ask: nessa_protocol::conversation::view::OwnerAsk) -> OwnerAsk {
+fn wire_ask(ask: nessa_session_view::view::OwnerAsk) -> OwnerAsk {
     OwnerAsk {
         ask_id: ask.ask_id,
         question: ask.question,
@@ -2901,8 +2900,7 @@ fn wire_ask(ask: nessa_protocol::conversation::view::OwnerAsk) -> OwnerAsk {
                 .collect()
         }),
         asked_of: ask.asked_of,
-        kind: (ask.kind == nessa_protocol::conversation::view::OwnerAskKind::Rule)
-            .then(|| "rule".to_owned()),
+        kind: (ask.kind == nessa_session_view::view::OwnerAskKind::Rule).then(|| "rule".to_owned()),
         screening_deadline_ms: ask.screening_deadline_ms,
         stakes: ask.stakes,
         why_you: ask.why_you,
@@ -2910,9 +2908,9 @@ fn wire_ask(ask: nessa_protocol::conversation::view::OwnerAsk) -> OwnerAsk {
 }
 
 fn wire_decision_outcome(
-    outcome: nessa_protocol::conversation::view::OwnerDecisionOutcome,
+    outcome: nessa_session_view::view::OwnerDecisionOutcome,
 ) -> OwnerDecisionOutcome {
-    use nessa_protocol::conversation::view::OwnerDecisionOutcome as Outcome;
+    use nessa_session_view::view::OwnerDecisionOutcome as Outcome;
     match outcome {
         Outcome::Decided {
             text,
@@ -2963,7 +2961,7 @@ fn wire_decision_outcome(
 }
 
 /// A decision as `conversation.decisions` lists it.
-fn wire_decision(decision: nessa_protocol::conversation::view::OwnerDecision) -> OwnerDecision {
+fn wire_decision(decision: nessa_session_view::view::OwnerDecision) -> OwnerDecision {
     OwnerDecision {
         ask: wire_ask(decision.ask),
         outcome: decision.outcome.map(wire_decision_outcome),
@@ -3482,11 +3480,8 @@ fn fitted_decision_overview(
 fn wire_helper_return(
     row: nessa_conversation::application::StoredDecisionLogRow,
 ) -> Option<DecisionHelperReturn> {
-    let Some(nessa_protocol::conversation::view::OwnerDecisionOutcome::Returned {
-        reason,
-        at_ms,
-        ..
-    }) = row.outcome
+    let Some(nessa_session_view::view::OwnerDecisionOutcome::Returned { reason, at_ms, .. }) =
+        row.outcome
     else {
         return None;
     };
@@ -4128,11 +4123,6 @@ mod decision_frame_fit {
     use crate::conversation::application::{
         DecisionLogEntry, DecisionLogPageResult, StoredDecisionLogRow,
     };
-    use nessa_protocol::conversation::domain::ConversationId;
-    use nessa_protocol::conversation::view::{
-        AskUndo, DecisionActor, OwnerAsk as AppOwnerAsk, OwnerAskChoice as AppOwnerAskChoice,
-        OwnerDecisionOutcome as AppOwnerDecisionOutcome,
-    };
     use nessa_protocol::product::generated::{
         product_event, DecisionDayBucket, DecisionOverviewResult, DecisionOverviewTotals,
         DecisionProjectSummary, DecisionRecentActor, DecisionRecentRow, ProjectRuleHistoryEntry,
@@ -4140,6 +4130,11 @@ mod decision_frame_fit {
         RuleChangeResult, RuleChanged,
     };
     use nessa_protocol::protocol::{EventFrame, OutgoingMessage, MAX_PAYLOAD_BYTES};
+    use nessa_session_view::domain::ConversationId;
+    use nessa_session_view::view::{
+        AskUndo, DecisionActor, OwnerAsk as AppOwnerAsk, OwnerAskChoice as AppOwnerAskChoice,
+        OwnerDecisionOutcome as AppOwnerDecisionOutcome,
+    };
 
     fn wide_log_entry(rowid: i64, background_len: usize) -> DecisionLogEntry {
         let ask_id = format!("{rowid:032x}");
@@ -4186,7 +4181,7 @@ mod decision_frame_fit {
                     asked_at_ms: 1_000,
                     shown_at_ms: Some(1_000),
                     call_pause_ended_at_ms: None,
-                    kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+                    kind: nessa_session_view::view::OwnerAskKind::Decision,
                     screening_deadline_ms: None,
                     stakes: None,
                     why_you: None,

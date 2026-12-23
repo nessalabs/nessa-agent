@@ -1,5 +1,5 @@
 import { memoryOutboxStore } from "@nessalabs/nessa-sync-web/testing"
-import { DocErrorCode } from "@nessa/client"
+import { DocErrorCode } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import type { PersonKeys } from "../../application/kept"
 import {

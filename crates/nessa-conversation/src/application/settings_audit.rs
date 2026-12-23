@@ -9,7 +9,7 @@
 //! the outcome record's failure is only logged then, so neither cause is lost.
 use super::{ConversationCaller, ConversationFuture};
 use crate::domain::{ChannelDefaults, ChannelId, ChannelPath, ChannelTwin, ReplyStyle, StyleRole};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 
 /// What the person asked to change, with what it was before.
 #[derive(Clone, Debug, PartialEq, Eq)]

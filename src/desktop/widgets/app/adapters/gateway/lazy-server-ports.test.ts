@@ -1,4 +1,4 @@
-import { mcpAppDeadlines, type McpAppsApi } from "@nessa/client"
+import { mcpAppDeadlines, type McpAppsApi } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import type { AppAddress } from "../../application/ports"
 import { lazyServerPorts } from "./lazy-server-ports"

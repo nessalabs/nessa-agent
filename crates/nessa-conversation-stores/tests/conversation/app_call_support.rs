@@ -17,12 +17,8 @@ use crate::conversation_test_support::{
 };
 use crate::infrastructure::CedarAppCallPolicyEvaluator;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_conversation_core::ConversationId;
 use nessa_projection::tool_uis::McpToolUis;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::{
-    ConversationMessageStatus, ConversationPermission, ConversationReviewKind,
-};
 use nessa_sdk::application::agent_execution::agents::{AgentError, AgentFuture};
 use nessa_sdk::application::agent_execution::executions::{
     ExecutionAudit, ExecutionAuditRecord, ExecutionUpdate,
@@ -39,6 +35,10 @@ use nessa_sdk::domain::mcp_apps::{
     ListedTool, ToolHints, ToolUi, UiResource, UiResourceUri, UiVisibility,
 };
 use nessa_sdk::infrastructure::session_storage::{InMemoryStorage, RuntimeMessageCommitClock};
+use nessa_session_view::view::{
+    ConversationMessageStatus, ConversationPermission, ConversationReviewKind,
+};
+use nessa_types::agents::AgentId;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

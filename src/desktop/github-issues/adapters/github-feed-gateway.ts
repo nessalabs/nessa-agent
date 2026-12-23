@@ -5,7 +5,7 @@ import {
   type GithubFeedComment,
   type GithubReactCommentParams,
   type GithubRefusalCode as GithubRefusal,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { fromGatewayFeed, type GithubFeedData } from "../model/github-issues-model"
 
 export interface GithubFeedClient {

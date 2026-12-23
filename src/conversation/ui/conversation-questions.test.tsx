@@ -13,7 +13,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { act } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { questionTargetConversation } from "@nessa/client"
+import { questionTargetConversation } from "@nessa/client/internal"
 import type { Conversation } from "../model"
 
 const dispatch = vi.fn()

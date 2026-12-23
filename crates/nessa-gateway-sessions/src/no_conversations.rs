@@ -3,8 +3,8 @@ use nessa_artifacts::application::ChatArtifacts;
 use nessa_conversation::application::{ConversationCaller, ListedPermissionRule, RulePrincipal};
 use nessa_conversation::domain::{ChannelId, ReplyStyle, ReplyStyleSettings, StyleRole};
 use nessa_product_values::Applied;
-use nessa_protocol::conversation::domain::ConversationTitle;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_session_view::domain::ConversationTitle;
 
 use crate::door::Opened;
 use crate::permission_rules::{KeptRules, RulesFailed};

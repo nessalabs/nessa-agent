@@ -1,4 +1,4 @@
-import type { IssueCard } from "@nessa/client"
+import type { IssueCard } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import { inMemoryIssues } from "./in-memory-issues"
 

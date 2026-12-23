@@ -1,4 +1,4 @@
-import type { IssueGithubPull, IssueReadGithubResult } from "@nessa/client"
+import type { IssueGithubPull, IssueReadGithubResult } from "@nessa/client/internal"
 
 const checkNames = [
   "Format and lint",

@@ -12,7 +12,7 @@ use crate::read_only_sync::application::{
 use crate::retained::{RetainedCache, RetainedTranscript};
 use nessa_local_database::rusqlite::params;
 use nessa_protocol::clock::Clock;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::application::ReplicaStore;
 use nessa_sync::replication::catalogue::{
     CatalogueStore, MAX_CATALOGUE_ENTRIES, MAX_CATALOGUE_PAYLOAD_BYTES,

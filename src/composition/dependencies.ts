@@ -6,7 +6,11 @@ import {
   nativeCredentialSource,
   nativeGatewayEndpointSource,
 } from "../session/adapters/client/credential-source"
-import type { CredentialSource, GatewayEndpointSource, NessaClient } from "@nessa/client"
+import type {
+  CredentialSource,
+  GatewayEndpointSource,
+  NessaClient,
+} from "@nessa/client/internal"
 import { loadEnvironment, type Environment } from "../env/environment"
 import { scenarioEffects } from "../conversation/adapters/scenario/effects"
 import { monotonicWallClock } from "../conversation/adapters/browser/wall-clock"

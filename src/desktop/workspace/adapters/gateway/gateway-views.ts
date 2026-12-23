@@ -36,7 +36,7 @@ import {
   type ConversationView,
   type Channel as WireChannel,
   type OwnerAsk as WireOwnerAsk,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   referencedContent,
   type AgentSource,

@@ -4,7 +4,7 @@ import {
   NessaConnectionClosedError,
   NessaGatewayIdentityError,
   NessaRpcError,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { LOCAL_GATEWAY_ID, type PersistedRemoteGateway } from "../../model/gateway-id"
 import {
   inMemoryGatewayCredentialStore,

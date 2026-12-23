@@ -1,4 +1,4 @@
-import { PageErrorCode } from "@nessa/client"
+import { PageErrorCode } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import { clashIn } from "../../testing/clash-in"
 import {

@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::agents::application::{AgentReadinessCache, ReadingFailure};
 use crate::agents::domain::Readiness;
 use crate::core::served_origin::{BearerOrigin, ServedOrigin};
-use nessa_protocol::agents::{AgentId, AgentRegistry};
+use nessa_types::agents::{AgentId, AgentRegistry};
 
 /// One agent, and what stands between it and running.
 #[derive(Debug, Serialize)]

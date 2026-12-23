@@ -25,14 +25,15 @@ use crate::application::{
 use crate::conversation_test_support::DELETION_BUDGETS;
 use crate::domain::ConversationDeletion;
 use nessa_auth::domain::PrincipalId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
-use nessa_protocol::conversation::view::{
-    ConversationMessageApp, ConversationMessageStatus, ConversationPermissionOrigin,
-    SubmissionReceipt,
-};
+use nessa_conversation_core::ConversationId;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::agents::AgentError;
 use nessa_sdk::domain::agent_execution::prompts::{AppModelContext, MessageSender, UserMessage};
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_session_view::view::{
+    ConversationMessageApp, ConversationMessageStatus, ConversationPermissionOrigin,
+    SubmissionReceipt,
+};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
