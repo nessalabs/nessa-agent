@@ -1,6 +1,6 @@
 use crate::host_client::application::{HostLink, HostReading, LinkFailure, LocalBundle, Program};
 use nessa_host_core::client::{Cause, Platform};
-use nessa_ssh_forward::domain::{ForwardNames, OwnerKind, SshAlias};
+use nessa_ssh_forward::domain::{quoted, ForwardNames, OwnerKind, SshAlias};
 use nessa_ssh_forward::infrastructure::{JoinedListener, Master, SshFailure, SshProgram};
 use serde_json::Value;
 use std::io::{Read, Write};
@@ -23,10 +23,6 @@ fn ssh(failure: SshFailure) -> LinkFailure {
         _ => Cause::SshFailed,
     };
     LinkFailure::Ssh(cause, failure.to_string())
-}
-
-pub fn quoted(text: &str) -> String {
-    format!("'{}'", text.replace('\'', "'\\''"))
 }
 
 fn nonce() -> String {
@@ -308,12 +304,6 @@ impl HostLink for SshHostLink {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn words_are_single_quoted_whatever_they_hold() {
-        assert_eq!(quoted("plain"), "'plain'");
-        assert_eq!(quoted("it's $HOME"), "'it'\\''s $HOME'");
-    }
 
     #[test]
     fn a_receipt_is_read_only_under_its_own_nonce() {

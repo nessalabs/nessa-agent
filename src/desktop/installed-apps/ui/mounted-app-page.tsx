@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef, useState } from "react"
+import pageClient from "virtual:nessa-page-client"
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { FailureArt, FailureState } from "@nessa-ui/react/failure-art"
@@ -223,6 +224,7 @@ export function MountedAppPage({
             }
             onCrashed={() => setPhase({ kind: "crashed" })}
             bridge={bridge}
+            client={pageClient}
             dataAttributes={{ "data-mounted-app-frame": appId }}
           />
         ) : phase.kind === "loading" ? (

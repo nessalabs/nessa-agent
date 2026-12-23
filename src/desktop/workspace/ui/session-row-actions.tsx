@@ -139,7 +139,7 @@ export function RenameField({
   draft,
   onDraft,
   onDone,
-  label = "Session title",
+  label = "Chat title",
 }: {
   title: string
   /** What the field is called, for assistive tech. */
@@ -205,6 +205,7 @@ export function RenameField({
 export function DeleteSessionHost() {
   const dispatch = useWorkspaceDispatch()
   const sessionId = useWorkspaceSelector(selectDeleteAsked)
+  const cancel = useRef<HTMLButtonElement>(null)
   if (sessionId === null) return null
   const close = () => dispatch(deleteClosed())
   return (
@@ -223,14 +224,17 @@ export function DeleteSessionHost() {
         giveBack(asked)
       }}
       size="sm"
-      title="Delete this session?"
+      title="Delete this chat?"
       description="It can’t be brought back."
       showCloseButton={false}
       data-delete-session=""
+      initialFocus={cancel}
       footer={
         <>
           <DialogClose asChild>
-            <Button variant="outline">Cancel</Button>
+            <Button ref={cancel} variant="outline">
+              Cancel
+            </Button>
           </DialogClose>
           <Button
             variant="destructive"

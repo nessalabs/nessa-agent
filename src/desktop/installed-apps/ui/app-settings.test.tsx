@@ -3,9 +3,10 @@ import * as React from "react"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { ClockProvider } from "../../../clock"
 import {
   NessaRpcError,
-  type AppCapability,
+  type AppRight,
   type AppUpdate,
   type AppUpdateApproval,
   type AppServerRuntime,
@@ -105,7 +106,7 @@ function checked(
       entrypoint: "index.html",
       assetCount: 1,
       digest: "a".repeat(64),
-      requestedCapabilities: server ? ["list", "read", "create", "send"] : [],
+      requestedCapabilities: server ? ["chats.read", "chats.change"] : [],
       desktop: [],
       views: server ? [] : [wholeAppView],
       trust: "local",
@@ -116,7 +117,7 @@ function checked(
 
 const updating: {
   onCheck: boolean
-  turnedOff: AppCapability[]
+  turnedOff: AppRight[]
   review: Partial<CheckedAppPackage["review"]>
 } = { onCheck: false, turnedOff: [], review: {} }
 
@@ -182,13 +183,13 @@ function keeping() {
       return updated
     }),
     permissions: vi.fn(async () => ({ requested: [], turnedOff: [] })),
-    setPermission: vi.fn(async () => [] as AppCapability[]),
+    setPermission: vi.fn(async () => [] as AppRight[]),
     issueCredential: vi.fn(async (appId: string, requestId: string) => ({
       requestId,
       appId,
       credentialId: `credential-${appId}`,
       credential: `secret-for-${appId}`,
-      capabilities: ["list", "read", "create", "send"] as AppCapability[],
+      capabilities: ["chats.read", "chats.change"] as AppRight[],
       expiresAt: 1,
     })),
     revokeCredentials: vi.fn(async () => 1),
@@ -256,9 +257,11 @@ async function uninstall(appId: string) {
 function draw(gateway: InstalledAppsGateway) {
   act(() =>
     root.render(
-      <InstalledAppsProvider gateway={gateway} requestId={() => "req"}>
-        <Apps />
-      </InstalledAppsProvider>,
+      <ClockProvider now={() => 1000} elapsed={() => 1000}>
+        <InstalledAppsProvider gateway={gateway} requestId={() => "req"}>
+          <Apps />
+        </InstalledAppsProvider>
+      </ClockProvider>,
     ),
   )
 }
@@ -515,9 +518,11 @@ it("installs a published page through the same steps as Add, and nothing on Canc
   }
   await act(async () =>
     root.render(
-      <InstalledAppsProvider gateway={gateway} requestId={() => "r1"} installable>
-        <Probe />
-      </InstalledAppsProvider>,
+      <ClockProvider now={() => 1000} elapsed={() => 1000}>
+        <InstalledAppsProvider gateway={gateway} requestId={() => "r1"} installable>
+          <Probe />
+        </InstalledAppsProvider>
+      </ClockProvider>,
     ),
   )
   setUpAnswer = false
@@ -539,9 +544,11 @@ it("installs a published page through the same steps as Add, and nothing on Canc
   expect(host.openInstalledApp).toHaveBeenCalled()
   await act(async () =>
     root.render(
-      <InstalledAppsProvider gateway={gateway} installable={false}>
-        <Probe />
-      </InstalledAppsProvider>,
+      <ClockProvider now={() => 1000} elapsed={() => 1000}>
+        <InstalledAppsProvider gateway={gateway} installable={false}>
+          <Probe />
+        </InstalledAppsProvider>
+      </ClockProvider>,
     ),
   )
   expect(install).toBeUndefined()
@@ -697,7 +704,7 @@ it("[PLUGIN-004|unit|sheet-writes-each-owner] writes each answer to its owner: o
     ...asking,
     review: {
       ...asking.review,
-      requestedCapabilities: ["list", "readOthers"],
+      requestedCapabilities: ["chats.read", "chats.read.everywhere"],
       desktop: ["notifications", "tray"],
       views: [{ ...wholeAppView, places: ["sidebar", "pane"] }],
     },
@@ -709,8 +716,10 @@ it("[PLUGIN-004|unit|sheet-writes-each-owner] writes each answer to its owner: o
   expect(document.querySelector('[data-setup-trust="local"]')?.textContent).toBe(
     "Local app · not checked by Nessa",
   )
-  expect(document.querySelector('[data-setup-critical="readOthers"]')).not.toBeNull()
-  for (const name of ["list", "tray"]) {
+  expect(
+    document.querySelector('[data-setup-critical="chats.read.everywhere"]'),
+  ).not.toBeNull()
+  for (const name of ["chats.read", "tray"]) {
     const toggle = document.querySelector<HTMLButtonElement>(
       `[data-setup-ask="${name}"] [role="switch"]`,
     )
@@ -727,7 +736,7 @@ it("[PLUGIN-004|unit|sheet-writes-each-owner] writes each answer to its owner: o
     expect.anything(),
     expect.any(String),
     "req",
-    { turnedOff: ["list", "readOthers"], mountedSidebar: true },
+    { turnedOff: ["chats.read", "chats.read.everywhere"], mountedSidebar: true },
   )
   expect(gateway.setPermission).not.toHaveBeenCalled()
   expect(gateway.setMounted).not.toHaveBeenCalled()
@@ -774,9 +783,11 @@ function probeInstallPage(gateway: InstalledAppsGateway) {
     draw: () =>
       act(async () =>
         root.render(
-          <InstalledAppsProvider gateway={gateway} requestId={() => "u"} installable>
-            <Probe />
-          </InstalledAppsProvider>,
+          <ClockProvider now={() => 1000} elapsed={() => 1000}>
+            <InstalledAppsProvider gateway={gateway} requestId={() => "u"} installable>
+              <Probe />
+            </InstalledAppsProvider>
+          </ClockProvider>,
         ),
       ),
   }
@@ -792,11 +803,11 @@ it("[PLUGIN-005|test|local-update-asks-again] shows the setup sheet again for a 
     commands: [],
   })
   updating.review = {
-    requestedCapabilities: ["list", "send"],
+    requestedCapabilities: ["chats.read", "chats.change"],
     desktop: ["notifications", "tray"],
     digest: "b".repeat(64),
   }
-  updating.turnedOff = ["send"]
+  updating.turnedOff = ["chats.change"]
   host.installedAppGrants.mockResolvedValue({
     requested: ["notifications"],
     granted: [],
@@ -815,8 +826,8 @@ it("[PLUGIN-005|test|local-update-asks-again] shows the setup sheet again for a 
     document
       .querySelector(`[data-setup-ask="${name}"] [role="switch"]`)
       ?.getAttribute("aria-checked")
-  expect(switched("list")).toBe("true")
-  expect(switched("send")).toBe("false")
+  expect(switched("chats.read")).toBe("true")
+  expect(switched("chats.change")).toBe("false")
   expect(switched("notifications")).toBe("false")
   expect(switched("tray")).toBe("true")
   expect(document.querySelector("[data-setup-place]")).toBeNull()
@@ -835,7 +846,7 @@ it("[PLUGIN-005|test|local-update-asks-again] shows the setup sheet again for a 
   await expect(accepted).resolves.toBe(true)
   expect(gateway.update).toHaveBeenLastCalledWith(expect.anything(), "u", {
     reviewedDigest: "b".repeat(64),
-    turnedOff: ["send"],
+    turnedOff: ["chats.change"],
   })
   expect(host.acceptAppSetup).toHaveBeenCalledWith(
     expect.objectContaining({ appId: "notes", digest: "b".repeat(64) }),
@@ -1137,18 +1148,18 @@ it.each([true, false])(
   async (leaves) => {
     const gateway = keeping()
     gateway.installed_.set("notes", notes())
-    const requested = ["list"] as AppCapability[]
+    const requested = ["chats.read"] as AppRight[]
     gateway.permissions.mockResolvedValue({ requested, turnedOff: [] } as never)
     let refuse: (cause: Error) => void = () => undefined
     gateway.setPermission.mockImplementationOnce(
-      () => new Promise<AppCapability[]>((_, reject) => (refuse = reject)),
+      () => new Promise<AppRight[]>((_, reject) => (refuse = reject)),
     )
     const { leave, told } = drawWith(
       gateway,
       <AppPermissions appId="notes" digest={DIGEST} name="Notes" heading={() => null} />,
     )
     await settle()
-    await press('[data-app-permission="list"] [role="switch"]')
+    await press('[data-app-permission="chats.read"] [role="switch"]')
     expect(gateway.setPermission).toHaveBeenCalledTimes(1)
     if (leaves) leave()
     refuse(new NessaRpcError("forbidden", "no"))
@@ -1228,9 +1239,9 @@ it.each([true, false])(
   async (replaced) => {
     const gateway = keeping()
     gateway.installed_.set("notes", notes())
-    const requested = ["list"] as AppCapability[]
+    const requested = ["chats.read"] as AppRight[]
     gateway.permissions.mockResolvedValue({ requested, turnedOff: [] } as never)
-    gateway.setPermission.mockResolvedValueOnce(["list"] as AppCapability[])
+    gateway.setPermission.mockResolvedValueOnce(["chats.read"] as AppRight[])
     let refuse: (cause: Error) => void = () => undefined
     gateway.read.mockImplementationOnce(
       () => new Promise<CheckedAppPackage>((_, reject) => (refuse = reject)),
@@ -1240,7 +1251,7 @@ it.each([true, false])(
       <AppPermissions appId="notes" digest={DIGEST} name="Notes" heading={() => null} />,
     )
     await settle()
-    await press('[data-app-permission="list"] [role="switch"]')
+    await press('[data-app-permission="chats.read"] [role="switch"]')
     await settle()
     expect(gateway.read).toHaveBeenCalledTimes(1)
     leave()

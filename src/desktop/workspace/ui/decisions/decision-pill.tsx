@@ -242,7 +242,7 @@ export function DecisionPill({
                 onClick={onGo}
               >
                 <span className="decision-pill-go-words">{go}</span>
-                <Kbd aria-hidden="true">↵</Kbd>
+                <DesktopIcon name="enter" />
               </Button>
             )}
             <div
@@ -282,7 +282,7 @@ export function DecisionPill({
                 data-decisions-choice-own=""
                 onClick={() => onOwn(true)}
               >
-                <DesktopIcon name="ownWords" />
+                <DesktopIcon name="edit" />
               </Button>
             ) : null}
             {rethinkAllowed ? (

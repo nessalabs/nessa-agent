@@ -57,10 +57,10 @@ it("a read says what it could not read only where no answer came, and otherwise 
 
 it("names the index, and a conversation, when no answer came", () => {
   expect(readFailureCopy("unavailable", "index")).toBe(
-    "Nessa couldn’t read the local server’s conversations just now.",
+    "Nessa couldn’t read the local server’s chats just now.",
   )
   expect(readFailureCopy("unavailable", "conversation")).toBe(
-    "Nessa couldn’t read this conversation just now.",
+    "Nessa couldn’t read this chat just now.",
   )
 })
 

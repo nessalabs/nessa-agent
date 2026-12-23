@@ -73,7 +73,7 @@ function useOptionalWorkspaceConversations(
     for (const [qualifiedId, session] of Object.entries(sessions)) {
       const { gatewayId, rawId } = parseQualifiedId(qualifiedId)
       if (gatewayId !== activeWorkspaceId) continue
-      const title = session.title.trim() || `Conversation ${rawId.slice(0, 8)}`
+      const title = session.title.trim() || "Untitled chat"
       items.push({ id: rawId, title })
     }
     return items
@@ -413,7 +413,7 @@ export function WebhooksTab() {
   ) : undefined
   const conversationName = (conversationId: string) => {
     const found = conversations.find((item) => item.id === conversationId)
-    return found ? found.title : `Conversation ${conversationId.slice(0, 8)}`
+    return found ? found.title : "a chat that isn’t listed here"
   }
 
   return (

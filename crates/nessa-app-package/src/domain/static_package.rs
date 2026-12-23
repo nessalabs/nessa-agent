@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use nessa_apps_core::source::AppSource;
 use nessa_types::app_identity::{ExtensionAppId, ExtensionAppIdError};
+use nessa_types::app_rights::AppRight;
 
 use super::asset_integrity::{verify_asset, AssetIntegrityError};
 use super::command::{validate_commands, AppCommand, CommandDeclaration};
@@ -44,68 +45,6 @@ pub enum PackageError {
     MissingAsset,
     UndeclaredAsset,
     AssetIntegrity(AssetIntegrityError),
-}
-
-/// A requested capability declared by a package. This is not a permission.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub enum RequestedCapability {
-    List,
-    Read,
-    Create,
-    Subscribe,
-    Stop,
-    /// Send a message in, or steer, one of the app's own conversations.
-    Send,
-    Issues,
-    AllIssues,
-    Artifacts,
-    Tabs,
-    ReadOthers,
-    AllChats,
-    Github,
-    Records,
-}
-
-impl RequestedCapability {
-    /// The capability as a manifest declares it.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::List => "list",
-            Self::Read => "read",
-            Self::Create => "create",
-            Self::Subscribe => "subscribe",
-            Self::Stop => "stop",
-            Self::Send => "send",
-            Self::Issues => "issues",
-            Self::AllIssues => "allIssues",
-            Self::Artifacts => "artifacts",
-            Self::Tabs => "tabs",
-            Self::ReadOthers => "readOthers",
-            Self::AllChats => "allChats",
-            Self::Github => "github",
-            Self::Records => "records",
-        }
-    }
-
-    fn from_declaration(value: &str) -> Option<Self> {
-        match value {
-            "list" => Some(Self::List),
-            "read" => Some(Self::Read),
-            "create" => Some(Self::Create),
-            "subscribe" => Some(Self::Subscribe),
-            "stop" => Some(Self::Stop),
-            "send" => Some(Self::Send),
-            "issues" => Some(Self::Issues),
-            "allIssues" => Some(Self::AllIssues),
-            "artifacts" => Some(Self::Artifacts),
-            "tabs" => Some(Self::Tabs),
-            "readOthers" => Some(Self::ReadOthers),
-            "allChats" => Some(Self::AllChats),
-            "github" => Some(Self::Github),
-            "records" => Some(Self::Records),
-            _ => None,
-        }
-    }
 }
 
 /// The program a dynamic app runs beside its window, as `node` or `bun`.
@@ -167,7 +106,7 @@ pub struct PackageManifest {
     entrypoint: String,
     icon: Option<String>,
     server: Option<AppServer>,
-    requested_capabilities: BTreeSet<RequestedCapability>,
+    requested_capabilities: BTreeSet<AppRight>,
     desktop: BTreeSet<DesktopRequest>,
     views: Vec<AppView>,
     commands: Vec<AppCommand>,
@@ -209,7 +148,7 @@ impl PackageManifest {
     }
 
     /// The capabilities the package declares it would like to use.
-    pub fn requested_capabilities(&self) -> &BTreeSet<RequestedCapability> {
+    pub fn requested_capabilities(&self) -> &BTreeSet<AppRight> {
         &self.requested_capabilities
     }
 
@@ -358,8 +297,7 @@ pub(crate) fn validate_declarations(
     }
     let mut requested_capabilities = BTreeSet::new();
     for name in &input.requested_capabilities {
-        let capability = RequestedCapability::from_declaration(name)
-            .ok_or(PackageError::InvalidRequestedCapabilities)?;
+        let capability = AppRight::named(name).ok_or(PackageError::InvalidRequestedCapabilities)?;
         if !requested_capabilities.insert(capability) {
             return Err(PackageError::InvalidRequestedCapabilities);
         }

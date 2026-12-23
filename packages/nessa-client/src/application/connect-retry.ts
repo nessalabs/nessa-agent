@@ -1,3 +1,4 @@
+import { longestTimerMs } from "./longest-timer.js"
 import { NessaRpcError } from "./rpc-error.js"
 import { StageConfigError } from "./stage.js"
 import { NessaConnectionClosedError } from "./connection-closed-error.js"
@@ -44,7 +45,7 @@ export function resolveConnectRetry(
   }
   for (const name of ["initialDelayMs", "maxDelayMs"] as const) {
     const value = resolved[name]
-    if (!Number.isSafeInteger(value) || value < 0 || value > 2_147_483_647) {
+    if (!Number.isSafeInteger(value) || value < 0 || value > longestTimerMs) {
       throw new StageConfigError(
         `retry.${name} must be an integer from 0 to 2147483647 milliseconds`,
       )

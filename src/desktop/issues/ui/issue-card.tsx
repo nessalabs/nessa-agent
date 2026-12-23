@@ -51,9 +51,13 @@ export function LeadName({ project, card }: { project: string; card: Card }) {
         name={lead.title ?? "Lead thread"}
         working={lead.state === "working"}
       />
-      <span className="issue-who-name" title={lead.title ?? "Lead thread"}>
-        {lead.title ?? "Lead thread"}
-      </span>
+      {lead.title ? (
+        <span className="issue-who-name" title={lead.title}>
+          {lead.title}
+        </span>
+      ) : (
+        <span className="sr-only">Lead thread</span>
+      )}
     </span>
   )
 }

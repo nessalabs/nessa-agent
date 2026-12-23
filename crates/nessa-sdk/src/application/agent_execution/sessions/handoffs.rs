@@ -111,6 +111,9 @@ pub enum HandoffKind {
         /// What was copied: that conversation's turns as a native session is
         /// given them.
         history: CarriedHistory,
+        /// Whether it is a side conversation of `source`: what was copied is
+        /// given to its agent, and a reader is shown only its own turns.
+        side: bool,
     },
 }
 
@@ -263,6 +266,8 @@ pub enum HandoffIntent {
         root: SessionId,
         /// What was copied ([`SessionSnapshot::carried_history`]).
         history: CarriedHistory,
+        /// Whether it is a side conversation of `source`.
+        side: bool,
         /// Who asked, as the host verified.
         actor: ActionContext,
         /// When the host admitted it, as for a switch.

@@ -194,13 +194,13 @@ export function switcherRows({
   return [
     ...sessionMatches.map((match): SwitcherRow => ({
       kind: "session",
-      group: "Sessions",
+      group: "Chats",
       session: match.session,
       hits: match.hits,
     })),
     ...channelMatches.map((entry): SwitcherRow => ({
       kind: "channel",
-      group: "Channels",
+      group: "Projects",
       channel: entry.channel,
       hits: entry.match?.hits ?? [],
     })),

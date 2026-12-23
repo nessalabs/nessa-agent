@@ -20,7 +20,7 @@ export type ConnectApp = (credential: string) => Promise<AppSessionClient>
 export interface AppSessions {
   want(appId: string, holder: string, tell: (news: ShareNews) => void): void
   release(appId: string, holder: string): boolean
-  call(appId: string, method: string, params: unknown): Promise<unknown>
+  call(...asked: [appId: string, ...Parameters<AppRelayApi["call"]>]): Promise<unknown>
 }
 
 export class AppSessionClosed extends Error {
@@ -100,10 +100,10 @@ export function appSessions({
       sharedOf(appId).tells.delete(holder)
       return before !== "none" && sharedOf(appId).state.phase === "none"
     },
-    call: async (appId, method, params) => {
+    call: async (appId, ...asked) => {
       const shared = sharedOf(appId)
       if (shared.state.phase !== "open" || !shared.open) throw new AppSessionClosed()
-      return shared.open.client.appRelay.call(method, params)
+      return shared.open.client.appRelay.call(...asked)
     },
   }
 }

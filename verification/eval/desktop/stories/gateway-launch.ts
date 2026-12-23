@@ -38,7 +38,7 @@ async function assertConnectingSplashCoversWindow(
         vault: document.querySelectorAll(vaultSelector).length,
         empty: Array.from(document.querySelectorAll("body *")).some((node) => {
           if (node.childElementCount !== 0) return false
-          if (node.textContent?.trim() !== "No sessions yet") return false
+          if (node.textContent?.trim() !== "No chats yet") return false
           if (splash?.contains(node)) return false
           const box = node.getBoundingClientRect()
           const top = document.elementFromPoint(

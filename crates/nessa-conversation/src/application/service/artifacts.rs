@@ -15,10 +15,10 @@ use nessa_artifacts::{
         ChatArtifacts, LinkedArtifact, RecordsError, RequestScope, VersionAsk, VersionDraft,
         WriteRequest, WriteTarget, WritingChat, Written,
     },
-    domain::{CommentId, CommentRefusal, Place, Refusal, WholeWriter},
+    domain::{CommentAuthor, CommentId, CommentRefusal, Place, Refusal, WholeWriter},
 };
 use nessa_auth::{
-    application::owner_moves::OwnersSteady,
+    application::{app_credential::AppReach, owner_moves::OwnersSteady},
     domain::{Owner, PrincipalId},
 };
 use nessa_docs::application::{NewText, Save};
@@ -138,11 +138,38 @@ impl From<SaveError> for EditArtifactError {
     }
 }
 
-fn app_save_request(action: &str) -> String {
+pub(super) fn app_request(method: &str, action: &str) -> String {
     use sha2::Digest;
     let digest = sha2::Sha256::digest(action.as_bytes());
     let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
-    format!("artifact.save {hex}")
+    format!("{method} {hex}")
+}
+
+struct Revision {
+    source: ArtifactSource,
+    actor: ActionContext,
+    request: String,
+}
+
+impl Revision {
+    fn by(caller: &ConversationCaller, app: Option<AppReach>) -> Result<Self, ConversationError> {
+        let Some(app) = app else {
+            return Ok(Self {
+                source: ArtifactSource::Person,
+                actor: caller.actor()?,
+                request: caller.action_id.clone(),
+            });
+        };
+        let request = app_request(
+            "artifact.revise",
+            &format!("{}\n{}", app.app.as_str(), caller.action_id),
+        );
+        Ok(Self {
+            actor: ConversationService::written_by(caller, &app).actor()?,
+            source: ArtifactSource::App { app: app.app },
+            request,
+        })
+    }
 }
 
 pub(in crate::application) fn store_error(error: ArtifactStoreError) -> ConversationError {
@@ -548,7 +575,7 @@ impl ConversationService {
         caller: ConversationCaller,
         ask: ArtifactRevise,
     ) -> Result<Written, ConversationError> {
-        let actor = caller.actor()?;
+        caller.actor()?;
         let _admission = self.admit().await?;
         let record = load_conversation(self.inner.metadata.as_ref(), &id)
             .await?
@@ -559,6 +586,7 @@ impl ConversationService {
             &caller.organization_id,
             &caller.principal_id,
         )?;
+        let revision = Revision::by(&caller, self.writing_app(&caller)?)?;
         let attachments = self
             .inner
             .attachments
@@ -567,8 +595,9 @@ impl ConversationService {
         let owner = ConversationCaller::owner_of(&record, "revise", "revise")?.principal_id;
         let digest =
             Sha256Digest::parse(&ask.digest).map_err(|_| ConversationError::InvalidInput)?;
+        let actor = revision.actor;
         let request = write_request(
-            &caller.action_id,
+            &revision.request,
             &serde_json::json!([
                 "revise",
                 ask.artifact.to_string(),
@@ -594,7 +623,7 @@ impl ConversationService {
         let live_document = is_live(listed.newest.file.media_type());
         let file = PublishedFile::new(digest, listed.newest.file.media_type().clone(), ask.size)
             .map_err(|_| ConversationError::InvalidInput)?;
-        let live = self.resolve(&id, &caller).await?;
+        let live = self.resolve(&id, &Self::opener(&record, &caller)?).await?;
         let outcome = async {
             let store = self.artifacts()?;
             let answered = store
@@ -680,7 +709,7 @@ impl ConversationService {
                         replaced,
                     },
                     request: Some(request),
-                    version: draft(file.media_type().clone(), ArtifactSource::Person, actor),
+                    version: draft(file.media_type().clone(), revision.source, actor),
                 })
                 .await
                 .map_err(store_error)
@@ -776,7 +805,7 @@ impl ConversationService {
         let of_person = |record: &Conversation| {
             ConversationCaller::owner_of(
                 record,
-                caller.surface_id.clone(),
+                CommentAuthor::app_surface(&save.app),
                 caller.action_id.clone(),
             )
             .and_then(|person| match person.principal_id == save.person {
@@ -788,7 +817,7 @@ impl ConversationService {
         let (name, media_type) = save.checked()?;
         let digest = Sha256Digest::from_bytes(sha2::Sha256::digest(&save.content).into());
         let request = write_request(
-            &app_save_request(&caller.action_id),
+            &app_request("artifact.save", &caller.action_id),
             &serde_json::json!([
                 "save",
                 save.app.as_str(),

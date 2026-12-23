@@ -120,31 +120,34 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
             permission,
             before,
             on,
+            also,
         } => (
             "requested",
             "app_permission",
-            json!({ "permission": permission, "before": switch(*before), "after": switch(*on) }),
+            json!({ "permission": permission, "also": also, "before": switch(*before), "after": switch(*on) }),
         ),
         AppsEvent::PermissionChanged {
             permission,
             before,
             on,
+            also,
             generation,
         } => (
             "permission_changed",
             "app_permission",
-            json!({ "permission": permission, "before": switch(*before), "after": switch(*on), "generation": generation }),
+            json!({ "permission": permission, "also": also, "before": switch(*before), "after": switch(*on), "generation": generation }),
         ),
         AppsEvent::PermissionChangeFailed {
             permission,
             before,
             on,
+            also,
             reason,
             stored,
         } => (
             "failed",
             "app_permission",
-            json!({ "permission": permission, "before": switch(*before), "asked": switch(*on), "after": switch(if *stored { *on } else { *before }), "reason": reason }),
+            json!({ "permission": permission, "also": also, "before": switch(*before), "asked": switch(*on), "after": switch(if *stored { *on } else { *before }), "reason": reason }),
         ),
         AppsEvent::SetupStepped { step, made } => (
             match step {
@@ -262,6 +265,19 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
             "trust_lowered",
             "app_trust",
             json!({ "installId": install_id, "packageVersion": package_version, "before": before, "after": after }),
+        ),
+        AppsEvent::PermissionsRenamed {
+            install_id,
+            requested,
+            turned_off,
+        } => (
+            "permissions_renamed",
+            "app_permission",
+            json!({
+                "installId": install_id,
+                "before": { "requested": requested.0, "turnedOff": turned_off.0 },
+                "after": { "requested": requested.1, "turnedOff": turned_off.1 },
+            }),
         ),
         AppsEvent::SourceBlockRequested {
             source,

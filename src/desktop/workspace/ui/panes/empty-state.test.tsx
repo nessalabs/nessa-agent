@@ -55,7 +55,7 @@ it("S8: with no answer, it says what it could not read and from where", async ()
   await shown("unavailable")
   expect(
     host.querySelector('[role=status] [data-slot="empty-state-title"]')?.textContent,
-  ).toBe("Nessa couldn’t read the local server’s conversations just now.")
+  ).toBe("Nessa couldn’t read the local server’s chats just now.")
 })
 
 it("S8: Try Again reads the index again, and a read that answers opens the workspace", async () => {

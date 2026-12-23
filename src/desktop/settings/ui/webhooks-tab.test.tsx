@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
+import { configureStore } from "@reduxjs/toolkit"
 import { act } from "react"
+import { Provider } from "react-redux"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
@@ -21,6 +23,12 @@ import { WebhooksTab } from "./webhooks-tab"
 import { WebhookCreateDialog } from "./webhook-create-dialog"
 
 const CONVERSATION_ID = "11111111-1111-4111-8111-111111111111"
+
+const oneChat = configureStore({
+  reducer: () => ({
+    workspace: { sessions: { [CONVERSATION_ID]: { title: "Reconnect storm" } } },
+  }),
+})
 
 let root: Root
 let host: HTMLDivElement
@@ -70,13 +78,15 @@ describe("WebhooksTab", () => {
 
     await act(async () =>
       root.render(
-        <ClipboardProvider write={async () => {}}>
-          <NessaCloudProvider gateway={cloudDisconnected}>
-            <NessaCloudWebhooksProvider gateway={webhooksGateway}>
-              <WebhooksTab />
-            </NessaCloudWebhooksProvider>
-          </NessaCloudProvider>
-        </ClipboardProvider>,
+        <Provider store={oneChat}>
+          <ClipboardProvider write={async () => {}}>
+            <NessaCloudProvider gateway={cloudDisconnected}>
+              <NessaCloudWebhooksProvider gateway={webhooksGateway}>
+                <WebhooksTab />
+              </NessaCloudWebhooksProvider>
+            </NessaCloudProvider>
+          </ClipboardProvider>
+        </Provider>,
       ),
     )
 
@@ -156,17 +166,19 @@ describe("WebhooksTab", () => {
 
     await act(async () =>
       root.render(
-        <ClipboardProvider
-          write={async (text) => {
-            copied.push(text)
-          }}
-        >
-          <NessaCloudProvider gateway={cloudDisconnected}>
-            <NessaCloudWebhooksProvider gateway={webhooksGateway}>
-              <WebhooksTab />
-            </NessaCloudWebhooksProvider>
-          </NessaCloudProvider>
-        </ClipboardProvider>,
+        <Provider store={oneChat}>
+          <ClipboardProvider
+            write={async (text) => {
+              copied.push(text)
+            }}
+          >
+            <NessaCloudProvider gateway={cloudDisconnected}>
+              <NessaCloudWebhooksProvider gateway={webhooksGateway}>
+                <WebhooksTab />
+              </NessaCloudWebhooksProvider>
+            </NessaCloudProvider>
+          </ClipboardProvider>
+        </Provider>,
       ),
     )
 
@@ -185,10 +197,7 @@ describe("WebhooksTab", () => {
     const labelInput = document.querySelector<HTMLInputElement>(
       '[data-webhooks="label-input"]',
     )
-    const convInput = document.querySelector<HTMLInputElement>(
-      '[data-webhooks="conversation-input"]',
-    )
-    if (!labelInput || !convInput) {
+    if (!labelInput) {
       throw new Error("expected webhook create inputs")
     }
 
@@ -203,7 +212,6 @@ describe("WebhooksTab", () => {
 
     await act(async () => {
       setNativeValue(labelInput, "Repo alerts")
-      setNativeValue(convInput, CONVERSATION_ID)
     })
 
     await act(async () => {
@@ -297,13 +305,15 @@ describe("WebhooksTab", () => {
 
     await act(async () =>
       root.render(
-        <ClipboardProvider write={async () => {}}>
-          <NessaCloudProvider gateway={cloudDisconnected}>
-            <NessaCloudWebhooksProvider gateway={webhooksGateway}>
-              <WebhooksTab />
-            </NessaCloudWebhooksProvider>
-          </NessaCloudProvider>
-        </ClipboardProvider>,
+        <Provider store={oneChat}>
+          <ClipboardProvider write={async () => {}}>
+            <NessaCloudProvider gateway={cloudDisconnected}>
+              <NessaCloudWebhooksProvider gateway={webhooksGateway}>
+                <WebhooksTab />
+              </NessaCloudWebhooksProvider>
+            </NessaCloudProvider>
+          </ClipboardProvider>
+        </Provider>,
       ),
     )
 
@@ -314,10 +324,7 @@ describe("WebhooksTab", () => {
     const labelInput = document.querySelector<HTMLInputElement>(
       '[data-webhooks="label-input"]',
     )
-    const convInput = document.querySelector<HTMLInputElement>(
-      '[data-webhooks="conversation-input"]',
-    )
-    if (!labelInput || !convInput) {
+    if (!labelInput) {
       throw new Error("expected webhook create inputs")
     }
     const setter = Object.getOwnPropertyDescriptor(
@@ -327,8 +334,6 @@ describe("WebhooksTab", () => {
     await act(async () => {
       setter?.call(labelInput, "Quota test")
       labelInput.dispatchEvent(new Event("input", { bubbles: true }))
-      setter?.call(convInput, CONVERSATION_ID)
-      convInput.dispatchEvent(new Event("input", { bubbles: true }))
     })
     await act(async () => {
       document
@@ -490,17 +495,19 @@ describe("WebhooksTab", () => {
 
     const renderWith = (gw: NessaCloudWebhooksGateway) =>
       root.render(
-        <ClipboardProvider
-          write={async () => {
-            throw new Error("clipboard denied")
-          }}
-        >
-          <NessaCloudProvider gateway={cloudDisconnected}>
-            <NessaCloudWebhooksProvider gateway={gw}>
-              <WebhooksTab />
-            </NessaCloudWebhooksProvider>
-          </NessaCloudProvider>
-        </ClipboardProvider>,
+        <Provider store={oneChat}>
+          <ClipboardProvider
+            write={async () => {
+              throw new Error("clipboard denied")
+            }}
+          >
+            <NessaCloudProvider gateway={cloudDisconnected}>
+              <NessaCloudWebhooksProvider gateway={gw}>
+                <WebhooksTab />
+              </NessaCloudWebhooksProvider>
+            </NessaCloudProvider>
+          </ClipboardProvider>
+        </Provider>,
       )
 
     await act(async () => renderWith(gatewayA))
@@ -511,10 +518,7 @@ describe("WebhooksTab", () => {
     const labelInput = document.querySelector<HTMLInputElement>(
       '[data-webhooks="label-input"]',
     )
-    const convInput = document.querySelector<HTMLInputElement>(
-      '[data-webhooks="conversation-input"]',
-    )
-    if (!labelInput || !convInput) throw new Error("expected inputs")
+    if (!labelInput) throw new Error("expected inputs")
     const setter = Object.getOwnPropertyDescriptor(
       window.HTMLInputElement.prototype,
       "value",
@@ -522,8 +526,6 @@ describe("WebhooksTab", () => {
     await act(async () => {
       setter?.call(labelInput, "Stale hook")
       labelInput.dispatchEvent(new Event("input", { bubbles: true }))
-      setter?.call(convInput, CONVERSATION_ID)
-      convInput.dispatchEvent(new Event("input", { bubbles: true }))
     })
     await act(async () => {
       document
@@ -598,13 +600,15 @@ describe("WebhooksTab", () => {
 
     await act(async () =>
       root.render(
-        <ClipboardProvider write={async () => {}}>
-          <NessaCloudProvider gateway={cloudDisconnected}>
-            <NessaCloudWebhooksProvider gateway={webhooksGateway}>
-              <WebhooksTab />
-            </NessaCloudWebhooksProvider>
-          </NessaCloudProvider>
-        </ClipboardProvider>,
+        <Provider store={oneChat}>
+          <ClipboardProvider write={async () => {}}>
+            <NessaCloudProvider gateway={cloudDisconnected}>
+              <NessaCloudWebhooksProvider gateway={webhooksGateway}>
+                <WebhooksTab />
+              </NessaCloudWebhooksProvider>
+            </NessaCloudProvider>
+          </ClipboardProvider>
+        </Provider>,
       ),
     )
 
