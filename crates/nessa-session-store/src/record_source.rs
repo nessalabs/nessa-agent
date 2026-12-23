@@ -7,18 +7,15 @@ use super::save_batch::RecordRuntime;
 use super::terminal_discovery::DiscoveryHold;
 use super::{
     record::RecordStorage,
-    stream_fact,
-    terminal_discovery::{
-        CapturedCeiling, DiscoveryQuery, ExactPublication, RecordReadStatus, TerminalCache,
-    },
-    transcript::TranscriptFold,
+    terminal_discovery::{CapturedCeiling, DiscoveryQuery, ExactPublication, TerminalCache},
 };
-use event_stream::{
-    Cursor, Error as StreamError, EventReader, PageLimits, Record as StreamRecord, StreamId,
-    StreamKey,
-};
+use event_stream::{Cursor, Error as StreamError, EventReader, PageLimits, StreamId, StreamKey};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_engine::agent_execution::sessions::{CommittedSession, StorageError};
+use nessa_session_records::{
+    frame_payload, incarnation_id, physical_record_schema, RecordReadStatus, RecordStreamIdentity,
+    TranscriptError, TranscriptFold,
+};
 use nessa_sync::replication::{
     application::{RecordSource, SourceError},
     domain::{validate_page_request, Id, Limits, Page, PageRequest, Record, Scope},
@@ -35,7 +32,6 @@ use std::{
 };
 use tokio::runtime::Handle;
 
-const SCHEMA: &str = "nessa.physical-frame.v1";
 const SOURCE_QUEUE_CAPACITY: usize = 64;
 const COMMITTED_VIEW_CACHE_ENTRIES: usize = 64;
 const COMMITTED_VIEW_CACHE_BYTES: usize = 256 * 1024 * 1024;
@@ -276,46 +272,6 @@ fn receiver_retained_bytes(fold: &TranscriptFold, scope: &Scope) -> usize {
         .saturating_add(scope.stream().as_str().len())
 }
 
-/// Largest tagged physical frame returned by this source: one tag, the piece
-/// framing header, and a full body piece. The real maximum is exercised by
-/// `head_hides_partial_attempt_until_seal_and_pages_remain_bounded`.
-pub const MAX_PHYSICAL_RECORD_PAYLOAD_BYTES: usize =
-    1 + stream_fact::PIECE_HEADER_BYTES + stream_fact::MAX_PIECE_BYTES;
-
-/// Physical stream identity observed before opening a record worker. This is
-/// a metadata snapshot, not an open source or lease. The host obtains it only
-/// after receiver admission and compares the full scope before source creation.
-/// [`RecordStorage::record_source_expected`] checks the stream key again;
-/// [`StorageError::IdentityMismatch`] reports a reset found during that check.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RecordStreamIdentity {
-    stream: StreamKey,
-    origin: Id,
-}
-
-impl RecordStreamIdentity {
-    /// Build the receiver's exact physical scope from this observed identity.
-    /// `receiver` and `access_epoch` are host-verified sync IDs; this value does
-    /// not itself authorize a read. No I/O or worker construction occurs.
-    pub fn scope(&self, receiver: Id, access_epoch: Id) -> Scope {
-        Scope::new(
-            receiver,
-            self.origin.clone(),
-            Id::new(self.stream.id.as_str()).expect("session ID fits sync identity"),
-            incarnation_id(&self.stream),
-            physical_record_schema(),
-            access_epoch,
-        )
-    }
-}
-
-/// The sync schema for physical Nessa frame payloads. The first payload byte
-/// identifies start (1), piece (2), seal (3), or abort (4); the remaining bytes
-/// are the exact persisted frame. Semantic application uses a separate cursor.
-pub fn physical_record_schema() -> Id {
-    Id::new(SCHEMA).expect("the fixed schema ID is valid")
-}
-
 struct CommittedPhysicalPage {
     target: u64,
     observed_head: u64,
@@ -395,10 +351,7 @@ impl NessaRecordSource {
         handle: Handle,
         terminal_cache: Arc<TerminalCache>,
     ) -> Result<Self, StorageError> {
-        let identity = RecordStreamIdentity {
-            stream: stream.clone(),
-            origin: origin.clone(),
-        };
+        let identity = RecordStreamIdentity::observed(stream.clone(), origin.clone());
         let (sender, receiver) = mpsc::sync_channel(SOURCE_QUEUE_CAPACITY);
         let worker_origin = origin.clone();
         let worker = thread::Builder::new()
@@ -659,7 +612,7 @@ impl ReaderState {
         if scope.origin() != &self.origin
             || scope.stream().as_str() != self.stream.id.as_str()
             || scope.incarnation() != &incarnation
-            || scope.schema().as_str() != SCHEMA
+            || scope.schema() != &physical_record_schema()
         {
             return Err(SourceError::IdentityChanged);
         }
@@ -887,23 +840,6 @@ impl ReaderState {
     }
 }
 
-pub(super) fn incarnation_id(stream: &StreamKey) -> Id {
-    let mut value = String::with_capacity(32);
-    for byte in stream.incarnation.0 {
-        use std::fmt::Write;
-        write!(value, "{byte:02x}").expect("writing to a String cannot fail");
-    }
-    Id::new(&value).expect("the fixed-size incarnation is valid")
-}
-
-pub(super) fn frame_payload(record: &StreamRecord) -> Result<Vec<u8>, SourceError> {
-    let tag = stream_fact::frame_tag(&record.event).map_err(|_| SourceError::Unavailable)?;
-    let mut payload = Vec::with_capacity(record.event.payload.len() + 1);
-    payload.push(tag);
-    payload.extend_from_slice(record.event.payload.as_bytes());
-    Ok(payload)
-}
-
 pub(super) fn source_error(error: event_stream::Error) -> SourceError {
     match error {
         event_stream::Error::HistoryUnavailable { .. } => SourceError::Pruned,
@@ -938,7 +874,7 @@ impl RecordStorage {
             .find_stream(&stream_id)
             .await
             .map_err(super::record::store_error)?
-            .map(|stream| RecordStreamIdentity { stream, origin }))
+            .map(|stream| RecordStreamIdentity::observed(stream, origin)))
     }
 
     /// Open one source worker for `id` only if the current physical stream
@@ -964,14 +900,14 @@ impl RecordStorage {
             .find_stream(&stream_id)
             .await
             .map_err(super::record::store_error)?;
-        if current.as_ref() != Some(&expected.stream) || expected.stream.id != stream_id {
+        if current.as_ref() != Some(expected.stream()) || expected.stream().id != stream_id {
             return Err(StorageError::IdentityMismatch);
         }
         let handle = Handle::try_current().map_err(|error| StorageError::Io(error.to_string()))?;
         NessaRecordSource::start(
             runtime,
-            expected.stream.clone(),
-            expected.origin.clone(),
+            expected.stream().clone(),
+            expected.origin().clone(),
             handle,
             self.terminal_cache.clone(),
         )
@@ -1158,7 +1094,7 @@ impl RecordStorage {
         stopped: &dyn Fn() -> bool,
     ) {
         self.terminal_cache
-            .wait_for_release(&identity.stream, stopped);
+            .wait_for_release(identity.stream(), stopped);
     }
 
     /// Wake reads blocked in [`Self::wait_for_discovery_release`].
@@ -1199,7 +1135,7 @@ fn committed_source_error(error: SourceError) -> StorageError {
     StorageError::Io(format!("committed record source: {error:?}"))
 }
 
-fn committed_fold_error(error: super::transcript::TranscriptError) -> StorageError {
+fn committed_fold_error(error: TranscriptError) -> StorageError {
     // A decision keeps its cause. A record that cannot be read is skipped by
     // the fold, including one whose scope is another stream, so it is not an
     // error here. `Scope` is a decoded open whose session is not this one:
@@ -1209,13 +1145,13 @@ fn committed_fold_error(error: super::transcript::TranscriptError) -> StorageErr
     // catch up. `Checkpoint` and `CheckpointTooLarge` are not produced here.
     // They stay retryable I/O. A malformed frame is skipped, not returned.
     match error {
-        super::transcript::TranscriptError::Decision(cause) => cause,
-        super::transcript::TranscriptError::Frame | super::transcript::TranscriptError::Scope => {
+        TranscriptError::Decision(cause) => cause,
+        TranscriptError::Frame | TranscriptError::Scope => {
             StorageError::Corrupt(format!("committed transcript: {error:?}"))
         }
-        super::transcript::TranscriptError::Position
-        | super::transcript::TranscriptError::Checkpoint
-        | super::transcript::TranscriptError::CheckpointTooLarge => {
+        TranscriptError::Position
+        | TranscriptError::Checkpoint
+        | TranscriptError::CheckpointTooLarge => {
             StorageError::Io(format!("committed transcript: {error:?}"))
         }
     }
@@ -1223,13 +1159,9 @@ fn committed_fold_error(error: super::transcript::TranscriptError) -> StorageErr
 
 #[cfg(test)]
 mod tests {
-    use super::super::{
-        record_writer::RecordWriter,
-        save_group::{Header, SaveIdentity, EMPTY_CHAIN},
-        stream_fact::FramedFact,
-    };
     use super::Command as SourceCommand;
     use super::*;
+    use crate::{record_writer::RecordWriter, stream_fact::abort_partial_fact};
     use event_stream::{
         EventId, EventReader, EventRuntime, EventSink, IncarnationId, LifecycleAction,
         LifecycleOperationId, LifecycleRequest, NewEvent, SchemaId, SchemaRef,
@@ -1250,6 +1182,11 @@ mod tests {
             SessionSaveGeneration, SessionSaveUnit, SessionSnapshot, SessionStorage,
             SubmissionAcknowledgement,
         },
+    };
+    use nessa_session_records::{
+        save_group::{Header, SaveIdentity, EMPTY_CHAIN},
+        stream_fact::{self, FramedFact},
+        TranscriptCheckpoint, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
     };
     use nessa_sync::replication::{
         application::{
@@ -1297,9 +1234,10 @@ mod tests {
         let mut frames = Vec::new();
         let mut chain = EMPTY_CHAIN;
         for (ordinal, change) in changes.iter().enumerate() {
-            let mut payload =
-                super::super::snapshot::encode_semantic_batch(std::slice::from_ref(change))
-                    .unwrap();
+            let mut payload = nessa_session_records::snapshot::encode_semantic_batch(
+                std::slice::from_ref(change),
+            )
+            .unwrap();
             // Whitespace preserves JSON semantics while controlling physical
             // piece size in these source/receiver boundary fixtures.
             payload.resize(payload.len().max(padding), b' ');
@@ -1517,7 +1455,6 @@ mod tests {
 
     #[test]
     fn a_committed_fold_keeps_a_decision_and_retries_a_race() {
-        use crate::TranscriptError;
         assert_eq!(
             committed_fold_error(TranscriptError::Decision(StorageError::AnotherVersion {
                 found: None,
@@ -2034,13 +1971,13 @@ mod tests {
                 sender: Some(sender),
                 thread: Mutex::new(Some(thread::spawn(|| panic!("source failure")))),
             }),
-            identity: RecordStreamIdentity {
-                origin: id("origin"),
-                stream: StreamKey {
+            identity: RecordStreamIdentity::observed(
+                StreamKey {
                     id: StreamId::new("stream").unwrap(),
                     incarnation: IncarnationId([0; 16]),
                 },
-            },
+                id("origin"),
+            ),
         };
         receiver.fold.mark_stale();
         assert!(matches!(
@@ -2106,13 +2043,13 @@ mod tests {
                             assert!(matches!(commands.recv().unwrap(), SourceCommand::Shutdown));
                         }))),
                     }),
-                    identity: RecordStreamIdentity {
-                        origin: id("origin"),
-                        stream: StreamKey {
+                    identity: RecordStreamIdentity::observed(
+                        StreamKey {
                             id: StreamId::new("stream").unwrap(),
                             incarnation: IncarnationId([0; 16]),
                         },
-                    },
+                        id("origin"),
+                    ),
                 };
                 let mut receiver = owned.receiver.lock().unwrap();
                 entered.send(()).unwrap();
@@ -2184,7 +2121,7 @@ mod tests {
             let mut receiver = entry.receiver.lock().unwrap();
             receiver.fold = TranscriptFold::from_test_snapshot(
                 scope.clone(),
-                super::super::snapshot::checkpoint::history_fixture(65),
+                nessa_session_records::snapshot::checkpoint::history_fixture(65),
                 66,
             );
             // The snapshot allocation is real valid history beyond the eviction target.
@@ -2255,7 +2192,7 @@ mod tests {
             let mut receiver = entry.receiver.lock().unwrap();
             receiver.fold = TranscriptFold::from_test_snapshot(
                 scope.clone(),
-                super::super::snapshot::checkpoint::history_fixture(31),
+                nessa_session_records::snapshot::checkpoint::history_fixture(31),
                 64,
             );
             // Private continuation plus published snapshot are both charged;
@@ -2338,13 +2275,13 @@ mod tests {
                             finished.send(()).unwrap();
                         }))),
                     }),
-                    identity: RecordStreamIdentity {
-                        origin: id("origin"),
-                        stream: StreamKey {
+                    identity: RecordStreamIdentity::observed(
+                        StreamKey {
                             id: StreamId::new("stream").unwrap(),
                             incarnation: IncarnationId([0; 16]),
                         },
-                    },
+                        id("origin"),
+                    ),
                 };
                 entered.send(()).unwrap();
                 source.finish()
@@ -2938,7 +2875,7 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(initial, Ok(0));
-        stream_fact::abort_partial_fact(&runtime, &stream, &Cursor::new(stream.clone(), 0))
+        abort_partial_fact(&runtime, &stream, &Cursor::new(stream.clone(), 0))
             .await
             .unwrap();
         let scope = source.scope(id("receiver"), id("epoch"));
@@ -3206,8 +3143,7 @@ mod tests {
             let mut restored = TranscriptFold::restore(
                 scope.clone(),
                 applied,
-                &super::super::transcript::TranscriptCheckpoint::from_chunks(checkpoint)
-                    .map_err(|_| StoreError::Failed)?,
+                &TranscriptCheckpoint::from_chunks(checkpoint).map_err(|_| StoreError::Failed)?,
             )
             .map_err(|_| StoreError::Failed)?;
             drain_saved_records(&self.db, scope, &mut restored)?;
@@ -3244,7 +3180,7 @@ mod tests {
                 }) => TranscriptFold::restore(
                     self.scope.clone(),
                     applied,
-                    &super::super::transcript::TranscriptCheckpoint::from_chunks(checkpoint)
+                    &TranscriptCheckpoint::from_chunks(checkpoint)
                         .map_err(|_| StoreError::Failed)?,
                 )
                 .map_err(|_| StoreError::Failed)?,
@@ -3478,8 +3414,7 @@ mod tests {
         let mut restored = TranscriptFold::restore(
             authority.scope.clone(),
             poisoned.applied,
-            &super::super::transcript::TranscriptCheckpoint::from_chunks(poisoned.checkpoint)
-                .unwrap(),
+            &TranscriptCheckpoint::from_chunks(poisoned.checkpoint).unwrap(),
         )
         .unwrap();
         // Position 3 is past the published save, so the checkpoint leaves the

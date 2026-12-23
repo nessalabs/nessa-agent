@@ -543,19 +543,19 @@ fn decode_wire_change(
     }
 }
 
-pub(crate) fn encode_batch(changes: &[SessionChange]) -> Result<Vec<u8>, StorageError> {
+pub fn encode_batch(changes: &[SessionChange]) -> Result<Vec<u8>, StorageError> {
     SessionSaveUnit::check_changes(changes)?;
     let bytes = serde_json::to_vec(&WireBatch {
         schema_version: StorageError::SCHEMA_VERSION,
         changes: changes.iter().map(WireChange::from).collect(),
     })
     .map_err(corrupt)?;
-    super::super::save_group::validate_unit_payload(&bytes)?;
+    crate::save_group::validate_unit_payload(&bytes)?;
     super::decode::preflight_semantic_batch(bytes.as_slice())?;
     Ok(bytes)
 }
 
-pub(crate) fn decode_batch(
+pub fn decode_batch(
     bytes: &[u8],
     context: &ProviderContext,
 ) -> Result<Vec<SessionChange>, StorageError> {
@@ -575,7 +575,7 @@ pub(crate) fn decode_batch(
 }
 
 /// One change inside a batch the preflight accepted.
-pub(crate) enum ReadChange {
+pub enum ReadChange {
     /// The change decoded.
     Decoded(Box<SessionChange>),
     /// The change did not decode. `lease` is set when the object is a lease.
@@ -584,7 +584,7 @@ pub(crate) enum ReadChange {
 
 /// A save unit read one change at a time. [`BatchRead::Whole`] means the unit
 /// itself cannot be read, so none of its changes apply.
-pub(crate) enum BatchRead {
+pub enum BatchRead {
     /// Preflight failed, or the body is not a batch of changes. `lease` is
     /// set when that failure is a lease object of a current record.
     Whole { lease: bool },
@@ -595,7 +595,7 @@ pub(crate) enum BatchRead {
 /// Read a save unit without refusing the chat. A version or shape this build
 /// does not read is [`BatchRead::Whole`]. A single change that does not decode
 /// is [`ReadChange::Failed`] and the changes after it are not returned.
-pub(crate) fn read_batch(bytes: &[u8], context: &ProviderContext) -> BatchRead {
+pub fn read_batch(bytes: &[u8], context: &ProviderContext) -> BatchRead {
     let walk = super::decode::walk_semantic_batch(bytes);
     if walk.result.is_err() {
         return BatchRead::Whole {

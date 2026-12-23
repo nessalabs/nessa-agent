@@ -99,6 +99,7 @@ export const RUST_TEST_PACKAGES = [
   "nessa-device-client",
   "nessa-agent-domain",
   "nessa-agent-engine",
+  "nessa-session-records",
   "nessa-session-store",
   "nessa-mcp-client",
   "nessa-acp",

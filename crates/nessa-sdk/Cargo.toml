@@ -13,6 +13,7 @@ publish = false
 test-support = [
     "nessa-agent-domain/test-support",
     "nessa-agent-engine/test-support",
+    "nessa-session-records/test-support",
     "nessa-session-store/test-support",
 ]
 # The shared Postgres record store of a hosted deployment (ADR 1705).
@@ -23,6 +24,7 @@ nessa-acp = { path = "../nessa-acp" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-engine = { path = "../nessa-agent-engine" }
 nessa-mcp-client = { path = "../nessa-mcp-client" }
+nessa-session-records = { path = "../nessa-session-records" }
 nessa-session-store = { path = "../nessa-session-store" }
 
 [dev-dependencies]

@@ -34,7 +34,7 @@ pub const DEFAULT_FILTER: &str = concat!(
     "nessa_env_serve=info,nessa_enterprise=info,nessa_issues=info,nessa_docs=info,nessa_shared_docs=info,nessa_publish=info,nessa_github_provider=info,nessa_mcp_authorization=info,nessa_peer_gateways=info,",
     "nessa_agent_launch=info,nessa_login_shell=info,nessa_model_egress=info,nessa_sandbox=info,nessa_webhooks=info,",
     "nessa_secrets=info,nessa_kms_aws=info,nessa_aws=info,nessa_aws_setup=info,nessa_cognito_aws=info,",
-    "nessa_sdk=warn,nessa_sdk::timing=info,nessa_agent_domain=warn,nessa_agent_engine=warn,nessa_session_store=warn,nessa_mcp_client=warn,nessa_acp=warn,",
+    "nessa_sdk=warn,nessa_sdk::timing=info,nessa_agent_domain=warn,nessa_agent_engine=warn,nessa_session_records=warn,nessa_session_store=warn,nessa_mcp_client=warn,nessa_acp=warn,",
     "nessa_gateway_endpoint=error,",
     // Libraries it uses, quiet unless RUST_LOG asks for them.
     "nessa_agent_credentials=off,nessa_app_package=off,nessa_apps_core=off,nessa_auth=off,nessa_browser_contracts=off,nessa_client_core=off,",
