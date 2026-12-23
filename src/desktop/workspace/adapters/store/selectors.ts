@@ -16,7 +16,7 @@ import type { QuotedSelection } from "../../model/quoted-selections"
 import { canChange, formHeld, waitingOn } from "../../application/usecases/sharing"
 import { createSelector } from "@reduxjs/toolkit"
 import { belongsToActiveWorkspace } from "../../model/active-workspace"
-import { hasRefused, LOCAL_GATEWAY_ID, readsFrom } from "../../model/gateway-id"
+import { LOCAL_GATEWAY_ID, readsFrom } from "../../model/gateway-id"
 import {
   type Channel,
   type ModelRef,
@@ -103,9 +103,7 @@ export const selectReadableGateways = createSelector([selectGateways], (gateways
     .map((gateway) => gateway.gatewayId),
 ])
 export const selectAwayGateways = createSelector([selectGateways], (gateways) =>
-  gateways
-    .filter((gateway) => !readsFrom(gateway) && !hasRefused(gateway))
-    .map(({ gatewayId }) => gatewayId),
+  gateways.filter((gateway) => !readsFrom(gateway)).map(({ gatewayId }) => gatewayId),
 )
 export const selectGateway = (state: Root, gatewayId: string) =>
   entry(state.workspace.gateways, gatewayId)

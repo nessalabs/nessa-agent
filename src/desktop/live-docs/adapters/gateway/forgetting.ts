@@ -4,43 +4,77 @@ const FIRST_WAIT_MS = 5_000
 const LONGEST_WAIT_MS = 10 * 60_000
 
 export interface Forgetting {
-  start(): void
-  forget(gateway: string): void
+  look(): void
 }
 
 export function createForgetting({
   keeping: { keys, docs, copies },
+  isGone,
+  onForgetting,
   after,
 }: {
   keeping: Keeping
+  isGone: (gateway: string) => boolean
+  onForgetting: (gateway: string) => void
   after: (ms: number, run: () => void) => () => void
 }): Forgetting {
-  const forget = (gateway: string, waitMs = FIRST_WAIT_MS) => {
-    const forgetAll = async () => {
-      await docs.forget(gateway)
-      const all = await copies.all()
-      const theirs = all.filter(({ scope }) => scope === gateway)
-      await Promise.all(theirs.map((at) => copies.drop(at, at.key)))
-      await keys.forget(gateway)
-      await docs.forgot(gateway)
-    }
-    forgetAll().catch((cause: unknown) => {
-      console.error("What was kept of a removed gateway could not be deleted yet", cause)
-      after(waitMs, () => forget(gateway, Math.min(waitMs * 2, LONGEST_WAIT_MS)))
-    })
+  const busy = new Set<string>()
+
+  const forgetAll = async (gateway: string) => {
+    await docs.forget(gateway)
+    const all = await copies.all()
+    const theirs = all.filter(({ scope }) => scope === gateway)
+    await Promise.all(theirs.map((at) => copies.drop(at, at.key)))
+    await keys.forget(gateway)
+    await docs.forgot(gateway)
   }
 
-  return {
-    forget: (gateway) => forget(gateway),
-    start: () => {
-      docs.forgetting().then(
-        (gateways) => gateways.forEach((gateway) => forget(gateway)),
-        (cause: unknown) => {
-          console.error("Which gateways were removed could not be read", cause)
-        },
-      )
-    },
+  const attempt = (gateway: string, waitMs: number) => {
+    forgetAll(gateway).then(
+      () => busy.delete(gateway),
+      (cause: unknown) => {
+        console.error("What was kept of a removed gateway is not deleted yet", cause)
+        after(waitMs, () => attempt(gateway, Math.min(waitMs * 2, LONGEST_WAIT_MS)))
+      },
+    )
   }
+
+  const forget = (gateway: string) => {
+    if (busy.has(gateway)) return
+    busy.add(gateway)
+    onForgetting(gateway)
+    attempt(gateway, FIRST_WAIT_MS)
+  }
+
+  const lookAll = async () => {
+    const [begun, records, stored] = await Promise.all([
+      docs.forgetting(),
+      docs.all(),
+      copies.all(),
+    ])
+    const kept = new Set([...records, ...stored].map(({ scope }) => scope))
+    begun.forEach(forget)
+    ;[...kept].filter(isGone).forEach(forget)
+  }
+
+  let looking = false
+  let isAsked = false
+  const look = () => {
+    isAsked = true
+    if (looking) return
+    looking = true
+    isAsked = false
+    lookAll()
+      .catch((cause: unknown) => {
+        console.error("What is kept of removed gateways could not be read", cause)
+      })
+      .finally(() => {
+        looking = false
+        if (isAsked) look()
+      })
+  }
+
+  return { look }
 }
 
 export function keepingFor(

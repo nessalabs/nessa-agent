@@ -107,6 +107,18 @@ describe("SSH hosts controller", () => {
     ])
   })
 
+  it("[DOCAWAY-004|test|briefly-missing] says which hosts are registered once it read them, also one without a forward", async () => {
+    const { hosts, ports, synced, setRegistered } = setup()
+    expect(hosts.registered()).toBeUndefined()
+    vi.mocked(ports.forwards.hold).mockResolvedValue([])
+    await hosts.sync()
+    expect(synced.at(-1)).toEqual([])
+    expect(hosts.registered()).toEqual(["gw-lab"])
+    setRegistered([])
+    await hosts.sync()
+    expect(hosts.registered()).toEqual([])
+  })
+
   it("forgets a removed host's entry before its forward is let go", async () => {
     const order: string[] = []
     const { hosts, ports, synced, setRegistered } = setup()

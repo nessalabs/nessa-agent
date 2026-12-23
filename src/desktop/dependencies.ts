@@ -2,7 +2,7 @@ import type { CloudSources } from "./cloud"
 import {
   gatewayLiveDocs,
   notSavedNote,
-  removedGateways,
+  gatewayStandings,
   windowKeeping,
   windowOutboxes,
   type DocClient,
@@ -21,7 +21,7 @@ import {
 } from "./cloud/adapters/gateway/follow"
 import { publishWhenUsed } from "./publish/adapters/gateway/publish-when-used"
 import type { FolderSource } from "./library"
-import { hasRefused, readsFrom } from "./workspace/model/gateway-id"
+import { readsFrom } from "./workspace/model/gateway-id"
 import { foldersWhenUsed } from "./library/adapters/gateway/folders-when-used"
 import { followAgentTabs, type BrowserAgentListener } from "./browser/agent-activity"
 import type { PermissionGrants } from "./permissions/model/grant-port"
@@ -756,12 +756,11 @@ export function createDesktopDependencies(
               : [...(reached?.entries() ?? []), ...(gatewayRegistry?.list() ?? [])].find(
                   ({ gatewayId }) => lastingGatewayId(gatewayId) === name,
                 )?.gatewayId,
-          mayKeep: (name) =>
-            name === LOCAL_GATEWAY_ID ||
-            (gatewayRegistry?.list() ?? []).some(
-              (gateway) => gateway.gatewayId === name && !hasRefused(gateway),
-            ),
-          onRemoved: gatewayRegistry ? removedGateways(gatewayRegistry) : () => {},
+          ...gatewayStandings({
+            local: LOCAL_GATEWAY_ID,
+            registry: gatewayRegistry ?? { list: () => [], subscribe: () => () => {} },
+            ...(sshHosts ? { sshHosts } : {}),
+          }),
         },
         after,
         now,

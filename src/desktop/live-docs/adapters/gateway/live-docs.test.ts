@@ -26,16 +26,15 @@ function newApp(
   time: Clock,
   offered: string[],
   personKey = async (): Promise<Uint8Array> => new Uint8Array(32).fill(7),
+  unsure = new Set<string>(),
 ) {
   const { boxes, keeping, kill } = computer.start(time.after)
-  const refused = new Set<string>()
-  let removed = (_name: string) => {}
+  let changed = () => {}
   const wire = connection({
     ...room.client("Ana"),
     personKey,
   })
   const asked: string[] = []
-  const shown: number[] = []
   const docs = gatewayLiveDocs({
     client: async (gatewayId) => {
       asked.push(gatewayId)
@@ -45,8 +44,9 @@ function newApp(
     gateways: {
       lasting,
       current: (name) => offered.find((gatewayId) => lasting(gatewayId) === name),
-      mayKeep: (name) => offered.includes(name) && !refused.has(name),
-      onRemoved: (listener) => (removed = listener),
+      standing: (name) =>
+        unsure.has(name) ? "unknown" : offered.includes(name) ? "here" : "gone",
+      onStandings: (listener) => (changed = listener),
     },
     after: time.after,
     retryMs: RETRY_MS,
@@ -65,7 +65,7 @@ function newApp(
       )
       .open({
         have: () => undefined,
-        joined: ({ update }) => void shown.push(...update),
+        joined() {},
         changed() {},
         people() {},
         access() {},
@@ -76,14 +76,13 @@ function newApp(
     wire,
     kill,
     asked,
-    shown,
     open,
     offered,
     docs,
-    refused,
+    changed: () => changed(),
     remove: (name: string) => {
       offered.splice(offered.indexOf(name), 1)
-      removed(name)
+      changed()
     },
   }
 }
@@ -321,20 +320,31 @@ describe("what is kept of documents", () => {
     expect(await computer.keys?.read("home")).toEqual(new Uint8Array(32).fill(9))
   })
 
-  it("[DOCAWAY-004|test|signed-out] shows nothing from this computer once the gateway refused the sign-in", async () => {
-    const { room, computer, app } = await openedAt("home")
+  it("[DOCAWAY-004|test|removed-while-closed] deletes what is kept of a gateway that was removed while the app was closed", async () => {
+    const { room, computer, app, doc } = await openedAt("home")
+    doc.leave()
     app.kill()
-    const later = newApp(room, computer, clock(), ["home"])
-    later.refused.add("home")
+    const later = newApp(room, computer, clock(), [])
+    await allGone(computer)
+    expect(await computer.keys?.read("home")).toBeUndefined()
+    expect(await later.docs.kept()).toEqual([])
+  })
+
+  it("[DOCAWAY-004|test|briefly-missing] deletes and shows nothing while it can't tell whether the gateway is set up", async () => {
+    const { room, computer, app, doc } = await openedAt("home")
+    doc.leave()
+    app.kill()
+    const unsure = new Set(["home"])
+    const later = newApp(room, computer, clock(), [], undefined, unsure)
+    await settle()
     expect(await later.docs.kept()).toEqual([])
     expect(await computer.docs.all()).toHaveLength(1)
-    await later.wire.become("reconnecting")
-    later.open("home")
-    await settle()
-    expect(later.shown).toEqual([])
-    later.refused.clear()
-    later.open("home")
-    await ready(() => later.shown.length === 1)
+    later.offered.push("home")
+    unsure.clear()
+    later.changed()
+    expect(await later.docs.kept()).toHaveLength(1)
+    later.remove("home")
+    await allGone(computer)
   })
 
   it("[DOCAWAY-003|test|asked-again] asks again while a gateway can't tell", async () => {

@@ -59,10 +59,15 @@ const actionOf: Partial<Record<SshHostButton, SshHostAction>> = {
   remove: "remove",
 }
 
-export function createSshHosts(ports: SshHostsPorts): SshHostsController {
+export interface SshHosts extends SshHostsController {
+  registered(): readonly string[] | undefined
+}
+
+export function createSshHosts(ports: SshHostsPorts): SshHosts {
   const listeners = new Set<(view: SshHostsView) => void>()
   let listing: readonly HostListing[] | undefined
   let registrations: readonly SshRegistration[] = []
+  let registered: readonly string[] | undefined
   let forwards = new Map<string, SshForwardView>()
   let statuses = new Map<string, GatewayConnectionState>()
   const runs = new Map<string, SshHostRun>()
@@ -135,6 +140,7 @@ export function createSshHosts(ports: SshHostsPorts): SshHostsController {
     ])
     if (disposed) return
     appVersion = version
+    registered = read.map(({ gatewayId }) => gatewayId)
     const kept = handed.filter((host) =>
       read.some(
         (each) => each.gatewayId === host.gatewayId && each.id === host.registrationId,
@@ -258,6 +264,7 @@ export function createSshHosts(ports: SshHostsPorts): SshHostsController {
   return {
     sync,
     list,
+    registered: () => registered,
     view,
     subscribe(listener) {
       listeners.add(listener)

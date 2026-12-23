@@ -105,5 +105,5 @@ it("[DOCAWAY-005|test|listed-while-away] goes to a chat of an away gateway only 
   expect(selectOpensChat(gateway("disconnected"), "home", "home~gone")).toBe(false)
   expect(selectOpensChat(gateway("connected"), "home", "home~gone")).toBe(true)
   expect(selectAwayGateways(gateway("disconnected"))).toEqual(["home"])
-  expect(selectAwayGateways(gateway("auth-refused"))).toEqual([])
+  expect(selectAwayGateways(gateway("auth-refused"))).toEqual(["home"])
 })

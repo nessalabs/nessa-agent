@@ -235,6 +235,9 @@ export function ArtifactDocument({
   const model = useWorkspaceSelector(
     (state) => (sessionId ? selectSession(state, sessionId) : undefined)?.model,
   )
+  const isListed = useWorkspaceSelector(
+    (state) => sessionId !== undefined && selectSession(state, sessionId) !== undefined,
+  )
   const { sessionId: madeIn } = key
   const chatTitle = useWorkspaceSelector(
     (state) => (madeIn ? selectSession(state, madeIn) : undefined)?.title,
@@ -697,7 +700,7 @@ export function ArtifactDocument({
           onOpenLink={openLink}
           onLoaded={rememberLoaded}
           onComment={openComments}
-          asksOffered={sessionId !== undefined}
+          asksOffered={isListed}
           commentsOffered={commentsOffered && unchanged}
           comments={visibleComments}
           rangesOf={rangesOf}
@@ -747,7 +750,7 @@ export function ArtifactDocument({
           onResolve={resolve}
           quotable={kind === "document"}
           offered={!gone}
-          asksOffered={sessionId !== undefined}
+          asksOffered={isListed}
         />
       ) : null}
     </div>

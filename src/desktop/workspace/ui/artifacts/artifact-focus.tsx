@@ -11,7 +11,7 @@ import {
 import { openView, setArtifactChoices } from "../../adapters/store/commands"
 import { useArtifactKey, useMarkOpened } from "./use-artifact"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectTranscript } from "../../adapters/store/selectors"
+import { selectSession, selectTranscript } from "../../adapters/store/selectors"
 import { artifactPageWidth } from "../../adapters/storage/artifact-preferences"
 import { parseQualifiedId } from "../../model/gateway-id"
 import type { ArtifactChoices, ChatView } from "../../model/chat-details"
@@ -41,6 +41,9 @@ export function ArtifactFocus({
   const file = useMemo(
     () => published?.find((part) => part.artifactId === artifactId),
     [published, artifactId],
+  )
+  const isListed = useWorkspaceSelector(
+    (state) => selectSession(state, sessionId) !== undefined,
   )
   const [width, setWidth] = artifactPageWidth.usePreference()
   const onChoices = useCallback(
@@ -100,20 +103,22 @@ export function ArtifactFocus({
                     <DropdownMenuSeparator />
                   </>
                 ) : null}
-                <DropdownMenuItem
-                  onSelect={() =>
-                    void dispatch(
-                      openView({
-                        kind: "outputs",
-                        sessionId,
-                        ...(file ? { file: file.artifactId } : {}),
-                      }),
-                    )
-                  }
-                >
-                  <FolderOpen />
-                  Show in Outputs
-                </DropdownMenuItem>
+                {isListed ? (
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      void dispatch(
+                        openView({
+                          kind: "outputs",
+                          sessionId,
+                          ...(file ? { file: file.artifactId } : {}),
+                        }),
+                      )
+                    }
+                  >
+                    <FolderOpen />
+                    Show in Outputs
+                  </DropdownMenuItem>
+                ) : null}
                 <DropdownMenuItems>{menu}</DropdownMenuItems>
               </>
             }

@@ -563,9 +563,23 @@ it("[DOCAWAY-001|test|opened-while-away] opens under its kept name while its gat
   const { named, editor, joins, press, tell } = await shown({ isAway: true })
   await joins()
   await tell((to) => to.status("away"))
-  expect(host.querySelector<HTMLElement>("[data-title]")?.dataset.title).toBe("Kept notes")
+  expect(host.querySelector<HTMLElement>("[data-title]")?.dataset.title).toBe(
+    "Kept notes",
+  )
   expect(host.textContent).toContain("Reconnecting…")
   await press("edit")
   expect(editor()).toMatchObject({ editor: "live", readOnly: "false" })
   expect(named).toEqual([])
 })
+
+it.each([
+  [key.sessionId, 1],
+  ["local:not-listed", 0],
+])(
+  "[DOCAWAY-001|test|opened-while-away] offers to ask the agent only in a chat that is listed (%s)",
+  async (chat, asks) => {
+    const { press } = await shown({ chat })
+    await press("comments")
+    expect(host.querySelectorAll(".artifact-ask-chip")).toHaveLength(asks)
+  },
+)
