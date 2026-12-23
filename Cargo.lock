@@ -4035,6 +4035,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "url",
  "uuid",
 ]
 
@@ -5099,8 +5100,8 @@ dependencies = [
  "libc",
  "nessa-agent-domain",
  "nessa-agent-engine",
+ "nessa-mcp-protocol",
  "nessa-timer",
- "nessa-types",
  "serde",
  "serde_json",
  "tokio",
@@ -5108,6 +5109,15 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "nessa-mcp-protocol"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "nessa-agent-domain",
+ "serde_json",
 ]
 
 [[package]]

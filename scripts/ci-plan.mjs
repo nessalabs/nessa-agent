@@ -101,6 +101,7 @@ export const RUST_TEST_PACKAGES = [
   "nessa-agent-engine",
   "nessa-session-store",
   "nessa-mcp-client",
+  "nessa-mcp-protocol",
   "nessa-acp",
   "nessa-sdk",
   "nessa-timer",

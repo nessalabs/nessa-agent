@@ -1,13 +1,13 @@
 //! Remote HTTP sessions (ADR 392 connection rows). A scripted
 //! [`HttpExchange`] covers the orderings a loopback fixture cannot force;
 //! one test speaks HTTP/1.1 to `scripts/mcp-test-server/http-server.mjs`.
-use crate::error::McpError;
 use crate::framing::MAX_FRAME_BYTES;
-use crate::http_exchange::{
-    HttpBody, HttpChunks, HttpExchange, HttpFailure, HttpMethod, HttpRequest, HttpResponse,
-};
+use crate::McpError;
 use crate::{
     Bearer, McpServers, RemoteAuthorization, RemoteMcpServer, RemoteMcpUrl, RemoteUrlProblem,
+};
+use crate::{
+    HttpBody, HttpChunks, HttpExchange, HttpFailure, HttpMethod, HttpRequest, HttpResponse,
 };
 use async_trait::async_trait;
 use nessa_agent_engine::clock::RuntimeClock;

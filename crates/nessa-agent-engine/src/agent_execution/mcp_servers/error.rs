@@ -1,4 +1,6 @@
-use nessa_agent_engine::agent_execution::mcp_servers::McpServerProblem;
+#![deny(missing_docs)]
+
+use super::McpServerProblem;
 use std::{error::Error, fmt};
 
 /// Why a request to an MCP server, or a stand-in's connection to it, failed.
@@ -8,13 +10,13 @@ use std::{error::Error, fmt};
 pub enum McpError {
     /// The servers given could not all be launched as configured; the
     /// problem says why
-    /// ([`McpServerLaunch::problem_in`](crate::McpServerLaunch::problem_in)).
+    /// ([`McpServerLaunch::problem_in`](super::McpServerLaunch::problem_in)).
     InvalidConfiguration(McpServerProblem),
     /// No server is configured under that name.
     NotConfigured,
     /// The server under that name is configured differently now than it was
     /// when the opening was admitted
-    /// ([`McpServers::open_as`](crate::McpServers::open_as)).
+    /// (`McpServers::open_as`).
     ConfigurationChanged,
     /// The server's process could not be launched; the text says why.
     Start(String),
