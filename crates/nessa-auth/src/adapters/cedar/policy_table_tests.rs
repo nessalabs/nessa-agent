@@ -436,6 +436,22 @@ fn hold_rows(rows: &mut Vec<Row<Ask>>) {
         "app-author-stored",
         Ask::Hold(Integration, "app.author", ProductIssue),
     ));
+    for kind in [Human, Agent, Integration] {
+        rows.push(allow(
+            "old-word-stored",
+            Ask::Hold(kind, "conversation.write", StoredOnLoad),
+        ));
+        for path in [ProductIssue, OwnerRecovery, ExternalSignIn, Bootstrap] {
+            rows.push(deny(
+                "old-word-stored",
+                Ask::Hold(kind, "conversation.write", path),
+            ));
+        }
+    }
+    rows.push(deny(
+        "old-word-stored",
+        Ask::Hold(Gateway, "conversation.write", StoredOnLoad),
+    ));
     rows.push(deny(
         "app-identity-only",
         Ask::Hold(Integration, "app.identity", StoredOnLoad),

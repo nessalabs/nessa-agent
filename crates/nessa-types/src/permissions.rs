@@ -24,6 +24,19 @@ pub const WORK: [&str; 18] = [
     "window.read",
 ];
 
+/// What an owner's phone is given, in the order it is issued: what the methods
+/// its app may call ask for, and nothing else.
+pub const OWNER_PHONE: [&str; 8] = [
+    "conversation.read",
+    "artifacts.change",
+    "issues.change",
+    "issues.read",
+    "projects.read",
+    "sessions.change",
+    "sessions.read",
+    "server.read",
+];
+
 /// `others` and every permission of [`WORK`].
 pub fn work_and(others: &[&'static str]) -> Vec<&'static str> {
     others.iter().copied().chain(WORK).collect()

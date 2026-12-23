@@ -245,8 +245,8 @@ async fn unpaired_may_see_review(
 /// pairing's grant.
 ///
 /// Returns false for unpaired sessions or other methods so their caller asks
-/// the manifest grant. Paired credentials ask `conversation.read`, with the
-/// `sessions.read` fallback. This admits no target: peek and
+/// the manifest grant. Paired credentials ask `conversation.read`, then
+/// the method's own permission. This admits no target: peek and
 /// subscription tasks still ask [`admit_conversation`]. Unsubscribe retires only
 /// a subscription admitted earlier. Lists ask their catalogue admission and
 /// per-row read policy after the method grant.
@@ -276,9 +276,10 @@ pub(super) async fn admit_paired_read(
     }
     match admit_grant(state, session, PAIRING_GRANT).await {
         Ok(()) => Ok(true),
-        Err("forbidden") => admit_grant(state, session, "sessions.read")
-            .await
-            .map(|()| true),
+        Err("forbidden") => {
+            let own = action_for_method(method).ok_or("unknown_method")?;
+            admit_grant(state, session, own).await.map(|()| true)
+        }
         Err(code) => Err(code),
     }
 }

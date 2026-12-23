@@ -778,6 +778,7 @@
     "doc.presence": "Whoever may read a doc may be in it.",
     "doc.leave": "Whoever may read a doc may be in it."
   },
+  "ownerPhone": ["conversation.read", "artifacts.change", "issues.change", "issues.read", "projects.read", "sessions.change", "sessions.read", "server.read"],
   "secondChecks": {
     "org_link.rs": {"owner.surface": "window.own"},
     "org_attest.rs": {"owner.surface": "window.own"},
@@ -786,8 +787,7 @@
     "enterprise.rs": {"owner.surface": "window.own"},
     "webhook_reset.rs": {"conversation.read": "sessions.history"},
     "page_builds.rs": {"artifacts.change": "artifacts.change"},
-    "nessa_cloud_hooks.rs": {"sessions.change": "sessions.change"},
-    "read_access.rs": {"sessions.read": "sessions.read"}
+    "nessa_cloud_hooks.rs": {"sessions.change": "sessions.change"}
   },
   "paired": {
     "permission": "sessions.history",

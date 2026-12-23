@@ -62,15 +62,17 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: app-calls-its-right, app-method-without-a-right, app-asks-refused, app-within-limits
 
 - **AUTHZ-007**: Everything a person works with has its own permission, `<what>.read` or `<what>.change`. A method asks for one of them, and a credential that holds one can do that and nothing else.
-  Required scenarios: one-permission-one-thing, work-is-what-methods-ask
+  Required scenarios: one-permission-one-thing, work-is-what-methods-ask, old-owner-credential-loads-and-recovers
 - **AUTHZ-008**: A credential that does all of a person's own work holds every one of those permissions: the owner's, the desktop window's, `nessa mcp`'s, a browser's, a hosted person's and an outside app's key for chats. The owner's phone holds only what the methods its app may call ask for.
-  Required scenarios: holds-all-work, phone-holds-what-it-calls
+  Required scenarios: holds-all-work, a-first-sign-in-holds-all-work, phone-holds-what-it-calls, a-person-holds-only-listed-permissions, a-phone-paired-before-the-split-reads-back
 
 ### Eighteen permissions in place of one
 
 `conversation.write` used to stand for all of a person's own work: 174 methods,
 from sending a message to renaming a colleague. It is gone, and an old credential
-that holds it can do none of that work. These are in its place. The list is
+that holds it can do none of that work. The registry still opens with one in it, so
+the owner can recover, and a phone paired before stays listed until it is removed and
+paired again. No path issues the old word. These are in its place. The list is
 `permissions` in `protocol/product/names.json`, the entries with
 `"holder": "work"`, and the generator writes it for Rust and TypeScript.
 
@@ -95,9 +97,8 @@ that holds it can do none of that work. These are in its place. The list is
 | `window.change` | Report what the window shows, and arrange it. | 5 |
 | `window.read` | Read the desktop window. | 1 |
 
-Nobody can do more, and nobody can do less. The whole table was compared: every
-method and every second question, for each kind of credential Nessa gives out, by
-the policy and contract before the split and after it.
+Nobody can do more, and nobody can do less. What the owner's phone holds is the list
+`ownerPhone` in the same file.
 
 ## Expected outcomes
 

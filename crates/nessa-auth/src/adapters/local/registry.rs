@@ -2556,9 +2556,6 @@ fn validate_registry(
                 Some(TransitionCauseDto::Issued {
                     cause: IssuanceCauseDto::AppIssue,
                 }) => IssuePath::AppIssue,
-                Some(TransitionCauseDto::Issued {
-                    cause: IssuanceCauseDto::ExternalSignIn,
-                }) => IssuePath::ExternalSignIn,
                 Some(TransitionCauseDto::Issued { .. }) => IssuePath::StoredOnLoad,
                 _ => return Err(LocalStoreError::Corrupt),
             };
@@ -4046,6 +4043,38 @@ mod tests {
     /// Design row S18: recovery issues exactly the owner grants it is given, for
     /// the same owner, and revokes the earlier owner credential, so an owner
     /// credential from an earlier grant set is brought to the current one.
+    /// A registry written before each kind of work had its own permission opens,
+    /// and its owner recovers into today's permissions.
+    #[test]
+    fn spec_authz_007_an_old_owner_credential_loads_and_recovers() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("owner/credentials.v1.json");
+        let store = open_store(&path).unwrap();
+        let mut earlier = bootstrap();
+        earlier.grants = ["server.read", "sessions.change", "credential.manage"]
+            .map(|action| grant("org-1", action))
+            .into();
+        earlier.expires_at = None;
+        let original = store.bootstrap(earlier).unwrap();
+        drop(store);
+        let text = std::fs::read_to_string(&path).unwrap();
+        let old = text.replace("\"sessions.change\"", "\"conversation.write\"");
+        assert_ne!(text, old);
+        std::fs::write(&path, old).unwrap();
+        let store = open_store(&path).unwrap();
+        let audience = AudienceId::new("gateway-1").unwrap();
+        assert!(ready(store.verify(&original.evidence, &audience)).is_ok());
+        let current = nessa_types::permissions::work_and(&["server.read", "credential.manage"]);
+        let recovered = store
+            .recover_owner("owner-current".into(), &current, 150, None)
+            .unwrap();
+        assert_eq!(recovered.metadata.grants.len(), current.len());
+        assert!(ready(store.verify(&original.evidence, &audience)).is_err());
+        drop(store);
+        let store = open_store(&path).unwrap();
+        assert!(ready(store.verify(&recovered.evidence, &audience)).is_ok());
+    }
+
     #[test]
     fn recovery_issues_the_given_owner_grants_and_revokes_the_old_owner() {
         let root = tempfile::tempdir().unwrap();

@@ -20,6 +20,7 @@ import { pairingDirectory, productOutputs } from "./product-protocol/outputs.mjs
 import {
   permissionsRust,
   permissionsTs,
+  phonePermissions,
   workPermissions,
 } from "./product-protocol/permissions.mjs"
 import { buildSurfaceCatalog } from "./product-protocol/surface-catalog.mjs"
@@ -100,10 +101,11 @@ const manifest = JSON.parse(
 // `grant: null` is a declaration that another owner admits the method.
 const productMethods = methodCatalog(manifest.methods)
 const rights = appRights(manifest)
-const work = workPermissions(
-  JSON.parse(readFileSync(resolve(root, "protocol/product/names.json"), "utf8")),
-  manifest.methods,
+const names = JSON.parse(
+  readFileSync(resolve(root, "protocol/product/names.json"), "utf8"),
 )
+const work = workPermissions(names, manifest.methods)
+const phone = phonePermissions(names, manifest.methods)
 if (
   typeof manifest.handshakeMethod !== "string" ||
   !Object.hasOwn(productMethods, manifest.handshakeMethod)
@@ -1309,7 +1311,7 @@ rs += actionForMethodRust()
 rs += methodEnumRust(productMethods, facts)
 rs += appRightConversionsRust(rights)
 ts += appRightsIncludedTs(rights)
-ts += permissionsTs(work)
+ts += permissionsTs(work, phone)
 ts += `export const ProductHandshakeMethod = ${JSON.stringify(manifest.handshakeMethod)} as const
 export const productReadyMethods = ${JSON.stringify(readyMethods)} as const
 `
@@ -1391,7 +1393,7 @@ const formattedRights = spawnSync("rustfmt", ["--edition", "2021"], {
 })
 if (formattedRights.status !== 0) throw new Error(formattedRights.stderr)
 const formattedPermissions = spawnSync("rustfmt", ["--edition", "2021"], {
-  input: permissionsRust(work),
+  input: permissionsRust(work, phone),
   encoding: "utf8",
 })
 if (formattedPermissions.status !== 0) throw new Error(formattedPermissions.stderr)

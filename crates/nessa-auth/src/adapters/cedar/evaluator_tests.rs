@@ -780,6 +780,33 @@ fn visitor_statement_refuses_device_pairing_with_server_read() {
 
 /// One permission of a person's own work never stands in for another, for a
 /// member or an admin.
+/// The policy's list of what a person may hold is the contract's: every other
+/// action the policy knows is refused.
+#[test]
+fn spec_authz_008_a_person_holds_only_listed_permissions() {
+    let schema: serde_json::Value = serde_json::from_str(include_str!("schema.json")).unwrap();
+    let evaluator = CedarPolicyEvaluator::new().unwrap();
+    let may = work_and(&["server.read", "conversation.read", "credential.manage"]);
+    let actions = schema["Nessa"]["actions"].as_object().unwrap();
+    assert!(may.iter().all(|action| actions.contains_key(*action)));
+    for action in actions.keys() {
+        let expected = if may.contains(&action.as_str()) {
+            Decision::Allow
+        } else {
+            Decision::Deny
+        };
+        assert_eq!(
+            evaluator.may_hold(
+                PrincipalKind::Human,
+                &gateway_grant(action),
+                IssuePath::Bootstrap
+            ),
+            Ok(expected),
+            "{action}"
+        );
+    }
+}
+
 #[test]
 fn spec_authz_007_one_permission_one_thing() {
     let (context, _, resource, mut snapshot) = request_values();
@@ -792,7 +819,7 @@ fn spec_authz_007_one_permission_one_thing() {
             role,
             MembershipStatus::Active,
         );
-        for held in WORK {
+        for held in WORK.into_iter().chain(["conversation.write"]) {
             snapshot.credential = Credential::new(
                 context.credential_id().clone(),
                 context.principal_id().clone(),

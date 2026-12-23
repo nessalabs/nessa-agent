@@ -338,6 +338,22 @@ when {
     context.action == "app.author"
 };
 
+// `conversation.write` stood for all of a person's own work before each kind of
+// work had its own permission. A registry that holds a credential given then
+// still opens, so its owner can recover. Nothing asks for the word, and no path
+// issues it.
+@id("hold.stored_retired")
+permit (
+    principal is Nessa::Holder,
+    action == Nessa::Action::"credential.hold",
+    resource is Nessa::Resource
+)
+when {
+    ["human", "agent", "integration"].contains(principal.kind) &&
+    context.path == "stored" &&
+    context.action == "conversation.write"
+};
+
 // An app marker records identity, not a callable request or a grant to a
 // Product handler. Generic issuance cannot mint it; app issuance holds only it.
 @id("hold.app_identity")

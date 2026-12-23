@@ -133,6 +133,25 @@ fn a_first_sign_in_creates_the_person_once_with_the_tokens_role() {
     assert!(membership(&reopened, &first).is_active());
 }
 
+/// A person who signed in through the organization holds every permission of
+/// their own work, each by itself.
+#[test]
+fn spec_authz_008_a_first_sign_in_holds_all_work() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    let credential = admit(&store, &identity("user_1", ExternalRole::Member, 100), 1).unwrap();
+    let record = ready(AccessReader::read(&store, &credential)).unwrap();
+    let held: Vec<_> = record
+        .credential
+        .grants()
+        .iter()
+        .map(|grant| grant.action().as_str())
+        .collect();
+    for permission in nessa_types::permissions::WORK {
+        assert!(held.contains(&permission), "{permission}");
+    }
+}
+
 #[test]
 fn the_feed_removes_and_adds_back_and_a_token_never_revives() {
     let directory = tempfile::tempdir().unwrap();

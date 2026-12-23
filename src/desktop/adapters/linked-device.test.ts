@@ -1,3 +1,4 @@
+import { ownerPhonePermissions } from "@nessa/client"
 import { expect, it } from "vitest"
 import { outsidePrincipal } from "../installed-apps/model/outside-keys"
 import { linkedDeviceOf } from "./linked-device"
@@ -17,20 +18,18 @@ const credential = (principalId: string, actions: string[]) => ({
 })
 
 it("never takes an outside app's key for a linked device, whatever its grants", () => {
-  const phone = [
-    "conversation.read",
-    "artifacts.change",
-    "issues.change",
-    "issues.read",
-    "projects.read",
-    "sessions.change",
-    "sessions.read",
-    "server.read",
-  ]
+  const phone = [...ownerPhonePermissions]
   expect(linkedDeviceOf(credential("person", phone), "mine")).toMatchObject({
     fullAccess: true,
   })
   expect(
     linkedDeviceOf(credential(outsidePrincipal("1", "Board", 256), phone), "mine"),
   ).toBeUndefined()
+})
+
+it("still lists a phone paired before the permissions were split, so it can be removed", () => {
+  const before = ["conversation.read", "conversation.write", "server.read"]
+  expect(linkedDeviceOf(credential("person", before), "mine")).toMatchObject({
+    fullAccess: false,
+  })
 })

@@ -13461,6 +13461,17 @@ export const workPermissions = [
   "window.change",
   "window.read",
 ] as const
+/** What an owner's phone is given, in the order the gateway issues it. */
+export const ownerPhonePermissions = [
+  "conversation.read",
+  "artifacts.change",
+  "issues.change",
+  "issues.read",
+  "projects.read",
+  "sessions.change",
+  "sessions.read",
+  "server.read",
+] as const
 export const ProductHandshakeMethod = "session.authenticate" as const
 export const productReadyMethods = [
   "auth.session",

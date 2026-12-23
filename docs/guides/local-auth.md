@@ -126,10 +126,11 @@ this protocol and automatically loads its own credential through the native host
 `server.read`, `conversation.read`, `credential.manage`, and every permission of a
 person's own work (below). The owner credential `auth init` writes carries the same; `conversation.read`
 is what lets it pair a device, whose consent is to read conversations. Credentials
-issued before keep the grants they were issued with: run `auth recover-owner` (below)
-to bring the owner credential to the current grants, and re-provision the panel with
-`auth provision-surface --local --surface-id nessa-panel`.
-Use `auth init --local --owner-token-file /absolute/new.token --chat-grants server.read,sessions.read,sessions.change`
+issued before keep the grants they were issued with, and one that held
+`conversation.write` can do none of a person's own work: run `auth recover-owner`
+(below) to bring the owner credential to the current grants, and re-provision the
+panel with `auth provision-surface --local --surface-id nessa-panel`.
+Use `auth init --local --owner-token-file /absolute/new.token --chat-grants server.read,projects.read,sessions.read,sessions.change`
 to restrict initial chat access. Client metadata never grants permissions.
 
 ## What a credential may do
@@ -535,7 +536,7 @@ Tauri development retains its existing HTTP dev server. This does not add a
 remote gateway deployment or install a trusted CA automatically.
 
 Provision a dedicated browser surface token using the offline surface command
-above with `--surface-id nessa-browser --grants server.read,sessions.read,sessions.change,projects.read,issues.read`,
+above with `--surface-id nessa-browser --grants server.read,sessions.read,sessions.change,projects.read,issues.read,artifacts.change`,
 or the [permissions](#what-a-credential-may-do) that browser needs.
 Its token file is `auth/surfaces/nessa-browser.token` under the selected namespace.
 Provisioning is an offline command: follow the existing gateway-stop requirement.

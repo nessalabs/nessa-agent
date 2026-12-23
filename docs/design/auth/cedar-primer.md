@@ -338,11 +338,11 @@ Recipient
   role: string
 
 Actions on an Actor            Request context
-  server.read                    (none)
+  server.read                    permission: string, the action asked
   credential.manage
   conversation.read
   sessions.change                  and one for each other permission of a
-                                   person's own work; permission: string
+                                   person's own work
   environment.serve
 
 credential.hold on a Holder      action: string, path: string

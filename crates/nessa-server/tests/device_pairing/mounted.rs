@@ -875,7 +875,13 @@ async fn grants(data: &Path, token: &str) -> Vec<String> {
 }
 
 fn owner_grants() -> Vec<&'static str> {
-    nessa_types::permissions::work_and(&["conversation.read", "credential.manage", "server.read"])
+    let mut grants = nessa_types::permissions::work_and(&[
+        "conversation.read",
+        "credential.manage",
+        "server.read",
+    ]);
+    grants.sort_unstable();
+    grants
 }
 
 /// Row S17 (panel): the default `nessa-panel` surface carries the owner set,
@@ -930,7 +936,7 @@ async fn recovered_old_owner_can_pair_devices() {
         let issued = store
             .recover_owner(
                 "old-owner".into(),
-                &nessa_types::permissions::work_and(&["server.read", "credential.manage"]),
+                &["server.read", "sessions.change", "credential.manage"],
                 RuntimeClock.unix_seconds(),
                 None,
             )
@@ -947,6 +953,11 @@ async fn recovered_old_owner_can_pair_devices() {
             issued.metadata.audience_id,
         )
     };
+    let registry = data.join("ci/auth/credentials.v1.json");
+    let text = std::fs::read_to_string(&registry).unwrap();
+    let with_old_word = text.replace("\"sessions.change\"", "\"conversation.write\"");
+    assert_ne!(text, with_old_word);
+    std::fs::write(&registry, with_old_word).unwrap();
     gateway.token = old.clone();
     let server = tokio::task::block_in_place(|| gateway.start());
     let refused =

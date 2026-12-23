@@ -9,7 +9,7 @@
  * share to it is admitted stays the gateway's to say
  * (`share_target_not_paired`); this only decides what is offered.
  */
-import type { CredentialMetadata } from "@nessa/client"
+import { ownerPhonePermissions, type CredentialMetadata } from "@nessa/client"
 import { isOutsidePrincipal } from "../installed-apps/model/outside-keys"
 import type { LinkedDevice } from "../model/linked-device"
 
@@ -26,18 +26,15 @@ export function linkedDeviceOf(
     return undefined
   const actions = credential.grants.map((grant) => grant.action).join(" ")
   const fullAccess = actions === OWNER_PHONE_ACTIONS
-  if (!fullAccess && actions !== "conversation.read") return undefined
+  if (!fullAccess && actions !== "conversation.read" && actions !== RETIRED_PHONE_ACTIONS)
+    return undefined
   return { credentialId: credential.id, issuedAt: credential.issuedAt, fullAccess }
 }
 
-/** The owner phone's grants, in the order the gateway issues them. */
-const OWNER_PHONE_ACTIONS = [
-  "conversation.read",
-  "artifacts.change",
-  "issues.change",
-  "issues.read",
-  "projects.read",
-  "sessions.change",
-  "sessions.read",
-  "server.read",
-].join(" ")
+const OWNER_PHONE_ACTIONS = ownerPhonePermissions.join(" ")
+
+/**
+ * What a phone held before each kind of work had its own permission. It can do
+ * none of that work now, and stays listed so that it can be removed.
+ */
+const RETIRED_PHONE_ACTIONS = "conversation.read conversation.write server.read"
