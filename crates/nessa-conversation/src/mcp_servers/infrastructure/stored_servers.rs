@@ -22,7 +22,7 @@ use crate::mcp_servers::domain::{
     stored_revision, ConfigurationKey, ConfiguredMcpServer, RemoteConfigured, StdioServer,
     StoredMcpServer,
 };
-use nessa_sdk::infrastructure::acp::sessions::MAX_MCP_SERVER_NAME_BYTES;
+use nessa_sdk::application::agent_execution::mcp_servers::MAX_MCP_SERVER_NAME_BYTES;
 use serde::{
     de::{MapAccess, Visitor},
     Deserialize, Deserializer, Serialize,

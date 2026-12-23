@@ -2,6 +2,7 @@ use super::super::slot_reads::{SlotJob, SlotKey};
 use super::super::slots::{SlotError, SlotName};
 use super::super::writes::{ProviderWrite, WriteJob, WriteOutcome, WriteRefusal};
 use super::*;
+use crate::core::local_programs::ProgramStart;
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_issues::application::{
     IssueStore, ProviderWriteJournal, SourceKind, SourceStore, WriteAct,
@@ -106,13 +107,14 @@ impl World {
     }
 
     async fn run(&self, node: &Path, scopes: &[String], check_only: bool) -> MirrorAudit {
-        let mut process = crate::core::infrastructure::process::start(
-            node,
-            &[script().into_os_string()],
-            self.directory.path(),
-            Vec::new(),
-        )
-        .unwrap();
+        let mut process = crate::core::local_programs::tests::supervised()
+            .start(ProgramStart {
+                executable: node,
+                arguments: &[script().into_os_string()],
+                workspace: self.directory.path(),
+                environment: &[],
+            })
+            .unwrap();
         let input = std::mem::replace(&mut process.input, Box::new(tokio::io::sink()));
         let output = std::mem::replace(&mut process.output, Box::new(tokio::io::empty()));
         let client = Client::open(
@@ -163,13 +165,14 @@ impl World {
         cut: Option<Duration>,
         journal: Arc<dyn ProviderWriteJournal>,
     ) -> Option<WriteOutcome> {
-        let mut process = crate::core::infrastructure::process::start(
-            node,
-            &[script().into_os_string()],
-            self.directory.path(),
-            Vec::new(),
-        )
-        .unwrap();
+        let mut process = crate::core::local_programs::tests::supervised()
+            .start(ProgramStart {
+                executable: node,
+                arguments: &[script().into_os_string()],
+                workspace: self.directory.path(),
+                environment: &[],
+            })
+            .unwrap();
         let input = std::mem::replace(&mut process.input, Box::new(tokio::io::sink()));
         let output = std::mem::replace(&mut process.output, Box::new(tokio::io::empty()));
         let client = Client::open(
@@ -237,13 +240,14 @@ impl World {
     }
 
     async fn slot(&self, node: &Path, mut job: SlotJob) -> SlotJob {
-        let mut process = crate::core::infrastructure::process::start(
-            node,
-            &[script().into_os_string()],
-            self.directory.path(),
-            Vec::new(),
-        )
-        .unwrap();
+        let mut process = crate::core::local_programs::tests::supervised()
+            .start(ProgramStart {
+                executable: node,
+                arguments: &[script().into_os_string()],
+                workspace: self.directory.path(),
+                environment: &[],
+            })
+            .unwrap();
         let input = std::mem::replace(&mut process.input, Box::new(tokio::io::sink()));
         let output = std::mem::replace(&mut process.output, Box::new(tokio::io::empty()));
         let client = Client::open(

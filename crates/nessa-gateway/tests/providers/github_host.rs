@@ -41,15 +41,16 @@ impl ProviderProcesses for Scripted {
     fn start(&self, data: &Path, _lease: &GithubLease) -> Result<HarnessProcess, NotStarted> {
         assert!(data.is_dir(), "each owner's provider has its own directory");
         self.started.fetch_add(1, Ordering::SeqCst);
-        let process = crate::core::infrastructure::process::start(
-            &self.node,
-            &[Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../scripts/providers/mcp-scripted-provider.mjs")
-                .into_os_string()],
-            &self.world,
-            Vec::new(),
-        )
-        .map_err(|_| NotStarted::Failed)?;
+        let process = crate::core::local_programs::tests::supervised()
+            .start(ProgramStart {
+                executable: &self.node,
+                arguments: &[Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../scripts/providers/mcp-scripted-provider.mjs")
+                    .into_os_string()],
+                workspace: &self.world,
+                environment: &[],
+            })
+            .map_err(|_| NotStarted::Failed)?;
         Ok(HarnessProcess {
             input: process.input,
             output: process.output,

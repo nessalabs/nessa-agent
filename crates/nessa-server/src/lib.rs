@@ -8,6 +8,7 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 mod bootstrap;
 pub mod composition;
+mod infrastructure;
 pub use nessa_conversation as conversation;
 #[cfg(unix)]
 pub use nessa_gateway::workspaces;

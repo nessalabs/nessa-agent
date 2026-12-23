@@ -140,11 +140,9 @@ impl ClaudeProfile {
 pub(crate) fn forwarded_session_settings(
     config: &AcpConfig,
 ) -> impl Iterator<Item = (&String, &Value)> {
-    config
-        .provider_settings
-        .session
-        .iter()
-        .filter(|(key, _)| crate::sessions::PROVIDER_SESSION_KEYS.contains(&key.as_str()))
+    config.provider_settings.session.iter().filter(|(key, _)| {
+        nessa_types::agents::vendors::claude::FORWARDED_SETTINGS.contains(&key.as_str())
+    })
 }
 
 impl AcpProfile for ClaudeProfile {

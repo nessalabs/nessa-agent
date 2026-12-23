@@ -25,8 +25,9 @@ person can close it
   the login its `terminal_sign_in` command makes when Nessa keeps no key for
   it. `agents.describe` publishes it as `ownSignIn`. The gateway's vendor part
   (`crates/nessa-gateway/src/agents/infrastructure/vendors/kiro.rs`) owns how
-  to ask that login and where it lives. A test pairs the vendor part with the
-  descriptor flag in both directions.
+  to ask that login; the SDK Kiro binding (`own_login`) owns the environment it is
+  asked in and where it lives. A test on each side pairs it with the descriptor
+  flag in both directions.
 - A kept key is read first, and when one exists the login is not asked about.
   When there is no key, readiness and a cold launch both run the same keyed
   observation (`CurrentAgentResolver::observe_keyed`), so they cannot disagree.

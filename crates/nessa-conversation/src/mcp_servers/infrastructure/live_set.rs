@@ -23,9 +23,9 @@ use crate::mcp_servers::application::{LiveServerSet, LiveSetKept, ServerProblem}
 use crate::mcp_servers::domain::{
     ConfiguredMcpServer, StdioServer, StoredMcpServer, MANAGED_SERVER_NAME,
 };
-use nessa_sdk::infrastructure::{
-    acp::sessions::{McpServerProblem, StdioMcpServer},
-    mcp::{configuration_problem, McpServerLaunch, McpServers, RemoteMcpServer},
+use nessa_sdk::{
+    application::agent_execution::mcp_servers::{McpServerProblem, StdioMcpServer},
+    infrastructure::mcp::{configuration_problem, McpServerLaunch, McpServers, RemoteMcpServer},
 };
 use std::{collections::BTreeMap, ffi::OsString, path::PathBuf};
 

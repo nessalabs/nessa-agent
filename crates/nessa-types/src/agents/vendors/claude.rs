@@ -4,6 +4,17 @@ use crate::agents::launch::{
 };
 use crate::agents::{AccountKind, AgentCredentialKind, AgentDescriptor, Credential};
 
+/// The settings of a person's own Claude settings file that a launch passes
+/// on: the provider's model mapping and credential helpers. Every other key
+/// stays behind.
+pub const FORWARDED_SETTINGS: [&str; 5] = [
+    "modelOverrides",
+    "awsAuthRefresh",
+    "awsCredentialExport",
+    "gcpAuthRefresh",
+    "apiKeyHelper",
+];
+
 /// Claude's facts.
 pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     name: named("claude"),

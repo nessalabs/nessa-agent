@@ -1660,8 +1660,11 @@ fn github_provider(
         .filter_map(|name| Some(((*name).to_owned(), std::env::var(name).ok()?)))
         .collect();
     let sign_ins = connections?;
-    let processes =
-        nessa_gateway::providers::github_host::ServeGithub::new(executable, environment)?;
+    let processes = nessa_gateway::providers::github_host::ServeGithub::new(
+        executable,
+        environment,
+        Arc::new(crate::infrastructure::SupervisedPrograms),
+    )?;
     Some(super::issues::GithubProvider {
         processes: Arc::new(processes),
         sign_ins,
@@ -1694,6 +1697,7 @@ fn issue_provider(
         std::env::var("NESSA_ISSUE_PROVIDER_ORGANIZATION").ok()?,
         std::env::var("NESSA_ISSUE_PROVIDER_PRINCIPAL").ok()?,
         namespace.join("provider-probe-audit"),
+        Arc::new(crate::infrastructure::SupervisedPrograms),
     )?;
     let probe = if mcp {
         let (mirrors, journal) = mirrors?;
@@ -3380,7 +3384,7 @@ fn agent_accounts(
     };
     use nessa_gateway::agents::infrastructure::accounts::{
         agent_accounts_path, CedarAgentAccountPolicy, DiskAccountFolders, KeychainAccountKeys,
-        ProcessAccountSignOut, RandomAccountIds, SqliteAgentAccounts, SystemProcessGroups,
+        RandomAccountIds, SqliteAgentAccounts, SystemProcessGroups,
     };
     let unavailable = |_| RunError::Agent("the agent accounts store could not be opened".into());
     let store = SqliteAgentAccounts::open(&agent_accounts_path(directory)).map_err(unavailable)?;
@@ -3408,7 +3412,7 @@ fn agent_accounts(
     .with_keys(Arc::new(KeychainAccountKeys::new(credentials)))
     .with_removal(
         Arc::new(nessa_gateway::agents::application::NoIdleHarnesses),
-        Arc::new(ProcessAccountSignOut),
+        Arc::new(crate::infrastructure::ProcessAccountSignOut),
     );
     #[cfg(unix)]
     let accounts = accounts.with_programs(Arc::new(host));

@@ -6,7 +6,10 @@ use nessa_sdk::{
         agent_execution::prompts::SystemPrompt, common::value_objects::TokenLimits,
         model_metadata::entities::ModelMetadata,
     },
-    infrastructure::acp::sessions::AcpConfig,
+    infrastructure::acp::{
+        sessions::AcpConfig,
+        vendors::{bind, AcpProgram, BindingRequest},
+    },
 };
 use nessa_sdk::{
     application::{
@@ -21,6 +24,7 @@ use nessa_sdk::{
 };
 use nessa_types::agents::launch::AdmitAll;
 use std::{
+    collections::BTreeMap,
     path::Path,
     sync::{
         atomic::{AtomicUsize, Ordering},
@@ -171,7 +175,7 @@ fn launched(
     LaunchedProvider::launch(
         LaunchIdentity::default_of(AgentId::CLAUDE),
         Arc::new(AdmitAll),
-        request,
+        Arc::new(AcpProgram::new(AgentId::CLAUDE, request)),
         Some(credentials),
     )
     .unwrap()
@@ -236,7 +240,7 @@ fn context_restoration_delegates_without_reading_credentials() {
             failure,
         });
         let provider = fixture_provider(root.path(), credentials.clone());
-        let claude = bind(AgentId::CLAUDE, provider.request.clone())
+        let claude = bind(AgentId::CLAUDE, fixture_request(root.path()))
             .unwrap()
             .provider;
         for admitted in [false, true] {
@@ -263,7 +267,7 @@ fn an_invalid_configuration_is_refused_before_any_credential_read() {
         LaunchedProvider::launch(
             LaunchIdentity::default_of(AgentId::CLAUDE),
             Arc::new(AdmitAll),
-            request,
+            Arc::new(AcpProgram::new(AgentId::CLAUDE, request)),
             Some(credentials.clone()),
         ),
         Err(AgentError::Configuration(_))
@@ -591,14 +595,17 @@ fn gated_fixture(root: &Path, gate: Arc<RecordingGate>) -> Arc<LaunchedProvider>
     LaunchedProvider::launch(
         LaunchIdentity::default_of(AgentId::CLAUDE),
         gate,
-        request(
-            config,
-            template.model,
-            TokenLimits::new(900, 100).unwrap(),
-            template.audit,
-            prompt,
-            root,
-        ),
+        Arc::new(AcpProgram::new(
+            AgentId::CLAUDE,
+            request(
+                config,
+                template.model,
+                TokenLimits::new(900, 100).unwrap(),
+                template.audit,
+                prompt,
+                root,
+            ),
+        )),
         None,
     )
     .unwrap()
@@ -678,7 +685,7 @@ async fn spec_kirosi_007_opened() {
         LaunchedProvider::launch(
             LaunchIdentity::default_of(AgentId::KIRO),
             Arc::new(AdmitAll),
-            request,
+            Arc::new(AcpProgram::new(AgentId::KIRO, request)),
             Some(records.clone()),
         )
         .unwrap()
@@ -712,7 +719,10 @@ async fn native_in_process_launch_records_a_subscription_lease_until_retired() {
     let codex = LaunchedProvider::launch(
         LaunchIdentity::default_of(AgentId::CODEX),
         Arc::new(AdmitAll),
-        model_request(root.path(), "openai", "gpt-5.4"),
+        Arc::new(AcpProgram::new(
+            AgentId::CODEX,
+            model_request(root.path(), "openai", "gpt-5.4"),
+        )),
         Some(records.clone()),
     )
     .unwrap()

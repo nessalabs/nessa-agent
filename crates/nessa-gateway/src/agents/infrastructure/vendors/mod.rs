@@ -177,24 +177,16 @@ pub(crate) fn sign_ins() -> HashMap<AgentId, SignIn> {
     ])
 }
 
-/// How an agent that signs in with a kept key asks for, and finds, the login
-/// its own `terminal_sign_in` command makes, for when Nessa keeps no key.
-#[derive(Clone, Copy)]
-pub struct OwnSignIn {
-    /// Whether the agent, run as the given launch, says it is signed in.
-    pub status: fn(&AgentLaunchFiles) -> Result<bool, ProbeFailure>,
-    /// The folder that login lives in under a launch's environment.
-    pub folder: fn(&BTreeMap<OsString, OsString>) -> Option<PathBuf>,
-}
+/// Asks an agent whether it is signed in on its own login, by running the
+/// program of the given launch in exactly that launch's environment.
+pub type OwnSignInStatus = fn(&AgentLaunchFiles) -> Result<bool, ProbeFailure>;
 
-/// The own login of `agent`, when it can run on one: exactly the agents whose
-/// descriptor's `ApiKeyLaunch::own_sign_in` is set (a test pairs the two), on
-/// a platform where a launch can link that login into its private home.
-pub fn own_sign_in(agent: AgentId) -> Option<OwnSignIn> {
-    (cfg!(unix) && agent == AgentId::KIRO).then_some(OwnSignIn {
-        status: kiro::sign_in,
-        folder: nessa_sdk::infrastructure::acp::vendors::kiro::sessions::data_folder,
-    })
+/// How `agent` says it is signed in on the login its own `terminal_sign_in`
+/// makes, for when Nessa keeps no key: exactly the agents whose descriptor's
+/// `ApiKeyLaunch::own_sign_in` is set (a test pairs the two), on a platform
+/// where a launch can link that login into its private home.
+pub fn own_sign_in(agent: AgentId) -> Option<OwnSignInStatus> {
+    (cfg!(unix) && agent == AgentId::KIRO).then_some(kiro::sign_in)
 }
 
 #[cfg(test)]
