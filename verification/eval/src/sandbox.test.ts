@@ -75,7 +75,8 @@ describe("world.sandbox.root helpers and harness", () => {
       assert.match(text, /unshare -m --propagation private/)
       assert.match(text, /unshare -n --pid --fork --kill-child --mount-proc/)
       assert.match(text, /sandbox-netns-inside\.ts/)
-      assert.match(text, /netns-ready.*?\.\$\$/)
+      assert.match(text, /mktemp -u '[^']*netns-ready\.XXXXXX'/)
+      assert.ok(text.indexOf("mktemp -u") < text.indexOf("unshare -n"))
       assert.match(text, /'\/opt\/nessa-sandbox-runner'/)
 
       assert.equal(existsSync(socket), true)
@@ -116,7 +117,7 @@ describe("world.sandbox.root helpers and harness", () => {
         /127\.0\.0\.1:80@\/run\/local\.sock,203\.0\.113\.10:443@\/run\/site\.sock/,
       )
       assert.equal(text.match(/ip addr add/g)?.length, 1)
-      assert.match(text, /"\$view\/opt\/nessa\/agents\/claude\/claude-agent-acp"/)
+      assert.match(text, /"\$view"'\/opt\/nessa\/agents\/claude\/claude-agent-acp'/)
       assert.ok(text.indexOf("echo prepared") < text.indexOf("unshare -n"))
       assert.equal(
         readFileSync(join(dir, "agent-claude"), "utf8"),

@@ -59,12 +59,26 @@ export function sandboxRunnerExecutable(
   )
 }
 
-const SANDBOX_AGENT_PROGRAMS: Readonly<Partial<Record<AgentKind, string>>> = {
-  claude: "opt/nessa/agents/claude/claude-agent-acp",
-  codex: "opt/nessa/agents/codex/codex-acp",
+const shellQuote = (word: string) => `'${word.replaceAll("'", "'\\''")}'`
+
+export function sandboxAgentProgram(kind: AgentKind): string {
+  const launches = JSON.parse(
+    readFileSync(
+      join(repoRoot, "verification/agents/golden/sandbox-launch.json"),
+      "utf8",
+    ),
+  ) as Record<string, { readonly spec: { readonly executable: string } }>
+  if (!Object.hasOwn(launches, kind))
+    throw new Error(`no ${kind} agent runs in a sandbox`)
+  return launches[kind]!.spec.executable
 }
 
-const shellQuote = (word: string) => `'${word.replaceAll("'", "'\\''")}'`
+export function openAgentControlSteps(control: string): readonly string[] {
+  return [
+    `chmod o+x ${shellQuote(dirname(control))} ${shellQuote(dirname(dirname(control)))}`,
+    `chmod -R a+rwX ${shellQuote(control)}`,
+  ]
+}
 
 export function sandboxRunnerPids(sandboxesDir: string): readonly SandboxRunnerRow[] {
   const instancesDir = join(sandboxesDir, "instances")
@@ -150,15 +164,14 @@ function sandboxAgentSteps(
 ): readonly string[] {
   if (agents.length === 0) return []
   const install = agents.flatMap((agent) => {
-    const program = SANDBOX_AGENT_PROGRAMS[agent.kind]
-    if (program === undefined) throw new Error(`no ${agent.kind} agent runs in a sandbox`)
+    const program = sandboxAgentProgram(agent.kind)
     const source = join(scratch, `agent-${agent.kind}`)
     const argv = [agent.command, ...agent.stagedRuntime, ...agent.args]
     writeFileSync(source, `#!/bin/sh\nexec ${argv.map(shellQuote).join(" ")}\n`)
     return [
-      `mkdir -p "$view/${dirname(program)}"`,
-      `install -m 755 ${shellQuote(source)} "$view/${program}"`,
-      `chmod -R a+rwX ${shellQuote(agent.control)}`,
+      `mkdir -p "$view"${shellQuote(dirname(program))}`,
+      `install -m 755 ${shellQuote(source)} "$view"${shellQuote(program)}`,
+      ...openAgentControlSteps(agent.control),
     ]
   })
   return [
@@ -213,8 +226,7 @@ export function writeSandboxWrapper(
   const insideScript = [
     "ip link set lo up",
     ...[...addresses].map((address) => `ip addr add ${shellQuote(address)}/32 dev lo`),
-    `ready=${shellQuote(readyPrefix)}.$$`,
-    'rm -f "$ready"',
+    'ready="$0"',
     `${shellQuote(process.execPath)} ${shellQuote(bridge)} ${shellQuote(forwardSpec)} "$ready" &`,
     "tries=0",
     'while [ ! -e "$ready" ] && [ "$tries" -lt 200 ]; do sleep 0.05; tries=$((tries + 1)); done',
@@ -230,7 +242,8 @@ export function writeSandboxWrapper(
     "unset NESSA_EVAL_NETNS_ENTERED",
     ...sandboxAgentSteps(scratch, inside.agents ?? []),
     ...(inside.steps ?? []),
-    `exec unshare -n --pid --fork --kill-child --mount-proc sh -c ${shellQuote(insideScript)} sh ${shellQuote(runner)} "$@"`,
+    `ready="$(mktemp -u ${shellQuote(`${readyPrefix}.XXXXXX`)})"`,
+    `exec unshare -n --pid --fork --kill-child --mount-proc sh -c ${shellQuote(insideScript)} "$ready" ${shellQuote(runner)} "$@"`,
     "",
   ].join("\n")
   writeFileSync(wrapper, script, { mode: 0o755 })
@@ -277,8 +290,6 @@ export function sandbox(options: SandboxGatewayOptions = {}): HarnessVariant {
           `no sandbox runner at ${runner} (build it with cargo build -p nessa-sandbox-runner, or set NESSA_SANDBOX_RUNNER)`,
         )
       const root = dirname(context.controlDir)
-      if (context.agents !== undefined && context.agents.length > 0)
-        chmodSync(root, 0o711)
       const directory = join(root, "gateway")
       const scratch = join(root, "sandbox")
       mkdirSync(directory, { mode: 0o700 })

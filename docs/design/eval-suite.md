@@ -166,7 +166,8 @@ service adds it there once.
 `eval.yml` runs the `enterprise` area as root, because a sandbox gets its own
 network, processes and users. Its `ci.json` requires `world.sandbox.root` in the
 `merge`, `full` and `nightly` tiers, so a runner without root fails the area
-instead of leaving those checks unreached. The `pr` tier runs without root and
+instead of leaving those checks unreached. The other sandbox checks in the area
+then drop to an unprivileged user themselves. The `pr` tier runs without root and
 reports them as not reached.
 
 The `pr` tier runs with `--changed-from` on pull requests and every area on
