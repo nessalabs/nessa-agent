@@ -21,11 +21,15 @@ model:
 # Eval sandbox
 
 A root sandbox world (`gateway.sandbox()`) runs a gateway configured with
-`NESSA_SANDBOX_PROVIDER=local-process` and an isolated mount/network-namespace
-runner wrapper (`unshare -m`, `unshare -n`), bridged back to the gateway's port
+`NESSA_SANDBOX_PROVIDER=local-process` and a runner wrapper with its own mounts,
+network and processes (`unshare -m`, then `unshare -n --pid`), bridged back to the gateway's port
 over Unix-domain sockets. The process supervisor lifetime stays on
 [Eval world](eval-world.md); this page owns the ordering between the host
 forward bridge, the gateway, and sandbox runner leaf processes.
+
+The wrapper installs each of the world's mock agents where the product looks for
+it. `runner.pid` names the outer `unshare`: ending it ends every process in that
+sandbox, and no other sandbox can reach them.
 
 ## Lifecycle
 
