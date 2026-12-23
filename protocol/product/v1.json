@@ -28362,19 +28362,10 @@
       },
       "required": ["liveId", "writerId", "canWrite", "head", "parts"]
     },
-    "DocTypingKeyParams": {
+    "DocPersonKeyResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Ask for the key that locks the caller's own unsaved typing in one doc while it waits on the caller's disk.",
-      "properties": {
-        "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." }
-      },
-      "required": ["artifactId"]
-    },
-    "DocTypingKeyResult": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "The same key every time for one person and one artifact id, and another key for anyone else. It says nothing about whether the artifact exists or may be opened.",
+      "description": "The key that locks what the caller's computers keep of live docs. It is the same every time for one person, and nobody else gets it. It says nothing about which artifacts exist or may be opened.",
       "properties": {
         "key": {
           "type": "string",

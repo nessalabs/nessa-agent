@@ -12289,12 +12289,7 @@ pub struct DocJoinResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DocTypingKeyParams {
-    pub artifact_id: ArtifactId,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DocTypingKeyResult {
+pub struct DocPersonKeyResult {
     pub key: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -14207,7 +14202,7 @@ pub mod product_method {
     pub const FOLDER_MOVE: &str = "folder.move";
     pub const FOLDER_DELETE: &str = "folder.delete";
     pub const DOC_JOIN: &str = "doc.join";
-    pub const DOC_TYPING_KEY: &str = "doc.typingKey";
+    pub const DOC_PERSON_KEY: &str = "doc.personKey";
     pub const DOC_PART: &str = "doc.part";
     pub const DOC_CHANGE: &str = "doc.change";
     pub const DOC_PRESENCE: &str = "doc.presence";
@@ -14891,7 +14886,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "folder.move",
     "folder.delete",
     "doc.join",
-    "doc.typingKey",
+    "doc.personKey",
     "doc.part",
     "doc.change",
     "doc.presence",
@@ -15402,7 +15397,7 @@ pub enum ProductMethod {
     FolderMove,
     FolderDelete,
     DocJoin,
-    DocTypingKey,
+    DocPersonKey,
     DocPart,
     DocChange,
     DocPresence,
@@ -15851,7 +15846,7 @@ impl ProductMethod {
         ProductMethod::FolderMove,
         ProductMethod::FolderDelete,
         ProductMethod::DocJoin,
-        ProductMethod::DocTypingKey,
+        ProductMethod::DocPersonKey,
         ProductMethod::DocPart,
         ProductMethod::DocChange,
         ProductMethod::DocPresence,
@@ -16307,7 +16302,7 @@ impl ProductMethod {
             "folder.move" => Some(ProductMethod::FolderMove),
             "folder.delete" => Some(ProductMethod::FolderDelete),
             "doc.join" => Some(ProductMethod::DocJoin),
-            "doc.typingKey" => Some(ProductMethod::DocTypingKey),
+            "doc.personKey" => Some(ProductMethod::DocPersonKey),
             "doc.part" => Some(ProductMethod::DocPart),
             "doc.change" => Some(ProductMethod::DocChange),
             "doc.presence" => Some(ProductMethod::DocPresence),
@@ -16760,7 +16755,7 @@ impl ProductMethod {
             ProductMethod::FolderMove => "folder.move",
             ProductMethod::FolderDelete => "folder.delete",
             ProductMethod::DocJoin => "doc.join",
-            ProductMethod::DocTypingKey => "doc.typingKey",
+            ProductMethod::DocPersonKey => "doc.personKey",
             ProductMethod::DocPart => "doc.part",
             ProductMethod::DocChange => "doc.change",
             ProductMethod::DocPresence => "doc.presence",
@@ -17211,7 +17206,7 @@ impl ProductMethod {
             ProductMethod::FolderMove => Some("conversation.write"),
             ProductMethod::FolderDelete => Some("conversation.write"),
             ProductMethod::DocJoin => Some("conversation.read"),
-            ProductMethod::DocTypingKey => Some("conversation.read"),
+            ProductMethod::DocPersonKey => Some("conversation.read"),
             ProductMethod::DocPart => Some("conversation.read"),
             ProductMethod::DocChange => Some("conversation.write"),
             ProductMethod::DocPresence => Some("conversation.read"),
@@ -17663,7 +17658,7 @@ impl ProductMethod {
             ProductMethod::FolderMove => false,
             ProductMethod::FolderDelete => false,
             ProductMethod::DocJoin => false,
-            ProductMethod::DocTypingKey => false,
+            ProductMethod::DocPersonKey => false,
             ProductMethod::DocPart => false,
             ProductMethod::DocChange => false,
             ProductMethod::DocPresence => false,
@@ -18113,7 +18108,7 @@ impl ProductMethod {
             ProductMethod::FolderMove => ProductLane::Controls,
             ProductMethod::FolderDelete => ProductLane::Controls,
             ProductMethod::DocJoin => ProductLane::ArtifactReads,
-            ProductMethod::DocTypingKey => ProductLane::Requests,
+            ProductMethod::DocPersonKey => ProductLane::Requests,
             ProductMethod::DocPart => ProductLane::ArtifactReads,
             ProductMethod::DocChange => ProductLane::Requests,
             ProductMethod::DocPresence => ProductLane::Requests,
@@ -18584,7 +18579,7 @@ impl ProductMethod {
             ProductMethod::FolderMove => Some(&["FolderChangeResult"]),
             ProductMethod::FolderDelete => Some(&["LibraryChangeResult"]),
             ProductMethod::DocJoin => Some(&["DocJoinResult"]),
-            ProductMethod::DocTypingKey => Some(&["DocTypingKeyResult"]),
+            ProductMethod::DocPersonKey => Some(&["DocPersonKeyResult"]),
             ProductMethod::DocPart => Some(&["DocPartResult"]),
             ProductMethod::DocChange => Some(&["DocChangeResult"]),
             ProductMethod::DocPresence => Some(&["EmptyResult"]),
@@ -19902,9 +19897,10 @@ impl ProductMethod {
             ProductMethod::DocJoin => {
                 ProductParams::DocJoin(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
             }
-            ProductMethod::DocTypingKey => ProductParams::DocTypingKey(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::DocPersonKey => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::DocPersonKey,
+                _ => return Err(ParamsRefused),
+            },
             ProductMethod::DocPart => {
                 ProductParams::DocPart(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
             }
@@ -20465,7 +20461,7 @@ pub enum ProductParams {
     FolderMove(FolderMoveParams),
     FolderDelete(FolderDeleteParams),
     DocJoin(DocJoinParams),
-    DocTypingKey(DocTypingKeyParams),
+    DocPersonKey,
     DocPart(DocPartParams),
     DocChange(DocChangeParams),
     DocPresence(DocPresenceParams),
@@ -20945,7 +20941,7 @@ impl ProductParams {
             ProductParams::FolderMove(_) => ProductMethod::FolderMove,
             ProductParams::FolderDelete(_) => ProductMethod::FolderDelete,
             ProductParams::DocJoin(_) => ProductMethod::DocJoin,
-            ProductParams::DocTypingKey(_) => ProductMethod::DocTypingKey,
+            ProductParams::DocPersonKey => ProductMethod::DocPersonKey,
             ProductParams::DocPart(_) => ProductMethod::DocPart,
             ProductParams::DocChange(_) => ProductMethod::DocChange,
             ProductParams::DocPresence(_) => ProductMethod::DocPresence,

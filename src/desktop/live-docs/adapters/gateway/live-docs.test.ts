@@ -24,7 +24,7 @@ function newApp(
   const { boxes, kill } = computer.start(time.after)
   const wire = connection({
     ...room.client("Ana"),
-    typingKey: async () => new Uint8Array(32).fill(7),
+    personKey: async () => new Uint8Array(32).fill(7),
   })
   const asked: string[] = []
   const docs = gatewayLiveDocs({

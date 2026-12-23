@@ -107,13 +107,11 @@ describe("live documents API", () => {
     expect(failed).toMatchObject({ refusal: undefined, code: undefined })
   })
 
-  it("gives the key that locks a person's typing in a document", async () => {
+  it("gives the key that locks what a person's computers keep", async () => {
     const session = wire(() => ({ key: toBase64(new Uint8Array(32).fill(7)) }))
-    const key = await createDocsApi(session).typingKey("artifact-1")
+    const key = await createDocsApi(session).personKey()
     expect(key).toEqual(new Uint8Array(32).fill(7))
-    expect(session.request).toHaveBeenCalledWith("doc.typingKey", {
-      artifactId: "artifact-1",
-    })
+    expect(session.request).toHaveBeenCalledWith("doc.personKey", {})
   })
 
   it("says no caret with no bytes", async () => {

@@ -1,4 +1,4 @@
-use super::typing::{TypingKey, TypingKeys};
+use super::person_keys::{PersonKey, PersonKeys};
 use super::wire::{signals, DocSignal, Told, PIECE_BYTES};
 use async_trait::async_trait;
 use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError};
@@ -25,7 +25,7 @@ pub type DocSignals = mpsc::Receiver<DocSignal>;
 pub struct DocHub {
     docs: Arc<LiveDocs>,
     people: Option<Arc<dyn PersonAdmin>>,
-    typing: Option<Arc<TypingKeys>>,
+    person_keys: Option<Arc<PersonKeys>>,
 }
 
 #[derive(Clone, Debug)]
@@ -74,12 +74,12 @@ impl DocHub {
         Self {
             docs,
             people,
-            typing: None,
+            person_keys: None,
         }
     }
 
-    pub fn with_typing_keys(mut self, keys: TypingKeys) -> Self {
-        self.typing = Some(Arc::new(keys));
+    pub fn with_person_keys(mut self, keys: PersonKeys) -> Self {
+        self.person_keys = Some(Arc::new(keys));
         self
     }
 
@@ -278,9 +278,9 @@ impl DocDesk {
         Ok(told)
     }
 
-    pub fn typing_key(&self, doc: &str) -> Option<TypingKey> {
-        let keys = self.hub.typing.as_ref()?;
-        Some(keys.key(&self.owner.organization, &self.owner.principal, doc))
+    pub fn person_key(&self) -> Option<PersonKey> {
+        let keys = self.hub.person_keys.as_ref()?;
+        Some(keys.key(&self.owner.organization, &self.owner.principal))
     }
 
     pub fn part(&self, live_id: &str, part: usize) -> Result<Option<Vec<u8>>, DocRefusal> {

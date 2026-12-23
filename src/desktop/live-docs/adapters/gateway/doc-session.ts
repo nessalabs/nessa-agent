@@ -267,7 +267,7 @@ function connect(
 
   const theirs = async (from: DocsApi) => {
     await openBox()
-    const next = await options.lockOf(await from.typingKey(artifactId))
+    const next = await options.lockOf(await from.personKey())
     typist ??= next.key
     if (typist !== next.key) throw new AnotherPerson()
     if (ended || lock !== undefined) return
