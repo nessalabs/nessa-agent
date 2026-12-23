@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::support::*;
-use nessa_cloud_contract::{LimitName, Mode, PageAccess, PageStanding, Refusal, ReleaseContent};
+use nessa_cloud_contract::{LimitName, Mode, PageAccess, Refusal, ReleaseContent};
 use nessa_cloud_sealing::{open_content, Field};
 use nessa_publish::{
     application::{Outcome, Pauses, Publish, PublishFirst, Shown, Want},
@@ -18,13 +18,6 @@ const CHANGES: [Operation; 7] = [
     Operation::Switch,
     Operation::Read,
 ];
-
-fn live(view: &nessa_publish::application::PageView) -> String {
-    match &view.page.standing {
-        PageStanding::Live { release, .. } => release.clone(),
-        other => panic!("not live: {other:?}"),
-    }
-}
 
 fn demanding(request: &str) -> Publish {
     let mut publish = first(request, "planner", public("trip"));

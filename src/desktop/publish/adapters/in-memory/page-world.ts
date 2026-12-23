@@ -146,6 +146,8 @@ function changed(held: HeldPage, change: KeptPageChange, tools: PageTools): Held
       return madeLive(held, { ...release, ...(what === undefined ? {} : { what }) })
     }
     case "make_live":
+      if (change.fromDraft && change.releaseId !== page.draft?.releaseId)
+        refuse({ kind: "changed_since" })
       if (change.releaseId === page.draft?.releaseId && !draftOf(held)?.hasLive)
         refuse({ kind: "changed_since" })
       return change.releaseId === page.draft?.releaseId

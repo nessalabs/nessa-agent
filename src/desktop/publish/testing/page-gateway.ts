@@ -360,6 +360,7 @@ export function pageGateway(
       change(params, {
         kind: "make_live",
         releaseId: own(params.release),
+        ...(params.fromDraft ? { fromDraft: true } : {}),
         ...onPage(params),
       }),
     "page.setAccess": (params) =>

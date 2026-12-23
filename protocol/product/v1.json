@@ -29082,6 +29082,10 @@
         "release": {
           "$ref": "#/$defs/CloudReleaseId",
           "description": "The release to show."
+        },
+        "fromDraft": {
+          "type": "boolean",
+          "description": "The release goes live because it is the page's draft. When someone closed or replaced that draft, the call is refused stale_change and changes nothing."
         }
       },
       "required": ["requestId", "pageId", "expectedChange", "release"]

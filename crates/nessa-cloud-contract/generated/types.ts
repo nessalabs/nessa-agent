@@ -1310,6 +1310,7 @@ export type SwitchPageRequest = {
   readonly requestId: RequestId
   readonly revision: Revision
   readonly release: ReleaseId
+  readonly fromDraft: boolean
 }
 
 export type TabValue = string
@@ -2292,7 +2293,7 @@ export type Operations = {
     readonly query: null
     readonly body: SwitchPageRequest
     readonly answer: Page
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | Paused | PageStopped | NotFound | Changed | RequestReused | ReleaseIncomplete | ReleaseGone | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | Paused | PageStopped | NotFound | Changed | RequestReused | ReleaseIncomplete | DraftChanged | ReleaseGone | SlowDown | TemporarilyUnavailable
   }
   takeDownPage: {
     readonly path: TakeDownPagePath

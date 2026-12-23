@@ -60,6 +60,7 @@ impl Pages {
             request_id: request_id(request, "switch"),
             revision: switch.revision,
             release: switch.release.clone(),
+            from_draft: switch.from_draft,
         };
         let sent = self
             .answered(sent_before, || {
@@ -83,7 +84,7 @@ impl Pages {
         let maybe_sent = refused.maybe_done;
         if !matches!(
             *refused.refusal,
-            Refusal::Changed { .. } | Refusal::ReleaseGone { .. }
+            Refusal::Changed { .. } | Refusal::DraftChanged { .. } | Refusal::ReleaseGone { .. }
         ) {
             if maybe_sent {
                 return Err(PageProblem::Unconfirmed);
