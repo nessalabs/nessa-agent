@@ -10,7 +10,7 @@ ring or sideways scroll on a tray opened with the pointer while keeping
 keyboard focus visible, opens Conversation details without an Approvals group,
 ignores sideways wheel swipes on Messages rows, and archives via `Shift+F10` with
 an Undo card that restores the conversation. A chat in it takes the same commands
-as in the desktop window: allow or deny a tool, answer a question, stop a turn.
+as in the desktop window: allow a tool, answer a question, stop a turn.
 
 Sources, each quoted where a rule below rests on it:
 
@@ -29,7 +29,7 @@ Sources, each quoted where a rule below rests on it:
 
 - **MENUPNL-001**: The menu-bar panel draws page-dot tabs with an expanded active bar, accent-styled sent bubbles, hover-delayed model hint, animated `+` tray with no Agent downloads and an Open Nessa app row that asks the host to open the main app, no focus ring and no sideways scroll on a tray opened by pointer while keyboard focus stays visible, Approvals-free Details sheet, inert Messages row swipes, and `Shift+F10` Archive with Undo restoration.
   Required scenarios: menu-panel-dots-bubble-controls-details-and-archive-undo, menu-panel-tray-pointer-focus-webkit
-- **MENUPNL-002**: From the menu-bar panel a person allows a tool the agent asks for, however long what it runs is, answers the agent's question, and stops a running turn. The gateway and the agent act on each as chosen, and the chat takes the next message.
+- **MENUPNL-002**: From the menu-bar panel a person allows a tool the agent asks for, also one with a long edit, answers the agent's question, and stops a running turn. The gateway and the agent act on each as chosen, and the chat takes the next message.
   Required scenarios: panel-allows-a-tool-answers-a-question-and-stops-a-turn
 
 ## Plan

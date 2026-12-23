@@ -459,16 +459,17 @@ function submissionFailure(error: unknown, agent?: string): unknown {
   return named ? new SubmissionRefusedError(named, cause, codeOf(error), agent) : cause
 }
 
-function controlOutcome(error: Refusal | CallFailed): ControlOutcome {
-  if (reviewSelection(error) === "consumed") return "applied"
-  return error.applied === "no" ? "refused" : "unknown"
-}
+const controlOutcome = (error: Refusal | CallFailed): ControlOutcome =>
+  error.applied === "no" ? "refused" : "unknown"
 
-function controlFailure(error: unknown): unknown {
+const answerOutcome = (error: Refusal | CallFailed): ControlOutcome =>
+  reviewSelection(error) === "consumed" ? "applied" : controlOutcome(error)
+
+function controlFailure(error: unknown, outcomeOf = controlOutcome): unknown {
   if (!endedCall(error)) return error
   const cause = said(error, conversationControlUnanswered)
   const named = wordFor(error)
-  const outcome = controlOutcome(error)
+  const outcome = outcomeOf(error)
   if (!named && outcome === "unknown") return cause
   const failed = new ControlFailedError(named, outcome, cause)
   failed.message = cause.message
@@ -848,7 +849,7 @@ export function gatewayEffects(
       try {
         await chat().answerReview(target, optionId)
       } catch (error) {
-        throw controlFailure(error)
+        throw controlFailure(error, answerOutcome)
       }
     },
     async answerQuestion(target, choices) {

@@ -165,7 +165,7 @@ export default story(
         abort,
         "the turn stopped in the panel to end",
       )
-      assert.notEqual(stopped?.status, "completed")
+      assert.equal(stopped?.status, "cancelled")
 
       await claude.queueTurn({
         steps: [{ do: "text", chunks: ["Back again."] }, { do: "end" }],

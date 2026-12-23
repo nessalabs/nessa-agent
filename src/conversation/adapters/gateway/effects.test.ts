@@ -1569,6 +1569,20 @@ it("reports a review the gateway consumed as applied, not as an untrustworthy an
   expect(error).toMatchObject({ reason: undefined, outcome: "applied" })
 })
 
+it("does not read a review taken while access was raised as the access having changed", async () => {
+  const effects = effectsAnswering({
+    "conversation.setApprovalMode": () => {
+      throw answerRefused("audit_unavailable", "consumed")
+    },
+  })
+  const error = await settling(
+    effects.setApprovalMode("00000000-0000-4000-8000-000000000001", "full"),
+  )
+  expect(error).toBeInstanceOf(Error)
+  expect(error).not.toBeInstanceOf(ControlFailedError)
+  expect(error).toMatchObject({ message: CONTROL_REFUSED })
+})
+
 it("leaves a review whose state the gateway could not prove genuinely unknown", async () => {
   const error = await answeredWith(answerRefused("audit_unavailable", "unknown"))
   expect(error).toBeInstanceOf(Error)
