@@ -139,12 +139,12 @@ test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names t
   assert.equal(expected["org.policy.set"], "OrgPolicyErrorCode")
   assert.equal(expected["apps.install"], "AppsErrorCode")
   assert.equal(expected["issue.create"], "IssueErrorCode")
-  assert.equal(expected["issue.page"], null)
+  assert.equal(expected["agents.list"], null)
   assert.equal(expected["apps.trusted"], null)
   assert.equal(expected["boat.save"], null)
 })
 
-const UNLISTED_METHODS = 179
+const UNLISTED_METHODS = 176
 
 test("[CONTRACT-010|test|no-enum-is-lost] a method keeps the error type it has", () => {
   const unlisted = published.filter(({ error }) => error === "UnlistedCode").length

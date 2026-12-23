@@ -1,26 +1,20 @@
 import {
   IssuePriority,
-  maxIssueCountsProjects,
   IssueStatus,
   type Issue,
   type IssueCard,
-  type IssueChanged,
   type IssueCursor,
   type IssueEntry,
   type IssueEntryAck,
-  type IssueGithubChanged,
   type IssueListResult,
   type IssueListParams,
-  type IssuePageResult,
+  type IssueFollowed,
+  type IssueChildrenResult,
   type IssueReadGithubResult,
   type IssueReadResult,
   type IssueReadTextResult,
-  type IssueSourceChanged,
-  type IssueCounts,
-  type IssueSubscribeResult,
 } from "../generated/product.js"
-import { fitsProductShape } from "./product-shape.js"
-import { validSubscriptionId } from "./subscription-validate.js"
+import { checkedChange, fitsProductShape } from "./product-shape.js"
 
 function invalid(what: string): never {
   throw new TypeError(`issue answer has invalid ${what}`)
@@ -165,69 +159,25 @@ export function issueList(value: unknown, request: IssueListParams): IssueListRe
   }
 }
 
-export function issueSubscribeResult(value: unknown): IssueSubscribeResult {
-  const item = record(value, "subscribe")
-  if (!validSubscriptionId(item.subscriptionId)) invalid("subscriptionId")
-  if (typeof item.resumed !== "boolean") invalid("resumed")
-  return {
-    subscriptionId: item.subscriptionId,
-    head: issueCursor(item.head, "head"),
-    resumed: item.resumed,
-  }
-}
-
-export function issuePage(value: unknown): IssuePageResult {
-  const item = record(value, "page")
-  if (typeof item.complete !== "boolean") invalid("page complete")
-  const issues = list(item.issues, "page issues").map(issueCard)
+export function issueChildren(value: unknown): IssueChildrenResult {
+  const item = record(value, "children")
+  if (typeof item.complete !== "boolean") invalid("children complete")
+  const issues = list(item.issues, "children").map(issueCard)
   if (item.cursor === undefined) {
-    if (!item.complete) invalid("page cursor")
+    if (!item.complete) invalid("children cursor")
     return { issues, complete: item.complete }
   }
   const cursor = {
-    number: whole(record(item.cursor, "page cursor").number, "page cursor"),
+    number: whole(record(item.cursor, "children cursor").number, "children cursor"),
   }
   return { issues, complete: item.complete, cursor }
 }
 
-export function issueChangedFrame(value: unknown): Omit<IssueChanged, "subscriptionId"> {
-  const item = record(value, "frame")
-  const after = issueCursor(item.after, "frame after")
-  const cursor = issueCursor(item.cursor, "frame cursor")
-  if (after.incarnation !== cursor.incarnation) invalid("frame incarnation")
-  const issues = list(item.issues, "frame issues").map(issueCard)
-  if (issues.length === 0 || issues.length > 64) invalid("frame size")
-  let last = after.changeSeq
-  for (const card of issues) {
-    if (card.changeSeq <= last) invalid("frame order")
-    last = card.changeSeq
-  }
-  if (last !== cursor.changeSeq) invalid("frame cursor")
-  return { after, cursor, issues }
-}
-
-export function issueCountsFrame(value: unknown): Omit<IssueCounts, "subscriptionId"> {
-  const item = record(value, "counts frame")
-  const projects = list(item.projects, "counts projects").map((each) => {
-    const count = record(each, "project count")
-    return {
-      projectId: text(count.projectId, "count project"),
-      open: whole(count.open, "open count"),
-    }
-  })
-  if (projects.length > maxIssueCountsProjects) invalid("counts size")
-  if (new Set(projects.map((each) => each.projectId)).size !== projects.length)
-    invalid("counts project repeated")
-  return { projects }
-}
-
 const syncStates = new Set(["off", "idle", "syncing"])
 
-export function issueSourceChangedFrame(
-  value: unknown,
-): Omit<IssueSourceChanged, "subscriptionId"> {
-  const item = record(value, "source frame")
-  const projectId = text(item.projectId, "source project")
+export function checkIssueSource(value: unknown): void {
+  const item = record(value, "source answer")
+  text(item.projectId, "source project")
   const source = record(item.source, "source")
   if (source.kind !== "nessa" && source.kind !== "github" && source.kind !== "provider")
     invalid("source kind")
@@ -248,18 +198,13 @@ export function issueSourceChangedFrame(
       source.repositoryId !== undefined)
   )
     invalid("provider source")
-  return {
-    projectId,
-    source: source as unknown as IssueSourceChanged["source"],
-    sync: sync as unknown as IssueSourceChanged["sync"],
-  }
 }
 
-export function issueGithubChangedFrame(
-  value: unknown,
-): Omit<IssueGithubChanged, "subscriptionId"> {
-  const item = record(value, "github frame")
-  return { issueId: text(item.issueId, "github issue") }
+export function issueFollowed(value: unknown): IssueFollowed {
+  const change = checkedChange("issue.follow", value) as IssueFollowed
+  if (Object.keys(change).length !== 1) invalid("change")
+  if (change.source) checkIssueSource(change.source)
+  return change
 }
 
 const pullStates = new Set(["open", "draft", "merged", "closed"])

@@ -166,10 +166,6 @@ impl LinkedWorkReads {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub fn head(&self) -> u64 {
-        self.lock().seq
-    }
-
     pub fn github_event(&self, owner: &str, repository: &str) {
         let repo = repository_key(owner, repository);
         let mut told: Vec<(Owner, ProjectId)> = Vec::new();
@@ -214,35 +210,16 @@ impl LinkedWorkReads {
         }
     }
 
-    pub fn changed_since(
-        &self,
-        owner: &Owner,
-        project: &ProjectId,
-        after: u64,
-    ) -> (Vec<IssueId>, u64) {
+    pub fn newest_changes(&self, owner: &Owner, project: &ProjectId) -> Vec<(IssueId, u64)> {
         let state = self.lock();
-        let mut seen: Vec<IssueId> = Vec::new();
+        let mut newest: Vec<(IssueId, u64)> = Vec::new();
         let changes = state.changes.get(&project_key(owner, project));
-        let gap = nessa_issues_core::linked_work::has_change_gap(
-            changes.and_then(|c| c.front().map(|(first, _)| *first)),
-            changes.map_or(0, VecDeque::len),
-            after,
-        );
-        if gap {
-            for ((held_owner, issue), held) in &state.held {
-                if &held.project == project && held_owner == owner {
-                    if let Ok(issue) = IssueId::new(issue) {
-                        seen.push(issue);
-                    }
-                }
+        for (seq, issue) in changes.into_iter().flatten().rev() {
+            if newest.iter().all(|(seen, _)| seen != issue) {
+                newest.push((issue.clone(), *seq));
             }
         }
-        for (seq, issue) in changes.into_iter().flatten() {
-            if *seq > after && !seen.contains(issue) {
-                seen.push(issue.clone());
-            }
-        }
-        (seen, state.seq)
+        newest
     }
 
     fn fence(state: &mut State, generation: Option<SignInMark>) {
@@ -817,13 +794,18 @@ mod tests {
     #[tokio::test]
     async fn open_feeds_learn_which_issues_changed() {
         let w = world(vec![Ok(work("a")), Ok(work("b"))]);
-        let head = w.reads.head();
+        let newest = |project| w.reads.newest_changes(&w.owner, project);
+        assert_eq!(newest(&w.project), vec![]);
         w.read(Refresh::Cached).await.unwrap();
-        let (changed, now) = w.reads.changed_since(&w.owner, &w.project, head);
-        assert_eq!(changed, vec![w.issue.clone()]);
-        assert_eq!(w.reads.changed_since(&w.owner, &w.project, now).0, vec![]);
-        let other = ProjectId::new("other").unwrap();
-        assert_eq!(w.reads.changed_since(&w.owner, &other, head).0, vec![]);
+        let first = newest(&w.project);
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].0, w.issue);
+        w.later(FRESH_MS);
+        w.read(Refresh::Cached).await.unwrap();
+        let second = newest(&w.project);
+        assert_eq!(second.len(), 1, "each issue once");
+        assert!(second[0].1 > first[0].1, "another mark for another change");
+        assert_eq!(newest(&ProjectId::new("other").unwrap()), vec![]);
     }
 
     #[tokio::test]
@@ -831,7 +813,7 @@ mod tests {
         let w = world(vec![Ok(work("a")), Ok(work("b"))]);
         w.read(Refresh::Cached).await.unwrap();
         assert_eq!(w.told.0.load(Ordering::SeqCst), 1);
-        let head = w.reads.head();
+        let before = w.reads.newest_changes(&w.owner, &w.project);
         w.reads.github_event("other", "repo");
         assert_eq!(w.read(Refresh::Cached).await.unwrap().work, work("a"));
         assert_eq!(
@@ -846,8 +828,7 @@ mod tests {
             2,
             "told once, not per webhook"
         );
-        let (changed, _) = w.reads.changed_since(&w.owner, &w.project, head);
-        assert_eq!(changed, vec![w.issue.clone()]);
+        assert_ne!(w.reads.newest_changes(&w.owner, &w.project), before);
         assert_eq!(w.fetched(), 1, "a webhook reads nothing");
         assert_eq!(w.read(Refresh::Cached).await.unwrap().work, work("b"));
         assert_eq!(w.fetched(), 2);

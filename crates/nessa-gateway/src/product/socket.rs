@@ -4029,6 +4029,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::IssueList
         | ProductMethod::IssueRead
         | ProductMethod::IssueReadText
+        | ProductMethod::IssueChildren
         | ProductMethod::IssueSlot
         | ProductMethod::IssueSlotCall
         | ProductMethod::IssueSlotClose
@@ -4286,9 +4287,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::GrantsSubscribe
         | ProductMethod::GrantsPage
         | ProductMethod::GrantsUnsubscribe
-        | ProductMethod::IssueSubscribe
-        | ProductMethod::IssuePage
-        | ProductMethod::IssueUnsubscribe
+        | ProductMethod::IssueFollow
         | ProductMethod::ArtifactFollow => Box::pin(std::future::ready(nothing_done(
             &frame.id,
             "unknown_method",

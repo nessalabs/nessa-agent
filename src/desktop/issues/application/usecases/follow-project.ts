@@ -1,17 +1,17 @@
 import {
   NessaRpcError,
-  type IssueChangesFrame,
-  type IssueCountsFrame,
-  type SubscriptionEnd,
+  type IssueCard,
+  type IssueGithubMark,
+  type FollowState,
 } from "@nessa/client"
-import { detailNeedsRead, frameFit } from "../../model/issue-copy"
+import { detailNeedsRead } from "../../model/issue-copy"
 import { childRowsNeedRead } from "../../model/sub-issues"
 import { isEveryProject } from "../../model/feed-key"
 import { doneColumnDays } from "../../model/board"
 import {
   IssuesNotOffered,
   sourceSeen,
-  type IssueFeed,
+  type Followed,
   type IssuesCopy,
   type IssuesEvents,
   type IssuesGateway,
@@ -44,7 +44,7 @@ const day = 24 * 60 * 60 * 1000
 export const settledAfter = 10_000
 
 const retried = new Set([
-  "subscription_capacity",
+  "follow_limit_reached",
   "issues_unavailable",
   "issue_source_unreachable",
 ])
@@ -108,18 +108,13 @@ export function followProject(context: FollowContext): ProjectFollower {
   const { project, gateway, timers, copy, events } = context
   const opensFeed = context.feed !== false
   let stopped = false
-  let feed: IssueFeed | undefined
   let controller: AbortController | undefined
-  let opening = 0
-  let cancelSettled: (() => void) | undefined
-  let openedBefore = false
   const again = retrier(timers)
   const refused = new Set<string>()
   const asked = new Set<string>()
   const childrenAsked = new Set<string>()
 
-  const alive = (stamp: number, mine: number) =>
-    !stopped && opening === mine && copy().feed === stamp
+  const alive = (stamp: number) => !stopped && copy().feed === stamp
 
   function look(force = false, fresh = force) {
     if (stopped) return
@@ -135,7 +130,7 @@ export function followProject(context: FollowContext): ProjectFollower {
       childrenAsked.delete(parent)
       again.forget(childrenKey(parent))
     }
-    if (now.phase === "replacing" || now.phase === "ended") return
+    if (now.phase === "ended") return
     readChildren()
     for (const issueId of Object.keys(now.details)) {
       if (force) refused.delete(issueId)
@@ -145,7 +140,7 @@ export function followProject(context: FollowContext): ProjectFollower {
         : detailNeedsRead(now, issueId)
       if (at === undefined) continue
       const stamp = now.feed
-      const mine = () => !stopped && copy().feed === stamp
+      const mine = () => alive(stamp)
       asked.add(issueId)
       events.detailReadSent({ project, issueId, at })
       gateway.read(issueId).then(
@@ -170,66 +165,58 @@ export function followProject(context: FollowContext): ProjectFollower {
   }
 
   function readChildren() {
+    if (!opensFeed) return
     const now = copy()
-    const subscription = feed
-    if (!subscription) return
     for (const parent of Object.keys(now.children)) {
       if (again.waiting(childrenKey(parent))) continue
       const want = childRowsNeedRead(now, parent)
       if (!want) continue
       const stamp = now.feed
       const { epoch } = want
-      const bound = opening
-      const mine = () => alive(stamp, bound) && copy().children[parent]?.epoch === epoch
+      const mine = () => alive(stamp) && copy().children[parent]?.epoch === epoch
       childrenAsked.add(parent)
       events.childRowsSent({ project, parent, epoch })
-      gateway
-        .page(subscription.id, {
-          parent,
-          ...(want.cursor === undefined ? {} : { cursor: { number: want.cursor } }),
-        })
-        .then(
-          (answer) => {
-            if (!mine()) return
-            again.succeeded(childrenKey(parent))
-            events.childRowsPage({
-              project,
-              feed: stamp,
-              parent,
-              epoch,
-              issues: answer.issues,
-              complete: answer.complete,
-              ...(answer.cursor ? { cursor: answer.cursor.number } : {}),
-            })
-            look()
-          },
-          (error: unknown) => {
-            if (!mine()) return
-            const final = failureOf(error).kind === "final"
-            events.childRowsFailed({ project, feed: stamp, parent, epoch, final })
-            if (!final) again.later(childrenKey(parent), look)
-          },
-        )
+      gateway.children(parent, want.cursor).then(
+        (answer) => {
+          if (!mine()) return
+          again.succeeded(childrenKey(parent))
+          events.childRowsPage({
+            project,
+            feed: stamp,
+            parent,
+            epoch,
+            issues: answer.issues,
+            complete: answer.complete,
+            ...(answer.cursor ? { cursor: answer.cursor.number } : {}),
+          })
+          look()
+        },
+        (error: unknown) => {
+          if (!mine()) return
+          const final = failureOf(error).kind === "final"
+          events.childRowsFailed({ project, feed: stamp, parent, epoch, final })
+          if (!final) again.later(childrenKey(parent), look)
+        },
+      )
     }
   }
 
   let sourceRead = 0
-  function readSource(stamp: number, mine: number) {
-    if (!alive(stamp, mine) || isEveryProject(project) || context.readsSource === false)
-      return
+  function readSource(stamp: number) {
+    if (!alive(stamp) || isEveryProject(project) || context.readsSource === false) return
     const read = ++sourceRead
+    again.forget(sourceKey)
     events.sourceAsked({ project, feed: stamp })
     gateway.readSource(project).then(
       (answer) => {
-        if (read !== sourceRead || !alive(stamp, mine)) return
-        again.succeeded(sourceKey)
+        if (read !== sourceRead || !alive(stamp)) return
         events.sourceAnswered({ project, feed: stamp, source: sourceSeen(answer) })
       },
       (error: unknown) => {
-        if (read !== sourceRead || !alive(stamp, mine)) return
+        if (read !== sourceRead || !alive(stamp)) return
         const failure = failureOf(error)
         if (failure.kind !== "final") {
-          again.later(sourceKey, () => readSource(stamp, mine))
+          again.later(sourceKey, () => readSource(stamp))
           return
         }
         events.sourceRefused({ project, feed: stamp, code: failure.code })
@@ -237,172 +224,114 @@ export function followProject(context: FollowContext): ProjectFollower {
     )
   }
 
-  function settling() {
-    if (stopped || copy().phase !== "live") return
-    if (cancelSettled) return
-    cancelSettled = timers.after(settledAfter, () => {
-      cancelSettled = undefined
-      if (!stopped && copy().phase === "live" && feed) again.succeeded(feedKey)
-    })
-  }
-
-  function closeFeed() {
-    opening += 1
-    again.forget(sourceKey)
-    for (const parent of childrenAsked) again.forget(childrenKey(parent))
-    cancelSettled?.()
-    cancelSettled = undefined
-    controller?.abort()
-    controller = undefined
-    const closing = feed
-    feed = undefined
-    void closing?.close().catch(() => undefined)
-  }
-
-  function feedFailed(stamp: number, failure: Failure) {
-    if (failure.kind === "final") {
-      events.feedRefused({ project, feed: stamp, code: failure.code })
-      stop()
-      return
+  const githubMarks = new Map<string, number>()
+  function githubRead(reads: readonly IssueGithubMark[]) {
+    for (const { issueId, mark } of reads) {
+      if (githubMarks.get(issueId) === mark) continue
+      githubMarks.set(issueId, mark)
+      events.githubChanged({ project, issueId })
     }
-    events.feedDown({
-      project,
-      feed: stamp,
-      connectionLost: failure.kind === "lost",
-      ...(failure.kind === "retry" ? { code: failure.code } : {}),
-    })
-    closeFeed()
-    again.later(feedKey, () => void open())
   }
 
-  function apply(stamp: number, mine: number, frame: IssueChangesFrame) {
-    if (!alive(stamp, mine)) return
-    const fit = frameFit(copy(), { feed: stamp, after: frame.after })
-    events.feedFrame({ project, feed: stamp, ...frame })
-    if (fit === "gap") feedFailed(stamp, { kind: "retry", code: "gap" })
-    else look()
-  }
-
-  function ended(stamp: number, mine: number, end: SubscriptionEnd) {
-    if (!alive(stamp, mine)) return
-    feed = undefined
-    feedFailed(
-      stamp,
-      end.reason === "refused"
-        ? { kind: "final", code: end.code ?? "refused" }
-        : end.reason === "disconnected"
-          ? { kind: "lost" }
-          : { kind: "retry", code: end.reason },
-    )
-  }
-
-  async function page(stamp: number, mine: number, subscriptionId: string) {
-    while (alive(stamp, mine)) {
-      const now = copy()
-      if (now.phase !== "loading" && now.phase !== "replacing") return
-      const at = now.staging ? now.staging.pageCursor : now.pageCursor
-      let answer
-      try {
-        answer = await gateway.page(subscriptionId, {
-          ...(at === undefined ? {} : { cursor: { number: at } }),
-          closedSince: Math.floor(timers.now()) - doneColumnDays * day,
+  async function follow(stamp: number, signal: AbortSignal) {
+    const keepsShown = copy().complete
+    let gathered: IssueCard[] | undefined
+    const shown = (state: FollowState, code?: string) => {
+      if (!alive(stamp)) return
+      if (state === "opening") return
+      if (state !== "live") {
+        githubMarks.clear()
+        events.feedDown({
+          project,
+          feed: stamp,
+          ...(state === "catching up" ? { catchingUp: true } : {}),
+          ...(code === undefined ? {} : { code }),
         })
-      } catch (error) {
-        if (alive(stamp, mine)) feedFailed(stamp, failureOf(error))
         return
       }
-      if (!alive(stamp, mine)) return
-      events.feedPage({
-        project,
-        feed: stamp,
-        issues: answer.issues,
-        complete: answer.complete,
-        cursor: answer.cursor?.number,
-      })
-      settling()
+      if (gathered) events.feedStart({ project, feed: stamp, issues: gathered })
+      gathered = undefined
+      events.feedLive({ project, feed: stamp })
+      liveSince = timers.now()
       look()
+    }
+    const closedSince = Math.floor(timers.now()) - doneColumnDays * day
+    const taken = (step: Followed) => {
+      const issues = step.changes.flatMap(({ issue }) => (issue ? [issue] : []))
+      const partly = keepsShown && copy().phase !== "live" && liveSince === undefined
+      if (partly) gathered = step.start ? issues : [...(gathered ?? []), ...issues]
+      else if (step.start) events.feedStart({ project, feed: stamp, issues })
+      else if (issues.length > 0) events.feedChanges({ project, feed: stamp, issues })
+      for (const { source, counts, github } of step.changes) {
+        if (source) {
+          events.sourceFrame({ project, feed: stamp, source: sourceSeen(source) })
+          if (source.source.kind !== "github") readSource(stamp)
+        }
+        if (counts)
+          events.countsFrame({ project, feed: stamp, projects: counts.projects })
+        if (github) githubRead(github.reads)
+      }
+      look()
+    }
+    for await (const step of gateway.follow(project, {
+      closedSince,
+      signal,
+      onState: shown,
+    })) {
+      if (!alive(stamp)) return
+      taken(step)
     }
   }
 
+  let liveSince: number | undefined
   async function open() {
     if (stopped) return
-    const first = !openedBefore
-    openedBefore = true
+    controller = new AbortController()
+    const { signal } = controller
+    liveSince = undefined
+    githubMarks.clear()
+    events.feedFollowing({ project })
+    const stamp = copy().feed
+    readSource(stamp)
+    look()
+    try {
+      await follow(stamp, signal)
+    } catch (error) {
+      if (!alive(stamp)) return
+      const failure = failureOf(error)
+      if (failure.kind === "final") {
+        events.feedRefused({ project, feed: stamp, code: failure.code })
+        stop()
+        return
+      }
+      events.feedDown({
+        project,
+        feed: stamp,
+        ...(failure.kind === "retry" ? { code: failure.code } : {}),
+      })
+      if (liveSince !== undefined && timers.now() - liveSince >= settledAfter)
+        again.forget(feedKey)
+      again.later(feedKey, () => void open())
+    }
+  }
+
+  function start() {
     if (copy().phase === "ended") {
-      if (!context.reopensEnded || !first) return
+      if (!context.reopensEnded) return
       events.feedReopened({ project })
     }
-    events.feedSubscribing({ project })
-    const before = copy()
-    const stamp = before.feed
-    const mine = ++opening
-    const after = before.staging ? undefined : before.cursor
-    let ready = false
-    const early: IssueChangesFrame[] = []
-    let earlyCounts: IssueCountsFrame | undefined
-    controller = new AbortController()
-    let opened: IssueFeed
-    try {
-      opened = await gateway.follow(
-        project,
-        {
-          changes: (frame) => (ready ? apply(stamp, mine, frame) : early.push(frame)),
-          ended: (end) => (ready ? ended(stamp, mine, end) : early.push(endMark(end))),
-          sourceChanged: (frame) => {
-            if (!alive(stamp, mine)) return
-            events.sourceFrame({ project, feed: stamp, source: sourceSeen(frame) })
-            if (ready && frame.source.kind !== "github") readSource(stamp, mine)
-          },
-          counts: (frame) => {
-            if (!ready) earlyCounts = frame
-            else if (!stopped && opening === mine)
-              events.countsFrame({ project, feed: stamp, projects: frame.projects })
-          },
-          githubChanged: (frame) => {
-            if (!stopped && opening === mine)
-              events.githubChanged({ project, issueId: frame.issueId })
-          },
-        },
-        { ...(after ? { after } : {}), signal: controller.signal },
-      )
-    } catch (error) {
-      if (alive(stamp, mine)) feedFailed(stamp, failureOf(error))
-      return
-    }
-    if (!alive(stamp, mine)) {
-      void opened.close().catch(() => undefined)
-      return
-    }
-    feed = opened
-    events.feedSubscribed({
-      project,
-      feed: stamp,
-      head: opened.head,
-      resumed: opened.resumed,
-    })
-    ready = true
-    if (earlyCounts)
-      events.countsFrame({ project, feed: stamp, projects: earlyCounts.projects })
-    for (const item of early) {
-      if (isEndMark(item)) ended(stamp, mine, item.end)
-      else apply(stamp, mine, item)
-    }
-    readSource(stamp, mine)
-    if (!alive(stamp, mine)) return
-    settling()
-    look()
-    await page(stamp, mine, opened.id)
+    void open()
   }
 
   function stop() {
     if (stopped) return
     stopped = true
     again.cancelAll()
-    closeFeed()
+    controller?.abort()
     events.feedReleased({ project, feed: copy().feed })
   }
 
-  if (opensFeed) void open()
+  if (opensFeed) start()
   else look()
   return {
     look: () => look(),
@@ -410,14 +339,4 @@ export function followProject(context: FollowContext): ProjectFollower {
     reread: () => look(false, true),
     stop,
   }
-}
-
-type EndMark = IssueChangesFrame & { readonly end: SubscriptionEnd; readonly mark: true }
-
-function endMark(end: SubscriptionEnd): EndMark {
-  return { end, mark: true } as unknown as EndMark
-}
-
-function isEndMark(item: IssueChangesFrame | EndMark): item is EndMark {
-  return (item as Partial<EndMark>).mark === true
 }

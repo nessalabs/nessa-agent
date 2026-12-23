@@ -58,7 +58,7 @@ permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"product.r
 when {
     context has method && context has publishedAction &&
     context.publishedAction == "conversation.write" &&
-    ["issue.subscribe", "issue.unsubscribe", "issue.page", "issue.read", "issue.create",
+    ["issue.follow", "issue.children", "issue.read", "issue.create",
      "issue.setStatus", "issue.handOff", "issue.update", "issue.comment"].contains(context.method)
 };
 

@@ -9,16 +9,15 @@ import {
   detailReadSent,
   countsArrived,
   emptyCopy,
+  changesArrived,
   feedDown,
+  feedLive,
   feedRefused,
+  following,
   reopened,
-  frameArrived,
+  startArrived,
   moveSent,
   moveSettled,
-  pageArrived,
-  subscribed,
-  subscribing,
-  type FeedCursor,
 } from "../../model/issue-copy"
 import { childRowsFailed, childRowsPage, childRowsSent } from "../../model/sub-issues"
 import {
@@ -103,48 +102,28 @@ const copiesSlice = createSlice({
   name: "issues/copies",
   initialState,
   reducers: {
-    feedSubscribing: (state, { payload }: At<object>) =>
-      update(state, payload.project, subscribing(copyOf(state, payload.project))),
-    feedSubscribed: (
+    feedFollowing: (state, { payload }: At<object>) =>
+      update(state, payload.project, following(copyOf(state, payload.project))),
+    feedStart: (state, { payload }: At<{ feed: number; issues: readonly IssueCard[] }>) =>
+      update(
+        state,
+        payload.project,
+        startArrived(copyOf(state, payload.project), payload),
+      ),
+    feedChanges: (
       state,
-      { payload }: At<{ feed: number; head: FeedCursor; resumed: boolean }>,
-    ) =>
-      update(state, payload.project, subscribed(copyOf(state, payload.project), payload)),
-    feedPage: (
-      state,
-      {
-        payload,
-      }: At<{
-        feed: number
-        issues: readonly IssueCard[]
-        complete: boolean
-        cursor?: number
-      }>,
+      { payload }: At<{ feed: number; issues: readonly IssueCard[] }>,
     ) =>
       update(
         state,
         payload.project,
-        pageArrived(copyOf(state, payload.project), payload),
+        changesArrived(copyOf(state, payload.project), payload),
       ),
-    feedFrame: (
-      state,
-      {
-        payload,
-      }: At<{
-        feed: number
-        after: FeedCursor
-        cursor: FeedCursor
-        issues: readonly IssueCard[]
-      }>,
-    ) =>
-      update(
-        state,
-        payload.project,
-        frameArrived(copyOf(state, payload.project), payload),
-      ),
+    feedLive: (state, { payload }: At<{ feed: number }>) =>
+      update(state, payload.project, feedLive(copyOf(state, payload.project), payload)),
     feedDown: (
       state,
-      { payload }: At<{ feed: number; connectionLost: boolean; code?: string }>,
+      { payload }: At<{ feed: number; catchingUp?: boolean; code?: string }>,
     ) =>
       update(state, payload.project, feedDown(copyOf(state, payload.project), payload)),
     feedRefused: (state, { payload }: At<{ feed: number; code: string }>) => {
@@ -163,11 +142,7 @@ const copiesSlice = createSlice({
       return { ...next, notices }
     },
     feedReleased: (state, { payload }: At<{ feed: number }>) =>
-      update(
-        state,
-        payload.project,
-        feedDown(copyOf(state, payload.project), { ...payload, connectionLost: false }),
-      ),
+      update(state, payload.project, feedDown(copyOf(state, payload.project), payload)),
     sourceAsked: (state, { payload }: At<{ feed: number }>) =>
       update(
         state,
@@ -358,10 +333,10 @@ export function issuesEvents(
 ): IssuesEvents {
   const a = copiesActions
   return {
-    feedSubscribing: (at) => void dispatch(a.feedSubscribing(at)),
-    feedSubscribed: (at) => void dispatch(a.feedSubscribed(at)),
-    feedPage: (at) => void dispatch(a.feedPage(at)),
-    feedFrame: (at) => void dispatch(a.feedFrame(at)),
+    feedFollowing: (at) => void dispatch(a.feedFollowing(at)),
+    feedStart: (at) => void dispatch(a.feedStart(at)),
+    feedChanges: (at) => void dispatch(a.feedChanges(at)),
+    feedLive: (at) => void dispatch(a.feedLive(at)),
     feedDown: (at) => void dispatch(a.feedDown(at)),
     feedRefused: (at) => void dispatch(a.feedRefused(at)),
     feedReopened: (at) => void dispatch(a.feedReopened(at)),

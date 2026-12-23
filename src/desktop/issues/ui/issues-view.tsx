@@ -260,7 +260,7 @@ export function IssuesView({
   const noLocalCards = boardCards(copy).length === 0
   const empty = noLocalCards && !external?.length
   const noRows = showing === "list" && rows.length === 0
-  const unavailable = copy.phase === "down" && copy.downBecause === "issues_unavailable"
+  const unavailable = copy.phase === "down" && copy.downBecause !== undefined
   const waitingWords = unavailable
     ? "Tasks are unavailable on this gateway. Trying again…"
     : phaseWords[copy.phase]

@@ -2,6 +2,7 @@ use super::{
     access::SessionAccess,
     agents::Agents,
     artifact::OneArtifact,
+    issues::Issues,
     outlet::{SocketWriter, WRITE_TIMEOUT},
 };
 use crate::product::{
@@ -17,7 +18,8 @@ use nessa_gateway_follows::{Followed, Follows, GatewayName, Limits, NotOpened, O
 use nessa_product_values::{ErrorCode, SharedRefusal};
 use nessa_protocol::product::generated::{
     product_method, AgentsFollowParams, ArtifactFollowParams, EmptyResult, FollowErrorCode,
-    FollowsStopParams, FOLLOW_ASK_AGAIN_MS, MAX_CONNECTION_FOLLOWS, MAX_CONNECTION_FOLLOW_READS,
+    FollowsStopParams, IssueFollowParams, FOLLOW_ASK_AGAIN_MS, MAX_CONNECTION_FOLLOWS,
+    MAX_CONNECTION_FOLLOW_READS,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_timer::clock;
@@ -54,6 +56,7 @@ impl ConnectionFollows {
             method,
             product_method::AGENTS_FOLLOW
                 | product_method::ARTIFACT_FOLLOW
+                | product_method::ISSUE_FOLLOW
                 | product_method::FOLLOWS_STOP
         )
     }
@@ -108,6 +111,18 @@ impl ConnectionFollows {
             let source = OneArtifact::new(state, artifact);
             let access = access(product_method::ARTIFACT_FOLLOW, true);
             return self.open(follow.follow_id, None, source, access);
+        }
+        if frame.method == product_method::ISSUE_FOLLOW {
+            let options = ["projectId", "owner", "after", "closedSince"];
+            let is_null = |name: &&str| frame.params.get(*name).is_some_and(|sent| sent.is_null());
+            if options.iter().any(is_null) {
+                return Err(SharedRefusal::InvalidRequest.code());
+            }
+            let follow: IssueFollowParams = params(frame)?;
+            let source = Issues::new(state, session, &follow)
+                .ok_or_else(|| SharedRefusal::InvalidRequest.code())?;
+            let access = access(product_method::ISSUE_FOLLOW, false);
+            return self.open(follow.follow_id, follow.after, source, access);
         }
         let follow: AgentsFollowParams = params(frame)?;
         let access = access(product_method::AGENTS_FOLLOW, false);

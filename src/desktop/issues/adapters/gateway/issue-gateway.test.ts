@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import { qualifyEntityId } from "../../../workspace/model/gateway-id"
 import { gatewayChannel } from "../../../workspace/adapters/gateway/gateway-views"
+import { everyProject } from "../../model/feed-key"
 import { gatewayProjectId, issueGateway, type IssueClient } from "./issue-gateway"
 
 describe("the issue port on a gateway client", () => {
@@ -14,25 +15,33 @@ describe("the issue port on a gateway client", () => {
   })
 
   it("sends the gateway's project id on every project method", async () => {
-    const subscribe = vi.fn(async (_project: string) => ({}))
     const issues = {
+      follow: vi.fn(async function* () {}),
+      children: vi.fn(async () => ({})),
       create: vi.fn(async () => ({})),
       readSource: vi.fn(async () => ({})),
       setSource: vi.fn(async () => ({})),
       sync: vi.fn(async () => ({})),
     }
-    const client = {
-      issues,
-      subscriptions: { issues: subscribe },
-    } as unknown as IssueClient
+    const client = { issues } as unknown as IssueClient
     const port = issueGateway(async () => client, "local")
     const project = gatewayChannel.id
-    await port.follow(project, { changes: () => undefined, ended: () => undefined }, {})
+    const { signal } = new AbortController()
+    for await (const _ of port.follow(project, { closedSince: 5, signal }));
+    for await (const _ of port.follow(everyProject("local"), { closedSince: 5 }));
+    await port.children("iss_1", 3)
     await port.create({ project, title: "T" })
     await port.readSource(project)
     await port.setSource({ project, source: { kind: "nessa" } })
     await port.sync(project)
-    expect(subscribe.mock.calls[0]?.[0]).toBe("default")
+    expect(issues.follow.mock.calls).toEqual([
+      [{ projectId: "default", closedSince: 5 }, { signal }],
+      [{ closedSince: 5 }, {}],
+    ])
+    expect(issues.children).toHaveBeenCalledWith({
+      issue: "iss_1",
+      cursor: { number: 3 },
+    })
     expect(issues.create).toHaveBeenCalledWith({ projectId: "default", title: "T" })
     expect(issues.readSource).toHaveBeenCalledWith("default")
     expect(issues.setSource).toHaveBeenCalledWith({

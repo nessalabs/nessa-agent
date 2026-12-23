@@ -4,8 +4,7 @@ import {
   countsArrived,
   emptyCopy,
   feedRefused,
-  subscribed,
-  subscribing,
+  following,
   type ProjectCopy,
 } from "./issue-copy"
 
@@ -25,12 +24,7 @@ const card = (issueId: string, projectId: string): Card => ({
   status: "todo",
 })
 
-const head = { incarnation: "inc", changeSeq: 1 }
-
-function open(): ProjectCopy<Card> {
-  const asked = subscribing(emptyCopy<Card>())
-  return subscribed(asked, { feed: asked.feed, head, resumed: false })
-}
+const open = (): ProjectCopy<Card> => following(emptyCopy<Card>())
 
 const projectOf = (gatewayId: string, projectId: string) => `${gatewayId}:${projectId}`
 

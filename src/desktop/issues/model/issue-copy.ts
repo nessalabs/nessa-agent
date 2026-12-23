@@ -1,11 +1,6 @@
 import type { FeedSource } from "./issue-source"
 
-export type FeedPhase = "idle" | "loading" | "live" | "down" | "replacing" | "ended"
-
-export interface FeedCursor {
-  readonly incarnation: string
-  readonly changeSeq: number
-}
+export type FeedPhase = "idle" | "loading" | "live" | "catchingUp" | "down" | "ended"
 
 export interface CardShape {
   readonly issueId: string
@@ -37,22 +32,11 @@ export interface IssueDetail<D> {
   readonly data?: D
 }
 
-export interface StagedCopy<C> {
-  readonly incarnation: string
-  readonly cursor: FeedCursor
-  readonly pageCursor?: number
-  readonly held: Readonly<Record<string, C>>
-}
-
 export interface ProjectCopy<C extends CardShape, D = unknown> {
   readonly phase: FeedPhase
   readonly feed: number
-  readonly incarnation?: string
-  readonly cursor?: FeedCursor
   readonly complete: boolean
-  readonly pageCursor?: number
   readonly held: Readonly<Record<string, C>>
-  readonly staging?: StagedCopy<C>
   readonly pending: Readonly<Record<string, PendingMove>>
   readonly details: Readonly<Record<string, IssueDetail<D>>>
   readonly offBoard: Readonly<Record<string, true>>
@@ -150,7 +134,7 @@ function keepNewer<C extends CardShape>(
   return next ?? held
 }
 
-export function subscribing<C extends CardShape, D>(
+export function following<C extends CardShape, D>(
   copy: ProjectCopy<C, D>,
 ): ProjectCopy<C, D> {
   if (copy.phase === "ended") return copy
@@ -169,135 +153,60 @@ export function subscribing<C extends CardShape, D>(
   return {
     ...copy,
     feed: copy.feed + 1,
-    phase:
-      copy.phase === "idle" ? "loading" : copy.phase === "live" ? "down" : copy.phase,
+    phase: copy.complete ? "catchingUp" : "loading",
+    downBecause: undefined,
     details,
     children,
   }
 }
 
-export function subscribed<C extends CardShape, D>(
+export function startArrived<C extends CardShape, D>(
   copy: ProjectCopy<C, D>,
-  answer: { feed: number; head: FeedCursor; resumed: boolean },
+  start: { feed: number; issues: readonly C[] },
 ): ProjectCopy<C, D> {
-  if (answer.feed !== copy.feed || copy.phase === "ended") return copy
-  if (answer.resumed && copy.incarnation === answer.head.incarnation && copy.cursor) {
-    return { ...copy, phase: copy.complete ? "live" : "loading", staging: undefined }
-  }
-  const hasCopy = copy.complete || Object.keys(copy.held).length > 0
-  if (!hasCopy) {
-    return {
-      ...copy,
-      phase: "loading",
-      incarnation: answer.head.incarnation,
-      cursor: answer.head,
-      complete: false,
-      pageCursor: undefined,
-      held: {},
-      staging: undefined,
-      pending: {},
-      offBoard: {},
-      ...rowsAgain(copy.children, copy.childEpoch),
-    }
-  }
+  if (start.feed !== copy.feed || copy.phase === "ended") return copy
   return {
     ...copy,
-    phase: "replacing",
-    pending: {},
-    staging: { incarnation: answer.head.incarnation, cursor: answer.head, held: {} },
+    held: keepNewer<C>({}, start.issues),
+    offBoard: {},
+    details: Object.fromEntries(
+      Object.keys(copy.details).map((id) => [id, { changeSeq: 0, requested: 0 }]),
+    ),
+    ...rowsAgain(copy.children, copy.childEpoch),
   }
 }
 
-export function frameFit<C extends CardShape, D>(
+export function changesArrived<C extends CardShape, D>(
   copy: ProjectCopy<C, D>,
-  frame: { feed: number; after: FeedCursor },
-): "apply" | "stale" | "gap" {
-  if (frame.feed !== copy.feed || copy.phase === "ended") return "stale"
-  const at = copy.staging?.cursor ?? copy.cursor
-  if (!at || at.incarnation !== frame.after.incarnation) return "gap"
-  if (frame.after.changeSeq === at.changeSeq) return "apply"
-  return frame.after.changeSeq < at.changeSeq ? "stale" : "gap"
+  changes: { feed: number; issues: readonly C[] },
+): ProjectCopy<C, D> {
+  if (changes.feed !== copy.feed || copy.phase === "ended") return copy
+  const held = keepNewer(copy.held, changes.issues)
+  const offBoard = onBoard(copy.offBoard, changes.issues)
+  return held === copy.held && offBoard === copy.offBoard
+    ? copy
+    : { ...copy, held, offBoard }
 }
 
-export function frameArrived<C extends CardShape, D>(
+export function feedLive<C extends CardShape, D>(
   copy: ProjectCopy<C, D>,
-  frame: { feed: number; after: FeedCursor; cursor: FeedCursor; issues: readonly C[] },
+  at: { feed: number },
 ): ProjectCopy<C, D> {
-  const fit = frameFit(copy, frame)
-  if (fit === "stale") return copy
-  if (fit === "gap") return feedDown(copy, { feed: frame.feed, connectionLost: false })
-  if (copy.staging) {
-    return {
-      ...copy,
-      staging: {
-        ...copy.staging,
-        cursor: frame.cursor,
-        held: keepNewer(copy.staging.held, frame.issues),
-      },
-    }
-  }
-  return {
-    ...copy,
-    cursor: frame.cursor,
-    held: keepNewer(copy.held, frame.issues),
-    offBoard: onBoard(copy.offBoard, frame.issues),
-  }
-}
-
-export function pageArrived<C extends CardShape, D>(
-  copy: ProjectCopy<C, D>,
-  page: { feed: number; issues: readonly C[]; complete: boolean; cursor?: number },
-): ProjectCopy<C, D> {
-  if (page.feed !== copy.feed) return copy
-  if (copy.phase !== "loading" && copy.phase !== "replacing") return copy
-  if (copy.staging) {
-    const held = keepNewer(copy.staging.held, page.issues)
-    if (!page.complete) {
-      return { ...copy, staging: { ...copy.staging, held, pageCursor: page.cursor } }
-    }
-    return {
-      ...copy,
-      phase: "live",
-      downBecause: undefined,
-      incarnation: copy.staging.incarnation,
-      cursor: copy.staging.cursor,
-      complete: true,
-      pageCursor: undefined,
-      held,
-      staging: undefined,
-      details: Object.fromEntries(
-        Object.keys(copy.details).map((id) => [id, { changeSeq: 0, requested: 0 }]),
-      ),
-      offBoard: {},
-      ...rowsAgain(copy.children, copy.childEpoch),
-    }
-  }
-  const held = keepNewer(copy.held, page.issues)
-  const offBoard = onBoard(copy.offBoard, page.issues)
-  if (!page.complete) return { ...copy, held, offBoard, pageCursor: page.cursor }
-  return {
-    ...copy,
-    held,
-    offBoard,
-    complete: true,
-    pageCursor: undefined,
-    phase: "live",
-    downBecause: undefined,
-  }
+  if (at.feed !== copy.feed || copy.phase === "ended") return copy
+  return { ...copy, phase: "live", complete: true, downBecause: undefined }
 }
 
 export function feedDown<C extends CardShape, D>(
   copy: ProjectCopy<C, D>,
-  cause: { feed: number; connectionLost: boolean; code?: string },
+  cause: { feed: number; catchingUp?: boolean; code?: string },
 ): ProjectCopy<C, D> {
   if (cause.feed !== copy.feed || copy.phase === "ended" || copy.phase === "idle") {
     return copy
   }
   return {
     ...copy,
-    phase: copy.staging ? "replacing" : "down",
+    phase: cause.catchingUp ? "catchingUp" : "down",
     downBecause: cause.code,
-    pending: cause.connectionLost ? {} : copy.pending,
   }
 }
 
@@ -332,8 +241,7 @@ export function countsArrived<C extends CardShape, D>(
   list: { feed: number; projects: readonly { projectId: string; open: number }[] },
 ): ProjectCopy<C, D> {
   if (list.feed !== copy.feed) return copy
-  if (copy.phase === "ended" || copy.phase === "idle" || copy.phase === "down")
-    return copy
+  if (copy.phase === "ended" || copy.phase === "idle") return copy
   return {
     ...copy,
     counts: Object.fromEntries(list.projects.map((each) => [each.projectId, each.open])),
@@ -451,7 +359,7 @@ export function detailRead<C extends CardShape, D>(
   const id = answer.card.issueId
   const detail = Object.hasOwn(copy.details, id) ? copy.details[id] : undefined
   if (answer.feed !== copy.feed || !detail) return copy
-  if (copy.phase === "replacing" || copy.phase === "ended") return copy
+  if (copy.phase === "ended") return copy
   const admitted = admitAside(copy, [answer.card])
   if (answer.card.changeSeq <= detail.changeSeq) return admitted
   return {

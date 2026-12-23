@@ -13,7 +13,7 @@ import { IssueDetail } from "./issue-detail"
 export const phaseWords: Partial<Record<FeedPhase, string>> = {
   loading: "Loading…",
   down: "Reconnecting…",
-  replacing: "Catching up…",
+  catchingUp: "Catching up…",
 }
 
 export function typedOutsideAField(event: KeyboardEvent): boolean {

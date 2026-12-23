@@ -5640,10 +5640,11 @@ export interface FollowsEnded {
   again: boolean
   refusal?: FollowRefusal
 }
-/** What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read. */
+/** What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read. issue_not_permitted: these issues are not, or no longer, the caller's to read. */
 export const FollowErrorCode = {
   FollowLimitReached: "follow_limit_reached",
   ArtifactNotFound: "artifact_not_found",
+  IssueNotPermitted: "issue_not_permitted",
 } as const
 export type FollowErrorCode = (typeof FollowErrorCode)[keyof typeof FollowErrorCode]
 /** Change a conversation approval preset using the native harness boundary; existing reviews are not answered by this command. */
@@ -9257,7 +9258,7 @@ export interface IssueSourceResult {
   /** How the project's syncs stand: the runner, the source version and how the last read ended. */
   sync: IssueSyncStatus
 }
-/** Ask for a sync of a project's GitHub source now (issue.sync). It answers at once; the sync's end comes as issue.sourceChanged. With providerSourceVersion, poll one shareable provider page and return its committed outcome. */
+/** Ask for a sync of a project's GitHub source now (issue.sync). It answers at once; whoever follows the project's issues is told when it ends. With providerSourceVersion, poll one shareable provider page and return its committed outcome. */
 export interface IssueSyncParams {
   /** Opt into the configured provider on the personal project at exactly this source version. Sync takes one page. List returns a separate current read-only projection on the unfiltered first page. */
   providerSourceVersion?: number
@@ -9376,56 +9377,74 @@ export interface IssueReadTextResult {
   /** Its size in bytes. */
   bytes: number
 }
-/** Follow one project's issues, or every project's (issue.subscribe). The reply comes after the first read, then issue.changed until issue.subscriptionEnded or issue.unsubscribe. */
-export interface IssueSubscribeParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+/** Follow the issues of one project, or of every project. A fresh start has each issue as it stands; then each issue that changed. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface IssueFollowParams {
+  followId: FollowId
+  /** The place of the last change taken. Without it, or when it no longer counts, the follow begins with a fresh start. */
+  after?: FollowPlace
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only a project shared with them, named with projectId. */
   owner?: WorkOwner
-  /** The project (channel): default for the default channel. Without it the feed follows every project the person may read, and also sends issue.counts. */
+  /** The project (channel): default for the default channel. Without it, every project the person may read is followed, with their open counts. */
   projectId?: string
-  /** The cursor of the last issue.changed (or of the head) this client applied. Without it, or when it no longer resumes, the reply says resumed false. */
-  after?: IssueCursor
+  /** A fresh start also has the done and canceled issues changed at or after this time, in Unix milliseconds. Without it, only open ones. An issue that changes later is told whatever its status. */
+  closedSince?: number
 }
-/** The subscription is live. */
-export interface IssueSubscribeResult {
-  subscriptionId: ConversationSubscriptionId
-  /** Where frames start when resumed is false: the store's newest change when the subscription opened. */
-  head: IssueCursor
-  /** true: frames follow strictly after the after sent, and what the client holds stays valid. false: frames follow head; read a new copy with issue.page. */
-  resumed: boolean
+/** One thing a follow of issues tells. Exactly one field is there. An issue comes with its place. The others are facts: each is told whole, and replaces the last one of its kind. */
+export interface IssueFollowed {
+  /** One issue as it stands now, lowest changeSeq first. */
+  issue?: IssueCard
+  /** Where the followed project takes its issues from, and how its syncs stand. Told only to its owner. */
+  source?: IssueSourceState
+  /** The open count of every project, when every project is followed. */
+  counts?: IssueCounts
+  /** Which issues had their linked GitHub work read again. Told only to the project's owner. */
+  github?: IssueGithubReads
 }
-/** Where the next issue.page continues: above this number. */
+/** Where a project takes its issues from, as it stands now. */
+export interface IssueSourceState {
+  /** The project (channel): default for the default channel. */
+  projectId: string
+  /** The project's issue source as it stands now. */
+  source: IssueSourceView
+  /** How the project's syncs stand now. */
+  sync: IssueSyncStatus
+  /** Which reading of the provider's board stands now. It differs after each complete reading, so a caller that shows the board reads it again. Absent for a source without one. */
+  boardRevision?: number
+}
+/** A sheet that shows one of these with another mark asks issue.readGithub again with cached. Nothing reads GitHub because of it. */
+export interface IssueGithubReads {
+  /** The issues of this project whose GitHub read changed last, newest first. */
+  reads: IssueGithubMark[]
+}
+/** One issue whose linked GitHub work was read again and changed. */
+export interface IssueGithubMark {
+  /** The issue. */
+  issueId: string
+  /** Another number each time the read changed. It says nothing across gateway restarts. */
+  mark: number
+}
+/** Where the next issue.children continues: above this number. */
 export interface IssuePageCursor {
   /** The highest issue number the page before held. */
   number: number
 }
-/** Read one page of the subscription's project, or of every project it follows, as it stands now (issue.page): issues by number, or one issue's sub-issues. Changes while paging arrive as issue.changed. */
-export interface IssuePageParams {
-  subscriptionId: ConversationSubscriptionId
+/** Read the issues directly under one issue, closed ones included, by number (issue.children). It takes the whole project: someone an issue alone is shared with is refused. */
+export interface IssueChildrenParams {
+  /** The issue: its identity, or its number as digits (12 for #12). */
+  issue: string
+  /** Whose issue. Omitted is the caller; a guest from another gateway must name it. */
+  owner?: WorkOwner
   /** The cursor of the page before; without it, the first page. */
   cursor?: IssuePageCursor
-  /** Also hold done and canceled issues changed at or after this time, in Unix milliseconds. Without it, only open issues. */
-  closedSince?: number
-  /** Read the issues directly under this one instead, closed ones included, by number. Not with closedSince. An issue that is not in the subscription's project, or on a feed of every project not in one the person may read, is issue_not_found, and the subscription stays open. */
-  parent?: string
 }
-/** One page of a project's issues. */
-export interface IssuePageResult {
+/** One page of the issues under an issue. */
+export interface IssueChildrenResult {
   /** Up to 256 issues that fit one answer, by number. */
   issues: IssueCard[]
   /** No issue above cursor is left. */
   complete: boolean
   /** Pass it to read the next page. Absent when complete. */
   cursor?: IssuePageCursor
-}
-/** Issues in the followed projects changed. Apply each card whose changeSeq is above the one held. */
-export interface IssueChanged {
-  subscriptionId: ConversationSubscriptionId
-  /** The cursor of the frame before, or the subscribe's after or head. */
-  after: IssueCursor
-  /** The highest changeSeq in this frame. Resume from it. */
-  cursor: IssueCursor
-  /** The followed issues changed since after, lowest changeSeq first, each as it stands now. */
-  issues: IssueCard[]
 }
 /** One project the person may read that has issues. */
 export interface IssueProjectCount {
@@ -9434,23 +9453,10 @@ export interface IssueProjectCount {
   /** Its issues not done or canceled. */
   open: number
 }
-/** The open count of every project, on a feed without a project: after it opens, then whenever a pass finds the list changed. Replace the list held with it. */
+/** The open count of every project the person may read, as a whole list that replaces the last one. */
 export interface IssueCounts {
-  /** The owner-wide issue.subscribe feed this list belongs to. */
-  subscriptionId: ConversationSubscriptionId
   /** Every project the person may read that has issues, by projectId (an owner has at most x-channelRules.maxChannels projects). A project not named is not shown. */
   projects: IssueProjectCount[]
-}
-/** The followed project's source as it stands when the feed opens, after its first frames; then each time it changes, or a sync of it starts, reads a page or ends. */
-export interface IssueSourceChanged {
-  /** The issue.subscribe feed this frame belongs to. */
-  subscriptionId: ConversationSubscriptionId
-  /** The project (channel): default for the default channel. */
-  projectId: string
-  /** The project's issue source as it stands now. */
-  source: IssueSourceView
-  /** How the project's syncs stand now. */
-  sync: IssueSyncStatus
 }
 /** cached: the gateway's read while it is fresh (30 seconds while a check runs, else 5 minutes), read again past that. now: read again unless the held read is under 10 seconds old. */
 export const IssueGithubRefresh = { Cached: "cached", Now: "now" } as const
@@ -9528,17 +9534,6 @@ export interface IssueReadGithubResult {
   issues: IssueGithubIssue[]
   /** More pull requests are linked than shown. */
   truncated: boolean
-}
-/** The gateway read an issue's linked GitHub work again and it changed. A sheet showing it asks issue.readGithub again with cached; nothing reads GitHub because of this frame. */
-export interface IssueGithubChanged {
-  /** The issue.subscribe feed this frame belongs to. */
-  subscriptionId: ConversationSubscriptionId
-  /** The issue whose GitHub read changed. */
-  issueId: string
-}
-/** Stop following a project's issues (issue.unsubscribe). */
-export interface IssueUnsubscribeParams {
-  subscriptionId: ConversationSubscriptionId
 }
 /** Start a new thread in the issue's project, named after the issue, and hand it the lead. The thread is sent the issue as its first message and starts work. */
 export interface IssueStartLead {
@@ -12588,7 +12583,6 @@ export const subscriptionLimits = {
   conversationTargets: 8,
   listTargets: 2,
   grantTargets: 1,
-  issueTargets: 4,
   deliveryTimeoutMs: 10000,
 } as const
 export const conversationSubscriptionIdPattern = "^[1-9][0-9]{0,19}$" as const
@@ -12657,7 +12651,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 457,
+  maxReadyMethods: 456,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -13198,9 +13192,8 @@ export const ProductMethod = {
   IssueSetSource: "issue.setSource",
   IssueSync: "issue.sync",
   IssueReadGithub: "issue.readGithub",
-  IssueSubscribe: "issue.subscribe",
-  IssuePage: "issue.page",
-  IssueUnsubscribe: "issue.unsubscribe",
+  IssueFollow: "issue.follow",
+  IssueChildren: "issue.children",
   ShareGrant: "share.grant",
   ShareRevoke: "share.revoke",
   ShareList: "share.list",
@@ -13367,11 +13360,6 @@ export const ProductEvent = {
   ConversationSubscriptionEnded: "conversation.subscriptionEnded",
   GrantsChanged: "grants.changed",
   GrantsSubscriptionEnded: "grants.subscriptionEnded",
-  IssueChanged: "issue.changed",
-  IssueSourceChanged: "issue.sourceChanged",
-  IssueCounts: "issue.counts",
-  IssueGithubChanged: "issue.githubChanged",
-  IssueSubscriptionEnded: "issue.subscriptionEnded",
   PermissionReviewWaiting: "permission.reviewWaiting",
   PairingWaiting: "pairing.waiting",
   WorkspaceCommand: "workspace.command",
@@ -13769,9 +13757,8 @@ export const productReadyMethods = [
   "issue.setSource",
   "issue.sync",
   "issue.readGithub",
-  "issue.subscribe",
-  "issue.page",
-  "issue.unsubscribe",
+  "issue.follow",
+  "issue.children",
   "share.grant",
   "share.revoke",
   "share.list",
@@ -14230,9 +14217,8 @@ export const productMethodGrants = {
   "issue.setSource": "conversation.write",
   "issue.sync": "conversation.write",
   "issue.readGithub": "conversation.write",
-  "issue.subscribe": "conversation.write",
-  "issue.page": "conversation.write",
-  "issue.unsubscribe": "conversation.write",
+  "issue.follow": "conversation.write",
+  "issue.children": "conversation.write",
   "share.grant": "conversation.write",
   "share.revoke": "conversation.write",
   "share.list": "conversation.write",

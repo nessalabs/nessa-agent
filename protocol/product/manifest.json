@@ -702,6 +702,7 @@
       "change": "AgentsListResult"
     },
     "follows.stop": {
+      "guest": true,
       "params": "FollowsStopParams",
       "grant": null,
       "lane": "requests",
@@ -1943,26 +1944,20 @@
       "lane": "requests",
       "result": "IssueReadGithubResult"
     },
-    "issue.subscribe": {
+    "issue.follow": {
       "guest": true,
-      "params": "IssueSubscribeParams",
+      "params": "IssueFollowParams",
       "grant": "conversation.write",
       "lane": "requests",
-      "result": "IssueSubscribeResult"
+      "result": "EmptyResult",
+      "change": "IssueFollowed"
     },
-    "issue.page": {
+    "issue.children": {
       "guest": true,
-      "params": "IssuePageParams",
+      "params": "IssueChildrenParams",
       "grant": "conversation.write",
       "lane": "requests",
-      "result": "IssuePageResult"
-    },
-    "issue.unsubscribe": {
-      "guest": true,
-      "params": "IssueUnsubscribeParams",
-      "grant": "conversation.write",
-      "lane": "requests",
-      "result": "ConversationSubscribeResult"
+      "result": "IssueChildrenResult"
     },
     "share.grant": {
       "params": "ShareGrantParams",
@@ -2915,11 +2910,6 @@
     "conversation.subscriptionEnded": "ConversationSubscriptionEnded",
     "grants.changed": "GrantsChanged",
     "grants.subscriptionEnded": "ConversationSubscriptionEnded",
-    "issue.changed": "IssueChanged",
-    "issue.sourceChanged": "IssueSourceChanged",
-    "issue.counts": "IssueCounts",
-    "issue.githubChanged": "IssueGithubChanged",
-    "issue.subscriptionEnded": "ConversationSubscriptionEnded",
     "permission.reviewWaiting": "PermissionReviewWaiting",
     "pairing.waiting": "PairingWaiting",
     "workspace.command": "WorkspaceCommand",

@@ -1,3 +1,5 @@
+import type { Follower } from "../application/connection-follows.js"
+import type { Following, FollowOptions } from "../application/following.js"
 import type { RpcRequester } from "../ports/session-port.js"
 import {
   ProductMethod,
@@ -10,8 +12,10 @@ import {
   type IssueLinkExternalParams,
   type IssueListParams,
   type IssueListResult,
-  type IssuePageCursor,
-  type IssuePageResult,
+  type IssueChildrenParams,
+  type IssueChildrenResult,
+  type IssueFollowed,
+  type IssueFollowParams,
   type IssueGithubRefresh,
   type IssueReadGithubResult,
   type IssueReadResult,
@@ -35,11 +39,12 @@ import {
   issueAnswer,
   issueEntryAck,
   issueList,
-  issuePage,
+  issueChildren,
+  issueFollowed,
   issueRead,
   issueReadGithub,
   issueReadText,
-  issueSourceChangedFrame,
+  checkIssueSource,
 } from "../protocol/issue-validate.js"
 import { checkedShape } from "../protocol/product-shape.js"
 import { checkedRequests } from "./checked-requests.js"
@@ -61,7 +66,10 @@ export const issueBounds = {
   textBytes: bounds.maxIssueTextBytes,
 } as const
 
+export type IssuesFollowed = Omit<IssueFollowParams, "followId" | "after">
+
 export interface IssueApi {
+  follow(what?: IssuesFollowed, options?: FollowOptions): Following<IssueFollowed>
   create(params: IssueCreateParams): Promise<Issue>
   list(params?: IssueListParams): Promise<IssueListResult>
   read(
@@ -69,10 +77,7 @@ export interface IssueApi {
     options?: { before?: string; owner?: WorkOwner },
   ): Promise<IssueReadResult>
   readText(params: IssueReadTextParams): Promise<IssueReadTextResult>
-  page(
-    subscriptionId: string,
-    options?: { cursor?: IssuePageCursor; closedSince?: number; parent?: string },
-  ): Promise<IssuePageResult>
+  children(params: IssueChildrenParams): Promise<IssueChildrenResult>
   update(params: IssueUpdateParams): Promise<Issue>
   setStatus(params: IssueSetStatusParams): Promise<Issue>
   handOff(params: IssueHandOffParams): Promise<Issue>
@@ -89,15 +94,20 @@ export interface IssueApi {
 }
 
 function sourceResult(value: unknown): IssueSourceResult {
-  issueSourceChangedFrame(value)
+  checkIssueSource(value)
   return value as IssueSourceResult
 }
 
-export function createIssueApi(port: RpcRequester): IssueApi {
+export function createIssueApi(port: RpcRequester, follower: Follower): IssueApi {
   const session = checkedRequests(port)
   const write = async (method: string, params: object) =>
     issueAnswer(await session.request(method, params))
   return {
+    follow: (what = {}, options) =>
+      follower.follow(
+        { method: ProductMethod.IssueFollow, params: { ...what }, read: issueFollowed },
+        options,
+      ),
     create: async (params) =>
       issueAnswer(await session.request(ProductMethod.IssueCreate, params)),
     list: async (params = {}) => {
@@ -114,17 +124,8 @@ export function createIssueApi(port: RpcRequester): IssueApi {
       ),
     readText: async (params) =>
       issueReadText(await session.request(ProductMethod.IssueReadText, params)),
-    page: async (subscriptionId, options = {}) =>
-      issuePage(
-        await session.request(ProductMethod.IssuePage, {
-          subscriptionId,
-          ...(options.cursor === undefined ? {} : { cursor: options.cursor }),
-          ...(options.closedSince === undefined
-            ? {}
-            : { closedSince: options.closedSince }),
-          ...(options.parent === undefined ? {} : { parent: options.parent }),
-        }),
-      ),
+    children: async (params) =>
+      issueChildren(await session.request(ProductMethod.IssueChildren, params)),
     update: (params) => write(ProductMethod.IssueUpdate, params),
     setStatus: (params) => write(ProductMethod.IssueSetStatus, params),
     handOff: (params) => write(ProductMethod.IssueHandOff, params),

@@ -4,11 +4,11 @@ import {
   detailClosed,
   detailOpened,
   emptyCopy,
-  frameArrived,
-  pageArrived,
-  subscribed,
-  subscribing,
-  type FeedCursor,
+  changesArrived,
+  feedDown,
+  feedLive,
+  following,
+  startArrived,
   type ProjectCopy,
 } from "./issue-copy"
 import {
@@ -56,7 +56,7 @@ type Flight =
 
 class World {
   seq = 0
-  inc = 1
+  told = 0
   store = new Map<string, Card>()
   fresh = new Set<string>()
   copy: ProjectCopy<Card> = emptyCopy()
@@ -71,6 +71,7 @@ class World {
       if (index !== 0) this.fresh.add(id)
     })
     this.fresh.add(parent)
+    this.copy = following(this.copy)
     this.load()
   }
 
@@ -112,41 +113,26 @@ class World {
   }
 
   load() {
-    this.copy = subscribing(this.copy)
-    const feed = this.copy.feed
-    const head: FeedCursor = { incarnation: `i${this.inc}`, changeSeq: this.seq }
-    this.copy = subscribed(this.copy, { feed, head, resumed: false })
-    this.copy = pageArrived(this.copy, {
-      feed,
-      issues: this.cards(this.fresh),
-      complete: true,
-    })
+    const { feed } = this.copy
+    this.told = this.seq
+    this.copy = startArrived(this.copy, { feed, issues: this.cards(this.fresh) })
+    this.copy = feedLive(this.copy, { feed })
   }
 
   resume() {
-    this.copy = subscribing(this.copy)
-    const rows = this.copy.children[parent]
-    expect(rows === undefined || rows.phase === "want" || rows.phase === "complete").toBe(
-      true,
-    )
-    this.copy = subscribed(this.copy, {
-      feed: this.copy.feed,
-      head: this.copy.cursor!,
-      resumed: true,
-    })
+    const { feed } = this.copy
+    this.copy = feedLive(feedDown(this.copy, { feed }), { feed })
     expect(this.copy.phase).toBe("live")
   }
 
   deliver() {
-    const at = this.copy.cursor!.changeSeq
     const next = [...this.store.values()]
-      .filter((card) => card.changeSeq > at)
+      .filter((card) => card.changeSeq > this.told)
       .sort((a, b) => a.changeSeq - b.changeSeq)[0]
     if (!next) return
-    this.copy = frameArrived(this.copy, {
+    this.told = next.changeSeq
+    this.copy = changesArrived(this.copy, {
       feed: this.copy.feed,
-      after: this.copy.cursor!,
-      cursor: { incarnation: `i${this.inc}`, changeSeq: next.changeSeq },
       issues: [{ ...next }],
     })
   }
@@ -203,7 +189,6 @@ class World {
         this.copy = childRowsFailed(this.copy, { parent, ...flight! })
       else this.copy = childRowsPage(this.copy, { parent, ...flight! })
     } else if (roll < 0.95) {
-      this.inc += 1
       this.load()
     } else {
       this.resume()
@@ -223,7 +208,7 @@ class World {
     const list = subIssues(copy, parent)
     for (const row of list.rows) expect(row.card).toBe(copy.held[row.card.issueId])
     const rows = copy.children[parent]
-    if (rows?.phase === "complete" && copy.cursor!.changeSeq === this.seq) {
+    if (rows?.phase === "complete" && this.told === this.seq) {
       expect(list.rows.map((row) => row.card.issueId).sort()).toEqual(
         this.children().sort(),
       )

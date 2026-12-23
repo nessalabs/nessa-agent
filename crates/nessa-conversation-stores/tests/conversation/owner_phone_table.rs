@@ -127,9 +127,8 @@ const READ_METHODS: [&str; 6] = [
 ];
 
 const TASK_METHODS: [&str; 9] = [
-    "issue.subscribe",
-    "issue.unsubscribe",
-    "issue.page",
+    "issue.follow",
+    "issue.children",
     "issue.read",
     "issue.create",
     "issue.setStatus",
@@ -230,7 +229,7 @@ fn rows() -> Vec<Row<Ask>> {
     }
     for (name, published_action) in [
         ("issue.create", Some("conversation.read")),
-        ("issue.subscribe", Some("server.read")),
+        ("issue.follow", Some("server.read")),
         ("issue.comment", None),
     ] {
         rows.push((

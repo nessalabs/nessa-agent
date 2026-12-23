@@ -3,7 +3,6 @@ import {
   type GithubApi,
   type IssueApi,
   type IssueSlotCall,
-  type SubscriptionApi,
 } from "@nessa/client"
 import {
   channelIdFrom,
@@ -20,7 +19,6 @@ import { isEveryProject } from "../../model/feed-key"
 
 export interface IssueClient {
   readonly issues: IssueApi
-  readonly subscriptions: Pick<SubscriptionApi, "issues">
   readonly github?: Pick<GithubApi, "repositories">
 }
 
@@ -39,14 +37,20 @@ export function issueGateway(
   return {
     bounds: issueBounds,
     projectOf: (projectId) => qualifyEntityId(gatewayId, channelIdFrom(projectId)),
-    follow: async (project, events, options) =>
-      (await connected()).subscriptions.issues(
-        isEveryProject(project) ? null : gatewayProjectId(project),
-        events,
-        { ...options, ...whose },
-      ),
-    page: async (subscriptionId, options) =>
-      (await issues()).page(subscriptionId, options),
+    follow: async function* (project, { closedSince, ...options }) {
+      const what = {
+        closedSince,
+        ...whose,
+        ...(isEveryProject(project) ? {} : { projectId: gatewayProjectId(project) }),
+      }
+      yield* (await issues()).follow(what, options)
+    },
+    children: async (issue, cursor) =>
+      (await issues()).children({
+        issue,
+        ...whose,
+        ...(cursor === undefined ? {} : { cursor: { number: cursor } }),
+      }),
     read: async (issueId, options) =>
       (await issues()).read(issueId, { ...options, ...whose }),
     readText: async (params) => (await issues()).readText({ ...params, ...whose }),
@@ -115,7 +119,6 @@ export function issueGateway(
 
 export function asIssueClient(client: object): IssueClient {
   const candidate = client as Partial<IssueClient>
-  if (candidate.issues === undefined || candidate.subscriptions?.issues === undefined)
-    throw new IssuesNotOffered()
+  if (candidate.issues === undefined) throw new IssuesNotOffered()
   return candidate as IssueClient
 }
