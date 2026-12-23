@@ -1,149 +1,18 @@
-import {
-  DocEndReason,
-  DocErrorCode,
-  type ConnectionState,
-  type DocsApi,
-} from "@nessa/client"
+import { DocEndReason, DocErrorCode, type DocsApi } from "@nessa/client"
 import { describe, expect, it, vi } from "vitest"
-import type { DocConnection } from "../../application/ports"
 import { joinBytes } from "../../model/delivery"
-import type { DocPerson, NotSaved } from "../../model/doc"
-import { DocsRoom, refused, unanswered } from "../../testing/docs-room"
+import { refused, unanswered } from "../../testing/docs-room"
+import {
+  clock,
+  connection,
+  newComputer,
+  newRoom as room,
+  openWindow,
+  partsOf,
+  settle,
+} from "../../testing/doc-window"
 import { gatewayDocLink } from "./doc-link"
-import { gatewayDocSession } from "./doc-session"
-
-const settle = async () => {
-  for (let turn = 0; turn < 60; turn += 1) await Promise.resolve()
-}
-
-function clock() {
-  let waiting: { at: number; run: () => void }[] = []
-  let now = 0
-  return {
-    after: (ms: number, run: () => void) => {
-      const one = { at: now + ms, run }
-      waiting.push(one)
-      return () => {
-        waiting = waiting.filter((other) => other !== one)
-      }
-    },
-    pass: async (ms: number) => {
-      now += ms
-      const due = waiting.filter(({ at }) => at <= now)
-      waiting = waiting.filter(({ at }) => at > now)
-      due.forEach(({ run }) => run())
-      await settle()
-    },
-    waiting: () => waiting.length,
-  }
-}
-
-type Clock = ReturnType<typeof clock>
-
-function connection(docs: DocsApi) {
-  let state: ConnectionState = { status: "connected" }
-  const handlers = new Set<(state: ConnectionState) => void>()
-  return {
-    client: {
-      docs,
-      get connectionState() {
-        return state
-      },
-      onConnectionStateChange: (handler: (state: ConnectionState) => void) => {
-        handlers.add(handler)
-        return () => handlers.delete(handler)
-      },
-    },
-    become: async (next: ConnectionState["status"]) => {
-      state = { status: next } as ConnectionState
-      ;[...handlers].forEach((handler) => handler(state))
-      await settle()
-    },
-    followed: () => handlers.size,
-  }
-}
-
-async function openWindow(
-  room: DocsRoom,
-  name: string,
-  time: Clock = clock(),
-  client = room.client(name),
-) {
-  const wire = connection(client)
-  const text = new Set<number>()
-  const heard: string[] = []
-  const lost: NotSaved[] = []
-  const failing = new Set<string>()
-  const mayFail = (what: string) => {
-    if (failing.delete(what)) throw new Error(what)
-  }
-  let notLive = 0
-  let people: readonly DocPerson[] = []
-  let writer: number | undefined
-  const session = gatewayDocSession({
-    artifactId: "trip",
-    link: gatewayDocLink({
-      connected: async () => wire.client,
-      after: time.after,
-      retryMs: 100,
-    }),
-    after: time.after,
-    merge: (updates) => {
-      mayFail("merge")
-      return joinBytes(updates)
-    },
-    notSaved: (reason) => {
-      lost.push(reason)
-      mayFail("notSaved")
-    },
-    notLive: () => {
-      notLive += 1
-    },
-  })
-  const doc: DocConnection = session.open({
-    have: () => {
-      mayFail("have")
-      return writer === undefined ? undefined : Uint8Array.from(text)
-    },
-    joined: (joined) => {
-      if (joined.startOver) text.clear()
-      writer = joined.writer
-      joined.update.forEach((byte) => text.add(byte))
-      heard.push(joined.startOver ? "start over" : "joined")
-    },
-    changed: (update) => update.forEach((byte) => text.add(byte)),
-    people: (next) => {
-      people = next
-    },
-    access: (canWrite) => heard.push(canWrite ? "can write" : "can read"),
-    status: (status) => heard.push(status),
-    ended: (reason) => heard.push(`ended ${reason}`),
-  })
-  await settle()
-  return {
-    wire,
-    time,
-    doc,
-    heard,
-    lost,
-    failing,
-    notLive: () => notLive,
-    people: () => people,
-    writer: () => writer,
-    text: () => [...text].sort(),
-    type: async (byte: number) => {
-      text.add(byte)
-      doc.change(Uint8Array.of(byte))
-      await settle()
-    },
-  }
-}
-
-const room = (...log: number[]) => {
-  const made = new DocsRoom()
-  made.log.push(...log)
-  return made
-}
+import { gatewayDocSession, SAVE_BYTES } from "./doc-session"
 
 describe("a document over the gateway", () => {
   it("[DOCWIRE-007|test|two-windows] shows each window what the other types", async () => {
@@ -169,7 +38,7 @@ describe("a document over the gateway", () => {
       await ana.time.pass(1_000)
       expect(docs.log).toEqual([1, 2, 3])
       expect(ana.heard).toEqual(["joined", "together", "away", "joined", "together"])
-      expect(ana.lost).toEqual([])
+      expect(ana.lost()).toEqual([])
     },
   )
 
@@ -199,7 +68,7 @@ describe("a document over the gateway", () => {
     docs.next("change", "refuse", code)
     await ana.type(2)
     await settle()
-    expect(ana.lost).toEqual([reason])
+    expect(ana.lost()).toEqual([reason])
     expect(ana.text()).toEqual([1])
     expect(ana.heard.slice(-2)).toEqual(["start over", "together"])
     await ana.type(3)
@@ -284,6 +153,7 @@ describe("a document over the gateway", () => {
       after: time.after,
       merge: joinBytes,
       notSaved: vi.fn(),
+      ...partsOf(newComputer().start(clock().after).boxes),
       notLive,
     })
     const open = () =>
@@ -378,7 +248,7 @@ describe("a document over the gateway", () => {
     expect(docs.desks).toEqual([])
     expect(ana.time.waiting()).toBe(0)
     expect(ana.wire.followed()).toBe(0)
-    expect(ana.lost).toEqual([])
+    expect(ana.lost()).toEqual([])
   })
 
   it("[DOCWIRE-006|test|closed-before-it-opened] leaves a document that opens too late", async () => {
@@ -395,6 +265,7 @@ describe("a document over the gateway", () => {
       after: clock().after,
       merge: joinBytes,
       notSaved: vi.fn(),
+      ...partsOf(newComputer().start(clock().after).boxes),
     }).open({
       have: () => undefined,
       joined: vi.fn(),
@@ -505,6 +376,20 @@ describe("a document over the gateway", () => {
       expect(leave).toHaveBeenCalledTimes(times)
     },
   )
+
+  it("[DOCWIRE-002|test|a-large-backlog] sends a large backlog in several saves", async () => {
+    const docs = room(1)
+    const client = docs.client("Ana")
+    const change = vi.fn(async (_: string, update: Uint8Array) => update.length)
+    client.change = change
+    const ana = await openWindow(docs, "Ana", clock(), client)
+    await ana.wire.become("reconnecting")
+    const large = SAVE_BYTES / 2 + 1
+    for (const size of [large, large, 2, 3]) ana.doc.change(new Uint8Array(size))
+    await settle()
+    await ana.wire.become("connected")
+    expect(change.mock.calls.map(([, { length }]) => length)).toEqual([large, large + 5])
+  })
 
   it("[DOCWIRE-002|test|can-not-merge] sends the changes one by one when they can't be merged", async () => {
     const docs = room(1)

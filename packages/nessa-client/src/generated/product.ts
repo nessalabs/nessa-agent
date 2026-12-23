@@ -11053,6 +11053,16 @@ export interface DocJoinResult {
   /** How many parts the state has. */
   parts: number
 }
+/** Ask for the key that locks the caller's own unsaved typing in one doc while it waits on the caller's disk. */
+export interface DocTypingKeyParams {
+  /** The artifact. */
+  artifactId: ArtifactId
+}
+/** The same key every time for one person and one artifact id, and another key for anyone else. It says nothing about whether the artifact exists or may be opened. */
+export interface DocTypingKeyResult {
+  /** 32 bytes, standard base64 with padding. */
+  key: string
+}
 /** Read one part of the state doc.join answered, as it was at head. */
 export interface DocPartParams {
   /** The joined doc. */
@@ -12304,7 +12314,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 442,
+  maxReadyMethods: 443,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -12936,6 +12946,7 @@ export const ProductMethod = {
   FolderMove: "folder.move",
   FolderDelete: "folder.delete",
   DocJoin: "doc.join",
+  DocTypingKey: "doc.typingKey",
   DocPart: "doc.part",
   DocChange: "doc.change",
   DocPresence: "doc.presence",
@@ -13407,6 +13418,7 @@ export const productReadyMethods = [
   "folder.move",
   "folder.delete",
   "doc.join",
+  "doc.typingKey",
   "doc.part",
   "doc.change",
   "doc.presence",
@@ -13853,6 +13865,7 @@ export const productMethodGrants = {
   "folder.move": "conversation.write",
   "folder.delete": "conversation.write",
   "doc.join": "conversation.read",
+  "doc.typingKey": "conversation.read",
   "doc.part": "conversation.read",
   "doc.change": "conversation.write",
   "doc.presence": "conversation.read",

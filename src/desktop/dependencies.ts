@@ -1,5 +1,10 @@
 import type { CloudSources } from "./cloud"
-import { gatewayLiveDocs, type DocClient } from "./live-docs"
+import {
+  gatewayLiveDocs,
+  notSavedNote,
+  windowOutboxes,
+  type DocClient,
+} from "./live-docs"
 import {
   gatewayAccountKey,
   pageShown,
@@ -65,6 +70,7 @@ import {
   type UsageGateway,
 } from "./settings/adapters/usage-gateway"
 import {
+  lastingGatewayId,
   reachedGateways,
   reachedPorts,
   sharesGateway,
@@ -740,9 +746,23 @@ export function createDesktopDependencies(
   const liveDocs = source
     ? gatewayLiveDocs({
         client: async (gatewayId) => (await clientOf(gatewayId)) as WindowGatewayClient,
+        gateways: {
+          lasting: lastingGatewayId,
+          current: (name) =>
+            name === LOCAL_GATEWAY_ID
+              ? name
+              : [...(reached?.entries() ?? []), ...(gatewayRegistry?.list() ?? [])].find(
+                  ({ gatewayId }) => lastingGatewayId(gatewayId) === name,
+                )?.gatewayId,
+        },
         after,
         retryMs: defaultGatewayTiming.retryMs,
         merge: async (updates) => (await import("yjs")).mergeUpdates(updates),
+        words: async (updates) =>
+          (await import("./live-docs/adapters/yjs/typed-words")).typedWords(updates),
+        outboxes: windowOutboxes(after),
+        notSaved: (lost) =>
+          new Promise<void>((seen) => toasts.raise({ ...notSavedNote("", lost), seen })),
       })
     : samples?.liveDocs
   const installedApps = source

@@ -12,6 +12,7 @@ import {
   type DocPartResult,
   type DocPerson,
   type DocPresence,
+  type DocTypingKeyResult,
 } from "../generated/product.js"
 import { checkedEvent } from "../protocol/product-shape.js"
 import { checkedRequests } from "./checked-requests.js"
@@ -48,6 +49,7 @@ export type DocsListener = {
 }
 
 export type DocsApi = {
+  typingKey(artifactId: string): Promise<Uint8Array>
   join(artifactId: string, have?: Uint8Array): Promise<JoinedDoc>
   state(joined: JoinedDoc): Promise<Uint8Array>
   change(liveId: string, update: Uint8Array): Promise<number | undefined>
@@ -84,6 +86,12 @@ export function createDocsApi(
     }
   }
   return {
+    typingKey: async (artifactId) => {
+      const { key } = await call<DocTypingKeyResult>(ProductMethod.DocTypingKey, {
+        artifactId,
+      })
+      return fromBase64(key)
+    },
     join: async (artifactId, have) => {
       const known = have !== undefined && have.length <= docPieceBytes
       const joined = await call<DocJoinResult>(ProductMethod.DocJoin, {

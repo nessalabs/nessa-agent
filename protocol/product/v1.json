@@ -1598,7 +1598,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 442,
+          "maxItems": 443,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -28362,6 +28362,30 @@
         }
       },
       "required": ["liveId", "writerId", "canWrite", "head", "parts"]
+    },
+    "DocTypingKeyParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Ask for the key that locks the caller's own unsaved typing in one doc while it waits on the caller's disk.",
+      "properties": {
+        "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." }
+      },
+      "required": ["artifactId"]
+    },
+    "DocTypingKeyResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The same key every time for one person and one artifact id, and another key for anyone else. It says nothing about whether the artifact exists or may be opened.",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 44,
+          "maxLength": 44,
+          "contentEncoding": "base64",
+          "description": "32 bytes, standard base64 with padding."
+        }
+      },
+      "required": ["key"]
     },
     "DocPartParams": {
       "type": "object",
