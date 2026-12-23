@@ -1409,7 +1409,9 @@ export const screens = [
     size: { width: 700, height: 800 },
     open: async (page) => {
       await page.locator('[data-setting="auto-pick"] [data-choice-trigger]').click()
-      await page.getByRole("menuitemradio", { name: "Pick after a wait", exact: true }).click()
+      await page
+        .getByRole("menuitemradio", { name: "Pick after a wait", exact: true })
+        .click()
       await page.getByText("Acme missed this change.").first().waitFor()
     },
     sources: [
