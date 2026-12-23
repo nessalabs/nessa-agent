@@ -126,7 +126,7 @@ impl Fixture {
                 audience_id: "gateway".into(),
                 issued_at: 1,
                 expires_at: Some(100),
-                grants: vec![grant("conversation.read")],
+                grants: vec![grant("sessions.history")],
             })
             .unwrap();
         let policy = CedarConversationAccessPolicy::new().unwrap();

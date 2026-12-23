@@ -3,6 +3,7 @@ import type { Page } from "playwright"
 import productProtocol from "../../../../protocol/product/v1.json" with { type: "json" }
 import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
+import { pairedReaderPermissions } from "../../src/permissions.ts"
 
 const SETTINGS_PANEL = "#settings-panel"
 const LINKED = "[data-linked]"
@@ -70,7 +71,7 @@ export default story(
     const baseWindow = await people.owner.window("chromium", { host: "desktop" })
     const now = () => world.clock.wallNow()
 
-    const makeCredential = (id: string, actions: string[]) => ({
+    const makeCredential = (id: string, actions: readonly string[]) => ({
       id,
       principalId: "owner",
       organizationId: "personal",
@@ -90,8 +91,8 @@ export default story(
       tunnelMode: "quick",
       invitations: [] as Record<string, unknown>[],
       devices: [
-        makeCredential("owner-credential", ["conversation.read", "credential.manage"]),
-        makeCredential("phone-credential", ["conversation.read"]),
+        makeCredential("owner-credential", ["sessions.history", "credential.manage"]),
+        makeCredential("phone-credential", pairedReaderPermissions),
       ],
     }
 
@@ -187,7 +188,7 @@ export default story(
             generation: 1,
             class: "gateway-owner-conversation-read-write",
             grant: {
-              action: "conversation.read",
+              action: "sessions.history",
               resource: { organizationId: "personal", id: "gateway" },
             },
             createdAtMs: 1_000,
@@ -208,7 +209,7 @@ export default story(
               generation: 1,
               class: "gateway-owner-conversation-read-write",
               grant: {
-                action: "conversation.read",
+                action: "sessions.history",
                 resource: { organizationId: "personal", id: "gateway" },
               },
               createdAtMs: 1_000,

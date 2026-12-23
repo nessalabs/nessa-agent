@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
+import { ownerPhonePermissions } from "../../src/permissions.ts"
 
 const LINKED = "[data-linked]"
 const PAIRING_DIALOG = '[data-slot="dialog"]:has([data-linked-pairing])'
@@ -37,7 +38,7 @@ export default story(
         revokedAt: null,
         grants: [
           {
-            action: "conversation.read",
+            action: "sessions.history",
             resource: { organizationId: "personal", id: "gateway" },
           },
           {
@@ -90,7 +91,7 @@ export default story(
             generation: 1,
             class: "gateway-owner-conversation-read-write",
             grant: {
-              action: "conversation.read",
+              action: "sessions.history",
               resource: { organizationId: "personal", id: "gateway" },
             },
             createdAtMs: 1_000,
@@ -111,12 +112,10 @@ export default story(
             issuedAt: Math.floor(now() / 1000),
             expiresAt: null,
             revokedAt: null,
-            grants: [
-              {
-                action: "conversation.read",
-                resource: { organizationId: "personal", id: "gateway" },
-              },
-            ],
+            grants: ownerPhonePermissions.map((action) => ({
+              action,
+              resource: { organizationId: "personal", id: "gateway" },
+            })),
           })
           return {
             ok: true,
@@ -127,7 +126,7 @@ export default story(
                 generation: 2,
                 class: "gateway-owner-conversation-read-write",
                 grant: {
-                  action: "conversation.read",
+                  action: "sessions.history",
                   resource: { organizationId: "personal", id: "gateway" },
                 },
                 createdAtMs: 1_000,

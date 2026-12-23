@@ -26,7 +26,7 @@ const saved = (samePerson: boolean | undefined = true) => ({
   generation: 1,
   class: "peer-gateway-conversation-read",
   grant: {
-    action: "conversation.read",
+    action: "sessions.history",
     resource: { organizationId: "org", id: "gateway" },
   },
   createdAtMs: 1,

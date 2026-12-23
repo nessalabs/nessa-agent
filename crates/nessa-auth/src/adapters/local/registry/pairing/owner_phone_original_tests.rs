@@ -1,6 +1,5 @@
 //! Same-entry original facts through real registry and permanent-key TLS fixtures.
 use super::*;
-use crate::application::credential_registry::{CredentialRegistryFault, RegistryInvariant};
 fn assert_original(f: &SignedFixture, record: &PairingRecord) {
     let receipt = f
         .store
@@ -166,7 +165,7 @@ fn original_projection_tls_recovery_after_bootstrap_retirement_has_no_write_effe
     assert_eq!(f.store.read_pairing(active.id()).unwrap(), active);
 }
 #[test]
-fn original_projection_corrupt_stored_endpoint_fails_cold_restoration() {
+fn original_projection_corrupt_stored_endpoint_is_refused_at_sign_in() {
     let f = signed_fixture();
     active_signed(&f);
     let path = f.directory.path().join("native/credentials.v1.json");
@@ -182,13 +181,11 @@ fn original_projection_corrupt_stored_endpoint_fails_cold_restoration() {
     assert!(original.get("endpoint").is_some());
     original["endpoint"] = serde_json::json!("127.0.0.1:29744");
     std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
-    assert!(matches!(
-        open_store(path),
-        Err(LocalStoreError::InvalidRegistry {
-            fault: CredentialRegistryFault::InvalidState(RegistryInvariant::CredentialBinding),
-            ..
-        })
-    ));
+    let store = open_store(path).unwrap();
+    assert_eq!(
+        device_session(&store, &tls_channel(42), "owner-phone-device").unwrap_err(),
+        AccessError::InvalidCredential
+    );
 }
 
 #[test]
@@ -208,14 +205,10 @@ fn original_projection_rejects_other_valid_owner_bootstrap_credential() {
     request.membership.id = "owner-membership".into();
     request.membership.principal_id = "owner".into();
     request.membership.role = MembershipRoleDto::Admin;
-    request.grants = nessa_types::permissions::work_and(&[
-        "credential.manage",
-        "conversation.read",
-        "server.read",
-    ])
-    .iter()
-    .map(|a| grant("org-1", a))
-    .collect();
+    request.grants = nessa_types::permissions::person_and(&["credential.manage"])
+        .iter()
+        .map(|a| grant("org-1", a))
+        .collect();
     let outcome = f
         .store
         .issue_internal(request, IssuePath::SurfaceProvision)

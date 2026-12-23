@@ -316,6 +316,20 @@ pub enum IssuePath {
     StoredOnLoad,
 }
 
+impl IssuePath {
+    pub const ALL: [Self; 9] = [
+        Self::Bootstrap,
+        Self::ProductIssue,
+        Self::AppIssue,
+        Self::WebhookIssue,
+        Self::SurfaceProvision,
+        Self::OwnerRecovery,
+        Self::Window,
+        Self::ExternalSignIn,
+        Self::StoredOnLoad,
+    ];
+}
+
 /// Which credentials may exist at all: who one may be issued to, and which
 /// grants it may carry. Asked when one is issued and whenever the registry
 /// holding it is read or written. A credential exists only when this allows
@@ -332,6 +346,17 @@ pub trait GrantPolicyEvaluator: Send + Sync {
         grant: &Grant,
         path: IssuePath,
     ) -> Result<Decision, AccessError>;
+
+    fn knows(&self, grant: &Grant) -> Result<bool, AccessError> {
+        for kind in PrincipalKind::ALL {
+            for path in IssuePath::ALL {
+                if self.may_hold(kind, grant, path)? == Decision::Allow {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
 
     /// Whether a new credential may be issued by `path` to a principal of
     /// `kind` whose membership has `role`, for `gateway` (the resource the

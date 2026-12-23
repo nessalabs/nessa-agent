@@ -126,7 +126,7 @@ it("lists the hub, the cloud and the linked phone, and no other computer", async
   ).toBe("connected")
   expect(host.querySelector('[data-devices-linked="c1"]')).not.toBeNull()
   expect(host.querySelector('[data-devices-linked="c2"]')?.textContent).toContain(
-    "Pair it again",
+    "Set it up again",
   )
   await act(async () => root.unmount())
   // Nothing keeps reading once the page is gone.

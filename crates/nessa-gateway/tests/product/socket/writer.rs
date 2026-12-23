@@ -476,7 +476,7 @@ async fn successful_read_during_held_authority(input: HeldAuthorityInput, stalle
         AudienceId::new("gateway").unwrap(),
         100,
         200,
-        ["conversation.read", "server.read"]
+        ["sessions.history", "machines.read"]
             .into_iter()
             .map(|action| {
                 Grant::new(
@@ -966,7 +966,7 @@ async fn held_physical_session() -> (
         100,
         200,
         vec![Grant::new(
-            Action::new("conversation.read").unwrap(),
+            Action::new("sessions.history").unwrap(),
             Resource::new(
                 OrganizationId::new("organization").unwrap(),
                 ResourceId::new("gateway-resource").unwrap(),

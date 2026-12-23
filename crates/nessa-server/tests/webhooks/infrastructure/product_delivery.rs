@@ -1518,7 +1518,7 @@ async fn health_reader(f: &Harness, owner: &mut Client) -> Client {
     let mut params = ordinary_params();
     params["requestId"] = json!("status-reader-issue");
     params["grants"] =
-        json!([{"action":"server.read","resource":{"organizationId":"org","id":"gateway"}}]);
+        json!([{"action":"machines.read","resource":{"organizationId":"org","id":"gateway"}}]);
     let issued = owner.call("credential.issue", params).await;
     assert_eq!(issued["ok"], true, "{issued}");
     let evidence = issued["payload"]["secret"].as_str().unwrap();
@@ -1625,7 +1625,7 @@ async fn each_preparation_refusal_keeps_queue_and_controls_then_recovers_with_fr
         let denied = client.call("server.health", json!({})).await;
         assert_eq!(
             denied["error"]["code"], "forbidden",
-            "status must retain server.read admission"
+            "status must retain machines.read admission"
         );
         transport.released.store(true, Ordering::SeqCst);
         transport.wake.notify_waiters();
