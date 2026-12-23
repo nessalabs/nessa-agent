@@ -1407,7 +1407,7 @@ when { principal.active && principal.role == "admin" &&
 
 Evaluator tests: a member with the grant is refused; an inactive admin is refused; a foreign org is refused; an admin is allowed.
 
-### 14.2 Namespace `NessaConversation` (`crates/nessa-conversation/src/infrastructure/access_policy/cedar/schema.json`, which P2-5 then P2-6 append to; new policy files `profiles.cedar` (P2-5) and `sandboxes.cedar` (P2-6))
+### 14.2 Namespace `NessaConversation` (`crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/schema.json`, which P2-5 then P2-6 append to; new policy files `profiles.cedar` (P2-5) and `sandboxes.cedar` (P2-6))
 
 Schema additions:
 - Entities:

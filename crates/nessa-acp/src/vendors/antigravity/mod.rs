@@ -17,6 +17,7 @@ use crate::fields::string;
 use crate::json_rpc::protocol;
 use crate::profile::AcpProfile;
 use crate::sessions::{configuration, identity, thought_level, AcpConfig};
+use crate::vendors::{policy_with, Vendor};
 use crate::wire::{ErrorReading, StandardAcp};
 use nessa_agent_domain::agent_execution::leases::SandboxProfiles;
 use nessa_agent_domain::agent_execution::tools::ToolCallUpdate;
@@ -43,6 +44,15 @@ mod launch;
 mod limits;
 mod tools;
 mod usage;
+
+/// Antigravity's entry in the list of agents this SDK binds.
+pub(super) const VENDOR: Vendor = Vendor {
+    validate_policy: Some(policy_with::<Antigravity>),
+    ..Vendor::of::<Antigravity>(
+        &nessa_types::agents::vendors::antigravity::DESCRIPTOR,
+        &Antigravity,
+    )
+};
 
 /// The harness name this profile was written against, checked at
 /// `initialize`; the version is held to the `antigravity` band of

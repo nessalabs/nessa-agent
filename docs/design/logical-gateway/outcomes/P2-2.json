@@ -16,7 +16,9 @@
   {
     "id": "S9a",
     "item": "`directory-grants.sqlite3`",
-    "sites": ["crates/nessa-conversation/src/infrastructure/directory_grants/mod.rs"],
+    "sites": [
+      "crates/nessa-conversation-stores/src/infrastructure/directory_grants/mod.rs"
+    ],
     "parts": [
       {
         "outcome": "disabled"
@@ -492,8 +494,8 @@
     "id": "A16",
     "item": "`grant_gates` per (conversation, receiver), `grant_log` Notify",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/store.rs",
-      "crates/nessa-conversation/src/infrastructure/store/share_grants.rs"
+      "crates/nessa-conversation-stores/src/infrastructure/store.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/store/share_grants.rs"
     ],
     "parts": [
       {
@@ -519,7 +521,7 @@
     "id": "A18",
     "item": "Fan-out: `CatalogueChanges`, `LiveChanges`, issues `FeedWake`, subscription `Sources`",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/catalogue_changes.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/catalogue_changes.rs",
       "crates/nessa-conversation/src/application/live_changes.rs",
       "crates/nessa-server/src/composition/issues.rs",
       "crates/nessa-gateway/src/product/subscription/target.rs"
@@ -536,7 +538,7 @@
     "id": "A19",
     "item": "Caches: prepared statements, Drive admitted policies, terminal cache",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/store/cached.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/store/cached.rs",
       "crates/nessa-conversation/src/application/drive_tools.rs"
     ],
     "parts": [
@@ -592,7 +594,9 @@
   {
     "id": "A28",
     "item": "Scheduled messages `armed` set **[new]**",
-    "sites": ["crates/nessa-conversation/src/infrastructure/scheduled_messages.rs"],
+    "sites": [
+      "crates/nessa-conversation-stores/src/infrastructure/scheduled_messages.rs"
+    ],
     "parts": [
       {
         "outcome": "leader",

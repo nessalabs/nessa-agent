@@ -20,7 +20,7 @@ Sources:
 
 ## Observations and assumptions
 
-- `metadata.sqlite3` (`crates/nessa-conversation/src/infrastructure/schema.sql`,
+- `metadata.sqlite3` (`crates/nessa-conversation-stores/src/infrastructure/schema.sql`,
   `PRAGMA user_version = 26`) stores `conversations.role`, `channel_helpers`,
   `helper_notes`, extended `helper_settings`, and screening/learn columns on
   `owner_decisions`. Alpha stores are reset, not migrated.
@@ -32,9 +32,9 @@ Sources:
   Cedar's decision alone; the core only says whether the ask is still
   screening.
 - Dual-layer Cedar enforces helper isolation:
-  `crates/nessa-conversation/src/infrastructure/access_policy/cedar/` governs
+  `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/` governs
   MCP/RPC actions (`helper.only_allowed_actions`, `decision.settle`), and
-  `crates/nessa-conversation/src/infrastructure/tool_policy/cedar/` via
+  `crates/nessa-conversation-stores/src/infrastructure/tool_policy/cedar/` via
   `DriveToolHook` governs native harness tools (`Nessa::Helper`, read-only
   native tools + exact helper MCP allowlist).
 - Helper `prediction` is stored privately on `owner_decisions.prediction_json`

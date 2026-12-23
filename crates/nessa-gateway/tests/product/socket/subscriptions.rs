@@ -12,7 +12,7 @@ use crate::conversation::application::{
     ConversationModeAuditPhase, ConversationModeRequest, ConversationModeRequestState,
     ConversationRepository, ConversationService, SubmissionMode, SubmittedMessage,
 };
-use crate::conversation::infrastructure::NessaRecordWatches;
+use nessa_conversation_stores::infrastructure::NessaRecordWatches;
 use crate::product::conversation::caller;
 use conversation_support::{
     claude_erasers, mode_agents, AcceptingCreationAudit, AcceptingDeletionAudit,
@@ -363,7 +363,7 @@ fn conversation_service_with_summaries(
                 nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
-            environment: crate::conversation::infrastructure::in_process_environment().into(),
+            environment: nessa_conversation_stores::infrastructure::in_process_environment().into(),
         },
         ConversationLimits::default(),
         None,
@@ -375,7 +375,7 @@ fn conversation_service_with_summaries(
     service.bind_drive_tools(crate::conversation::application::DriveTools {
         grants: metadata.clone(),
         evaluator: Arc::new(
-            crate::conversation::infrastructure::CedarToolPolicyEvaluator::new().unwrap(),
+            nessa_conversation_stores::infrastructure::CedarToolPolicyEvaluator::new().unwrap(),
         ),
         audit: Arc::new(AcceptingDriveToolAudit),
     });
@@ -6081,7 +6081,7 @@ pub(super) fn without_clock(list: &Value) -> Value {
 #[tokio::test]
 async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {
     use crate::conversation::application::DirectoryAccess;
-    use crate::conversation::infrastructure::{
+    use nessa_conversation_stores::infrastructure::{
         directory_grants_path, CedarDirectoryPolicyEvaluator, LocalDirectoryFiles,
         SqliteDirectoryGrants,
     };

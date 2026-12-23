@@ -144,7 +144,7 @@ Saurav's sign-off.
 
 ## Verification
 
-- `crates/nessa-conversation/tests/conversation/owner_phone_table.rs`.
+- `crates/nessa-conversation-stores/tests/conversation/owner_phone_table.rs`.
 - `crates/nessa-gateway/tests/conversation/owner_phone_tasks.rs`: a paired
   phone's task requests through the request admission and the issues
   handler, on its owner's board, refused on another person's board, and

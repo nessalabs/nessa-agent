@@ -14,7 +14,7 @@ sources:
   - "packages/nessa-client/src/presentation/mcp-apps-api.ts"
   - "crates/nessa-conversation/tests/conversation/app_calls.rs"
   - "crates/nessa-conversation/tests/conversation/app_reviews.rs"
-  - "crates/nessa-conversation/tests/conversation/mcp_app_audit.rs"
+  - "crates/nessa-conversation-stores/tests/conversation/mcp_app_audit.rs"
   - "packages/nessa-client/src/presentation/mcp-apps-api.test.ts"
 diagramLinks: {}
 ---

@@ -97,11 +97,11 @@ Policy bundles, each the decider for its question:
 | Question | Bundle |
 | --- | --- |
 | Which grants a credential may hold, and who may be issued one | `crates/nessa-auth/src/adapters/cedar/policies.cedar` (`hold.peer` allows a gateway `conversation.read` and `environment.serve`) |
-| What the owner may do with a conversation | `crates/nessa-conversation/src/infrastructure/access_policy/cedar/ownership.cedar` |
-| What a paired reader may do | `crates/nessa-conversation/src/infrastructure/access_policy/cedar/readers.cedar` |
-| Who may share | `crates/nessa-conversation/src/infrastructure/access_policy/cedar/shares.cedar` |
-| Which tools a turn may call | `crates/nessa-conversation/src/infrastructure/tool_policy/cedar/tools.cedar` |
-| Who may edit a remembered permission rule | `crates/nessa-conversation/src/infrastructure/permission_rules/cedar/rules.cedar` (the owner; a grant is refused) |
+| What the owner may do with a conversation | `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/ownership.cedar` |
+| What a paired reader may do | `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/readers.cedar` |
+| Who may share | `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/shares.cedar` |
+| Which tools a turn may call | `crates/nessa-conversation-stores/src/infrastructure/tool_policy/cedar/tools.cedar` |
+| Who may edit a remembered permission rule | `crates/nessa-conversation-stores/src/infrastructure/permission_rules/cedar/rules.cedar` (the owner; a grant is refused) |
 
 In `ownership.cedar` the principal is a person on one of their own surfaces, and
 knowing an id grants nothing. The `owner` of a conversation, a catalogue, a

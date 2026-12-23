@@ -694,7 +694,7 @@ a live session's tool/permission consistency boundary into independent aggregate
 
 ## Identity and access library
 
-The auth pairing producer keeps invitation/consent values in `domain/pairing/`, orchestration and receiver/private-state ports in `application/pairing/`, and OPAQUE/TLS/private storage in `adapters/pairing/`; the local registry pairing module owns persistence and device proof verification. Its owning tests remain beside the adapters and domain fixtures under `tests/domain/pairing/`. Design: [device pairing](design/auth/device-pairing.md); a peer gateway enrolls through the same flow under its own consent class and principal kind ([peer gateways](design/auth/peer-gateways.md)). The immutable peer-only same-person choice belongs to those consent values. `domain/pairing/value_objects/person_link.rs` validates attribution against exact credential, enrollment and original revocation evidence; `application/pairing/person_links.rs` exposes the effect/source ports. The registry's `pairing/person_links.rs` supplies a coherent serialized cut, and `conversation/infrastructure/store/person_links.rs` owns the separate grant-file link and audit transaction, restart repair and consumed-removal receipts. `store/grant_database.rs` owns the production `<namespace>/access-grants/access-grants.sqlite3` path and version/shape validation for live and read-only snapshot openers; `grants.sql` owns the current schema. Root binds cleanup independently of native listener and agent configuration. Focused regressions live in `tests/device_pairing/infrastructure/person_links.rs`, composed-process `tests/device_pairing/mounted/same_person.rs`, retained peer `tests/peer_gateways/same_person.rs`, `tests/conversation/grant_database.rs`, backup `tests/backup/deletion.rs` and auth `tests/domain/pairing/person_link.rs`.
+The auth pairing producer keeps invitation/consent values in `domain/pairing/`, orchestration and receiver/private-state ports in `application/pairing/`, and OPAQUE/TLS/private storage in `adapters/pairing/`; the local registry pairing module owns persistence and device proof verification. Its owning tests remain beside the adapters and domain fixtures under `tests/domain/pairing/`. Design: [device pairing](design/auth/device-pairing.md); a peer gateway enrolls through the same flow under its own consent class and principal kind ([peer gateways](design/auth/peer-gateways.md)). The immutable peer-only same-person choice belongs to those consent values. `domain/pairing/value_objects/person_link.rs` validates attribution against exact credential, enrollment and original revocation evidence; `application/pairing/person_links.rs` exposes the effect/source ports. The registry's `pairing/person_links.rs` supplies a coherent serialized cut, and `nessa-conversation-stores/src/infrastructure/store/person_links.rs` owns the separate grant-file link and audit transaction, restart repair and consumed-removal receipts. `store/grant_database.rs` owns the production `<namespace>/access-grants/access-grants.sqlite3` path and version/shape validation for live and read-only snapshot openers; `grants.sql` owns the current schema. Root binds cleanup independently of native listener and agent configuration. Focused regressions live in `tests/device_pairing/infrastructure/person_links.rs`, composed-process `tests/device_pairing/mounted/same_person.rs`, retained peer `tests/peer_gateways/same_person.rs`, `tests/conversation/grant_database.rs`, backup `tests/backup/deletion.rs` and auth `tests/domain/pairing/person_link.rs`.
 
 The native server consumer is the `crates/nessa-device-pairing/` crate. `application/`
 holds the owner use cases (`owner.rs`), approval through to an issued credential
@@ -964,10 +964,10 @@ through the same current original holding owner as read-only pairing.
 `conversation/application/owner_phone_policy.rs` retains current signed purpose,
 receiver holding and linkage before the shared conversation-access policy may
 see a first-party Person. Its Cedar adapter under
-`conversation/infrastructure/owner_phone_policy/cedar/` owns only purpose linkage,
+`nessa-conversation-stores/src/infrastructure/owner_phone_policy/cedar/` owns only purpose linkage,
 method and input restrictions; `access_policy/cedar/` remains the single actual
 conversation target and catalogue entry policy owner.
-`conversation/infrastructure/usage_limit_policy/cedar/` owns who may change the
+`nessa-conversation-stores/src/infrastructure/usage_limit_policy/cedar/` owns who may change the
 gateway usage-limit preference. The source's admitted
 reader and caller travel together through bounded catalogue workers. The receiver
 profile hash consumes each enforcing bundle's owning sources, so an actual
@@ -1259,22 +1259,34 @@ without the wire contract.
 `nessa-changes` answers in its own types. What the wire says about a change, and the
 published shape a guide must fit, are in nessa-conversation's `changes_wire`, which the
 gateway and the agent tools both use. Its `SchemaGuideShape` is the port `GuideShape`.
-The guides themselves are kept in nessa-conversation's channels store, so backups and
-erasure carry them.
+The guides themselves are kept in nessa-conversation-stores' channels store, so backups
+and erasure carry them.
 
 The `nessa-conversation` crate (`crates/nessa-conversation/src/`) groups durable
-conversation ownership and access (domain), shared Agent orchestration
-(application), and private metadata/audit adapters (infrastructure), with what
-they lean on: the MCP servers a conversation's agents reach (`mcp_servers`,
+conversation ownership and access (domain) and shared Agent orchestration
+(application), with what they lean on: the MCP servers a conversation's agents reach (`mcp_servers`,
 whose HTTP route is in nessa-gateway), the Boat workspaces, the desktop
 runtime's retirement, the timer, and the lease protocol fingerprint (`env`).
 nessa-server and nessa-gateway re-export it as `crate::conversation`; adapters
 over nessa-server's own `config.json` lock (`composition/pool_settings.rs`,
 `composition/boat_runtime_settings.rs`) stay there. Its tests live beside it in
 `crates/nessa-conversation/tests/`; the fixtures nessa-server's tests share are
-`pub` behind the crate's `test-support` feature, as are the test hooks they
-call. A change to the gateway's routes or composition no longer rebuilds the
-conversation code. The conversation's summary,
+`pub` in nessa-conversation-stores behind its `test-support` feature, and the
+test hooks they call are behind nessa-conversation's. A change to the gateway's routes or composition no longer rebuilds the
+conversation code.
+
+`nessa-conversation-stores` (`crates/nessa-conversation-stores/src/infrastructure/`)
+answers that crate's ports: the metadata, grant, message and rule stores, the
+audits, the Cedar policies and the environments agents run in. Only nessa-server
+names it in a program. It uses nessa-conversation's public items, and
+`crates/nessa-conversation/src/for_stores.rs` holds the few made public for it.
+Tests of nessa-conversation that still need a real store take the crate's
+`src/shared.rs` in under `cfg(test)`, because a dev-dependency would build that
+crate twice, with two sets of types. `scripts/architecture/crate-includes.json`
+counts those files and the number only falls. The stores' own tests are behind
+the `own-tests` feature, so they run in their crate only.
+
+The conversation's summary,
 the bounded view and its projection, catalogue metadata and the read-scope checks
 are the read model in `crates/nessa-protocol/src/conversation/`, which a device
 reads with too; the projection's tests drive the service and stay in
@@ -1350,7 +1362,7 @@ the existing scheduler owner before an applied switch is committed.
 
 `conversation/application/metadata_target.rs` correlates existing metadata loads and creation acknowledgements with the requested identity before ownership, selection, grant admission or effects. Created receipts additionally match the admitted full immutable proposal; Existing retains original creator evidence. Current mode intent/terminal/retirement tests live in `tests/conversation/approval_mode.rs`, with unchanged-preset publication/recovery in `tests/conversation/approval_mode/unchanged.rs`; creation receipt tests in `tests/conversation/creation_metadata.rs`. Projection owns selection/runtime replacements and their revision; no display-history or paging API is added.
 
-Named record-read owners: `conversation/application/record_read/read.rs` owns passive read orchestration, its port/types, and the step and time budgets a cold read gets; `conversation/infrastructure/record_read/source.rs` owns tracked read lifecycle, `operation.rs` owns SDK physical execution; `product/record_read/dispatch.rs` owns routing and typed outcome presentation, with `wire.rs` the codec. Their mod.rs files contain module documentation/declarations/reexports. Infrastructure tests live under `tests/conversation/record_read/`.
+Named record-read owners: `conversation/application/record_read/read.rs` owns passive read orchestration, its port/types, and the step and time budgets a cold read gets; `nessa-conversation-stores/src/infrastructure/record_read/source.rs` owns tracked read lifecycle, `operation.rs` owns SDK physical execution; `product/record_read/dispatch.rs` owns routing and typed outcome presentation, with `wire.rs` the codec. Their mod.rs files contain module documentation/declarations/reexports. Infrastructure tests live under `tests/conversation/record_read/`.
 `product/subscription/` owns replay-to-live view and list subscriptions on the product socket ([record subscriptions](design/record-subscriptions.md)): `connection.rs` a connection's subscriptions and their limits, `target.rs` one task per subscription — wake sources registered before each read, every batch admitted in `authorize_batch`, read through the same fold as `conversation.read` and `conversation.list`, `lagging` when a frame is not taken in time — and `delivery.rs` the frames the single writer in `socket.rs` takes, one in flight per subscription. `writing.rs` writes one such frame. `product/following/live_reads.rs` holds a connection's follows and subscriptions together: the socket's request loop hands both to it, and only the writer reads the deliveries itself. `conversation/application/live_changes.rs` wakes a reader on live facts that are not records. The client side is `packages/nessa-client/src/presentation/subscription-api.ts` and `protocol/subscription-validate.ts`; socket tests are `tests/product/socket/subscriptions.rs`, with scoped-list privacy and cancellation tests under `subscriptions/paired_lists.rs`; `paired_lists/stress.rs` owns seeded catalogue histories and `paired_lists/settlement.rs` gates final reply-summary publication to test their completion boundary. The desktop workspace's gateway source (`src/desktop/workspace/adapters/gateway/gateway-source.ts`) follows these subscriptions and polls nothing.
 
 Usage-limit preference commands in the workspace source and classic panel's
@@ -1361,7 +1373,7 @@ before reopening. Workspace ordering regressions live in
 
 `product/subscription/events.rs` follows committed semantic events through the same connection and delivery owners. `conversation/application/service/event_read.rs` owns target admission, shared `EventProgress` correlation of reader outputs with their start/prior checkpoint, and the metadata-only projection from the SDK reader; it never opens an Agent. Event consumers share that continuity validator before publishing data or retaining checkpoints. Event subscriptions retain a replay cursor rather than replacing a conversation view. Their socket regressions are `tests/product/socket/subscriptions/events.rs`, with delivery deadline tests in `tests/product/subscription_event_delivery.rs`; shared continuity and projection regressions are `tests/conversation/event_read.rs`.
 
-Share grants ([share grants](design/read-grants.md)): `conversation/domain/value_objects/share_access.rs` is what a grant lets its holder do — a capability set (`read`, `read+comment`, `read+comment+drive`) and, for drive, constraints checked for shape and size; `conversation/application/share_grants.rs` owns whether a reader may read a conversation — a session with a receiver binding is a paired device and reads only what it was granted, whatever its capabilities — and the owner's share commands; `conversation/infrastructure/store/share_grants.rs` keeps the grant table and its journal in a separate versioned grant file attached to the metadata connection and states the one SQL predicate the catalogue pages with; `product/read_access.rs` asks it for `conversation.read` and every view subscription batch, admits a device's grant-scoped list and observation while preserving peer refusals, and serves `conversation.share`, `.unshare` and `.shares`, mapping capabilities and constraints between the wire and the domain. A Drive turn proceeds only while `hold_revision` still finds that grant at the admitted revision. The permit is that `(conversation, receiver)` pair and is removed when the last one drops. A native steer drops the first permit after the save, compares the revision again, and keeps the second until the provider operation starts, releasing it before the response wait.
+Share grants ([share grants](design/read-grants.md)): `conversation/domain/value_objects/share_access.rs` is what a grant lets its holder do — a capability set (`read`, `read+comment`, `read+comment+drive`) and, for drive, constraints checked for shape and size; `conversation/application/share_grants.rs` owns whether a reader may read a conversation — a session with a receiver binding is a paired device and reads only what it was granted, whatever its capabilities — and the owner's share commands; `nessa-conversation-stores/src/infrastructure/store/share_grants.rs` keeps the grant table and its journal in a separate versioned grant file attached to the metadata connection and states the one SQL predicate the catalogue pages with; `product/read_access.rs` asks it for `conversation.read` and every view subscription batch, admits a device's grant-scoped list and observation while preserving peer refusals, and serves `conversation.share`, `.unshare` and `.shares`, mapping capabilities and constraints between the wire and the domain. A Drive turn proceeds only while `hold_revision` still finds that grant at the admitted revision. The permit is that `(conversation, receiver)` pair and is removed when the last one drops. A native steer drops the first permit after the save, compares the revision again, and keeps the second until the provider operation starts, releasing it before the response wait.
 The live slot owns a prepared SDK `Agent` before provider attachment. It captures
 caller-attributed attachment authority, returns create/read/queue commands without
 waiting for runtime readiness, and retains one bounded task that joins readiness
@@ -1674,8 +1686,8 @@ messages and model context (#390), are the conversation service's
 (`conversation/application/service/app_calls.rs`, with the reviews, held
 contexts and messages in flight in `app_reviews.rs` and the ports in
 `mcp_apps.rs`), their audit
-`conversation/infrastructure/mcp_app_audit.rs` — with every held context's
-drop written by the one recorder in `conversation/infrastructure/context_drops.rs`,
+`nessa-conversation-stores/src/infrastructure/mcp_app_audit.rs` — with every held context's
+drop written by the one recorder in `nessa-conversation-stores/src/infrastructure/context_drops.rs`,
 which composition stops after the conversations — and their wire methods
 `product/mcp_apps.rs` ([design](design/mcp-app-calls.md)). `PUT /attachments` and `GET /mcp-resources` share
 one origin rule, CORS and preflight (`server/entrypoint/origin.rs`); in
@@ -2180,13 +2192,13 @@ references and dispatch boundary. SDK `prompts/value_objects/uploaded_file.rs`
 owns original-file identity and bounds; `providers/input_files.rs` defines the
 resolver port. `ProviderSession` prepares only the delivery copy. The server's
 `conversation/application/input_files.rs` owns lease-scoped orchestration and
-truthful automatic-delivery evidence; `conversation/infrastructure/input_files.rs`
+truthful automatic-delivery evidence; `nessa-conversation-stores/src/infrastructure/input_files.rs`
 implements retained local placement. SSH reuses the existing lease fetch/inbox.
 Both phone journals and product views retain original references. SDK lifecycle
 WorkPermit remains the sole authority for preparation cancellation and native handoff.
 
 The phone file-input adapter separates capability dispatch in
-`crates/nessa-conversation/src/infrastructure/input_files.rs` from Unix
+`crates/nessa-conversation-stores/src/infrastructure/input_files.rs` from Unix
 retained-handle placement in `input_files/unix.rs`. The selected shared workspace
 root is acquired by `nessa-local-storage::PrivateDirectory::open_shared_root`;
 its locator ancestry stays caller trust, while root ownership and binding remain
@@ -3053,13 +3065,12 @@ records verified pre-initialization absence. `owned_recovery.rs` exercises the
 actual Accepted/Attempted crash prefixes and rejected discovery evidence.
 SDK recovery/quota boundaries live under
 `nessa-agent-engine/tests/application/agent_execution/subagents/capacity/preparation_recovery.rs`.
-`conversation/infrastructure/ownership_audit.rs` persists coordinator transition
+`nessa-conversation-stores/src/infrastructure/ownership_audit.rs` persists coordinator transition
 evidence through the ordinary durable audit owner. Namespace
 `composition/runtime_config.rs` owns `subagents.stopChildrenOnParentStop` and
 `subagents.maxLiveThreads` (the live thread cap `owned_threads.rs` checks under
 the thread admission lock; see [Worker pool preferences](design/worker-pool-preferences.md)).
-The pool order lives in `conversation/infrastructure/pool_config.rs` (config.json
-`pool`), is saved by `pool_settings.rs` and read by `application/placement.rs`.
+The pool order lives in config.json (`pool`), is saved by `pool_settings.rs` and read by `application/placement.rs`.
 The real coordinator/SQLite regressions live in `tests/conversation/parent_stop.rs`;
 `tests/conversation/parent_stop/confirmed_recovery.rs` kills a process between
 native cancel acknowledgement and turn settlement, retaining exact command authority.
@@ -3315,8 +3326,7 @@ scope supplies another ordered choice when its identity exists; the resolver
 does not invent a project hierarchy. `workspace_runtime_config.rs` reads the pair from
 one document. The shared channel store resolves membership before allocation;
 the Boat adapter applies the selected lifetime on VM creation and archived resume.
-`conversation/infrastructure/workspaces.rs` adapts a workspace stream into the
-existing remote lease environment. `application/artifact_channels.rs` is the port
+`application/artifact_channels.rs` is the port
 for artifact streams. `channels.sql` owns the current schema; its two forward
 migrations preserve Local defaults and add the main replacement journal.
 

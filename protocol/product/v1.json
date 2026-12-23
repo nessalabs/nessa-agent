@@ -11018,7 +11018,7 @@
       "description": "The apps the person always allows (apps.trusted): every MCP server whose app was answered \"Always allow this app\", in name order. An app listed here sends messages as the person without a review.",
       "properties": {
         "servers": {
-          "x-whole": "crates/nessa-conversation/src/infrastructure/trusted_apps.rs#MAX_TRUSTED_APPS",
+          "x-whole": "crates/nessa-conversation-stores/src/infrastructure/trusted_apps.rs#MAX_TRUSTED_APPS",
           "type": "array",
           "maxItems": 256,
           "items": {
@@ -18307,7 +18307,7 @@
           "description": "Original action identifier."
         },
         "rules": {
-          "x-whole": "crates/nessa-conversation/src/infrastructure/permission_rules/memory.rs#MAX_RULES",
+          "x-whole": "crates/nessa-conversation-stores/src/infrastructure/permission_rules/memory.rs#MAX_RULES",
           "type": "array",
           "maxItems": 256,
           "items": { "$ref": "#/$defs/PermissionRule" },

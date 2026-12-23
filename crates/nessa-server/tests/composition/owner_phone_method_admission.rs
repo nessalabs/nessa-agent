@@ -3,11 +3,11 @@ use super::*;
 use crate::conversation::application::{
     OwnerPhoneDecision, OwnerPhoneOperation, OwnerPhonePolicyEvaluator, OwnerPhonePolicyFacts,
 };
-use crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator;
 use nessa_auth::{
     adapters::pairing::{GatewayTrust, NativeTransport},
     application::ports::AccessError,
 };
+use nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator;
 use nessa_protocol::pairing::{
     encode_frame,
     wire::{encode_request, NativePairingRequest},

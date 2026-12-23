@@ -615,13 +615,13 @@ async fn the_owners_feed_tells_it_the_projects_source_and_its_github_changes() {
 
 struct PhoneFeed {
     state: ProductRouteState,
-    phone: nessa_conversation::owner_phone_test_support::Fixture,
+    phone: nessa_conversation_stores::owner_phone_test_support::Fixture,
     issues: Arc<IssuesService>,
     linked: Arc<nessa_issues::application::LinkedWorkReads>,
     _directory: TempDir,
 }
 
-struct UnsureOfSources(crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator);
+struct UnsureOfSources(nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator);
 
 impl crate::conversation::application::OwnerPhonePolicyEvaluator for UnsureOfSources {
     fn evaluate(
@@ -648,7 +648,7 @@ async fn phone_feed(
     use crate::agents_test_support::StubAgentProbe;
     use crate::conversation::application::ConversationLimits;
     use crate::conversation_test_support::{self, EveryConversationGranted};
-    use nessa_conversation::owner_phone_test_support::{fixture as paired_phone, ActualHolding};
+    use nessa_conversation_stores::owner_phone_test_support::{fixture as paired_phone, ActualHolding};
 
     let phone = paired_phone().await;
     let directory = tempfile::tempdir().unwrap();
@@ -701,7 +701,7 @@ async fn an_owner_phones_feed_follows_the_owners_tasks_without_the_projects_sour
         linked,
         _directory,
     } = phone_feed(Arc::new(
-        crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+        nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
     ))
     .await;
     let board = Owner::person(
@@ -743,7 +743,7 @@ async fn a_feed_that_cannot_learn_whether_it_may_send_the_source_ends_rather_tha
         _directory,
         ..
     } = phone_feed(Arc::new(UnsureOfSources(
-        crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+        nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
     )))
     .await;
     let mut client = connect(state, &phone.session);
@@ -764,7 +764,7 @@ async fn a_feed_that_cannot_learn_whether_it_may_send_the_source_ends_rather_tha
 }
 
 struct Unsubscribed {
-    policy: crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator,
+    policy: nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator,
     unsubscribed: Arc<std::sync::atomic::AtomicBool>,
 }
 
@@ -802,7 +802,7 @@ async fn an_owner_phones_feed_ends_once_its_tasks_are_no_longer_permitted() {
         _directory,
         ..
     } = phone_feed(Arc::new(Unsubscribed {
-        policy: crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+        policy: nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
         unsubscribed: unsubscribed.clone(),
     }))
     .await;

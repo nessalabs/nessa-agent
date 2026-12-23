@@ -6,8 +6,8 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::Creation;
 use crate::conversation::domain::{Conversation, ShareAccess};
-use crate::conversation::infrastructure::LocalConversationStore;
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
+use nessa_conversation_stores::infrastructure::LocalConversationStore;
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId, ConversationSummary,
