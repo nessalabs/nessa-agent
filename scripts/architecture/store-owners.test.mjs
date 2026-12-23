@@ -68,6 +68,7 @@ test("a store incarnation written outside its three writers is refused", () => {
       "crates/nessa-x/src/restore.rs",
       "nessa_gateway::env::write_fresh_incarnation(namespace)?;",
     ],
+    ["crates/nessa-q/src/copy.rs", "nessa_gateway::env::forget_incarnation(namespace)?;"],
     ["crates/nessa-y/src/lease.rs", "lease.adopt_restore(store);"],
     ["crates/nessa-z/src/admin.rs", '"UPDATE lease SET store_incarnation = $1"'],
     [
@@ -89,12 +90,17 @@ test("a store incarnation written outside its three writers is refused", () => {
       "crates/nessa-server/src/composition/restore_command.rs",
       "write_fresh_incarnation(ns)",
     ],
+    [
+      "crates/nessa-server/src/composition/serving_restore.rs",
+      "write_fresh_incarnation(ns)",
+    ],
     ["crates/nessa-deployment/tests/leadership.rs", "lease.adopt_restore(store)"],
   ])
   assert.deepEqual(
     storeOwnerFailures(sources).map((failure) => failure.split(":")[0]),
     [
       "crates/nessa-x/src/restore.rs",
+      "crates/nessa-q/src/copy.rs",
       "crates/nessa-y/src/lease.rs",
       "crates/nessa-z/src/admin.rs",
       "crates/nessa-w/src/admin.rs",
