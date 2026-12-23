@@ -1,19 +1,3 @@
-//! Share grants on the socket (issues 704, 707): the paired party a session
-//! is, the one question every socket read asks before it reads a
-//! conversation or a list, and the one admission of every socket request
-//! ([`admit_request`]).
-//!
-//! What a paired party may do is the conversation access policy's
-//! (`ConversationAccessPolicyEvaluator`, ADR 803 step 3): this module names
-//! the action a method is ([`paired_action`]), reads the facts the policy is
-//! asked with, and maps its answer to a wire code. `conversation.read`,
-//! `artifact.read` and every view subscription batch
-//! (`subscription::authorize_batch`) ask [`admit_conversation`]; a paired
-//! device is admitted to that batch on [`admit_paired_read`];
-//! `conversation.list`, `conversation.observe` and every list batch ask
-//! [`admit_list`]. A gateway that pairs no device has no receiver binding, so
-//! every session is the owner's and reads exactly as before (row G11).
-//!
 //! ```text
 //! paired session ──▶ binding_of (identity, binding lifecycle)
 //!   ──▶ paired_facts: the conversation, the grant its receiver holds

@@ -129,7 +129,6 @@ impl DirectoryCapabilities {
         }
     }
 
-    /// Whether the set holds one capability.
     pub fn contains(self, one: DirectoryCapability) -> bool {
         self.0 & one.bit() != 0
     }
