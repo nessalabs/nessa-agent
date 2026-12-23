@@ -1,25 +1,15 @@
-/**
- * Sharing over the gateway client: what is read and how, what is sent, and
- * each refusal as the kind the dialog says in words.
- */
 import {
   ConversationErrorCode,
-  NessaConversationControlError,
-  NessaConversationMutationError,
   NessaRpcError,
   sharePage,
   toolPolicyBounds,
   type ConversationCapability,
   type ConversationSharesResult,
 } from "@nessa/client/internal"
+import { answeringClient, losing, refusing, type Answers } from "@nessa/client/testing"
 import { describe, expect, it, vi } from "vitest"
 import { SharingError } from "../../application/ports"
-import {
-  failureOf,
-  sharingGateway,
-  wirePolicy,
-  type SharingClient,
-} from "./sharing-gateway"
+import { failureOf, sharingGateway, wirePolicy } from "./sharing-gateway"
 
 function credential(id: string, actions: string[], revokedAt: number | null = null) {
   return {
@@ -58,82 +48,82 @@ const shares: ConversationSharesResult = {
   ],
 }
 
-function client(
-  partial: {
-    shares?: SharingClient["conversation"]["shares"]
-    list?: SharingClient["credentials"]["list"]
-  } = {},
-) {
-  const fake = {
-    conversation: {
-      shares: vi.fn(partial.shares ?? (async () => shares)),
-      share: vi.fn(async () => ({ requestId: "r", applied: true, policyRevision: 9 })),
-      unshare: vi.fn(async () => ({ requestId: "r", applied: true })),
-    },
-    credentials: {
-      list: vi.fn(
-        partial.list ??
-          (async () => ({
-            credentials: [
-              credential("session-credential", ["conversation.read"]),
-              credential("phone", ["conversation.read"]),
-              credential("revoked", ["conversation.read"], 1_700_000_100),
-              credential("admin", ["conversation.read", "sessions.change"]),
-              credential("owner-phone", [
-                "conversation.read",
-                "artifacts.change",
-                "issues.change",
-                "issues.read",
-                "projects.read",
-                "sessions.change",
-                "sessions.read",
-                "server.read",
-              ]),
-              credential("old-owner-phone", [
-                "conversation.read",
-                "conversation.write",
-                "server.read",
-              ]),
-              credential("tablet", ["conversation.read"]),
-            ],
-          })),
-      ),
-    },
-    auth: {
-      session: vi.fn(async () => ({
-        version: 1 as const,
-        gatewayId: "gateway",
-        buildVersion: "0.2.1",
-        principalId: "owner",
-        organizationId: "personal",
-        membershipId: "membership",
-        credentialId: "session-credential",
-        audienceId: "gateway",
-        expiresAt: null,
-        grants: [],
-        complete: true,
-        methods: [],
-      })),
-    },
+const listed = [
+  credential("admin", ["conversation.read", "sessions.change"]),
+  credential("old-owner-phone", [
+    "conversation.read",
+    "conversation.write",
+    "server.read",
+  ]),
+  credential("owner-phone", [
+    "conversation.read",
+    "artifacts.change",
+    "issues.change",
+    "issues.read",
+    "projects.read",
+    "sessions.change",
+    "sessions.read",
+    "server.read",
+  ]),
+  credential("phone", ["conversation.read"]),
+  credential("revoked", ["conversation.read"], 1_700_000_100),
+  credential("session-credential", ["conversation.read"]),
+  credential("tablet", ["conversation.read"]),
+]
+
+const chat = "00000000-0000-4000-8000-000000000001"
+
+const refuses = (code: string) => () => {
+  throw refusing(code)
+}
+
+function over(answers: Answers = {}) {
+  const { calls, asked } = answeringClient({
+    "conversation.shares": () => shares,
+    "conversation.share": ({ requestId }) => ({
+      requestId,
+      applied: true,
+      policyRevision: 9,
+    }),
+    "conversation.unshare": ({ requestId }) => ({ requestId, applied: true }),
+    "credential.list": () => ({ credentials: listed }),
+    "auth.session": () => ({
+      version: 1,
+      gatewayId: "gateway",
+      buildVersion: "0.2.1",
+      principalId: "owner",
+      organizationId: "personal",
+      membershipId: "membership",
+      credentialId: "session-credential",
+      audienceId: "gateway",
+      expiresAt: null,
+      grants: [],
+      complete: true,
+      methods: [],
+    }),
+    ...answers,
+  })
+  return {
+    source: sharingGateway({ connected: async () => calls }),
+    sent: (method: string) =>
+      asked.filter((each) => each.method === method).map(({ params }) => params),
   }
-  return fake as typeof fake & SharingClient
 }
 
 describe("reading a session's sharing", () => {
   it("[AUTHZ-008|test|an-old-phone-is-no-share-target] offers no phone of the owner's", async () => {
-    const source = sharingGateway({ connected: async () => client() })
+    const { source } = over()
     const { targets } = await source.choices()
     expect(targets.map((target) => target.credentialId)).toEqual(["phone", "tablet"])
   })
 
   it("reads its grants, the linked devices and the schema's bounds", async () => {
-    const gateway = client()
-    const source = sharingGateway({ connected: async () => gateway })
-    const grants = await source.grants("c1")
+    const { source, sent } = over()
+    const grants = await source.grants(chat)
     const read = await source.choices()
-    expect(gateway.conversation.shares).toHaveBeenCalledWith("c1", {
-      pageSize: sharePage.pageSize,
-    })
+    expect(sent("conversation.shares")).toEqual([
+      { conversationId: chat, pageSize: sharePage.pageSize },
+    ])
     expect(grants).toEqual([
       { credentialId: "phone", role: "read", policyRevision: 1, grantedAtMs: 5 },
       {
@@ -164,71 +154,56 @@ describe("reading a session's sharing", () => {
   it("D12: reads every page of grants and stops when the list finishes", async () => {
     const first = shares.items[0]
     const rest = shares.items.slice(1)
-    const pages = vi.fn(
-      async (_id: string, options: { cursor?: { credentialId: string } }) => {
-        if (options.cursor === undefined)
-          return {
-            changeRevision: 1,
-            items: [first],
-            cursor: {
-              grantedAtMs: first.grantedAtMs,
-              credentialId: first.credentialId,
-            },
-          }
-        return { changeRevision: 1, items: rest }
-      },
-    )
-    const gateway = client({ shares: pages })
-    const source = sharingGateway({ connected: async () => gateway })
-    await expect(source.grants("c1")).resolves.toHaveLength(3)
-    expect(pages).toHaveBeenCalledTimes(2)
-    expect(pages).toHaveBeenLastCalledWith("c1", {
-      pageSize: sharePage.pageSize,
-      cursor: { grantedAtMs: first.grantedAtMs, credentialId: first.credentialId },
+    const cursor = {
+      grantedAtMs: first.grantedAtMs,
+      credentialId: first.credentialId,
+    }
+    const { source, sent } = over({
+      "conversation.shares": (params) =>
+        params.cursor === undefined
+          ? { changeRevision: 1, items: [first], cursor }
+          : { changeRevision: 1, items: rest },
     })
+    await expect(source.grants(chat)).resolves.toHaveLength(3)
+    const asked = { conversationId: chat, pageSize: sharePage.pageSize }
+    expect(sent("conversation.shares")).toEqual([asked, { ...asked, cursor }])
   })
 
   it("D12: is unanswered when a later page repeats a grant or passes the grant cap", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
     try {
       const repeated = shares.items[0]
-      const source = sharingGateway({
-        connected: async () =>
-          client({
-            shares: async () => ({
-              changeRevision: 1,
-              items: [repeated],
-              cursor: {
-                grantedAtMs: repeated.grantedAtMs,
-                credentialId: repeated.credentialId,
-              },
-            }),
-          }),
+      const { source } = over({
+        "conversation.shares": () => ({
+          changeRevision: 1,
+          items: [repeated],
+          cursor: {
+            grantedAtMs: repeated.grantedAtMs,
+            credentialId: repeated.credentialId,
+          },
+        }),
       })
-      await expect(source.grants("c1")).rejects.toEqual(new SharingError("unanswered"))
+      await expect(source.grants(chat)).rejects.toEqual(new SharingError("unanswered"))
       let n = 0
-      const endless = sharingGateway({
-        connected: async () =>
-          client({
-            shares: async () => {
-              n += 1
-              const credentialId = `c${n}`
-              return {
-                changeRevision: 1,
-                items: [
-                  {
-                    credentialId,
-                    capabilities: ["read"],
-                    policyRevision: 1,
-                    grantedAtMs: n,
-                  },
-                ],
-                cursor: { credentialId, grantedAtMs: n },
-              }
-            },
-          }),
+      const { source: endless } = over({
+        "conversation.shares": () => {
+          n += 1
+          const credentialId = `c${n}`
+          return {
+            changeRevision: 1,
+            items: [
+              {
+                credentialId,
+                capabilities: ["read"],
+                policyRevision: 1,
+                grantedAtMs: n,
+              },
+            ],
+            cursor: { credentialId, grantedAtMs: n },
+          }
+        },
       })
-      await expect(endless.grants("c1")).rejects.toEqual(new SharingError("unanswered"))
+      await expect(endless.grants(chat)).rejects.toEqual(new SharingError("unanswered"))
       expect(n).toBe(sharePage.grants + 1)
     } finally {
       warn.mockRestore()
@@ -244,25 +219,24 @@ describe("reading a session's sharing", () => {
       grantedAtMs: 8,
     }
     let calls = 0
-    const pages = vi.fn(async (_id: string, options: { cursor?: unknown }) => {
-      calls += 1
-      if (calls === 1)
-        return {
-          changeRevision: 1,
-          items: [dropped],
-          cursor: {
-            grantedAtMs: dropped.grantedAtMs,
-            credentialId: dropped.credentialId,
-          },
-        }
-      if (calls === 2) return { changeRevision: 2, items: [kept] }
-      expect(options.cursor).toBeUndefined()
-      return { changeRevision: 2, items: [kept] }
+    const { source } = over({
+      "conversation.shares": ({ cursor }) => {
+        calls += 1
+        if (calls === 1)
+          return {
+            changeRevision: 1,
+            items: [dropped],
+            cursor: {
+              grantedAtMs: dropped.grantedAtMs,
+              credentialId: dropped.credentialId,
+            },
+          }
+        if (calls === 2) return { changeRevision: 2, items: [kept] }
+        expect(cursor).toBeUndefined()
+        return { changeRevision: 2, items: [kept] }
+      },
     })
-    const source = sharingGateway({
-      connected: async () => client({ shares: pages }),
-    })
-    await expect(source.grants("c1")).resolves.toEqual([
+    await expect(source.grants(chat)).resolves.toEqual([
       { credentialId: "watch", role: "read", policyRevision: 4, grantedAtMs: 8 },
     ])
     expect(calls).toBe(3)
@@ -272,30 +246,27 @@ describe("reading a session's sharing", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
     try {
       let n = 0
-      const source = sharingGateway({
-        connected: async () =>
-          client({
-            shares: async () => {
-              n += 1
-              const credentialId = `c${n}`
-              const page = {
-                changeRevision: n,
-                items: [
-                  {
-                    credentialId,
-                    capabilities: ["read"] as ConversationCapability[],
-                    policyRevision: 1,
-                    grantedAtMs: n,
-                  },
-                ],
-              }
-              return n % 2 === 1
-                ? { ...page, cursor: { credentialId, grantedAtMs: n } }
-                : page
-            },
-          }),
+      const { source } = over({
+        "conversation.shares": () => {
+          n += 1
+          const credentialId = `c${n}`
+          const page = {
+            changeRevision: n,
+            items: [
+              {
+                credentialId,
+                capabilities: ["read"] as ConversationCapability[],
+                policyRevision: 1,
+                grantedAtMs: n,
+              },
+            ],
+          }
+          return n % 2 === 1
+            ? { ...page, cursor: { credentialId, grantedAtMs: n } }
+            : page
+        },
       })
-      await expect(source.grants("c1")).rejects.toEqual(new SharingError("unanswered"))
+      await expect(source.grants(chat)).rejects.toEqual(new SharingError("unanswered"))
       // Two restarts are kept. The third drift — a page, a drift, twice, then
       // one more page and its drift — is unanswered.
       expect(n).toBe(6)
@@ -305,26 +276,14 @@ describe("reading a session's sharing", () => {
   })
 
   it("is refused as a typed kind when a part is, and the other part still reads", async () => {
-    const gateway = client({
-      shares: async () => {
-        throw new NessaRpcError("conversation_not_found", "no")
-      },
-      list: async () => {
-        throw new NessaRpcError("forbidden", "no")
-      },
+    const { source } = over({
+      "conversation.shares": refuses("conversation_not_found"),
+      "credential.list": refuses("forbidden"),
     })
-    const source = sharingGateway({ connected: async () => gateway })
-    await expect(source.grants("c1")).rejects.toEqual(new SharingError("not-found"))
+    await expect(source.grants(chat)).rejects.toEqual(new SharingError("not-found"))
     await expect(source.choices()).rejects.toEqual(new SharingError("refused"))
-    const grantsOnly = sharingGateway({
-      connected: async () =>
-        client({
-          list: async () => {
-            throw new NessaRpcError("forbidden", "no")
-          },
-        }),
-    })
-    await expect(grantsOnly.grants("c1")).resolves.toHaveLength(3)
+    const { source: grantsOnly } = over({ "credential.list": refuses("forbidden") })
+    await expect(grantsOnly.grants(chat)).resolves.toHaveLength(3)
   })
 
   it("is unanswered, and logged, when no connection could be made or an answer failed the client's validation", async () => {
@@ -332,79 +291,59 @@ describe("reading a session's sharing", () => {
     try {
       const offline = new Error("offline")
       const source = sharingGateway({ connected: () => Promise.reject(offline) })
-      await expect(source.grants("c1")).rejects.toEqual(new SharingError("unanswered"))
+      await expect(source.grants(chat)).rejects.toEqual(new SharingError("unanswered"))
       expect(warn).toHaveBeenLastCalledWith(
         "Sharing got no answer it could read",
         offline,
       )
-      // The client refuses an answer it cannot validate as a mutation error
-      // with no code; the dialog says only that no answer came.
-      const invalid = new NessaConversationMutationError(
-        "c1",
-        "r",
-        undefined,
-        new Error("Invalid conversation policyRevision"),
-        async () => undefined,
-      )
-      const gateway = client()
-      gateway.conversation.share.mockRejectedValueOnce(invalid)
+      const away = over({
+        "conversation.share": () => {
+          throw losing()
+        },
+        "conversation.unshare": refuses("forbidden"),
+      })
       await expect(
-        sharingGateway({ connected: async () => gateway }).share(
-          "c1",
+        away.source.share(
+          chat,
           { credentialId: "phone", role: "read", expectedPolicyRevision: 0 },
           "r",
         ),
       ).rejects.toEqual(new SharingError("unanswered"))
       expect(warn).toHaveBeenLastCalledWith(
         "Sharing got no answer it could read",
-        invalid,
+        expect.objectContaining({ name: "CallFailed" }),
       )
       // A refusal the dialog has words for is not logged.
       warn.mockClear()
-      gateway.conversation.unshare.mockRejectedValueOnce(rpc("forbidden"))
-      await expect(
-        sharingGateway({ connected: async () => gateway }).unshare("c1", "x", 1, "r"),
-      ).rejects.toEqual(new SharingError("refused"))
+      await expect(away.source.unshare(chat, "x", 1, "r")).rejects.toEqual(
+        new SharingError("refused"),
+      )
       expect(warn).not.toHaveBeenCalled()
     } finally {
       warn.mockRestore()
     }
   })
-
-  it("lets a fault in reading an answer through as one, not as the gateway's refusal", async () => {
-    // An answer this build cannot read: no credentials list in it.
-    const gateway = {
-      ...client(),
-      credentials: { list: async () => ({}) },
-    } as unknown as SharingClient
-    const failure = await sharingGateway({ connected: async () => gateway })
-      .choices()
-      .catch((error: unknown) => error)
-    expect(failure).toBeInstanceOf(TypeError)
-  })
 })
 
 describe("sharing and revoking", () => {
   it("sends the capability set, the policy as the wire takes it, the revision it was built on and the request id, and answers the grant's revision", async () => {
-    const gateway = client()
-    const source = sharingGateway({ connected: async () => gateway })
+    const { source, sent } = over()
     expect(
       await source.share(
-        "c1",
+        chat,
         { credentialId: "phone", role: "read", expectedPolicyRevision: 0 },
         "req-1",
       ),
     ).toBe(9)
-    expect(gateway.conversation.share).toHaveBeenLastCalledWith(
-      "c1",
-      "phone",
-      ["read"],
-      undefined,
-      // 0: a first grant, built on a list where the device held none.
-      { requestId: "req-1", expectedPolicyRevision: 0 },
-    )
+    expect(sent("conversation.share").at(-1)).toEqual({
+      conversationId: chat,
+      requestId: "req-1",
+      credentialId: "phone",
+      capabilities: ["read"],
+      expectedPolicyRevision: 0,
+    })
     await source.share(
-      "c1",
+      chat,
       {
         credentialId: "phone",
         role: "drive",
@@ -413,18 +352,23 @@ describe("sharing and revoking", () => {
       },
       "req-2",
     )
-    expect(gateway.conversation.share).toHaveBeenLastCalledWith(
-      "c1",
-      "phone",
-      ["read", "comment", "drive"],
-      { allow: ["Read"], deny: [] },
-      { requestId: "req-2", expectedPolicyRevision: 4 },
-    )
-    await source.unshare("c1", "phone", 9, "req-3")
-    expect(gateway.conversation.unshare).toHaveBeenCalledWith("c1", "phone", {
-      requestId: "req-3",
-      expectedPolicyRevision: 9,
+    expect(sent("conversation.share").at(-1)).toEqual({
+      conversationId: chat,
+      requestId: "req-2",
+      credentialId: "phone",
+      capabilities: ["read", "comment", "drive"],
+      policy: { allow: ["Read"], deny: [] },
+      expectedPolicyRevision: 4,
     })
+    await source.unshare(chat, "phone", 9, "req-3")
+    expect(sent("conversation.unshare")).toEqual([
+      {
+        conversationId: chat,
+        requestId: "req-3",
+        credentialId: "phone",
+        expectedPolicyRevision: 9,
+      },
+    ])
   })
 
   it("puts a policy on the wire as its preset, or its allow and deny", () => {
@@ -439,9 +383,6 @@ describe("sharing and revoking", () => {
 const rpc = (code: string) => new NessaRpcError(code, "refused")
 
 describe("a refusal", () => {
-  const mutation = (cause: unknown) =>
-    new NessaConversationMutationError("c1", "r", undefined, cause, async () => undefined)
-
   it.each([
     [ConversationErrorCode.ShareTargetNotPaired, "not-paired"],
     [ConversationErrorCode.ShareGrantChanged, "changed"],
@@ -457,12 +398,8 @@ describe("a refusal", () => {
     [ConversationErrorCode.DrivePolicyUnenforceable, "unenforceable"],
     [ConversationErrorCode.TurnRunning, "other"],
     [ConversationErrorCode.SelectionChanged, "other"],
-  ] as const)("%s is %s, however it is carried", (code, kind) => {
+  ] as const)("%s is %s", (code, kind) => {
     expect(failureOf(rpc(code))).toBe(kind)
-    expect(failureOf(mutation(rpc(code)))).toBe(kind)
-    expect(
-      failureOf(new NessaConversationControlError("c1", "r", undefined, rpc(code))),
-    ).toBe(kind)
   })
 
   it.each([
@@ -470,12 +407,10 @@ describe("a refusal", () => {
     ["unauthorized", "signed-out"],
   ] as const)("the session's %s is %s", (code, kind) => {
     expect(failureOf(rpc(code))).toBe(kind)
-    expect(failureOf(mutation(rpc(code)))).toBe(kind)
   })
 
   it("is unanswered for a code this build does not know, or no answer at all", () => {
     expect(failureOf(rpc("something_new"))).toBe("unanswered")
-    expect(failureOf(mutation(new Error("socket closed")))).toBe("unanswered")
     expect(failureOf(new Error("socket closed"))).toBe("unanswered")
     expect(failureOf(undefined)).toBe("unanswered")
     // An own-property table: an inherited name is no code.
@@ -483,20 +418,18 @@ describe("a refusal", () => {
   })
 
   it("comes back as a typed SharingError from every call", async () => {
-    const gateway = client()
-    gateway.conversation.share.mockRejectedValueOnce(
-      mutation(rpc(ConversationErrorCode.ShareTargetNotPaired)),
-    )
-    gateway.conversation.unshare.mockRejectedValueOnce(rpc("forbidden"))
-    const source = sharingGateway({ connected: async () => gateway })
+    const { source } = over({
+      "conversation.share": refuses(ConversationErrorCode.ShareTargetNotPaired),
+      "conversation.unshare": refuses("forbidden"),
+    })
     await expect(
       source.share(
-        "c1",
+        chat,
         { credentialId: "x", role: "read", expectedPolicyRevision: 0 },
         "r",
       ),
     ).rejects.toEqual(new SharingError("not-paired"))
-    await expect(source.unshare("c1", "x", 1, "r")).rejects.toEqual(
+    await expect(source.unshare(chat, "x", 1, "r")).rejects.toEqual(
       new SharingError("refused"),
     )
   })

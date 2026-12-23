@@ -33,12 +33,13 @@ import { sampleAppSession } from "./workspace/sample"
 import { fakeSource } from "./workspace/testing"
 
 /** What a fake client holds for Settings' servers: nothing these tests ask of it. */
+const undescribed = {
+  "agents.describe": () => {
+    throw losing()
+  },
+}
 const settingsParts = {
-  calls: answeringClient({
-    "agents.describe": () => {
-      throw losing()
-    },
-  }).calls,
+  calls: answeringClient(undescribed).calls,
   mcpServers: {} as McpServersApi,
   pairing: {} as PairingApi,
   credentials: {} as CredentialApi,
@@ -399,12 +400,17 @@ function gatewayWithApp() {
         close: client.close,
         workspace: client.workspace,
         channels: client.channels,
-        terminals: client.terminals,
         mcpApps,
         ...settingsParts,
+        calls: withTerminals(client),
       })
     },
   }
+}
+
+function withTerminals(client: ReturnType<typeof fakeGateway>["client"]) {
+  const { calls } = settingsParts
+  return { ...calls, window: { ...calls.window, ...client.calls.window } }
 }
 
 describe("the window's workspace", () => {
@@ -421,20 +427,19 @@ describe("the window's workspace", () => {
     const first = fakeGateway()
     const replacement = fakeGateway()
     const fit = { cols: 80, rows: 24 }
-    const terminal = await first.client.terminals.open({
+    const { terminal } = await first.client.calls.window.openTerminal(fit, {
       requestId: "first-term",
-      ...fit,
     })
-    const firstAttach = vi.spyOn(first.client.terminals, "attach")
+    const firstAttach = vi.spyOn(first.client.calls.window, "attachTerminal")
     const replacementList = vi
-      .spyOn(replacement.client.terminals, "list")
-      .mockResolvedValue([terminal])
+      .spyOn(replacement.client.calls.window, "listTerminals")
+      .mockResolvedValue({ terminals: [terminal] })
     const replacementAttach = vi
-      .spyOn(replacement.client.terminals, "attach")
-      .mockResolvedValue(undefined)
+      .spyOn(replacement.client.calls.window, "attachTerminal")
+      .mockResolvedValue({})
     const replacementFocus = vi
-      .spyOn(replacement.client.terminals, "focus")
-      .mockResolvedValue(undefined)
+      .spyOn(replacement.client.calls.window, "focusTerminal")
+      .mockResolvedValue({})
     const connectRemote = vi
       .fn()
       .mockResolvedValueOnce({
@@ -450,6 +455,7 @@ describe("the window's workspace", () => {
       gateway: async () => ({
         ...local.client,
         ...settingsParts,
+        calls: withTerminals(local.client),
         mcpApps: {} as McpAppsApi,
       }),
       gatewayStore: { read: () => [], write: () => {} },
@@ -499,17 +505,28 @@ describe("the window's workspace", () => {
   })
 
   it("[MODEL-080|test|answer-delivery] checks the original decision on the chat's own gateway", async () => {
+    const askId = "c".repeat(32)
     const local = fakeGateway()
     const remote = fakeGateway()
+    const decisionsHeld = () =>
+      answeringClient({
+        ...undescribed,
+        "conversation.decisions": () => ({ decisions: [], complete: true }),
+        "conversation.pauseAutoPick": () => ({ applied: true }),
+      })
+    const localCalls = decisionsHeld()
+    const remoteCalls = decisionsHeld()
     const { gatewayRegistry, decisions } = createDesktopDependencies({
       gateway: async () => ({
         ...local.client,
         ...settingsParts,
+        calls: localCalls.calls,
         mcpApps: {} as McpAppsApi,
       }),
       gatewayStore: { read: () => [], write: () => {} },
       connectRemote: async () => ({
         ...remote.client,
+        calls: remoteCalls.calls,
         productSession: { gatewayId: "cloud-1" },
         attachments: { ...remote.client.attachments, fetch: async () => new Blob() },
       }),
@@ -522,24 +539,27 @@ describe("the window's workspace", () => {
     })
     const chat = qualifyEntityId("cloud-1", conversation)
     await decisions.decisions(chat)
-    await decisions.pauseAutoPick(chat, "ask", true)
-    expect(
-      remote.calls.filter(
-        ({ method }) => method === "decisions" || method === "pauseAutoPick",
-      ),
-    ).toMatchObject([
-      { method: "decisions", args: [conversation] },
-      { method: "pauseAutoPick", args: [conversation, "ask", true] },
+    await decisions.pauseAutoPick(chat, askId, true)
+    const decisionCalls = ({ asked }: typeof localCalls) =>
+      asked.filter(({ method }) =>
+        ["conversation.decisions", "conversation.pauseAutoPick"].includes(method),
+      )
+    expect(decisionCalls(remoteCalls)).toEqual([
+      { method: "conversation.decisions", params: { conversationId: conversation } },
+      {
+        method: "conversation.pauseAutoPick",
+        params: { conversationId: conversation, askId, paused: true },
+      },
     ])
-    expect(local.count("decisions")).toBe(0)
-    expect(local.count("pauseAutoPick")).toBe(0)
+    expect(decisionCalls(localCalls)).toEqual([])
     await decisions.decisions(conversation)
-    expect(local.calls.find(({ method }) => method === "decisions")?.args).toEqual([
-      conversation,
-    ])
+    const own = [
+      { method: "conversation.decisions", params: { conversationId: conversation } },
+    ]
+    expect(decisionCalls(localCalls)).toEqual(own)
     await gatewayRegistry.remove("cloud-1")
     await expect(decisions.decisions(chat)).rejects.toThrow()
-    expect(local.count("decisions")).toBe(1)
+    expect(decisionCalls(localCalls)).toEqual(own)
     gatewayRegistry.dispose()
   })
 
@@ -798,19 +818,17 @@ describe("the window's workspace", () => {
     const { workspace, decisionInsights } = createDesktopDependencies({
       gateway: async () => ({
         ...gateway.client,
-        conversation: {
-          ...gateway.client.conversation,
-          decisionHelperQueue: async () => ({
+        mcpApps: {} as McpAppsApi,
+        ...settingsParts,
+        calls: answeringClient({
+          ...undescribed,
+          "decision.helperQueue": () => ({
             screening: 0,
             returned: [],
             answered: [],
             truncated: false,
           }),
-          showDecisionAnyway: vi.fn(),
-          forgetDecisionNote: vi.fn(),
-        },
-        mcpApps: {} as McpAppsApi,
-        ...settingsParts,
+        }).calls,
       }),
     })
     if (!decisionInsights) throw new Error("missing decisionInsights source")

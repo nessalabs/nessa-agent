@@ -1,21 +1,8 @@
-/**
- * The `TerminalSource` over the window's gateway client (`client.terminals`).
- *
- * ```text
- * follow ─▶ terminal.list ─▶ list, then each terminal.listed ─▶ onList
- * view.fit (first) ─▶ terminal.attach ─▶ terminal.output for (terminal, view) ─▶ the view's listeners
- * view.fit (later) ─▶ terminal.fit        view.focus ─▶ terminal.focus
- * the connection comes back, or a new client ─▶ list again, attach every view again at its fit
- * ```
- *
- * The gateway forgets a connection's views and its listing when the
- * connection goes, so every one is said again on the connection that
- * replaces it. Output is routed by terminal and view: one handler per
- * client, never one per view.
- */
 import {
-  NessaRpcError,
-  type TerminalApi,
+  refusalCode,
+  terminalInputLimit,
+  toBase64,
+  type ClientGroups,
   type TerminalOutput,
   type TerminalSummary,
 } from "@nessa/client/internal"
@@ -32,9 +19,22 @@ import {
 } from "../../model/terminal"
 import { channelIdFrom, gatewayChannelId } from "./gateway-views"
 
-/** What terminals ask of the window's gateway client. */
+export type TerminalCalls = Pick<
+  ClientGroups["window"],
+  | "openTerminal"
+  | "listTerminals"
+  | "attachTerminal"
+  | "focusTerminal"
+  | "fitTerminal"
+  | "detachTerminal"
+  | "writeTerminal"
+  | "getTerminalHistory"
+  | "closeTerminal"
+  | "renameTerminal"
+>
+
 export interface TerminalClient {
-  readonly terminals: TerminalApi
+  readonly calls: { readonly window: TerminalCalls }
   on(event: "terminal.output", handler: (output: TerminalOutput) => void): () => void
   on(
     event: "terminal.listed",
@@ -117,15 +117,13 @@ export function terminalGateway(options: {
     console.warn(`A terminal ${what} was not taken`, error)
   const list = (client: TerminalClient) => {
     const revision = connectionRevision
-    void client.terminals.list().then(
-      (entries) => {
-        if (bound === client && revision === connectionRevision) tell(entries)
+    void client.calls.window.listTerminals().then(
+      ({ terminals }) => {
+        if (bound === client && revision === connectionRevision) tell(terminals)
       },
       (error: unknown) => {
-        if (
-          error instanceof NessaRpcError &&
-          (error.code === "terminal_unavailable" || error.code === "method_not_found")
-        ) {
+        const code = refusalCode(error)
+        if (code === "terminal_unavailable" || code === "method_not_found") {
           if (bound === client && revision === connectionRevision) tell([])
           return
         }
@@ -151,12 +149,12 @@ export function terminalGateway(options: {
         const id = { terminalId: view.terminalId, viewId: view.viewId }
         try {
           view.attachment = "requested"
-          await client.terminals.attach({ ...id, ...view.fit })
+          await client.calls.window.attachTerminal({ ...id, ...view.fit })
           if (
             revision === connectionRevision &&
             focusedViews.get(view.terminalId) === view
           ) {
-            await client.terminals.focus({ ...id, ...view.fit })
+            await client.calls.window.focusTerminal({ ...id, ...view.fit })
           }
         } catch (error) {
           warn("view")(error)
@@ -229,7 +227,7 @@ export function terminalGateway(options: {
 
   const send = (
     what: string,
-    act: (api: TerminalApi) => Promise<void>,
+    act: (api: TerminalCalls) => Promise<unknown>,
     view?: LiveView,
   ) => {
     queue(what, async () => {
@@ -238,7 +236,7 @@ export function terminalGateway(options: {
         throw error
       })
       await restore(current)
-      await act(current.terminals)
+      await act(current.calls.window)
     })
   }
 
@@ -256,7 +254,7 @@ export function terminalGateway(options: {
     send("input", (api) => {
       const pieces = typed.get(terminalId) ?? []
       typed.delete(terminalId)
-      return api.input(terminalId, joined(pieces))
+      return write(api, terminalId, joined(pieces))
     })
   }
 
@@ -280,17 +278,19 @@ export function terminalGateway(options: {
         throw new TerminalOpenError("unavailable")
       }
       try {
-        const summary = await current.terminals.open({
-          requestId,
-          ...(request.kind === "shell"
-            ? shellChannel(request.channelId)
-            : { conversationId: request.conversationId, command: request.command }),
-          cols: fit.cols,
-          rows: fit.rows,
-        })
-        return terminalEntry(summary)
+        const { terminal } = await current.calls.window.openTerminal(
+          {
+            ...(request.kind === "shell"
+              ? shellChannel(request.channelId)
+              : { conversationId: request.conversationId, command: request.command }),
+            cols: fit.cols,
+            rows: fit.rows,
+          },
+          { requestId },
+        )
+        return terminalEntry(terminal)
       } catch (error) {
-        const code = error instanceof NessaRpcError ? error.code : undefined
+        const code = refusalCode(error)
         throw new TerminalOpenError(
           code && Object.hasOwn(openFailures, code) ? openFailures[code] : "unavailable",
         )
@@ -313,9 +313,9 @@ export function terminalGateway(options: {
         viewId: view.viewId,
         ...(view.fit as TerminalFit),
       })
-      const attach = (api: TerminalApi) => {
+      const attach = (api: TerminalCalls) => {
         view.attachment = "requested"
-        return api.attach(params())
+        return api.attachTerminal(params())
       }
       return {
         subscribe(listener) {
@@ -329,7 +329,7 @@ export function terminalGateway(options: {
             "view",
             async (api) => {
               if (released) return
-              if (view.attachment === "requested") await api.fit(params())
+              if (view.attachment === "requested") await api.fitTerminal(params())
               else await attach(api)
             },
             view,
@@ -345,7 +345,7 @@ export function terminalGateway(options: {
             async (api) => {
               if (released) return
               if (view.attachment !== "requested") await attach(api)
-              if (!released) await api.focus(params())
+              if (!released) await api.focusTerminal(params())
             },
             view,
           )
@@ -355,7 +355,9 @@ export function terminalGateway(options: {
         },
         history(start, count) {
           if (!released && view.fit)
-            send("history", (api) => api.history(terminalId, view.viewId, start, count))
+            send("history", (api) =>
+              api.getTerminalHistory({ terminalId, viewId: view.viewId, start, count }),
+            )
         },
         release() {
           if (released) return
@@ -364,7 +366,9 @@ export function terminalGateway(options: {
           if (focusedViews.get(terminalId) === view) focusedViews.delete(terminalId)
           view.listeners.clear()
           if (view.attachment === "requested") {
-            send("release", (api) => api.detach(terminalId, view.viewId))
+            send("release", (api) =>
+              api.detachTerminal({ terminalId, viewId: view.viewId }),
+            )
           }
           stopFollowingIdleClient()
         },
@@ -375,13 +379,26 @@ export function terminalGateway(options: {
     },
     async close(terminalId) {
       const current = await client()
-      await current.terminals.close(terminalId)
+      await current.calls.window.closeTerminal({ terminalId })
     },
     async rename(terminalId, title) {
       const current = await client()
-      await current.terminals.rename(terminalId, title)
+      await current.calls.window.renameTerminal({ terminalId, title })
     },
   }
+}
+
+async function write(
+  api: TerminalCalls,
+  terminalId: string,
+  bytes: Uint8Array,
+): Promise<void> {
+  let at = 0
+  do {
+    const piece = bytes.subarray(at, at + terminalInputLimit)
+    await api.writeTerminal({ terminalId, data: toBase64(piece) })
+    at += terminalInputLimit
+  } while (at < bytes.length)
 }
 
 function joined(pieces: readonly Uint8Array[]): Uint8Array {

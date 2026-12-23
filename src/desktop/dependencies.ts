@@ -221,28 +221,25 @@ import {
   paintedRoom,
   rememberedFilter,
   rememberedPins,
-  asOutputsClient,
   outputsGateway,
   heldFilesGateway,
   artifactChangeHub,
+  type ArtifactFollowClient,
   type ArtifactChangeHub,
   artifactsGateway,
-  asArtifactsClient,
+  type ArtifactsClient,
   createArtifactDrafts,
   draftStoreHere,
   sharingGateway,
-  asDecisionsClient,
   decisionsGateway,
-  asDecisionInsightsClient,
   decisionInsightsGateway,
+  type DecisionInsightsClient,
   gatewaysReadIn,
   changesGateway,
-  asChangesClient,
   type DecisionSource,
   type DecisionInsightsSource,
   type DecisionsCallSource,
   type ChangesSource,
-  type DecisionsClient,
   channelGateway,
   terminalGateway,
   type TerminalClient,
@@ -265,7 +262,6 @@ import {
   type GatewayClient,
   type GatewaySource,
   type ImageBytes,
-  type SharingClient,
   type WindowPublishClient,
   type WorkspaceDependencies,
   type WorkspaceSource,
@@ -460,7 +456,8 @@ export function createDesktopDependencies(
       : undefined
   const subagents = samples?.subagents ?? unreadSubagentSource()
   const artifactChangesHere = artifactChangeHub({
-    clientOf: async (gatewayId) => asArtifactsClient(await clientOf(gatewayId)),
+    clientOf: async (gatewayId) =>
+      (await clientOf(gatewayId)) as unknown as ArtifactFollowClient,
     after,
     retryMs: defaultGatewayTiming.retryMs,
   })
@@ -494,7 +491,7 @@ export function createDesktopDependencies(
     gatewaySignIn(() => readinessClient?.calls, options.terminalSignIn)
   const localChannels = source
     ? channelGateway({
-        connected: () => source.connected(),
+        connected: callsOf(source),
         agents: () => source.agents(),
       })
     : undefined
@@ -698,7 +695,7 @@ export function createDesktopDependencies(
       }
   const artifacts = source
     ? artifactsGateway(
-        async (gatewayId) => asArtifactsClient(await clientOf(gatewayId)),
+        async (gatewayId) => (await clientOf(gatewayId)) as unknown as ArtifactsClient,
         (ms) => new Promise((resolve) => after(ms, resolve)),
       )
     : sampleArtifacts
@@ -756,7 +753,8 @@ export function createDesktopDependencies(
     ? installedAppsGateway(callsOf(source))
     : samples?.installedApps
   const gatewayInsights = decisionInsightsGateway({
-    connected: async (gatewayId) => asDecisionInsightsClient(await clientOf(gatewayId)),
+    connected: async (gatewayId) =>
+      (await clientOf(gatewayId)) as unknown as DecisionInsightsClient,
     activeWorkspaceId: () =>
       activeWorkspace?.snapshot().activeWorkspaceId ?? LOCAL_GATEWAY_ID,
     workspaceGatewayIds:
@@ -909,7 +907,7 @@ export function createDesktopDependencies(
     // Shared on the gateway's own client; the sample shares in memory, and a
     // window with neither offers no Share.
     sharing: source
-      ? sharingGateway({ connected: () => source.connected() })
+      ? sharingGateway({ connected: callsOf(source) })
       : (samples?.sharing ?? options.sharing),
     // Channels are made on the gateway's own client; the sample makes them in
     // memory, and a window with neither offers no add button.
@@ -959,7 +957,7 @@ export function createDesktopDependencies(
         : samples?.issues),
     decisions: source
       ? decisionsGateway({
-          connected: async (gatewayId) => asDecisionsClient(await clientOf(gatewayId)),
+          connected: callsAt,
         })
       : samples?.decisions,
     decisionInsights: source ? gatewayInsights : samples?.decisionInsights,
@@ -996,14 +994,11 @@ export function createDesktopDependencies(
       options.outputs ??
       (source
         ? outputsGateway({
-            local: async () => asOutputsClient(await source.connected()),
-            remote: remoteClient,
+            connected: callsAt,
             newId,
           })
         : undefined),
-    changes: source
-      ? changesGateway(async (gatewayId) => asChangesClient(await clientOf(gatewayId)))
-      : samples?.changes,
+    changes: source ? changesGateway(callsAt) : samples?.changes,
     heldFiles,
   }
 }
@@ -1131,8 +1126,6 @@ type WindowGatewayClient = {
   NessaCloudWebhooksClient &
   LinkedDevicesClient &
   LaunchSourcesClient &
-  SharingClient &
-  DecisionsClient &
   WindowPublishClient &
   WindowCommandClient &
   TerminalClient & {
