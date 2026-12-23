@@ -1,5 +1,5 @@
 use crate::support::LogSource;
-use crate::support::{quiet, FakeAccess, FakeLog, FakePicture, FakeWriter, Said};
+use crate::support::{quiet, FakeAccess, FakeList, FakeLog, FakeWriter, Said};
 use nessa_gateway_follows::contract_tests::SourceHarness as _;
 use nessa_gateway_follows::{
     Ended, Follows, GatewayName, Limits, NotOpened, NotRead, Opening, Refusal, Written,
@@ -16,8 +16,18 @@ fn name() -> Arc<GatewayName> {
     Arc::new(GatewayName::new("g1").unwrap())
 }
 
+fn limits() -> Limits {
+    Limits {
+        follows: 64,
+        reads_at_once: 4,
+        read: Duration::from_secs(10),
+        write: Duration::from_secs(5),
+        ask_again: MINUTE,
+    }
+}
+
 fn follows(writer: &FakeWriter) -> Follows<FakeWriter> {
-    Follows::new(writer.clone(), name(), Limits::default())
+    Follows::new(writer.clone(), name(), limits())
 }
 
 fn opening(id: &str, log: &FakeLog, after: Option<&str>) -> Opening<LogSource, FakeAccess> {
@@ -87,52 +97,94 @@ async fn spec_follow_015_a_place_of_the_gateway_before_a_restore() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn spec_follow_017_facts_and_pictures_are_told_when_they_change() {
+async fn spec_follow_014_a_place_moves_without_a_change_to_tell() {
     let (log, writer) = (FakeLog::new(1), FakeWriter::new());
-    log.shelf().running = vec![7];
+    log.shelf().untold = vec![2, 3];
     let mut follows = follows(&writer);
     follows.open(opening("a", &log, None)).unwrap();
     quiet().await;
-    let mut expected = vec![json!(1), json!("running 7")];
-    assert_eq!(changes(&writer.told()), expected);
-    log.wake();
+    log.add();
+    quiet().await;
+    log.add();
+    quiet().await;
+    assert_eq!(writer.told().len(), 1, "no frame for each of them");
+    clock::sleep(MINUTE).await;
     quiet().await;
     assert_eq!(
-        changes(&writer.told()),
-        expected,
-        "the same facts are not told again"
+        writer.told()[1..],
+        [json!({"followId": "a", "place": "g1.s0/0/3"})]
     );
-    for running in [vec![7, 8], vec![8], vec![7, 8]] {
-        log.shelf().running = running;
+    clock::sleep(MINUTE * 3).await;
+    log.add();
+    quiet().await;
+    assert_eq!(
+        writer.told()[2..],
+        [json!({"followId": "a", "place": "g1.s0/0/4", "change": 4})]
+    );
+}
+
+fn running(chats: &[u32]) -> Value {
+    json!({ "running": chats })
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_follow_017_facts_are_told_when_they_change() {
+    let (log, writer) = (FakeLog::new(1), FakeWriter::new());
+    log.shelf().running = Some(vec![7]);
+    let mut follows = follows(&writer);
+    follows.open(opening("a", &log, None)).unwrap();
+    quiet().await;
+    assert_eq!(
+        writer.told(),
+        [
+            json!({"followId": "a", "place": "g1.s0/0/1", "whole": true, "more": true, "change": 1}),
+            json!({"followId": "a", "place": "g1.s0/0/1", "change": running(&[7])}),
+        ]
+    );
+    for chats in [vec![7], vec![7, 8], vec![], vec![7, 8], vec![7, 8]] {
+        log.shelf().running = Some(chats);
         log.wake();
         quiet().await;
     }
-    expected.extend([json!("running 8"), json!("running 7")]);
-    assert_eq!(changes(&writer.told()), expected);
-    assert_eq!(writer.told().last().unwrap().get("more"), None);
+    assert_eq!(
+        changes(&writer.told())[2..],
+        [running(&[7, 8]), running(&[]), running(&[7, 8])]
+    );
+}
 
-    let (picture, writer) = (FakePicture(watch::channel(1).0), FakeWriter::new());
-    let mut follows = self::follows(&writer);
+#[tokio::test(start_paused = true)]
+async fn spec_follow_017_a_whole_list_is_told_when_it_differs() {
+    let (list, writer) = (FakeList(watch::channel(vec![1, 2]).0), FakeWriter::new());
+    let mut follows = follows(&writer);
     follows
         .open(Opening {
             follow_id: "p".into(),
             after: None,
-            source: picture.follow().await,
+            source: list.follow().await,
             access: FakeAccess::new(),
         })
         .unwrap();
     quiet().await;
-    for shown in [1, 2, 1] {
-        picture.0.send_replace(shown);
+    for shown in [vec![1, 2], vec![1], vec![], vec![], vec![1]] {
+        list.0.send_replace(shown);
         quiet().await;
     }
-    assert_eq!(changes(&writer.told()), [json!(1), json!(2), json!(1)]);
+    assert_eq!(
+        writer.told(),
+        [
+            json!({"followId": "p", "whole": true, "more": true, "change": 1}),
+            json!({"followId": "p", "change": 2}),
+            json!({"followId": "p", "whole": true, "change": 1}),
+            json!({"followId": "p", "whole": true}),
+            json!({"followId": "p", "whole": true, "change": 1}),
+        ]
+    );
 }
 
 #[tokio::test(start_paused = true)]
 async fn spec_follow_017_a_fresh_start_tells_every_fact_again() {
     let (log, writer) = (FakeLog::new(1), FakeWriter::new());
-    log.shelf().running = vec![7];
+    log.shelf().running = Some(vec![7]);
     let mut follows = follows(&writer);
     follows.open(opening("a", &log, None)).unwrap();
     quiet().await;
@@ -142,7 +194,7 @@ async fn spec_follow_017_a_fresh_start_tells_every_fact_again() {
     let told = writer.told();
     assert_eq!(
         changes(&told),
-        [json!(1), json!("running 7"), json!(1), json!("running 7")]
+        [json!(1), running(&[7]), json!(1), running(&[7])]
     );
     assert_eq!(told[2]["whole"], true);
 }
@@ -193,6 +245,10 @@ async fn spec_follow_018_how_a_follow_ends() {
         Some(Ended::Again(Some(SharedRefusal::Unavailable.into())))
     );
     assert_eq!(
+        ends(&|log, _| log.shelf().long_places = true).await,
+        Some(Ended::Again(Some(SharedRefusal::Unavailable.into())))
+    );
+    assert_eq!(
         ends(&|log, _| log.shelf().panics = true).await,
         Some(Ended::Again(None))
     );
@@ -220,18 +276,40 @@ async fn spec_follow_019_a_quiet_follow_notices_ended_access_within_a_minute() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn spec_follow_019_a_long_start_notices_ended_access() {
+    let (log, writer, access) = (FakeLog::new(100), FakeWriter::gated(0), FakeAccess::new());
+    log.shelf().per_read = 100;
+    let mut follows = follows(&writer);
+    follows
+        .open(Opening {
+            access: access.clone(),
+            ..opening("a", &log, None)
+        })
+        .unwrap();
+    quiet().await;
+    access.revoke();
+    for _ in 0..100 {
+        clock::sleep(Duration::from_secs(4)).await;
+        writer.writes.add_permits(1);
+        quiet().await;
+    }
+    assert_eq!(writer.ended(), Some(refused(SharedRefusal::NotAllowed)));
+    assert_eq!(writer.told().len(), 15);
+}
+
+#[tokio::test(start_paused = true)]
 async fn spec_follow_019_reads_again_when_the_source_asks_for_it() {
     let (log, writer) = (FakeLog::new(1), FakeWriter::new());
     log.shelf().look_again = Some(Duration::from_secs(30));
     let mut follows = follows(&writer);
     follows.open(opening("a", &log, None)).unwrap();
     quiet().await;
-    log.shelf().running = vec![3];
+    log.shelf().running = Some(vec![3]);
     clock::sleep(Duration::from_secs(29)).await;
     assert_eq!(writer.told().len(), 1);
     clock::sleep(Duration::from_secs(2)).await;
     quiet().await;
-    assert_eq!(changes(&writer.told()), [json!(1), json!("running 3")]);
+    assert_eq!(changes(&writer.told()), [json!(1), running(&[3])]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -261,7 +339,7 @@ async fn spec_follow_020_a_stop_frees_its_place_and_follows_stay_apart() {
     let (log, writer) = (FakeLog::new(1), FakeWriter::new());
     let limits = Limits {
         follows: 2,
-        ..Limits::default()
+        ..limits()
     };
     let mut follows = Follows::new(writer.clone(), name(), limits);
     follows.open(opening("a", &log, None)).unwrap();
@@ -310,7 +388,7 @@ async fn spec_follow_020_a_follow_that_ended_frees_its_place() {
     log.shelf().fails = Some(NotRead::Again(None));
     let limits = Limits {
         follows: 1,
-        ..Limits::default()
+        ..limits()
     };
     let mut follows = Follows::new(writer.clone(), name(), limits);
     follows.open(opening("a", &log, None)).unwrap();
@@ -396,7 +474,9 @@ impl World {
 
     fn happens(&mut self, event: Happens) {
         match event {
-            Happens::Change => self.log.add(),
+            Happens::Change => {
+                self.log.add();
+            }
             Happens::Revoke => {
                 self.readable = Some(self.head());
                 self.access.revoke();

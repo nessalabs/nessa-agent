@@ -1,5 +1,5 @@
-use crate::support::{FakeLog, FakeLogHarness, FakePicture};
-use nessa_gateway_follows::contract_tests::{log_contract, picture_contract};
+use crate::support::{FakeList, FakeLog, FakeLogHarness};
+use nessa_gateway_follows::contract_tests::{log_contract, whole_contract};
 use tokio::sync::watch;
 
 #[tokio::test(start_paused = true)]
@@ -10,6 +10,6 @@ async fn spec_follow_016_fake_log() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn spec_follow_016_fake_picture() {
-    picture_contract(&FakePicture(watch::channel(0).0)).await;
+async fn spec_follow_016_fake_whole() {
+    whole_contract(&FakeList(watch::channel(Vec::new()).0)).await;
 }

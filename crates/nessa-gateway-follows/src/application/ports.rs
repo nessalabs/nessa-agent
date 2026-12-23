@@ -1,7 +1,7 @@
 use super::ending::{Ended, Refusal};
 use crate::domain::{
-    part::{Part, Told},
     place::Place,
+    read::{Read, Told},
 };
 use async_trait::async_trait;
 use nessa_timer::clock::Instant;
@@ -34,25 +34,6 @@ pub enum Woken {
     Closed,
 }
 
-/// What one read found.
-#[derive(Clone, Debug)]
-pub struct Read<Change> {
-    /// In the order the caller takes them. When the last one has `more`, it has
-    /// a place, and the next read goes on from there at once.
-    pub parts: Vec<Part<Change>>,
-    /// Read again after this long, for facts nobody announces.
-    pub look_again: Option<Duration>,
-}
-
-impl<Change> Read<Change> {
-    pub fn of(parts: Vec<Part<Change>>) -> Self {
-        Self {
-            parts,
-            look_again: None,
-        }
-    }
-}
-
 /// A thing that can be followed. It watches from the moment it is made, so a
 /// change during its first read wakes it. Every implementation passes
 /// [`contract_tests`](crate::contract_tests).
@@ -60,14 +41,16 @@ impl<Change> Read<Change> {
 pub trait Followed: Send + 'static {
     /// Who reads, as [`Access`] just admitted them.
     type Caller: Send + Sync;
+    /// Holds nothing that differs at every read, such as the time now: what
+    /// reads the same is not told again.
     type Change: Serialize + Send;
 
     /// Returns once something may have changed since the last time it
-    /// returned. Dropping the wait loses no notice.
+    /// returned. Dropping the wait loses no notice, and a read takes none.
     async fn changed(&mut self) -> Woken;
 
     /// What there is to tell after `after`. A place that no longer counts gets
-    /// a fresh start, never an error.
+    /// a start, never an error. A long log is read a bounded part at a time.
     async fn read(
         &mut self,
         caller: &Self::Caller,
@@ -98,7 +81,8 @@ pub enum Written {
     TooLarge,
 }
 
-/// The connection's one writer.
+/// The connection's one writer. Two outlets of one id are two outlets: the
+/// first may still be ending when the id is used again.
 pub trait Writer: Send + Sync + 'static {
     type Outlet: Outlet;
 

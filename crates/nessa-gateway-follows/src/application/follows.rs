@@ -85,8 +85,9 @@ impl<W: Writer> Follows<W> {
         Ok(())
     }
 
-    /// Nothing more is written for it, but what the writer has begun. Stopping
-    /// one that is not open does nothing.
+    /// Ends its work and frees its place. A frame that is on its way may still
+    /// be written; the client drops it by its id. Stopping one that is not open
+    /// does nothing.
     pub fn stop(&mut self, follow_id: &str) {
         if let Some(task) = self.open.remove(follow_id) {
             task.abort();

@@ -153,16 +153,25 @@ pub trait Followed: Send {
 This port and the engine are the crate `nessa-gateway-follows`. It names no socket, store
 or method. `Access` asks who may read, and `Writer` writes a frame and says whether it did.
 
-`read` answers parts: for each the change, its place, `whole` and `more`. With them comes
-`look_again`, a time until the next read for facts nobody announces, a minute at most.
-When the last part has `more`,
-it has a place, and the next read goes on from there at once.
-A picture or a fact without a place that equals the last one written is not sent again. A read may also renew
+`read` answers what it found, and the engine makes the frames of it, so no source can give
+a wrong `whole` or `more`:
+
+- `start`: what the caller holds no longer counts.
+- `changes`, each with its place when a caller can go on from there.
+- `then`: read on from a place at once, or rest. A rest has the newest place, every fact no
+  stored change records, and `look_again`, a time until the next read for facts nobody
+  announces. Each fact is one whole answer, such as every running chat, also when there
+  is none.
+
+A picture, and a list without places, is a start at every read. It is told only when it
+differs from the last one told, and so are the facts. So a change holds nothing that
+differs at every read, such as the time now. A place that moves without a change to tell,
+as when a chat's events are filtered, is told once a minute. A read may also renew
 what the source watches, as the list does when a person joins a group.
 
 The engine owns the rest once: the request slot, asking who may read before and
 after, one change on its way, the time limit for writing it, the timer for
-`look_again`, the pause that gathers a list's changes, the frame's size and the end. A
+`look_again`, the pause that gathers a list's changes and the end. A
 source has no socket and no clock. That a focused window keeps a live route to a
 peer's chat stays with the window's focus owner, which already counts who shows what.
 
@@ -275,23 +284,23 @@ retires the page and its model, or cuts them down to what is left.
 - **FOLLOW-013**: The loop leaves nothing and never hangs when the connection misbehaves: an open that ends before it returns, a call that throws, a stop that brings other news, late frames of an earlier open, or a connection that is gone for good, whose reason is thrown after what waited.
   Required scenarios: ends-at-once, gone-for-good, throws, clock-throws, refused-unwatch-throws, lost-by-stopping, stop-leaves-again, late-frames
   Tier: pr
-- **FOLLOW-014**: A follow gets a start and then each change, each with its place, and one answer at once when nothing changed.
-  Required scenarios: a-start-then-each-change, a-first-answer-without-changes
+- **FOLLOW-014**: A follow gets a start and then each change, each with its place, and one answer at once when nothing changed. A place that moves without a change to tell is told within a minute.
+  Required scenarios: a-start-then-each-change, a-first-answer-without-changes, a-place-moves-without-a-change-to-tell
   Tier: pr
 - **FOLLOW-015**: Only a place this gateway gave counts. One from before a restore gets a fresh start.
   Required scenarios: only-places-this-gateway-gave-count, a-place-of-the-gateway-before-a-restore
   Tier: pr
-- **FOLLOW-016**: Every source passes one set of tests: a change during a read wakes it, it goes on from each place it gave, and a foreign place, a replaced store or another reach starts afresh.
-  Required scenarios: fake-log, fake-picture
+- **FOLLOW-016**: Every source passes one set of tests. Each change wakes it, also one made during a read or after a wait that was dropped. With places, it tells each change after one, in order, and a foreign place, a replaced store or another reach starts afresh. Without places, it is told whole and reads the same while nothing changes.
+  Required scenarios: fake-log, fake-whole
   Tier: pr
-- **FOLLOW-017**: A picture or a fact is told when it differs from the last one, and every fact again with a fresh start.
-  Required scenarios: facts-and-pictures-are-told-when-they-change, a-fresh-start-tells-every-fact-again
+- **FOLLOW-017**: The facts, and a thing without places, are told when they differ from the last ones told, also when nothing is left of them. Every fact is told again with a fresh start.
+  Required scenarios: facts-are-told-when-they-change, a-whole-list-is-told-when-it-differs, a-fresh-start-tells-every-fact-again
   Tier: pr
-- **FOLLOW-018**: Whatever stops a follow is said to its caller: a closed or failing source, a read or a write that takes too long, a change that fits no frame, and a source that panics.
+- **FOLLOW-018**: Whatever stops a follow is said to its caller: a closed or failing source, a read or a write that takes too long, a change that fits no frame, a place too long to come back, and a source that panics.
   Required scenarios: how-a-follow-ends
   Tier: pr
-- **FOLLOW-019**: A quiet follow asks each minute whether its caller may still read, without reading. It reads again when the source asked for that, and gathers changes before one read when the source wants it.
-  Required scenarios: a-quiet-follow-notices-ended-access-within-a-minute, reads-again-when-the-source-asks-for-it, gathers-changes-before-one-read
+- **FOLLOW-019**: A follow asks each minute whether its caller may still read, when it is quiet and while it writes a long start. It reads again when the source asked for that, and gathers changes before one read when the source wants it.
+  Required scenarios: a-quiet-follow-notices-ended-access-within-a-minute, a-long-start-notices-ended-access, reads-again-when-the-source-asks-for-it, gathers-changes-before-one-read
   Tier: pr
 - **FOLLOW-020**: A connection has 64 follows and four reads at once. An id is used by one open follow, a stop or an ending frees its place, and all of them end with the connection.
   Required scenarios: a-stop-frees-its-place-and-follows-stay-apart, a-follow-that-ended-frees-its-place, a-closed-connection-opens-nothing, four-reads-at-once

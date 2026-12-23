@@ -14,7 +14,7 @@ mod domain;
 
 pub use application::ending::{Ended, Refusal};
 pub use application::follows::{Follows, NotOpened, Opening};
-pub use application::ports::{Access, Followed, NotRead, Outlet, Read, Woken, Writer, Written};
+pub use application::ports::{Access, Followed, NotRead, Outlet, Woken, Writer, Written};
 pub use domain::limits::Limits;
-pub use domain::part::{Part, Told};
 pub use domain::place::{GatewayName, Place};
+pub use domain::read::{Read, Row, Then, Told};

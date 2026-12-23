@@ -1,15 +1,18 @@
 use super::ending::Ended;
-use super::ports::{Access, Followed, NotRead, Outlet, Read, Woken, Written};
+use super::ports::{Access, Followed, NotRead, Outlet, Woken, Written};
 use crate::domain::{
     limits::Limits,
-    part::{Part, Told},
     place::{GatewayName, Place},
+    read::{Read, Row, Then, Told},
 };
 use nessa_product_values::SharedRefusal;
-use nessa_timer::clock;
+use nessa_timer::clock::{self, Instant};
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{future::Future, sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
+
+const SOONEST_LOOK: Duration = Duration::from_secs(1);
 
 type Fingerprint = [u8; 32];
 
@@ -25,12 +28,25 @@ pub(super) struct Serving<S, A, O: Outlet> {
 }
 
 /// What the caller was told so far.
-#[derive(Default)]
 struct Caller {
     /// It has everything the last read found.
     level: bool,
-    /// The parts without a place that the last read told.
-    without_a_place: Vec<Fingerprint>,
+    /// The last place it was told.
+    place: Option<Place>,
+    /// The whole thing it was told last, for a thing without places.
+    whole: Option<Fingerprint>,
+    facts: Option<Fingerprint>,
+    asked_at: Instant,
+}
+
+/// A read in JSON, as it is told.
+struct Found {
+    start: bool,
+    rows: Vec<(String, Option<Place>)>,
+    facts: Vec<String>,
+    place: Option<Place>,
+    reads_on: bool,
+    look_again: Option<Duration>,
 }
 
 impl<S, A, O> Serving<S, A, O>
@@ -45,23 +61,36 @@ where
     }
 
     async fn serve(&mut self) -> Ended {
-        let mut caller = Caller::default();
+        let mut caller = Caller {
+            level: false,
+            place: None,
+            whole: None,
+            facts: None,
+            asked_at: clock::now(),
+        };
         loop {
-            let read = match self.read().await {
-                Ok(read) => read,
-                Err(not_read) => return not_read.into(),
-            };
-            let look_again = read.look_again;
-            if let Err(ended) = self.tell(&mut caller, read.parts).await {
-                return ended;
-            }
-            if !caller.level {
-                continue;
-            }
-            if let Err(ended) = self.rest(look_again).await {
-                return ended;
+            match self.step(&mut caller).await {
+                Ok(()) => {}
+                Err(ended) => return ended,
             }
         }
+    }
+
+    async fn step(&mut self, caller: &mut Caller) -> Result<(), Ended> {
+        let read = self.read().await?;
+        caller.asked_at = clock::now();
+        let found = self.found(read)?;
+        let (reads_on, look_again) = (found.reads_on, found.look_again);
+        self.after = found.place.clone();
+        for told in found.tell(caller) {
+            self.ask_when_due(caller).await?;
+            self.write(caller, told).await?;
+        }
+        caller.level = !reads_on;
+        if reads_on {
+            return Ok(());
+        }
+        self.rest(caller, look_again).await
     }
 
     /// One read, with the question who may read before and after it. What was
@@ -77,72 +106,42 @@ where
         .await
     }
 
-    async fn tell(
-        &mut self,
-        caller: &mut Caller,
-        parts: Vec<Part<S::Change>>,
-    ) -> Result<(), Ended> {
-        let more = parts.last().is_some_and(|part| part.more);
-        if more && parts.last().is_some_and(|part| part.place.is_none()) {
-            tracing::error!(follow = %self.follow_id, "a source has more to tell and no place to go on from");
-            return Err(Ended::Again(None));
+    /// Nobody announces that access ended, so a follow that is quiet, or busy
+    /// writing a long start, asks now and then.
+    async fn ask_when_due(&mut self, caller: &mut Caller) -> Result<(), Ended> {
+        if clock::now() < caller.asked_at + self.limits.ask_again {
+            return Ok(());
         }
-        let may_skip = caller.level && !parts.iter().any(Part::begins_a_log);
-        let known = std::mem::take(&mut caller.without_a_place);
-        let mut telling = Vec::with_capacity(parts.len());
-        for part in parts {
-            let change = part.change.as_ref().map(serde_json::to_string).transpose();
-            let change = change.map_err(|error| {
-                tracing::error!(follow = %self.follow_id, %error, "a change is not JSON");
-                Ended::Again(None)
-            })?;
-            if let (None, Some(change)) = (&part.place, &change) {
-                let fingerprint = fingerprint(change);
-                caller.without_a_place.push(fingerprint);
-                if may_skip && known.contains(&fingerprint) {
-                    continue;
-                }
-            }
-            telling.push(Told {
-                follow_id: self.follow_id.clone(),
-                place: part.place.as_ref().map(|place| self.name.mark(place)),
-                whole: part.whole,
-                more: part.more,
-                change,
-            });
-            if let Some(place) = part.place {
-                self.after = Some(place);
-            }
-        }
-        if telling.is_empty() && !caller.level {
-            telling.push(Told {
-                follow_id: self.follow_id.clone(),
-                place: self.after.as_ref().map(|place| self.name.mark(place)),
-                whole: false,
-                more: false,
-                change: None,
-            });
-        }
-        if let Some(last) = telling.last_mut() {
-            last.more = more;
-        }
-        for told in telling {
-            match self.outlet.write(told, self.limits.write).await {
-                Written::Yes => {}
-                Written::No => return Err(Ended::Again(None)),
-                Written::TooLarge => return Err(Ended::Refused(SharedRefusal::TooLarge.into())),
-            }
-        }
-        caller.level = !more;
+        let ask = async { self.access.admit().await.map(drop) };
+        in_turn(&self.turns, self.limits.read, ask).await?;
+        caller.asked_at = clock::now();
         Ok(())
     }
 
-    /// Waits for the next reason to read. Meanwhile it asks now and then
-    /// whether the caller may still read, since nobody announces that.
-    async fn rest(&mut self, look_again: Option<Duration>) -> Result<(), Ended> {
-        let read_by = look_again.map(|wait| clock::now() + wait);
+    async fn write(&mut self, caller: &mut Caller, mut told: Told) -> Result<(), Ended> {
+        told.follow_id.clone_from(&self.follow_id);
+        if let Some(place) = told.place.take() {
+            let Some(marked) = self.name.mark(&place) else {
+                return Err(self.is_wrong("its place is too long to come back"));
+            };
+            told.place = Some(marked);
+            caller.place = Some(place);
+        }
+        match self.outlet.write(told, self.limits.write).await {
+            Written::Yes => Ok(()),
+            Written::No => Err(Ended::Again(None)),
+            Written::TooLarge => Err(Ended::Refused(SharedRefusal::TooLarge.into())),
+        }
+    }
+
+    /// Waits for the next reason to read.
+    async fn rest(
+        &mut self,
+        caller: &mut Caller,
+        look_again: Option<Duration>,
+    ) -> Result<(), Ended> {
+        let read_by = look_again.map(|wait| clock::now() + wait.max(SOONEST_LOOK));
         loop {
-            let ask_by = clock::now() + self.limits.ask_again;
             tokio::select! {
                 woken = self.source.changed() => match woken {
                     Woken::Closed => return Err(Ended::Again(None)),
@@ -152,12 +151,117 @@ where
                     }
                 },
                 () = until(read_by) => return Ok(()),
-                () = clock::sleep_until(ask_by) => {
-                    let ask = async { self.access.admit().await.map(drop) };
-                    in_turn(&self.turns, self.limits.read, ask).await.map_err(Ended::from)?;
+                () = clock::sleep_until(caller.asked_at + self.limits.ask_again) => {
+                    self.ask_when_due(caller).await?;
+                    self.tell_how_far(caller).await?;
                 }
             }
         }
+    }
+
+    /// Tells the place that changes nobody follows led to, so an open after a
+    /// long quiet time does not read them all again.
+    async fn tell_how_far(&mut self, caller: &mut Caller) -> Result<(), Ended> {
+        if self.after == caller.place {
+            return Ok(());
+        }
+        let told = Told {
+            place: self.after.clone(),
+            ..Told::default()
+        };
+        self.write(caller, told).await
+    }
+
+    fn found(&self, read: Read<S::Change>) -> Result<Found, Ended> {
+        let json = |change: &S::Change| self.json(change);
+        let rows = read
+            .changes
+            .iter()
+            .map(|Row { change, place }| Ok((json(change)?, place.clone())))
+            .collect::<Result<_, Ended>>()?;
+        let (place, facts, reads_on, look_again) = match read.then {
+            Then::ReadOn(place) => (Some(place), Vec::new(), true, None),
+            Then::Rest {
+                place,
+                facts,
+                look_again,
+            } => (place, facts, false, look_again),
+        };
+        if place.is_none() && !read.start {
+            return Err(self.is_wrong("it gave changes without a place and without a start"));
+        }
+        Ok(Found {
+            start: read.start,
+            rows,
+            facts: facts.iter().map(json).collect::<Result<_, _>>()?,
+            place,
+            reads_on,
+            look_again,
+        })
+    }
+
+    fn json(&self, change: &impl Serialize) -> Result<String, Ended> {
+        serde_json::to_string(change).map_err(|_| self.is_wrong("a change is not JSON"))
+    }
+
+    fn is_wrong(&self, why: &str) -> Ended {
+        tracing::error!(follow = %self.follow_id, why, "a followed thing broke its contract");
+        Ended::Again(Some(SharedRefusal::Unavailable.into()))
+    }
+}
+
+impl Found {
+    /// The parts to tell a caller who was told `caller` before.
+    fn tell(self, caller: &mut Caller) -> Vec<Told> {
+        let Self {
+            start,
+            rows,
+            facts,
+            place,
+            reads_on,
+            ..
+        } = self;
+        let facts = if reads_on {
+            Vec::new()
+        } else {
+            let known = caller.facts.replace(fingerprint(&facts));
+            let news = start || !caller.level || caller.facts != known;
+            if news {
+                facts
+            } else {
+                Vec::new()
+            }
+        };
+        if place.is_none() {
+            let all = fingerprint(rows.iter().map(|(change, _)| change).chain(&facts));
+            if caller.whole.replace(all) == Some(all) {
+                return Vec::new();
+            }
+        } else {
+            caller.whole = None;
+        }
+        let mut parts: Vec<_> = rows
+            .into_iter()
+            .map(|(change, place)| (Some(change), place))
+            .chain(facts.into_iter().map(|fact| (Some(fact), None)))
+            .collect();
+        match parts.last_mut() {
+            Some((_, last)) => *last = place,
+            None if start || (!caller.level && !reads_on) => parts.push((None, place)),
+            None => {}
+        }
+        let last = parts.len().saturating_sub(1);
+        parts
+            .into_iter()
+            .enumerate()
+            .map(|(at, (change, place))| Told {
+                follow_id: String::new(),
+                place,
+                whole: start && at == 0,
+                more: at < last || reads_on,
+                change,
+            })
+            .collect()
     }
 }
 
@@ -174,15 +278,20 @@ async fn in_turn<T>(
         .unwrap_or_else(|_| Err(NotRead::Again(Some(SharedRefusal::Unavailable.into()))))
 }
 
-async fn until(at: Option<clock::Instant>) {
+async fn until(at: Option<Instant>) {
     match at {
         Some(at) => clock::sleep_until(at).await,
         None => std::future::pending().await,
     }
 }
 
-fn fingerprint(change: &str) -> Fingerprint {
-    Sha256::digest(change).into()
+fn fingerprint<'a>(changes: impl IntoIterator<Item = &'a String>) -> Fingerprint {
+    let mut hash = Sha256::new();
+    for change in changes {
+        hash.update(change);
+        hash.update(b"\n");
+    }
+    hash.finalize().into()
 }
 
 /// A follow whose task panicked still ends, so its caller opens it again

@@ -1,12 +1,12 @@
 use async_trait::async_trait;
 use nessa_gateway_follows::{
     contract_tests::{LogHarness, SourceHarness},
-    Access, Ended, Followed, NotRead, Outlet, Part, Place, Read, Refusal, Told, Woken, Writer,
+    Access, Ended, Followed, NotRead, Outlet, Place, Read, Refusal, Row, Then, Told, Woken, Writer,
     Written,
 };
 use nessa_product_values::SharedRefusal;
 use nessa_timer::clock::Instant;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
@@ -19,7 +19,9 @@ pub struct Shelf {
     pub store: String,
     pub reach: u32,
     pub changes: Vec<u32>,
-    pub running: Vec<u32>,
+    pub untold: Vec<u32>,
+    pub running: Option<Vec<u32>>,
+    pub long_places: bool,
     pub per_read: usize,
     pub closed: bool,
     pub panics: bool,
@@ -53,7 +55,9 @@ impl FakeLog {
                 store: "s0".into(),
                 reach: 0,
                 changes: (1..=changes).collect(),
-                running: Vec::new(),
+                untold: Vec::new(),
+                running: None,
+                long_places: false,
                 per_read: 2,
                 closed: false,
                 panics: false,
@@ -77,12 +81,13 @@ impl FakeLog {
         self.0.wake.send_modify(|count| *count += 1);
     }
 
-    pub fn add(&self) {
+    pub fn add(&self) -> u32 {
         let mut shelf = self.shelf();
         let next = shelf.changes.last().copied().unwrap_or(0) + 1;
         shelf.changes.push(next);
         drop(shelf);
         self.wake();
+        next
     }
 
     pub fn source(&self) -> LogSource {
@@ -141,7 +146,9 @@ impl Followed for LogSource {
         if let Some(fails) = &shelf.fails {
             return Err(fails.clone());
         }
-        let place = |count: usize| Place::new(format!("{}/{}/{count}", shelf.store, shelf.reach));
+        let filler = "x".repeat(if shelf.long_places { 1_024 } else { 0 });
+        let place =
+            |count: usize| Place::new(format!("{}{filler}/{}/{count}", shelf.store, shelf.reach));
         let from = after.and_then(|after| {
             let (history, count) = after.as_str().rsplit_once('/')?;
             let count: usize = count.parse().ok()?;
@@ -150,53 +157,27 @@ impl Followed for LogSource {
         });
         let first = from.unwrap_or(0);
         let last = shelf.changes.len().min(first + shelf.per_read);
-        let mut parts: Vec<_> = (first..last)
-            .map(|index| Part {
-                change: Some(Value::from(shelf.changes[index])),
+        let changes = (first..last)
+            .filter(|index| !shelf.untold.contains(&shelf.changes[*index]))
+            .map(|index| Row {
+                change: Value::from(shelf.changes[index]),
                 place: Some(place(index + 1)),
-                whole: false,
-                more: index + 1 < shelf.changes.len(),
             })
             .collect();
-        if from.is_none() {
-            if parts.is_empty() {
-                parts.push(Part {
-                    change: None,
-                    place: Some(place(0)),
-                    whole: false,
-                    more: false,
-                });
+        let then = if last < shelf.changes.len() {
+            Then::ReadOn(place(last))
+        } else {
+            let running = shelf.running.iter();
+            Then::Rest {
+                place: Some(place(last)),
+                facts: running.map(|chats| json!({ "running": chats })).collect(),
+                look_again: shelf.look_again,
             }
-            parts[0].whole = true;
-        }
-        if last == shelf.changes.len() {
-            let facts = shelf.running.iter();
-            let facts: Vec<_> = facts
-                .map(|chat| Part {
-                    more: true,
-                    ..Part::fact(Value::from(format!("running {chat}")))
-                })
-                .collect();
-            if !facts.is_empty() {
-                let last = parts.pop().unwrap_or(Part {
-                    change: None,
-                    place: Some(place(last)),
-                    whole: false,
-                    more: false,
-                });
-                if last.whole {
-                    parts.push(last.with_more());
-                    parts.extend(facts);
-                    parts.last_mut().unwrap().more = false;
-                } else {
-                    parts.extend(facts);
-                    parts.push(last);
-                }
-            }
-        }
+        };
         Ok(Read {
-            parts,
-            look_again: shelf.look_again,
+            start: from.is_none(),
+            changes,
+            then,
         })
     }
 
@@ -219,8 +200,8 @@ impl SourceHarness for FakeLogHarness {
         Reader
     }
 
-    async fn change(&self) {
-        self.0.add();
+    async fn change(&self) -> String {
+        self.0.add().to_string()
     }
 }
 
@@ -238,12 +219,12 @@ impl LogHarness for FakeLogHarness {
 }
 
 #[derive(Clone)]
-pub struct FakePicture(pub watch::Sender<u32>);
+pub struct FakeList(pub watch::Sender<Vec<u32>>);
 
-pub struct PictureSource(watch::Receiver<u32>);
+pub struct ListSource(watch::Receiver<Vec<u32>>);
 
 #[async_trait]
-impl Followed for PictureSource {
+impl Followed for ListSource {
     type Caller = Reader;
     type Change = u32;
 
@@ -255,24 +236,26 @@ impl Followed for PictureSource {
     }
 
     async fn read(&mut self, _: &Reader, _: Option<&Place>) -> Result<Read<u32>, NotRead> {
-        Ok(Read::of(vec![Part::picture(*self.0.borrow())]))
+        Ok(Read::whole(self.0.borrow().clone()))
     }
 }
 
 #[async_trait]
-impl SourceHarness for FakePicture {
-    type Source = PictureSource;
+impl SourceHarness for FakeList {
+    type Source = ListSource;
 
-    async fn follow(&self) -> PictureSource {
-        PictureSource(self.0.subscribe())
+    async fn follow(&self) -> ListSource {
+        ListSource(self.0.subscribe())
     }
 
     fn caller(&self) -> Reader {
         Reader
     }
 
-    async fn change(&self) {
-        self.0.send_modify(|picture| *picture += 1);
+    async fn change(&self) -> String {
+        let next = self.0.borrow().last().map_or(1, |last| last + 1);
+        self.0.send_modify(|list| list.push(next));
+        next.to_string()
     }
 }
 

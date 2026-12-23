@@ -30,8 +30,11 @@ impl GatewayName {
         (plain && !name.is_empty()).then_some(Self(name))
     }
 
-    pub(crate) fn mark(&self, place: &Place) -> Place {
-        Place(format!("{}{}{}", self.0, Self::BETWEEN, place.0))
+    /// The place as the client gets it. `None` when it is too long to come
+    /// back.
+    pub(crate) fn mark(&self, place: &Place) -> Option<Place> {
+        let marked = format!("{}{}{}", self.0, Self::BETWEEN, place.0);
+        (marked.len() <= Place::MOST_BYTES).then_some(Place(marked))
     }
 
     /// The source's own place, when this gateway gave it.
@@ -52,7 +55,7 @@ mod tests {
     fn spec_follow_015_only_places_this_gateway_gave_count() {
         let name = GatewayName::new("a1").unwrap();
         let place = Place::new("7.b");
-        let sent = name.mark(&place);
+        let sent = name.mark(&place).unwrap();
         assert_eq!(sent.as_str(), "a1.7.b");
         assert_eq!(name.unmark(sent.as_str()), Some(place));
         assert_eq!(GatewayName::new("a2").unwrap().unmark(sent.as_str()), None);
@@ -61,6 +64,7 @@ mod tests {
             name.unmark(&format!("a1.{}", "x".repeat(Place::MOST_BYTES))),
             None
         );
+        assert_eq!(name.mark(&Place::new("x".repeat(Place::MOST_BYTES))), None);
         assert_eq!(GatewayName::new(""), None);
         assert_eq!(GatewayName::new("a.b"), None);
     }
