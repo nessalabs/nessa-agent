@@ -7,12 +7,13 @@ use axum::{
     response::{IntoResponse, Response},
     Router,
 };
+use futures_util::{stream, StreamExt};
 use nessa_cloud_client::{
     stand_in::{StandInCloud, StandInSignIn},
-    Arrival, Clock, CloudClient, CloudRequest, HttpTransport, Method, Outgoing, ServiceAddress,
-    SystemClock, Target, Transport, Undelivered,
+    Arrival, Clock, CloudClient, CloudRequest, HttpLimits, HttpTransport, Method, Outgoing,
+    ServiceAddress, SystemClock, Target, Transport, Undelivered,
 };
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use zeroize::Zeroizing;
 
 use crate::support::{card, key, serves, ANN};
@@ -181,9 +182,48 @@ async fn spec_cloudcall_001_a_redirect_is_never_followed() {
 async fn spec_cloudcall_001_a_proxy_never_sees_a_request_to_this_computer() {
     let proxy = served(|_| Router::new().fallback(|| async { "seen by the proxy" })).await;
     let service = served(|_| Router::new().fallback(|| async { "seen" })).await;
+    std::env::remove_var("no_proxy");
+    std::env::remove_var("NO_PROXY");
     std::env::set_var("http_proxy", proxy.as_str());
     let transport = HttpTransport::new("nessa-test").unwrap();
     std::env::remove_var("http_proxy");
     let answer = transport.send(outgoing(&service, 100, Duration::from_secs(5)));
     assert_eq!(answer.await.unwrap().body, b"seen");
+}
+
+#[tokio::test]
+async fn spec_cloudcall_002_a_silent_network_ends_a_try() {
+    let soon = Duration::from_millis(200);
+    let limits = HttpLimits {
+        connects_within: soon,
+        longest_silence: soon,
+    };
+    let transport = HttpTransport::with_limits("nessa-test", limits).unwrap();
+    let long = Duration::from_secs(60);
+    let began = tokio::time::Instant::now();
+    let stops_half_way = served(|_| {
+        Router::new().fallback(|| async {
+            let half = stream::iter([Ok::<_, std::io::Error>("half")]);
+            Body::from_stream(half.chain(stream::pending()))
+        })
+    })
+    .await;
+    assert_eq!(
+        transport.send(outgoing(&stops_half_way, 10, long)).await,
+        Err(Undelivered::NoAnswer)
+    );
+    let socket = TcpSocket::new_v4().unwrap();
+    socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let full = socket.listen(1).unwrap();
+    let at = full.local_addr().unwrap();
+    let mut waiting = Vec::new();
+    while let Ok(Ok(one)) = tokio::time::timeout(soon, TcpStream::connect(at)).await {
+        waiting.push(one);
+    }
+    let address = ServiceAddress::read(&format!("http://{at}")).unwrap();
+    assert_eq!(
+        transport.send(outgoing(&address, 10, long)).await,
+        Err(Undelivered::NeverLeft)
+    );
+    assert!(began.elapsed() < Duration::from_secs(20));
 }

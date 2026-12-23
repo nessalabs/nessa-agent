@@ -1,9 +1,10 @@
 use std::time::Duration;
 
+use async_trait::async_trait;
 use nessa_cloud_client::{
-    contract::Refusal,
+    contract::{DeviceSignedIn, Refusal},
     stand_in::{success, Fault},
-    CallProblem, FinishSignInError, SignInPageProblem, SystemEntropy,
+    CallProblem, DeviceKey, FinishSignInError, KeyUnavailable, SignInPageProblem, SystemEntropy,
 };
 use url::Url;
 
@@ -120,18 +121,37 @@ async fn spec_cloudcall_006_an_answer_for_another_device_is_not_believed() {
     let code = pending.open_pasted(&answer).unwrap();
     let other = world.cloud.sign_in(ANN, &card(3));
     let device = world.cloud.devices_of(ANN)[0].clone();
-    let claimed = nessa_cloud_contract::DeviceSignedIn {
+    let claimed = DeviceSignedIn {
         token: other.as_str().to_owned(),
         account: ANN.to_owned(),
         device,
     };
-    world.cloud.next([Fault::Says(success(&claimed))]);
-    let error = world
-        .client
-        .finish_sign_in(&pending, &code, &key(2))
-        .await
-        .unwrap_err();
-    assert_eq!(error, FinishSignInError::AnswerIsForAnother);
+    let ours = DeviceSignedIn {
+        token: world.cloud.sign_in(ANN, &card(2)).as_str().to_owned(),
+        account: ANN.to_owned(),
+        device: world.cloud.devices_of(ANN)[1].clone(),
+    };
+    let of_ben = DeviceSignedIn {
+        account: BEN.to_owned(),
+        ..ours.clone()
+    };
+    let mut of_an_earlier_sign_in = ours.clone();
+    of_an_earlier_sign_in.device.sign_in = other.sign_in().to_owned();
+    let with_another_token = DeviceSignedIn {
+        token: other.as_str().to_owned(),
+        ..ours.clone()
+    };
+    for claimed in [claimed, of_ben, of_an_earlier_sign_in, with_another_token] {
+        world.cloud.next([Fault::Says(success(&claimed))]);
+        let finishing = world.client.finish_sign_in(&pending, &code, &key(2)).await;
+        assert_eq!(
+            finishing.unwrap_err(),
+            FinishSignInError::AnswerIsForAnother
+        );
+    }
+    world.cloud.next([Fault::Says(success(&ours))]);
+    let finishing = world.client.finish_sign_in(&pending, &code, &key(2)).await;
+    assert_eq!(finishing.unwrap().token.as_str(), ours.token);
     world.cloud.next(vec![Fault::NeverLeaves; 4]);
     let error = world
         .client
@@ -142,4 +162,28 @@ async fn spec_cloudcall_006_an_answer_for_another_device_is_not_believed() {
         error,
         FinishSignInError::Call(error) if *error.problem() == CallProblem::NotReached
     ));
+}
+
+struct SilentKey;
+
+#[async_trait]
+impl DeviceKey for SilentKey {
+    async fn sign(&self, _: &[u8]) -> Result<[u8; 64], KeyUnavailable> {
+        std::future::pending().await
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_cloudcall_006_a_key_that_never_answers_ends_the_sign_in() {
+    let world = World::new();
+    let pending = world.client.begin_sign_in(card(2)).unwrap();
+    let page = pending.page(&page(), None);
+    let (_, answer) = world.cloud.answer_page(ANN, &page, &SystemEntropy);
+    let code = pending.open_pasted(&answer).unwrap();
+    let finishing = world.client.finish_sign_in(&pending, &code, &SilentKey);
+    let ended = tokio::time::timeout(Duration::from_secs(60), finishing).await;
+    let Err(FinishSignInError::Call(error)) = ended.unwrap() else {
+        panic!("it needs the key");
+    };
+    assert_eq!(*error.problem(), CallProblem::KeyUnavailable);
 }

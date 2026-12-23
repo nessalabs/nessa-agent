@@ -89,7 +89,7 @@ impl SignIn for StandInSignIn {
         let _ = counts.wait_for(|counts| !counts).await;
     }
 
-    async fn refused(&self) {
+    fn refused(&self) {
         *self.0.refusals.lock().expect("a test holds no lock") += 1;
     }
 

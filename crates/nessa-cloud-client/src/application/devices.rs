@@ -85,7 +85,7 @@ impl SignIn for SigningOut<'_> {
         std::future::pending().await
     }
 
-    async fn refused(&self) {}
+    fn refused(&self) {}
 
     async fn keep(&self, _: &DeviceToken) -> Result<(), NotKept> {
         Err(NotKept)
@@ -97,9 +97,8 @@ impl CloudClient {
         &self,
         token: &DeviceToken,
         key: &dyn DeviceKey,
-        for_good: bool,
     ) -> Result<(), CallError> {
-        let request = end_request(token.sign_in(), for_good)?;
+        let request = end_request(token.sign_in(), false)?;
         let signing_out = SigningOut { token, key };
         let caller = Caller {
             sign_in: &signing_out,
@@ -107,7 +106,11 @@ impl CloudClient {
         };
         let patience = self.patience_for(&request);
         match self.call_signed(&request, caller, patience).await {
-            Ok(body) => read_answer::<SignInEnded>(&body).map(|_| ()),
+            Ok(body) if read_answer::<SignInEnded>(&body)?.sign_in == token.sign_in() => Ok(()),
+            Ok(_) => Err(CallError::new(
+                CallProblem::AnswerNotUnderstood,
+                Applied::Unknown,
+            )),
             Err(error) if *error.problem() == CallProblem::SignInRequired => Ok(()),
             Err(error) => Err(error),
         }

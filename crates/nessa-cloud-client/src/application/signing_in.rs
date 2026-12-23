@@ -163,10 +163,10 @@ impl CloudClient {
         key: &dyn DeviceKey,
     ) -> Result<NewSignIn, FinishSignInError> {
         let card = &pending.card;
-        let signature = key
-            .sign(&card.statement(self.address(), &code.0))
+        let signature = self
+            .signature(key, &card.statement(self.address(), &code.0))
             .await
-            .map_err(|_| CallError::new(CallProblem::KeyUnavailable, Applied::No))?;
+            .map_err(|problem| CallError::new(problem, Applied::No))?;
         let body = FinishSignInRequest {
             code: code.0.to_string(),
             device: card.device.clone(),

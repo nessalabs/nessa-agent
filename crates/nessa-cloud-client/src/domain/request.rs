@@ -118,12 +118,16 @@ impl CloudRequest {
         }
     }
 
+    pub fn without_body(method: Method, target: Target) -> Self {
+        Self::new(method, target, Bytes::new(), None)
+    }
+
     pub fn get(target: Target) -> Self {
-        Self::new(Method::Get, target, Bytes::new(), None)
+        Self::without_body(Method::Get, target)
     }
 
     pub fn delete(target: Target) -> Self {
-        Self::new(Method::Delete, target, Bytes::new(), None)
+        Self::without_body(Method::Delete, target)
     }
 
     pub(crate) fn json_bytes(method: Method, target: Target, bytes: Vec<u8>) -> Self {
@@ -179,7 +183,12 @@ impl CloudRequest {
         self.answers_within() + on_a_slow_line(self.most_answer_bytes)
     }
 
-    pub(crate) fn leaves_within(&self) -> Duration {
+    pub(crate) fn travels_within(&self) -> Duration {
+        let more_than_usual = self.most_answer_bytes.saturating_sub(MOST_ANSWER_BYTES);
+        self.leaves_within() + on_a_slow_line(more_than_usual)
+    }
+
+    fn leaves_within(&self) -> Duration {
         on_a_slow_line(self.body.len())
     }
 }

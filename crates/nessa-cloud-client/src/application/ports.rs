@@ -83,7 +83,7 @@ pub trait SignIn: Send + Sync {
 
     async fn ended(&self);
 
-    async fn refused(&self);
+    fn refused(&self);
 
     async fn keep(&self, renewed: &DeviceToken) -> Result<(), NotKept>;
 }

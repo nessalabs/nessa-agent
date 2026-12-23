@@ -167,15 +167,19 @@ pub struct SigningInDevice<'a> {
     pub sealing: &'a [u8; 32],
 }
 
+pub fn device_kind_text(kind: DeviceKind) -> &'static str {
+    match kind {
+        DeviceKind::Computer => "computer",
+        DeviceKind::Phone => "phone",
+        DeviceKind::Browser => "browser",
+    }
+}
+
 impl SigningInDevice<'_> {
     fn fields(&self) -> [Field<'_>; 5] {
         [
             Field::Text(self.device),
-            Field::Text(match self.kind {
-                DeviceKind::Computer => "computer",
-                DeviceKind::Phone => "phone",
-                DeviceKind::Browser => "browser",
-            }),
+            Field::Text(device_kind_text(self.kind)),
             Field::Text(self.name),
             Field::Bytes(self.signing),
             Field::Bytes(self.sealing),

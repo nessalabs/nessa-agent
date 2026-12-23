@@ -16,7 +16,7 @@ use zeroize::Zeroizing;
 
 use super::{
     client::{read_answer, Then},
-    CloudClient, KeyUnavailable, SignIn,
+    CloudClient, DeviceKey, KeyUnavailable, SignIn,
 };
 use crate::domain::{
     Applied, CallError, CallProblem, CloudRequest, DeviceToken, Method, Patience, RequestProblem,
@@ -79,13 +79,21 @@ impl CloudClient {
         caller: Caller<'_>,
         statement: &[u8],
     ) -> Result<[u8; 64], CallProblem> {
-        let signing = self.within(SIGNS_WITHIN, caller.sign_in.key().sign(statement));
         caller
-            .while_it_counts(signing)
+            .while_it_counts(self.signature(caller.sign_in.key(), statement))
             .await
             .map_err(|Ended| CallProblem::SignInEnded)?
+    }
+
+    pub(crate) async fn signature(
+        &self,
+        key: &dyn DeviceKey,
+        statement: &[u8],
+    ) -> Result<[u8; 64], CallProblem> {
+        self.within(SIGNS_WITHIN, key.sign(statement))
+            .await
             .unwrap_or(Err(KeyUnavailable))
-            .map_err(|_| CallProblem::KeyUnavailable)
+            .map_err(|KeyUnavailable| CallProblem::KeyUnavailable)
     }
 
     pub(crate) async fn call_signed(
@@ -195,7 +203,7 @@ impl SignedInClient {
         if let Err(error) = &answered {
             let is_over = *error.problem() == CallProblem::SignInRequired;
             if is_over && !self.shared.is_told.swap(true, Ordering::Relaxed) {
-                self.sign_in.refused().await;
+                self.sign_in.refused();
             }
         }
         answered

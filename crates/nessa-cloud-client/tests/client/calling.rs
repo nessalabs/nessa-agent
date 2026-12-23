@@ -275,7 +275,9 @@ async fn spec_cloudcall_005_a_sign_in_that_ends_ends_its_upload() {
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!(world.cloud.sent().len(), 1);
     sign_in.end();
+    let ended = tokio::time::Instant::now();
     let error = upload.await.unwrap().unwrap_err();
+    assert_eq!(ended.elapsed(), Duration::ZERO);
     assert_eq!(*error.problem(), CallProblem::SignInEnded);
     assert_eq!(error.applied(), Applied::Unknown);
 }
@@ -418,6 +420,28 @@ async fn spec_cloudcall_002_a_long_upload_is_tried_again_too() {
     let file = CloudRequest::put_bytes(notes(), vec![7; 10 * 1024 * 1024]).answered_by_at_most(100);
     ann.send(&file).await.unwrap();
     assert_eq!(world.cloud.sent().len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_cloudcall_002_a_long_download_has_time_for_another_try() {
+    let world = World::new();
+    let (_, ann) = world.ann();
+    world.cloud.next([slow_down(300)]);
+    let file = CloudRequest::get(notes()).answered_by_at_most(50 * 1024 * 1024);
+    ann.send(&file).await.unwrap();
+    assert_eq!(world.cloud.sent().len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_cloudcall_004_an_answer_without_a_body_is_a_success() {
+    let world = World::new();
+    let (_, ann) = world.ann();
+    world.cloud.next([says(204, ""), says(204, "")]);
+    let note = world.note();
+    let nothing = ann.change::<_, ()>(Method::Post, notes(), &note).await;
+    assert!(nothing.is_ok());
+    let error = ann.read::<String>(notes()).await.unwrap_err();
+    assert_eq!(*error.problem(), CallProblem::AnswerNotUnderstood);
 }
 
 #[tokio::test(start_paused = true)]

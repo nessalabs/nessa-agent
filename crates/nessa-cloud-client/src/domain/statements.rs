@@ -1,7 +1,7 @@
 use nessa_cloud_contract::{Device, DeviceKind, DeviceReach};
 use nessa_cloud_sealing::{
-    from_text, from_text_32, reach_statement, sign_in_promise, sign_in_statement, signed_by,
-    ReachStatement, SigningInDevice,
+    device_kind_text, from_text, from_text_32, reach_statement, sign_in_promise, sign_in_statement,
+    signed_by, ReachStatement, SigningInDevice,
 };
 
 use super::ServiceAddress;
@@ -35,11 +35,7 @@ impl DeviceCard {
     }
 
     pub(crate) fn kind_text(&self) -> &'static str {
-        match self.kind {
-            DeviceKind::Computer => "computer",
-            DeviceKind::Phone => "phone",
-            DeviceKind::Browser => "browser",
-        }
+        device_kind_text(self.kind)
     }
 
     pub(crate) fn is_shown_by(&self, device: &Device) -> bool {

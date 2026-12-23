@@ -1,5 +1,8 @@
 use nessa_cloud_client::{
-    contract::Refusal, is_reach_of, stand_in::Fault, Arrival, CallProblem, ReachClaim, SignIn,
+    contract::{Refusal, SignInEnded},
+    is_reach_of,
+    stand_in::{success, Fault},
+    Arrival, CallProblem, ReachClaim, SignIn,
 };
 
 use crate::support::{card, key, World, ANN};
@@ -43,25 +46,32 @@ async fn spec_cloudcall_007_signing_out_is_done_also_when_its_answer_was_lost() 
     let (token, key) = (sign_in.token(), key(2));
     sign_in.end();
     world.cloud.next([Fault::LosesTheAnswer]);
-    world.client.sign_out(&token, &key, false).await.unwrap();
+    world.client.sign_out(&token, &key).await.unwrap();
     assert!(world.cloud.devices_of(ANN).is_empty());
-    world.client.sign_out(&token, &key, false).await.unwrap();
+    world.client.sign_out(&token, &key).await.unwrap();
 }
 
 #[tokio::test(start_paused = true)]
 async fn spec_cloudcall_007_signing_out_believes_only_the_services_own_answer() {
     let world = World::new();
     let (sign_in, _) = world.ann();
-    world.cloud.next([Fault::Says(Arrival {
+    let another = SignInEnded {
+        sign_in: "sign_in_other".to_owned(),
+        left: Vec::new(),
+    };
+    let page = Arrival {
         status: 200,
         body: b"<html>".to_vec(),
-    })]);
-    let error = world
-        .client
-        .sign_out(&sign_in.token(), &key(2), false)
-        .await
-        .unwrap_err();
-    assert_eq!(*error.problem(), CallProblem::AnswerNotUnderstood);
+    };
+    for answer in [page, success(&another)] {
+        world.cloud.next([Fault::Says(answer)]);
+        let error = world
+            .client
+            .sign_out(&sign_in.token(), &key(2))
+            .await
+            .unwrap_err();
+        assert_eq!(*error.problem(), CallProblem::AnswerNotUnderstood);
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -70,7 +80,7 @@ async fn spec_cloudcall_007_signing_out_without_network_is_told() {
     let (sign_in, _) = world.ann();
     world.cloud.next(vec![Fault::NeverLeaves; 4]);
     let (token, key) = (sign_in.token(), key(2));
-    let signing_out = world.client.sign_out(&token, &key, false);
+    let signing_out = world.client.sign_out(&token, &key);
     let error = signing_out.await.unwrap_err();
     assert_eq!(*error.problem(), CallProblem::NotReached);
     assert_eq!(world.cloud.devices_of(ANN).len(), 1);

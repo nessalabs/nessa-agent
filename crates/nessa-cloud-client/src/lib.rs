@@ -17,7 +17,7 @@ pub use domain::{
 #[cfg(feature = "stand-in")]
 pub use infrastructure::stand_in;
 #[cfg(feature = "http")]
-pub use infrastructure::HttpTransport;
+pub use infrastructure::{HttpLimits, HttpTransport};
 pub use infrastructure::{SeedKey, SystemClock, SystemEntropy};
 
 pub use nessa_cloud_contract as contract;

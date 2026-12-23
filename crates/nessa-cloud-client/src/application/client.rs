@@ -178,7 +178,7 @@ impl CloudClient {
     pub(crate) fn patience_for(&self, request: &CloudRequest) -> Patience {
         self.inner
             .patience
-            .with_more_time(whole_ms(request.leaves_within()))
+            .with_more_time(whole_ms(request.travels_within()))
     }
 
     fn understood(&self, arrival: Arrival) -> Told {
@@ -331,6 +331,7 @@ fn read_refusal(body: &[u8]) -> Option<CallProblem> {
 }
 
 pub(crate) fn read_answer<Found: DeserializeOwned>(body: &[u8]) -> Result<Found, CallError> {
+    let body = if body.is_empty() { b"null" } else { body };
     serde_json::from_slice(body)
         .map_err(|_| CallError::new(CallProblem::AnswerNotUnderstood, Applied::Unknown))
 }

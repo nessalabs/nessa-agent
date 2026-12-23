@@ -16,29 +16,48 @@ use crate::{
 
 const SERVICE: &str = "nessa-cloud";
 const PROOF_HEADER: &str = "nessa-proof";
-const CONNECTS_WITHIN: Duration = Duration::from_secs(10);
-const LONGEST_SILENCE: Duration = Duration::from_secs(20);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HttpLimits {
+    pub connects_within: Duration,
+    pub longest_silence: Duration,
+}
+
+impl Default for HttpLimits {
+    fn default() -> Self {
+        Self {
+            connects_within: Duration::from_secs(10),
+            longest_silence: Duration::from_secs(20),
+        }
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct HttpTransport {
-    encrypted: Client,
+    elsewhere: Client,
     on_this_computer: Client,
     timer: TokioTimer,
+    longest_silence: Duration,
 }
 
 impl HttpTransport {
     pub fn new(user_agent: &str) -> reqwest::Result<Self> {
+        Self::with_limits(user_agent, HttpLimits::default())
+    }
+
+    pub fn with_limits(user_agent: &str, limits: HttpLimits) -> reqwest::Result<Self> {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let builder = || {
             Client::builder()
                 .user_agent(user_agent)
                 .redirect(Policy::none())
-                .connect_timeout(CONNECTS_WITHIN)
+                .connect_timeout(limits.connects_within)
         };
         Ok(Self {
-            encrypted: builder().https_only(true).build()?,
+            elsewhere: builder().https_only(true).build()?,
             on_this_computer: builder().no_proxy().build()?,
             timer: TokioTimer::new(),
+            longest_silence: limits.longest_silence,
         })
     }
 }
@@ -52,10 +71,9 @@ impl Transport for HttpTransport {
             Method::Put => reqwest::Method::PUT,
             Method::Delete => reqwest::Method::DELETE,
         };
-        let client = if request.url.scheme() == "https" {
-            &self.encrypted
-        } else {
-            &self.on_this_computer
+        let client = match request.url.host_str() {
+            Some("localhost" | "127.0.0.1") => &self.on_this_computer,
+            _ => &self.elsewhere,
         };
         let mut building = client
             .request(method, request.url)
@@ -94,7 +112,7 @@ impl Transport for HttpTransport {
         };
         let mut body = Vec::new();
         loop {
-            let part = timeout(&self.timer, LONGEST_SILENCE, answer.chunk())
+            let part = timeout(&self.timer, self.longest_silence, answer.chunk())
                 .await
                 .map_err(|_| Undelivered::NoAnswer)?
                 .map_err(|_| Undelivered::NoAnswer)?;
