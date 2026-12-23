@@ -10,8 +10,7 @@
  * The fence, its bar and its output are one card. The output folds away
  * from the bar: a run that ended well before this block was drawn starts
  * folded, one that runs, fails, or ends while watched stays open. An
- * ended run's box stops at its last printed row, once the pointer is off the
- * block, so its own buttons stay under a click. While a pane shows the
+ * ended run's box stops at its last printed row. While a pane shows the
  * run, the output is read there and this one stays folded.
  */
 import type * as React from "react"
@@ -212,7 +211,7 @@ export const RunBlock = memo(function RunBlock({
 /**
  * How far down an ended run printed, in pixels from the top of its grid to
  * the bottom of its last row with anything on it, so its box stops there;
- * none while the box keeps its full height. The terminal
+ * none while it runs, when the box keeps its full height. The terminal
  * keeps its full grid inside: only the box is shorter, so nothing refits.
  */
 function usePrintedHeight(
