@@ -58,8 +58,16 @@
 .library-tabs.library-tabs {
   gap: 22px;
   height: 32px;
-  margin-top: 20px;
   border: 0;
+}
+
+.library-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-height: 32px;
+  margin: 20px 0 24px;
 }
 
 .library-filters {
@@ -67,11 +75,11 @@
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
-  margin: 28px 0 14px;
+  margin-left: auto;
 }
 
 .library-in-project .library-filters {
-  margin-top: 20px;
+  margin: 20px 0 14px;
 }
 
 .library-filter {

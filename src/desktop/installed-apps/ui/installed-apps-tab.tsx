@@ -211,7 +211,7 @@ export function InstalledAppsTab() {
   const ready = !!gateway && listing.kind === "ready"
   const apps = listing.kind === "ready" ? listing.apps : []
   const status = !gateway
-    ? "Connect a gateway"
+    ? "Connect to Nessa to see your apps."
     : listing.kind === "reading"
       ? "Loading…"
       : listing.kind === "unread"

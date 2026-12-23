@@ -11,7 +11,6 @@ import {
   settingsCategoryKind,
   settingsEntries,
   settingsKindLabel,
-  settingsPageTitle,
   settingsScopes,
   settingsTab,
   showsTabs,
@@ -223,14 +222,8 @@ describe("the settings catalogue", () => {
       "enterprise",
       "usage",
     ])
-    expect(settingsKindLabel("device", "Acme")).toBe("This device")
-    expect(settingsKindLabel("workspace", "Acme")).toBe("Workspace · Acme")
-    expect(settingsKindLabel("workspace", "")).toBe("Workspace")
-    expect(settingsPageTitle("appearance", "Acme")).toBe("Appearance")
-    expect(settingsPageTitle("people", "Acme")).toBe("People in Acme")
-    expect(settingsPageTitle("teams", "Acme")).toBe("Teams in Acme")
-    expect(settingsPageTitle("usage", "Acme")).toBe("Usage & limits in Acme")
-    expect(settingsPageTitle("people", "This Mac")).toBe("People in This Mac")
+    expect(settingsKindLabel("device")).toBe("This device")
+    expect(settingsKindLabel("workspace")).toBe("Workspace")
   })
 })
 
@@ -293,7 +286,7 @@ describe("searchSettings", () => {
 
   it("ranks a label that starts with the query above one that only contains it", () => {
     const labels = searchSettings("session").map((match) => match.label)
-    expect(labels.indexOf("Sessions")).toBeLessThan(labels.indexOf("Show session list"))
+    expect(labels.indexOf("Sessions")).toBeLessThan(labels.indexOf("Show chat list"))
   })
 
   it("does not return every setting in a category for the category's name", () => {

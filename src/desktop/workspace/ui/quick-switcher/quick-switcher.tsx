@@ -2,6 +2,7 @@ import { giveKeyboardBack } from "../../../widgets/app/adapters/dom/frame-focus"
 import {
   Fragment,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -50,7 +51,7 @@ function Highlight({ text, hits }: { text: string; hits: readonly number[] }) {
 }
 
 /**
- * Jump to a session or channel, or start one, by typing (⌘K); in `split`
+ * Jump to a chat or project, or start one, by typing (⌘K); in `split`
  * mode, what is picked opens beside the focused pane. The rows and their
  * order are the model's (`model/session-search.ts`); this only draws them
  * and moves through them. Modal: focus stays in the field.
@@ -132,7 +133,7 @@ export function QuickSwitcher({
         return {
           leading: <AgentTile model={row.session.model} size={20} />,
           title: <Highlight text={row.session.title} hits={row.hits} />,
-          meta: `#${channelName(row.session.channelId)} · ${agentName(agentOf(row.session.model))}`,
+          meta: `${channelName(row.session.channelId)} · ${agentName(agentOf(row.session.model))}`,
           trailing: sessionTime(row.session.updatedAt, now),
         }
       case "channel":
@@ -147,7 +148,7 @@ export function QuickSwitcher({
         return {
           leading: <TerminalIcon agent={terminalAgentOf(row.terminal)} size={20} />,
           title: <Highlight text={row.terminal.title} hits={row.hits} />,
-          meta: `#${channelName(row.terminal.channelId)} · Terminal`,
+          meta: `${channelName(row.terminal.channelId)} · Terminal`,
           trailing: sessionTime(row.terminal.startedAtMs, now),
         }
       case "app":
@@ -159,7 +160,7 @@ export function QuickSwitcher({
       case "newTerminal":
         return {
           leading: <DesktopIcon name="terminal" />,
-          title: `New terminal in #${channelName(row.channelId)}`,
+          title: `New terminal in ${channelName(row.channelId)}`,
           trailing: terminalShortcut ? <Kbd>{terminalShortcut}</Kbd> : null,
         }
       case "new":
@@ -167,11 +168,11 @@ export function QuickSwitcher({
           ? {
               leading: <DesktopIcon name="enter" />,
               title: `“${row.text}”`,
-              meta: `new session in #${channelName(row.channelId)}`,
+              meta: `new chat in ${channelName(row.channelId)}`,
             }
           : {
               leading: <DesktopIcon name="newSession" />,
-              title: `New session in #${channelName(row.channelId)}`,
+              title: `New chat in ${channelName(row.channelId)}`,
               trailing: newShortcut ? <Kbd>{newShortcut}</Kbd> : null,
             }
     }
@@ -214,6 +215,16 @@ export function QuickSwitcher({
       ?.querySelector<HTMLElement>(`[data-index="${clamped}"]`)
       ?.scrollIntoView({ block: "nearest" })
   }, [clamped])
+
+  const markMore = () => {
+    const list = listRef.current
+    if (list)
+      list.toggleAttribute(
+        "data-more",
+        list.scrollTop + list.clientHeight < list.scrollHeight - 1,
+      )
+  }
+  useLayoutEffect(markMore, [rows])
 
   const onKeyDown = (event: ReactKeyboardEvent) => {
     if (event.key === "Escape") {
@@ -263,7 +274,7 @@ export function QuickSwitcher({
             placeholder={
               mode === "split"
                 ? "Open beside the current pane…"
-                : "Jump to a session or channel…"
+                : "Jump to a chat or project…"
             }
             value={query}
             spellCheck={false}
@@ -278,6 +289,7 @@ export function QuickSwitcher({
           id="workspace-switcher-results"
           role="listbox"
           ref={listRef}
+          onScroll={markMore}
         >
           {resultGroups(rows).map((group) => {
             const options = group.items.map(({ row, index }) => (

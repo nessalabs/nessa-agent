@@ -149,79 +149,6 @@
   padding: var(--desktop-page-top) 20px 12px 28px;
 }
 
-.agents-overview-header .agents-overview-counts {
-  margin: 4px 0 0;
-  color: var(--desktop-muted);
-  font-size: var(--desktop-text-body);
-  font-variant-numeric: tabular-nums;
-}
-
-/*
- * The counts, each a quiet toggle: it reads as the line it always was, and
- * a count shown alone is a soft chip, the filter's own fill. Every count has
- * the same box pressed or not, so choosing one moves nothing.
- */
-.agents-overview-header .agents-overview-counts {
-  display: flex;
-  gap: 0;
-  min-height: 22px;
-  flex-wrap: wrap;
-  align-items: center;
-  /* The first count's words line up with the title, its fill reaching past them. */
-  margin: 4px 0 0 -7px;
-  line-height: 22px;
-}
-
-.agents-overview-counts:not([role="group"]) {
-  margin-left: 0;
-}
-
-.agents-overview-count {
-  display: inline-flex;
-  align-items: center;
-}
-
-.agents-overview-count > span {
-  padding: 0 1px;
-  color: var(--desktop-fainter);
-}
-
-/* A count: the kit's segmented option, bare, in the line's own type and the window's fills. */
-.agents-overview-count [data-slot="segmented-control-option"] {
-  height: 22px;
-  padding: 0 7px;
-  border: 0;
-  border-radius: var(--desktop-radius-pill);
-  background: transparent;
-  box-shadow: none;
-  color: var(--desktop-muted);
-  font: inherit;
-  font-size: var(--desktop-text-body);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: inherit;
-  translate: none;
-  cursor: default;
-  outline: none;
-  transition:
-    background-color var(--desktop-fast) ease,
-    color var(--desktop-fast) ease;
-}
-
-.agents-overview-count [data-slot="segmented-control-option"]:is(:hover, :focus-visible) {
-  background: var(--desktop-hover);
-  color: var(--foreground);
-}
-
-.agents-overview-count [data-slot="segmented-control-option"][aria-pressed="true"] {
-  background: var(--desktop-selected);
-  color: var(--foreground);
-}
-
-.agents-overview-count
-  [data-slot="segmented-control-option"][aria-pressed="true"]:focus-visible {
-  background: var(--desktop-press);
-}
-
 /* What is listed, at the right end of the title's row: a quiet chip, like the composer's. */
 .agents-filter {
   display: inline-flex;
@@ -281,6 +208,50 @@
   letter-spacing: 0.01em;
   -webkit-user-select: none;
   user-select: none;
+}
+
+.agents-overview-heading {
+  display: inline-flex;
+  height: 24px;
+  align-items: center;
+  gap: 6px;
+  margin: -3px 0 -3px -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--desktop-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: default;
+  outline: none;
+  transition: background-color var(--desktop-fast) ease;
+}
+
+.agents-overview-heading:is(:hover, :focus-visible) {
+  background: var(--desktop-hover);
+  color: var(--foreground);
+}
+
+.agents-overview-heading[aria-pressed="true"] {
+  background: var(--desktop-selected);
+  color: var(--foreground);
+}
+
+.agents-overview-heading[aria-pressed="true"]:focus-visible {
+  background: var(--desktop-press);
+}
+
+.agents-overview-heading svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.agents-overview-heading-count {
+  color: var(--desktop-fainter);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ——— Working and finished: one quiet grouped list ——— */

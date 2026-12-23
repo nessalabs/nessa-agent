@@ -132,8 +132,26 @@ function isNessaShell(tool: ConversationTool): boolean {
 export function shellReason(tool: ConversationTool): string | undefined {
   if (!isNessaShell(tool)) return undefined
   const args = jsonObject(tool.mcp?.argumentsJson) ?? mcpInput(jsonObject(tool.input))
+  return reasonIn(args)
+}
+
+function reasonIn(args: Record<string, unknown> | undefined): string | undefined {
   const reason = args?.reason
   return typeof reason === "string" && reason.trim() !== "" ? reason.trim() : undefined
+}
+
+const nessaShellNames = new Set([
+  "mcp__nessa__shell",
+  "mcp.nessa.shell",
+  "nessa.shell",
+  "nessa_shell",
+])
+
+/** `shellReason` for a review, which names its tool as the agent does. */
+export function askedReason(toolName: string, argumentsJson: string): string | undefined {
+  return nessaShellNames.has(toolName)
+    ? reasonIn(mcpInput(jsonObject(argumentsJson)))
+    : undefined
 }
 
 const threadTools = new Set([

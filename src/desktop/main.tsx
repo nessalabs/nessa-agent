@@ -32,7 +32,6 @@ import type { SignInAgent } from "../provider-authentication/model/recovery"
 import * as React from "react"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
-import { CodeBlockProvider } from "@nessa-ui/react/code-block"
 import { TooltipProvider } from "@nessa-ui/react/tooltip"
 import { tooltipRestMs, tooltipWarmMs } from "./adapters/use-window-tooltips"
 import { preloadReplyMarkdown } from "@nessa-ui/react/reply-markdown"
@@ -54,6 +53,7 @@ import {
   reviewNoticeAccess,
   syncReviewNotices,
   sandboxSchemeRegistered,
+  setDesktopColorScheme,
   setDesktopZoom,
   signInToProvider,
   providerLoginAvailable,
@@ -88,6 +88,8 @@ import { SiteIconProvider } from "./workspace/ui/transcript/site-icon"
 import { hostAppGateway, hostGateway } from "./adapters/host-gateway"
 import { reportWithComponents } from "../startup/ui/render-error"
 import { RootBoundary } from "../startup/ui/root-boundary"
+import { followColorScheme } from "./adapters/color-scheme-preference"
+import { ColorSchemeCodeBlocks } from "./ui/color-scheme-code-blocks"
 import { WindowZoomProvider, type WindowZoomHost } from "./adapters/window-zoom"
 import { workspaceBackend, type WorkspaceBackend } from "./model/workspace-backend"
 import {
@@ -274,6 +276,7 @@ function startWindow(
         return undefined
     }
   }
+  followColorScheme(setDesktopColorScheme)
   void installMenuShortcuts()
   // The app zooms its own page with ⌘=, ⌘- and ⌘0. A
   // browser's zoom is the browser's, so there the window binds none of it.
@@ -738,7 +741,7 @@ function startWindow(
                                                                                                 tooltipWarmMs
                                                                                               }
                                                                                             >
-                                                                                              <CodeBlockProvider mode="dark">
+                                                                                              <ColorSchemeCodeBlocks>
                                                                                                 <WindowZoomProvider
                                                                                                   value={
                                                                                                     windowZoom
@@ -759,7 +762,7 @@ function startWindow(
                                                                                                     }
                                                                                                   />
                                                                                                 </WindowZoomProvider>
-                                                                                              </CodeBlockProvider>
+                                                                                              </ColorSchemeCodeBlocks>
                                                                                             </TooltipProvider>
                                                                                           </DesktopDecisionPorts>
                                                                                         </VoiceProvider>

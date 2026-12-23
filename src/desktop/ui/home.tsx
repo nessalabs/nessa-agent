@@ -43,6 +43,7 @@ export function Home({
   voice,
   voiceDock,
   profile,
+  greets = true,
 }: {
   /** Sends the first message; without it the composer says chat is not connected. */
   onSend?: (text: string) => void
@@ -69,6 +70,8 @@ export function Home({
   /** What the call shows above the composer while it talks to this chat. */
   voiceDock?: ReactNode
   profile?: ComposerProfile
+  /** Whether it draws its picture and greeting: not beside another pane. */
+  greets?: boolean
 }) {
   const [page, setPage] = useState(false)
   const [greeting] = useGreetingPreference()
@@ -78,9 +81,9 @@ export function Home({
   return (
     <div className="desktop-home" data-page={page || undefined}>
       <div className="desktop-home-stack">
-        <HeaderArt />
+        {greets ? <HeaderArt /> : null}
         <div className="desktop-home-inner">
-          {greeting === "on" ? (
+          {greets && greeting === "on" ? (
             <h1 className="desktop-greeting">{greetingAt(new Date(now).getHours())}</h1>
           ) : null}
           <div

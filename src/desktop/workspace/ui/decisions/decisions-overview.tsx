@@ -94,7 +94,7 @@ const settingWords: Readonly<
   },
   askWhy: {
     label: "Ask me why, and offer to make it a rule",
-    detail: "Only when you go against the recommendation, at most 3 times a session.",
+    detail: "Only when you go against the recommendation, at most 3 times a chat.",
     short: "Asks you why",
   },
   ruleQuestions: {
@@ -639,7 +639,7 @@ function HelperSection({
       data-decisions-helper=""
     >
       <h4 id="decisions-helper">
-        {projectName ? `Decision helper in #${projectName}` : "Decision helper"}
+        {projectName ? `Decision helper in ${projectName}` : "Decision helper"}
       </h4>
       <SettingsGroup
         footnote={
@@ -851,7 +851,7 @@ function NotesSection({ insights }: { insights: DecisionInsights }) {
                 <span className="decisions-overview-item">
                   <span>{note.text}</span>
                   <span className="decisions-overview-faint">
-                    {project === undefined ? "" : `#${project} · `}
+                    {project === undefined ? "" : `${project} · `}
                     {note.source}
                   </span>
                 </span>

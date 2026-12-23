@@ -33,8 +33,9 @@ import type { OnAnswer, Settling } from "./settling"
 
 /**
  * One session waiting on the person, as a row of the list: its title and
- * one line under it. For an agent's command that line is the command itself
- * (the only monospace on the page), which already says what is asked; for an
+ * one line under it. For an agent's command that line is the reason it gave
+ * (`Approval.why`), or without one the command itself (the only monospace on
+ * the page); the peek shows the whole command. For an
  * app's tool it is who asks for what; a refusal or a failed read takes its
  * place.
  * The review's answers wait at its end until the row is pointed at or has
@@ -205,8 +206,15 @@ export const RequestRow = memo(function RequestRow({
         <AgentTile model={summary.model} size={requestTile} />
         <span className="agents-row-text">
           <span className="agents-row-title agents-truncate">{summary.title}</span>
-          {refused || unreadable || !approval || approval.origin.kind === "app" ? (
-            <span className="agents-request-why agents-truncate">
+          {refused ||
+          unreadable ||
+          !approval ||
+          approval.origin.kind === "app" ||
+          approval.why !== undefined ? (
+            <span
+              className="agents-request-why agents-truncate"
+              title={approval?.why === undefined ? undefined : agentCommand}
+            >
               {refused ? (
                 <span className="agents-request-failure" role="status">
                   {failureCopy(refused)}
@@ -223,8 +231,11 @@ export const RequestRow = memo(function RequestRow({
               )}
             </span>
           ) : null}
-          {approval && approval.origin.kind !== "app" && !refused && !unreadable ? (
-            // An agent's command already says what is asked, so it is the row's second line.
+          {approval &&
+          approval.origin.kind !== "app" &&
+          approval.why === undefined &&
+          !refused &&
+          !unreadable ? (
             <code className="agents-request-command agents-truncate" title={agentCommand}>
               <bdi dir="ltr">{agentCommand}</bdi>
             </code>

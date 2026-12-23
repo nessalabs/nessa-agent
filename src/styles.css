@@ -1154,12 +1154,24 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
 .nessa-browser-card input {
   user-select: text;
 }
+.nessa-browser-card input::placeholder {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.nessa-browser-card :is(p, small) {
+  color: var(--muted-foreground);
+}
+.nessa-browser-card small {
+  font-size: 12px;
+}
 .nessa-browser-card button[type="submit"] {
   background: var(--foreground);
   color: var(--background);
 }
 .nessa-browser-card [role="alert"] {
+  margin-top: -4px;
   color: var(--destructive);
+  font-size: 13px;
 }
 .nessa-browser-card :disabled {
   opacity: 0.6;

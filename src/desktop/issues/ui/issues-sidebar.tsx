@@ -178,7 +178,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
             ? mountedApps.map((app) => (
                 <PlaceRow
                   key={app.appId}
-                  glyph="library"
+                  glyph="app"
                   label={appName(app.appId)}
                   current={
                     sidebar.state.view === "app" && sidebar.state.appId === app.appId

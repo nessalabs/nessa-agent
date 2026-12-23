@@ -16,6 +16,7 @@
  *
  * Mounted once by the shell; it draws nothing while no dialog is open.
  */
+import { useNow } from "../../../../clock"
 import { shallowEqual } from "react-redux"
 import { Button } from "@nessa-ui/react/button"
 import { Choices } from "@nessa-ui/react/choices"
@@ -276,6 +277,7 @@ function Grants({
   /** Revoke what was asked about, naming its revision as it was then. */
   onRevoke: () => void
 }) {
+  const now = useNow(60_000)
   // Nothing shared says itself: no "Shared with" group.
   if (grants.length === 0) return null
   return (
@@ -299,7 +301,7 @@ function Grants({
                 ? "Revoke this device’s access to the conversation?"
                 : `${
                     target
-                      ? deviceDetail(target.credentialId, target.issuedAt)
+                      ? deviceDetail(target.credentialId, target.issuedAt, now)
                       : `ID …${grant.credentialId.slice(-6)}`
                   } · ${grantSummary(grant)}`
             }
@@ -398,6 +400,7 @@ function Form({
   onDraft: (draft: ShareDraft) => void
   onChoose: (credentialId: string) => void
 }) {
+  const now = useNow(60_000)
   if (choices.targets.length === 0) return <NoDevices />
   return (
     <section className="share-form" aria-label="Share with a device">
@@ -408,7 +411,7 @@ function Form({
         options={choices.targets.map((target) => ({
           value: target.credentialId,
           label: "Linked device",
-          description: deviceDetail(target.credentialId, target.issuedAt),
+          description: deviceDetail(target.credentialId, target.issuedAt, now),
         }))}
         value={draft.credentialId ?? ""}
         onValueChange={onChoose}

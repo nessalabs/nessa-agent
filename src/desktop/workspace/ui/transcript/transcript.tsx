@@ -852,7 +852,20 @@ export const Transcript = memo(function Transcript({
               {transcript.interactionNotice}
             </p>
           ) : null}
-          <LiveRow activity={transcript?.activity ?? null} after={messages} view={view} />
+          <LiveRow
+            activity={transcript?.activity ?? null}
+            after={messages}
+            view={view}
+            waitsFor={
+              !own
+                ? undefined
+                : transcript?.questions?.length
+                  ? "answer"
+                  : transcript?.approvals.length
+                    ? "approval"
+                    : undefined
+            }
+          />
           {planWhileWorking !== undefined ? (
             <PlanInChat
               key={planWhileWorking}

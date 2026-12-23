@@ -29,7 +29,7 @@ export function useConnecting(): boolean {
 
 /**
  * The quiet cover over the window while it connects to the gateway, so the
- * empty workspace ("No sessions yet") and anything that asks the gateway,
+ * empty workspace ("No chats yet") and anything that asks the gateway,
  * such as unlocking, never show before there is a gateway to answer. It fades
  * out when the workspace is read; it draws only the word, shimmering.
  */

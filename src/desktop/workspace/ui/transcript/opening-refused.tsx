@@ -21,7 +21,7 @@ export function OpeningRefused({
       agent={agent}
       name={agentName(agent)}
       title="Error opening chat"
-      line={<p>Retry continues this chat in a new session.</p>}
+      line={<p>Retry continues this chat with a new agent.</p>}
       actions={
         <AgentActionButton
           className="is-primary"

@@ -100,11 +100,7 @@ export function DecisionSettingsRows() {
   const settings = phase.kind === "ready" ? phase.settings : undefined
   const busy = phase.kind === "ready" && phase.saving
   const waits = settings !== undefined && settings.easyChoices !== "you"
-  const status = !gateway
-    ? "Connect a gateway"
-    : phase.kind === "reading"
-      ? "Loading…"
-      : undefined
+  const status = gateway && phase.kind === "reading" ? "Loading…" : undefined
   const choices = setting("auto-pick")
   const after = setting("auto-pick-after")
   return (

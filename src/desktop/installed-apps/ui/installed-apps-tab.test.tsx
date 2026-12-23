@@ -3,6 +3,7 @@ import * as React from "react"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { ClockProvider } from "../../../clock"
 import {
   NessaRpcError,
   type AppCapability,
@@ -206,9 +207,11 @@ async function settle() {
 function draw(gateway: InstalledAppsGateway) {
   act(() =>
     root.render(
-      <InstalledAppsProvider gateway={gateway} requestId={() => "req"}>
-        <InstalledAppsTab />
-      </InstalledAppsProvider>,
+      <ClockProvider now={() => 1000} elapsed={() => 1000}>
+        <InstalledAppsProvider gateway={gateway} requestId={() => "req"}>
+          <InstalledAppsTab />
+        </InstalledAppsProvider>
+      </ClockProvider>,
     ),
   )
 }
@@ -541,9 +544,11 @@ it("installs a published page through the same steps as New app, and nothing on 
   }
   await act(async () =>
     root.render(
-      <InstalledAppsProvider gateway={gateway} requestId={() => "r1"} installable>
-        <Probe />
-      </InstalledAppsProvider>,
+      <ClockProvider now={() => 1000} elapsed={() => 1000}>
+        <InstalledAppsProvider gateway={gateway} requestId={() => "r1"} installable>
+          <Probe />
+        </InstalledAppsProvider>
+      </ClockProvider>,
     ),
   )
   setUpAnswer = false
@@ -565,9 +570,11 @@ it("installs a published page through the same steps as New app, and nothing on 
   expect(host.openInstalledApp).toHaveBeenCalled()
   await act(async () =>
     root.render(
-      <InstalledAppsProvider gateway={gateway} installable={false}>
-        <Probe />
-      </InstalledAppsProvider>,
+      <ClockProvider now={() => 1000} elapsed={() => 1000}>
+        <InstalledAppsProvider gateway={gateway} installable={false}>
+          <Probe />
+        </InstalledAppsProvider>
+      </ClockProvider>,
     ),
   )
   expect(install).toBeUndefined()
@@ -806,9 +813,11 @@ function probeInstallPage(gateway: InstalledAppsGateway) {
     draw: () =>
       act(async () =>
         root.render(
-          <InstalledAppsProvider gateway={gateway} requestId={() => "u"} installable>
-            <Probe />
-          </InstalledAppsProvider>,
+          <ClockProvider now={() => 1000} elapsed={() => 1000}>
+            <InstalledAppsProvider gateway={gateway} requestId={() => "u"} installable>
+              <Probe />
+            </InstalledAppsProvider>
+          </ClockProvider>,
         ),
       ),
   }

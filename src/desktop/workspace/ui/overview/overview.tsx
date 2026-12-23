@@ -8,11 +8,8 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react"
-import {
-  SegmentedControl,
-  SegmentedControlOption,
-} from "@nessa-ui/react/segmented-control"
-import { StatusGlyph } from "../chrome/status-glyph"
+import {} from "@nessa-ui/react/segmented-control"
+import { DesktopIcon } from "../../../ui/icons"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { LoadingText } from "@nessa-ui/react/loading-text"
 import { PageHeader } from "@nessa-ui/react/page-header"
@@ -48,8 +45,7 @@ import {
   selectTranscript,
 } from "../../adapters/store/selectors"
 import {
-  glanceCounts,
-  quietLine,
+  agentsGroups,
   quietOf,
   readingOrder,
   sameGlance,
@@ -150,27 +146,17 @@ export default function AgentsOverview({
     sameGlance,
   )
   const order = useMemo(() => readingOrder(glance), [glance])
-  // The mount paints the title. The next frame paints the counts as text.
-  // The card fills on the frame after that. The filter, the count buttons
-  // and one row follow, one frame each. Buttons on the counts frame, the
-  // fill sharing a frame with a row, or several rows at once, missed the
-  // budget (`overview.test.tsx`).
-  const [chrome, setChrome] = useState(false)
-  useEffect(() => {
-    if (chrome) return
-    const frame = requestAnimationFrame(() => {
-      flushSync(() => setChrome(true))
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [chrome])
+  // The mount paints the title. The card fills on the next frame, and the
+  // filter and one row follow, one frame each: the fill sharing a frame with a
+  // row, or several rows at once, missed the budget (`overview.test.tsx`).
   const [filled, setFilled] = useState(false)
   useEffect(() => {
-    if (!chrome || filled) return
+    if (filled) return
     const frame = requestAnimationFrame(() => {
       flushSync(() => setFilled(true))
     })
     return () => cancelAnimationFrame(frame)
-  }, [chrome, filled])
+  }, [filled])
   const [drawn, setDrawn] = useState(0)
   const rowCount = order.length
   // The peek beside the list follows the first row, so the frame that draws
@@ -194,7 +180,7 @@ export default function AgentsOverview({
     (next: AgentsFilter) => dispatch(filterOverview({ filter: next })),
     [dispatch],
   )
-  // A count shows its group alone; chosen again, every group.
+  // A heading shows its group alone; pressed again, every group.
   const toggleGroup = useCallback(
     (chosen: AgentsGroup) =>
       dispatch(showOverviewGroup({ group: chosen === group ? null : chosen })),
@@ -752,17 +738,6 @@ export default function AgentsOverview({
                   ) : undefined
                 }
               />
-              {drawn > 0 ? (
-                <Counts ready={ready} glance={glance} onToggle={toggleGroup} />
-              ) : (
-                <p className="agents-overview-counts">
-                  {chrome
-                    ? glanceCounts(glance)
-                        .map((count) => count.label)
-                        .join(" · ") || quietLine
-                    : "\u00a0"}
-                </p>
-              )}
             </header>
             <div className="agents-overview-scroll">
               <div
@@ -791,6 +766,7 @@ export default function AgentsOverview({
                     onLeaveReply={leaveReply}
                     takesKey={takesKey}
                     onShowAll={() => setFilter(everySession)}
+                    onToggleGroup={toggleGroup}
                   />
                 ) : (
                   // Until the list is read and its first rows drawn, the page
@@ -895,50 +871,52 @@ function listedThrough(
 const everySession: AgentsFilter = { scope: "all", range: "any", tags: [] }
 
 /**
- * The header's counts, each a toggle that shows its group alone — pressed
- * while it does — and, chosen again, every group. Nothing to count, one
- * quiet line; not ready, a line's room held so the header does not move.
- *
- * A count goes from the line when its group has none the filter lets
- * through and is not shown alone — let go at nought, or emptied by the
- * source. When the keyboard was on it, the overview gives it back to the
- * list on the next frame, as it does any focus it loses.
+ * A group's heading: its name and how many it holds. Pressed, it shows its
+ * group alone; pressed again, every group. Shown alone at nought it stays, so
+ * it can be let go where it was chosen.
  */
-function Counts({
-  ready,
+function GroupHeading({
+  group,
   glance,
   onToggle,
 }: {
-  ready: boolean
+  group: AgentsGroup
   glance: AgentsGlance
   onToggle: (group: AgentsGroup) => void
 }) {
-  const counts = glanceCounts(glance)
-  if (!ready) return <p className="agents-overview-counts">{"\u00a0"}</p>
-  if (counts.length === 0) return <p className="agents-overview-counts">{quietLine}</p>
+  const alone = glance.group === group
+  const count = glance.counts[group]
   return (
-    // The kit's segmented control, bare: a count shown alone is pressed, none
-    // is while every group shows, and choosing the pressed one lets it go.
-    <SegmentedControl
-      variant="bare"
-      className="agents-overview-counts"
-      aria-label="Show only"
-      value={glance.group ?? ""}
-      onValueChange={(value) => {
-        const chosen = counts.find((count) => count.group === value)
-        if (chosen) onToggle(chosen.group)
-      }}
-    >
-      {counts.map(({ group, label }, index) => (
-        <span key={group} className="agents-overview-count">
-          {index > 0 ? <span aria-hidden="true">{" · "}</span> : null}
-          <SegmentedControlOption value={group} data-group={group}>
-            {label}
-          </SegmentedControlOption>
-        </span>
-      ))}
-    </SegmentedControl>
+    <h2 id={headingIds[group]}>
+      <button
+        type="button"
+        className="agents-overview-heading"
+        data-group={group}
+        aria-pressed={alone}
+        onClick={() => onToggle(group)}
+      >
+        {group === "needsYou" ? <DesktopIcon name="needsYou" /> : null}
+        {groupNames[group]}
+        {count > 0 || alone ? (
+          <span className="agents-overview-heading-count">{count}</span>
+        ) : null}
+      </button>
+    </h2>
   )
+}
+
+const groupNames: Readonly<Record<AgentsGroup, string>> = {
+  needsYou: "Needs you",
+  working: "Working",
+  finished: "Finished",
+  earlier: "Earlier",
+}
+
+const headingIds: Readonly<Record<AgentsGroup, string>> = {
+  needsYou: "agents-needs-you",
+  working: "agents-working",
+  finished: "agents-finished",
+  earlier: "agents-earlier",
 }
 
 /** What a group shown alone says when it lists nothing. */
@@ -1076,6 +1054,7 @@ function Groups({
   onLeaveReply,
   takesKey,
   onShowAll,
+  onToggleGroup,
 }: {
   glance: AgentsGlance
   current: string | null
@@ -1091,6 +1070,7 @@ function Groups({
   takesKey: (event: KeyboardEvent) => boolean
   /** Widens the filter to every session, which lists all it kept out. */
   onShowAll: () => void
+  onToggleGroup: (group: AgentsGroup) => void
 }) {
   const row = (itemId: string) => ({
     itemId,
@@ -1114,61 +1094,34 @@ function Groups({
       {quiet === "all" ? (
         <AllClear />
       ) : quiet !== null ? (
-        <EmptyState
-          variant="compact"
-          className="agents-overview-resting"
-          title={emptyGroup[quiet]}
-        />
-      ) : null}
-      {/* Shown only while something waits: an empty section is nothing to review. */}
-      {glance.needsYou.length > 0 ? (
-        <section className="agents-overview-group" aria-labelledby="agents-needs-you">
-          <h2 id="agents-needs-you">
-            {/* The page's one warm point: what waits on the person. */}
-            <StatusGlyph status="needs-you" flush decorative />
-            Needs you
-          </h2>
-          <ul role="list" className="agents-overview-list">
-            {glance.needsYou.map((id) => (
-              <OverviewRow key={id} {...row(id)} kind="needsYou" />
-            ))}
-          </ul>
+        <section className="agents-overview-group" aria-labelledby={headingIds[quiet]}>
+          <GroupHeading group={quiet} glance={glance} onToggle={onToggleGroup} />
+          <EmptyState
+            variant="compact"
+            className="agents-overview-resting"
+            title={emptyGroup[quiet]}
+          />
         </section>
       ) : null}
-      {glance.working.length > 0 ? (
-        <section className="agents-overview-group" aria-labelledby="agents-working">
-          <h2 id="agents-working">Working</h2>
-          <ul role="list" className="agents-overview-list">
-            {glance.working.map((id) => (
-              <OverviewRow key={id} {...row(id)} kind="working" />
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      {glance.finished.length > 0 ? (
-        <section className="agents-overview-group" aria-labelledby="agents-finished">
-          <h2 id="agents-finished">Finished</h2>
-          <ul role="list" className="agents-overview-list">
-            {glance.finished.map((id) => (
-              <OverviewRow key={id} {...row(id)} kind="finished" />
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      {glance.earlier.length > 0 ? (
-        <section className="agents-overview-group" aria-labelledby="agents-earlier">
-          <h2 id="agents-earlier">Earlier</h2>
-          <ul role="list" className="agents-overview-list">
-            {glance.earlier.map((id) => (
-              <OverviewRow key={id} {...row(id)} kind="earlier" />
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      {agentsGroups.map((group) =>
+        glance[group].length > 0 ? (
+          <section
+            key={group}
+            className="agents-overview-group"
+            aria-labelledby={headingIds[group]}
+          >
+            <GroupHeading group={group} glance={glance} onToggle={onToggleGroup} />
+            <ul role="list" className="agents-overview-list">
+              {glance[group].map((id) => (
+                <OverviewRow key={id} {...row(id)} kind={group} />
+              ))}
+            </ul>
+          </section>
+        ) : null,
+      )}
       {glance.hidden > 0 ? (
         <p className="agents-overview-footnote">
-          {glance.hidden} more {glance.hidden === 1 ? "session" : "sessions"} outside this
-          view
+          {glance.hidden} more {glance.hidden === 1 ? "chat" : "chats"} outside this view
           {" · "}
           <button type="button" onClick={onShowAll}>
             Show All

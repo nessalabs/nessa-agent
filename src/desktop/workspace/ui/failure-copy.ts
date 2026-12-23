@@ -15,11 +15,11 @@ import { LOCAL_GATEWAY_ID } from "../model/gateway-id"
 
 const copy: Record<WorkspaceFailureReason, string> = {
   unavailable: "Nessa couldn’t confirm this just now.",
-  "unknown-session": "This session is no longer there.",
+  "unknown-session": "This chat is no longer there.",
   "not-waiting": "This was already answered.",
   "agent-not-configured": "This agent needs setup.",
   "agent-unavailable": "This agent isn’t offered here right now.",
-  "not-supported": "This isn’t available for this session.",
+  "not-supported": "This isn’t available for this chat.",
   "signed-out": "This window isn’t signed in to the local server.",
   "not-started": startupRefusalSentence("not-provisioned"),
   "not-ready": startupRefusalSentence("not-ready"),

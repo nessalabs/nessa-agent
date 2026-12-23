@@ -217,7 +217,7 @@ export default story(
         .getByRole("button", { name: `#${PROJECT}`, exact: true })
         .click({ timeout: STEP_MS })
       await settings
-        .getByRole("heading", { name: `Decision helper in #${PROJECT}` })
+        .getByRole("heading", { name: `Decision helper in ${PROJECT}` })
         .waitFor({ state: "visible", timeout: STEP_MS })
       assert.equal(
         await settings

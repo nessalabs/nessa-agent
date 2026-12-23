@@ -125,25 +125,19 @@ export function LibraryPage() {
           onValueChange={setTyped}
         />
       </div>
-      {folder === null ? (
-        <Tabs value={tab} onValueChange={(value) => setTab(tabOf(value))}>
-          <TabsList aria-label="Library" className="library-tabs">
-            {(Object.keys(libraryTabs) as LibraryTab[]).map((each) => (
-              <TabsTrigger key={each} value={each} className="library-tab">
-                {libraryTabs[each]}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-      ) : null}
-      {browsing ? (
-        <ProjectFolders
-          projects={channels}
-          query={question.query}
-          onOpen={(project) => setFolder(project)}
-        />
-      ) : (
-        <>
+      <div className="library-bar">
+        {folder === null ? (
+          <Tabs value={tab} onValueChange={(value) => setTab(tabOf(value))}>
+            <TabsList aria-label="Library" className="library-tabs">
+              {(Object.keys(libraryTabs) as LibraryTab[]).map((each) => (
+                <TabsTrigger key={each} value={each} className="library-tab">
+                  {libraryTabs[each]}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        ) : null}
+        {browsing ? null : (
           <LibraryFilters
             feed={feed}
             question={question}
@@ -151,15 +145,23 @@ export function LibraryPage() {
             layout={layout}
             onLayout={setLayout}
           />
-          <LibraryResults
-            question={scoped}
-            feed={feed}
-            layout={layout}
-            scoped={folder !== null}
-            actions={actions}
-            onMore={wantMore}
-          />
-        </>
+        )}
+      </div>
+      {browsing ? (
+        <ProjectFolders
+          projects={channels}
+          query={question.query}
+          onOpen={(project) => setFolder(project)}
+        />
+      ) : (
+        <LibraryResults
+          question={scoped}
+          feed={feed}
+          layout={layout}
+          scoped={folder !== null}
+          actions={actions}
+          onMore={wantMore}
+        />
       )}
     </div>
   )

@@ -5,6 +5,7 @@
  * the person it was for could no longer use the chat. The gateway keeps
  * them (`conversation.decisions`); this is how the window says them.
  */
+import { ago } from "../../model/when"
 import type { OwnerAsk } from "./workspace-index"
 import { isScreeningAsk, screeningLabel } from "./waiting-decisions"
 import { clockTime, dayLabel } from "../../model/day-label"
@@ -154,16 +155,6 @@ export function left(atMs: number, now: number): string {
   if (seconds >= 3600)
     return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
-}
-
-/** How long ago, the way a list says it: just now, 4m ago, 2h ago, 3d ago. */
-export function ago(atMs: number, now: number): string {
-  const minutes = Math.floor(Math.max(0, now - atMs) / 60_000)
-  if (minutes < 1) return "just now"
-  if (minutes < 60) return `${minutes}m ago`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h ago`
-  return `${Math.floor(hours / 24)}d ago`
 }
 
 /**

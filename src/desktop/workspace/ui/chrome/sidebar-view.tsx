@@ -127,6 +127,11 @@ export function useSidebarView(): SidebarView | null {
   return useContext(SidebarViewContext)
 }
 
+export function usePageInFront(): boolean {
+  const view = useSidebarView()
+  return view !== null && onPageView(view.state)
+}
+
 export type PageId = SidebarPlaceId | "shared" | "library" | "app"
 
 const PlaceContent = createContext<Readonly<Partial<Record<PageId, ReactNode>>>>({})

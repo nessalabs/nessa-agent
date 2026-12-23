@@ -5,7 +5,7 @@
  * presets by name; a grant's one-line summary; and the notes on what a tool
  * policy does not stop.
  */
-import { linkedOn } from "../../../model/linked-device"
+import { dayOf } from "../../../model/when"
 import type {
   DraftHold,
   ShareGrant,
@@ -136,8 +136,12 @@ export function grantSummary(grant: ShareGrant): string {
 }
 
 /** A linked device's line, in Settings' words, and the end of its id to tell two linked the same day apart. */
-export function deviceDetail(credentialId: string, issuedAt: number): string {
-  return `Linked ${linkedOn(issuedAt)} · ID …${credentialId.slice(-6)}`
+export function deviceDetail(
+  credentialId: string,
+  issuedAt: number,
+  now: number,
+): string {
+  return `Linked ${dayOf(issuedAt * 1000, now)} · ID …${credentialId.slice(-6)}`
 }
 
 /** Why the Share button cannot send yet. */

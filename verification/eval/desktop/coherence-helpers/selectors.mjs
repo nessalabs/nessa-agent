@@ -244,7 +244,7 @@ export const css = {
   overviewFilter: ".agents-filter",
   overviewHeader: ".agents-overview-header",
   overviewScroll: ".agents-overview-scroll",
-  overviewCount: ".agents-overview-counts button",
+  overviewCount: ".agents-overview-heading",
   overviewGroup: ".agents-overview-group",
   peekConversation: ".agents-peek",
   overviewPeek: ".agents-overview-peek",

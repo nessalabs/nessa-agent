@@ -279,7 +279,7 @@ describe("a refused change, in words", () => {
       "Access can’t change while the agent is working. Try again when it stops.",
     )
     expect(accessRefusalCopy({ reason: "not-supported" })).toBe(
-      "Access didn’t change. This isn’t available for this session.",
+      "Access didn’t change. This isn’t available for this chat.",
     )
   })
 

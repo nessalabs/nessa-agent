@@ -1574,7 +1574,7 @@ it("DecisionDoc and DecisionsSurface do not mark an omitted rule as stale when t
   const rows = [...document.querySelectorAll<HTMLElement>("[data-decisions-assumption]")]
   expect(rows).toHaveLength(2)
   expect(rows[0]?.dataset.ruleState).toBe("unknown")
-  expect(rows[0]?.textContent).toContain("From a #desktop rule")
+  expect(rows[0]?.textContent).toContain("From a desktop rule")
   expect(rows[0]?.textContent).not.toContain("Rule changed since this was asked")
   expect(rows[1]?.dataset.ruleState).toBe("current")
   expect(rows[1]?.textContent).toContain("Keep logs concise.")
@@ -2196,7 +2196,7 @@ it("[DHLP-009|test|notes-say-where-from] notes name their project and rule, say 
   await open({ insights: source })
   await click('[data-decisions-place="overview"]')
   const items = [...document.querySelectorAll("[data-decisions-notes] li")]
-  expect(items[0]?.textContent).toContain("#payments · 6 decisions")
+  expect(items[0]?.textContent).toContain("payments · 6 decisions")
   expect(items[0]?.querySelector("[data-decisions-note-rule]")).toBeNull()
   expect(items[1]?.textContent).toContain("Points to a rule")
   expect(find("[data-decisions-notes-truncated]").textContent).toBe(

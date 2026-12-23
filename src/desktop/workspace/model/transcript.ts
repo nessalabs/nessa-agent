@@ -492,6 +492,8 @@ export interface Approval {
    */
   readonly loading?: "reading" | "failed"
   readonly reason: string
+  /** The agent's own words for why it runs this, when Nessa's shell was given them. */
+  readonly why?: string
   readonly origin: ApprovalOrigin
   /** The answers this review offers, in the order it offers them. */
   readonly options: readonly ApprovalOption[]

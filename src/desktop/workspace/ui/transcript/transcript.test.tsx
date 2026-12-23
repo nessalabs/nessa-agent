@@ -1512,6 +1512,7 @@ describe("a transcript", () => {
             kind: "transcript",
             transcript: {
               ...conversation,
+              approvals: [],
               revision: 2,
               activity: { label: "Thinking", since: 0 },
             },
@@ -1543,6 +1544,7 @@ describe("a transcript", () => {
               kind: "transcript",
               transcript: {
                 ...conversation,
+                approvals: [],
                 revision,
                 messages: [
                   ...conversation.messages,

@@ -179,6 +179,17 @@
   );
 }
 
+/*
+ * With room for both, the chat stands beside the details card rather than
+ * under it, its column centred in what is left; a smaller pane keeps the card
+ * over the chat.
+ */
+@container workspace-pane (width >= 860px) {
+  [data-details] > .workspace-conversation {
+    margin-inline-end: calc(20rem + 10px);
+  }
+}
+
 @container workspace-docked (width >= 0) {
   /* The composer sits at the foot of the pane, a little tighter than on home. */
   .workspace-dock {

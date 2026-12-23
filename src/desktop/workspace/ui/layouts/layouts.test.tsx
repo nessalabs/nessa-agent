@@ -210,8 +210,8 @@ describe("both layouts are the one shell", () => {
       ].map((button) => button.getAttribute("aria-label")?.replace(/ \(.*\)$/, ""))
       expect(titlebar).toEqual(
         name === "three columns"
-          ? ["Hide Sidebar", "Hide Session List"]
-          : ["Hide Sidebar", "New Session"],
+          ? ["Hide Sidebar", "Hide Chat List"]
+          : ["Hide Sidebar", "New Chat"],
       )
       await act(async () => press("switcher"))
       expect(host.querySelector('[role="dialog"]')?.getAttribute("aria-label")).toBe(
@@ -272,7 +272,7 @@ describe("the right panel, in both layouts", () => {
       ).toBeNull()
       expect(
         [...host.querySelectorAll(".workspace-titlebar button")].some((each) =>
-          each.getAttribute("aria-label")?.includes("Session List"),
+          each.getAttribute("aria-label")?.includes("Chat List"),
         ),
       ).toBe(false)
       // A window key brings the workspace back before it acts, so what it opens is seen.
@@ -759,8 +759,8 @@ describe("the sidebar's Places view", () => {
       expect(workspace()?.dataset.page).toBe("true")
       expect(button("Show Panel") ?? button("Hide Panel")).toBeUndefined()
       expect(button("Expand Panel") ?? button("Collapse Panel")).toBeUndefined()
-      expect(button("Show Session List") ?? button("Hide Session List")).toBeUndefined()
-      expect(button("New Session")).toBeUndefined()
+      expect(button("Show Chat List") ?? button("Hide Chat List")).toBeUndefined()
+      expect(button("New Chat")).toBeUndefined()
       // Its sidebar is in reach though the panel is still maximized under it.
       expect(mark()?.closest("[inert]")).toBeNull()
       expect(panel()?.closest("[inert]")).not.toBeNull()
@@ -1522,7 +1522,7 @@ describe("a draft's close", () => {
       const showing = () => homes().find((pane) => pane.text === "unsent line")
       for (let step = 0; step < 8 && !showing(); step++)
         await act(async () => frames.runFrame())
-      expect(showing()).toEqual({ label: "New session", home: true, text: "unsent line" })
+      expect(showing()).toEqual({ label: "New chat", home: true, text: "unsent line" })
       const pane = store.getState().workspace.panes
       const draftPane = pane
         ? panesOf(pane).find((item) => shownBy(item) === draftId)
@@ -1531,10 +1531,10 @@ describe("a draft's close", () => {
       await act(async () => void store.dispatch(closePane({ pane: draftPane.key })))
       expect(store.getState().workspace.drafts).not.toHaveProperty(draftId)
       expect(store.getState().workspace.composerText).not.toHaveProperty(draftId)
-      expect(showing()).toEqual({ label: "New session", home: true, text: "unsent line" })
+      expect(showing()).toEqual({ label: "New chat", home: true, text: "unsent line" })
       await act(async () => frames.runFrame())
       await act(async () => frames.runFrame())
-      expect(showing()).toEqual({ label: "New session", home: true, text: "unsent line" })
+      expect(showing()).toEqual({ label: "New chat", home: true, text: "unsent line" })
       await act(async () => frames.runFrame())
       expect(showing()).toBeUndefined()
       await act(async () => root.unmount())

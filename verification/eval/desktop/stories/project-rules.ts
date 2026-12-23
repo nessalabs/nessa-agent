@@ -353,7 +353,7 @@ export default story(
           )
           return el?.textContent?.includes(expected) === true
         },
-        { askId: liveAsk.askId, expected: `From the #payments rule “${editedRuleV2}”` },
+        { askId: liveAsk.askId, expected: `From the payments rule “${editedRuleV2}”` },
         { timeout: STEP_MS },
       )
 

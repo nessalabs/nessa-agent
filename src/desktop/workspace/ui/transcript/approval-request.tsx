@@ -105,12 +105,14 @@ export const answerTips: Readonly<
  * Why a review asks, as the gateway titled it. An app's title repeats the
  * tool and the server (`app_reviews.rs`); each is isolated, and the words
  * around them stay (`approval-request.test.tsx`, E2-1). The agent's title
- * is its own words.
+ * is its own words, and the reason it gave Nessa's shell comes before it.
  */
-export function approvalReason(approval: Pick<Approval, "origin" | "reason">): Said {
+export function approvalReason(
+  approval: Pick<Approval, "origin" | "reason" | "why">,
+): Said {
   return approval.origin.kind === "app"
     ? naming(approval.reason, [approval.origin.tool, approval.origin.server])
-    : [approval.reason]
+    : [approval.why ?? approval.reason]
 }
 
 /**

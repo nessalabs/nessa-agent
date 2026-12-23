@@ -1014,7 +1014,7 @@ export function without<T>(
 /**
  * Applies a change of panes, letting go of any draft no pane shows any more,
  * with its access and its panel — unless something is typed in it, which
- * nothing else would bring back: that one is kept for New Session to show
+ * nothing else would bring back: that one is kept for New Chat to show
  * again (`keptDraftIn`). Closing a draft's pane lets it go on purpose
  * (`letGoOfDrafts`). The one place panes change, so no blank draft outlives
  * its pane.
@@ -1076,7 +1076,7 @@ export function letGoOfDrafts(
 
 /**
  * The draft with something typed in it that no pane shows, in `channelId`:
- * the latest started, if any. What New Session shows again rather than a blank one.
+ * the latest started, if any. What New Chat shows again rather than a blank one.
  */
 export function keptDraftIn(
   state: WorkspaceState,
