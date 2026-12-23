@@ -743,7 +743,7 @@ without a code) is `application/introduction.rs` (`IntroducePhone`, with the
 `IntroductionVerifier` and `IntroductionAudit` ports) over auth's
 `application/pairing/introductions.rs` and the registry's
 `adapters/local/registry/pairing/introductions.rs`; `runtime.rs` binds it and owns
-the introductions-changed generation that `product/socket.rs` turns into
+the introductions-changed generation that `product/socket/forwarding.rs` turns into
 `pairing.waiting`; `infrastructure/machine_name.rs` is the host name the
 announcer and the Nessa Cloud directory share. Its tests are
 `tests/device_pairing/infrastructure/introduction.rs` and the end-to-end
@@ -1201,6 +1201,14 @@ its chart and model are [Carry one request through the gateway](state/services/g
 What an area keeps for one connection, such as a window's view of a terminal, is
 in `connection.rs`: [rules](../design/features/gateway/connection-work.md),
 [chart and model](state/services/gateway/connection-work.md).
+
+The socket itself is `crates/nessa-gateway/src/product/socket.rs`: it runs a
+connection and passes its requests on. Beside it in `product/socket/`,
+`sign_in.rs` proves who connects, `standing.rs` asks again what that session may
+do now, `writer.rs` puts messages on the wire in their order and in time,
+`forwarding.rs` sends what the gateway wants to say on its own,
+`passive_reads.rs` answers record reads and `app_mounts.rs` limits the app
+calls of one connection.
 
 | Where | What it owns |
 | --- | --- |

@@ -58,7 +58,7 @@ pub(super) const DELIVERY_TIMEOUT: Duration =
 /// Room an event's envelope takes beside its payload, measured on the
 /// largest the writer frames: the longest of the frame names, and the
 /// largest sequence and state version. The frame bound the writer checks
-/// (`ordinary_text` in `socket.rs`) is on the whole text, so a payload
+/// (`ordinary_text` in `socket/writer.rs`) is on the whole text, so a payload
 /// `fits` admits is never refused there (row S22).
 pub(super) fn envelope_bytes() -> usize {
     static BYTES: std::sync::OnceLock<usize> = std::sync::OnceLock::new();

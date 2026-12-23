@@ -6,14 +6,14 @@ use super::refusals::{from_handler, nothing_done};
 use super::request_runs::refused;
 use super::session_journal::SocketJournal;
 use super::state::{note_limit, ProductRouteState};
-use crate::conversation::application::{RecordReadLease, ReviewBoard, WindowSlot};
+use crate::conversation::application::{RecordReadLease, WindowSlot};
 #[cfg(any(test, feature = "test-support"))]
 use crate::conversation_test_support as conversation_support;
 use crate::timer::clock;
 use axum::extract::ws::Message;
 use axum::Error;
 use futures_util::stream::FuturesUnordered;
-use futures_util::{Sink, SinkExt, Stream, StreamExt};
+use futures_util::{Sink, Stream, StreamExt};
 use nessa_auth::application::credential_admin::{
     CredentialAdminError, CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest,
     IssueWindowRequest, ListCredentialsRequest, RevokeCredentialOutcome, RevokeCredentialRequest,
@@ -2548,6 +2548,8 @@ fn device_list(
 }
 #[cfg(test)]
 mod tests {
+    use crate::conversation::application::ReviewBoard;
+    use futures_util::SinkExt;
     use super::super::state::SessionSettings;
     use super::forwarding::{
         ReviewNoticePublicationFailure, SelectionDiscard, SpentSelectionPasses,

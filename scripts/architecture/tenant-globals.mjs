@@ -202,7 +202,7 @@ export const TENANT_GLOBALS = {
       "a unit value: the mapping is in the code",
     ),
   },
-  "crates/nessa-gateway/src/product/socket.rs": {
+  "crates/nessa-gateway/src/product/socket/sign_in.rs": {
     CALLSITE: fixed(
       "tracing::callsite::DefaultCallsite",
       "a tracing callsite: the log line's fixed name and level",

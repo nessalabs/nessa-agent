@@ -507,3 +507,62 @@ pub(in crate::product) fn session_ready(
             .collect(),
     )
 }
+
+/// Who a handshake signed in: a person's surface, an organization's guest,
+/// or an installed app.
+enum Entered {
+    Person(AuthenticatedSession),
+    Guest(AuthenticatedSession, Box<SocketJournal>),
+    App(Box<ScopedAppSession>),
+}
+
+async fn enter_guest(
+    state: &ProductRouteState,
+    proved: Option<DeviceKey>,
+    credential: &str,
+) -> Option<Result<(AuthenticatedSession, SocketJournal), AccessError>> {
+    let guests = Arc::clone(state.accounts.guests.as_ref()?);
+    let proved = proved?;
+    let statement = nessa_auth::adapters::org_statement::open(credential).ok()?;
+    state.conversation.service.as_ref()?;
+    let Some(journal) = state.accounts.sessions.clone() else {
+        return Some(Err(AccessError::Unavailable));
+    };
+    let state = state.clone();
+    let roster = Arc::clone(&guests.roster);
+    let entered = roster
+        .transact(move |transition| async move {
+            let service = state
+                .conversation
+                .service
+                .as_ref()
+                .ok_or(GuestRefusal::Unavailable)?;
+            let ticket = guests
+                .roster
+                .mint(&transition, &proved)
+                .ok_or(GuestRefusal::Unavailable)?;
+            let session = EnterGuestSession {
+                links: &crate::product::org_link::ServiceLinks(service),
+                clock: state.clock.as_ref(),
+                this_gateway: &guests.this_gateway,
+                organization: &guests.organization,
+                audience: &state.audience,
+                journal: journal.as_ref(),
+                held: guests.roster.as_ref(),
+            }
+            .execute(&statement, &proved, GuestEntry::New(ticket.session()))
+            .await?;
+            let (slot, held) = guests.roster.hold(&transition, ticket, session);
+            let identity = held.identity().clone();
+            let journal = SocketJournal::guest(&state, guests, slot, identity.clone());
+            Ok((identity, journal))
+        })
+        .await;
+    Some(entered.map_err(|refusal| match refusal {
+        GuestRefusal::Unavailable => AccessError::Unavailable,
+        refusal => {
+            tracing::info!(?refusal, "guest session refused");
+            AccessError::InvalidCredential
+        }
+    }))
+}
