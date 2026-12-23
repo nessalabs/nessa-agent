@@ -24,7 +24,6 @@ use tokio::sync::{oneshot, Notify, OwnedSemaphorePermit};
 /// The deadline the writer keeps for a frame, and whether it is the last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::product) enum Deadline {
-    /// A view or list frame: its subscription withdraws it if it is late.
     None,
     /// The subscribe reply: written by then or the socket closes, so a
     /// client is never left without the identity of a live subscription

@@ -1824,8 +1824,6 @@ fn name_notes(
     }
 }
 
-/// The list `conversation.list` answers; a list subscription's frame is this
-/// same read. Its callers have asked `read_access::admit_list`.
 pub(super) async fn read_list(
     state: &ProductRouteState,
     service: &ConversationService,

@@ -95,11 +95,11 @@ The gateway answers one observe request with this machine. The room is owned by 
 | --- | --- | --- |
 | Asking(room) | Every row of the page fits one frame (`MAX_PAYLOAD_BYTES`) | Sent |
 | Asking(room) | Only `fit` rows fit, and room > 1 | Asking(min(max(fit, 1), room − 1)) |
-| Asking(1) | The one row does not fit | Sent as `complete: false` with no rows and no cursor: the walk above ends Applied incomplete |
+| Asking(1) | The one row does not fit | Sent as `complete: false` with no rows and no cursor: the walk ends there |
 
 Room falls on every ask, so a request asks at most its first room's number of times, even when rows change size between asks. Before this, an observe page was bounded in rows only: a page of long rows was over one frame, the gateway closed the socket rather than send it, and the window reconnected and walked into the same page again. `rows_within_frame` in `crates/nessa-gateway/src/product/conversation.rs` is the one place a list and an observe page are fitted to a frame. The machine is checked by `wire_observe_room` (every transition, and every catalogue of up to five rows of three sizes walked to the end in frames that fit, with the real encoding), `a_page_asked_with_less_room_resumes_where_it_stopped` in the store, and the `wideIndex` conversation stress step.
 
-Creation revisions compare as integers, so a cursor of `"10"` is after `"9"`. One `within()` budget covers every observe page of a walk. Before each page the walk also asks whether its list subscription is still the current one; a listener who has left is not asked another page (`a listener who leaves during an observe walk is asked no further page`). A stored row that cannot be read back makes that observe page unfinished and nameless as a cursor, so the index keeps the list and does not drop the rows the page left out (`an_unreadable_summary_leaves_the_page_unfinished_and_keeps_the_others`). A list frame has no second page. An incomplete list of 500, with an observe pass that does not finish, is not a 10,000-chat success.
+Creation revisions compare as integers, so a cursor of `"10"` is after `"9"`. A stored row that cannot be read back makes that observe page unfinished and nameless as a cursor, so a caller knows that rows were left out (`an_unreadable_summary_leaves_the_page_unfinished_and_keeps_the_others`).
 
 ## Verification sampling order
 

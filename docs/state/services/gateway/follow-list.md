@@ -77,7 +77,12 @@ chat is never shown as idle first. A list of shared chats that could not be read
 is read again after five seconds.
 
 A device is told only the chats it was granted. Its place also names its grants, so a
-change of them is a fresh start.
+change of them is a fresh start. Every place names the access rules the gateway was built
+with, for the same reason.
+
+When one chat on the way out may not be read any more, or was deleted during the read, the
+follow ends with `again` and the next read leaves it out. Whether the reader may
+list at all is asked first at each read, and that refusal is for good.
 
 ## What the model checks
 

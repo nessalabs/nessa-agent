@@ -225,3 +225,14 @@ test("[CONTRACT-004|test|a-bad-declaration-is-refused] a shared refusal has a na
   ])
     assert.throws(() => sharedErrorEntries(declared), reason)
 })
+
+test("a part of the followed list holds as many chats as the list itself", () => {
+  const most = $defs.ConversationListResult.properties.conversations.maxItems
+  assert.ok(most > 0)
+  for (const [type, field] of [
+    ["ConversationsLive", "conversations"],
+    ["ConversationsShared", "conversations"],
+    ["ConversationListFollowed", "rows"],
+  ])
+    assert.equal($defs[type].properties[field].maxItems, most, `${type}.${field}`)
+})

@@ -24,6 +24,22 @@ pub(super) fn in_parts<T: Serialize>(items: Vec<T>) -> Vec<Vec<T>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::product::subscription::fits;
+    use serde_json::json;
+
+    #[test]
+    fn a_full_part_fits_a_frame_with_the_longest_names() {
+        let room = MAX_PAYLOAD_BYTES as usize - AROUND;
+        let chats = "x".repeat(room - 2);
+        let frame = json!({
+            "followId": "f".repeat(64),
+            "place": "p".repeat(1024),
+            "whole": true,
+            "more": true,
+            "change": {"shared": {"part": 4095, "of": 4096, "complete": false, "conversations": [chats]}},
+        });
+        assert!(fits(&frame));
+    }
 
     #[test]
     fn every_part_fits_and_nothing_is_left_out() {

@@ -1,96 +1,3 @@
-/**
- * The `WorkspaceSource` over the gateway (#248): the window's sessions are
- * the caller's gateway conversations, followed through `@nessa/client`'s
- * replay-to-live subscriptions (#702, `docs/design/record-subscriptions.md`).
- *
- * The orderings are tables on #248 and in that design; each row has a test in
- * `gateway-source.test.ts`. In short:
- *
- * - **Subscriptions, not polling.** While anyone listens, one list
- *   subscription follows the caller's conversations, and a view subscription
- *   follows each conversation the window opened (`transcript`), sent to
- *   (`send`), or an app called in (`appCall`, #436) — at most the gateway's
- *   published `subscriptionLimits.conversationTargets`, the least recently
- *   opened let go first (D7). Every frame is the gateway's own bounded
- *   replacement; nothing here asks again on a timer. The client folds the
- *   list's change feed, so each list it hands over is every row (D6).
- * - **One subscription per conversation** (`follow`): an open on its way is
- *   joined, never repeated (D14), and the frames and end of any open but the
- *   current one are let go (D13).
- * - **How a subscription ends decides what follows** (`ended`): `lagging`
- *   opens again at once from the last cursor applied (D3); a refusal saying
- *   the conversation is gone takes the session out (D4); one refused for good
- *   is let go until asked again (D10); anything else is a gap, opened again
- *   on the retry clock, never at once; a lost connection waits for the
- *   connection (D5).
- * - **The retry clock** runs only while someone listens and something is not
- *   subscribed: no client, or a subscription that ended for a reason asking
- *   again may change (D17). It asks the gateway for nothing but the
- *   subscription itself.
- * - **Revisions are minted here.** The gateway's view revision is opaque and
- *   its list rows carry none, so this adapter counts: one counter per
- *   session's summary, one per conversation, each from 1, moved on when what
- *   it maps changes. A removal is the summary's next count. A view frame
- *   behind the cursor already applied in the same history is not applied
- *   (D8).
- * - **Every call settles on its own timer** (`timing.callMs`, from `clock`;
- *   `timing.workspaceCallMs` for a send that may wake or make a workspace),
- *   connection included, rejecting `unavailable` when it runs out; and a
- *   call that has settled sends nothing consequential afterwards (`dispatch`).
- * - **Only a first message sends `create`.** The gateway resolves the
- *   conversation itself for each subscription and message — starting its
- *   agent if it is not running — so this source keeps nothing per connection
- *   but its subscriptions.
- * - **Refusals are typed.** The gateway's codes become `WorkspaceSourceError`
- *   reasons (`refusalOf`); a fault that is no answer at all is passed on as
- *   it is, for `failureReason` to log. A connection that could not be made
- *   is `signed-out`, `not-started`, `not-ready`, `still-starting`, `not-listening`,
- *   `wrong-stage`, or `unavailable` by why (`connectFailure`, #419). A
- *   subscription that is refused is also traced (`noteReadAsked`,
- *   `noteReadRefused`).
- * - **Resync.** `{ kind: "resync" }` goes out when a connection comes back
- *   (the client reconnected, or a new one was made after the last closed —
- *   the close itself does not resync, C3), and on the first list frame after
- *   a gap: a subscription that ended or could not open, or an index that
- *   failed (S9′).
- * - **A failed connect is waited out.** For `timing.retryMs` after it,
- *   neither the subscriptions nor an MCP App connects again; a person's call
- *   connects at once (#419).
- * - **A client already closed is not kept** (S19). `connect` can resolve
- *   after the close, and `onConnectionStateChange` reports only a later
- *   transition — `connectionState` is the snapshot. That client is closed
- *   and dropped. The attempt fails as `connectFailure` would have failed
- *   `connect`, so a revoked credential stays `signed-out`. The background
- *   retry wait starts as for any failed connect; a person's next call
- *   connects again.
- * - **What the gateway does not keep**: pins are refused as `not-supported`.
- *   A message asking a conversation
- *   for another model than the one the gateway says it runs (before a frame
- *   says, it cannot be told, and the message goes); there is no unread
- *   mark, so `markRead` has nothing to do. Nor does it take an initiator: it
- *   records each answer and archive as this window's authenticated caller,
- *   and cannot tell the person from an agent dispatching the same command —
- *   a gap in the record the in-memory source keeps, said here until the
- *   protocol carries it.
- * - **What it cannot see without following**: a list row says whether a
- *   conversation runs, not whether it waits on the person, so a summary says
- *   `needs-you` only for a conversation the window follows, and only when
- *   that conversation asks for an approval or holds a question. A review the
- *   gateway withholds is the view's `interactionViewError`, shown as that
- *   notice and not as an approval.
- * - **For MCP Apps (#384)**: a widget part is named in its conversation
- *   (`gatewayToolWidget`, from `transcriptFrom`); each view applied is handed
- *   to `apps.observe`, in the order applied, and a subscription the gateway
- *   refuses as `conversation_deleted` to `apps.forget`. Not a removal: a
- *   conversation missing from a complete list is archived or deleted, which
- *   a list cannot tell apart, and a closed one reopens under its id. An app's
- *   call follows its conversation (`appCall`), so the review it may wait on
- *   is shown even after the turn ended: a review an app opens changes nothing
- *   in the list row.
- *
- * It owns the client it connects (`connect`), and `dispose` closes it; an
- * app's calls go on that client too (`connected`).
- */
 import {
   executionTargets,
   prepareSubmission,
@@ -1165,11 +1072,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     options.onAsksWaiting?.(asks)
   }
 
-  /**
-   * One list frame, in the list's turn: the client hands over every row, so
-   * a frame is the membership. A frame of a subscription no longer current,
-   * or one a newer frame overtook in the turn, applies nothing.
-   */
   const listFrame = (result: ListedRows, current: () => boolean, clock: number) => {
     const crossed = new Set(archiving)
     const crossedRenames = new Map(renaming)
@@ -1413,7 +1315,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     }
   }
 
-  /** The index once a list frame is applied: opening the list subscription as `who`. */
   const listReady = async (who: Caller): Promise<void> => {
     if (list.applied && (listWhole || !indexAnswered)) return
     const ready = new Promise<void>((resolve, reject) =>

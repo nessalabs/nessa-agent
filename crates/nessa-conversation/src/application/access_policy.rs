@@ -827,6 +827,10 @@ pub trait ConversationAccessPolicyEvaluator: Send + Sync {
     /// The decision for `ask`. Never an error: an evaluator that cannot
     /// decide logs why and answers [`AccessDenial::Unavailable`].
     fn evaluate(&self, ask: &AccessAsk<'_>) -> AccessDecision;
+
+    fn built_from(&self) -> &str {
+        ""
+    }
 }
 
 pub const HOSTED_REFUSALS: [&str; 2] = ["hosted.no_person_owner", "hosted.no_person_conversation"];

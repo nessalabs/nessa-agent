@@ -210,7 +210,9 @@ What each keeps, moves or drops:
   different set of catalogues is a fresh start. It begins with a short sum of who reads
   which catalogues. A person may be in so many groups that the marks don't fit in 320
   bytes. Such a place counts in one follow only. A paired reader is told only what it was
-  granted, so its sum also holds its grants, and a change of them is a fresh start. What
+  granted, so its sum also holds its grants, and a change of them is a fresh start. The sum
+  also names the rules the gateway was built with, so an update that changes who may see
+  what starts everyone afresh. What
   runs and the shared chats are facts, and are told before the rows, so a running chat is
   never shown as idle first. A chat that moves to another catalogue is told as its row, not
   as gone. The page [follow-list](../../../docs/state/services/gateway/follow-list.md) has
@@ -358,8 +360,8 @@ retires the page and its model, or cuts them down to what is left.
   Required scenarios: the-list-keeps-what-every-source-promises, the-list-of-a-paired-gateway-keeps-what-every-source-promises, a-client-goes-on-from-its-place-on-another-connection, archived-chats-leave-one-list-and-join-the-other, a-rename-reaches-the-list-and-the-view, a-wake-that-changes-no-row-tells-nothing, a-long-list-comes-in-parts-then-only-what-changed, a-grant-changes-what-a-paired-gateway-is-told
   Model rules: gateway-follow-list#Converges
   Tier: pr
-- **FOLLOW-031**: What runs is known before the rows, and is told as it starts and ends. A running reply costs a few reads of the list each second and not one for each piece.
-  Required scenarios: what-runs-is-told-as-it-starts-and-ends, what-runs-is-known-before-the-rows, a-running-turn-costs-a-few-reads-of-the-list
+- **FOLLOW-031**: What runs is known before the rows, and is told as it starts and ends. A running reply costs a few reads of the list each second and not one for each piece. Whether the person may see the chats other gateways share is asked at every read.
+  Required scenarios: who-sees-shared-chats-is-asked-at-every-read, what-runs-is-told-as-it-starts-and-ends, what-runs-is-known-before-the-rows, a-running-turn-costs-a-few-reads-of-the-list
   Tier: pr
 - **FOLLOW-032**: The client checks what the list tells and puts it together in one place, for the window, the panel and the tests: rows, what left, what runs and what is shared, each whatever order they come in.
   Required scenarios: read-in-the-client, held-in-the-client

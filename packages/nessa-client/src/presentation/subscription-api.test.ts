@@ -407,14 +407,7 @@ describe("subscription API", () => {
     expect(handlers.view).toHaveBeenCalledExactlyOnceWith({ cursor, view })
     // Another subscription's frame, or the wrong event for this one, is not its.
     wire.emit(ProductEvent.ConversationView, { subscriptionId: "2", cursor, view })
-    wire.emit(ProductEvent.ConversationListed, {
-      subscriptionId: "1",
-      replace: true,
-      conversations: [],
-      removed: [],
-      complete: true,
-      serverNowMs: 0,
-    })
+    wire.emit(ProductEvent.ConversationEvents, { subscriptionId: "1", cursor, view })
     expect(handlers.view).toHaveBeenCalledOnce()
   })
 

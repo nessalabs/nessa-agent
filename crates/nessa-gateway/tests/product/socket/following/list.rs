@@ -4,8 +4,14 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::ShareAccess;
 use crate::product::following::{ConversationList, LIST_GATHERS};
+use crate::product::shared_chat::{
+    OpenedReplica, SharedCatalogue, SharedChats, SharedFileRead, SharedFileRequest,
+};
 use async_trait::async_trait;
-use nessa_gateway_follows::contract_tests::{log_contract, LogHarness, SourceHarness};
+use nessa_gateway_follows::{
+    contract_tests::{log_contract, LogHarness, SourceHarness},
+    Followed, Then,
+};
 use nessa_session_view::domain::{ConversationPreview, ConversationSummary};
 use paired_lists::stored_row;
 use tokio::sync::Mutex as AsyncMutex;
@@ -311,4 +317,82 @@ async fn spec_follow_030_a_grant_changes_what_a_paired_gateway_is_told() {
     client.list_until(&mut list, |list| list.ids().len() == 1).await;
     assert_eq!(list.ids(), [hidden.to_string()].into());
     client.close().await;
+}
+
+struct OneSharedChat;
+
+#[async_trait]
+impl SharedChats for OneSharedChat {
+    async fn list(&self, archived: bool) -> Result<SharedCatalogue, ConversationError> {
+        let rows = if archived {
+            Vec::new()
+        } else {
+            vec![serde_json::from_value(json!({
+                "conversationId": Uuid::from_u128(77).to_string(),
+                "updatedAtMs": 1,
+                "running": false,
+                "archived": false,
+                "origin": "Elsewhere",
+            }))
+            .unwrap()]
+        };
+        Ok(SharedCatalogue {
+            rows,
+            complete: true,
+        })
+    }
+
+    async fn open(&self, _: &ConversationId) -> Result<Option<OpenedReplica>, ConversationError> {
+        Ok(None)
+    }
+
+    async fn holds(&self, _: &ConversationId) -> Result<bool, ConversationError> {
+        Ok(false)
+    }
+
+    async fn earlier(
+        &self,
+        _: &ConversationId,
+        _: &ConversationBound,
+        _: Option<&ConversationBound>,
+    ) -> Result<Option<ConversationEarlier>, ConversationError> {
+        Ok(None)
+    }
+
+    async fn read_file(
+        &self,
+        _: &ConversationId,
+        _: SharedFileRequest,
+    ) -> Result<SharedFileRead, ConversationError> {
+        Ok(SharedFileRead::Elsewhere)
+    }
+}
+
+#[tokio::test]
+async fn spec_follow_031_who_sees_shared_chats_is_asked_at_every_read() {
+    let fixture = SubscriptionFixture::new().await;
+    let me = fixture.session.context();
+    let owner = nessa_auth::domain::Owner::person(
+        me.organization_id().clone(),
+        me.principal_id().clone(),
+    );
+    let state = fixture.state.clone().with_catalogue_owner(owner);
+    let state = state.with_shared_chats(Arc::new(OneSharedChat));
+    let allowed = nessa_types::permissions::person_and(&[]);
+    let other = SubscriptionFixture::new().await;
+    let other = other.signed_in_as("someone-else", &allowed).await;
+    let mut list = ConversationList::new(&state, "list", false);
+    for (session, sees) in [
+        (&fixture.session, 1),
+        (&other.session, 0),
+        (&fixture.session, 1),
+    ] {
+        let read = list.read(session, None).await.ok().unwrap();
+        let Then::Rest { facts, .. } = read.then else {
+            panic!("the list rests after a read");
+        };
+        let shared = facts.iter().find(|fact| fact["shared"].is_object());
+        let chats = shared.unwrap()["shared"]["conversations"].as_array();
+        assert_eq!(chats.unwrap().len(), sees);
+    }
 }

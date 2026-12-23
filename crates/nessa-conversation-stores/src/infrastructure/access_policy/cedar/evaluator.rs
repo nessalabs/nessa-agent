@@ -19,6 +19,7 @@ use nessa_auth::application::{
 };
 use nessa_auth::domain::{MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_types::app_rights::AppRight;
+use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     str::FromStr,
@@ -40,6 +41,7 @@ pub const POLICIES: [&str; 6] = [
 pub struct CedarConversationAccessPolicy {
     schema: Schema,
     policies: PolicySet,
+    built_from: String,
     authorizer: Authorizer,
     groups: Option<Arc<dyn GroupClosureReader>>,
     apps: Option<Arc<dyn AppReaches>>,
@@ -85,6 +87,12 @@ impl CedarConversationAccessPolicy {
     }
 
     fn from_sources(schema: &str, policies: &str) -> Result<Self, String> {
+        let built_from = Sha256::new()
+            .chain_update((schema.len() as u64).to_be_bytes())
+            .chain_update(schema)
+            .chain_update(policies)
+            .finalize();
+        let built_from = format!("{built_from:x}");
         let schema = Schema::from_json_str(schema).map_err(|error| {
             format!("the conversation access policy schema does not parse: {error}")
         })?;
@@ -121,6 +129,7 @@ impl CedarConversationAccessPolicy {
         Ok(Self {
             schema,
             policies,
+            built_from,
             authorizer: Authorizer::new(),
             groups: None,
             apps: None,
@@ -426,6 +435,10 @@ impl CedarConversationAccessPolicy {
 }
 
 impl ConversationAccessPolicyEvaluator for CedarConversationAccessPolicy {
+    fn built_from(&self) -> &str {
+        &self.built_from
+    }
+
     fn evaluate(&self, ask: &AccessAsk<'_>) -> AccessDecision {
         self.decide(ask).unwrap_or_else(|Unavailable(error)| {
             tracing::error!(

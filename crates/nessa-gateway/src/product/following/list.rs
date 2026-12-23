@@ -51,6 +51,7 @@ pub(in crate::product) struct ConversationList {
     live: Vec<Live>,
     shared: Vec<Value>,
     shared_is_old: bool,
+    sees_shared: bool,
 }
 
 struct Live {
@@ -101,6 +102,7 @@ impl ConversationList {
             live: Vec::new(),
             shared: Vec::new(),
             shared_is_old: true,
+            sees_shared: false,
         }
     }
 
@@ -232,8 +234,10 @@ impl Followed for ConversationList {
             .await
             .map_err(not_read)?;
         let live = patiently(|| reading.live()).await?;
-        if self.shared_is_old {
-            let (shared, complete) = reading.shared().await?;
+        let sees_shared = reading.sees_shared().await?;
+        if self.shared_is_old || sees_shared != self.sees_shared {
+            let (shared, complete) = reading.shared(sees_shared).await?;
+            self.sees_shared = sees_shared;
             self.shared = shared;
             self.shared_is_old = !complete;
         }
@@ -297,7 +301,9 @@ impl Reading<'_> {
     }
 
     async fn reach(&self, owners: &[Owner]) -> Result<Reach, NotRead> {
-        let mut reader = vec![self.who.principal_id.as_str().to_owned()];
+        let policy = self.state.reads.conversation_access.as_ref();
+        let policy = policy.map_or("", |policy| policy.built_from());
+        let mut reader = vec![policy.to_owned(), self.who.principal_id.as_str().to_owned()];
         match &self.scope.reader {
             Reader::Owner => reader.push("owner".to_owned()),
             Reader::OwnerPhone(phone) => {
@@ -461,12 +467,15 @@ impl Reading<'_> {
         Ok(live)
     }
 
-    async fn shared(&self) -> Result<(Vec<Value>, bool), NotRead> {
-        let (state, session) = (self.state, self.session);
-        let shown = matches!(self.scope.reader, Reader::Owner)
-            && shared_chat::catalogue_admitted(state, session, true)
+    async fn sees_shared(&self) -> Result<bool, NotRead> {
+        Ok(matches!(self.scope.reader, Reader::Owner)
+            && shared_chat::catalogue_admitted(self.state, self.session, true)
                 .await
-                .map_err(not_read)?;
+                .map_err(not_read)?)
+    }
+
+    async fn shared(&self, shown: bool) -> Result<(Vec<Value>, bool), NotRead> {
+        let state = self.state;
         let source = shown.then(|| shared_chat::source(state)).flatten();
         let (rows, complete) = match source {
             None => (Vec::new(), true),

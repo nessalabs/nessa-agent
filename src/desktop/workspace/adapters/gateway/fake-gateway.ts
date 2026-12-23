@@ -510,11 +510,6 @@ export interface FakeGateway {
   }[]
   /** The stored history's incarnation: every cursor names it. */
   incarnation: string
-  /**
-   * Shared membership on the list frame. `null` omits the field. An array is
-   * the whole set, and a chat that leaves it is taken out of an incomplete
-   * frame.
-   */
   sharedConversationIds: string[] | null
   firstListParts: number | null
   firstListRest: Promise<void> | null
@@ -651,7 +646,7 @@ export function fakeGateway(
           part: 0,
           of: 1,
           serverNowMs: options.now ? options.now() : GATEWAY_NOW_MS,
-          conversations: all.map(doing),
+          conversations: all.map(doing).filter(busy),
         },
       },
       {
@@ -1773,3 +1768,6 @@ const doing = ({
   ...(plan === undefined ? {} : { plan }),
   ...(questions === undefined ? {} : { questions }),
 })
+
+const busy = (one: ReturnType<typeof doing>) =>
+  one.running || one.plan !== undefined || one.questions !== undefined

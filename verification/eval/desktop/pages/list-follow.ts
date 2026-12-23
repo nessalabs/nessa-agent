@@ -9,7 +9,9 @@ export function tellList(
     part: 0,
     of: 1,
     serverNowMs,
-    conversations: parts.map(({ live }) => live),
+    conversations: parts
+      .map(({ live }) => live)
+      .filter((one) => one.running || one.plan || one.questions),
   }
   tell("follows.changed", { followId, whole: true, more: true, change: { live } })
   tell("follows.changed", { followId, change: { rows: parts.map(({ row }) => row) } })
