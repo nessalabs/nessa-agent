@@ -14,6 +14,7 @@ import {
   NessaMcpAppError,
   NessaMcpResourceError,
   NessaRequestTooLargeError,
+  NessaSessionUnavailableError,
   NessaRpcError,
   type McpAppReference,
   type McpAppsApi,
@@ -790,9 +791,26 @@ describe("the release", () => {
     expect(waited).toEqual([releaseRetryMs[0]])
   })
 
-  it("M5: a release refused temporarily_unavailable is asked again, and lands", async () => {
+  it.each([
+    [
+      "refused by a busy gateway",
+      releaseRefused(ConversationErrorCode.TemporarilyUnavailable, "no"),
+    ],
+    [
+      "refused temporarily_unavailable part way",
+      releaseRefused(ConversationErrorCode.TemporarilyUnavailable, "unknown"),
+    ],
+    [
+      "never sent for want of a connection",
+      new NessaConversationControlError(
+        conversationId,
+        "release-1",
+        app.executionId,
+        new NessaSessionUnavailableError(),
+      ),
+    ],
+  ])("M5: a release %s is asked again, and lands", async (_name, busy) => {
     waited = []
-    const busy = releaseRefused(ConversationErrorCode.TemporarilyUnavailable)
     const releaseApp = vi
       .fn<McpAppsApi["releaseApp"]>()
       .mockRejectedValueOnce(busy)

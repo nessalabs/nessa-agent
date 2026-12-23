@@ -79,10 +79,20 @@ describe("whether a failed chat command may have happened", () => {
     expect(await failed(first.retry())).toBe(true)
   })
 
+  it("[CALL-011|test|same-message-again] stays unknown for the same message under a new request", async () => {
+    const { api, send } = gateway(lost(), refused("no"))
+    expect(await failed(send())).toBe(true)
+    const again = api.prepare(chat, "Hello", [], [], { requestId: "two" })
+    expect(await failed(api.submit(again))).toBe(true)
+  })
+
   it("[CALL-011|test|another-request] says nothing of another request or another chat", async () => {
     const { api, send } = gateway(lost(), refused("no"), refused("no"))
     expect(await failed(send())).toBe(true)
-    const other = api.prepare(chat, "Hello", [], [], { requestId: "two" })
+    const other = api.prepare(chat, "Hello", [], [], {
+      requestId: "two",
+      executionId: "another",
+    })
     expect(await failed(api.submit(other))).toBe(false)
     const elsewhere = api.prepare(
       "00000000-0000-4000-8000-000000000002",
@@ -92,6 +102,16 @@ describe("whether a failed chat command may have happened", () => {
       { requestId: "one" },
     )
     expect(await failed(api.submit(elsewhere))).toBe(false)
+  })
+
+  it("[CALL-011|test|another-request] says nothing of a control on the message in doubt", async () => {
+    const { api, send } = gateway(lost(), refused("no"))
+    expect(await failed(send())).toBe(true)
+    const remove = api.remove(
+      { conversationId: chat, executionId: "generated" },
+      { requestId: "two" },
+    )
+    expect(await failed(remove)).toBe(false)
   })
 
   it("[CALL-011|test|gateway-settles-the-choice] ends when the gateway says what became of the whole choice", async () => {
@@ -132,7 +152,7 @@ describe("whether a failed chat command may have happened", () => {
     expect(await failed(release())).toBe(true)
   })
 
-  it("[CALL-011|test|leaves-nothing-behind] remembers a thousand requests, the oldest going first", async () => {
+  it("[CALL-011|test|leaves-nothing-behind] remembers a thousand IDs, the oldest going first", async () => {
     const doubts = new RequestsInDoubt()
     const ask = (requestId: string, cause: Error) =>
       doubts.ask(

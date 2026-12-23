@@ -192,16 +192,6 @@ export type McpAppsApi = {
    * the update was taken and recorded. A release of the mount, or the end of
    * the conversation's opening, that lands before it is held drops it unsent
    * (`docs/design/mcp-app-calls.md` C17), so it is not necessarily still held.
-   * @throws TypeError for arguments outside the schema's bounds, before
-   * anything is sent; otherwise {@link NessaMcpAppError}, with `code`
-   * undefined and `uncertain` true for an answer this client does not
-   * believe, `applied: false` among them. Its `uncertain` is
-   * false — nothing was held — for `invalid_request` (structured content that
-   * is no object), `mcp_request_too_large` (both parts together),
-   * `mcp_app_unknown`, `mcp_server_mismatch` and `mcp_cancelled`; and true for
-   * `temporarily_unavailable` (no room for another mount's context, or the
-   * lane is full) and `audit_unavailable` (the update could not be recorded),
-   * as for every method, though the gateway held nothing for either.
    */
   updateModelContext: (
     conversationId: string,

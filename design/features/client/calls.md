@@ -38,8 +38,14 @@ Sources:
   they offer the repeat (`retry()`, or the same prepared message again). They read
   `applied` and nothing else. They had a list of codes of their own, and it
   disagreed with the gateway's ([one answer](../gateway/sessions-area.md)).
-- The doubt lives in the window's memory, for the last thousand requests that
+- The doubt lives in the window's memory, for the last thousand IDs that
   ended in doubt. A window that was loaded again starts without it.
+- A message is known by its own ID (`executionId`) as well as by its request's: a
+  window that sends the same message again under a new request ID keeps the doubt.
+- "Never sent" is what the client knows for certain: too large, or no connection to
+  send it on. A connection that closes under the call is `unknown`.
+- `uncertain` is not "worth another try". A busy gateway did nothing, and may be
+  asked again: closing an MCP App tries its release again after such an answer.
 - "Same request ID" is `params.requestId`. The ID on the wire is the run ID in
   the logs, and is new for every send.
 - A call is sent at most three times (`MAX_SENDS` in the pure step).
@@ -79,8 +85,8 @@ Sources:
   Required scenarios: page-has-no-node, page-size
 - **CALL-010**: What only our own apps use is behind `@nessa/client/internal`. They import that entrance, never `@nessa/client`, and nothing outside them imports it.
   Required scenarios: internal-adds-to-the-public-one, each-side-keeps-its-entrance
-- **CALL-011**: A failed chat command or MCP App call is certain not to have happened only when the gateway said `no`, or the client never sent it. The code decides nothing. After a try of the same request that may have happened, it stays unknown until the request is answered, or the gateway says what became of the whole choice (a model choice not applied, a review still waiting).
-  Required scenarios: only-what-the-gateway-said, never-sent, earlier-try-in-doubt, another-request, gateway-settles-the-choice, leaves-nothing-behind
+- **CALL-011**: A failed chat command or MCP App call is certain not to have happened only when the gateway said `no`, or the client never sent it. The code decides nothing. After a try of the same request or the same message that may have happened, it stays unknown until the request is answered, or the gateway says what became of the whole choice (a model choice not applied, a review still waiting).
+  Required scenarios: only-what-the-gateway-said, never-sent, earlier-try-in-doubt, same-message-again, another-request, gateway-settles-the-choice, leaves-nothing-behind
 
 ## Plan
 

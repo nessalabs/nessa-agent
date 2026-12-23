@@ -850,6 +850,11 @@ export function preparedSubmissionFields(
 
 const answered = <T>(value: unknown) => value as T
 
+const SENDS_A_MESSAGE: ReadonlySet<string> = new Set([
+  ProductMethod.ConversationSend,
+  ProductMethod.ConversationSteer,
+])
+
 export function createConversationApi(
   port: RpcRequester,
   newId: () => string,
@@ -883,7 +888,11 @@ export function createConversationApi(
     const command = Object.freeze({ ...params })
     const perform = (): Promise<T> =>
       doubts.ask(
-        command,
+        {
+          conversationId: command.conversationId,
+          requestId: command.requestId,
+          ...(SENDS_A_MESSAGE.has(method) ? { messageId: command.executionId } : {}),
+        },
         async () =>
           validate(
             await (deadline === undefined
