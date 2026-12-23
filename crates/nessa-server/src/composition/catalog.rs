@@ -8,6 +8,7 @@ use nessa_catalog::infrastructure::{
 };
 use nessa_gateway::conversation::application::{StampRefusal, TurnPriceStamp};
 use nessa_session_view::domain::ConversationModelId;
+use nessa_telemetry::Run;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -22,7 +23,7 @@ pub(super) fn start(auth_directory: &Path) -> Result<Arc<CatalogService>, RunErr
     nessa_local_storage::create_private_directory_tree_beneath(namespace, Path::new("catalog"))
         .map_err(|error| RunError::Agent(format!("catalog directory: {error}")))?;
     let inputs = CompiledBaseline::load().map_err(|error| RunError::Agent(error.to_string()))?;
-    let service = CatalogService::start(CatalogPorts {
+    let ports = CatalogPorts {
         inputs: Arc::new(inputs),
         file: Arc::new(FileOverride::in_namespace(namespace)),
         accepted: Arc::new(FileAcceptedOverride::in_namespace(namespace)),
@@ -32,8 +33,10 @@ pub(super) fn start(auth_directory: &Path) -> Result<Arc<CatalogService>, RunErr
             |path| Arc::new(FileOverride::at(path)),
         ),
         enablements: Arc::new(FileEnablements::in_namespace(namespace)),
-    })
-    .map_err(|error| RunError::Agent(error.to_string()))?;
+    };
+    let service = Run::of_work("catalog_start")
+        .within(|| CatalogService::start(ports))
+        .map_err(|error| RunError::Agent(error.to_string()))?;
     if let Some(problem) = nessa_catalog::application::CatalogReader::current(service.catalog())
         .override_state()
         .problem()

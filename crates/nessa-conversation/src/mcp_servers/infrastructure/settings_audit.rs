@@ -14,9 +14,11 @@
 use crate::mcp_servers::application::{
     AuditUnavailable, AuditedServer, InspectCut, LiveSetOutcome, McpServerAction, McpServerAudit,
     McpServerAuditPhase, McpServerAuditRecord, McpServerCause, McpServerOutcome, ServerNames,
+    AUTHORIZATION_HELD,
 };
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 use std::{io::Write, path::PathBuf, sync::Arc};
 
@@ -100,11 +102,7 @@ fn stored(record: &McpServerAuditRecord) -> Value {
                 "outcome": "applied",
                 "before": names(before),
                 "after": names(after),
-                "liveSet": match live_set {
-                    LiveSetOutcome::Replaced => "replaced",
-                    LiveSetOutcome::Withdrawn => "withdrawn",
-                    LiveSetOutcome::Kept => "kept",
-                },
+                "liveSet": live(*live_set),
                 "durable": durable,
             }),
         ),
@@ -127,12 +125,7 @@ fn stored(record: &McpServerAuditRecord) -> Value {
             json!({
                 "outcome": "inspected",
                 "tools": tools,
-                "cut": cut.map(|cut| match cut {
-                    InspectCut::Tools => "tools",
-                    InspectCut::Ui => "ui",
-                    InspectCut::Bytes => "bytes",
-                    InspectCut::Stopping => "stopping",
-                }),
+                "cut": cut.map(cut_at),
             }),
         ),
     };
@@ -188,6 +181,101 @@ impl McpServerAudit for DurableMcpServerAudit {
         // One change, one record of each phase: a name taken is a fault.
         file.publish(&self.directory.join(format!("{id}.json")))
             .map_err(|_| AuditUnavailable)?;
-        sync_directory(&self.directory).map_err(|_| AuditUnavailable)
+        sync_directory(&self.directory).map_err(|_| AuditUnavailable)?;
+        Run::here().raise(fact(record));
+        Ok(())
+    }
+}
+
+fn fact(record: &McpServerAuditRecord) -> Fact {
+    use McpServerAction::{Inspect, Remove, Save};
+    let action = record.request.action;
+    let named = |save, remove, inspect| {
+        Fact::new(match action {
+            Save => save,
+            Remove => remove,
+            Inspect => inspect,
+        })
+    };
+    let failed = |reason| {
+        named(
+            "mcp_server.save_failed",
+            "mcp_server.remove_failed",
+            "mcp_server.inspect_failed",
+        )
+        .word("failure", reason)
+    };
+    let outcome = match &record.phase {
+        McpServerAuditPhase::Requested => {
+            return named(
+                "mcp_server.save_requested",
+                "mcp_server.remove_requested",
+                "mcp_server.inspect_requested",
+            )
+        }
+        McpServerAuditPhase::Outcome(outcome) => outcome,
+    };
+    match outcome {
+        McpServerOutcome::Applied {
+            live_set, durable, ..
+        } => named(
+            "mcp_server.saved",
+            "mcp_server.removed",
+            "mcp_server.inspected",
+        )
+        .word("live_set", live(*live_set))
+        .word("durable", yes_or_no(*durable)),
+        McpServerOutcome::Refused { reason, .. } => named(
+            "mcp_server.save_refused",
+            "mcp_server.remove_refused",
+            "mcp_server.inspect_failed",
+        )
+        .word("failure", reason),
+        McpServerOutcome::Failed {
+            reason: AUTHORIZATION_HELD,
+            ..
+        } => named(
+            "mcp_server.saved_not_in_use",
+            "mcp_server.removed_not_shut_out",
+            "mcp_server.inspect_failed",
+        )
+        .word("failure", AUTHORIZATION_HELD),
+        McpServerOutcome::Failed { reason, .. } => failed(reason),
+        McpServerOutcome::InspectFailed { reason, started } => {
+            failed(reason).word("started", yes_or_no(*started))
+        }
+        McpServerOutcome::Inspected { tools, cut } => {
+            let inspected = Fact::new("mcp_server.inspected")
+                .number("tools", u64::try_from(*tools).unwrap_or(u64::MAX));
+            match cut {
+                Some(cut) => inspected.word("cut", cut_at(*cut)),
+                None => inspected,
+            }
+        }
+    }
+}
+
+fn yes_or_no(is: bool) -> &'static str {
+    if is {
+        "yes"
+    } else {
+        "no"
+    }
+}
+
+fn live(set: LiveSetOutcome) -> &'static str {
+    match set {
+        LiveSetOutcome::Replaced => "replaced",
+        LiveSetOutcome::Withdrawn => "withdrawn",
+        LiveSetOutcome::Kept => "kept",
+    }
+}
+
+fn cut_at(cut: InspectCut) -> &'static str {
+    match cut {
+        InspectCut::Tools => "tools",
+        InspectCut::Ui => "ui",
+        InspectCut::Bytes => "bytes",
+        InspectCut::Stopping => "stopping",
     }
 }
