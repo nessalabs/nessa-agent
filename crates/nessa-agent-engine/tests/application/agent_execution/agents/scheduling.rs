@@ -1385,9 +1385,9 @@ async fn report_modes_keep_final_and_suspend_pending_work_semantics() {
             let agent = agent.clone();
             async move {
                 if suspend {
-                    agent.suspend_report(actor()).await
+                    agent.close_report(Close::ForRestart, actor()).await
                 } else {
-                    agent.close_report(actor()).await
+                    agent.close_report(Close::Now, actor()).await
                 }
             }
         });
@@ -1429,7 +1429,7 @@ async fn report_retains_failed_pending_cancellation_separately_from_cleanup() {
         .unwrap();
     let closing = tokio::spawn({
         let agent = agent.clone();
-        async move { agent.close_report(actor()).await }
+        async move { agent.close_report(Close::Now, actor()).await }
     });
     waiting.await.unwrap();
     drop(invocation);
@@ -1444,7 +1444,7 @@ async fn report_retains_failed_pending_cancellation_separately_from_cleanup() {
     assert_eq!(audit.attempts.lock().unwrap().len(), 2);
     assert!(first.wait().await.is_err());
     assert_eq!(second.wait().await, Err(AgentError::Closed));
-    let retried = agent.close_report(actor()).await.unwrap();
+    let retried = agent.close_report(Close::Now, actor()).await.unwrap();
     assert!(
         retried.scheduling().is_ok(),
         "actual original audit receipt is now acknowledged"
@@ -1464,7 +1464,7 @@ async fn report_retains_failed_pending_cancellation_separately_from_cleanup() {
         .unwrap()
         .acknowledged()));
     assert!(agent
-        .close_report(actor())
+        .close_report(Close::Now, actor())
         .await
         .unwrap()
         .scheduling()
@@ -1509,7 +1509,7 @@ async fn close_report_bounds_bulk_cancellation_debt_without_releasing_its_facts(
     }
     let closing = tokio::spawn({
         let agent = agent.clone();
-        async move { agent.close_report(actor()).await }
+        async move { agent.close_report(Close::Now, actor()).await }
     });
     for receipt in receipts {
         assert!(

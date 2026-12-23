@@ -7,7 +7,7 @@
 use super::audit_observation::{AuditObservationFailure, AUDIT_OBSERVATION_TIMEOUT};
 use super::lifecycle::{SessionLifecycle, WorkGeneration, WorkPermit};
 use super::submissions::{self, Settlement, SubmissionReceipt};
-use super::{Agent, AgentCloseReport, AgentError, AttachmentPhase, AttachmentRequest};
+use super::{Agent, AgentCloseReport, AgentError, AttachmentPhase, AttachmentRequest, Close};
 use crate::agent_execution::{
     caller_wake::{contain_caller_wake, CallerWaiter},
     executions::{
@@ -217,15 +217,6 @@ pub enum QueueRemoval {
     Removed,
     /// Unknown, already removed, dispatched, or injected. No effect was undone.
     NotPending,
-}
-
-/// Whether a close ends the work it stops, or leaves it owed for the next start.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum CloseMode {
-    /// A person or the host ended this agent's work.
-    Final,
-    /// The host stopped for its own shutdown; stopped work is resumed later.
-    Suspend,
 }
 
 pub(super) struct Scheduler {
@@ -2603,7 +2594,7 @@ impl Agent {
     pub(super) async fn close_scheduled(
         &self,
         actor: ActionContext,
-        mode: CloseMode,
+        mode: Close,
     ) -> Result<CloseOutcome, AgentError> {
         self.close_scheduled_report(actor, mode)
             .await?
@@ -2750,7 +2741,7 @@ impl Agent {
     pub(super) async fn close_scheduled_report(
         &self,
         actor: ActionContext,
-        mode: CloseMode,
+        mode: Close,
     ) -> Result<AgentCloseReport, AgentError> {
         let agent = self.clone();
         let waiter = CallerWaiter::Close(self.inner.manager.id().clone());
@@ -2758,8 +2749,9 @@ impl Agent {
             waiter,
             tokio::spawn(async move {
                 let attempt = match mode {
-                    CloseMode::Final => agent.start_shutdown(SessionCloseRequest::Explicit(actor)),
-                    CloseMode::Suspend => agent.inner.lifecycle.start_suspend(actor),
+                    Close::WhenIdle => agent.inner.lifecycle.start_stop_when_idle(actor).await,
+                    Close::Now => agent.start_shutdown(SessionCloseRequest::Explicit(actor)),
+                    Close::ForRestart => agent.inner.lifecycle.start_suspend(actor),
                 };
                 let (cause, actor) = match &attempt.request {
                     SessionCloseRequest::Explicit(actor) => (

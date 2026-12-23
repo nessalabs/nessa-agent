@@ -7,11 +7,11 @@ use super::{
     },
     audit_observation::AuditObserver,
     lifecycle::{SessionLifecycle, WorkPermit},
-    scheduling::{ActiveInvocation, CloseMode, Scheduler},
+    scheduling::{ActiveInvocation, Scheduler},
 };
 use crate::agent_execution::agents::{
     AgentCloseReport, AgentError, AgentFuture, AgentInitializationError, AttachmentFailureCode,
-    AttachmentPhase, AttachmentStatus, OwnedLifetime,
+    AttachmentPhase, AttachmentStatus, Close, OwnedLifetime,
 };
 use crate::agent_execution::caller_wake::{contain_caller_wake, CallerWaiter};
 use crate::agent_execution::executions::{
@@ -742,7 +742,7 @@ impl Agent {
         let permit = self
             .inner
             .lifecycle
-            .accept_control()
+            .accept_setting()
             .map_err(ProviderOperationFailure::before_effect)?;
         let control = self.configuration_control(
             &permit,
@@ -974,7 +974,7 @@ impl Agent {
             };
             ProviderOperationFailure::new(error, state)
         };
-        let permit = self.inner.lifecycle.accept_control().map_err(unavailable)?;
+        let permit = self.inner.lifecycle.accept_setting().map_err(unavailable)?;
         let attached = self
             .inner
             .lifecycle
@@ -3100,7 +3100,7 @@ impl Agent {
     /// a panic from it is logged and does not affect the operation. See
     /// "Caller wakers" in docs/agent_execution/lifecycle.md.
     pub fn close(&self, actor: ActionContext) -> AgentFuture<'_, CloseOutcome> {
-        Box::pin(async move { self.close_scheduled(actor, CloseMode::Final).await })
+        Box::pin(async move { self.close_scheduled(actor, Close::Now).await })
     }
 
     /// [`Self::close`] for the host's own shutdown or restart, not to end this
@@ -3116,14 +3116,23 @@ impl Agent {
     /// a panic from it is logged and does not affect the operation. See
     /// "Caller wakers" in docs/agent_execution/lifecycle.md.
     pub fn suspend(&self, actor: ActionContext) -> AgentFuture<'_, CloseOutcome> {
-        Box::pin(async move { self.close_scheduled(actor, CloseMode::Suspend).await })
+        Box::pin(async move { self.close_scheduled(actor, Close::ForRestart).await })
     }
 
-    /// Close with this supervised transaction's complete cleanup and scheduling report.
+    /// Close the way `how` says, and report what was released and recorded.
     ///
-    /// `actor` supplies host-verified cancellation attribution. This shares the
+    /// [`Close::WhenIdle`] takes no new message or setting from here on, and
+    /// waits for the messages already taken: the queue still runs and their
+    /// reviews can still be answered. A message that fails ends the ones queued
+    /// behind it, as it always does, and the close goes on. It has no time limit,
+    /// and a message queued before the program was started waits for that start. A
+    /// caller that does not want to wait any longer closes again with [`Close::Now`] or
+    /// [`Close::ForRestart`]; both calls then answer with that close.
+    ///
+    /// `actor` supplies host-verified cancellation attribution, and the first
+    /// one to close is the one recorded. This shares the
     /// lifecycle shutdown owner and first cause with [`Self::close`]; dropping
-    /// the caller stops waiting, not cleanup. The Tokio runtime must stay alive.
+    /// the caller stops waiting, not the close. The Tokio runtime must stay alive.
     /// The outer error means the supervised transaction did not return a report.
     /// Inspect the complete resources value, not just its physical outcome:
     /// executable-use release can remain pending after the process is gone.
@@ -3133,23 +3142,21 @@ impl Agent {
     ///
     /// ```no_run
     /// # async fn close(agent: &nessa_agent_engine::agent_execution::agents::Agent) -> Result<(), nessa_agent_engine::agent_execution::agents::AgentError> {
+    /// use nessa_agent_engine::agent_execution::agents::Close;
     /// use nessa_agent_engine::agent_execution::permissions::ActionContext;
-    /// let report = agent.close_report(ActionContext::new("owner", "host", "close")?).await?;
+    /// let actor = ActionContext::new("owner", "host", "close")?;
+    /// let report = agent.close_report(Close::WhenIdle, actor).await?;
     /// let resources = report.cleanup().resources();
     /// let _ = resources;
     /// report.into_result()?;
     /// # Ok(()) }
     /// ```
-    pub fn close_report(&self, actor: ActionContext) -> AgentFuture<'_, AgentCloseReport> {
-        Box::pin(async move { self.close_scheduled_report(actor, CloseMode::Final).await })
-    }
-
-    /// Suspend with this supervised transaction's complete cleanup and scheduling report.
-    /// Attribution, runtime lifetime, caller cancellation and report failures
-    /// follow [`Self::close_report`]. Pending work retains the original suspend
-    /// semantics of [`Self::suspend`]; this adds no shutdown owner or retry.
-    pub fn suspend_report(&self, actor: ActionContext) -> AgentFuture<'_, AgentCloseReport> {
-        Box::pin(async move { self.close_scheduled_report(actor, CloseMode::Suspend).await })
+    pub fn close_report(
+        &self,
+        how: Close,
+        actor: ActionContext,
+    ) -> AgentFuture<'_, AgentCloseReport> {
+        Box::pin(async move { self.close_scheduled_report(actor, how).await })
     }
 
     /// Install ownership participation once, before attachment authorization.
@@ -3170,10 +3177,10 @@ impl Agent {
         Box::pin(async move {
             let gate = self.inner.lifecycle.owned_gate();
             let Some(gate) = gate else {
-                return self.close_scheduled(actor, CloseMode::Final).await;
+                return self.close_scheduled(actor, Close::Now).await;
             };
             let seal = gate.seal_for_host(&actor).await;
-            let cleanup = self.close_scheduled(actor, CloseMode::Final).await;
+            let cleanup = self.close_scheduled(actor, Close::Now).await;
             let descendants = gate.join_descendants().await;
             combine_owned_close(seal, cleanup, descendants)
         })

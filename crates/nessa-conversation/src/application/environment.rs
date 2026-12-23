@@ -37,7 +37,7 @@ use crate::timer::clock;
 use futures_util::FutureExt;
 use nessa_auth::application::ports::Clock;
 use nessa_sdk::application::agent_execution::{
-    agents::{Agent, AgentError},
+    agents::{Agent, AgentError, Close},
     permissions::ActionContext,
     providers::{
         AgentProvider, ApprovalMode, CleanupReport, CloseOutcome, ExecutionEventStream,
@@ -997,10 +997,11 @@ impl LiveLease {
             })
             .await;
         self.fence.ending();
-        let close = match end {
-            AgentEnd::Close => agent.close_report(actor.clone()),
-            AgentEnd::Suspend => agent.suspend_report(actor.clone()),
+        let how = match end {
+            AgentEnd::Close => Close::Now,
+            AgentEnd::Suspend => Close::ForRestart,
         };
+        let close = agent.close_report(how, actor.clone());
         tokio::pin!(close);
         let within = tokio::select! {
             result = &mut close => Some(result),
@@ -1021,10 +1022,7 @@ impl LiveLease {
                 .as_ref()
                 .is_ok_and(|report| !report.cleanup().is_confirmed())
         {
-            let retry = match end {
-                AgentEnd::Close => agent.close_report(actor),
-                AgentEnd::Suspend => agent.suspend_report(actor),
-            };
+            let retry = agent.close_report(how, actor);
             if let Ok(retried) = nessa_timer::clock::timeout_at(release_deadline, retry).await {
                 result = match (result, retried) {
                     (Ok(first), Ok(retry)) => Ok(first.after_retry(retry)),

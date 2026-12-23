@@ -19,9 +19,9 @@ model:
   config: tla/services/sdk/AgentHandles.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T08:43:30.227Z
+  date: 2026-12-23T16:49:39.864Z
   config: tla/services/sdk/AgentHandles.cfg
-  modelDigest: 39fa048837fc46cc608d1e21a487a2f8fb797380962599d8cf24ef0bc7657b70
+  modelDigest: 72b77160cfb2e6ece07f93cac864f7fcd16a02bd5df20ceb733e7698ab88bb34
   states: 863
   held:
     - TypeOK
@@ -76,7 +76,8 @@ stateDiagram-v2
     Closed --> [*]
 ```
 
-`Draining` is the one state today's lifecycle does not have. `Stuck` covers two
+`Draining` is `draining` in the lifecycle's one `State`: it stays set while the
+program is restarted, and the stop that ends it answers everyone waiting. `Stuck` covers two
 of today's: a cleanup that did not finish (`awaits_close`), and a program that
 could not be started again.
 
@@ -113,7 +114,8 @@ lists it under `recovery()`.
 | close when idle | close now | live turns are cut with the second close's cause; both calls answer |
 | close now | any other close | the turns keep the first cause; both calls get one report |
 | a review waits | close when idle | the review can still be answered; the close waits for it |
-| the program dies | close when idle | queued turns run after recovery, or end if recovery fails |
+| the program dies | close when idle | the running turn fails, the turns queued behind it end and stay owed, and the close goes on; one still being saved runs after recovery, or ends if recovery fails |
+| a turn was queued before the program was started | close when idle | the close waits for that start, or for a close that cuts |
 | cleanup fails | the close call | it answers with what is left; it never waits for a retry |
 
 Close when idle has no time limit of its own. A caller that wants one closes
