@@ -108,13 +108,13 @@ function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () =>
         unreachable: !list.ok,
       }))
     }
-    loadRef.current = () => void load()
-    void load()
     const stopWaiting = gateway.onWaiting((introduced) => {
       if (!live) return
       heard = reads.ask()
       setRead((last) => ({ ...last, introduced }))
     })
+    loadRef.current = () => void load()
+    void load()
     return () => {
       live = false
       loadRef.current = () => undefined

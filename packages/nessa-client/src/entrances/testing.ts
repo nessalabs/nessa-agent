@@ -43,7 +43,14 @@ export const refusing = (
 export const losing = (): NessaConnectionClosedError =>
   new NessaConnectionClosedError(1006, "")
 
-export function answeringClient(answers: Answers): AnsweringClient {
+const unhandled = (mistake: unknown): void => {
+  void Promise.reject(mistake)
+}
+
+export function answeringClient(
+  answers: Answers,
+  report: (mistake: unknown) => void = unhandled,
+): AnsweringClient {
   const asked: Asked[] = []
   let requests = 0
   const sender: RequestSender = {
@@ -51,7 +58,11 @@ export function answeringClient(answers: Answers): AnsweringClient {
       const answer = Object.hasOwn(answers, method)
         ? (answers as Record<string, (params: unknown) => unknown>)[method]
         : undefined
-      if (!answer) throw new Error(`The test answers no ${method}`)
+      if (!answer) {
+        const mistake = new Error(`The test answers no ${method}`)
+        report(mistake)
+        throw mistake
+      }
       asked.push({ method, params })
       void Promise.resolve()
         .then(() => answer(params))
@@ -61,6 +72,7 @@ export function answeringClient(answers: Answers): AnsweringClient {
             if (error instanceof NessaRpcError) return hear({ type: "refused", error })
             if (error instanceof NessaConnectionClosedError)
               return hear({ type: "lost", error })
+            report(error)
             const failed = new NessaRpcError("test_answer_failed", String(error))
             hear({ type: "refused", error: failed })
           },

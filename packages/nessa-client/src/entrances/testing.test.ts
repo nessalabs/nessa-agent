@@ -1,4 +1,4 @@
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 import { CallFailed, Refusal } from "../application/call-errors.js"
 import { answeringClient, losing, refusing } from "./testing.js"
 
@@ -29,12 +29,16 @@ it("[GROUPS-008|test|as-the-real-one] sends, reads and refuses as the real clien
 })
 
 it("[GROUPS-008|test|answers-the-contract] does not take an answer the gateway could not give", async () => {
-  const { calls } = answeringClient({
-    "share.list": () => ({ shares: [], serverNowMs: "now" }) as never,
-    "share.revoke": () => {
-      throw losing()
+  const report = vi.fn()
+  const { calls } = answeringClient(
+    {
+      "share.list": () => ({ shares: [], serverNowMs: "now" }) as never,
+      "share.revoke": () => {
+        throw losing()
+      },
     },
-  })
+    report,
+  )
   await expect(
     calls.sharing.listShares({ resource: share.resource }),
   ).rejects.toMatchObject({ name: "CallFailed", reason: "unreadable" })
@@ -45,23 +49,32 @@ it("[GROUPS-008|test|answers-the-contract] does not take an answer the gateway c
   await expect(calls.sharing.listShareOffers()).rejects.toThrow(
     "The test answers no share.offers",
   )
+  expect(report).toHaveBeenCalledExactlyOnceWith(
+    new Error("The test answers no share.offers"),
+  )
 })
 
 it("[GROUPS-008|test|answers-the-contract] ends a call whose answer failed, and asks a lost read again", async () => {
   let reads = 0
-  const { calls, asked } = answeringClient({
-    "share.offers": () => {
-      throw new Error("a mistake in the test")
+  const mistake = new Error("a mistake in the test")
+  const report = vi.fn()
+  const { calls, asked } = answeringClient(
+    {
+      "share.offers": () => {
+        throw mistake
+      },
+      "share.list": () => {
+        reads += 1
+        if (reads === 1) throw losing()
+        return { shares: [], serverNowMs: 1 }
+      },
     },
-    "share.list": () => {
-      reads += 1
-      if (reads === 1) throw losing()
-      return { shares: [], serverNowMs: 1 }
-    },
-  })
+    report,
+  )
   await expect(calls.sharing.listShareOffers()).rejects.toMatchObject({
     code: "test_answer_failed",
   })
+  expect(report).toHaveBeenCalledExactlyOnceWith(mistake)
   await calls.sharing.listShares({ resource: share.resource })
   expect(asked.map(({ method }) => method)).toEqual([
     "share.offers",

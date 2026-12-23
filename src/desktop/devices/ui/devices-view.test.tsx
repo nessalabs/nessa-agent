@@ -330,17 +330,18 @@ it("reads again every poll while open", async () => {
   await act(async () => root.unmount())
 })
 
+const phone: IntroducedPhone = {
+  invitationId: "i",
+  deviceKey: "k",
+  deviceName: "Mira’s iPhone",
+  platform: "iPhone",
+  fingerprint: "f",
+  shortFingerprint: "f",
+  requestedAtMs: 1,
+  expiresAtMs: 2_000_000,
+}
+
 it("keeps what a later read and a push said when an earlier read answers last", async () => {
-  const phone: IntroducedPhone = {
-    invitationId: "i",
-    deviceKey: "k",
-    deviceName: "Mira’s iPhone",
-    platform: "iPhone",
-    fingerprint: "f",
-    shortFingerprint: "f",
-    requestedAtMs: 1,
-    expiresAtMs: 2_000_000,
-  }
   type Answered = Awaited<ReturnType<DevicesGateway["introduced"]>>
   const answers: ((read: Answered) => void)[] = []
   let push: (phones: readonly IntroducedPhone[]) => void = () => {}
@@ -361,6 +362,19 @@ it("keeps what a later read and a push said when an earlier read answers last", 
   await act(async () => answers[2]?.({ ok: true, value: [phone] }))
   expect(host.textContent).not.toContain("Mira’s iPhone")
   await act(async () => push([phone]))
+  expect(host.textContent).toContain("Mira’s iPhone")
+  await act(async () => root.unmount())
+})
+
+it("takes its own first read over the waiting phones it was handed on opening", async () => {
+  const { gateway } = fakeGateway({
+    introduced: async () => ({ ok: true, value: [phone] }),
+    onWaiting: (listener) => {
+      listener([])
+      return () => {}
+    },
+  })
+  const { host, root } = await mount(gateway)
   expect(host.textContent).toContain("Mira’s iPhone")
   await act(async () => root.unmount())
 })
