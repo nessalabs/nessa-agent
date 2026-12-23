@@ -36,8 +36,8 @@ use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_projection::CommittedCursor;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
-    product_event, product_method, ConversationListed,
-    ConversationSubscribeResult, ConversationSubscriptionEndReason, ConversationSubscriptionEnded,
+    product_event, product_method, ConversationListed, ConversationSubscribeResult,
+    ConversationSubscriptionEndReason, ConversationSubscriptionEnded,
     ConversationSubscriptionErrorCode, ConversationView, ConversationViewCursor,
     ConversationViewed, MAX_PAYLOAD_BYTES, SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
 };
@@ -528,10 +528,9 @@ pub(super) async fn authorize_batch(
             (None, admitted)
         }
         Target::List { .. } => (Some(read_access::admit_list(state, &current).await?), None),
-        Target::Agents
-        | Target::Grants { .. }
-        | Target::Issues { .. }
-        | Target::Artifact(_) => (None, None),
+        Target::Agents | Target::Grants { .. } | Target::Issues { .. } | Target::Artifact(_) => {
+            (None, None)
+        }
     };
     Ok(BatchAdmission {
         session: current,
@@ -645,9 +644,7 @@ async fn read_batch(
                 | Target::Issues { .. }
                 | Target::Artifact(_),
                 _,
-            ) => {
-                return Err("invalid_request".to_owned())
-            }
+            ) => return Err("invalid_request".to_owned()),
             (Target::Agents, _) => {
                 // Read under the permit, as `agents.list` is: one change
                 // wakes every follower at once.

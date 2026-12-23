@@ -1,7 +1,6 @@
 use super::delivery::{Deadline, Outgoing};
 use super::target::{
-    backoff, by_reply, code_of, retry_after, Run, Sent, Target, DELIVERY_TIMEOUT,
-    LIST_REREAD_FLOOR,
+    backoff, by_reply, code_of, retry_after, Run, Sent, Target, DELIVERY_TIMEOUT, LIST_REREAD_FLOOR,
 };
 use crate::conversation::application::{
     ArtifactIndexEntry, ConversationError, ConversationService,

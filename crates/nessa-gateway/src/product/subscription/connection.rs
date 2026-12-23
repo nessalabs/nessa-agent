@@ -16,13 +16,14 @@ use crate::product::{
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
-    product_method, ArtifactSubscribeParams, ArtifactUnsubscribeParams, ConversationSubscribeEventsParams, ConversationSubscribeListParams,
+    product_method, ArtifactSubscribeParams, ArtifactUnsubscribeParams,
+    ConversationSubscribeEventsParams, ConversationSubscribeListParams,
     ConversationSubscribeParams, ConversationSubscribeResult, ConversationSubscriptionErrorCode,
     ConversationUnsubscribeParams, GrantStreamCursor, GrantsPageParams, GrantsSubscribeParams,
     GrantsUnsubscribeParams, IssuePageParams, IssueSubscribeParams, IssueUnsubscribeParams,
-    MAX_CONNECTION_ARTIFACT_SUBSCRIPTIONS, MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_CONNECTION_GRANT_SUBSCRIPTIONS,
-    MAX_CONNECTION_ISSUE_SUBSCRIPTIONS, MAX_CONNECTION_LIST_SUBSCRIPTIONS,
-    MAX_EVENT_SUBSCRIPTION_KINDS, MIN_EVENT_SUBSCRIPTION_KINDS,
+    MAX_CONNECTION_ARTIFACT_SUBSCRIPTIONS, MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS,
+    MAX_CONNECTION_GRANT_SUBSCRIPTIONS, MAX_CONNECTION_ISSUE_SUBSCRIPTIONS,
+    MAX_CONNECTION_LIST_SUBSCRIPTIONS, MAX_EVENT_SUBSCRIPTION_KINDS, MIN_EVENT_SUBSCRIPTION_KINDS,
     NON_NULL_EVENT_SUBSCRIPTION_OPTIONS, UNIQUE_EVENT_SUBSCRIPTION_KINDS,
 };
 use nessa_protocol::product::passive_read::decimal_u64;
@@ -303,7 +304,8 @@ impl ConnectionSubscriptions {
                 owner: params.owner.map(|owner| (owner.kind, owner.id)),
             }
         } else if frame.method == product_method::ARTIFACT_SUBSCRIBE {
-            let Ok(params) = serde_json::from_value::<ArtifactSubscribeParams>(frame.params.clone())
+            let Ok(params) =
+                serde_json::from_value::<ArtifactSubscribeParams>(frame.params.clone())
             else {
                 return Some(invalid());
             };
