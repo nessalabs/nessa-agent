@@ -1,16 +1,17 @@
 use nessa_cloud_contract::{
     AccountKey, AccountKeyLock, AccountPublicKey, ArtifactKey, EarlierSecret, KeyRef, LockedKey,
-    ServerAccess, VECTORS,
+    ServerAccess, WebhookContent, VECTORS,
 };
 use nessa_cloud_sealing::{
     account_key_statement, approval_number, approval_promise, artifact_key_statement, bound,
     can_be_locked_for, check_code, copy_statement, device_statement, from_text, from_text_32,
-    lock_account_secret, lock_artifact_key, lock_sign_in, next_account_key_statement,
-    open_account_secret, open_artifact_key, open_content, open_sign_in, public_half, seal_content,
-    sign_as_device, signed_by, signing_half, to_text, AccountKeys, AccountSecret, AccountSecretFor,
-    AccountSecretLock, Answering, ApprovalNonce, ArtifactKeyLock, ArtifactSecret, Asking,
-    CopyStatement, DeviceStatement, Entropy, Field, Halves, SealingProblem, SealingSecret,
-    SignInLock, SigningSecret, CONTENT_OVERHEAD,
+    lock_account_secret, lock_artifact_key, lock_sign_in, lock_webhook, next_account_key_statement,
+    open_account_secret, open_artifact_key, open_content, open_sign_in, open_webhook,
+    padded_length, public_half, seal_content, sign_as_device, signed_by, signing_half, to_text,
+    AccountKeys, AccountSecret, AccountSecretFor, AccountSecretLock, Answering, ApprovalNonce,
+    ArtifactKeyLock, ArtifactSecret, Asking, CopyStatement, DeviceStatement, Entropy, Field,
+    Halves, SealingProblem, SealingSecret, SignInLock, SigningSecret, WebhookLock,
+    CONTENT_OVERHEAD,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -305,6 +306,82 @@ fn the_answer_to_a_sign_in_opens_only_for_the_one_that_asked() {
             output,
             "{name}"
         );
+    }
+}
+
+#[test]
+fn a_webhook_opens_only_for_its_computer_as_the_one_that_came() {
+    let inbox = serde_json::from_str::<Value>(VECTORS).unwrap()["inbox"].clone();
+    let given = &inbox["webhook"];
+    let place = &given["place"];
+    let lock = WebhookLock {
+        account: text(&place["account"]),
+        device: text(&place["device"]),
+        hook: text(&place["hook"]),
+        webhook: text(&place["webhook"]),
+        received_at_ms: place["receivedAtMs"].as_u64().unwrap(),
+    };
+    let secret = sealing_secret(&given["sealingSecret"]);
+    let opened = open_webhook(&secret, lock, text(&given["locked"])).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<WebhookContent>(&opened).unwrap(),
+        read(&given["content"])
+    );
+
+    let sealing = from_text_32(text(&given["sealing"])).unwrap();
+    let content = vec![7; 100_000];
+    let made = lock_webhook(&System, &content, lock, &sealing).unwrap();
+    assert_eq!(
+        *open_webhook(&secret, lock, &made).unwrap(),
+        content,
+        "one made here"
+    );
+
+    let other = |name, lock| {
+        let refused = open_webhook(&secret, lock, &made).unwrap_err();
+        assert_eq!(refused, SealingProblem::CannotOpen, "{name}");
+    };
+    other(
+        "account",
+        WebhookLock {
+            account: "x",
+            ..lock
+        },
+    );
+    other(
+        "device",
+        WebhookLock {
+            device: "x",
+            ..lock
+        },
+    );
+    other("hook", WebhookLock { hook: "x", ..lock });
+    other(
+        "webhook",
+        WebhookLock {
+            webhook: "x",
+            ..lock
+        },
+    );
+    other(
+        "time",
+        WebhookLock {
+            received_at_ms: 0,
+            ..lock
+        },
+    );
+    assert_eq!(
+        open_webhook(&SealingSecret::random(&System).unwrap(), lock, &made).unwrap_err(),
+        SealingProblem::CannotOpen,
+        "another computer's key"
+    );
+    assert_eq!(
+        lock_webhook(&Dry, &content, lock, &sealing).unwrap_err(),
+        SealingProblem::NoRandomness
+    );
+    for pair in inbox["padded"].as_array().unwrap() {
+        let [length, padded] = [&pair[0], &pair[1]].map(|one| one.as_u64().unwrap() as usize);
+        assert_eq!(padded_length(length), padded);
     }
 }
 

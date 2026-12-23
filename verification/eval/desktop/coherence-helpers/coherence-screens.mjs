@@ -3185,6 +3185,23 @@ export const screens = [
     await page.locator("[data-library-results='list']").waitFor()
   }),
   {
+    ...libraryActions("folders-over-a-list", async (page) => {
+      await page.getByRole("radio", { name: "List" }).click()
+      await page.locator("[data-library-results='list']").waitFor()
+    }),
+    check: (page) =>
+      page.evaluate(() => {
+        const middle = (selector) => {
+          const box = document.querySelector(selector).getBoundingClientRect()
+          return (box.left + box.right) / 2
+        }
+        const [folder, file] = [".glass-folder", ".library-row-icon"].map(middle)
+        return Math.abs(folder - file) <= 0.5
+          ? []
+          : [`the folder's middle is at ${folder} px and the file icons' at ${file} px`]
+      }),
+  },
+  {
     name: "library-type-menu",
     page: "/desktop.html",
     ready: css.workspace,

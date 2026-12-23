@@ -67,7 +67,7 @@ pub(super) async fn dispatch(
     };
     let id = frame.id.clone();
     let caller = caller(session);
-    let builders = &routes.builders;
+    let builders = routes.builders.for_one_sign_in().await;
     let answered = match frame.method.as_str() {
         "page.people" => {
             asked::<PagePeopleParams>(frame.params, async |params| {

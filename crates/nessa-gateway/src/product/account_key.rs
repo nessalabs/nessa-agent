@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use nessa_account_key::application::{
-    AccountKeeper, Admitted, Caller, Change, ChangeProblem, DeviceView, Initiator, Status,
+    AccountKeeper, Caller, Change, ChangeProblem, DeviceView, Holding, Initiator, Status,
     StatusView,
 };
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem, APPROVAL_LASTS_MS};
@@ -89,9 +89,9 @@ async fn answer(
         params => {
             let (request_id, change) =
                 change_of(params).ok_or(AccountKeyErrorCode::InvalidRequest)?;
-            let (admitted, change) = its_person(state, session, routes, change).await?;
+            let (holding, change) = its_person(state, session, routes, change).await?;
             let by = caller(session);
-            let changed = makes(routes, by, admitted, request_id.clone(), change).await?;
+            let changed = makes(routes, by, holding, request_id.clone(), change).await?;
             Ok(success(
                 &id,
                 &AccountKeyChangeResult {
@@ -108,17 +108,19 @@ async fn its_person(
     session: &AuthenticatedSession,
     routes: &AccountKeyRoutes,
     change: Change,
-) -> Result<(Admitted, Change), Refused<AccountKeyErrorCode>> {
+) -> Result<(Arc<Holding>, Change), Refused<AccountKeyErrorCode>> {
     let signed_in = routes.keeper.signed_in();
     let Refusal { why, of } =
         match admits_its_person(state, session, signed_in, "accountKey.manage").await {
-            Ok(admitted) => return Ok((admitted, change)),
+            Ok(holding) => return Ok((holding, change)),
             Err(refusal) => refusal,
         };
     let known = match why {
         NotAdmitted::VaultLocked => Some(AccountKeyProblem::VaultLocked),
         NotAdmitted::StorageUnavailable => Some(AccountKeyProblem::StorageUnavailable),
-        NotAdmitted::NobodySignedIn => Some(AccountKeyProblem::NotConnected),
+        NotAdmitted::NobodySignedIn | NotAdmitted::SigningOut => {
+            Some(AccountKeyProblem::NotConnected)
+        }
         NotAdmitted::SomebodyElses => None,
     };
     if let Some(of) = of {
@@ -139,13 +141,13 @@ async fn its_person(
 async fn makes(
     routes: &AccountKeyRoutes,
     caller: Caller,
-    admitted: Admitted,
+    holding: Arc<Holding>,
     request: String,
     change: Change,
 ) -> Result<StatusView, AccountKeyErrorCode> {
     let keeper = routes.keeper.clone();
     let changing = tokio::spawn(
-        Run::here().carry(async move { keeper.change(caller, admitted, &request, change).await }),
+        Run::here().carry(async move { keeper.change(caller, holding, &request, change).await }),
     );
     let changed = changing
         .await
@@ -263,9 +265,10 @@ async fn approvals(
 ) -> Result<OutgoingMessage, AccountKeyErrorCode> {
     let order = routes.keeper.admits(by(session)).await.map_err(code_of)?;
     let waiting = routes.keeper.approvals(&order).await.map_err(code_of)?;
+    let pass = order.lets_go();
     let ids: Vec<&str> = waiting.iter().map(|one| one.device.as_str()).collect();
     let names = routes.devices.named(&ids).await;
-    routes.keeper.still(&order).map_err(code_of)?;
+    pass.still().map_err(|over| code_of(over.into()))?;
     let rows = waiting
         .into_iter()
         .zip(names)
@@ -295,6 +298,7 @@ async fn devices(
 ) -> Result<OutgoingMessage, AccountKeyErrorCode> {
     let order = routes.keeper.admits(by(session)).await.map_err(code_of)?;
     let holding = routes.keeper.devices(&order).await.map_err(code_of)?;
+    let pass = order.lets_go();
     let (rows, next) = the_page_after(holding, after.as_deref());
     let others: Vec<&str> = rows
         .iter()
@@ -302,7 +306,7 @@ async fn devices(
         .map(|one| one.device.as_str())
         .collect();
     let mut names = routes.devices.named(&others).await.into_iter();
-    routes.keeper.still(&order).map_err(code_of)?;
+    pass.still().map_err(|over| code_of(over.into()))?;
     let devices = rows
         .iter()
         .filter_map(|one| {

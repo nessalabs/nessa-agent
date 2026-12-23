@@ -9,7 +9,9 @@ use nessa_gateway::nessa_cloud::{
     application::{CloudConnectionWatcher, CloudDeparture, NessaCloudConnections},
     copies::{
         application::CopyKeeper,
-        infrastructure::{AccountCopyKeys, CloudCopyLocks, CopySignIns, StoredArtifacts},
+        infrastructure::{
+            AccountCopyKeys, CloudCopyLocks, CopySignIns, StoredArtifacts, WhileSignedIn,
+        },
     },
     infrastructure::NessaCloudConfig,
 };
@@ -50,7 +52,10 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<Arc<CopyKeeper>> {
             signed_in: account.signed_in.clone(),
             base: config.pages_url.clone(),
         }),
-        service: Arc::new(service),
+        service: Arc::new(WhileSignedIn {
+            service: Arc::new(service),
+            signed_in: account.signed_in.clone(),
+        }),
         keys: Arc::new(AccountCopyKeys::new(account.routes.keeper.clone())),
         source: artifacts,
         store: Arc::new(SqlCopies::new(store)),

@@ -12,7 +12,7 @@ use nessa_cloud_contract::{
 use nessa_timer::clock;
 use tokio::sync::watch;
 
-use super::{keys::hold, Initiator, KeptStore, KeyDirectory, Session, Sessions, StoreProblem};
+use super::{keys::hold, Holding, Initiator, KeptStore, KeyDirectory, Over, Session, StoreProblem};
 use crate::domain::{AccountKeyProblem, KeyServiceProblem};
 
 type Answer<Value> = Result<Value, AccountKeyProblem>;
@@ -99,7 +99,7 @@ impl Pauses {
     }
 }
 
-type Told = Option<((u64, Session), u32)>;
+type Told = Option<(u64, u32)>;
 
 pub(super) struct Ready {
     told: Mutex<Told>,
@@ -133,11 +133,11 @@ impl Ready {
         self.change(|told| *told = None);
     }
 
-    fn tells(&self, who: (u64, Session), version: Option<u32>) {
+    pub(super) fn tells(&self, pass: u64, version: Option<u32>) {
         self.change(|told| match version {
-            Some(version) => *told = Some((who, version)),
+            Some(version) => *told = Some((pass, version)),
             None => {
-                told.take_if(|(whose, _)| *whose == who);
+                told.take_if(|(whose, _)| *whose == pass);
             }
         });
     }
@@ -145,43 +145,44 @@ impl Ready {
 
 #[derive(Clone)]
 pub(super) struct Line {
-    pub(super) session: Session,
-    pub(super) generation: u64,
+    pub(super) holding: Arc<Holding>,
     pub(super) directory: Arc<dyn KeyDirectory>,
-    pub(super) sessions: Arc<dyn Sessions>,
     pub(super) kept: Arc<dyn KeptStore>,
     pub(super) ready: Arc<Ready>,
     pub(super) pauses: Arc<Pauses>,
 }
 
 impl Line {
+    pub(super) fn session(&self) -> &Session {
+        self.holding.pass().session()
+    }
+
+    pub(super) fn generation(&self) -> u64 {
+        self.holding.generation()
+    }
+
     pub(super) fn still(&self) -> Answer<()> {
-        let problem = if self.kept.generation() != Some(self.generation) {
-            AccountKeyProblem::VaultLocked
-        } else if self.sessions.current().as_ref() != Some(&self.session) {
-            AccountKeyProblem::NotConnected
-        } else {
-            return Ok(());
-        };
+        self.holding.still().map_err(|over| self.ends(over))
+    }
+
+    fn ends(&self, over: Over) -> AccountKeyProblem {
         self.tells(None);
-        Err(problem)
+        over.into()
     }
 
     pub(super) fn tells(&self, version: Option<u32>) {
-        self.ready
-            .tells((self.generation, self.session.clone()), version);
+        self.ready.tells(self.holding.pass().number(), version);
     }
 
     pub(super) async fn ask<Value>(
         &self,
         call: impl Future<Output = Result<Value, KeyServiceProblem>>,
     ) -> Answer<Value> {
-        self.still()?;
-        let answer = call.await;
+        let answer = self.holding.while_it_lasts(call).await;
+        let answer = answer.map_err(|over| self.ends(over))?;
         if let Err(KeyServiceProblem::SlowDown { seconds }) = &answer {
-            self.pauses.hears(&self.session.account, *seconds);
+            self.pauses.hears(&self.session().account, *seconds);
         }
-        self.still()?;
         Ok(answer?)
     }
 

@@ -34,6 +34,7 @@ import { probes as artifactDraft } from "./probes/artifact-draft.mjs"
 import { probes as artifactAsk } from "./probes/artifact-ask.mjs"
 import { probes as artifactThreadWorking } from "./probes/artifact-thread-working.mjs"
 import { probes as namedFileNudge } from "./probes/named-file-nudge.mjs"
+import { probes as cloudCall } from "./probes/cloud-call.mjs"
 import { probes as pageBuilders } from "./probes/page-builders.mjs"
 import { probes as artifactRecents } from "./probes/artifact-recents.mjs"
 import { probes as artifactStore } from "./probes/artifact-store.mjs"
@@ -132,6 +133,7 @@ import { probes as accountKeyChoices } from "./probes/account-key-choices.mjs"
 import { probes as accountKeyKeeping } from "./probes/account-key-keeping.mjs"
 import { probes as accountKeyPeople } from "./probes/account-key-people.mjs"
 import { probes as accountKeyUpkeep } from "./probes/account-key-upkeep.mjs"
+import { probes as signInDoor } from "./probes/sign-in-door.mjs"
 import { probes as admissionAnswers } from "./probes/admission-answers.mjs"
 import { probes as githubInstallationTokens } from "./probes/github-installation-tokens.mjs"
 import { probes as githubAppRegistration } from "./probes/github-app-registration.mjs"
@@ -225,6 +227,7 @@ const probes = [
   ...artifactThreadWorking,
   ...namedFileNudge,
   ...artifactRecents,
+  ...cloudCall,
   ...pageBuilders,
   ...artifactStore,
   ...artifactFollow,
@@ -320,6 +323,7 @@ const probes = [
   ...accountKeyKeeping,
   ...accountKeyPeople,
   ...accountKeyUpkeep,
+  ...signInDoor,
   ...admissionAnswers,
   ...githubInstallationTokens,
   ...githubAppRegistration,

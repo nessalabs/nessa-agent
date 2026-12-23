@@ -186,8 +186,7 @@ impl Pages {
         if !was_live && !is_draft {
             return Err(PageProblem::ReleaseNotFound);
         }
-        if !self
-            .world
+        if !session
             .builders
             .release_has_what_is_live(&page, release)
             .await?
@@ -445,7 +444,7 @@ impl Pages {
             }
             Err(refused) => return Err(refused.problem()),
         }
-        self.world
+        session
             .builders
             .page_is_gone(&ask.page)
             .await
@@ -712,8 +711,7 @@ impl Pages {
             .map(|note| note.version);
         let version = match made_here {
             Some(version) => version,
-            None => self
-                .world
+            None => session
                 .builders
                 .version_with(caller, &page.page, &record.artifact, release)
                 .await?

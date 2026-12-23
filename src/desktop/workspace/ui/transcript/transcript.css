@@ -469,6 +469,7 @@
 /* Inline code only: a code block, maths or a diagram draws its own. */
 .workspace-message
   code:not(
+    .workspace-code *,
     [data-slot="code-block"] *,
     [data-slot="math-block"] *,
     [data-slot="mermaid-diagram"] *
@@ -522,8 +523,7 @@
 }
 
 .workspace-code code {
-  padding: 0;
-  background: none;
+  font-family: var(--nessa-font-mono);
   font-size: inherit;
 }
 
