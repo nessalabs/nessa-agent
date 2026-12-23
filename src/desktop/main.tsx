@@ -28,7 +28,7 @@ import {
   assignedAgentReadiness,
   refreshedAgentReadiness,
 } from "../onboarding/adapters/agents"
-import type { NessaClient } from "@nessa/client"
+import type { NessaClient } from "@nessa/client/internal"
 import type { SignInAgent } from "../provider-authentication/model/recovery"
 import * as React from "react"
 import { Provider } from "react-redux"

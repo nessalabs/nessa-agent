@@ -1,4 +1,4 @@
-import { readPermissions, workPermissions } from "@nessa/client"
+import { readPermissions, workPermissions } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import {
   cleanName,

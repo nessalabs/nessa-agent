@@ -684,6 +684,8 @@ export interface ExistingCredentialResult {
 export interface CredentialListResult {
   /** Non-secret credential records returned by the gateway. */
   credentials: ProductCredentialMetadata[]
+  /** Ids, among these credentials, that can do nothing any more and have to be made again: a paired device that no longer holds what its pairing gave, or a credential with no permission this gateway knows. Absent when there is none. */
+  outdated?: string[]
   /** Send as after to read the next page. Absent at the end. */
   next?: string
 }
@@ -13501,39 +13503,8 @@ export const readPermissions = [
   "sessions.history",
   "voice.read",
 ] as const
-/** Every permission a credential may hold. A credential may still list others; they allow nothing. */
-export const knownPermissions: ReadonlySet<string> = new Set([
-  "agents.change",
-  "agents.read",
-  "app.identity",
-  "artifacts.change",
-  "artifacts.read",
-  "credential.manage",
-  "docs.change",
-  "docs.read",
-  "environment.serve",
-  "issues.change",
-  "issues.read",
-  "machines.read",
-  "organization.change",
-  "organization.read",
-  "organization.visit",
-  "plugins.change",
-  "plugins.read",
-  "projects.change",
-  "projects.read",
-  "records.change",
-  "records.read",
-  "sessions.change",
-  "sessions.history",
-  "sessions.read",
-  "sharing.change",
-  "sharing.read",
-  "voice.change",
-  "voice.read",
-  "window.change",
-  "window.read",
-])
+/** What seeing whether the gateway and its agents are well asks for. */
+export const gatewayReaderPermissions = ["machines.read", "agents.read"] as const
 /** What an owner's phone is given, in the order the gateway issues it. */
 export const ownerPhonePermissions = [
   "sessions.history",

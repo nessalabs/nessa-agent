@@ -1,4 +1,4 @@
-import type { AgentDescription } from "@nessa/client"
+import type { AgentDescription } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import type { AgentChoice } from "../../../onboarding/model/onboarding"
 import {

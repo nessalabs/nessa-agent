@@ -77,8 +77,9 @@ use nessa_auth::{
     },
     application::{
         credential_admin::{
-            CredentialAdmin, CredentialAdminError, IssueCredentialOutcome, IssueCredentialRequest,
-            ListCredentialsRequest, RevokeCredentialOutcome, RevokeCredentialRequest,
+            CredentialAdmin, CredentialAdminError, CredentialListing, IssueCredentialOutcome,
+            IssueCredentialRequest, ListCredentialsRequest, RevokeCredentialOutcome,
+            RevokeCredentialRequest,
         },
         dto::{CredentialMetadataDto, OrganizationInputDto},
         group_admin::{OwnerWorkStores, WorkStore},
@@ -106,10 +107,7 @@ use nessa_gateway::nessa_cloud::{builders::PageKeysNotReady, publish::Approvers}
 use nessa_local_database::OpenError;
 #[cfg(unix)]
 use nessa_projection::{McpToolUis, NoMcpToolUis};
-use nessa_protocol::agents::AgentId;
 use nessa_protocol::clock::Clock as ServerClock;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::fence_capture::FenceCapture;
 #[cfg(unix)]
 use nessa_protocol::product::generated::{
     AgentModelOption, AgentOption, AgentsListResult, ApprovalMode as WireApprovalMode,
@@ -125,8 +123,11 @@ use nessa_sdk::application::agent_execution::subagents::{
 use nessa_sdk::infrastructure::clock::RuntimeClock;
 #[cfg(unix)]
 use nessa_sdk::infrastructure::session_storage::{InMemoryStorage, SqliteOwnershipStore};
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::fence_capture::FenceCapture;
 use nessa_sync::replication::domain::Id as RecordId;
 use nessa_telemetry::Runs;
+use nessa_types::agents::AgentId;
 use nessa_webhooks::infrastructure::{HttpsWebhook, SystemResolver};
 #[cfg(unix)]
 use std::collections::HashSet;
@@ -3241,10 +3242,10 @@ impl CredentialAdmin for LocalAdmin {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
         let store = self.store.clone();
         Box::pin(async move {
-            nessa_telemetry::blocking(move || store.list_sync(&request))
+            nessa_telemetry::blocking(move || store.listing_sync(&request))
                 .await
                 .map_err(|_| CredentialAdminError::Unavailable)?
                 .map_err(CredentialAdminError::from)

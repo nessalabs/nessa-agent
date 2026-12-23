@@ -28,10 +28,8 @@ use nessa_auth::{
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, LocalConversationStore,
 };
-use nessa_protocol::{
-    agents::AgentId,
-    conversation::domain::{ConversationApprovalMode, ConversationId, ConversationModelId},
-};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
+use nessa_types::agents::AgentId;
 use nessa_webhooks::application::Target;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;

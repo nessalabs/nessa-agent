@@ -67,7 +67,7 @@ use nessa_peer_gateways::infrastructure::{
     PollPolicy, TcpPeerConnector, AUDIT_DEADLINE, PREEMPT,
 };
 use nessa_protocol::clock::Clock as MonotonicClock;
-use nessa_protocol::conversation::fence_capture::FenceCapture;
+use nessa_session_view::fence_capture::FenceCapture;
 use std::{
     io::{ErrorKind, Result as IoResult},
     net::{IpAddr, SocketAddr},

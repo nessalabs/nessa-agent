@@ -1,15 +1,12 @@
 const HOLDERS = ["work", "read"]
 
-export function heldPermissions({ permissions, alsoHeld }, methods) {
+export function heldPermissions({ permissions }, methods) {
   for (const [permission, { holder, heldWith }] of Object.entries(permissions)) {
     if (holder !== undefined && !HOLDERS.includes(holder))
       throw new Error(`Permission ${permission} has the unknown holder ${holder}`)
     if ((holder === undefined) === (heldWith === undefined))
       throw new Error(`Permission ${permission} names exactly one of holder and heldWith`)
   }
-  for (const permission of alsoHeld)
-    if (Object.hasOwn(permissions, permission))
-      throw new Error(`Permission ${permission} is listed twice`)
   const asked = asking(methods)
   const [work, read] = HOLDERS.map((group) =>
     Object.keys(permissions).filter(
@@ -19,7 +16,7 @@ export function heldPermissions({ permissions, alsoHeld }, methods) {
   for (const permission of [...work, ...read])
     if (!asked.has(permission))
       throw new Error(`No product method asks for the permission ${permission}`)
-  return { work, read, known: [...work, ...read, ...alsoHeld].sort() }
+  return { work, read }
 }
 
 function asking(methods) {
@@ -28,7 +25,11 @@ function asking(methods) {
 
 export function pairedPermissions(names, methods) {
   const asked = asking(methods)
-  const lists = { phone: names.ownerPhone, reader: names.pairedReader }
+  const lists = {
+    phone: names.ownerPhone,
+    reader: names.pairedReader,
+    gateway: names.gatewayReader,
+  }
   for (const [who, list] of Object.entries(lists)) {
     for (const permission of list)
       if (!asked.has(permission))
@@ -37,7 +38,7 @@ export function pairedPermissions(names, methods) {
         )
     if (new Set(list).size !== list.length)
       throw new Error(`The ${who}'s permissions repeat one`)
-    if (list[0] !== names.paired.permission)
+    if (who !== "gateway" && list[0] !== names.paired.permission)
       throw new Error(`The ${who}'s permissions start with ${names.paired.permission}`)
   }
   return lists
@@ -45,7 +46,7 @@ export function pairedPermissions(names, methods) {
 
 const rustList = (list) => list.map((each) => JSON.stringify(each)).join(", ")
 
-export function permissionsRust({ work, read, known, phone, reader }) {
+export function permissionsRust({ work, read, gateway, phone, reader }) {
   return `//! What a credential may be given, generated from
 //! \`protocol/product/names.json\`. Do not edit.
 
@@ -56,8 +57,8 @@ pub const WORK: [&str; ${work.length}] = [${rustList(work)}];
 /// What reading the gateway and what it keeps asks for.
 pub const READ: [&str; ${read.length}] = [${rustList(read)}];
 
-/// Every permission a credential may hold.
-pub const KNOWN: [&str; ${known.length}] = [${rustList(known)}];
+/// What seeing whether the gateway and its agents are well asks for.
+pub const GATEWAY_READER: [&str; ${gateway.length}] = [${rustList(gateway)}];
 
 /// What an owner's phone is given, in the order it is issued: what the methods
 /// its app may call ask for, and nothing else.
@@ -79,13 +80,13 @@ pub fn person_and(others: &[&'static str]) -> Vec<&'static str> {
 `
 }
 
-export function permissionsTs({ work, read, known, phone, reader }) {
+export function permissionsTs({ work, read, gateway, phone, reader }) {
   return `/** What a person's own work asks for, one permission for each thing and what is done to it. */
 export const workPermissions = ${JSON.stringify(work)} as const
 /** What reading the gateway and what it keeps asks for. */
 export const readPermissions = ${JSON.stringify(read)} as const
-/** Every permission a credential may hold. A credential may still list others; they allow nothing. */
-export const knownPermissions: ReadonlySet<string> = new Set(${JSON.stringify(known)})
+/** What seeing whether the gateway and its agents are well asks for. */
+export const gatewayReaderPermissions = ${JSON.stringify(gateway)} as const
 /** What an owner's phone is given, in the order the gateway issues it. */
 export const ownerPhonePermissions = ${JSON.stringify(phone)} as const
 /** What a paired device or gateway that reads is given, in the order the gateway issues it. */

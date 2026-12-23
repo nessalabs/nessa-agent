@@ -2,7 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { ComputeAccounts, ComputeGroups } from "@nessa/client"
+import type { ComputeAccounts, ComputeGroups } from "@nessa/client/internal"
 import { ClockProvider } from "../../../clock"
 import { VaultProvider } from "../../../vault"
 import { vaultAt } from "../../../vault/testing/standing"

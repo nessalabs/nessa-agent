@@ -56,7 +56,7 @@ import {
   MAX_UPLOAD_BYTES,
   uploadedFileName,
   uploadMediaType,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { knownToSource } from "../../model/revision"
 import {
   answerOf,

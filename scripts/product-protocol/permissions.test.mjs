@@ -13,30 +13,18 @@ test("[AUTHZ-007|test|work-is-what-methods-ask] a held permission is one a metho
     "sessions.history": { means: "Read what is stored.", holder: "read" },
     "usage.manage": { means: "Limits.", heldWith: "credential.manage" },
   }
-  const alsoHeld = ["app.identity"]
-  assert.deepEqual(heldPermissions({ permissions, alsoHeld }, methods), {
+  assert.deepEqual(heldPermissions({ permissions }, methods), {
     work: ["issues.read"],
     read: ["sessions.history"],
-    known: ["app.identity", "issues.read", "sessions.history"],
   })
   assert.throws(
-    () => heldPermissions({ permissions, alsoHeld }, {}),
+    () => heldPermissions({ permissions }, {}),
     /No product method asks for the permission issues\.read/,
   )
-  assert.throws(
-    () => heldPermissions({ permissions, alsoHeld: ["issues.read"] }, methods),
-    /issues\.read is listed twice/,
-  )
   permissions["issues.read"].holder = "wrok"
-  assert.throws(
-    () => heldPermissions({ permissions, alsoHeld }, methods),
-    /unknown holder wrok/,
-  )
+  assert.throws(() => heldPermissions({ permissions }, methods), /unknown holder wrok/)
   delete permissions["issues.read"].holder
-  assert.throws(
-    () => heldPermissions({ permissions, alsoHeld }, methods),
-    /exactly one of holder/,
-  )
+  assert.throws(() => heldPermissions({ permissions }, methods), /exactly one of holder/)
 })
 
 test("[AUTHZ-008|test|phone-holds-what-it-calls] a paired list names permissions methods ask for, once each, the pairing's own first", () => {
@@ -45,6 +33,7 @@ test("[AUTHZ-008|test|phone-holds-what-it-calls] a paired list names permissions
       {
         ownerPhone,
         pairedReader: ["sessions.history"],
+        gatewayReader: ["issues.read"],
         paired: { permission: "sessions.history" },
       },
       methods,
@@ -52,6 +41,7 @@ test("[AUTHZ-008|test|phone-holds-what-it-calls] a paired list names permissions
   assert.deepEqual(listed(["sessions.history", "issues.read"]), {
     phone: ["sessions.history", "issues.read"],
     reader: ["sessions.history"],
+    gateway: ["issues.read"],
   })
   assert.throws(
     () => listed(["sessions.history", "issues.burn"]),

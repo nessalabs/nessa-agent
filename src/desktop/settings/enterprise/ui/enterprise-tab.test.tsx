@@ -2,7 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { NessaRpcError, type EnterpriseStatusResult } from "@nessa/client"
+import { NessaRpcError, type EnterpriseStatusResult } from "@nessa/client/internal"
 import type { EnterpriseGateway } from "../adapters/enterprise-gateway"
 import { statusEvery } from "../model/enterprise-page"
 import type { OrgRuleRead } from "../model/org-edit"

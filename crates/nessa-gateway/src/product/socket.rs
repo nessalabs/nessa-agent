@@ -28,8 +28,9 @@ use futures_util::stream::{FuturesUnordered, SplitSink};
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use nessa_auth::application::authorization::AuthorizeAction;
 use nessa_auth::application::credential_admin::{
-    CredentialAdminError, CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest,
-    IssueWindowRequest, ListCredentialsRequest, RevokeCredentialOutcome, RevokeCredentialRequest,
+    CredentialAdminError, CredentialIssuePurpose, CredentialListing, IssueCredentialOutcome,
+    IssueCredentialRequest, IssueWindowRequest, ListCredentialsRequest, RevokeCredentialOutcome,
+    RevokeCredentialRequest,
 };
 use nessa_auth::application::dto::{CredentialGrantDto, MembershipStateDto, ResourceDto};
 use nessa_auth::application::ports::{
@@ -97,6 +98,14 @@ pub trait SessionProof<S>: Send + Sync {
     fn proved_key(&self, _socket: &S) -> Option<DeviceKey> {
         None
     }
+}
+
+#[derive(serde::Serialize)]
+struct CredentialRow {
+    #[serde(flatten)]
+    credential: CredentialMetadataDto,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    listed_as_outdated: Option<String>,
 }
 
 /// The browser socket's proof: the opaque bearer secret, checked by the
@@ -4165,10 +4174,23 @@ fn dispatch_authorized<'a>(
                 })
                 .await
             {
-                Ok(credentials) => {
-                    let rows = credentials
+                Ok(listing) => {
+                    let rows = listing
+                        .credentials
                         .into_iter()
-                        .map(|row| (row.id.clone(), row))
+                        .map(|credential| {
+                            let listed_as_outdated = listing
+                                .outdated
+                                .contains(&credential.id)
+                                .then(|| credential.id.clone());
+                            (
+                                credential.id.clone(),
+                                CredentialRow {
+                                    credential,
+                                    listed_as_outdated,
+                                },
+                            )
+                        })
                         .collect();
                     match super::id_page::page(
                         &frame.id,
@@ -4177,8 +4199,22 @@ fn dispatch_authorized<'a>(
                         params.after.as_deref(),
                         MAX_LISTED_CREDENTIALS,
                     ) {
-                        Ok((credentials, next)) => {
-                            success(&frame.id, &CredentialListResult { credentials, next })
+                        Ok((rows, next)) => {
+                            let outdated: Vec<_> = rows
+                                .iter()
+                                .filter_map(|row| row.listed_as_outdated.clone())
+                                .collect();
+                            success(
+                                &frame.id,
+                                &CredentialListResult {
+                                    credentials: rows
+                                        .into_iter()
+                                        .map(|row| row.credential)
+                                        .collect(),
+                                    outdated: (!outdated.is_empty()).then_some(outdated),
+                                    next,
+                                },
+                            )
                         }
                         Err(code) => failure(&frame.id, code),
                     }
@@ -4816,12 +4852,7 @@ mod tests {
         AudienceId, AuthContext, Credential, CredentialId, Grant, Membership, MembershipId,
         MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
     };
-    use nessa_protocol::agents::AgentId;
     use nessa_protocol::clock::Clock as UptimeClock;
-    use nessa_protocol::conversation::domain::{
-        ConversationApprovalMode, ConversationId, ConversationModelId,
-    };
-    use nessa_protocol::conversation::read_scope::{ReadRefusal, ReceiverReadScope};
     use nessa_protocol::product::generated::{
         ConversationRecordsPageResult, RecordPageRequest, RecordScope, RecordWireRecord,
         MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
@@ -4841,7 +4872,11 @@ mod tests {
     use nessa_sdk::infrastructure::session_storage::{
         RecordStorage, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES as SDK_MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
     };
+    use nessa_session_view::domain::ConversationId;
+    use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+    use nessa_session_view::read_scope::{ReadRefusal, ReceiverReadScope};
     use nessa_sync::replication::domain::Id;
+    use nessa_types::agents::AgentId;
     use serde_json::Value;
     use std::future::Future;
     use std::pin::Pin;
@@ -6489,7 +6524,7 @@ mod tests {
         fn list<'a>(
             &'a self,
             _: ListCredentialsRequest,
-        ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+        ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
             Box::pin(async { Err(self.0) })
         }
         fn revoke<'a>(
@@ -6786,8 +6821,6 @@ mod tests {
         storage.shutdown().await.unwrap();
     }
 
-    /// Tunnel row T9: `server.reach` names the tunnel's address only while
-    /// it is ready, under `server.read`.
     #[tokio::test]
     async fn reach_names_the_tunnel_only_while_it_is_ready() {
         use nessa_device_pairing::tunnel::application::TunnelView;
@@ -7070,8 +7103,6 @@ mod tests {
         assert_eq!(answer["code"], "invalid_request");
     }
 
-    /// `devices.list` answers the hub's machine, in the protocol's words,
-    /// under `server.read`; a gateway that lists no devices says so.
     #[tokio::test]
     async fn devices_list_names_the_hub() {
         use crate::devices::application::{Devices, MachineProbe};
@@ -7245,8 +7276,6 @@ mod tests {
         );
     }
 
-    /// `nessa call` and `nessa mcp` prepare this same request. Without
-    /// `server.read`, Cedar refuses it before the health handler runs.
     #[tokio::test]
     async fn a_surface_call_without_the_grant_is_forbidden_by_cedar() {
         let (state, authority) = fixture(MembershipRole::Member);
@@ -11138,8 +11167,8 @@ mod tests {
         };
         use crate::agents::infrastructure::LaunchSourcePreferences;
         use crate::core::self_restart::{Scheduled, SelfRestart};
-        use nessa_protocol::agents::AgentId;
         use nessa_telemetry::RunId;
+        use nessa_types::agents::AgentId;
 
         #[derive(Default)]
         struct Restarts {

@@ -8,8 +8,9 @@ use futures_util::FutureExt;
 use nessa_auth::adapters::local::LocalCredentialStore;
 use nessa_auth::application::{
     credential_admin::{
-        CredentialAdmin, CredentialAdminError, IssueCredentialOutcome, IssueCredentialRequest,
-        ListCredentialsRequest, RevokeCredentialOutcome, RevokeCredentialRequest,
+        CredentialAdmin, CredentialAdminError, CredentialListing, IssueCredentialOutcome,
+        IssueCredentialRequest, ListCredentialsRequest, RevokeCredentialOutcome,
+        RevokeCredentialRequest,
     },
     dto::CredentialMetadataDto,
     ports::{AccessError, AccessReader, Clock, PortFuture},
@@ -599,7 +600,7 @@ impl CredentialAdmin for WebhookRuntime {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
         self.owner.base.list(request)
     }
     fn revoke<'a>(

@@ -1628,7 +1628,7 @@ async fn each_preparation_refusal_keeps_queue_and_controls_then_recovers_with_fr
         let denied = client.call("server.health", json!({})).await;
         assert_eq!(
             denied["error"]["code"], "forbidden",
-            "status must retain server.read admission"
+            "status must retain machines.read admission"
         );
         transport.released.store(true, Ordering::SeqCst);
         transport.wake.notify_waiters();

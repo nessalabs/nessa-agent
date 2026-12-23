@@ -17,7 +17,7 @@ import {
   type PermissionTarget,
   type QuestionTarget,
   type QuestionChoice,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   type ApprovalMode,
   contentText,

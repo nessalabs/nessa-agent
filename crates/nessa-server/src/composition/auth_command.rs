@@ -16,7 +16,7 @@ use nessa_auth::{
     },
     domain::{Action, Grant, OrganizationId, PrincipalKind, Resource, ResourceId},
 };
-use nessa_types::permissions::person_and;
+use nessa_types::permissions::{person_and, GATEWAY_READER};
 use std::{
     fs::File,
     io::Write,
@@ -327,7 +327,7 @@ fn provision_command(
     let defaults = match surface {
         "nessa-panel" => owner_grants(),
         "nessa-mcp" => person_and(&[]).join(","),
-        _ => "machines.read,agents.read".to_owned(),
+        _ => GATEWAY_READER.join(","),
     };
     let grants = option_value(args, "--grants")?.unwrap_or(&defaults);
     let policy = grant_policy()?;

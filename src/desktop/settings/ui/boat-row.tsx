@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState } from "react"
-import { NessaBoatError, type BoatStatus } from "@nessa/client"
+import { NessaBoatError, type BoatStatus } from "@nessa/client/internal"
 import type { BoatGateway } from "../adapters/boat-gateway"
 import { useVisibilityPoll } from "../../../clock"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"

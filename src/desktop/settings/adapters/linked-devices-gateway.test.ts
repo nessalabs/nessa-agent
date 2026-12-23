@@ -10,7 +10,7 @@ import {
   readPermissions,
   workPermissions,
   type ConnectionState,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import {
   failureOf,
@@ -68,7 +68,7 @@ function client(partial: Partial<LinkedDevicesClient> = {}): LinkedDevicesClient
     },
     credentials: {
       issue: vi.fn(),
-      list: vi.fn(async () => ({ credentials: [] })),
+      list: vi.fn(async () => ({ credentials: [], outdated: new Set<string>() })),
       revoke: vi.fn(),
       loginCode: vi.fn(),
     },
@@ -167,12 +167,15 @@ describe("linkedDevicesGateway", () => {
         credential("phone", [...ownerPhonePermissions]),
         credential("everything", [...workPermissions, ...readPermissions]),
         credential("reordered", [...ownerPhonePermissions].reverse()),
+        credential("made-again", ["nobody.used"]),
       ],
+      outdated: new Set(["made-again"]),
     })
     const read = await gatewayFor(current).read()
     expect(read.ok && read.value.kind === "on" && read.value.devices).toEqual([
       { credentialId: "device-1", issuedAt: 1_700_000_000, access: "shared" },
       { credentialId: "phone", issuedAt: 1_700_000_000, access: "full" },
+      { credentialId: "made-again", issuedAt: 1_700_000_000, access: "outdated" },
     ])
   })
 
@@ -181,6 +184,7 @@ describe("linkedDevicesGateway", () => {
     vi.mocked(current.auth.session).mockRejectedValue(new Error("lost"))
     vi.mocked(current.credentials.list).mockResolvedValue({
       credentials: [credential("device-1", [...pairedReaderPermissions])],
+      outdated: new Set(),
     })
     await expect(gatewayFor(current).read()).resolves.toEqual({
       ok: false,

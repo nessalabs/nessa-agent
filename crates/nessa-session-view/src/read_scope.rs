@@ -3,9 +3,9 @@
 //! a device re-checks what the gateway answered against the same functions.
 use super::domain::{
     conversation_catalogue_schema, conversation_catalogue_stream, is_conversation_catalogue_stream,
-    ConversationId,
 };
-use nessa_auth::domain::Owner;
+use nessa_auth_core::Owner;
+use nessa_conversation_core::ConversationId;
 use nessa_sync::replication::catalogue::CatalogueSourceError;
 use nessa_sync::replication::domain::{Id, Scope};
 
@@ -119,5 +119,5 @@ pub fn check_granted_catalogue_scope(
 }
 
 #[cfg(test)]
-#[path = "../../tests/conversation/read_scope.rs"]
+#[path = "../tests/read_scope.rs"]
 mod tests;

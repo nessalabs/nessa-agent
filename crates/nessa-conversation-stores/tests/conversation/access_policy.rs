@@ -19,14 +19,13 @@ use nessa_auth::application::resource_shares::ShareRole;
 use nessa_auth::domain::{
     Action, Grant, MembershipRole, OrganizationId, PrincipalId, Resource, ResourceId,
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
-use nessa_protocol::conversation::view::DecisionActor;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::domain::agent_execution::executions::{
     AgentSource, ExecutionId, GrantInitiator, Initiator, SharedInitiator,
 };
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::view::DecisionActor;
+use nessa_types::agents::AgentId;
 use nessa_types::app_rights::AppRight;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -3766,7 +3765,7 @@ mod sandboxes_policy;
 #[test]
 fn spec_dset_007_a_return_is_settled_only_from_the_pill() {
     use crate::application::{AutoPickFact, SettleFact};
-    use nessa_protocol::conversation::view::SettleKind;
+    use nessa_session_view::view::SettleKind;
     let policy = policy();
     let access = OwnerAccess::new(&policy);
     let record = conversation("org", "owner", false);
@@ -3803,7 +3802,7 @@ fn spec_dset_007_a_return_is_settled_only_from_the_pill() {
                 SettleFact {
                     actor,
                     kind,
-                    ask_kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+                    ask_kind: nessa_session_view::view::OwnerAskKind::Decision,
                     stale_rule_basis: false,
                     still_screening: false,
                     helper: None,
@@ -3831,7 +3830,7 @@ fn spec_dset_007_a_return_is_settled_only_from_the_pill() {
 #[test]
 fn spec_dvoice_003_voice_settle_allows_only_live_grant_easy_choice_non_access_decided() {
     use crate::application::{AutoPickFact, SettleFact, VoiceSettleFact};
-    use nessa_protocol::conversation::view::SettleKind;
+    use nessa_session_view::view::SettleKind;
     let policy = policy();
     let access = OwnerAccess::new(&policy);
     let record = conversation("org", "owner", false);
@@ -3860,8 +3859,7 @@ fn spec_dvoice_003_voice_settle_allows_only_live_grant_easy_choice_non_access_de
                             let fact = SettleFact {
                                 actor,
                                 kind,
-                                ask_kind:
-                                    nessa_protocol::conversation::view::OwnerAskKind::Decision,
+                                ask_kind: nessa_session_view::view::OwnerAskKind::Decision,
                                 stale_rule_basis: false,
                                 still_screening: false,
                                 helper: None,
@@ -3903,7 +3901,7 @@ fn spec_dvoice_003_voice_settle_allows_only_live_grant_easy_choice_non_access_de
             SettleFact {
                 actor: DecisionActor::Voice,
                 kind: SettleKind::Decided,
-                ask_kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+                ask_kind: nessa_session_view::view::OwnerAskKind::Decision,
                 stale_rule_basis: false,
                 still_screening: false,
                 helper: None,
@@ -3952,8 +3950,8 @@ fn spec_dset_002_auto_pick_settles_only_when_due_allowed_and_easy() {
                 &caller,
                 SettleFact {
                     actor,
-                    kind: nessa_protocol::conversation::view::SettleKind::Decided,
-                    ask_kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+                    kind: nessa_session_view::view::SettleKind::Decided,
+                    ask_kind: nessa_session_view::view::OwnerAskKind::Decision,
                     stale_rule_basis: false,
                     still_screening: false,
                     helper: None,
@@ -4296,7 +4294,7 @@ fn spec_prul_002_rule_change_cedar_matrix() {
 #[test]
 fn spec_prul_006_settle_cedar_rule_question_and_stale_basis() {
     use crate::application::{AutoPickFact, SettleFact, VoiceSettleFact};
-    use nessa_protocol::conversation::view::{OwnerAskKind, SettleKind};
+    use nessa_session_view::view::{OwnerAskKind, SettleKind};
     let policy = policy();
     let access = OwnerAccess::new(&policy);
     let record = conversation("org", "owner", false);
@@ -4404,8 +4402,8 @@ fn spec_dhlp_001_helper_access_and_tool_isolation() {
     };
     use crate::domain::{ChannelId, ToolSource};
     use crate::infrastructure::CedarToolPolicyEvaluator;
-    use nessa_protocol::agents::AgentId;
-    use nessa_protocol::conversation::view::{OwnerAskKind, SettleKind};
+    use nessa_session_view::view::{OwnerAskKind, SettleKind};
+    use nessa_types::agents::AgentId;
 
     let policy = policy();
     let org = organization("org-1");

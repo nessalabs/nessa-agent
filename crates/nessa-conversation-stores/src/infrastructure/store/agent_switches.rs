@@ -9,14 +9,13 @@ use crate::application::{
     ConversationModelRequestState, SelectionRecord, SwitchOrigin,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_conversation_core::ConversationId;
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use nessa_local_database::OpenError;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 
 /// Opening refuses a file whose `agent_switches` is not the current shape.
 pub(super) fn validate_shape(connection: &Connection) -> Result<(), OpenError> {

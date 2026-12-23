@@ -123,7 +123,7 @@ Every read path asks it:
 |---|---|
 | A device's `conversation.recordsHead` and `recordsPage` | `AdmitPassiveRead::execute` → `conversation.read` |
 | A device's catalogue head, manifest and resolve | the store's head, page and resolve, narrowed in SQL (the head over granted rows and the reader's own grant changes); each entry admitted by `catalogue.entry` |
-| `conversation.read` and every view subscription batch (`subscription::authorize_batch`) | `product::read_access::admit_conversation` → `PairedAccess::admit(sessions.history)` |
+| `conversation.read` and every view subscription batch (`subscription::authorize_batch`) | `product::read_access::admit_conversation` → `PairedAccess::admit(conversation.read)` |
 | `conversation.list`, `conversation.observe`, every list subscription batch (`subscription::authorize_batch`) | `product::read_access::admit_list`: owner surfaces or a paired device admitted by `grant.list`, with the device's catalogue narrowed to its grants; peer gateways are refused |
 
 The catalogue is narrowed in SQL rather than filtered after the read, because
@@ -146,12 +146,12 @@ sequenceDiagram
     Socket-->>Device: the granted row, past the completed revision
     Device->>Socket: recordsHead
     Socket->>Grants: the grant this receiver holds
-    Socket->>Socket: PairedAccess: sessions.history (Cedar)
+    Socket->>Socket: PairedAccess: conversation.read (Cedar)
     Socket-->>Device: records
     Owner->>Socket: conversation.unshare
     Socket->>Grants: change Revoke, bump the revision, journal
     Device->>Socket: recordsPage
-    Socket->>Socket: PairedAccess: sessions.history, then catalogue.entry, then locate
+    Socket->>Socket: PairedAccess: conversation.read, then catalogue.entry, then locate
     Socket-->>Device: refused, as not the owner's
 ```
 
@@ -345,7 +345,7 @@ sequenceDiagram
     Grants-->>Socket: applied, policy revision held now
     Socket-->>Owner: {requestId, applied, policyRevision}
     Device->>Socket: recordsHead / conversation.read
-    Socket->>Socket: PairedAccess: sessions.history when the set contains read
+    Socket->>Socket: PairedAccess: conversation.read when the set contains read
     Socket-->>Device: records, exactly as for read alone
 ```
 

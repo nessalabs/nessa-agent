@@ -1,9 +1,8 @@
 import {
-  knownPermissions,
   ownerPhonePermissions,
   pairedReaderPermissions,
   type CredentialMetadata,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { isOutsidePrincipal } from "../installed-apps/model/outside-keys"
 import type { LinkedDevice } from "../model/linked-device"
 
@@ -11,6 +10,7 @@ import type { LinkedDevice } from "../model/linked-device"
 export function linkedDeviceOf(
   credential: CredentialMetadata,
   sessionId: string,
+  outdated: ReadonlySet<string>,
 ): LinkedDevice | undefined {
   if (
     credential.revokedAt !== null ||
@@ -18,7 +18,9 @@ export function linkedDeviceOf(
     isOutsidePrincipal(credential.principalId)
   )
     return undefined
-  const access = accessOf(credential.grants.map((grant) => grant.action))
+  const access = outdated.has(credential.id)
+    ? "outdated"
+    : accessOf(credential.grants.map((grant) => grant.action))
   return access && { credentialId: credential.id, issuedAt: credential.issuedAt, access }
 }
 
@@ -26,5 +28,5 @@ function accessOf(actions: readonly string[]): LinkedDevice["access"] | undefine
   const words = actions.join(" ")
   if (words === ownerPhonePermissions.join(" ")) return "full"
   if (words === pairedReaderPermissions.join(" ")) return "shared"
-  return actions.some((action) => knownPermissions.has(action)) ? undefined : "outdated"
+  return undefined
 }

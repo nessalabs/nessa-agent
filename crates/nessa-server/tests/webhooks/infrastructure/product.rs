@@ -20,9 +20,9 @@ use nessa_auth::{
     },
     application::{
         credential_admin::{
-            CredentialAdmin, CredentialAdminError, CredentialIssuePurpose, IssueCredentialOutcome,
-            IssueCredentialRequest, ListCredentialsRequest, RevokeCredentialOutcome,
-            RevokeCredentialRequest,
+            CredentialAdmin, CredentialAdminError, CredentialIssuePurpose, CredentialListing,
+            IssueCredentialOutcome, IssueCredentialRequest, ListCredentialsRequest,
+            RevokeCredentialOutcome, RevokeCredentialRequest,
         },
         dto::{
             CredentialGrantDto, CredentialMetadataDto, MembershipInputDto, MembershipRoleDto,
@@ -38,13 +38,12 @@ use nessa_conversation_stores::infrastructure::{
     LocalConversationStore,
 };
 use nessa_local_database::rusqlite::{Connection, OpenFlags};
-use nessa_protocol::{
-    agents::AgentId,
-    conversation::{
-        domain::{ConversationApprovalMode, ConversationId, ConversationModelId},
-        read_scope::ReadRefusal,
-    },
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::{
+    domain::{ConversationApprovalMode, ConversationModelId},
+    read_scope::ReadRefusal,
 };
+use nessa_types::agents::AgentId;
 use nessa_webhooks::application::{MacKey, RegistrationConfig};
 use nessa_webhooks::domain::Destination;
 use nessa_webhooks::infrastructure::SqlOutbox;
@@ -190,7 +189,7 @@ impl CredentialAdmin for BaseAdmin {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
         let store = self.store.clone();
         Box::pin(async move {
             tokio::task::spawn_blocking(move || {

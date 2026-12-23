@@ -37,39 +37,8 @@ pub const READ: [&str; 8] = [
     "voice.read",
 ];
 
-/// Every permission a credential may hold.
-pub const KNOWN: [&str; 30] = [
-    "agents.change",
-    "agents.read",
-    "app.identity",
-    "artifacts.change",
-    "artifacts.read",
-    "credential.manage",
-    "docs.change",
-    "docs.read",
-    "environment.serve",
-    "issues.change",
-    "issues.read",
-    "machines.read",
-    "organization.change",
-    "organization.read",
-    "organization.visit",
-    "plugins.change",
-    "plugins.read",
-    "projects.change",
-    "projects.read",
-    "records.change",
-    "records.read",
-    "sessions.change",
-    "sessions.history",
-    "sessions.read",
-    "sharing.change",
-    "sharing.read",
-    "voice.change",
-    "voice.read",
-    "window.change",
-    "window.read",
-];
+/// What seeing whether the gateway and its agents are well asks for.
+pub const GATEWAY_READER: [&str; 2] = ["machines.read", "agents.read"];
 
 /// What an owner's phone is given, in the order it is issued: what the methods
 /// its app may call ask for, and nothing else.

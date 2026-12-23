@@ -929,7 +929,7 @@ mod tests {
     use nessa_enterprise::infrastructure::cedar::CedarVisitorPolicy;
     use nessa_enterprise::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
     use nessa_enterprise::link::visitor::{OfferLedger, VisitorRoster, VisitorRosterConfig};
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_session_view::domain::ConversationId;
     use nessa_types::http_origin::HttpOrigin;
     use serde_json::json;
     use std::collections::BTreeSet;
@@ -949,7 +949,7 @@ mod tests {
     impl crate::agents::application::AgentProbe for NoopProbe {
         fn evidence(
             &self,
-            _agent: nessa_protocol::agents::AgentId,
+            _agent: nessa_types::agents::AgentId,
         ) -> Option<crate::agents::application::AgentProbeEvidence> {
             None
         }

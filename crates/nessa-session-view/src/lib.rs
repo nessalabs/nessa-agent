@@ -8,7 +8,7 @@
 //! ```
 //! Arrows are compile-time dependencies.
 //!
-//! - `domain`: conversation identity, model and approval choice, the summary a
+//! - `domain`: model and approval choice, the summary a
 //!   list shows, and the identity of an owner's catalogue.
 //! - `view`: the `conversation.read` shape. The one bounded fold of committed
 //!   SDK records into it is `nessa-projection`, so this crate does not depend
@@ -21,6 +21,9 @@
 //!
 //! Admission, ownership, deletion and the receiver binding stay with the
 //! gateway's conversation context; nothing here grants a read.
+// Outside tests, time is read only through nessa_timer::clock and a process is
+// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
+#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 pub mod catalogue_metadata;
 pub mod catalogue_payload;
 pub mod domain;

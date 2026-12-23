@@ -1,4 +1,4 @@
-import type { Issue } from "@nessa/client"
+import type { Issue } from "@nessa/client/internal"
 import type { CheckContext, RecordSourceFactory } from "../../src/api.ts"
 
 export const ACKNOWLEDGED = "issues.acknowledged"

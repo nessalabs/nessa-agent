@@ -1,6 +1,5 @@
 //! Same-entry original facts through real registry and permanent-key TLS fixtures.
 use super::*;
-use crate::application::credential_registry::{CredentialRegistryFault, RegistryInvariant};
 fn assert_original(f: &SignedFixture, record: &PairingRecord) {
     let receipt = f
         .store

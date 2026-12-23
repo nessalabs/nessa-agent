@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { ShortcutsDocument } from "@nessa/client"
+import type { ShortcutsDocument } from "@nessa/client/internal"
 import defaults from "../../../protocol/defaults/shortcuts.v1.json"
 import {
   acceleratorKeys,

@@ -1,4 +1,4 @@
-import { conversationLeasePlace, conversationLeaseStatus } from "@nessa/client"
+import { conversationLeasePlace, conversationLeaseStatus } from "@nessa/client/internal"
 import type { RefObject } from "react"
 import type { TranscriptLease } from "../../model/transcript"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"

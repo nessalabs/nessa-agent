@@ -287,7 +287,7 @@ impl StoredPairing {
             .as_ref()
             .is_none_or(StoredOwnerPhoneOriginal::still_signed)
     }
-    pub(super) fn still_given(
+    pub(crate) fn still_given(
         &self,
         intent: &ConsentIntent,
         metadata: &CredentialMetadataDto,

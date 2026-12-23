@@ -77,7 +77,7 @@ impl ConversationSummaries for HeldReplySummary {
     ) -> ConversationFuture<
         '_,
         Vec<(
-            nessa_protocol::conversation::domain::ConversationId,
+            nessa_session_view::domain::ConversationId,
             nessa_auth::domain::PrincipalId,
         )>,
     > {

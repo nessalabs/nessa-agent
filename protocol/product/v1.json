@@ -1916,6 +1916,12 @@
           "maxItems": 1000,
           "description": "Non-secret credential records returned by the gateway."
         },
+        "outdated": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "maxItems": 1000,
+          "description": "Ids, among these credentials, that can do nothing any more and have to be made again: a paired device that no longer holds what its pairing gave, or a credential with no permission this gateway knows. Absent when there is none."
+        },
         "next": {
           "type": "string",
           "minLength": 1,
@@ -6192,7 +6198,7 @@
           "description": "Last durably committed preset."
         },
         "approvalModes": {
-          "x-whole": "crates/nessa-protocol/src/conversation/domain/conversation_selection.rs#ConversationApprovalMode",
+          "x-whole": "crates/nessa-session-view/src/domain/conversation_selection.rs#ConversationApprovalMode",
           "type": "array",
           "items": { "$ref": "#/$defs/ApprovalModeChoice" },
           "maxItems": 3,

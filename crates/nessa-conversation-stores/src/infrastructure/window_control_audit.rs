@@ -125,7 +125,7 @@ mod tests {
     use super::*;
     use crate::application::ConversationCaller;
     use nessa_auth::domain::{OrganizationId, PrincipalId};
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_conversation_core::ConversationId;
 
     struct ClockAt(u64);
     impl Clock for ClockAt {

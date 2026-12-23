@@ -14,7 +14,7 @@ import {
   type NessaCloudHookCreateResult,
   type NessaCloudHookSummary,
   type NessaCloudStatus,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { ClipboardProvider } from "../../../conversation"
 import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
 import type { NessaCloudWebhooksGateway } from "../adapters/nessa-cloud-webhooks-gateway"

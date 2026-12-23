@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest"
-import { credentialBounds, readPermissions, workPermissions } from "@nessa/client"
+import { credentialBounds, readPermissions, workPermissions } from "@nessa/client/internal"
 import { outsideKeysGateway, type OutsideKeysClient } from "./outside-keys-gateway"
 
 function client(answer: object) {

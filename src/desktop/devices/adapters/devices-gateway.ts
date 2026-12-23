@@ -14,7 +14,7 @@ import {
   type DeviceMachine,
   type PairingApi,
   type PairingWaiting,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { AwsSetupGateway } from "./aws-setup-gateway"
 import type { GatewayPairing } from "./gateway-pairing"
 import { linkedDeviceOf } from "../../adapters/linked-device"
@@ -138,7 +138,7 @@ export function devicesGateway(options: {
           client.credentials.list(),
         ])
         return listed.credentials.flatMap((credential) => {
-          const device = linkedDeviceOf(credential, session.credentialId)
+          const device = linkedDeviceOf(credential, session.credentialId, listed.outdated)
           return device ? [device] : []
         })
       }),

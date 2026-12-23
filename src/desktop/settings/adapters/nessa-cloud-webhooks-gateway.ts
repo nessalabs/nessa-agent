@@ -10,7 +10,7 @@ import {
   type NessaCloudHooksApi,
   type NessaCloudHooksListResult,
   type NessaCloudHooksQuotaResult,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import nessaCloudDefaults from "../../../../protocol/defaults/nessa-cloud.json"
 import { tierLabel, type NessaCloudProblem } from "./nessa-cloud-gateway"
 

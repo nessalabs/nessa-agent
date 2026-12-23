@@ -1,4 +1,4 @@
-import type { PairingOwnerStatus } from "@nessa/client"
+import type { PairingOwnerStatus } from "@nessa/client/internal"
 import { expect, it } from "vitest"
 import { introducedPhones } from "./introduced-phones"
 

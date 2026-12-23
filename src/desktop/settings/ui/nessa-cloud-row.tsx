@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react"
-import type { NessaCloudProvider, NessaCloudStatus } from "@nessa/client"
+import type { NessaCloudProvider, NessaCloudStatus } from "@nessa/client/internal"
 import { useVisibilityPoll } from "../../../clock"
 import { ErrorCode } from "../../cloud"
 import { WhoCanUnlockRow } from "../../account-key/ui/who-can-unlock-row"

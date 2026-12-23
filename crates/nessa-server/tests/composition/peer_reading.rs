@@ -52,13 +52,12 @@ use nessa_peer_gateways::infrastructure::{
     PeerEntry, PeerError, PeerPhase, PeerPoller, PeerRecord, PeerSync, PollInputs, PollPolicy,
     SyncState, TcpPeerConnector, AUDIT_DEADLINE, READS_AT_ONCE,
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
 use nessa_sdk::application::agent_execution::sessions::SessionStorage;
 use nessa_sdk::infrastructure::session_storage::RecordStorage;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_sync::replication::domain::Id;
+use nessa_types::agents::AgentId;
 use serde_json::Value;
 use std::future::pending;
 use std::net::SocketAddr;

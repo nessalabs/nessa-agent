@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import type { ComputeAccount, ComputeCloud, ComputeGroupSummary } from "@nessa/client"
+import type {
+  ComputeAccount,
+  ComputeCloud,
+  ComputeGroupSummary,
+} from "@nessa/client/internal"
 import { useVisibilityPoll } from "../../../clock"
 import { useVaultSettled } from "../../../vault"
 import type { RentedMachinesGateway, Told } from "../adapters/rented-machines-gateway"

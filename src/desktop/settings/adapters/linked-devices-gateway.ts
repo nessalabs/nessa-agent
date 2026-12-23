@@ -22,7 +22,7 @@ import {
   type CredentialMetadata,
   type PairingApi,
   type PairingRefusalCode as PairingRefusal,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { linkedDeviceOf } from "../../adapters/linked-device"
 import { introducedPhone } from "../../devices/adapters/introduced-phones"
 import {
@@ -271,19 +271,20 @@ async function readAll(client: LinkedDevicesClient): Promise<Outcome<ReadValue>>
   }
   let sessionId: string
   let credentials: CredentialMetadata[]
+  let outdated: ReadonlySet<string>
   try {
     const [session, listed] = await Promise.all([
       client.auth.session(),
       client.credentials.list(),
     ])
     sessionId = session.credentialId
-    credentials = listed.credentials
+    ;({ credentials, outdated } = listed)
   } catch (error) {
     return { ok: false, failure: failureOf(error) }
   }
   const enrollments = await Promise.all(pending.items.map(enrollmentOf))
   const devices = credentials.flatMap((credential) => {
-    const device = linkedDeviceOf(credential, sessionId)
+    const device = linkedDeviceOf(credential, sessionId, outdated)
     return device ? [device] : []
   })
   return { ok: true, value: { kind: "on", enrollments, devices } }

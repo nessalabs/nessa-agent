@@ -19,11 +19,7 @@ use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, LocalConversationStore,
 };
 use nessa_local_database::rusqlite::Connection;
-use nessa_protocol::{
-    agents::AgentId,
-    conversation::domain::{ConversationApprovalMode, ConversationId, ConversationModelId},
-    pairing::wire::NativePairingStatus,
-};
+use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_server::conversation::domain::Creation;
 use nessa_server::{
     app::dependencies::RuntimeDependencies,
@@ -35,6 +31,9 @@ use nessa_server::{
         domain::{Conversation, ShareAccess},
     },
 };
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use std::{
     net::TcpStream,
     path::{Path, PathBuf},
@@ -935,6 +934,52 @@ async fn two_devices_of_one_owner_keep_independent_receiver_grants() {
             .len(),
         1
     );
+    fixture.gateway.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spec_authz_009_a_linked_gateway_with_an_unknown_word_keeps_its_link() {
+    use nessa_auth::application::pairing::{PairingLinkSource, PairingPersonLinks};
+    use nessa_auth::domain::{Action, Credential, Grant};
+    use nessa_conversation_stores::infrastructure::LocalPersonLinks;
+    let fixture = Fixture::new().await;
+    let (_metadata, _) = grant_store(&fixture);
+    let (id, key) = claim(&fixture, "older-gateway", true, 53).await;
+    fixture
+        .gateway
+        .approve(&fixture.session, id, key, OsEntropy)
+        .await
+        .unwrap();
+    let mut facts = Vec::new();
+    fixture
+        .registry
+        .with_current_links(&mut |current| {
+            facts = current.to_vec();
+            Ok(())
+        })
+        .unwrap();
+    let given = &facts[0].credential;
+    let unknown = Grant::new(
+        Action::new("nobody.used").unwrap(),
+        given.grants()[0].resource().clone(),
+    );
+    facts[0].credential = Credential::new(
+        given.id().clone(),
+        given.principal_id().clone(),
+        given.organization_id().clone(),
+        given.audience_id().clone(),
+        given.issued_at(),
+        given.expires_at(),
+        vec![unknown],
+    )
+    .unwrap();
+    let source = Arc::new(FiniteSource(facts));
+    let root = private_root(fixture.directory.path(), "older-gateway");
+    let path = root.join("grants.sqlite3");
+    let links = LocalPersonLinks::open(&path, source.clone(), fixture.time.clone()).unwrap();
+    links.reconcile(&source.0).unwrap();
+    links.reconcile(&source.0).unwrap();
+    assert_eq!(link_count(&path), 1);
     fixture.gateway.shutdown().await;
 }
 

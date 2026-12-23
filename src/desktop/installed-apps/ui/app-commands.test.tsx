@@ -2,7 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { InstalledApp } from "@nessa/client"
+import type { InstalledApp } from "@nessa/client/internal"
 import { isMac } from "../../adapters/platform"
 import { chordEvent, chordLabel, type Chord } from "../../model/keyboard"
 import { chooseForCommand } from "../adapters/command-choices"

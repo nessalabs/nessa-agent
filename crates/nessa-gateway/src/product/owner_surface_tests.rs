@@ -19,10 +19,10 @@ use nessa_auth::domain::{
     MembershipId, MembershipRole, MembershipStatus, OrganizationId, PrincipalId, PrincipalKind,
     Resource, ResourceId,
 };
-use nessa_protocol::agents::AgentId;
 use nessa_protocol::product::generated::ProductMethod;
 use nessa_protocol::product_contract::generated::SessionCloseReason;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_types::agents::AgentId;
 use std::collections::HashMap;
 use std::sync::Arc;
 

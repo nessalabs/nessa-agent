@@ -1,5 +1,5 @@
 use super::ConversationService;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::{HostTurnOutcome, TurnOutcomeError};
 use nessa_sdk::domain::agent_execution::executions::ExecutionId;
 

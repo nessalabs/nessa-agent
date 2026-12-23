@@ -13,7 +13,7 @@ use nessa_auth::{
     application::ports::AccessSnapshot,
     domain::{AuthContext, MembershipRole, Owner},
 };
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::domain::agent_execution::{executions::ExecutionId, permissions::PermissionId};
 use std::{
     future::Future,

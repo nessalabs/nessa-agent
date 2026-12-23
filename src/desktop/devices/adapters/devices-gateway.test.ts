@@ -1,4 +1,4 @@
-import type { PairingOwnerStatus, PairingWaiting } from "@nessa/client"
+import type { PairingOwnerStatus, PairingWaiting } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import vectors from "../../../../protocol/fixtures/nessa-cloud-devices-vectors.json"
 import { hexToBytes } from "../../settings/model/device-key"

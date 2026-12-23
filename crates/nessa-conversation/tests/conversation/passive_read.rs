@@ -21,15 +21,16 @@ use nessa_auth::domain::{
     Action, AudienceId, AuthContext, Credential, CredentialId, Grant, Membership, MembershipId,
     MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    conversation_catalogue_stream, ConversationApprovalMode, ConversationId, ConversationModelId,
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::domain::{
+    conversation_catalogue_stream, ConversationApprovalMode, ConversationModelId,
 };
-use nessa_protocol::conversation::read_scope::{ReadRefusal, ReceiverReadScope};
+use nessa_session_view::read_scope::{ReadRefusal, ReceiverReadScope};
 use nessa_sync::replication::catalogue::{
     CataloguePass, EntryKey, ManifestEntry, ManifestPage, ManifestRequest, ResolvedEntry,
 };
 use nessa_sync::replication::domain::{Id, Page, PageRequest, Scope};
+use nessa_types::agents::AgentId;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};

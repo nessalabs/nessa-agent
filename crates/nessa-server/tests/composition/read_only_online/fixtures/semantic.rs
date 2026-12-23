@@ -15,8 +15,6 @@ use crate::conversation_test_support::{
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_stores::infrastructure::LocalConversationStore;
 use nessa_projection::retained_view;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::ConversationView;
 use nessa_protocol::product::generated::AgentsListResult;
 use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
 use nessa_sdk::application::agent_execution::permissions::PermissionCaller;
@@ -30,6 +28,8 @@ use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use nessa_sdk::infrastructure::session_storage::{
     RecordStorage, RuntimeMessageCommitClock, TranscriptCheckpoint, TranscriptFold,
 };
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::view::ConversationView;
 use nessa_sync::replication::application::RecordSource;
 use nessa_sync::replication::domain::{Id, PageRequest};
 use nessa_sync::replication::infrastructure::MAX_PAGE_PAYLOAD;

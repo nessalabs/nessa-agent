@@ -8,7 +8,7 @@ import {
   NessaCredentialUnavailableError,
   type CredentialSource,
   type GatewayEndpointSource,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { gatewayPort } from "../../../env/gateway-ports"
 
 /** The native host verifies the server publication before returning its URL. */

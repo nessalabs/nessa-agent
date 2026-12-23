@@ -1,4 +1,4 @@
-import { deadlinePendingLine } from "@nessa/client"
+import { deadlinePendingLine } from "@nessa/client/internal"
 import { memo, useEffect, useId, useState } from "react"
 import { useNow } from "../../../../clock"
 import { IconButton } from "../../../ui/icon-button"

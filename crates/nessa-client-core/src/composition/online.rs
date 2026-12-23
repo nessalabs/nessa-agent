@@ -39,8 +39,8 @@ use crate::read_only_sync::infrastructure::gateway::{
 use nessa_auth::adapters::pairing::NativeIdentity;
 use nessa_auth::application::pairing::ClientPendingStore;
 use nessa_auth::domain::pairing::ConsentClass;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{product_method, PASSIVE_MIN_REQUEST_TIMEOUT_MS};
+use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::domain::Id;
 use serde_json::{json, Value};
 use std::io::{Read, Write};

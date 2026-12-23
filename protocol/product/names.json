@@ -778,7 +778,7 @@
   },
   "ownerPhone": ["sessions.history", "agents.read", "artifacts.change", "artifacts.read", "issues.change", "issues.read", "machines.read", "projects.read", "sessions.change", "sessions.read"],
   "pairedReader": ["sessions.history", "artifacts.read"],
-  "alsoHeld": ["app.identity", "credential.manage", "environment.serve"],
+  "gatewayReader": ["machines.read", "agents.read"],
   "secondChecks": {
     "org_link.rs": {"owner.surface": "window.own"},
     "org_attest.rs": {"owner.surface": "window.own"},

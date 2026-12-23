@@ -14,9 +14,9 @@ use crate::{
     application::{
         credential_admin::{
             AuthRevisionSource, CredentialAdmin, CredentialAdminError, CredentialIssuePurpose,
-            CredentialTransitionReader, IssueCredentialOutcome, IssueCredentialRequest,
-            ListCredentialsRequest, ListTransitionsRequest, RevokeCredentialOutcome,
-            RevokeCredentialRequest,
+            CredentialListing, CredentialTransitionReader, IssueCredentialOutcome,
+            IssueCredentialRequest, ListCredentialsRequest, ListTransitionsRequest,
+            RevokeCredentialOutcome, RevokeCredentialRequest,
         },
         credential_registry::{
             CredentialRegistryFault, CredentialRegistryStorageRole, JsonFaultCategory,
@@ -39,7 +39,7 @@ use crate::{
     domain::{
         org_statement::ORG_SUBJECT_PREFIX,
         pairing::{validate_pairing_collection, InvitationId, PairingError, PEER_PRINCIPAL_PREFIX},
-        AudienceId, Credential, CredentialId, CredentialTransition, DomainError, Initiator,
+        AudienceId, Credential, CredentialId, CredentialTransition, DomainError, Grant, Initiator,
         IssuanceCause, Membership, MembershipRole, OrganizationId, Principal, PrincipalId,
         PrincipalKind, Resource, ResourceId, Supersession, TransitionCause,
     },
@@ -53,6 +53,7 @@ use nessa_deployment::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
+    cell::RefCell,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fmt,
     fs::File,
@@ -1365,6 +1366,26 @@ impl LocalCredentialStore {
             .collect())
     }
 
+    pub fn listing_sync(
+        &self,
+        request: &ListCredentialsRequest,
+    ) -> Result<CredentialListing, LocalStoreError> {
+        let registry = self.registry()?;
+        let registry = registry.as_ref().ok_or(LocalStoreError::NotInitialized)?;
+        let known = KnownWords::new(self.grants.as_ref());
+        let mut listing = CredentialListing::default();
+        for entry in &registry.credentials {
+            if entry.metadata.organization_id != request.organization_id {
+                continue;
+            }
+            if entry.metadata.revoked_at.is_none() && is_outdated(registry, entry, &known) {
+                listing.outdated.insert(entry.metadata.id.clone());
+            }
+            listing.credentials.push(entry.metadata.clone());
+        }
+        Ok(listing)
+    }
+
     pub fn list_transitions_sync(
         &self,
         request: &ListTransitionsRequest,
@@ -1863,8 +1884,11 @@ impl CredentialAdmin for LocalCredentialStore {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
-        Box::pin(async move { self.list_sync(&request).map_err(CredentialAdminError::from) })
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
+        Box::pin(async move {
+            self.listing_sync(&request)
+                .map_err(CredentialAdminError::from)
+        })
     }
     fn revoke<'a>(
         &'a self,
@@ -2290,6 +2314,7 @@ fn validate_registry(
     config: &LocalStoreConfig,
     grants: &dyn GrantPolicyEvaluator,
 ) -> Result<(), CredentialRegistryFault> {
+    let known = KnownWords::new(grants);
     if registry.schema_version != SCHEMA_VERSION {
         return Err(CredentialRegistryFault::UnsupportedSchema {
             found: u64::from(registry.schema_version),
@@ -2561,7 +2586,7 @@ fn validate_registry(
                 _ => return Err(LocalStoreError::Corrupt),
             };
             validate_stored_grants(
-                grants,
+                &known,
                 &credential.metadata,
                 kind,
                 &registry.gateway_id,
@@ -2693,8 +2718,7 @@ fn principal_id_matches_kind(principal: &PrincipalInputDto) -> bool {
 /// membership is a member's. Which grants each kind may hold is
 /// `validate_grants`'s check, through `GrantPolicyEvaluator::may_hold`. A
 /// pairing-bound credential names a gateway principal exactly when its
-/// enrollment's class is a peer's; that it holds exactly its class's one
-/// grant is its pairing's own check (`StoredPairing`).
+/// enrollment's class is a peer's.
 fn validate_principal_kind(
     registry: &Registry,
     credential: &StoredCredential,
@@ -2919,8 +2943,47 @@ fn validate_grants(
     Ok(())
 }
 
+struct KnownWords<'a> {
+    grants: &'a dyn GrantPolicyEvaluator,
+    unknown: RefCell<BTreeMap<String, bool>>,
+}
+
+impl<'a> KnownWords<'a> {
+    fn new(grants: &'a dyn GrantPolicyEvaluator) -> Self {
+        Self {
+            grants,
+            unknown: RefCell::default(),
+        }
+    }
+
+    fn lacks(&self, grant: &Grant) -> bool {
+        *self
+            .unknown
+            .borrow_mut()
+            .entry(grant.action().as_str().to_owned())
+            .or_insert_with(|| self.grants.knows(grant) == Ok(false))
+    }
+}
+
+fn is_outdated(registry: &Registry, entry: &StoredCredential, known: &KnownWords) -> bool {
+    if let StoredProof::Device(DeviceProofBinding::DevicePairing { invitation, .. }) =
+        &entry.verifier
+    {
+        return registry
+            .pairings
+            .iter()
+            .find(|pairing| pairing.id().bytes() == invitation)
+            .and_then(|pairing| Some((pairing, pairing.restore(&registry.transitions).ok()?)))
+            .is_none_or(|(pairing, record)| {
+                !pairing.still_given(record.intent(), &entry.metadata)
+            });
+    }
+    domain_credential(&entry.metadata)
+        .is_ok_and(|credential| credential.grants().iter().all(|grant| known.lacks(grant)))
+}
+
 fn validate_stored_grants(
-    grants: &dyn GrantPolicyEvaluator,
+    known: &KnownWords,
     metadata: &CredentialMetadataDto,
     kind: PrincipalKind,
     gateway_id: &str,
@@ -2932,8 +2995,8 @@ fn validate_stored_grants(
     }
     for grant in credential.grants() {
         let kept = grant.resource().id().as_str() == gateway_id
-            && (grants.may_hold(kind, grant, path) == Ok(Decision::Allow)
-                || grants.knows(grant) == Ok(false));
+            && (known.grants.may_hold(kind, grant, path) == Ok(Decision::Allow)
+                || known.lacks(grant));
         if !kept {
             return Err(LocalStoreError::Conflict);
         }
@@ -2952,20 +3015,14 @@ fn warn_of_unknown_permissions(registry: &Registry, grants: &dyn GrantPolicyEval
 }
 
 fn unknown_permissions(registry: &Registry, grants: &dyn GrantPolicyEvaluator) -> BTreeSet<String> {
-    let mut words = BTreeMap::new();
-    for credential in &registry.credentials {
-        let Ok(credential) = domain_credential(&credential.metadata) else {
-            continue;
-        };
-        for grant in credential.grants() {
-            words
-                .entry(grant.action().as_str().to_owned())
-                .or_insert_with(|| grants.knows(grant) == Ok(false));
-        }
-    }
-    words
-        .into_iter()
-        .filter_map(|(word, unknown)| unknown.then_some(word))
+    let known = KnownWords::new(grants);
+    registry
+        .credentials
+        .iter()
+        .filter_map(|entry| domain_credential(&entry.metadata).ok())
+        .flat_map(|credential| credential.grants().to_vec())
+        .filter(|grant| known.lacks(grant))
+        .map(|grant| grant.action().as_str().to_owned())
         .collect()
 }
 
@@ -4224,11 +4281,6 @@ mod tests {
         assert!(ready(store.verify(&original.evidence, &audience)).is_ok());
     }
 
-    /// Give `principal_id` a `server.read` credential in a second organization.
-    ///
-    /// No public operation adds an organization to a local registry, so the
-    /// fixture is written directly. It still goes through `persist`, which
-    /// validates the whole registry the same way a real commit is validated.
     fn seed_credential_in_second_organization(
         store: &LocalCredentialStore,
         principal_id: &str,
@@ -5337,9 +5389,6 @@ mod tests {
         }
     }
 
-    /// Only an Allow lets a credential in: a policy that refuses, and one
-    /// that cannot answer, both refuse an issue as `Conflict` with nothing
-    /// written and refuse to open a registry holding credentials.
     #[test]
     fn a_refusing_or_unavailable_grant_policy_lets_no_credential_in() {
         for answer in [Ok(Decision::Deny), Err(AccessError::Unavailable)] {

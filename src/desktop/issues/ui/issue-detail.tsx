@@ -10,7 +10,7 @@ import {
   SegmentedControl,
   SegmentedControlOption,
 } from "@nessa-ui/react/segmented-control"
-import { issueRefusal, type IssueCard, type IssueEntry } from "@nessa/client"
+import { issueRefusal, type IssueCard, type IssueEntry } from "@nessa/client/internal"
 import { useDispatch } from "react-redux"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import {

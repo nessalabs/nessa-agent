@@ -10,11 +10,10 @@ use nessa_conversation_stores::infrastructure::{LocalConversationStore, NessaRec
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use nessa_local_database::rusqlite::{params, Connection};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
-use nessa_protocol::conversation::read_scope::ReadRefusal;
+use nessa_types::agents::AgentId;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::read_scope::ReadRefusal;
 use nessa_protocol::product::generated::{
     ConversationRecordsHeadResult, ConversationRecordsPageResult,
 };

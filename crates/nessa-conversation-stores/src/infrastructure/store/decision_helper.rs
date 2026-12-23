@@ -5,9 +5,9 @@ use nessa_conversation_core::decision_explain::cut_utf8_prefix;
 use nessa_conversation_core::decision_helper::{
     MAX_DECISION_CHANGES, MAX_HELPER_NOTES, MAX_HELPER_NOTE_BYTES, MAX_HELPER_NOTE_SOURCE_BYTES,
 };
+use nessa_conversation_core::ConversationId;
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::OwnerAsk;
+use nessa_session_view::view::OwnerAsk;
 
 use super::{decode_decision_log_row, next_revision, read, unreadable, DECISION_LOG_COLUMNS};
 use nessa_auth::domain::Owner;

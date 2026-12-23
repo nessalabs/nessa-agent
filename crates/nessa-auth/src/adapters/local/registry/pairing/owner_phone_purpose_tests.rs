@@ -1,5 +1,6 @@
 //! Current Auth purpose with real signed publication and real pinned TLS proof.
 use super::*;
+use crate::application::credential_admin::ListCredentialsRequest;
 use crate::application::{pairing::OwnerPhonePurposeSource, ports::IssuePath};
 fn active_signed(f: &SignedFixture) -> PairingRecord {
     let approved = ready(f.store.authorize_owner_phone(
@@ -105,6 +106,13 @@ fn spec_authz_009_a_phone_whose_signed_words_changed_loads_and_is_refused() {
     let path = f.directory.path().join("native/credentials.v1.json");
     let current: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let outdated = |store: &LocalCredentialStore| {
+        let request = ListCredentialsRequest {
+            organization_id: "org-1".into(),
+        };
+        store.listing_sync(&request).unwrap().outdated
+    };
+    assert!(outdated(&f.store).is_empty());
     drop(f.store);
     let phone_grants = |value: &mut serde_json::Value, words: &[&str]| {
         let phone = value["credentials"]
@@ -149,6 +157,10 @@ fn spec_authz_009_a_phone_whose_signed_words_changed_loads_and_is_refused() {
         std::fs::write(&path, changed.to_string()).unwrap();
         let store = open_store(&path).unwrap();
         assert!(device_session(&store, &channel, "owner-phone-device").is_err());
+        assert_eq!(
+            outdated(&store).into_iter().collect::<Vec<_>>(),
+            ["owner-phone-device"]
+        );
         store
             .revoke_sync(RevokeCredentialRequest {
                 request_id: "revoke-phone".into(),
@@ -157,6 +169,7 @@ fn spec_authz_009_a_phone_whose_signed_words_changed_loads_and_is_refused() {
                 revoked_at: 110,
             })
             .unwrap();
+        assert!(outdated(&store).is_empty());
         drop(store);
         open_store(&path).unwrap();
     }

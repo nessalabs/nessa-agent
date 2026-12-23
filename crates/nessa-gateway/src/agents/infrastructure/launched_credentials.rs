@@ -18,7 +18,7 @@ use crate::agents::application::{
 };
 
 type Launches = Mutex<HashMap<String, (u64, AgentId, Option<AgentCredentialKind>)>>;
-use nessa_protocol::agents::AgentId;
+use nessa_types::agents::AgentId;
 
 /// A credential source that also keeps, for each session, the kind of
 /// credential its agent's latest process started with.

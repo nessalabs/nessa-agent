@@ -39,7 +39,10 @@ export type CredentialApi = {
   /** Issue once; retries with the same requestId return metadata without replaying the secret. */
   issue: (params: IssueCredentialParams) => Promise<IssueCredentialResult>
   /** List authorized credential metadata without secret evidence. */
-  list: () => Promise<{ credentials: CredentialMetadata[] }>
+  list: () => Promise<{
+    credentials: CredentialMetadata[]
+    outdated: ReadonlySet<string>
+  }>
   /** Revoke once. Reuse requestId after an uncertain failure; omit to generate a UUID. */
   revoke: (
     credentialId: string,
@@ -146,6 +149,7 @@ export function createCredentialApi(
     },
     list: async () => {
       const credentials: CredentialMetadata[] = []
+      const outdated = new Set<string>()
       const encoder = new TextEncoder()
       let previous: Uint8Array | undefined
       let after: string | undefined
@@ -163,7 +167,12 @@ export function createCredentialApi(
           previous = id
           credentials.push(credential)
         }
-        if (result.next === undefined) return { credentials }
+        const listed = new Set(page.map(({ id }) => id))
+        const again: unknown = result.outdated ?? []
+        if (!Array.isArray(again) || !again.every((id) => listed.has(id)))
+          throw new Error("credential list names an outdated credential it does not list")
+        for (const id of again) outdated.add(id)
+        if (result.next === undefined) return { credentials, outdated }
         if (typeof result.next !== "string" || result.next !== page.at(-1)?.id)
           throw new Error("credential list returned an invalid continuation")
         after = result.next

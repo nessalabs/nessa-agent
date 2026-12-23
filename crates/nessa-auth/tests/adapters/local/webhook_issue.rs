@@ -145,6 +145,18 @@ fn spec_authz_009_a_webhook_with_an_unknown_word_loads_and_can_be_removed() {
     assert!(open_store(&path).is_err());
     with_word("nobody.used");
     let store = open_store(&path).unwrap();
+    let request = ListCredentialsRequest {
+        organization_id: "org-1".into(),
+    };
+    assert_eq!(
+        store
+            .listing_sync(&request)
+            .unwrap()
+            .outdated
+            .into_iter()
+            .collect::<Vec<_>>(),
+        ["webhook-credential"]
+    );
     store
         .revoke_sync(RevokeCredentialRequest {
             request_id: "revoke-webhook".into(),

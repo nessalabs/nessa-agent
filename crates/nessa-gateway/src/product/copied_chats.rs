@@ -5,8 +5,8 @@ use async_trait::async_trait;
 use nessa_auth::application::people_admin::PersonAdmin;
 use nessa_auth::domain::OrganizationId;
 use nessa_copies::domain::SourceProblem;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::ArtifactCommentsResult;
+use nessa_session_view::domain::ConversationId;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 

@@ -7,7 +7,7 @@ import {
   type ComputeDisconnectParams,
   type ComputeGroupParams,
   type ComputeGroups,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { Refused } from "../model/rented-machines"
 
 export type Told<T> =

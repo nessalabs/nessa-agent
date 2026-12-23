@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { NessaRpcError, OrgErrorCode, ProductMethod } from "@nessa/client"
+import { NessaRpcError, OrgErrorCode, ProductMethod } from "@nessa/client/internal"
 import { linkMac, linkedGateway, type OrgLinkPorts } from "./link-mac"
 
 const ORG_METHODS = [ProductMethod.OrgKeys, ProductMethod.OrgAttestGateway]

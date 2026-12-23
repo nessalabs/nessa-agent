@@ -1,4 +1,4 @@
-import type { ProviderBoard } from "@nessa/client"
+import type { ProviderBoard } from "@nessa/client/internal"
 import type { IssuesGateway, IssuesTimers, ProviderOpen } from "../ports"
 
 export function watchProviderReview(
