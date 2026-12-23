@@ -7,15 +7,15 @@ summary: "When work is stopped, Nessa blocks new work for that owner and
   finishes the accepted work's cancellation and cleanup."
 parent: "sdk"
 sources:
-  - "crates/nessa-sdk/src/application/agent_execution/agents/lifecycle.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/agents/attachment_evidenc\
+  - "crates/nessa-agent-engine/src/agent_execution/agents/lifecycle.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/agents/attachment_evidenc\
     e.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/providers/reports.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/agents/review_regressio\
+  - "crates/nessa-agent-engine/src/agent_execution/providers/reports.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/agents/review_regressio\
     ns/cleanup_audit.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/agents/coordination/fir\
+  - "crates/nessa-agent-engine/tests/application/agent_execution/agents/coordination/fir\
     st_stop.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/agents/coordination.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/agents/coordination.rs"
 sourceRevision: "77a6b620af4d94b234294f6d273fd74b3dfb44c7"
 model:
   spec: tla/services/sdk/Cleanup.tla
@@ -92,4 +92,4 @@ Run the catalog and models with the [state verification commands](../../../../sc
 
 ## Further reading
 
-[Source](../../../../crates/nessa-sdk/src/application/agent_execution/agents/lifecycle.rs) · [Related source](../../../../crates/nessa-sdk/src/application/agent_execution/agents/attachment_evidence.rs) · [Related tests](../../../../crates/nessa-sdk/tests/application/agent_execution/agents/review_regressions/cleanup_audit.rs)
+[Source](../../../../crates/nessa-agent-engine/src/agent_execution/agents/lifecycle.rs) · [Related source](../../../../crates/nessa-agent-engine/src/agent_execution/agents/attachment_evidence.rs) · [Related tests](../../../../crates/nessa-agent-engine/tests/application/agent_execution/agents/review_regressions/cleanup_audit.rs)

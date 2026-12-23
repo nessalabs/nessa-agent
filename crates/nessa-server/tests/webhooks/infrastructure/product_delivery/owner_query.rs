@@ -139,7 +139,8 @@ async fn start(f: &Harness) -> (String, Client, Client, Arc<OwnerProbe>, Release
     let release = ReleasePreparation(preparation.clone());
     f.runtime
         .start_delivery(DeliveryDependencies {
-            metadata: f.grants.clone(),
+            grants: f.grants.clone(),
+            conversations: f.grants.clone(),
             source: probe.clone(),
             policy: Arc::new(CedarConversationAccessPolicy::new().unwrap()),
             capacity: f.state.admission.record_reads().clone(),

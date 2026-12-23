@@ -5,6 +5,7 @@
 //! [`OperationalLimits`], a fixed socket constant, or a bound the protocol
 //! schema publishes. `docs/limits.md` is that catalogue rendered, and the
 //! test beside this module refuses a copy that has drifted.
+use crate::conversation::application::DISCOVERY_STEPS_PER_READ;
 use crate::conversation::application::MAX_DOCUMENT_BYTES;
 use crate::conversation::application::{
     MAX_ADMITTED_POLICIES, MAX_DRIVE_GRANTS_PER_CONVERSATION, MAX_SHARE_GRANTS_PER_CONVERSATION,
@@ -15,7 +16,6 @@ use crate::conversation::application::{
     MAX_PENDING_DIRECTORY_RECORDS,
 };
 use crate::conversation::domain::{ToolRules, MAX_DIRECTORY_PATH_BYTES};
-use crate::conversation::infrastructure::DISCOVERY_STEPS_PER_READ;
 use crate::live_docs::{DOC_EVENT_SLOTS, MAX_JOINED, MAX_UNREAD_BYTES};
 use crate::mcp_servers::infrastructure::{MAX_BUILT_IN_CALLS, MAX_BUILT_IN_LINE_BYTES};
 use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
@@ -342,37 +342,37 @@ fn catalogue() -> &'static [Limit] {
         Limit {
             id: "conversation.notes",
             tier: "fixed",
-            owner: "NoteRecord::MAX_PER_CONVERSATION in crates/nessa-sdk/src/application/agent_execution/sessions/notes.rs",
+            owner: "NoteRecord::MAX_PER_CONVERSATION in crates/nessa-agent-engine/src/agent_execution/sessions/notes.rs",
             meaning: "the notes one conversation keeps, every author's together; one more conversation.message is refused message_quota_exceeded and nothing is saved",
         },
         Limit {
             id: "conversation.note_rate",
             tier: "fixed",
-            owner: "NoteRecord::MAX_PER_AUTHOR_IN_WINDOW and RATE_WINDOW_MS in crates/nessa-sdk/src/application/agent_execution/sessions/notes.rs",
+            owner: "NoteRecord::MAX_PER_AUTHOR_IN_WINDOW and RATE_WINDOW_MS in crates/nessa-agent-engine/src/agent_execution/sessions/notes.rs",
             meaning: "the notes one author, a principal under one authority, leaves in one conversation in any 60 seconds on the gateway's wall clock; one more is refused message_quota_exceeded, and a clock set back makes no room",
         },
         Limit {
             id: "conversation.pending_notes",
             tier: "fixed",
-            owner: "NoteRecord::MAX_PENDING in crates/nessa-sdk/src/application/agent_execution/sessions/notes.rs",
+            owner: "NoteRecord::MAX_PENDING in crates/nessa-agent-engine/src/agent_execution/sessions/notes.rs",
             meaning: "the next_turn notes one conversation keeps waiting for a turn, not counting one past its lifetime; one more next_turn note is refused message_quota_exceeded and nothing is saved",
         },
         Limit {
             id: "conversation.note_lifetime",
             tier: "fixed",
-            owner: "NoteRecord::PENDING_LIFETIME_MS in crates/nessa-sdk/src/application/agent_execution/sessions/notes.rs",
+            owner: "NoteRecord::PENDING_LIFETIME_MS in crates/nessa-agent-engine/src/agent_execution/sessions/notes.rs",
             meaning: "how long a next_turn note waits for a turn, from when it was accepted, on the gateway's wall clock; the first turn admitted after that retires it expired",
         },
         Limit {
             id: "conversation.notes_per_turn",
             tier: "fixed",
-            owner: "UserMessage::MAX_NOTES in crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/user_message.rs, which NoteRecord::MAX_PER_TURN follows",
+            owner: "UserMessage::MAX_NOTES in crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/user_message.rs, which NoteRecord::MAX_PER_TURN follows",
             meaning: "the next_turn notes one turn takes, the oldest first; the rest wait for the next turn",
         },
         Limit {
             id: "conversation.note_bytes",
             tier: "fixed",
-            owner: "NoteText::MAX_BYTES in crates/nessa-sdk/src/application/agent_execution/sessions/notes.rs, the schema's ConversationMessageParams",
+            owner: "NoteText::MAX_BYTES in crates/nessa-agent-engine/src/agent_execution/sessions/notes.rs, the schema's ConversationMessageParams",
             meaning: "the longest note's text, in UTF-8 bytes; a longer or all-blank one is refused invalid_request",
         },
         Limit {

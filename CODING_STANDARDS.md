@@ -939,7 +939,7 @@ bound to a variable first is held by review.
 
 ## SDK API documentation
 
-Treat `crates/nessa-sdk` as a library consumed without access to this repository's
+Treat `crates/nessa-sdk`, and the crates it re-exports, as a library consumed without access to this repository's
 review conversations. New and changed public APIs require Rustdoc on modules,
 types/traits, enum variants, public fields, constructors, and methods. Describe
 purpose and responsibility rather than restating the identifier.
@@ -953,8 +953,7 @@ applicable, and small compilable examples for public entry points. Keep secrets
 and live provider calls out of documentation tests.
 
 Update API comments, module maps, examples, and guides alongside implementation.
-Verify intra-doc links with `RUSTDOCFLAGS="-D warnings" cargo doc -p nessa-sdk
---no-deps` and run relevant doc tests. Fully documented modules should enforce
+Verify intra-doc links with `pnpm sdk:docs:check` and run relevant doc tests. Fully documented modules should enforce
 `#![deny(missing_docs)]`; expand coverage as APIs are touched rather than silencing
 missing documentation or claiming the entire existing SDK is already covered.
 

@@ -32,9 +32,7 @@ test("the fixture table is a partition", () => {
 
 test("check 1: one path owned by two phases is refused", () => {
   const broken = table()
-  broken.phases["P2-3"].owns.push(
-    "crates/nessa-sdk/src/infrastructure/session_storage/record.rs",
-  )
+  broken.phases["P2-3"].owns.push("crates/nessa-session-store/src/record.rs")
   assert.match(partitionViolations(broken, everything)[0], /owned by P2-2 and P2-3/)
 })
 
@@ -250,8 +248,7 @@ test("check 5: a store, boot loop or process-local map needs an outcome row", ()
 })
 
 test("check 5: every outcome row names sites that exist", () => {
-  const gone = (path) =>
-    path !== "crates/nessa-sdk/src/infrastructure/session_storage/record.rs"
+  const gone = (path) => path !== "crates/nessa-session-store/src/record.rs"
   assert.deepEqual(inventoryViolations(table(), new Map(), everything), [])
   assert.deepEqual(
     inventoryViolations(table(), new Map(), (path) => !gone(path)),

@@ -799,12 +799,12 @@ are written here.
 | OS-specific window behaviour | `platform/` — add a method on `Host`, implement it in the OS folder |
 | Shell behaviour that differs per OS | `src/host/` — add a field on `HostFeatures`, set it on each host |
 | Anything that talks to the host | `src/host/window.ts` — and only there |
-| Execution/session, tool, permission, and scheduling invariants | `crates/nessa-sdk/src/domain/agent_execution/`; see [the domain map](../crates/nessa-sdk/src/domain/agent_execution/mod.rs) |
-| Agent invocation, session snapshots, queueing, and hooks | `crates/nessa-sdk/src/application/agent_execution/`; see the [SDK guides](../crates/nessa-sdk/docs/agent_execution/README.md) |
+| Execution/session, tool, permission, and scheduling invariants | `crates/nessa-agent-domain/src/agent_execution/`; see [the domain map](../crates/nessa-agent-domain/src/agent_execution/mod.rs) |
+| Agent invocation, session snapshots, queueing, and hooks | `crates/nessa-agent-engine/src/agent_execution/`; see the [SDK guides](../crates/nessa-sdk/docs/agent_execution/README.md) |
 
 ## Execution domain foundation
 
-The [SDK execution domain](../crates/nessa-sdk/src/domain/agent_execution/mod.rs)
+The [SDK execution domain](../crates/nessa-agent-domain/src/agent_execution/mod.rs)
 owns execution/session identities, immutable prompts and tool values, tool and
 permission entities, and a live session consistency boundary. Tools and reviews
 belong to that session; scheduling value objects describe admitted invocation
@@ -812,7 +812,7 @@ order and lifecycle evidence. Domain code performs no provider, storage, or cloc
 effects. `InvocationHistory` validates agreement between delivery intent,
 scheduling, observations, and local settlement for both recording and restoration.
 See the [repository map](codebase-structure.md#agent-sdk-foundation) and
-[domain tests](../crates/nessa-sdk/tests/domain/agent_execution/mod.rs).
+[domain tests](../crates/nessa-agent-domain/tests/domain/agent_execution/mod.rs).
 
 Application orchestration and infrastructure effects use these domain rules;
 their implemented contracts are described below.

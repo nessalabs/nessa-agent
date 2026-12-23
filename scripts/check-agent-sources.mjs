@@ -23,6 +23,7 @@ const TEST_FILES =
   /(^|\/)(tests\.rs|generated\.(rs|ts)|testing\.ts|preview\.tsx|[^/]+\.states\.tsx|[^/]+\.test\.(ts|tsx|mjs|js))$/
 const MODEL_PROVIDERS = new Set(["anthropic", "openai"])
 const PROVIDER_NAMESPACES = new Set(["aws"])
+const OWN_NAMES = /\bnessa[-_]agent[-_]engine\b/g
 
 export function tokens(text) {
   return text
@@ -139,7 +140,7 @@ export function findings(path, source, runs) {
   const text = path.endsWith(".rs") ? stripRust(source) : stripScript(source)
   const found = []
   text.split("\n").forEach((line, index) => {
-    const lineTokens = tokens(line)
+    const lineTokens = tokens(line.replace(OWN_NAMES, " "))
     const agents = new Set()
     for (const { agent, run, value } of runs) {
       if (agents.has(agent) || !contains(lineTokens, run)) continue

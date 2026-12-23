@@ -8,14 +8,14 @@ provider name or model is still refused.
 
 Issue [#1071](https://github.com/nessalabs/nessa-agent/issues/1071). The
 fingerprint's inputs are listed once, on `fingerprint` in
-`crates/nessa-sdk/src/infrastructure/acp/sessions/identity.rs`. This note is
+`crates/nessa-acp/src/sessions/identity.rs`. This note is
 the state table for what `SessionManager::prepare` and `attach` do with that
 fingerprint (gate 15).
 
 ## What selects a saved native session
 
 The restoration fingerprint's inputs are listed once, on `fingerprint` in
-`crates/nessa-sdk/src/infrastructure/acp/sessions/identity.rs`. This is that
+`crates/nessa-acp/src/sessions/identity.rs`. This is that
 list.
 
 In the restoration identity:

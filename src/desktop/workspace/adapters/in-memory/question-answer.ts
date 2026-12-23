@@ -1,6 +1,5 @@
 /**
  * Check a question answer the way the gateway's `AcceptedAnswer` does
- * (`crates/nessa-sdk/src/domain/agent_execution/questions/value_objects/answer.rs`),
  * including the `QuestionChoice` bounds that construction applies first.
  * An answer the ask did not offer is `not-supported`. Decline is not an answer
  * and is not checked here.

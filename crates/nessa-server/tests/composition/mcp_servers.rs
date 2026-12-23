@@ -1394,7 +1394,7 @@ async fn shutdown_cuts_an_inspection_blocked_mid_read_and_records_it_before_the_
     let child_pid_file = root.path().join("child");
     let listed_file = root.path().join("listed");
     let fixture = format!(
-        "{}/../nessa-sdk/tests/infrastructure/mcp/fixtures/server.py",
+        "{}/../nessa-mcp-client/tests/mcp/fixtures/server.py",
         env!("CARGO_MANIFEST_DIR")
     );
     let arguments = [

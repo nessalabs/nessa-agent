@@ -36,7 +36,7 @@ fn fixture() -> StdioMcpServer {
         name: "fixture".into(),
         command: PathBuf::from("/usr/bin/python3"),
         args: vec![format!(
-            "{}/../nessa-sdk/tests/infrastructure/mcp/fixtures/server.py",
+            "{}/../nessa-mcp-client/tests/mcp/fixtures/server.py",
             env!("CARGO_MANIFEST_DIR")
         )],
     }

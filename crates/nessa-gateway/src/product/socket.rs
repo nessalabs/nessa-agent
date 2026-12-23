@@ -14,8 +14,8 @@ use crate::browser_session::application::{
 };
 use crate::browser_session::domain::value_objects::RemovalReason;
 use crate::conversation::application::{
-    access_refusal, AccessDecision, RecordReadLease, ReviewNoticeAuditFailure, ReviewNoticeClaim,
-    WindowCommand, WindowSlot,
+    access_refusal, AccessDecision, RecordReadLease, ReviewBoard, ReviewNoticeAuditFailure,
+    ReviewNoticeClaim, WindowCommand, WindowSlot,
 };
 #[cfg(any(test, feature = "test-support"))]
 use crate::conversation_test_support as conversation_support;
@@ -2397,7 +2397,7 @@ impl ReviewNoticePublicationFailure {
 }
 
 async fn forward_review_notices(
-    board: Arc<crate::conversation::infrastructure::PermissionMemory>,
+    board: Arc<dyn ReviewBoard>,
     send: mpsc::Sender<QueuedResponse>,
     slots: Arc<Semaphore>,
     state: ProductRouteState,
@@ -5025,6 +5025,9 @@ mod tests {
     mod subscriptions {
         include!("../../tests/product/socket/subscriptions.rs");
     }
+    mod permission_rules_tests {
+        include!("../../tests/product/socket/permission_rules.rs");
+    }
     mod rule_changes_tests {
         include!("../../tests/product/socket/rule_changes.rs");
     }
@@ -5252,7 +5255,7 @@ mod tests {
     }
 
     async fn notice_snapshot(
-        board: Arc<crate::conversation::infrastructure::PermissionMemory>,
+        board: Arc<dyn ReviewBoard>,
         state: ProductRouteState,
         session: AuthenticatedSession,
     ) -> nessa_protocol::product::generated::PermissionReviewWaiting {

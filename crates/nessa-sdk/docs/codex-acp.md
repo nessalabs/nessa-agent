@@ -160,8 +160,8 @@ The pinned 1.12.0 harness sends `webSearch` identity at announcement and fills
 `query`/`action` in the completed `tool_call_update`. These two fields describe
 the completed search observation; they do not replace the original input retained
 for permission review. The adapter owns this normalization in
-`infrastructure/acp/vendors/codex/tools/wire.rs`. Tests below live in
-`tests/infrastructure/acp/vendors/codex/tools/wire.rs`.
+`nessa-acp/src/vendors/codex/tools/wire.rs`. Tests below live in
+`nessa-acp/tests/acp/vendors/codex/tools/wire.rs`.
 
 | Prior observation and arriving frame | Result | Regression |
 | --- | --- | --- |
@@ -216,7 +216,7 @@ the authentication boundary.
 
 Deterministic coverage also includes: unit tests over the configuration and wire
 mapping, and contract tests that drive a real subprocess speaking ACP —
-`tests/infrastructure/acp/contracts/fixtures/codex_acp_test_handler.py` —
+`nessa-acp/tests/acp/contracts/fixtures/codex_acp_test_handler.py` —
 through the same shared runtime the Claude binding uses. Those cover the ordered
 configuration steps, a harness or version that is not the pinned one, a model the
 provider does not offer, a refused model or mode, terminal content arriving where
