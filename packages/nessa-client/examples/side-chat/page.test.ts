@@ -105,7 +105,7 @@ function openPage() {
   }
 }
 
-function resultOf({ method, params }: Asked, title?: string): unknown {
+function resultOf({ method, params }: Asked, title: string | null = null): unknown {
   if (method === "nessa/open") return {}
   const conversationId = params.params?.conversationId
   return params.method === "conversation.read"

@@ -2,10 +2,40 @@
 import { act, createElement } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import type { ArtifactSaveResult, Issue } from "@nessa/client"
 import { openNessaPage } from "../../../src/composition/page"
 import { askForHelp, saveStudySheet, useHost, type Host } from "./host"
 
 const PROJECT = "ch_abcdefgh27"
+
+const issue: Issue = {
+  issueId: `iss_${"0".repeat(32)}`,
+  number: 4,
+  projectId: PROJECT,
+  title: "Help with Systems & Algorithms",
+  description: "",
+  status: "todo",
+  priority: "none",
+  labels: [],
+  external: [],
+  createdBy: { kind: "app", id: "student-workspace", person: "p-1" },
+  createdAt: 1,
+  updatedAt: 1,
+  version: 1,
+  changeSeq: 1,
+  helpers: [],
+  childCount: 0,
+  doneChildren: 0,
+  entryCount: 1,
+  lastEntryAt: 1,
+}
+
+const sheet: ArtifactSaveResult = {
+  requestId: "r-1",
+  conversationId: "0b7f0f0e-3c3e-4b8e-9d5a-3f1f0a1b2c3d",
+  artifactId: "0".repeat(32),
+  version: 1,
+}
 
 function openPage() {
   const said: Array<{ readonly id?: string; readonly method: string }> = []
@@ -30,6 +60,7 @@ function openPage() {
         method: "nessa/app-context",
         params: { view: "main", place: "sidebar", projectId },
       }),
+    answer: (result: unknown) => hear({ jsonrpc: "2.0", id: said.at(-1)?.id, result }),
     refuse: (code: string) =>
       hear({
         jsonrpc: "2.0",
@@ -75,11 +106,9 @@ describe("the student workspace asks Nessa through its page's client (PLUGIN-003
   })
 
   it("asks for help in its own project with an agent lead, and hears a refusal", async () => {
-    const { nessa, said, refuse } = openPage()
-    const asked = askForHelp(
-      { client: nessa.client, projectId: PROJECT },
-      "Help with Systems & Algorithms",
-    )
+    const { nessa, said, answer, refuse } = openPage()
+    const host = { client: nessa.client, projectId: PROJECT }
+    const asked = askForHelp(host, issue.title)
     expect(said).toEqual([
       expect.objectContaining({
         method: "nessa/call",
@@ -93,18 +122,24 @@ describe("the student workspace asks Nessa through its page's client (PLUGIN-003
         },
       }),
     ])
+    answer({ issue })
+    await expect(asked).resolves.toEqual(issue)
+
+    const again = askForHelp(host, issue.title)
     refuse("forbidden")
-    const error = await asked.catch((cause: unknown) => cause)
+    const error = await again.catch((cause: unknown) => cause)
     expect(nessa.refusal(error)).toBe("forbidden")
   })
 
   it("saves a study sheet as markdown in its own project (PLUGIN-010)", async () => {
-    const { nessa, said, refuse } = openPage()
-    const saved = saveStudySheet(
-      { client: nessa.client, projectId: PROJECT },
-      { name: "CS 220 study sheet.md", content: "# CS 220: study sheet\n" },
-      "r-1",
-    )
+    const { nessa, said, answer, refuse } = openPage()
+    const save = () =>
+      saveStudySheet(
+        { client: nessa.client, projectId: PROJECT },
+        { name: "CS 220 study sheet.md", content: "# CS 220: study sheet\n" },
+        "r-1",
+      )
+    const saved = save()
     expect(said).toEqual([
       expect.objectContaining({
         method: "nessa/call",
@@ -120,7 +155,12 @@ describe("the student workspace asks Nessa through its page's client (PLUGIN-003
         },
       }),
     ])
+    answer(sheet)
+    await expect(saved).resolves.toEqual(sheet)
+
+    const again = save()
     refuse("quota")
-    await expect(saved).rejects.toThrow()
+    const error = await again.catch((cause: unknown) => cause)
+    expect(nessa.refusal(error)).toBe("quota")
   })
 })
