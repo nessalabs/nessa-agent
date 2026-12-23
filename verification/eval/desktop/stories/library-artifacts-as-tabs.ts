@@ -113,7 +113,7 @@ export default story(
       true,
       "the artifact outlives its chat",
     )
-    assert.deepEqual(await tabNames(page), ["Library", "Notes"])
+    assert.deepEqual(await tabNames(page), ["Library", "About notes.md"])
     assert.deepEqual(window.errors(), [])
   },
 )
