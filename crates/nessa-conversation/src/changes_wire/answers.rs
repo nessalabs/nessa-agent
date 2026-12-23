@@ -1,6 +1,6 @@
-use crate::application::{ChangesError, ChangesRead, FileAnswer};
-use crate::domain::{ChangedFile, ChangedStatus, MAX_TEXT_BYTES};
 use base64::{engine::general_purpose::STANDARD, Engine};
+use nessa_changes::application::{ChangesError, ChangesRead, FileAnswer};
+use nessa_changes::domain::{ChangedFile, ChangedStatus, MAX_TEXT_BYTES};
 use nessa_protocol::product::generated::{
     self as wire, ChangesErrorCode, ChangesFileResult, ChangesReadResult, ChangesRepository,
     ChangesTotals,
@@ -145,15 +145,19 @@ pub fn error_code(error: &ChangesError) -> Option<ChangesErrorCode> {
         ChangesError::GitFailed(_) => ChangesErrorCode::ChangesGitFailed,
         ChangesError::Unavailable => ChangesErrorCode::ChangesUnavailable,
         ChangesError::Guide(refusal) => match refusal {
-            crate::domain::GuideRefusal::Stale { .. } => ChangesErrorCode::GuideStale,
-            crate::domain::GuideRefusal::UnknownPath(_) => ChangesErrorCode::GuideUnknownPath,
-            crate::domain::GuideRefusal::Incomplete(_) => ChangesErrorCode::GuideIncomplete,
-            crate::domain::GuideRefusal::PartsOutOfRange(_) => {
+            nessa_changes::domain::GuideRefusal::Stale { .. } => ChangesErrorCode::GuideStale,
+            nessa_changes::domain::GuideRefusal::UnknownPath(_) => {
+                ChangesErrorCode::GuideUnknownPath
+            }
+            nessa_changes::domain::GuideRefusal::Incomplete(_) => ChangesErrorCode::GuideIncomplete,
+            nessa_changes::domain::GuideRefusal::PartsOutOfRange(_) => {
                 ChangesErrorCode::GuidePartsOutOfRange
             }
-            crate::domain::GuideRefusal::BadRange(_) => ChangesErrorCode::GuideBadRange,
-            crate::domain::GuideRefusal::BadSequence(_) => ChangesErrorCode::GuideBadSequence,
-            crate::domain::GuideRefusal::TooLarge(_) => ChangesErrorCode::GuideTooLarge,
+            nessa_changes::domain::GuideRefusal::BadRange(_) => ChangesErrorCode::GuideBadRange,
+            nessa_changes::domain::GuideRefusal::BadSequence(_) => {
+                ChangesErrorCode::GuideBadSequence
+            }
+            nessa_changes::domain::GuideRefusal::TooLarge(_) => ChangesErrorCode::GuideTooLarge,
         },
         ChangesError::StoreUnavailable => return None,
     })
@@ -172,3 +176,7 @@ pub fn error_message(error: &ChangesError) -> String {
         ChangesError::StoreUnavailable => "The guide store did not answer.".into(),
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/changes_wire/answers.rs"]
+mod tests;

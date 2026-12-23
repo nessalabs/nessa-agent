@@ -1,10 +1,10 @@
 //! Whole persisted cursor decoding, shared by restoration and live reads.
 use super::{codec, invalid, unavailable, uuid, SqlOutbox};
 use crate::application::{OutboxError, QueueInitiator};
+use nessa_conversation_core::ConversationId;
 use nessa_local_database::rusqlite::{
     Connection, Error, OptionalExtension, Result as SqlResult, Row,
 };
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sync::replication::domain::Scope;
 use uuid::Uuid;
 

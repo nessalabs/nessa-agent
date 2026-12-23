@@ -27,7 +27,7 @@ use super::{
 };
 use crate::domain::Attachment;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use std::{sync::Arc, time::Duration};
 
 /// Why a range was not read.

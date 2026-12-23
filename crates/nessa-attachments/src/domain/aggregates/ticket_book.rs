@@ -1,6 +1,6 @@
 use crate::domain::{TicketFingerprint, UploadTicket};
 use nessa_auth::domain::OrganizationId;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 
 /// How many tickets may be outstanding at once. The narrower bounds sit below
 /// the wider ones so one conversation cannot use up its organization's

@@ -1243,7 +1243,16 @@ owns the pure decision to accept a native model change, recover its effect,
 hand the chat to a new session, or keep the prior model. Its Kani proofs
 live in `src/selection_proofs.rs` and its exhaustive table test in
 `tests/selection.rs`. The conversation service gathers facts and carries out
-the decision under the submission lock.
+the decision under the submission lock. It also owns
+[`ConversationId`](../crates/nessa-conversation-core/src/conversation_id.rs), so the
+crates that store files, artifacts and webhook deliveries by conversation name it
+without the wire contract.
+
+`nessa-changes` answers in its own types. What the wire says about a change, and the
+published shape a guide must fit, are in nessa-conversation's `changes_wire`, which the
+gateway and the agent tools both use. Its `SchemaGuideShape` is the port `GuideShape`.
+The guides themselves are kept in nessa-conversation's channels store, so backups and
+erasure carry them.
 
 The `nessa-conversation` crate (`crates/nessa-conversation/src/`) groups durable
 conversation ownership and access (domain), shared Agent orchestration
@@ -1257,7 +1266,7 @@ over nessa-server's own `config.json` lock (`composition/pool_settings.rs`,
 `crates/nessa-conversation/tests/`; the fixtures nessa-server's tests share are
 `pub` behind the crate's `test-support` feature, as are the test hooks they
 call. A change to the gateway's routes or composition no longer rebuilds the
-conversation code. The conversation's identity and summary,
+conversation code. The conversation's summary,
 the bounded view and its projection, catalogue metadata and the read-scope checks
 are the read model in `crates/nessa-protocol/src/conversation/`, which a device
 reads with too; the projection's tests drive the service and stay in

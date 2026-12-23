@@ -6,9 +6,9 @@ use crate::application::{
     AgentToolRequest, ChangesFailure, ConversationChanges, ConversationService, READ_CHANGES_TOOL,
     SET_CHANGE_GUIDE_TOOL,
 };
+use crate::changes_wire as wire;
 use crate::mcp_servers::owner_ask::parse;
 use nessa_changes::application::{ChangesError, ChangesRead};
-use nessa_changes::infrastructure::wire;
 use nessa_protocol::conversation::domain::ConversationId;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -47,7 +47,7 @@ pub(super) fn definitions() -> Vec<Value> {
                 "type": "object",
                 "properties": {
                     "version": {"type": "string", "description": "The version read_changes answered."},
-                    "guide": nessa_changes::infrastructure::guide_input_schema(),
+                    "guide": crate::changes_wire::guide_input_schema(),
                 },
                 "required": ["version", "guide"],
                 "additionalProperties": false,
