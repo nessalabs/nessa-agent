@@ -14,6 +14,8 @@ Sources, each quoted where a rule below rests on it:
   running shell blocks inline and moving a run into a pane beside the chat.
 - [Terminal record](../../../docs/state/services/desktop/workspace/terminal-record.md):
   gateway terminal listing, exit status, and cleanup lifecycle for runs.
+- Issue `#2639`: a click on Open Beside as a run ends misses, because the button
+  moves.
 - Tracking issue `#1974` (`#2045`, replacing the `run` stress step).
 
 ## Observations and assumptions
@@ -26,13 +28,22 @@ Sources, each quoted where a rule below rests on it:
 
 - **RUNBLK-001**: Shell and console fenced blocks execute inline with prompt, command, output, exit status, non-scroll-hijacking wheel behavior, fitted foldable output, Stop interruption, Run again, and Open Beside into a terminal pane that hides inline output.
   Required scenarios: run-shell-and-console-fences-inline-stop-and-beside
+- **RUNBLK-002**: While the pointer is on a Run block, its run ending moves no button under the pointer: Open Beside keeps its place, so a click there still opens the terminal. The box stops at its printed rows once the pointer leaves the block.
+  Required scenarios: open-beside-stays-under-the-pointer-as-a-run-ends, open-beside-stays-under-the-pointer-as-a-run-ends-webkit
 
 ## Plan
 
 - [x] `eval` Story `verification/eval/desktop/stories/run-blocks.ts` on a local
   world with the Chromium window and mock Codex. It replaces the stress step
   `run`.
+- [x] `eval` Story `verification/eval/desktop/stories/run-block-buttons-stay.ts`,
+  and `run-block-buttons-stay-webkit.ts` for the engine the app ships in.
+- [x] `test` `nextRunBox` in `src/desktop/workspace/model/run-block.ts` decides
+  the box's height; every state is checked in `run-block.test.ts`.
 
 ## Verification
 
 - `verification/eval/desktop/stories/run-blocks.ts`
+- `verification/eval/desktop/stories/run-block-buttons-stay.ts`
+- `verification/eval/desktop/stories/run-block-buttons-stay-webkit.ts`
+- `src/desktop/workspace/model/run-block.test.ts`
