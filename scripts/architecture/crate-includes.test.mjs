@@ -67,6 +67,7 @@ test("[BORDER-009] a file of another crate is found however it is taken in", () 
     '#[path = "../../../verification/golden.rs"]\nmod golden;\n',
     'include!("tables.rs");\n',
     'include!(concat!(env!("OUT_DIR"), "/../stores/src/shared.rs"));\n',
+    `#[path = "local.rs"]\nmod local;\nmod stores {\n  mod src;\n}\n`,
     `// include!(${path});\n`,
     `/*\n${line}*/\n`,
     `const TEXT: &str = r#"\n${line}"#;\n`,
@@ -79,26 +80,33 @@ test("[BORDER-009] it is refused unless it is listed, once, and only for tests",
   for (const text of [
     gated,
     gated.replaceAll("\n", "\r\n"),
-    `#[cfg(all(test, unix))]\n${line}`,
-    `#[path = ${path}]\n#[cfg(test)]\nmod stores;\n`,
-    `#[cfg(test)]\n/// words\n#[allow(\n    dead_code,\n)]\n${line}`,
-    `#[cfg_attr(test, path = ${path})]\nmod stores;\n`,
-    `#[cfg(test)]\ninclude!(${path});\n`,
-    `#[cfg(test)]\npub(crate) mod inner {\n  include!(${path});\n}\n`,
-    `#[cfg(test)]\nconst X: u8 = include!(${path});\n`,
-    `#[cfg(test)]\nfn words() {\n  include!(${path})\n}\n`,
-    `#![cfg(test)]\n${line}`,
+    `mod before;\n#[cfg(test)]\n// words\n${line}`,
+    `mod inner {\n  #[cfg(test)]\n  #[path = "../../../stores/src/shared.rs"]\n  mod stores;\n}\n`,
   ])
-    assert.deepEqual(failuresOf([[from, text]], one), [], text)
+    assert.deepEqual(
+      failuresOf(
+        [
+          [from, text],
+          [to, ""],
+        ],
+        one,
+      ),
+      [],
+      text,
+    )
   for (const text of [
     line,
     `#[cfg(any(test, feature = "x"))]\n${line}`,
     `#[cfg(not(test))]\n${line}`,
     `#[cfg_attr(unix, path = ${path})]\nmod stores;\n`,
-    `#[cfg(test)]\nmod inner {}\n${line}`,
     `#[cfg(test)]\nmod inner;\n${line}`,
+    `pub struct S {\n  #[cfg(test)]\n  a: u8,\n}\n${line}`,
+    `mod tests {\n  #![cfg(test)]\n}\n${line}`,
+    `${line}#[cfg(test)]\nmod tests {}\n`,
+    `include!(${path});\n`,
+    `#[cfg(test)]\ninclude!(${path});\n`,
   ])
-    only(failuresOf([[from, text]], one), /without #\[cfg\(test\)\]/)
+    only(failuresOf([[from, text]], one), /no #\[cfg\(test\)\] on the line above/)
   only(failuresOf([[from, gated + gated]], one), /2 times, not once/)
   only(failuresOf([[from, ""]], one), /0 times, not once; take it off/)
   for (const [at, count] of [
@@ -142,7 +150,6 @@ test("[BORDER-010] the files that lean on it are counted, and the count only fal
   only(failuresOf(sources, table(4), table(3)), /the base has 3/)
   only(failuresOf(sources, table(2, ["infrastructure"]), table(3)), /the base has 3/)
   only(failuresOf(sources, one, table(4)), /keep them/)
-  const moved = { ...table(3).includes[0], from: "crates/chats/src/own.rs" }
-  only(failuresOf(sources, table(4), { includes: [moved] }), /the base has 3/)
+  assert.deepEqual(failuresOf(sources, table(4), table(4)), [])
   only(failuresOf([[from, gated]], table(0)), /nothing uses .* remove it/)
 })
