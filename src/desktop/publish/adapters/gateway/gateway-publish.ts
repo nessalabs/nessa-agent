@@ -72,7 +72,7 @@ export function gatewayPublish({
   changes,
 }: GatewayPublishPorts): PublishSource {
   const changesAsked = heldPresses<PageCall>()
-  const mergesAsked = new Map<string, number>()
+  const mergesAsked = new Map<string, { readonly at: number }>()
   const listeners = new Set<() => void>()
   const tell = () => {
     for (const listener of [...listeners]) listener()
@@ -165,7 +165,7 @@ export function gatewayPublish({
         const isAsked = here !== undefined && standing.merging !== undefined
         const isMerging =
           isAsked &&
-          (now() - (mergesAsked.get(pageId) ?? -Infinity) < chatStartsWithinMs ||
+          (now() - (mergesAsked.get(pageId)?.at ?? -Infinity) < chatStartsWithinMs ||
             (await isChatAtWork(chats, parseQualifiedId(pageId).gatewayId, here)))
         return clashOf(standing, { here, lastLive, isMerging })
       }),
@@ -200,17 +200,20 @@ export function gatewayPublish({
           )
           const merges = change.kind === "merge" ? change.pageId : undefined
           const before = merges === undefined ? undefined : mergesAsked.get(merges)
-          const askedAt = (at: number | undefined) => {
-            if (merges === undefined) return
-            if (at === undefined) mergesAsked.delete(merges)
-            else mergesAsked.set(merges, at)
+          const mark = { at: now() }
+          const markAsked = () => {
+            if (merges !== undefined) mergesAsked.set(merges, { at: now() })
           }
+          if (merges !== undefined) mergesAsked.set(merges, mark)
           try {
-            askedAt(now())
             await call(client.pages, requestId)
-            askedAt(now())
+            markAsked()
           } catch (cause) {
-            askedAt(mayHaveHappened(refusalFrom(cause)) ? now() : before)
+            if (mayHaveHappened(refusalFrom(cause))) markAsked()
+            else if (merges !== undefined && mergesAsked.get(merges) === mark) {
+              if (before) mergesAsked.set(merges, before)
+              else mergesAsked.delete(merges)
+            }
             throw await sharper(client, change, cause)
           }
         }),

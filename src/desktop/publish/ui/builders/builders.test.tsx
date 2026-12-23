@@ -324,6 +324,79 @@ describe("the two-changes box", () => {
     expect(onSettled).not.toHaveBeenCalled()
   })
 
+  const quickAgent = async () => {
+    const { publish } = worldOf("build-merge")
+    const live = await publish.page(pageId)
+    let step: "behind" | "merged" | "published" = "behind"
+    let isHeld = false
+    let failsNext = false
+    const waiting: (() => void)[] = []
+    const world = worldOf("build-merge", {
+      change: async (_id, { kind }) => {
+        step = kind === "merge" ? "merged" : "published"
+      },
+      page: async () => {
+        if (isHeld) await new Promise<void>((resolve) => waiting.push(resolve))
+        if (failsNext) throw new CloudRefused({ kind: "offline" })
+        const { ready, ...page } = live
+        if (step === "published") return page
+        return step === "merged" && ready
+          ? { ...page, ready: { ...ready, version: 6 } }
+          : live
+      },
+      clash: async (id) => (step === "behind" ? publish.clash(id) : null),
+      follow: () => () => {},
+    })
+    return {
+      ...world,
+      hold: () => (isHeld = true),
+      letGo: async ({ fails = false } = {}) => {
+        isHeld = false
+        failsNext = fails
+        await act(async () => waiting.splice(0).forEach((go) => go()))
+        await settle()
+      },
+    }
+  }
+
+  it.each([false, true])(
+    "[BUILDUI-002|test|merged-through-the-gateway] a finished merge stays finished while its publish is being confirmed, read failing: %s",
+    async (fails) => {
+      const { show, hold, letGo } = await quickAgent()
+      const onSettled = vi.fn()
+      await show(clashBox({ onSettled }))
+      await press("Merge with agent")
+      hold()
+      await press("Publish version 6")
+      expect(shown()).toContain("Both changes are in")
+      expect(button("Merging…")).toBeUndefined()
+      await letGo({ fails })
+      if (fails) expect(shown()).toContain("Both changes are in")
+      expect(button("Merging…")).toBeUndefined()
+      expect(onSettled.mock.calls.length > 0).toBe(!fails)
+    },
+  )
+
+  it("[BUILDUI-002|test|reopened] a box opened again before its press is confirmed still says that both changes are in", async () => {
+    const { show, hold, letGo } = await quickAgent()
+    const onSettled = vi.fn()
+    const keepsRead = <Shared id={pageId}>{() => null}</Shared>
+    const boxes = (isOpen: boolean) => (
+      <>
+        {keepsRead}
+        {isOpen ? clashBox({ onSettled }) : null}
+      </>
+    )
+    await show(boxes(true))
+    hold()
+    await press("Merge with agent")
+    await show(boxes(false))
+    await show(boxes(true))
+    await letGo()
+    expect(button("Publish version 6")).toBeDefined()
+    expect(onSettled).not.toHaveBeenCalled()
+  })
+
   it("[BUILDUI-002|test|merged-through-the-gateway] looks again every few seconds while the agent merges, and only then", async () => {
     vi.useFakeTimers()
     try {

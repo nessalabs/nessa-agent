@@ -6,7 +6,7 @@ import {
 } from "../../../cloud/adapters/in-memory/sample-cloud"
 import { standInWorld, testNow } from "../../../cloud/testing/stand-in-world"
 import { artifactRefKey } from "../../../cloud/model/artifact-ref"
-import { refusalOf } from "../../../cloud/model/refusal"
+import { CloudRefused, refusalOf } from "../../../cloud/model/refusal"
 import { parseQualifiedId } from "../../../workspace/model/gateway-id"
 import { tripArtifacts } from "../../../workspace/sample"
 import { readSharing } from "../../application/sharing"
@@ -277,6 +277,30 @@ describe("what only a gateway can answer", () => {
     expect((await refusedBy(merge("press-2")))?.kind).toBe("changed_since")
     gateway.set({ standing: stopped })
     expect(await stepNow()).toBe("merging")
+  })
+
+  it("[CLOUDUI-013|test|merge-just-asked] a press refused late leaves alone a merge that another press started meanwhile", async () => {
+    const stopped = { hasLive: true, newest: 6, merging: 4 }
+    const { source, gateway, pageId } = gatewayWorld("build-merge", {
+      standing: { ...stopped, hasLive: false },
+      chat: "idle",
+    })
+    const { pages } = gateway.client
+    let refuse: (cause: unknown) => void = () => {}
+    const first = vi
+      .spyOn(pages, "checkOut")
+      .mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)))
+    const merge = async (press: string) => {
+      const overClash = (await source.clash(pageId))?.change ?? 0
+      return source.change(press, { kind: "merge", pageId, overClash, access: "public" })
+    }
+    const late = refusedBy(merge("press-1"))
+    await vi.waitFor(() => expect(first).toHaveBeenCalled())
+    gateway.set({ standing: stopped })
+    await merge("press-2")
+    refuse(new CloudRefused({ kind: "changed_since" }))
+    expect((await late)?.kind).toBe("changed_since")
+    expect((await source.clash(pageId))?.merge.kind).toBe("merging")
   })
 
   it("[CLOUDUI-013|test|merge-just-asked] a merge that was refused is not starting", async () => {

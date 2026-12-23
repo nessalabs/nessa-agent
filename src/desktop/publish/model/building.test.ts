@@ -22,6 +22,7 @@ import {
   peopleAwait,
   type Building,
   type MergeWatch,
+  type WatchedRead,
 } from "./building"
 import type { PageClash } from "./clash"
 import type { PublishedPage } from "./page"
@@ -474,9 +475,14 @@ describe("whether the page still waits for a lost press", () => {
     })
     const after = (merge: PageClash["merge"], ...reads: readonly Building[]) => {
       const first = { ...at(4), clash: clashWith(cloud, merge) }
-      let watch = watchMerge(null, first, { kind: "none" })
-      for (const read of reads) watch = watchMerge(watch, read, { kind: "none" })
-      return stepAfter(watch, reads.at(-1) ?? first, reads.length < 2)
+      const seen = (building: Building, isOutdated: boolean) => ({
+        ...building,
+        isOutdated,
+        press: { kind: "none" } as const,
+      })
+      let watch = watchMerge(null, seen(first, false))
+      reads.forEach((read, at) => (watch = watchMerge(watch, seen(read, at === 0))))
+      return stepAfter(watch, reads.at(-1) ?? first)
     }
     const merging = { kind: "merging" } as const
     expect(after(merging, at(5))).toMatchObject({ kind: "merging" })
@@ -496,7 +502,7 @@ describe("whether the page still waits for a lost press", () => {
     ]
     for (const [merge, ...reads] of settledReads)
       expect(after(merge, ...reads)).toEqual({ kind: "settled" })
-    expect(stepAfter(null, at(5), false)).toEqual({ kind: "settled" })
+    expect(stepAfter(null, at(5))).toEqual({ kind: "settled" })
     const again = { ...at(4), clash: clashWith(cloud, { kind: "not_started" }) }
     expect(after(merging, again)).toEqual(clashStep(again))
   })
@@ -512,24 +518,31 @@ describe("whether the page still waits for a lost press", () => {
     const held = { id: "press", change: step.merge }
     const lost = { kind: "unsure", refusal: { kind: "unanswered" }, ...held } as const
     const pressed = at(4, failed)
-    const sent = watchMerge(null, pressed, { kind: "sending", again: false, ...held })
-    const unsure = watchMerge(sent, pressed, lost)
-    expect(unsure?.isRunning).toBe(true)
+    const seen = (building: Building, press: WatchedRead["press"]): WatchedRead => ({
+      ...building,
+      press,
+      isOutdated: false,
+    })
+    const sending = { kind: "sending", again: false, ...held } as const
+    const sent = watchMerge(null, seen(pressed, sending))
+    const unsure = watchMerge(sent, seen(pressed, lost))
+    expect(unsure?.stage).toBe("running")
     const later = [at(4, failed), at(5, null), at(5, null)]
-    const watch = later.reduce((now, read) => watchMerge(now, read, lost), unsure)
-    expect(stepAfter(watch, later[2] ?? pressed, false)).toEqual({ kind: "settled" })
+    const watch = later.reduce((now, read) => watchMerge(now, seen(read, lost)), unsure)
+    expect(stepAfter(watch, later[2] ?? pressed)).toEqual({ kind: "settled" })
     const refused = {
       kind: "refused",
       refusal: { kind: "changed_since" },
       ...held,
     } as const
-    expect(watchMerge(sent, pressed, refused)?.isRunning).toBe(false)
+    expect(watchMerge(sent, seen(pressed, refused))?.stage).toBe("idle")
   })
 
-  it("[BUILDUI-002|test|merged-through-the-gateway] in every order of the agent's save, overlapping reads and the answer, only the version with both is called merged, and a merge that was seen or asked for is never dropped", () => {
+  it("[BUILDUI-002|test|merged-through-the-gateway] in every order of the agent's save, overlapping reads and the answer, only the version with both is called merged, and a merge that was seen or asked for is neither dropped nor running again", () => {
     interface Told {
       readonly version: number
       readonly merge: "not_started" | "merging" | "failed" | null
+      readonly isPublished?: boolean
     }
     interface Reading {
       readonly seq: number
@@ -545,10 +558,10 @@ describe("whether the page still waits for a lost press", () => {
     }
     type Event = HeldEvent<Building, PageChange>
     const both = 6
-    const pageAt = (version: number): PublishedPage => ({
-      ...pageOf(cloud),
-      ready: { version, at: 1 },
-    })
+    const pageAt = ({ version, isPublished }: Told): PublishedPage => {
+      const { ready: _ready, ...page } = pageOf(cloud)
+      return isPublished ? page : { ...page, ready: { version, at: 1 } }
+    }
     const clashAt = ({ merge }: Told): PageClash | null =>
       merge && {
         ...clashWith(cloud, { kind: merge }),
@@ -569,17 +582,18 @@ describe("whether the page still waits for a lost press", () => {
     const drawn = (box: Box): Box => {
       const { value } = box.held.read
       if (!value) return box
-      const watch = watchMerge(box.watch, value, box.held.change)
+      const { isOutdated } = heldView(box.held, () => {})
+      const read = { ...value, press: box.held.change, isOutdated }
+      const watch = watchMerge(box.watch, read)
       if (watch === box.watch) return box
-      return watch?.isCleared && !box.watch?.isCleared
-        ? asks(told({ ...box, watch }, { type: "outdate" }))
-        : { ...box, watch }
+      const isCleared = watch?.stage === "cleared" && box.watch?.stage === "running"
+      const seen = { ...box, watch }
+      return drawn(isCleared ? asks(told(seen, { type: "outdate" })) : seen)
     }
     const look = ({ held, watch }: Box) => {
       const { value } = held.read
       if (!value) throw new Error("Nothing was read")
-      const { isOutdated } = heldView(held, () => {})
-      return stepAfter(watch, value, isOutdated)
+      return stepAfter(watch, value)
     }
     const next = (box: Box): readonly Box[] => {
       const { gateway, held, reads, hasArrived } = box
@@ -593,7 +607,7 @@ describe("whether the page still waits for a lost press", () => {
           steps.push(told(rest, { type: "answer", seq, value }))
           continue
         }
-        const halfway = { seq, page: pageAt(gateway.version) }
+        const halfway = { seq, page: pageAt(gateway) }
         steps.push({
           ...box,
           reads: reads.map((read) => (read.seq === seq ? halfway : read)),
@@ -601,36 +615,49 @@ describe("whether the page still waits for a lost press", () => {
         steps.push(told(rest, { type: "fail", seq, error: "offline" }))
       }
       const step = look(box)
-      if (change.kind === "none" && !hasArrived && "merge" in step)
-        steps.push(told(box, { type: "send", id: "press", change: step.merge }))
+      const id = "press"
+      const unanswered = { kind: "unanswered" } as const
+      if (change.kind === "none" || change.kind === "refused") {
+        if (!hasArrived && "merge" in step)
+          steps.push(told(box, { type: "send", id, change: step.merge }))
+        if (step.kind === "merged")
+          steps.push(told(box, { type: "send", id, change: step.publish }))
+      }
+      if (change.kind === "unsure") steps.push(asks(told(box, { type: "dismiss" })))
       if (change.kind === "sending") {
-        const id = "press"
-        if (hasArrived) steps.push(asks(told(box, { type: "done", id })))
-        else
+        const isMerge = change.change.kind === "merge"
+        const isDone = isMerge ? hasArrived : gateway.isPublished === true
+        if (isDone) steps.push(asks(told(box, { type: "done", id })))
+        else if (isMerge)
           steps.push({
             ...box,
             hasArrived: true,
             gateway: { version: 5, merge: "merging" },
           })
-        const refusal = { kind: "unanswered" } as const
-        steps.push(asks(told(box, { type: "refuse", id, refusal })))
+        else if (gateway.merge === null)
+          steps.push({ ...box, gateway: { ...gateway, isPublished: true } })
+        steps.push(asks(told(box, { type: "refuse", id, refusal: unanswered })))
+        if (!isDone)
+          steps.push(asks(told(box, { type: "refuse", id, refusal: { kind: "paused" } })))
       }
       if (gateway.merge === "merging") {
         steps.push({ ...box, gateway: { version: both, merge: null } })
         steps.push({ ...box, gateway: { ...gateway, merge: "failed" } })
       }
+      if (gateway.version === both && gateway.merge === null)
+        steps.push({ ...box, gateway: { version: both, merge: "not_started" } })
       return steps.map((step) => drawn({ ...step, left: box.left - 1 }))
     }
     const start = (merge: "not_started" | "failed"): Box => {
       const gateway = { version: 4, merge }
-      const value = { page: pageAt(4), clash: clashAt(gateway) }
+      const value = { page: pageAt(gateway), clash: clashAt(gateway) }
       const box = asks({
         gateway,
         held: nothingHeld(),
         reads: [],
         hasArrived: false,
         watch: null,
-        left: 12,
+        left: 13,
       })
       return drawn(told(without(box, 1), { type: "answer", seq: 1, value }))
     }
@@ -643,12 +670,12 @@ describe("whether the page still waits for a lost press", () => {
         hasArrived,
         left,
         held.change.kind,
+        held.change.kind === "none" || held.change.change.kind,
         [asked - shown, asked - from, failed !== undefined],
         [value?.page.ready?.version, value?.clash?.merge.kind],
         reads.map(({ seq, page }) => [asked - seq, page?.ready?.version]),
         watch && [
-          watch.isRunning,
-          watch.isCleared,
+          watch.stage,
           watch.last.page.ready?.version,
           watch.last.page === value?.page,
         ],
@@ -661,12 +688,29 @@ describe("whether the page still waits for a lost press", () => {
       known.add(name)
       const step = look(box)
       reached.add(step.kind)
-      if (step.kind === "settled" || (step.kind === "merged" && step.version !== both))
+      const hasReady = box.held.read.value?.page.ready !== undefined
+      if (
+        (step.kind === "settled" && hasReady) ||
+        (step.kind === "merged" && step.version !== both)
+      )
         throw new Error(`The box says ${step.kind} in ${name}`)
-      if (box.left > 0) waiting.push(...next(box))
+      if (box.left === 0) continue
+      const following = next(box)
+      if (
+        step.kind === "merged" &&
+        following.some((each) => look(each).kind === "merging")
+      )
+        throw new Error(`A finished merge runs again after ${name}`)
+      waiting.push(...following)
     }
-    expect([...reached].sort()).toEqual(["behind", "failed", "merged", "merging"])
-  })
+    expect([...reached].sort()).toEqual([
+      "behind",
+      "failed",
+      "merged",
+      "merging",
+      "settled",
+    ])
+  }, 30_000)
 
   it("[BUILDUI-003|test|who-builds] only the owner and builders build", () => {
     const roles = ["owner", "build", "edit", "comment", "view"] as const

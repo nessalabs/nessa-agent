@@ -128,7 +128,8 @@ A quick agent can be done before the page is read even once while merging. So th
 box also counts its own press as a merge running until a read says otherwise
 (`watchMerge`). The page and its clash are two reads, and the agent can save in
 between. So the first read without a clash only makes the box read afresh, which
-drops every read already begun, and that read decides which version has both. While a merge runs, the open box reads
+drops every read already begun, and that read decides which version has both. The decision is kept until someone
+publishes again (`MergeWatch.stage`). While a merge runs, the open box reads
 the page again every three seconds; the window's own reads are 30 seconds apart.
 
 ## Verification

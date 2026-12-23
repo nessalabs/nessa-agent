@@ -52,11 +52,11 @@ export function PageClash({
   const clash = read.kind === "read" ? read.value.clash : null
   useEffect(() => {
     if (!page) return
-    const next = watchMerge(watch, { page, clash }, change)
-    if (next?.isCleared && !watch?.isCleared) readAfresh()
+    const next = watchMerge(watch, { page, clash, press: change, isOutdated })
+    if (next?.stage === "cleared" && watch?.stage === "running") readAfresh()
     setWatch(next)
-  }, [watch, page, clash, change, readAfresh])
-  const step = page ? stepAfter(watch, { page, clash }, isOutdated) : undefined
+  }, [watch, page, clash, change, isOutdated, readAfresh])
+  const step = page ? stepAfter(watch, { page, clash }) : undefined
   useVisibilityPoll({
     enabled: step?.kind === "merging",
     intervalMs: mergeLookMs,
