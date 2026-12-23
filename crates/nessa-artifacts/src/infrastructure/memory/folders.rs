@@ -489,7 +489,7 @@ impl State {
             there: found.is_some(),
             as_read: found.is_some_and(|kept| &kept.name == expected),
             same_kind,
-            same_name: found.is_some_and(|kept| &kept.name == name),
+            same_name: found.is_some_and(|kept| &kept.name == name && kept.title().is_none()),
         });
         match decision {
             Arrangement::Refused(refusal) => refused(refusal),
@@ -499,6 +499,7 @@ impl State {
                     return refused(Refusal::NotFound);
                 };
                 let before = std::mem::replace(&mut kept.name, name.clone());
+                kept.renamed = true;
                 let changed = self.bump(&id)?;
                 self.keep(
                     &artifact_event(ask),

@@ -206,10 +206,10 @@ describe("the sample window's cloud", () => {
     const { copies, usage } = sourcesOf("limits-usage")
     let heard = 0
     const stop = usage.follow(() => (heard += 1))
-    expect((await usage.usage("sam")).copiedBytes.used).toBeGreaterThan(0)
+    expect((await usage.usage("sam")).storedBytes.used).toBeGreaterThan(0)
     await copies.change("press-1", { kind: "keep_all", on: false })
     expect(heard).toBe(1)
-    expect((await usage.usage("sam")).copiedBytes.used).toBe(0)
+    expect((await usage.usage("sam")).storedBytes.used).toBe(0)
     stop()
     await copies.change("press-2", { kind: "keep_all", on: true })
     expect(heard).toBe(1)

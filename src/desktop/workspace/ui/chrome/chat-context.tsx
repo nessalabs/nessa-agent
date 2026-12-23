@@ -125,11 +125,11 @@ function Outputs({
               <button
                 type="button"
                 className="chat-context-output-open"
-                title={file.name}
+                title={file.title ?? file.name}
                 onClick={() => open(key)}
               >
                 <DesktopIcon name="file" size={16} aria-hidden="true" />
-                <span className="chat-context-name">{file.name}</span>
+                <span className="chat-context-name">{file.title ?? file.name}</span>
                 <span className="chat-context-trail">{formatFileSize(file.size)}</span>
               </button>
               <SavePublishedFile conversationId={sessionId} file={file} />

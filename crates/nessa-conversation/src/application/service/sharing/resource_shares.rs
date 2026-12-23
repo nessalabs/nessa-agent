@@ -25,15 +25,16 @@ pub enum LinkOrgError<E> {
 
 impl ConversationService {
     pub fn bind_resource_shares(&self, shares: Arc<dyn ResourceShares>) {
-        let _ = self.inner.resource_shares.set(shares);
+        let _ = self.inner.sharing.resource_shares.set(shares);
     }
 
     pub fn bind_org_links(&self, links: Arc<dyn OrgLinkStore>) {
-        let _ = self.inner.org_links.set(links);
+        let _ = self.inner.sharing.org_links.set(links);
     }
 
     fn org_links(&self) -> Result<&Arc<dyn OrgLinkStore>, ConversationError> {
         self.inner
+            .sharing
             .org_links
             .get()
             .ok_or(ConversationError::Metadata)
@@ -62,7 +63,9 @@ impl ConversationService {
         at_ms: u64,
     ) -> Result<OrgLink, LinkOrgError<E>> {
         let links = self.org_links().map_err(LinkOrgError::Store)?;
-        let _writing = Arc::clone(&self.inner.share_guard).write_owned().await;
+        let _writing = Arc::clone(&self.inner.sharing.share_guard)
+            .write_owned()
+            .await;
         let held = links.org_link().await.map_err(LinkOrgError::Store)?;
         let link = decide(held.as_ref()).map_err(LinkOrgError::Refused)?;
         links
@@ -79,7 +82,9 @@ impl ConversationService {
     ) -> Result<usize, ConversationError> {
         let links = self.org_links()?;
         let _steady = self.inner.owner_moves.steady().await;
-        let _writing = Arc::clone(&self.inner.share_guard).write_owned().await;
+        let _writing = Arc::clone(&self.inner.sharing.share_guard)
+            .write_owned()
+            .await;
         let removed = links.unlink_org(by, at_ms).await?;
         self.stop_unshared_turns(true).await;
         drop(_writing);
@@ -92,11 +97,12 @@ impl ConversationService {
     }
 
     pub fn bind_issue_shares(&self, issues: Arc<dyn crate::application::IssueShareAdmission>) {
-        let _ = self.inner.issue_shares.set(issues);
+        let _ = self.inner.sharing.issue_shares.set(issues);
     }
 
     fn resource_shares(&self) -> Result<&Arc<dyn ResourceShares>, ConversationError> {
         self.inner
+            .sharing
             .resource_shares
             .get()
             .ok_or(ConversationError::Metadata)
@@ -164,6 +170,7 @@ impl ConversationService {
             SharedKind::Issue => {
                 let issues = self
                     .inner
+                    .sharing
                     .issue_shares
                     .get()
                     .ok_or(ConversationError::NotFound)?;
@@ -217,7 +224,9 @@ impl ConversationService {
         }
         // The write side waits out every shared call being checked, and
         // every turn the write ends is stopped before the next check reads.
-        let _writing = Arc::clone(&self.inner.share_guard).write_owned().await;
+        let _writing = Arc::clone(&self.inner.sharing.share_guard)
+            .write_owned()
+            .await;
         let receipt = shares
             .change_share(ResourceShareChange {
                 target,
@@ -338,7 +347,7 @@ impl ConversationService {
                     None => None,
                 }
             }
-            SharedKind::Issue => match self.inner.issue_shares.get() {
+            SharedKind::Issue => match self.inner.sharing.issue_shares.get() {
                 Some(issues) => issues
                     .shared_issue(&target.organization, &target.id)
                     .await?
@@ -363,7 +372,7 @@ impl ConversationService {
         organization: &nessa_auth::domain::OrganizationId,
         principal: &nessa_auth::domain::PrincipalId,
     ) -> Result<bool, ConversationError> {
-        let Some(groups) = self.inner.group_closure.get() else {
+        let Some(groups) = self.group_closure() else {
             return Ok(false);
         };
         match groups.closure(organization, principal) {

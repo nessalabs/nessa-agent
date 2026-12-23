@@ -56,7 +56,6 @@ export default story(
     await openCard(page, "plan.md")
     const tab = page.locator(".artifact-tab")
     await tab.getByRole("heading", { name: "The plan" }).waitFor()
-    assert.equal(await page.getByRole("button", { name: "Edit", exact: true }).count(), 0)
 
     await page.getByRole("button", { name: "Comments" }).click()
     const rail = page.getByRole("complementary", { name: "Comments" })
@@ -64,6 +63,13 @@ export default story(
     await rail.getByRole("textbox", { name: "Comment" }).fill("Too short")
     await rail.getByRole("button", { name: "Send" }).click()
     await rail.locator("[data-thread]").getByText("Too short").waitFor()
+
+    await page.getByRole("button", { name: "Edit", exact: true }).click()
+    await tab.locator('[contenteditable="true"]').getByText("One.").click()
+    await page.keyboard.press("End")
+    await page.keyboard.type(" Mine.")
+    await tab.getByText("One. Mine.").waitFor()
+    await page.getByRole("button", { name: "Done editing" }).click()
 
     await agent.queueTurn({
       steps: [
@@ -79,8 +85,8 @@ export default story(
     await beside.getByText("Its first chat was deleted.").waitFor()
     await beside.locator("textarea").fill("make it longer")
     await beside.getByRole("button", { name: "Send", exact: true }).click()
-    await beside.getByText("made version 2").waitFor()
-    await tab.getByText("One, and two.").waitFor()
+    await beside.getByText("made version 3").waitFor()
+    await tab.getByText("One, and two. Mine.").waitFor()
     const prompt = (await agent.frames())
       .map((frame) => JSON.stringify(frame.frame))
       .find((frame) => frame.includes("make it longer"))

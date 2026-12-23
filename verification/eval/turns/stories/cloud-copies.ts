@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { startPersonalCloud } from "../../desktop/personal-cloud.ts"
+import { walkThroughSignIn } from "../../desktop/sign-in-answer.ts"
 
 const PASSPHRASE = "eval cloud copies vault passphrase"
 
@@ -49,7 +50,7 @@ export default story(
     const signsIn = async (owner: Owner) => {
       const { signIn } = await owner.nessaCloud.signIn()
       assert.ok(signIn?.url !== undefined)
-      assert.equal((await fetch(signIn.url)).status, 200)
+      await walkThroughSignIn(signIn.url)
       await waitFor(
         () => owner.nessaCloud.status(),
         (status) => status.state === "connected",

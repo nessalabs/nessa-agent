@@ -167,8 +167,7 @@ impl ConversationService {
             .record(id, next, &project_id, settled_by_principal)
             .await?;
         if let Some(settled) = settled {
-            self.inner
-                .decision_traces
+            self.decision_traces()
                 .settled(&self.telemetry(), id, &settled);
             self.on_rule_question_settled(id, &project_id, &settled, settled_by_principal)
                 .await;

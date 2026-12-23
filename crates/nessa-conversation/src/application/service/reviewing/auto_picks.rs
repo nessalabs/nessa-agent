@@ -28,6 +28,10 @@ pub(crate) fn auto_pick_action(ask_id: &str) -> String {
 }
 
 impl ConversationService {
+    pub(in crate::application::service) fn wake_auto_pick(&self) {
+        self.inner.reviewing.auto_pick_wakeup.notify_one();
+    }
+
     /// Answer asks nobody answered in time, until the gateway retires.
     /// Started once by composition.
     pub async fn run_auto_picks(&self) {
@@ -36,7 +40,7 @@ impl ConversationService {
                 return;
             }
             // Registered before the look, so a change during it is not missed.
-            let wakeup = self.inner.auto_pick_wakeup.notified();
+            let wakeup = self.inner.reviewing.auto_pick_wakeup.notified();
             let wait = self.pick_due().await.min(MOST_BETWEEN_LOOKS);
             tokio::select! {
                 () = wakeup => {}
@@ -61,7 +65,7 @@ impl ConversationService {
         };
         let now = self.inner.clock.unix_milliseconds();
         // A failure kept for an ask that stopped waiting otherwise is let go.
-        if let Ok(mut failures) = self.inner.auto_pick_failures.lock() {
+        if let Ok(mut failures) = self.inner.reviewing.auto_pick_failures.lock() {
             failures.retain(|ask, _| waiting.iter().any(|each| &each.ask.ask_id == ask));
         }
         let mut next = MOST_BETWEEN_LOOKS;
@@ -207,6 +211,7 @@ impl ConversationService {
 
     fn auto_pick_retry_at(&self, ask_id: &str) -> Option<u64> {
         self.inner
+            .reviewing
             .auto_pick_failures
             .lock()
             .ok()?
@@ -216,7 +221,7 @@ impl ConversationService {
 
     /// Note a failed pick and return how long until it is tried again.
     fn auto_pick_failed(&self, ask_id: &str, now: u64) -> u64 {
-        let Ok(mut failures) = self.inner.auto_pick_failures.lock() else {
+        let Ok(mut failures) = self.inner.reviewing.auto_pick_failures.lock() else {
             return FIRST_RETRY_MS;
         };
         let tries = failures.get(ask_id).map_or(0, |(_, tries)| *tries);
@@ -228,7 +233,7 @@ impl ConversationService {
     }
 
     fn auto_pick_settled(&self, ask_id: &str) {
-        if let Ok(mut failures) = self.inner.auto_pick_failures.lock() {
+        if let Ok(mut failures) = self.inner.reviewing.auto_pick_failures.lock() {
             failures.remove(ask_id);
         }
     }

@@ -136,21 +136,22 @@ public final class NativeSessionWorker: @unchecked Sendable {
             try capture(try session.enroll(code: code))
         }
     }
-    /// Introduce this phone, signed in to `cloud`, to `gateway`, a verified
-    /// gateway of the same account. `deviceName` empty or not a valid name
-    /// becomes "iPhone". The receipt is Claimed; the owner approves at the Mac.
+    /// Introduce this phone, signed in to `cloud`, to `computer`, a
+    /// computer on the same account's device list that signed where it is
+    /// reached. `deviceName` becomes "iPhone" when it shows nothing or is
+    /// not a valid name. The receipt is Claimed; the owner approves at the Mac.
     public func introduce(
-        cloud: NativeNessaCloud, gateway: NativeCloudGateway, deviceName: String
+        cloud: NativeNessaCloud, computer: NativeCloudComputer, deviceName: String
     ) async throws -> NativeEnrollmentReceipt {
-        try await introduce(cloud: cloud, gateway: gateway, deviceName: deviceName, capture: { $0 })
+        try await introduce(cloud: cloud, computer: computer, deviceName: deviceName, capture: { $0 })
     }
     /// Capture a bounded passive value off UI before releasing admission.
     public func introduce<Value: Sendable>(
-        cloud: NativeNessaCloud, gateway: NativeCloudGateway, deviceName: String,
+        cloud: NativeNessaCloud, computer: NativeCloudComputer, deviceName: String,
         capture: @escaping @Sendable (NativeEnrollmentReceipt) throws -> Value
     ) async throws -> Value {
         try await perform { session, _ in
-            try capture(try session.introduce(cloud: cloud, gateway: gateway, deviceName: deviceName))
+            try capture(try session.introduce(cloud: cloud, computer: computer, deviceName: deviceName))
         }
     }
     /// The pending device key's short fingerprint, to compare with the Mac's.

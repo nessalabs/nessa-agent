@@ -408,6 +408,17 @@ pub struct AcpConfig {
     pub review_notices: Arc<dyn ReviewNotices>,
 }
 impl AcpConfig {
+    /// The largest frame a configuration may allow either way.
+    pub const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
+    /// What a host lets an agent send in one frame. An agent answers in text.
+    pub const INCOMING_FRAME_BYTES: usize = 1024 * 1024;
+    /// How many unread events a host keeps of an agent.
+    pub const EVENT_CAPACITY: usize = 256;
+    /// The variables of a host's own process that belong in
+    /// [`Self::runtime_environment`]: they do not say which saved session of the
+    /// agent is meant, so a session can be opened again when they have changed.
+    pub const RUNTIME_ENVIRONMENT: &'static [&'static str] = &["PATH", "TMPDIR", "USER", "LOGNAME"];
+
     /// Arguments the child is given: the staged runtime paths, then
     /// [`Self::arguments`].
     pub(crate) fn command_arguments(&self) -> impl Iterator<Item = &OsStr> {
@@ -649,8 +660,8 @@ impl AcpConfig {
         .any(|duration| {
             duration.is_zero() || nessa_timer::clock::now().checked_add(*duration).is_none()
         }) || !(1..=4096).contains(&self.event_capacity)
-            || !(1024..=16 * 1024 * 1024).contains(&self.max_frame_bytes)
-            || !(1024..=16 * 1024 * 1024).contains(&self.max_incoming_frame_bytes)
+            || !(1024..=Self::MAX_FRAME_BYTES).contains(&self.max_frame_bytes)
+            || !(1024..=Self::MAX_FRAME_BYTES).contains(&self.max_incoming_frame_bytes)
         {
             return Err(AgentError::Configuration(
                 "positive deadlines and bounded frame/event capacities are required".into(),

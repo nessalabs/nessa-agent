@@ -58,23 +58,39 @@ async fn thread_report_cleanup_preserves_other_ownership_and_clears_an_absent_ro
             .await,
         ReportRegistration::Refused
     );
-    assert!(service.inner.thread_reports.fresh().contains("report"));
+    assert!(service
+        .inner
+        .sending
+        .thread_reports
+        .fresh()
+        .contains("report"));
     service.forget_thread_report(&other, "report").await;
-    assert!(service.inner.thread_reports.fresh().contains("report"));
+    assert!(service
+        .inner
+        .sending
+        .thread_reports
+        .fresh()
+        .contains("report"));
     assert_eq!(store.pending().await.unwrap().len(), 1);
 
     // Delivery owns the report now; deletion no longer finds it among watches.
     let taken = service
         .inner
+        .sending
         .thread_reports
         .take(&child, &[caller], |_, _| Some("done".into()));
     assert_eq!(taken.len(), 1);
     service.forget_thread_reports_of(&child).await;
     assert!(store.pending().await.unwrap().is_empty());
-    assert!(service.inner.thread_reports.fresh().contains("report"));
+    assert!(service
+        .inner
+        .sending
+        .thread_reports
+        .fresh()
+        .contains("report"));
     // This is the final cleanup of that Taken, after deletion removed its row.
     service.settle_saved(&child, "report").await;
-    assert!(service.inner.thread_reports.fresh().is_empty());
+    assert!(service.inner.sending.thread_reports.fresh().is_empty());
     drop(taken);
     service.shutdown().await.unwrap();
 }
@@ -356,6 +372,7 @@ async fn unavailable_stop_receipts_cannot_acknowledge_a_declined_failed_report()
     // runs, so this test owns/polls that future instead of a background task.
     let taken = service
         .inner
+        .sending
         .thread_reports
         .take(&child, std::slice::from_ref(&caller), |_, _| {
             Some(text.clone())
@@ -483,7 +500,7 @@ async fn an_awaited_report_is_held_and_a_claim_calls_off_one_being_queued() {
         )
         .await
         .unwrap();
-    let reports = &service.inner.thread_reports;
+    let reports = &service.inner.sending.thread_reports;
     let finished = |execution: &str, _: bool| {
         Some(report_text(
             &child,

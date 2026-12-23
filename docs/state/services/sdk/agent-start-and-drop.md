@@ -2,7 +2,7 @@
 id: sdk-agent-start-and-drop
 title: Start an agent and let its handles go
 kind: statechart
-status: proposed
+status: mixed
 parent: sdk
 summary: Opening gives an agent that takes messages before its program runs.
   Start answers with a usable agent or with one that can still be closed.
@@ -12,6 +12,8 @@ sources:
   - design/features/agents/agent-api.md
   - crates/nessa-agent-engine/src/agent_execution/agents/agent.rs
   - crates/nessa-agent-engine/src/agent_execution/agents/lifecycle.rs
+  - crates/nessa-agent-engine/src/handles/agent.rs
+  - crates/nessa-sdk/src/builder.rs
 diagramLinks: {}
 model:
   spec: tla/services/sdk/AgentStartAndDrop.tla
@@ -48,6 +50,11 @@ a host that has its own work to do first, such as issuing a lease.
 Dropping is not closing: it never blocks, never cuts a turn, and reports to
 nobody. See the
 [agent API plan](../../../../design/features/agents/agent-api.md).
+
+Opening and starting work this way now. Letting the last handle go does not yet
+(EMBED-008): the program of an agent that nobody closed is stopped once its running
+turn has ended, and a turn whose review nobody can answer does not end. So close
+an agent you are done with.
 
 ## Who owns what
 
@@ -99,8 +106,11 @@ handle is gone nobody can answer it. The decline is recorded with that reason.
 
 The message left owed is recorded as stopped by the end of its host, the cause
 that today already leaves a turn owed. A second `agent.start()` joins the first
-and gets its answer. After a failed start it gets that failure again; a new try
-is a new `Agent`. If `builder.open()` itself cannot release what it opened, the
+and gets its answer; once the agent was closed, it answers that. After a failed start it gets that failure again; a new try
+is a new `Agent`. A start that failed with nothing left, and a close that released
+everything, answer only when no task of the agent is left. A failed start
+does not wait for that while a close waits for taken work. Once its handles are
+dropped, the session can then be opened again at once. If `builder.open()` itself cannot release what it opened, the
 agent it hands back can only be closed.
 
 ## Bounded rule model

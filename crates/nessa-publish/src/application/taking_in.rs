@@ -79,7 +79,7 @@ impl Pages {
         let fresh = RequestRecord::new(session, digest(input.as_bytes()));
         let is_first = self.held(&take.request, &fresh).await?.is_none();
         let role = self
-            .read(|| session.pages.live_page(&take.page))
+            .read(session.pages.live_page(&take.page))
             .await?
             .role
             .unwrap_or(PageRole::View);

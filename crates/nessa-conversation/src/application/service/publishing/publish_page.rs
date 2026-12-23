@@ -12,7 +12,7 @@ use crate::application::{
 
 impl ConversationService {
     pub fn bind_agent_pages(&self, pages: Arc<dyn AgentPages>) {
-        let _ = self.inner.agent_pages.set(pages);
+        let _ = self.inner.publishing.agent_pages.set(pages);
     }
 
     pub async fn publish_page(
@@ -24,6 +24,7 @@ impl ConversationService {
     ) -> Result<AgentPublished, String> {
         let pages = self
             .inner
+            .publishing
             .agent_pages
             .get()
             .cloned()
