@@ -35,7 +35,7 @@ mod infrastructure;
 pub mod testing;
 
 pub use application::{
-    background, blocking, spawn, OutsideCall, Run, Runs, Sink, Telemetry, DEFAULT_CAPACITY,
+    background, blocking, spawn, Held, OutsideCall, Run, Runs, Sink, Telemetry, DEFAULT_CAPACITY,
 };
 pub use domain::{
     Attributes, Event, Fact, Failure, MeasureKind, RunId, Shape, SpanRef, StartedBy, Step, Trail,

@@ -1,6 +1,6 @@
 //! Scheduler application and durable-adapter recovery regressions.
 
-use super::super::{mutation::SubmissionPermit, records::SelectionHeld};
+use super::super::super::{records::SelectionHeld, sending::mutation::SubmissionPermit};
 use super::fold_catalogue_page;
 use crate::application::ConversationError;
 use crate::domain::Creation;
@@ -4341,7 +4341,7 @@ async fn a_retained_schedule_intent_does_not_relabel_a_distinct_person_command()
     .unwrap()
     .unwrap();
     let committed = commands
-        .read_committed(super::super::conversation_session(&id))
+        .read_committed(super::super::super::conversation_session(&id))
         .await
         .unwrap()
         .unwrap();
@@ -4425,7 +4425,7 @@ async fn an_admitted_scheduled_continuation_is_not_an_explicit_person_turn() {
     assert_eq!(dispatched.outcome(), Some(MutationOutcome::Dispatched));
 
     let committed = commands
-        .read_committed(super::super::conversation_session(&id))
+        .read_committed(super::super::super::conversation_session(&id))
         .await
         .unwrap()
         .unwrap();
@@ -4469,7 +4469,7 @@ async fn an_admitted_scheduled_continuation_is_not_an_explicit_person_turn() {
             .unwrap();
     }
     let committed = commands
-        .read_committed(super::super::conversation_session(&id))
+        .read_committed(super::super::super::conversation_session(&id))
         .await
         .unwrap()
         .unwrap();

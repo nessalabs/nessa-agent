@@ -20,7 +20,7 @@ use nessa_gateway_people::{
     FoldersArea, GatewayProver, GroupsArea, GuestVisits, LinkingArea, MintedCode, NotMinted,
     NotShared, OrgAttest, OrgLinkKeeper, OrgPolicyArea, OwnersArea, PeopleArea, Roster,
     RuleFollower, SharedChats, SharingArea, StillKept, ThisGateway, TunnelSecrets, VisitRefusal,
-    WhoReaches, Withdrawn,
+    WhoReaches, Withdrawn, WorkShares,
 };
 use nessa_protocol::product::generated::ShareChatsResult;
 

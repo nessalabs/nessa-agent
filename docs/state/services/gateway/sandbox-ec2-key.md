@@ -200,7 +200,7 @@ provider's refusal is a second line that holds for that time.
 
 A destroy that runs while a lost-answer create's instance is not yet listed
 cannot see that instance (`destroyed = "partial"`). The adapter answers a
-destroy that found nothing `Uncertain`, and the controller's sweep
+destroy that found nothing `NotFound`, and the controller's sweep
 (`list_deployment`) stops the instance once it is listed; the leader also
 refuses its runner's hello ([sandbox-lost-wake.md](sandbox-lost-wake.md)).
 

@@ -17,7 +17,7 @@ sources:
   - "crates/nessa-conversation/src/application/drive_tools.rs"
   - "crates/nessa-conversation/src/application/app_reviews.rs"
   - "crates/nessa-conversation-stores/src/infrastructure/directory_files.rs"
-  - "crates/nessa-conversation/src/application/service/directory_tools.rs"
+  - "crates/nessa-conversation/src/application/service/tools/directory_tools.rs"
   - "crates/nessa-gateway-people/src/folders/mod.rs"
 diagramLinks: {}
 model:

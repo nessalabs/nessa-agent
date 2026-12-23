@@ -16,7 +16,7 @@ sources:
   - crates/nessa-sandbox/src/application/egress_policy.rs
   - crates/nessa-gateway/src/sandbox_runner/hub.rs
   - crates/nessa-gateway/src/sandbox_runner/runs.rs
-  - crates/nessa-conversation/src/application/service/team_connector_use.rs
+  - crates/nessa-conversation/src/application/service/sharing/team_connector_use.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SandboxEgressRefresh.tla

@@ -34,7 +34,7 @@ use nessa_sandbox::{
         wall_clock, AdoptionConfig, Budgets, ControllerParts, ControllerTerm, EgressAllowSet,
         EgressError, MeteredAudit, MeteredProvider, NativeSnapshots, ProfileGitHosts,
         RunnerAdmission, RunnerTokens, SandboxController, SandboxMeter, SandboxProvider,
-        SandboxSecrets, SnapshotUploads, SpecTemplate,
+        SandboxSecrets, SnapshotUploads, SpecTemplate, SweepChecks, TellingAudit,
     },
     infrastructure::{
         local_process::{ChildRunners, LocalProcessConfig, LocalProcessProvider},
@@ -48,6 +48,7 @@ use super::sandbox_audit::LocalSandboxAudit;
 use super::sandbox_meter::SandboxTelemetry;
 use super::stores::secrets::DeploymentSecrets;
 use crate::core::RunError;
+use nessa_telemetry::Run;
 
 const LOCAL: &str = "local";
 const NO_MODEL_EGRESS: &str = "https://egress.invalid";
@@ -267,7 +268,7 @@ impl LeaderSandboxes {
             },
             clock: wall_clock(),
             audit: Arc::new(MeteredAudit::new(
-                audit.clone(),
+                TellingAudit::new(Arc::new(audit.clone())),
                 meter.clone(),
                 provider.capabilities().kind,
                 wall_clock(),
@@ -378,8 +379,14 @@ impl LeaderSandboxes {
         scheduler.spawn(
             "sandbox_sweep",
             Box::pin(async move {
+                let mut checks = SweepChecks::default();
                 loop {
-                    if let Err(error) = controller.sweep(hub.as_ref()).await {
+                    let round = Run::of_work("sandbox_sweep");
+                    let swept = round.carry(controller.sweep(hub.as_ref())).await;
+                    for fact in checks.after(&swept) {
+                        round.raise(fact);
+                    }
+                    if let Err(error) = swept {
                         tracing::warn!(?error, "the sandbox sweep did not finish");
                     }
                     nessa_timer::clock::sleep(sweep_every).await;

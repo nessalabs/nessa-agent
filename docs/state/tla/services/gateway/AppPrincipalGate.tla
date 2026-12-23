@@ -1,6 +1,6 @@
 ---- MODULE AppPrincipalGate ----
 \* One installed app's gate in the conversation service
-\* (crates/nessa-conversation/src/application/service/principals.rs),
+\* (crates/nessa-conversation/src/application/service/sharing/principals.rs),
 \* deciding what it keeps and has at work, across one gateway restart.
 \* The owner's revoke and uninstall are AppPrincipalTeardown.
 \* Conversations c1..c3, two app call slots (each reused once its call
