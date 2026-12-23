@@ -23,7 +23,6 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     errors: [
       "credential_capacity",
       "credential_conflict",
-      "credential_not_found",
       "credential_store_unavailable",
       "display_name_required",
     ],

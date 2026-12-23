@@ -3945,7 +3945,6 @@ mod tests {
                 "credential_conflict",
             ),
             (CredentialAdminError::Capacity, "credential_capacity"),
-            (CredentialAdminError::NotFound, "credential_not_found"),
             (
                 CredentialAdminError::Unavailable,
                 "credential_store_unavailable",
@@ -3956,7 +3955,6 @@ mod tests {
             let session = authenticate(&state).await;
             for (method, params) in [
                 ("credential.issue", issue_params()),
-                ("credential.list", json!({})),
                 (
                     "credential.revoke",
                     json!({"requestId": "revoke", "credentialId": "credential"}),
@@ -6294,6 +6292,7 @@ mod tests {
     #[tokio::test]
     async fn session_ready_reports_current_restrictions_and_registered_methods() {
         let (state, _) = fixture(MembershipRole::Member);
+        let state = with_credentials(state);
         let session = authenticate(&state).await;
         let snapshot = current_snapshot(&state, &session).await.unwrap();
         let value = serde_json::to_value(session_ready(

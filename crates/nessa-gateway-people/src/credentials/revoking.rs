@@ -45,7 +45,13 @@ impl CredentialsArea {
         let kept = kept.map_err(|error| {
             Refused::Because(match error {
                 AccessError::InvalidCredential => CredentialRevokeError::CredentialNotFound,
-                _ => CredentialRevokeError::CredentialStoreUnavailable,
+                AccessError::Denied
+                | AccessError::CredentialRevoked
+                | AccessError::CredentialExpired
+                | AccessError::InactiveMembership
+                | AccessError::IdentityMismatch
+                | AccessError::StaleRevision
+                | AccessError::Unavailable => CredentialRevokeError::CredentialStoreUnavailable,
             })
         })?;
         if kept.credential.organization_id() != caller.organization()

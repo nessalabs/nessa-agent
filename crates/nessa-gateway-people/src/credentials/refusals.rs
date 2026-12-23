@@ -16,14 +16,14 @@ pub(super) trait FromCredentials: ErrorCode + Sized {
 }
 
 macro_rules! from_credentials {
-    ($($error:ident { $($from:ident => $code:ident),* })*) => {$(
+    ($($error:ident { $($from:ident => $code:ident,)* } never { $($never:ident)* })*) => {$(
         impl FromCredentials for $error {
             const UNAVAILABLE: Self = Self::CredentialStoreUnavailable;
 
             fn refused(error: CredentialAdminError) -> Option<Self> {
                 match error {
                     $(CredentialAdminError::$from => Some(Self::$code),)*
-                    _ => None,
+                    $(CredentialAdminError::$never)|+ => None,
                 }
             }
         }
@@ -35,20 +35,20 @@ from_credentials! {
         Conflict => CredentialConflict,
         OriginRecoveryRequired => CredentialConflict,
         Capacity => CredentialCapacity,
-        NotFound => CredentialNotFound,
-        NameRequired => DisplayNameRequired
-    }
+        NameRequired => DisplayNameRequired,
+    } never { NotFound Unavailable }
     CredentialIssueWindowError {
         Conflict => CredentialConflict,
         OriginRecoveryRequired => CredentialConflict,
         Capacity => CredentialCapacity,
-        NotFound => CredentialNotFound
-    }
-    CredentialListError {}
+        NotFound => CredentialNotFound,
+    } never { NameRequired Unavailable }
+    CredentialListError {
+    } never { Conflict OriginRecoveryRequired Capacity NotFound NameRequired Unavailable }
     CredentialRevokeError {
         Conflict => CredentialConflict,
         OriginRecoveryRequired => CredentialConflict,
         Capacity => CredentialCapacity,
-        NotFound => CredentialNotFound
-    }
+        NotFound => CredentialNotFound,
+    } never { NameRequired Unavailable }
 }

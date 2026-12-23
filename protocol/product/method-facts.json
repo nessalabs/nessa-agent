@@ -14,7 +14,7 @@
     "server.activity": { "changes": false, "repeat": "safe" },
     "server.drain": { "changes": true, "repeat": "once" },
     "server.reopen": { "changes": true, "repeat": "once" },
-    "credential.issue": { "changes": true, "repeat": "once", "errors": ["credential_capacity", "credential_conflict", "credential_not_found", "credential_store_unavailable", "display_name_required"] },
+    "credential.issue": { "changes": true, "repeat": "once", "errors": ["credential_capacity", "credential_conflict", "credential_store_unavailable", "display_name_required"] },
     "credential.issueWindow": { "changes": true, "repeat": "once", "errors": ["credential_capacity", "credential_conflict", "credential_not_found", "credential_store_unavailable"] },
     "credential.list": { "changes": false, "repeat": "safe", "errors": ["credential_store_unavailable"] },
     "credential.revoke": { "changes": true, "repeat": "safe", "ends": "credentialId", "errors": ["audit_unavailable", "credential_capacity", "credential_conflict", "credential_not_found", "credential_store_unavailable"] },

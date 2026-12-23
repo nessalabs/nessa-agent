@@ -183,7 +183,6 @@ pub enum CredentialIssueAnswer {
 pub enum CredentialIssueError {
     CredentialCapacity,
     CredentialConflict,
-    CredentialNotFound,
     CredentialStoreUnavailable,
     DisplayNameRequired,
 }
@@ -192,7 +191,6 @@ impl ErrorCode for CredentialIssueError {
         match *self {
             Self::CredentialCapacity => "credential_capacity",
             Self::CredentialConflict => "credential_conflict",
-            Self::CredentialNotFound => "credential_not_found",
             Self::CredentialStoreUnavailable => "credential_store_unavailable",
             Self::DisplayNameRequired => "display_name_required",
         }

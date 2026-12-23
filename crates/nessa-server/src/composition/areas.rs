@@ -83,7 +83,15 @@ pub(super) fn people(
             }),
         clock: product.clock.clone(),
     };
-    let credentials = CredentialsArea {
+    let own = groups.routes().join(owners.routes()).join(people.routes());
+    let own = own.join(enterprise.routes()).join(org_policy.routes());
+    let own = own.join(linking.routes());
+    let own = own.join(credentials(product));
+    Some(own.join(attest.map_or_else(Routes::new, AttestArea::routes)))
+}
+
+pub(super) fn credentials(product: &ProductRouteState) -> Routes {
+    let area = CredentialsArea {
         admin: product.accounts.admin.clone(),
         windows: product.accounts.windows.clone(),
         access: product.access.clone(),
@@ -97,11 +105,7 @@ pub(super) fn people(
         linked: product.accounts.enterprise.clone(),
         clock: product.clock.clone(),
     };
-    let own = groups.routes().join(owners.routes()).join(people.routes());
-    let own = own.join(enterprise.routes()).join(org_policy.routes());
-    let own = own.join(linking.routes());
-    let own = own.join(credentials.routes());
-    Some(own.join(attest.map_or_else(Routes::new, AttestArea::routes)))
+    area.routes()
 }
 
 struct LiveDocuments(Option<DocHub>);

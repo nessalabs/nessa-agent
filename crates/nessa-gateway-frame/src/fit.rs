@@ -31,7 +31,7 @@ pub fn page<T: Serialize>(
         if page.len() == most {
             return last.map(|last| (page, Some(last)));
         }
-        used += bytes(&row) + 1;
+        used += bytes(&row) + usize::from(!page.is_empty());
         let next = rows.peek().map_or(0, |_| bytes(&key) + NEXT_BYTES);
         if used + next > room {
             return last.map(|last| (page, Some(last)));

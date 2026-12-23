@@ -1,5 +1,7 @@
 #[path = "support/asking.rs"]
 mod asking;
+#[path = "support/world.rs"]
+mod support;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -49,6 +51,8 @@ fn caller() -> Caller {
 
 struct Faulty {
     store: Arc<LocalCredentialStore>,
+    codes: Arc<Codes>,
+    claimable: Mutex<Vec<bool>>,
     fails: Mutex<Option<CredentialAdminError>>,
 }
 
@@ -84,6 +88,8 @@ impl CredentialAdmin for Faulty {
         request: RevokeCredentialRequest,
     ) -> PortFuture<'a, RevokeCredentialOutcome, CredentialAdminError> {
         Box::pin(async move {
+            let held = self.codes.held.load(Ordering::SeqCst);
+            self.claimable.lock().unwrap().push(!held);
             self.fault()?;
             self.store.revoke(request).await
         })
@@ -130,6 +136,15 @@ impl WindowCredentials for Windows {
 struct Codes {
     waiting: Mutex<Vec<(String, CredentialId)>>,
     refuses: Mutex<Option<NotMinted>>,
+    held: Arc<AtomicBool>,
+}
+
+struct NoClaim(Arc<AtomicBool>);
+
+impl Drop for NoClaim {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
 }
 
 #[async_trait]
@@ -148,9 +163,10 @@ impl BrowserLoginCodes for Codes {
         let mut waiting = self.waiting.lock().unwrap();
         let before = waiting.len();
         waiting.retain(|(waits, minter)| waits != credential.as_str() || minter != by);
+        self.held.store(true, Ordering::SeqCst);
         Withdrawn {
             withdrew: waiting.len() != before,
-            no_claim_until_dropped: Box::new(()),
+            no_claim_until_dropped: Box::new(NoClaim(self.held.clone())),
         }
     }
 }
@@ -223,11 +239,13 @@ fn world() -> World {
         })
         .unwrap();
     let store = Arc::new(store);
+    let (windows, codes) = (Arc::<Windows>::default(), Arc::<Codes>::default());
     let admin = Arc::new(Faulty {
         store: store.clone(),
+        codes: codes.clone(),
+        claimable: Mutex::default(),
         fails: Mutex::default(),
     });
-    let (windows, codes) = (Arc::<Windows>::default(), Arc::<Codes>::default());
     let tunnels = Arc::<Tunnels>::default();
     let area = CredentialsArea {
         admin: Some(admin.clone()),
@@ -384,13 +402,16 @@ async fn a_store_that_refuses_changed_nothing_and_one_that_fails_may_have() {
         (Conflict, "credential_conflict"),
         (OriginRecoveryRequired, "credential_conflict"),
         (Capacity, "credential_capacity"),
-        (NotFound, "credential_not_found"),
     ] {
         world.fail(error);
         assert_eq!(world.issue(reader("r-1")).await, nothing(code));
         assert_eq!(world.window("laptop").await, nothing(code));
         assert_eq!(world.revoke("r-1", "first").await, nothing(code));
     }
+    world.fail(NotFound);
+    let gone = nothing("credential_not_found");
+    assert_eq!(world.window("laptop").await, gone);
+    assert_eq!(world.revoke("r-1", "first").await, gone);
     world.fail(NameRequired);
     let unnamed = world.issue(reader("r-1")).await;
     assert_eq!(unnamed, nothing("display_name_required"));
@@ -449,6 +470,30 @@ async fn a_revoke_whose_tunnel_secret_stays_says_that_it_happened_in_part() {
     assert_eq!(revoked, unknown("audit_unavailable"));
     let listed = world.list(json!({})).await.unwrap();
     assert_eq!(listed["credentials"][0]["revokedAt"], NOW);
+}
+
+#[tokio::test]
+async fn no_code_is_claimed_while_its_credential_is_revoked() {
+    let world = world();
+    world.revoke("r-1", "first").await.unwrap();
+    assert_eq!(*world.admin.claimable.lock().unwrap(), [false]);
+    assert!(!world.codes.held.load(Ordering::SeqCst));
+}
+
+#[tokio::test]
+async fn a_new_person_with_a_credential_is_told_to_the_enterprise() {
+    let enterprise = support::World::served();
+    let reads = enterprise.registry.reads.clone();
+    let mut world = world();
+    world.area.linked = enterprise.area().linked;
+    world.issue(reader("r-1")).await.unwrap();
+    assert_eq!(reads.load(Ordering::SeqCst), 0);
+    let mut someone = reader("r-2");
+    someone["principal"] = json!({ "id": "sam", "kind": "human", "displayName": "Sam" });
+    someone["membership"]["id"] = json!("sam");
+    someone["membership"]["principalId"] = json!("sam");
+    world.issue(someone).await.unwrap();
+    assert_eq!(reads.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
