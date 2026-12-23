@@ -34,7 +34,7 @@ modelCheck:
 
 The client opens a connection, checks that the gateway speaks the expected protocol, and authenticates before it becomes connected. A lost connection starts a limited retry process. Closing the client ends that process.
 
-An old or already-closed connection cannot replace a working one. Reconnecting restores future subscriptions, but it does not recover every missed event or send earlier commands again. Work already accepted by the gateway may continue while the client is disconnected.
+An old or already-closed connection cannot replace a working one. Reconnecting restores future subscriptions, but it does not recover every missed event. It sends nothing again by itself either. [One call](call.md) decides that for the typed requests, and looks at this connection to do so. Work already accepted by the gateway may continue while the client is disconnected.
 
 ```mermaid
 stateDiagram-v2
@@ -46,7 +46,7 @@ stateDiagram-v2
     Reconnecting --> Closed: Exhausted attempts, nonretryable error or explicit close
     note right of Reconnecting
         Requests fail immediately as session unavailable.
-        Existing RPCs are not replayed.
+        This owner sends no request again.
         A closed replacement spends the same attempt budget.
         Restored subscriptions are those still registered
         (client README registration table).

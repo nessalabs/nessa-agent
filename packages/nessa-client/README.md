@@ -367,7 +367,8 @@ requests, and releases subscriptions. It is safe to call repeatedly.
 - `client.credentials.revoke(credentialId, requestId?)` revokes a credential.
 
 The server authorizes every operation using current state.
-`NessaRpcError` carries server RPC rejection details;
+`NessaRpcError` carries server RPC rejection details, and `applied` when the gateway says
+whether the request happened: `no`, or `unknown` when it may have;
 `NessaProtocolCompatibilityError` reports incompatible version ranges before any
 credential is sent. Transport errors do not imply a mutation was rolled back.
 
