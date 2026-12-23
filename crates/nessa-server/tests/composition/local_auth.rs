@@ -551,11 +551,11 @@ async fn startup_records_offline_credential_rotations_once() {
     }
 
     let leader = super::super::leader::lead(&config).await.unwrap();
-    let product = product_state(&config, Arc::new(StartupClock), None, &leader)
-        .await
-        .unwrap();
-    assert!(product.routes.methods_not_set_up().is_empty());
-    drop(product);
+    drop(
+        product_state(&config, Arc::new(StartupClock), None, &leader)
+            .await
+            .unwrap(),
+    );
     leader.release().await.unwrap();
     assert_eq!(log.load().await.unwrap(), captured);
 }
@@ -1458,6 +1458,24 @@ fn startup_logs_the_reason_when_terminals_are_unavailable() {
         output.contains("reason=\"terminals are not supported on this platform\""),
         "missing platform reason in: {output}"
     );
+}
+
+#[tokio::test]
+async fn spec_gwcall_013_nothing_waits_in_a_composed_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    nessa_local_storage::create_directory(&data).unwrap();
+    let env = MockEnv::new()
+        .set("NESSA_DATA_DIR", data.to_str().unwrap())
+        .set("NESSA_STAGE", "ci");
+    let config = Environment::load(&env).unwrap();
+    let leader = super::super::leader::lead_now(&config).await.unwrap();
+    let product = product_state(&config, Arc::new(StartupClock), None, &leader)
+        .await
+        .unwrap();
+    assert_eq!(product.routes.methods_not_set_up(), Vec::<&str>::new());
+    drop(product);
+    leader.release().await.unwrap();
 }
 
 #[tokio::test]

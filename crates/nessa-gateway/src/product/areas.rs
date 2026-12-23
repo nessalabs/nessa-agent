@@ -186,15 +186,23 @@ impl Ends for RunEnds {
 
 impl RunEnds {
     fn record(&self, end: &End, message: &'static str) {
-        tracing::info!(
-            run = %self.run.id(),
-            method = end.method,
-            principal = end.session.context().principal_id().as_str(),
-            how = ?end.how,
-            happened = ?end.happened,
-            took_ms = end.took.as_millis() as u64,
-            "{message}"
-        );
+        macro_rules! record_at {
+            ($level:ident) => {
+                tracing::$level!(
+                    run = %self.run.id(),
+                    method = end.method,
+                    principal = end.session.context().principal_id().as_str(),
+                    how = ?end.how,
+                    happened = ?end.happened,
+                    took_ms = end.took.as_millis() as u64,
+                    "{message}"
+                )
+            };
+        }
+        match end.how {
+            How::Answered => record_at!(debug),
+            _ => record_at!(info),
+        }
     }
 
     fn refused(&self, end: &End, code: &str) {

@@ -102,4 +102,4 @@ stateDiagram-v2
 - The tree rules: `crates/nessa-auth/src/domain/group_tests.rs` applies every sequence of up to three changes over a small tree and checks the whole tree and the closure after each.
 - Cedar: `group.changeMember` allows another person's membership and denies the admin's own or a change asked without the facts (`cedar/evaluator_tests.rs`).
 - The registry: `registry/groups_tests.rs` (revision conflict, reopen, the people a membership change is about through the window, owned and parent deletes, closure, the write fence, schema conversion, before and after kept in each transition, a stored cycle or history that does not add up refused on open).
-- The wire: `crates/nessa-gateway/tests/product/groups.rs`, `crates/nessa-gateway-people/tests/groups.rs` and the `groups` conversation stress step.
+- The wire: `crates/nessa-gateway/tests/product/groups.rs`, `crates/nessa-gateway-people/tests/groups.rs` and the evaluation stories GROUP-001 to 009.

@@ -5,9 +5,10 @@ use async_trait::async_trait;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::{NoParams, ProductLane, SharedRefusal};
 use nessa_protocol::product::generated::{
-    GroupListResult, GroupView, ProductMethod, MAX_PAYLOAD_BYTES,
+    GroupChangeResult, GroupDeleteParams, GroupListResult, GroupView, ProductMethod,
+    MAX_PAYLOAD_BYTES,
 };
-use nessa_protocol::product::methods::{GroupList, GroupListError};
+use nessa_protocol::product::methods::{GroupDelete, GroupDeleteError, GroupList, GroupListError};
 use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, SharedInitiator};
 use nessa_telemetry::{Event, Failure, Runs, Shape, Sink, StartedBy, Telemetry};
 use serde_json::{json, Value};
@@ -21,6 +22,7 @@ use nessa_auth::domain::MembershipRole;
 #[derive(Clone, Copy)]
 enum Does {
     Panics,
+    Answers,
     IsOut,
     TellsWhyItIsOut,
     Refuses,
@@ -50,6 +52,10 @@ impl Handle<GroupList> for Area {
             Does::Refuses => Err(Refused::Shared(SharedRefusal::RevisionMoved {
                 revision: 9,
             })),
+            Does::Answers => Ok(GroupListResult {
+                revision: 1,
+                groups: vec![],
+            }),
             Does::IsTooLarge => Ok(GroupListResult {
                 revision: 1,
                 groups: vec![GroupView {
@@ -60,6 +66,17 @@ impl Handle<GroupList> for Area {
                 }],
             }),
         }
+    }
+}
+
+#[async_trait]
+impl Handle<GroupDelete> for Area {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: GroupDeleteParams,
+    ) -> Result<GroupChangeResult, Refused<GroupDeleteError>> {
+        Err(Refused::Unknown(GroupDeleteError::GroupStoreUnavailable))
     }
 }
 
@@ -82,6 +99,8 @@ pub(crate) const EMPTY_OR_NOT: [(fn() -> Value, bool); 4] = [
     (|| json!({ "group": "design" }), false),
 ];
 
+const DEADLINE: Duration = Duration::from_secs(2);
+
 struct World {
     state: ProductRouteState,
     session: AuthenticatedSession,
@@ -101,9 +120,11 @@ async fn world(does: Does) -> World {
     let failures = Failures::default();
     let telemetry = Telemetry::new(vec![Box::new(failures.clone())], 8).unwrap();
     World {
-        state: state
-            .with_runs(Runs::new(telemetry.clone()))
-            .with_areas(Routes::new().on::<GroupList, _>(&area)),
+        state: state.with_runs(Runs::new(telemetry.clone())).with_areas(
+            Routes::new()
+                .on_within::<GroupList, _>(&area, DEADLINE)
+                .on::<GroupDelete, _>(&area),
+        ),
         session,
         may_go_on,
         telemetry,
@@ -181,8 +202,11 @@ async fn spec_devrun_001_an_area_tells_an_outage_once_and_a_refusal_never() {
 
 #[tokio::test]
 async fn spec_gwcall_012_too_large_for_the_socket() {
+    let (lines, _writing) = Lines::written_here();
     let world = world(Does::IsTooLarge).await;
     assert_eq!(code(world.list().await), "response_too_large");
+    let text = lines.text();
+    assert!(text.contains("product.max_payload_bytes"), "{text}");
 }
 
 #[tokio::test]
@@ -272,47 +296,101 @@ impl std::io::Write for Lines {
     }
 }
 
+impl Lines {
+    fn written_here() -> (Self, impl Sized) {
+        let lines = Self::default();
+        let writer = lines.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_max_level(tracing::Level::DEBUG)
+            .with_writer(move || writer.clone())
+            .finish();
+        let so_no_other_test_decides_for_this_one = tracing::Dispatch::new(
+            tracing_subscriber::fmt()
+                .with_writer(std::io::sink)
+                .finish(),
+        );
+        let here = tracing::subscriber::set_default(subscriber);
+        (lines, (here, so_no_other_test_decides_for_this_one))
+    }
+
+    fn text(&self) -> String {
+        String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+    }
+
+    fn one(&self, said: &str) -> String {
+        let text = self.text();
+        let ends: Vec<_> = text.lines().filter(|line| line.contains(said)).collect();
+        assert_eq!(ends.len(), 1, "{said}: {text}");
+        ends[0].to_owned()
+    }
+}
+
+fn says(line: &str, parts: &[&str]) {
+    for part in parts {
+        assert!(line.contains(part), "{part}: {line}");
+    }
+}
+
+const ENDED: &str = "a request ended";
+
 #[tokio::test]
 async fn spec_gwcall_011_the_gateway_writes_one_line_for_each_end() {
-    let lines = Lines::default();
-    let writer = lines.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_ansi(false)
-        .with_writer(move || writer.clone())
-        .finish();
-    let _so_no_other_test_decides_for_this_one = tracing::Dispatch::new(
-        tracing_subscriber::fmt()
-            .with_writer(std::io::sink)
-            .finish(),
-    );
-    let _here = tracing::subscriber::set_default(subscriber);
-    for (does, how, happened) in [
-        (Does::Refuses, "Refused(\"revision_conflict\")", "Some(No)"),
+    let (lines, _writing) = Lines::written_here();
+    for (does, level, how, happened) in [
+        (Does::Answers, "DEBUG", "how=Answered", "happened=None"),
         (
-            Does::IsOut,
-            "Refused(\"group_store_unavailable\")",
-            "Some(No)",
+            Does::Refuses,
+            "INFO",
+            "how=Refused(\"revision_conflict\")",
+            "happened=Some(No)",
         ),
-        (Does::Panics, "Broke", "Some(No)"),
+        (Does::Panics, "INFO", "how=Broke", "happened=Some(No)"),
     ] {
         lines.0.lock().unwrap().clear();
         let _ = world(does).await.list().await;
-        let text = String::from_utf8(lines.0.lock().unwrap().clone()).unwrap();
-        let ends: Vec<_> = text
-            .lines()
-            .filter(|line| line.contains("a request ended"))
-            .collect();
-        assert_eq!(ends.len(), 1, "{text}");
-        for part in [
-            "method=\"group.list\"",
-            "principal=\"principal\"",
-            &format!("how={how}"),
-            &format!("happened={happened}"),
-            "took_ms=",
-            "run=",
-        ] {
-            assert!(ends[0].contains(part), "{part}: {}", ends[0]);
-        }
-        assert_eq!(ends[0].matches("run{").count(), 1, "{}", ends[0]);
+        let line = lines.one(ENDED);
+        let who = "principal=\"principal\"";
+        says(
+            &line,
+            &[
+                level,
+                "method=\"group.list\"",
+                who,
+                how,
+                happened,
+                "took_ms=",
+                "run=",
+            ],
+        );
+        assert_eq!(line.matches("run{").count(), 1, "{line}");
     }
+    lines.0.lock().unwrap().clear();
+    let world = world(Does::Answers).await;
+    let gone = json!({ "revision": 1, "groupId": "design" });
+    let unknown = call(&world.state, &world.session, "group.delete", gone).await;
+    assert_eq!(code(unknown), "group_store_unavailable");
+    says(
+        &lines.one(ENDED),
+        &["method=\"group.delete\"", "happened=Some(Unknown)"],
+    );
+}
+
+#[tokio::test]
+async fn spec_gwcall_011_work_past_its_deadline_writes_a_late_line() {
+    let (lines, _writing) = Lines::written_here();
+    let world = world(Does::Answers).await;
+    world.may_go_on.forget_permits(1);
+    assert_eq!(code(world.list().await), "internal_error");
+    says(&lines.one(ENDED), &["how=DeadlinePassed"]);
+    assert_eq!(world.told(), ["group.list deadline_passed"]);
+    world.may_go_on.add_permits(1);
+    let late = "work ended after its answer";
+    for _ in 0..500 {
+        if lines.text().contains(late) {
+            break;
+        }
+        nessa_timer::clock::sleep(Duration::from_millis(10)).await;
+    }
+    says(&lines.one(late), &["how=Answered", "method=\"group.list\""]);
 }

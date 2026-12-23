@@ -45,7 +45,9 @@ This page follows one request to a method whose area uses the one way in
 (`nessa-gateway-frame`). It starts when the socket has read the frame, and ends
 when the request has its one answer and its one record. How a session outage is
 answered belongs to [admission answers](admission-answers.md), which this page
-relies on. Methods that have not moved to the one way in still go through the
+relies on. A full lane is the one end without a record in the gateway today: the
+socket takes the place for every method, so it refuses, answers and notes the
+limit itself. That moves here with the last method. Methods that have not moved to the one way in still go through the
 older function in `socket.rs` and are not covered here.
 
 ```mermaid

@@ -39,8 +39,8 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
   Required scenarios: after-the-deadline, after-the-caller-left, after-a-panic
 - **GWCALL-010** [model]: A request ends once, with one answer and one record, the record says what the answer said, and an app's call ends with its answer and with its caller.
   Model rules: gateway-call#OneEnd, gateway-call#RecordIsTheAnswer, gateway-call#AppWorkStops
-- **GWCALL-011**: Every end is recorded once with the method, the caller, the request's id, how it ended, whether it happened and how long it took. That holds for refusals, for work that ends after its answer, and for a caller that left.
-  Required scenarios: refused, answered, late, caller-left, app-call-stopped, the-gateway-writes-one-line-for-each-end
+- **GWCALL-011**: Every end past the lane is recorded once with the method, the caller, the run it belongs to, how it ended, whether it happened and how long it took. That holds for refusals, for work that ends after its answer, and for a caller that left. The run has the request's id when that is a run's id.
+  Required scenarios: refused, answered, late, caller-left, app-call-stopped, the-gateway-writes-one-line-for-each-end, work-past-its-deadline-writes-a-late-line
 - **GWCALL-012**: An answer that doesn't fit the wire is refused as too large. For a method that changed something, it is unknown.
   Required scenarios: read-too-large, change-too-large
 - **GWCALL-013**: Every method the manifest declares is answered in exactly one place: by an area through the way in, or by the older function. A server that starts has set up every method it leaves to an area.
@@ -79,7 +79,8 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
 - The gateway's side is `crates/nessa-gateway/src/product/areas.rs`: it asks
   today's session and Cedar checks and writes today's messages. Each end is one
   log line: the run, the method, the caller, how it ended, whether it happened
-  and how long it took. The line names the run and not the request's own id,
+  and how long it took. An answered request is a debug line, off by default,
+  because `gateway.log` is bounded only when the gateway starts. The line names the run and not the request's own id,
   which is text a client chose. An outage is also a failure of the run, and a
   denied call is also in the session journal.
 - The socket still takes the place in the lane for every method, so it also
@@ -155,4 +156,4 @@ no area sets up fails the test that composes a real server.
 
 ## Adversarial review
 
-See the pull request until the first review is done.
+Three rounds for the frame and its models, then an authority review and two adversarial rounds for the first area. What they changed: a method whose area is never set up now fails a test of the composed server; every end leaves one line, and an answered one only at debug, because `gateway.log` is bounded only at a start; each area names every refusal of its registry, so a new one doesn't compile until it is mapped; and a change whose outcome is unknown counts as one that may have happened, for the caller and for what depends on it. Nothing is open.
