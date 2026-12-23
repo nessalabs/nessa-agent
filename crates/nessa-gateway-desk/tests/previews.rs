@@ -7,8 +7,8 @@ use std::time::Duration;
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_desk::previews::{
-    AttachedWorkers, ConnectedPeer, Held, NoPreview, NotShown, PreviewArea, PreviewConnections,
-    PreviewStream, Previews, StreamPlace,
+    preview_routes, AttachedWorkers, ConnectedPeer, Held, NoPreview, NotShown, PreviewArea,
+    PreviewConnections, PreviewStream, Previews, StreamPlace,
 };
 use nessa_gateway_frame::testing::{
     connected, person, KeptEnds, StandInGate, StandInStanding, StandInWire, Told,
@@ -17,6 +17,7 @@ use nessa_gateway_frame::{Happened, LaneSizes, Lanes, NotAdmitted, Standing, Way
 use nessa_session_view::domain::ConversationId;
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 use uuid::Uuid;
 
@@ -324,4 +325,61 @@ async fn a_person_who_may_not_any_more_is_refused_at_once() {
     assert_eq!(setup.refused(ticket).await, NotShown::NotAllowed);
     let asked = setup.standing.asked();
     assert!(asked.iter().all(|method| *method == "preview.open"));
+}
+
+async fn served(previews: Arc<Previews>) -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, preview_routes(previews)).await });
+    address
+}
+
+async fn knock(at: SocketAddr, channel: &str, headers: &str) -> (u16, TcpStream) {
+    let mut socket = TcpStream::connect(at).await.unwrap();
+    let asks = format!(
+        "GET /preview/{channel} HTTP/1.1\r\nhost: {at}\r\nconnection: upgrade\r\n\
+         upgrade: websocket\r\nsec-websocket-version: 13\r\n\
+         sec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\n{headers}\r\n"
+    );
+    socket.write_all(asks.as_bytes()).await.unwrap();
+    let mut answer = Vec::new();
+    while !answer.ends_with(b"\r\n\r\n") {
+        answer.push(socket.read_u8().await.unwrap());
+    }
+    let status = std::str::from_utf8(&answer[9..12]).unwrap();
+    (status.parse().unwrap(), socket)
+}
+
+#[tokio::test]
+async fn the_websocket_carries_a_held_preview_and_refuses_the_rest() {
+    let setup = setup();
+    let at = served(setup.previews.clone()).await;
+    let ticket = setup.open().await.unwrap();
+    let bearer = format!("authorization: Bearer {ticket}\r\n");
+    let from_a_page = format!("{bearer}origin: https://example.com\r\n");
+    let unknown = format!("authorization: Bearer {}\r\n", Uuid::new_v4());
+    for (channel, headers, status) in [
+        ("control", from_a_page.as_str(), 403),
+        ("control", "", 401),
+        ("control", unknown.as_str(), 401),
+        ("stream", bearer.as_str(), 409),
+        ("else", bearer.as_str(), 409),
+    ] {
+        assert_eq!(knock(at, channel, headers).await.0, status, "{channel}");
+    }
+
+    let (status, control) = knock(at, "control", &bearer).await;
+    assert_eq!(status, 101);
+    let (status, mut stream) = knock(at, "stream", &bearer).await;
+    assert_eq!(status, 101);
+    let one_masked_byte = [0x82, 0x81, 0, 0, 0, 0, b'x'];
+    stream.write_all(&one_masked_byte).await.unwrap();
+    let mut said = [0; 10];
+    stream.read_exact(&mut said).await.unwrap();
+    assert_eq!(&said[2..], b"HTTP/1.1");
+
+    drop(control);
+    let mut rest = Vec::new();
+    let _ = stream.read_to_end(&mut rest).await;
+    assert_eq!(setup.refused(ticket).await, NotShown::NoSuchTicket);
 }

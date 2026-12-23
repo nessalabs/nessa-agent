@@ -4045,10 +4045,10 @@ mod tests {
     }
 
     /// `server.drain` and `server.reopen` close and open the whole gateway,
-    /// so they are the administrator's alone. A gateway with nothing running
-    /// drains, drains again the same, and reopens.
+    /// so they are the administrator's alone. What they do is tested in
+    /// nessa-gateway-desk.
     #[tokio::test]
-    async fn drain_and_reopen_are_the_administrators_and_close_an_idle_gateway() {
+    async fn drain_and_reopen_are_the_administrators_alone() {
         for method in ["server.drain", "server.reopen"] {
             assert_eq!(action_for_method(method), Some("credential.manage"));
         }
@@ -4192,11 +4192,10 @@ mod tests {
     }
 
     /// `server.activity` answers for the whole gateway, so it is the owner's
-    /// alone: a member holding `credential.manage` is refused by Cedar, and
-    /// an administrator on a gateway that keeps no conversations and serves
-    /// no terminals hears that nothing runs.
+    /// alone: a member holding `credential.manage` is refused by Cedar. What
+    /// it counts is tested in nessa-gateway-desk.
     #[tokio::test]
-    async fn activity_is_the_administrators_and_counts_the_whole_gateway() {
+    async fn activity_is_the_administrators_alone() {
         assert_eq!(
             action_for_method("server.activity"),
             Some("credential.manage")
