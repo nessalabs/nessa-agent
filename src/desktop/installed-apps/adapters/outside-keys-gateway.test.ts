@@ -102,6 +102,14 @@ it("says plainly why a key was not made or revoked", async () => {
     /^the gateway did not answer$/,
   )
   await expect(gateway.revoke("c1", "req")).rejects.toThrow(/^the gateway refused it$/)
+  const away = keys({
+    "auth.session": () => {
+      throw losing()
+    },
+  })
+  await expect(away.gateway.make("Board", "health", "req")).rejects.toThrow(
+    /^the gateway did not answer$/,
+  )
 })
 
 it("keeps a long many-byte name inside the gateway's identifier limit", async () => {

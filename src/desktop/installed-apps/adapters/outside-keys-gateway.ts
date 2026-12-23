@@ -43,7 +43,7 @@ export function outsideKeysGateway(
     },
     async make(name, scope, requestId) {
       const { connection, organization } = await connected()
-      const session = await connection.get()
+      const session = await inWords(connection.get())
       const principalId = outsidePrincipal(
         requestId,
         name,

@@ -264,10 +264,14 @@ const REFUSAL_WORDS: Readonly<Partial<Record<CloudBoxErrorCode, string>>> = {
     "A project starts its new chats here. Switch it to This Mac in its Where it runs first.",
 }
 
-const callWords = (error: unknown, fallback: string): string =>
+const cloudCallFailed = (error: unknown): boolean =>
   refusalCode(error) !== undefined || error instanceof CallFailed
-    ? fallback
-    : messageOf(error, fallback)
+
+function callWords(error: unknown, fallback: string): string {
+  const refusal = cloudBoxRefusal(error)
+  if (refusal) return `Cloud box refused (${refusal})`
+  return cloudCallFailed(error) ? fallback : messageOf(error, fallback)
+}
 
 function failureWords(error: unknown, kind: "wake" | "sleep" | "delete"): string {
   const refusal = cloudBoxRefusal(error)
@@ -556,7 +560,15 @@ export function createGatewayRegistry(
     const ours = () => !flight.done && live(entry)
     void perform(entry, kind, ours).then(
       (event) => finish(event),
-      (error: unknown) => finish(failed(kind, failureWords(error, kind)), error),
+      (error: unknown) => {
+        const words = failureWords(error, kind)
+        finish(
+          failed(kind, words),
+          cloudCallFailed(error)
+            ? new GatewayRegistryError("said-on-row", words, { cause: error })
+            : error,
+        )
+      },
     )
   }
 

@@ -615,12 +615,16 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       const { registry, cloudBoxes, row } = movingBox()
       await registry.ensureCloudBox!("boat")
       cloudBoxes.sleep.mockRejectedValueOnce(refusing("cloud_box_active_work"))
-      await registry.sleepCloudBox!("gw-moved").catch(() => {})
+      const saidOnRow = { name: "GatewayRegistryError", reason: "said-on-row" }
+      await expect(registry.sleepCloudBox!("gw-moved")).rejects.toMatchObject(saidOnRow)
       expect(row()?.detail).toMatch(/^Still at work/)
+      cloudBoxes.sleep.mockRejectedValueOnce(refusing("vault_locked"))
+      await expect(registry.sleepCloudBox!("gw-moved")).rejects.toMatchObject(saidOnRow)
+      expect(row()?.detail).toBe("Cloud box refused (vault_locked)")
       cloudBoxes.sleep.mockRejectedValueOnce(
         new CallFailed("cloud.boxes.sleep", "timed_out", "unknown"),
       )
-      await registry.sleepCloudBox!("gw-moved").catch(() => {})
+      await expect(registry.sleepCloudBox!("gw-moved")).rejects.toMatchObject(saidOnRow)
       expect(row()?.detail).toBe("Could not sleep")
       registry.dispose()
     })
