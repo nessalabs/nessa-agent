@@ -5,7 +5,7 @@
 //! ```text
 //! projection --> records --> nessa-protocol (view shapes)
 //!            --> tool_uis (port: a tool's declared UI)
-//!            --> nessa-sdk (committed records)
+//!            --> nessa-agent-engine (committed records)
 //! ```
 //! Arrows are compile-time dependencies.
 //!

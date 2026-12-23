@@ -1,8 +1,8 @@
 //! Stored bytes for the agent adapter, through the SDK's own image port.
 use crate::application::AttachmentStore;
-use nessa_sdk::{
-    application::agent_execution::providers::{UserImageError, UserImageFuture, UserImageSource},
-    domain::agent_execution::prompts::ImageReference,
+use nessa_agent_domain::agent_execution::prompts::ImageReference;
+use nessa_agent_engine::agent_execution::providers::{
+    UserImageError, UserImageFuture, UserImageSource,
 };
 use std::sync::Arc;
 

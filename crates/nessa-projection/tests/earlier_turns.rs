@@ -6,14 +6,14 @@ use crate::projection::{bound_view, earlier_turns, Projection, MAX_VIEW_BYTES};
 use crate::tool_uis::NoMcpToolUis;
 #[allow(unused_imports)]
 use crate::{IntoView, ViewOf};
+use nessa_agent_domain::agent_execution::executions::{ExecutionId, MessageChunk};
+use nessa_agent_domain::agent_execution::prompts::{PromptText, UserMessage};
+use nessa_agent_engine::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
+use nessa_agent_engine::agent_execution::sessions::SessionSnapshot;
 use nessa_protocol::conversation::view::{
     ConversationBound, ConversationEarlier, ConversationMessage, ConversationPartPosition,
     ConversationPoint, ConversationView,
 };
-use nessa_sdk::application::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
-use nessa_sdk::application::agent_execution::sessions::SessionSnapshot;
-use nessa_sdk::domain::agent_execution::executions::{ExecutionId, MessageChunk};
-use nessa_sdk::domain::agent_execution::prompts::{PromptText, UserMessage};
 use std::sync::Arc;
 
 /// A finished conversation of one turn per reply, the person saying `asked
@@ -280,13 +280,11 @@ fn a_point_the_history_does_not_hold_reads_nothing() {
 /// lists them whole.
 #[test]
 fn a_forks_copied_turns_come_with_the_page_that_reaches_the_start() {
-    use nessa_sdk::application::agent_execution::permissions::ActionContext;
-    use nessa_sdk::application::agent_execution::sessions::{
-        HandoffId, HandoffKind, HandoffRecord,
-    };
-    use nessa_sdk::domain::agent_execution::prompts::{CarriedHistory, CarriedTurn};
-    use nessa_sdk::domain::agent_execution::sessions::SessionId;
-    let origin = nessa_sdk::domain::agent_execution::executions::AgentSource::new(
+    use nessa_agent_domain::agent_execution::prompts::{CarriedHistory, CarriedTurn};
+    use nessa_agent_domain::agent_execution::sessions::SessionId;
+    use nessa_agent_engine::agent_execution::permissions::ActionContext;
+    use nessa_agent_engine::agent_execution::sessions::{HandoffId, HandoffKind, HandoffRecord};
+    let origin = nessa_agent_domain::agent_execution::executions::AgentSource::new(
         "8b547a4b-6974-49a4-b878-d13a9c031f16",
         ExecutionId::new("source-turn").unwrap(),
     )
