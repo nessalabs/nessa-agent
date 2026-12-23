@@ -6364,7 +6364,6 @@
       "revision_conflict": "revision_moved"
     },
     "DeviceGrantErrorCode": {
-      "capabilities_refused": "capabilities_refused",
       "conversation_deleted": "session_deleted",
       "conversation_not_found": "session_not_found",
       "conversation_storage_unavailable": "unavailable",
