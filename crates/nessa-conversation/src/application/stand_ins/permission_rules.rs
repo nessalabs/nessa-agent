@@ -39,12 +39,12 @@ impl StandInPermissionRules {
         }
     }
 
-    pub fn rule(id: &str) -> ListedPermissionRule {
+    pub fn rule(id: &str, source: &str) -> ListedPermissionRule {
         ListedPermissionRule {
             id: id.to_owned(),
             revision: "1".to_owned(),
             workspace: "/work".to_owned(),
-            source: "claude".to_owned(),
+            source: source.to_owned(),
             tool: "Bash".to_owned(),
             site: None,
             effect: "allow",
@@ -216,8 +216,11 @@ mod tests {
     #[test]
     fn the_stand_in_keeps_the_rule_catalog_contract() {
         let stored = ["first", "second", "third"];
-        let rules =
-            StandInPermissionRules::holding(stored.map(StandInPermissionRules::rule).to_vec());
+        let rules = StandInPermissionRules::holding(
+            stored
+                .map(|id| StandInPermissionRules::rule(id, "claude"))
+                .to_vec(),
+        );
         permission_rule_catalog_contract(&rules, stored);
     }
 }

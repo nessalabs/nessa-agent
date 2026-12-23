@@ -25,7 +25,7 @@ fn payload(message: OutgoingMessage) -> Value {
 #[tokio::test]
 async fn a_rule_store_that_breaks_answers_try_again_and_keeps_the_rule() {
     let rules = Arc::new(StandInPermissionRules::holding(vec![
-        StandInPermissionRules::rule("kept"),
+        StandInPermissionRules::rule("kept", "claude"),
     ]));
     let (state, authority) = fixture(MembershipRole::Admin);
     *authority.snapshot.lock().unwrap() = snapshot_with(
