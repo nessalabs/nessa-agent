@@ -1,11 +1,6 @@
 import type { RpcRequester } from "../ports/session-port.js"
 import type { ConnectionState } from "../application/managed-session.js"
-import {
-  passiveReadTiming,
-  ProductEvent,
-  ProductMethod,
-  subscriptionLimits,
-} from "../generated/product.js"
+import { ProductEvent, ProductMethod, subscriptionLimits } from "../generated/product.js"
 import type {
   IssueChanged,
   IssueSourceChanged,
@@ -208,8 +203,6 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
     onEvent: port.onEvent.bind(port),
     onState: port.onState.bind(port),
   }
-  // The first read can take the passive delivery budget before the reply.
-  const deadline = { atLeastMs: passiveReadTiming.minRequestTimeoutMs }
   const live = new Map<string, Live>()
   const gated = createSubscriptionGate()
   // Changes whenever the connection is lost: an identity from before means nothing after.
@@ -391,7 +384,7 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
     let failed: SubscriptionEnd | undefined
     opening += 1
     try {
-      answer = answered(await session.request(method, params, deadline))
+      answer = answered(await session.request(method, params))
       subscriptionId = answer.subscriptionId
       held = unclaimed.get(subscriptionId)
       unclaimed.delete(subscriptionId)

@@ -178,7 +178,7 @@
         "organizations": {
           "type": "array",
           "maxItems": 1000,
-          "x-whole": "crates/nessa-gateway/src/enterprise/application.rs#MAX_STATUS_ORGANIZATIONS",
+          "x-whole": "crates/nessa-enterprise/src/link/application.rs#MAX_STATUS_ORGANIZATIONS",
           "items": { "$ref": "#/$defs/EnterpriseOrganization" },
           "description": "The organizations the view lists, this one first, at most 1000."
         },
@@ -476,7 +476,7 @@
         "invites": {
           "type": "array",
           "maxItems": 256,
-          "x-whole": "crates/nessa-gateway/src/enterprise/application.rs#MAX_OPEN_INVITES",
+          "x-whole": "crates/nessa-enterprise/src/link/application.rs#MAX_OPEN_INVITES",
           "items": { "$ref": "#/$defs/EnterpriseOpenInvite" },
           "description": "Open invites in the held enterprise view."
         },

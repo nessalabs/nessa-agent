@@ -1,13 +1,13 @@
-use async_trait::async_trait;
-use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{OrganizationId, PersonName};
-use nessa_enterprise::application::{
+use crate::application::{
     apply_answer, bind_answer, feed_answer, ApplyAnswer, AuthorityApply, AuthorityCalls,
     AuthorityFeed, Call, Caller, EnterpriseIdSource, FeedAnswer, OrgBindAnswer,
 };
-use nessa_enterprise::domain::{
+use crate::domain::{
     Binding, Change, EnterpriseId, HeldMark, InviteId, PersonId, Refusal, VerifiedEmail,
 };
+use async_trait::async_trait;
+use nessa_auth::application::ports::Clock;
+use nessa_auth::domain::{OrganizationId, PersonName};
 use std::sync::Arc;
 
 pub struct InProcessFeed {
@@ -54,8 +54,7 @@ impl InProcessApply {
 #[async_trait]
 impl AuthorityApply for InProcessApply {
     async fn apply(&self, organization: &OrganizationId, change: Change) -> ApplyAnswer {
-        let Some(call) = nessa_enterprise::application::organization_call(organization, change)
-        else {
+        let Some(call) = crate::application::organization_call(organization, change) else {
             return ApplyAnswer::Refused(Refusal::NotPermitted);
         };
         let now_ms = self.clock.unix_milliseconds();
@@ -111,19 +110,19 @@ impl InProcessAdmin {
 }
 
 #[async_trait]
-impl nessa_enterprise::application::AuthorityAdmin for InProcessAdmin {
+impl crate::application::AuthorityAdmin for InProcessAdmin {
     async fn relay_admin(
         &self,
         enterprise: &EnterpriseId,
-        caller: nessa_enterprise::application::AdminCaller<'_>,
-        expected: nessa_enterprise::domain::Revision,
-        change: nessa_enterprise::application::AdminChange,
-    ) -> nessa_enterprise::application::AdminRelayAnswer {
-        let nessa_enterprise::application::AdminCaller::Local(person) = caller else {
-            return nessa_enterprise::application::AdminRelayAnswer::SessionInvalid;
+        caller: crate::application::AdminCaller<'_>,
+        expected: crate::domain::Revision,
+        change: crate::application::AdminChange,
+    ) -> crate::application::AdminRelayAnswer {
+        let crate::application::AdminCaller::Local(person) = caller else {
+            return crate::application::AdminRelayAnswer::SessionInvalid;
         };
         let now_ms = self.clock.unix_milliseconds();
-        nessa_enterprise::application::admin_relay_answer(
+        crate::application::admin_relay_answer(
             self.calls
                 .answer(
                     &Caller::Admin {
@@ -148,10 +147,10 @@ impl nessa_enterprise::application::AuthorityAdmin for InProcessAdmin {
         person: &PersonId,
         query: Option<&str>,
         after: Option<&PersonId>,
-        standing: Option<nessa_enterprise::domain::Standing>,
-    ) -> nessa_enterprise::application::AdminPeopleAnswer {
+        standing: Option<crate::domain::Standing>,
+    ) -> crate::application::AdminPeopleAnswer {
         let now_ms = self.clock.unix_milliseconds();
-        nessa_enterprise::application::admin_people_answer(
+        crate::application::admin_people_answer(
             self.calls
                 .answer(
                     &Caller::Organization(self.organization.clone()),

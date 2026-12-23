@@ -1,11 +1,11 @@
+use crate::domain::{
+    Binding, Directory, EnterpriseView, IdentitySource, Issuer, OrgKeys, OrgPolicy, OrgPublication,
+    PersonId, PublicationParts, ShareSubject, Sharing, Subject,
+};
 use nessa_auth::application::org_publication::{OrganizationSnapshot, RegistryPerson};
 use nessa_auth::domain::{
     DirectoryListing, DomainError, GroupId, OrganizationId, OrganizationRule, PersonName,
     PrincipalId, MAX_PERSON_NAME_CHARS,
-};
-use nessa_enterprise::domain::{
-    Binding, Directory, EnterpriseView, IdentitySource, Issuer, OrgKeys, OrgPolicy, OrgPublication,
-    PersonId, PublicationParts, ShareSubject, Sharing, Subject,
 };
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet};
@@ -96,7 +96,7 @@ pub fn listed_as_ours(
     view.people()
         .iter()
         .filter(|person| {
-            person.standing() != nessa_enterprise::domain::Standing::Removed
+            person.standing() != crate::domain::Standing::Removed
                 && (view.is_member(person.id(), organization)
                     || view.is_carried(person.id())
                     || view.of_one())
@@ -128,7 +128,7 @@ pub fn members_of(
     for person in people {
         if let Ok(person_id) = PersonId::new(person.principal.as_str()) {
             if let Some(view_person) = view.person(&person_id) {
-                if view_person.standing() != nessa_enterprise::domain::Standing::Removed {
+                if view_person.standing() != crate::domain::Standing::Removed {
                     members.listed.insert(person.principal.clone(), person_id);
                 }
                 continue;

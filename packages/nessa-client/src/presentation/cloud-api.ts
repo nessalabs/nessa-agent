@@ -140,13 +140,6 @@ export class NessaCloudBoxError extends Error {
   }
 }
 
-/** Minimum RPC deadline for creating and bootstrapping a persistent Cloud Box VM. */
-export const CLOUD_BOX_CREATE_TIMEOUT_MS = 240_000
-/** Minimum RPC deadline for waking a sleeping persistent Cloud Box VM. */
-export const CLOUD_BOX_WAKE_TIMEOUT_MS = 150_000
-/** Minimum RPC deadline for sleeping or deleting a persistent Cloud Box VM. */
-export const CLOUD_BOX_MUTATION_TIMEOUT_MS = 60_000
-
 export function createCloudApi(port: RpcRequester): CloudApi {
   const session = checkedRequests(port)
   const callChoice = async (method: string, params: Record<string, unknown>) => {
@@ -160,13 +153,9 @@ export function createCloudApi(port: RpcRequester): CloudApi {
     method: string,
     params: Record<string, unknown>,
     parse: (raw: unknown) => T,
-    atLeastMs?: number,
   ): Promise<T> => {
     try {
-      const raw =
-        atLeastMs !== undefined
-          ? await session.request(method, params, { atLeastMs })
-          : await session.request(method, params)
+      const raw = await session.request(method, params)
       return parse(raw)
     } catch (cause) {
       throw new NessaCloudBoxError(cause)
@@ -187,50 +176,28 @@ export function createCloudApi(port: RpcRequester): CloudApi {
         return items.map(parseCloudBoxSummary)
       }),
     create: (params) =>
-      callBox(
-        ProductMethod.CloudBoxesCreate,
-        { ...params },
-        parseCreateResult,
-        CLOUD_BOX_CREATE_TIMEOUT_MS,
-      ),
+      callBox(ProductMethod.CloudBoxesCreate, { ...params }, parseCreateResult),
     ensure: (cloud) =>
-      callBox(
-        ProductMethod.CloudBoxesEnsure,
-        { cloud },
-        parseCreateResult,
-        CLOUD_BOX_CREATE_TIMEOUT_MS,
-      ),
+      callBox(ProductMethod.CloudBoxesEnsure, { cloud }, parseCreateResult),
     wake: (boxId) =>
-      callBox(
-        ProductMethod.CloudBoxesWake,
-        { boxId },
-        (raw) => {
-          if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-            throw new TypeError("Invalid cloud box wake result")
-          }
-          const obj = raw as Record<string, unknown>
-          return {
-            boxId: readOwnString(obj, "boxId"),
-            url: readOwnString(obj, "url"),
-          }
-        },
-        CLOUD_BOX_WAKE_TIMEOUT_MS,
-      ),
+      callBox(ProductMethod.CloudBoxesWake, { boxId }, (raw) => {
+        if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+          throw new TypeError("Invalid cloud box wake result")
+        }
+        const obj = raw as Record<string, unknown>
+        return {
+          boxId: readOwnString(obj, "boxId"),
+          url: readOwnString(obj, "url"),
+        }
+      }),
     sleep: (boxId) =>
-      callBox(
-        ProductMethod.CloudBoxesSleep,
-        { boxId },
-        (raw) => {
-          if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-            throw new TypeError("Invalid cloud box sleep result")
-          }
-          const obj = raw as Record<string, unknown>
-          return parseCloudBoxSummary(
-            Object.hasOwn(obj, "cloudBox") ? obj.cloudBox : null,
-          )
-        },
-        CLOUD_BOX_MUTATION_TIMEOUT_MS,
-      ),
+      callBox(ProductMethod.CloudBoxesSleep, { boxId }, (raw) => {
+        if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+          throw new TypeError("Invalid cloud box sleep result")
+        }
+        const obj = raw as Record<string, unknown>
+        return parseCloudBoxSummary(Object.hasOwn(obj, "cloudBox") ? obj.cloudBox : null)
+      }),
     rename: (boxId, name) =>
       callBox(ProductMethod.CloudBoxesRename, { boxId, name }, (raw) => {
         if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
@@ -240,25 +207,20 @@ export function createCloudApi(port: RpcRequester): CloudApi {
         return parseCloudBoxSummary(Object.hasOwn(obj, "cloudBox") ? obj.cloudBox : null)
       }),
     delete: (boxId) =>
-      callBox(
-        ProductMethod.CloudBoxesDelete,
-        { boxId },
-        (raw) => {
-          if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-            throw new TypeError("Invalid cloud box delete result")
-          }
-          const obj = raw as Record<string, unknown>
-          const deleted = Object.hasOwn(obj, "deleted") ? obj.deleted : undefined
-          if (deleted !== true) {
-            throw new TypeError("Invalid cloud box delete confirmation")
-          }
-          return {
-            boxId: readOwnString(obj, "boxId"),
-            deleted: true,
-          }
-        },
-        CLOUD_BOX_MUTATION_TIMEOUT_MS,
-      ),
+      callBox(ProductMethod.CloudBoxesDelete, { boxId }, (raw) => {
+        if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+          throw new TypeError("Invalid cloud box delete result")
+        }
+        const obj = raw as Record<string, unknown>
+        const deleted = Object.hasOwn(obj, "deleted") ? obj.deleted : undefined
+        if (deleted !== true) {
+          throw new TypeError("Invalid cloud box delete confirmation")
+        }
+        return {
+          boxId: readOwnString(obj, "boxId"),
+          deleted: true,
+        }
+      }),
   }
 
   return {
