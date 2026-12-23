@@ -1,8 +1,8 @@
 ---- MODULE AppPackageTransfer ----
 \* An app package held by the gateway in parts, for apps.starter, apps.review,
 \* apps.install and apps.read past one socket frame
-\* (crates/nessa-gateway/src/installed_apps/transfer.rs,
-\* crates/nessa-gateway/src/installed_apps/application.rs,
+\* (crates/nessa-installed-apps/src/transfer.rs,
+\* crates/nessa-installed-apps/src/application.rs,
 \* crates/nessa-gateway/src/product/installed_apps.rs).
 \* A transfer belongs to the socket connection that made it. Two
 \* connections, two transfer ids, room for one transfer at a time across the

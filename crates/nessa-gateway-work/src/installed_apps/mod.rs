@@ -1,5 +1,3 @@
-//! The adapters the apps application runs on: the SQLite store of verified
-//! packages, and the durable audit.
 mod audit;
 mod store;
 

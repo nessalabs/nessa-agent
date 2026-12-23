@@ -636,7 +636,7 @@
   {
     "id": "A31",
     "item": "App package transfer `held` **[new]**",
-    "sites": ["crates/nessa-gateway/src/installed_apps/transfer.rs"],
+    "sites": ["crates/nessa-installed-apps/src/transfer.rs"],
     "parts": [
       {
         "outcome": "replica"

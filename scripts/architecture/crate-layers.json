@@ -309,6 +309,16 @@
         "nessa-types"
       ]
     },
+    "nessa-installed-apps": {
+      "layer": "use cases",
+      "only": [
+        "nessa-app-package",
+        "nessa-apps-core",
+        "nessa-auth",
+        "nessa-timer",
+        "nessa-types"
+      ]
+    },
     "nessa-issues": {
       "layer": "use cases",
       "beside": ["nessa-auth"],
@@ -566,8 +576,8 @@
     },
     {
       "from": "nessa-client-core",
-      "to": "nessa-sdk",
-      "piece": "R"
+      "to": "nessa-agent-engine",
+      "piece": "S"
     },
     {
       "from": "nessa-conversation",
@@ -622,7 +632,7 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-apps-core",
+      "to": "nessa-installed-apps",
       "piece": "P"
     },
     {
