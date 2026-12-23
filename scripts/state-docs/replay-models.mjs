@@ -235,7 +235,7 @@ export async function verifyModel(
     runtime,
     seed,
     depth = DEFAULT_DEPTH,
-    traces = DEFAULT_TRACES,
+    traces = adapter.defaultTraces ?? DEFAULT_TRACES,
     runControls = true,
     signal,
   },
@@ -297,7 +297,7 @@ function parseCliArgs(argv) {
     help: false,
     install: false,
     runControls: true,
-    traces: DEFAULT_TRACES,
+    traces: undefined,
     depth: DEFAULT_DEPTH,
     seed: undefined,
     models: new Set(),
@@ -354,7 +354,7 @@ async function main() {
     }
   }
   if (args.help) return { ok: true, usage: USAGE }
-  if (args.traces < 1 || args.depth < 1) {
+  if ((args.traces !== undefined && args.traces < 1) || args.depth < 1) {
     process.exitCode = 2
     return { ok: false, error: "invalid-arguments", usage: USAGE }
   }
@@ -385,7 +385,7 @@ async function main() {
     const results = []
     for (const adapter of selected) {
       process.stderr.write(
-        `Replaying ${adapter.name} (seed=${args.seed ?? adapter.defaultSeed}, traces=${args.traces}, depth=${args.depth})...\n`,
+        `Replaying ${adapter.name} (seed=${args.seed ?? adapter.defaultSeed}, traces=${args.traces ?? adapter.defaultTraces ?? DEFAULT_TRACES}, depth=${args.depth})...\n`,
       )
       const outcome = await verifyModel(adapter, {
         root,
@@ -403,7 +403,7 @@ async function main() {
     process.exitCode = ok ? 0 : 1
     return {
       ok,
-      tracesPerModel: args.traces,
+      tracesPerModel: args.traces ?? DEFAULT_TRACES,
       depth: args.depth,
       models: results,
     }

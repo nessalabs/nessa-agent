@@ -14,36 +14,42 @@ const rulesOf = (kind) => ({
 
 const OUTCOMES = new Map([
   ["not_connected", "notConnected"],
-  ["timed_out", "timedOut"],
+  ["timed_out", "stopped"],
   ["lost", "lost"],
-  ["cancelled", "cancelled"],
+  ["cancelled", "stopped"],
 ])
 
-function eventBetween(prev, next) {
-  if (prev.phase === "new" && next.phase !== "new")
-    return prev.link === "up"
-      ? { type: "connected", peer: prev.gateway }
-      : { type: "disconnected" }
-  if (prev.link === "up" && next.link === "down") return { type: "disconnected" }
-  if (prev.link === "down" && next.link === "up")
-    return { type: "connected", peer: next.gateway }
-  if (prev.link === "down" && next.link === "closed") return { type: "closed" }
-  if (prev.phase !== "ended" && next.phase === "ended") {
-    if (next.outcome === "cancelled") return { type: "cancelled" }
-    if (next.outcome === "timedOut") return { type: "timed_out" }
-    return prev.reply === "answer"
-      ? { type: "answered", send: prev.sends }
-      : { type: "refused", send: prev.sends, applied: prev.reply }
+const newsOf = (news, send) => {
+  switch (news) {
+    case "answer":
+      return { type: "answered", send }
+    case "lost":
+      return { type: "lost", send }
+    case "notSent":
+      return { type: "not_sent", send, reason: "not_connected" }
+    default:
+      return { type: "refused", send, applied: news }
   }
-  return undefined
 }
 
-function stepWith(step) {
+function eventBetween(prev, next) {
+  if (prev.phase === next.phase) return undefined
+  if (next.outcome === "stopped")
+    return { type: prev.sends % 2 === 0 ? "cancelled" : "timed_out" }
+  if (prev.phase === "sent") return newsOf(prev.news[prev.sends - 1], prev.sends)
+  return prev.link === "up"
+    ? { type: "connected", peer: prev.gateway }
+    : { type: "unavailable" }
+}
+
+const step = (state, event) => stepCall(state, event, Object.is)
+
+function stepWith(clientStep) {
   return (prev, next, impl) => {
-    const event = isDeepStrictEqual(prev, next) ? undefined : eventBetween(prev, next)
-    if (event === undefined || (impl.phase === "new" && next.phase === "new"))
-      return { action: "elsewhere", state: impl }
-    return { action: event.type, state: step(impl, event) }
+    const event = eventBetween(prev, next)
+    return event === undefined
+      ? { action: "elsewhere", state: impl }
+      : { action: event.type, state: clientStep(impl, event) }
   }
 }
 
@@ -69,8 +75,9 @@ export const clientCallReplay = {
   config: "docs/state/tla/services/client/Call.cfg",
   sources: ["packages/nessa-client/src/domain/model/call.ts"],
   defaultSeed: 263401,
+  defaultTraces: 300,
   init: (tla) => newCall(rulesOf(tla.kind)),
-  step: stepWith(stepCall),
+  step: stepWith(step),
   observe,
   expect: (tla) => ({
     phase: tla.phase,
@@ -83,7 +90,7 @@ export const clientCallReplay = {
       name: "waits-to-repeat-a-once",
       description: "Waits to send again a call the contract says to send once.",
       step: stepWith((state, event) =>
-        stepCall(
+        step(
           state.phase === "ended"
             ? state
             : { ...state, rules: { ...state.rules, repeat: "safe" } },
@@ -95,7 +102,7 @@ export const clientCallReplay = {
       name: "says-no-after-sending",
       description: "Promises that nothing was done after the request was sent.",
       step: stepWith((state, event) => {
-        const next = stepCall(state, event)
+        const next = step(state, event)
         return next.phase === "ended" && next.ending.kind === "failed"
           ? { ...next, ending: { ...next.ending, applied: "no" } }
           : next

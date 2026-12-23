@@ -17,10 +17,10 @@ model:
   config: tla/services/client/Call.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T08:04:21.285Z
+  date: 2026-12-23T08:15:35.353Z
   config: tla/services/client/Call.cfg
-  modelDigest: f431fe77373aee4a9c0ebd134915e0cdb23a14a702ddd18711fe40199b84fbc8
-  states: 872
+  modelDigest: 0bc0c53a26745533874d1be34b93b7fd8a609a072f3cb5e0412f44d7706e69ec
+  states: 1394
   held:
     - TypeOK
     - ToldOnce
@@ -30,6 +30,8 @@ modelCheck:
     - NoMeansNotDone
     - AnsweredMeansDone
     - RepeatsStayOnOneGateway
+    - EndedByTheNewestSend
+    - UnknownNeedsASend
   broke: []
   unchecked: []
 ---
@@ -47,6 +49,7 @@ stateDiagram-v2
     [*] --> Ended: Call [not connected] / failed, no
     Sent --> Ended: Answer for the newest send
     Sent --> Ended: Refusal / keeps no only on the first send
+    Sent --> Ended: First send never left / failed, no
     Sent --> Waiting: Connection lost [may repeat and sends remain]
     Sent --> Ended: Connection lost [otherwise] / unknown
     Waiting --> Sent: Connected to the same gateway / send again, same request ID
@@ -64,27 +67,34 @@ stateDiagram-v2
 
 | Event | Not started | Sent | Waiting for a connection | Ended |
 | --- | --- | --- | --- | --- |
-| Call, connected | send it | | | |
-| Call, not connected | fail, `no` | | | |
-| Answer to the newest send | | answered | | nothing |
-| Answer to an earlier send | | nothing | nothing | nothing |
-| Refusal | | refused: what the gateway said, but `unknown` once there was an earlier send | | nothing |
-| Connection lost | | wait if it may repeat, otherwise fail | nothing | nothing |
-| Connected, same gateway and person | | | send again | nothing |
-| Connected, another gateway or person | | | fail | nothing |
-| Closed for good | | fail | fail | nothing |
-| Cancelled, or out of time | nothing sent: fail, `no` | fail | fail | nothing |
+| Look: connected, same gateway and person | send it | nothing | send again | nothing |
+| Look: connected, another gateway or person | send it | nothing | fail | nothing |
+| Look: no connection, and none coming for a waiting call | fail, `no` | nothing | fail | nothing |
+| News of an earlier send | | nothing | nothing | nothing |
+| Newest send: answered | | answered | nothing | nothing |
+| Newest send: refused | | refused: what the gateway said, but `unknown` once there was an earlier send | nothing | nothing |
+| Newest send: its connection was lost | | wait if it may repeat, otherwise fail | nothing | nothing |
+| Newest send: no connection took it | | first send: fail, `no`. A repeat: as lost | nothing | nothing |
+| Newest send: too large to leave | | fail | nothing | nothing |
+| Newest send: the answer can't be read | | fail | nothing | nothing |
+| Cancelled, or out of time | fail, `no` | fail | fail | nothing |
 
-A method that changes nothing always says `no`. The time limit covers the whole call, waits and repeats included.
+A failure says `unknown` once a request that changes something may have reached the gateway, and `no` before that. A method that changes nothing always says `no`. The time limit covers the whole call, waits and repeats included.
+
+A waiting call looks at the connection as it is. It doesn't wait for the moment of reconnecting, because the new connection can be up before the call has heard that the old one was lost. All news carries the number of the send it is about, so a late or repeated signal from an old connection does nothing.
 
 ## Why a refusal can still be unknown
 
 Say a rename is sent, the connection drops, and the rename is sent again. The second send is refused because the name has already changed. The gateway is right that this send did nothing. The first one did the work. So after an earlier send went unanswered, a refusal is reported as `unknown`.
 
+## What `safe` has to mean
+
+A first send can still finish on the gateway after its repeat was answered. If somebody made a newer change in between, a plain setter would undo it. So `safe` covers only reads, changes guarded by `ifRevision`, and ending one thing whose ID is never used again. A plain setter is `once`. One negative control marks it `safe` and the model catches it.
+
 ## Model coverage
 
-Direct model: one call of each kind (`read`, `safe`, `remembered`, `once`), at most two sends, one connection at a time that can drop, come back to the same or another gateway, or close for good. The gateway can finish a send after its connection is gone. Cancelling and running out of time can come at any moment after sending.
+Direct model: one call of each kind (`read`, `safe`, `remembered`, `once`), at most two sends, and one connection at a time that can drop, come back to the same or another gateway, or close for good. A connection can be lost, and another one be up, before the call hears of it. The call can hear the same news twice. The gateway can finish a send after its connection is gone. The caller can stop the call at any moment. Cancelling and running out of time are one step in the model.
 
-The finite model checks safety only. It leaves out backoff timing, message size, unreadable answers and other calls on the same connection. It assumes that the gateway keeps the promise behind `remembered`, also after a restart, and that the same person is signed in when the gateway is the same. A `safe` call can be done twice; that both end the same is the contract's promise and is not checked here. In particular, a late first send can still land after a different, newer change.
+The finite model checks safety only. That a time limit ends the call from every state, that a waiting call ends when the connection closes for good, and that a repeat can be answered are checked by exploring the TypeScript step with three sends. The model leaves out backoff timing, a request that is too large, unreadable answers and other calls on the same connection. It counts work as done in one step, so two sends of one `remembered` request running side by side on the gateway are the gateway's to keep apart. It assumes that the gateway keeps what it remembers, also after a restart, and that a new connection to the same gateway signs in the same person or is treated as another one.
 
-Negative controls are in `scripts/state-docs/probes/client-call.mjs`.
+Negative controls are in `scripts/state-docs/probes/client-call.mjs`. An independent reviewer read the first version against the client on 2026-12-23. It lost calls to late signals from an old connection, had no event for a request that never left, and its rules also held for a client that never repeats. This version fixes all three.

@@ -5,116 +5,133 @@ EXTENDS Naturals, FiniteSets
 CONSTANTS MaxSends
 
 Kinds == {"read", "safe", "remembered", "once"}
-Enders == {"answered", "refused", "lost", "cancelled", "timedOut", "notConnected"}
+Enders == {"answered", "refused", "lost", "stopped", "notConnected"}
+Sends == 1..MaxSends
 
 VARIABLES
   kind,      \* what the contract says about the method
   phase,     \* the call: new, sent, waiting for a connection, ended
-  sends,     \* how many times the request was put on a wire
+  sends,     \* how many times the request was handed to a wire
   link,      \* the client's connection: up, down, closed for good
   gateway,   \* "first", or "other" once a new connection reached another one
   strayed,   \* a send went to a gateway other than the first send's
   working,   \* sends the gateway holds and has not finished
   effects,   \* how many times the work was done
-  reply,     \* the newest reply on this connection: none, answer, no, unknown
+  news,      \* per send, what its wire last had to say. It can be read twice.
   outcome,   \* what the caller was told
   applied,   \* and whether the work may have been done
+  source,    \* the send that ended the call, 0 when none did
   ends       \* how many times the caller was told something
 gatewayVars == <<working, effects>>
-vars == <<kind, phase, sends, link, gateway, strayed, working, effects, reply, outcome, applied, ends>>
+linkVars == <<link, gateway>>
+told == <<outcome, applied, source, ends>>
+vars == <<kind, phase, sends, linkVars, strayed, gatewayVars, news, told>>
 
 Init ==
   /\ kind \in Kinds
   /\ phase = "new" /\ sends = 0
   /\ link \in {"up", "down"} /\ gateway = "first" /\ strayed = FALSE
-  /\ working = {} /\ effects = 0 /\ reply = "none"
-  /\ outcome = "none" /\ applied = "none" /\ ends = 0
+  /\ working = {} /\ effects = 0 /\ news = [s \in Sends |-> "none"]
+  /\ outcome = "none" /\ applied = "none" /\ source = 0 /\ ends = 0
 
 Changes == kind # "read"
 MayRepeat == kind # "once" /\ sends < MaxSends
-Doubt == IF Changes /\ sends > 0 THEN "unknown" ELSE "no"
-RefusalDoubt(said) == IF Changes /\ (said = "unknown" \/ sends > 1) THEN "unknown" ELSE "no"
+Doubt(earlier) == IF Changes /\ earlier THEN "unknown" ELSE "no"
 
-End(how, doubt) ==
-  /\ phase' = "ended" /\ outcome' = how /\ applied' = doubt /\ ends' = ends + 1
+End(how, doubt, by) ==
+  /\ phase' = "ended" /\ outcome' = how /\ applied' = doubt
+  /\ source' = by /\ ends' = ends + 1
 
+\* The wire takes the request, or refuses it before anything leaves.
 Send ==
   /\ phase' = "sent" /\ sends' = sends + 1
-  /\ working' = working \cup {sends + 1}
+  /\ strayed' = (strayed \/ gateway # "first")
+  /\ \/ working' = working \cup {sends + 1} /\ UNCHANGED news
+     \/ news' = [news EXCEPT ![sends + 1] = "notSent"] /\ UNCHANGED working
+  /\ UNCHANGED told
 
 Begin ==
   /\ phase = "new"
-  /\ IF link = "up"
-       THEN Send /\ UNCHANGED <<outcome, applied, ends>>
-       ELSE End("notConnected", "no") /\ UNCHANGED <<sends, working>>
-  /\ UNCHANGED <<kind, link, gateway, strayed, effects, reply>>
+  /\ IF link = "up" THEN Send
+     ELSE End("notConnected", "no", 0) /\ UNCHANGED <<sends, strayed, working, news>>
+  /\ UNCHANGED <<kind, linkVars, effects>>
 
-\* The gateway finishes a send. It keeps working on one whose connection is gone.
-Newest(s) == s = sends /\ link = "up" /\ phase = "sent"
+\* A waiting call looks at the connection as it is, not at a change of it.
+Resume ==
+  /\ phase = "waiting" /\ link # "down"
+  /\ IF link = "up" /\ gateway = "first" THEN Send
+     ELSE End("lost", Doubt(TRUE), 0) /\ UNCHANGED <<sends, strayed, working, news>>
+  /\ UNCHANGED <<kind, linkVars, effects>>
+
+\* A safe change is guarded by a revision, or ends a thing whose id is never used
+\* again. A remembered one keeps its first answer. Neither is done a second time.
+Guarded == kind \in {"safe", "remembered"}
+\* The gateway finishes a send. It keeps working on one whose connection is gone,
+\* and then nobody hears of it.
+Say(s, what) == news' = IF news[s] = "none" THEN [news EXCEPT ![s] = what] ELSE news
 Work(s) ==
   /\ s \in working /\ working' = working \ {s}
-  /\ effects' = IF ~Changes \/ (kind = "remembered" /\ effects > 0) THEN effects ELSE effects + 1
-  /\ \E said \in {"answer", "unknown"} : reply' = IF Newest(s) THEN said ELSE reply
-  /\ UNCHANGED <<kind, phase, sends, link, gateway, strayed, outcome, applied, ends>>
+  /\ effects' = IF ~Changes \/ (Guarded /\ effects > 0) THEN effects ELSE effects + 1
+  /\ \E what \in {"answer", "unknown"} : Say(s, what)
+  /\ UNCHANGED <<kind, phase, sends, linkVars, strayed, told>>
 Refuse(s) ==
   /\ s \in working /\ working' = working \ {s}
-  /\ reply' = IF Newest(s) THEN "no" ELSE reply
-  /\ UNCHANGED <<kind, phase, sends, link, gateway, strayed, effects, outcome, applied, ends>>
+  /\ Say(s, "no")
+  /\ UNCHANGED <<kind, phase, sends, linkVars, strayed, effects, told>>
 
-Receive ==
-  /\ phase = "sent" /\ reply # "none" /\ reply' = "none"
-  /\ IF reply = "answer" THEN End("answered", "none") ELSE End("refused", RefusalDoubt(reply))
-  /\ UNCHANGED <<kind, sends, link, gateway, strayed, gatewayVars>>
-
-Lose ==
-  /\ link = "up" /\ link' = "down" /\ reply' = "none"
-  /\ IF phase = "sent"
-       THEN IF MayRepeat
-              THEN phase' = "waiting" /\ UNCHANGED <<outcome, applied, ends>>
-              ELSE End("lost", Doubt)
-       ELSE UNCHANGED <<phase, outcome, applied, ends>>
-  /\ UNCHANGED <<kind, sends, gateway, strayed, gatewayVars>>
-
+\* What the connection does after the call ended is left out.
+\* The connection drops or closes. Every send on it that has no answer is lost.
+Drop(to) ==
+  /\ phase # "ended"
+  /\ link' = to
+  /\ news' = [s \in Sends |-> IF link = "up" /\ s <= sends /\ news[s] = "none" THEN "lost" ELSE news[s]]
+  /\ UNCHANGED <<kind, phase, sends, gateway, strayed, gatewayVars, told>>
+Lose == link = "up" /\ Drop("down")
+Close == link # "closed" /\ Drop("closed")
 Reconnect(to) ==
-  /\ link = "down" /\ link' = "up"
+  /\ phase # "ended"
   /\ phase = "new" => to = "first"
-  /\ gateway' = to
-  /\ IF phase = "waiting"
-       THEN IF to = "first"
-              THEN Send /\ strayed' = (to # "first") /\ UNCHANGED <<outcome, applied, ends>>
-              ELSE End("lost", Doubt) /\ UNCHANGED <<strayed, sends, working>>
-       ELSE UNCHANGED <<phase, strayed, sends, working, outcome, applied, ends>>
-  /\ UNCHANGED <<kind, effects, reply>>
+  /\ link = "down" /\ link' = "up" /\ gateway' = to
+  /\ UNCHANGED <<kind, phase, sends, strayed, gatewayVars, news, told>>
 
-GiveUp ==
-  /\ link = "down" /\ link' = "closed"
-  /\ IF phase = "waiting" THEN End("lost", Doubt) ELSE UNCHANGED <<phase, outcome, applied, ends>>
-  /\ UNCHANGED <<kind, sends, gateway, strayed, gatewayVars, reply>>
+\* The client reads what a send's wire had to say, possibly late and again.
+Listens(s) == phase = "sent" /\ s = sends
+Read(s) ==
+  /\ news[s] # "none" /\ Listens(s)
+  /\ \/ news[s] = "answer" /\ End("answered", "none", s)
+     \/ news[s] = "unknown" /\ End("refused", Doubt(TRUE), s)
+     \/ news[s] = "no" /\ End("refused", Doubt(s > 1), s)
+     \/ news[s] = "notSent" /\ s = 1 /\ End("notConnected", "no", s)
+     \/ /\ news[s] = "lost" \/ (news[s] = "notSent" /\ s > 1)
+        /\ IF MayRepeat THEN phase' = "waiting" /\ UNCHANGED told
+           ELSE End("lost", Doubt(TRUE), s)
+  /\ UNCHANGED <<kind, sends, linkVars, strayed, gatewayVars, news>>
 
-Stop(how) ==
-  /\ phase \in {"sent", "waiting"}
-  /\ End(how, Doubt)
-  /\ UNCHANGED <<kind, sends, link, gateway, strayed, gatewayVars, reply>>
-Cancel == Stop("cancelled")
-Deadline == Stop("timedOut")
+\* The caller cancels, or the time limit passes.
+Stop ==
+  /\ phase # "ended"
+  /\ End("stopped", Doubt(sends > 0), 0)
+  /\ UNCHANGED <<kind, sends, linkVars, strayed, gatewayVars, news>>
 
 Next ==
-  \/ Begin \/ Receive \/ Lose \/ GiveUp \/ Cancel \/ Deadline
-  \/ \E s \in 1..MaxSends : Work(s) \/ Refuse(s)
+  \/ Begin \/ Resume \/ Lose \/ Close \/ Stop
+  \/ \E s \in Sends : Work(s) \/ Refuse(s) \/ Read(s)
   \/ \E to \in {"first", "other"} : Reconnect(to)
 Spec == Init /\ [][Next]_vars
 
 TypeOK ==
   /\ kind \in Kinds /\ phase \in {"new", "sent", "waiting", "ended"}
   /\ sends \in Nat /\ link \in {"up", "down", "closed"} /\ gateway \in {"first", "other"}
-  /\ strayed \in BOOLEAN /\ working \subseteq (1..sends) /\ effects \in Nat
-  /\ reply \in {"none", "answer", "no", "unknown"} /\ outcome \in Enders \cup {"none"}
-  /\ applied \in {"none", "no", "unknown"} /\ ends \in Nat
+  /\ strayed \in BOOLEAN /\ working \subseteq Sends /\ effects \in Nat
+  /\ outcome \in Enders \cup {"none"} /\ applied \in {"none", "no", "unknown"}
+  /\ source \in Nat /\ ends \in Nat
 ToldOnce == ends <= 1 /\ (phase = "ended" <=> ends = 1)
 RepeatsAreBounded == sends <= MaxSends
 OnceIsSentOnce == kind = "once" => sends <= 1
-DoneOnce == kind \in {"once", "remembered"} => effects <= 1
+DoneOnce == effects <= 1
 NoMeansNotDone == applied = "no" => effects = 0
+UnknownNeedsASend == applied = "unknown" => Changes /\ sends > 0
 AnsweredMeansDone == (outcome = "answered" /\ Changes) => effects > 0
+EndedByTheNewestSend == source \in {0, sends}
 RepeatsStayOnOneGateway == ~strayed
 =============================================================================

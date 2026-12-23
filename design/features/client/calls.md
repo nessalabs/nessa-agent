@@ -27,7 +27,13 @@ Sources:
 - A repeat goes only to the gateway and person the first send went to. Each
   gateway remembers its own requests, so another one would do the work again.
 - After an unanswered send, a refusal of the repeat is reported as `unknown`.
-- One time limit covers the call with its waits and repeats.
+- One time limit covers the call with its waits and repeats. On this path the
+  wire keeps no timer of its own.
+- The same person means the same gateway, organization and principal in the
+  session the gateway confirmed.
+- "Same request ID" is `params.requestId`. The ID on the wire is the run ID in
+  the logs, and is new for every send.
+- A call is sent at most three times (`MAX_SENDS` in the pure step).
 - The older groups keep calling the way they do now until the new groups
   replace them.
 
@@ -36,19 +42,20 @@ Sources:
 - `repeat` and `changes` come from the contract
   (`protocol/product/manifest.json`). The client keeps no list of its own.
 - The gateway keeps the promise behind `remembered`, also after a restart.
-- `safe` means that doing it twice ends the same. A late first send can still
-  land after a newer change by someone else. Whether a method may be marked
-  `safe` despite that is decided in the contract.
+- `safe` covers reads, changes guarded by `ifRevision`, and ending one thing
+  whose ID is never used again. A plain setter is `once`, because a late first
+  send would undo a newer change.
+- A method the contract says nothing about counts as `once`.
 
 ## Requirements
 
-- **CALL-001** [model]: In every order of answers, lost connections, cancels and time limits, a call tells its caller exactly one thing.
-  Model rules: client-call#ToldOnce
-- **CALL-002** [model]: A method marked `once` is sent once. Any other is sent a bounded number of times, and only to the gateway its first send went to. Work marked `once` or `remembered` is done at most once.
+- **CALL-001** [model]: In every order of answers, lost connections, cancels and time limits, a call tells its caller at most one thing, and that thing comes from its newest send.
+  Model rules: client-call#ToldOnce, client-call#EndedByTheNewestSend
+- **CALL-002** [model]: A method marked `once` is sent once. Any other is sent a bounded number of times, and only to the gateway its first send went to. The work is done at most once.
   Model rules: client-call#OnceIsSentOnce, client-call#RepeatsAreBounded, client-call#RepeatsStayOnOneGateway, client-call#DoneOnce
-- **CALL-003** [model]: `applied: "no"` is said only when the work was not done and will not be. An answer is given only when it was.
-  Model rules: client-call#NoMeansNotDone, client-call#AnsweredMeansDone
-- **CALL-004** [property]: The client's own step keeps those rules from every state it can reach, and agrees with the model on replayed runs.
+- **CALL-003** [model]: `applied: "no"` is said only when the work was not done and will not be. `unknown` is said only when a request that changes something was sent. An answer is given only when the work was done.
+  Model rules: client-call#NoMeansNotDone, client-call#UnknownNeedsASend, client-call#AnsweredMeansDone
+- **CALL-004** [property]: The client's own step keeps those rules from every state it can reach, agrees with the model on replayed runs, always ends at its time limit, and can be answered on a repeat.
 - **CALL-005**: A call repeats, ends and reports as the step decides: the same request ID on every send, the caller's own ID when given, one time limit for the whole call, and nothing left behind when it ends.
   Required scenarios: repeats-with-the-same-id, uses-the-callers-id, once-is-not-repeated, cancel-before-sending, cancel-while-sent, cancel-while-waiting, time-limit-covers-repeats, another-gateway, closed-for-good, not-connected, leaves-nothing-behind
 - **CALL-006**: A caller sees two kinds of error. `Refusal` carries the gateway's code, `applied`, details and run ID. `CallFailed` carries a reason, `applied` and the run ID when there is one. `isRefusal` tells them apart and accepts only the codes of the method named.
@@ -67,7 +74,10 @@ Sources:
 - [ ] `layers` Files moved into the layers, with no change in behaviour.
 - [ ] `ports` `Wire`, `Clock` and `Ids`, with the shared tests.
 - [ ] `requester` Requests typed by the contract, and the two errors.
-- [ ] `repeat` Repeats by the contract's `repeat`.
+- [ ] `repeat` Repeats by the contract's `repeat`. Update what promises that
+  nothing is ever repeated: the connection and commands state pages, the client
+  README, `managed-session.ts`, `options.ts` and `nessa-client.ts`. Add a check
+  that only one file may repeat a call.
 - [ ] `entrances` The four entrances and the size check.
 
 ## Verification
