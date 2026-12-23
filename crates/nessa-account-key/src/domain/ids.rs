@@ -1,7 +1,5 @@
-use nessa_cloud_sealing::{Entropy, SealingProblem};
+use nessa_cloud_sealing::DEVICE_PREFIX;
 use ring::digest::{digest, SHA256};
-
-pub const DEVICE_PREFIX: &str = "device_";
 
 fn with_hex(prefix: &str, bytes: &[u8]) -> String {
     bytes
@@ -17,12 +15,6 @@ pub fn has_hex(text: &str, prefix: &str, digits: usize) -> bool {
                 .bytes()
                 .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
     })
-}
-
-pub fn new_id(entropy: &dyn Entropy, prefix: &str) -> Result<String, SealingProblem> {
-    let mut bytes = [0u8; 16];
-    entropy.fill(&mut bytes)?;
-    Ok(with_hex(prefix, &bytes))
 }
 
 #[must_use]

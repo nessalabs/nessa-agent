@@ -27,6 +27,13 @@ introduction replaces the code with two facts both ends can check:
   Mac's native key `K` and the TLS key `D`;
 - the Mac is signed in to account `U` (its stored Nessa Cloud connection).
 
+A phone that signs in with its own device token holds no `phoneToken`. Its first
+fact is its row on the account's device list, which the Mac reads for each
+introduction, and it signs with the key that row names
+([NDEV-064 to NDEV-067](../../../design/features/gateway/nessa-cloud-devices.md)).
+The rest of this decision is the same for both, with the signed statement in the
+place of the token.
+
 The directory only helps the phone find `K` and the relay. It never grants.
 
 ## Decision

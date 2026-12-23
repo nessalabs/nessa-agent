@@ -11,8 +11,7 @@ use nessa_protocol::nessa_cloud::{
     fingerprint::{short_fingerprint, short_fingerprint_of, spki_fingerprint},
     tokens::{
         open_signed_token, sign_token, verify_admission_token, verify_phone_token, verify_token,
-        PhoneCallbackBundleWire, SignedPurgeClaimsWire, TokenProblem, ADMISSION_CONTEXT,
-        PHONE_CONTEXT, PURGE_CONTEXT,
+        SignedPurgeClaimsWire, TokenProblem, ADMISSION_CONTEXT, PHONE_CONTEXT, PURGE_CONTEXT,
     },
     verify_ed25519,
 };
@@ -426,21 +425,6 @@ fn spec_ndev_010_wire_bodies_match_the_directory_shapes() {
     assert!(rebuilt.verify_native_signature(&native_signature.unwrap()));
     let (other_user, account_signature, _) = listed.record("user_other").unwrap();
     assert!(!other_user.verify_account_signature(&account_signature));
-
-    let bundle: PhoneCallbackBundleWire = serde_json::from_value(serde_json::json!({
-        "userId": "user_2abc", "username": null, "email": "a@b.c", "tier": "free",
-        "expiresAt": 1_767_992_000_u64, "devicesUrl": "https://devices.nessa.page",
-        "phoneToken": text(&v, &["phoneToken", "token"]),
-    }))
-    .unwrap();
-    assert_eq!(bundle.user_id, "user_2abc");
-    assert!(
-        serde_json::from_value::<PhoneCallbackBundleWire>(serde_json::json!({
-            "userId": "u", "username": null, "email": null, "tier": "free", "expiresAt": 1,
-            "devicesUrl": "https://x.dev", "phoneToken": "t", "extra": 1,
-        }))
-        .is_err()
-    );
 }
 
 #[test]

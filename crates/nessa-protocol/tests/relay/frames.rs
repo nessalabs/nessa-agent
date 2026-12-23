@@ -166,6 +166,18 @@ fn host_port_is_the_one_shape_of_a_dialed_address() {
     assert!(RelayAddress::try_from("relay.example:7444".to_owned()).is_ok());
     assert!(RelayAddress::try_from("relay.example:0".to_owned()).is_err());
     assert!(RelayAddress::try_from("::1:7444".to_owned()).is_err());
+    let relay = RelayAddress::try_from("relay.example:7444".to_owned()).unwrap();
+    assert_eq!(relay.url(), "tcp://relay.example:7444");
+    assert_eq!(RelayAddress::from_url(&relay.url()), Ok(relay));
+    for other in [
+        "relay.example:7444",
+        "https://relay.example:7444",
+        "tcp://relay.example",
+        "tcp://relay.example:7444/",
+        "TCP://relay.example:7444",
+    ] {
+        assert!(RelayAddress::from_url(other).is_err(), "{other}");
+    }
     assert_eq!(
         RelayAddress::default_hosted().as_str(),
         DEFAULT_NATIVE_RELAY

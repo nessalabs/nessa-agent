@@ -18381,6 +18381,16 @@
             "$ref": "#/components/schemas/ServiceSwitches",
             "description": "true is on."
           },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "What to call them on screen. Missing when they gave no name, or it can't be asked now."
+          },
+          "email": {
+            "$ref": "#/components/schemas/EmailAddress",
+            "description": "An address they proved is theirs, to show which account this is. Missing when they have none, or it can't be asked now."
+          },
           "readAtMs": {
             "$ref": "#/components/schemas/TimeMs"
           }
