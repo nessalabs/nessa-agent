@@ -49,12 +49,6 @@ import type { WindowCommandClient } from "./window-commands"
 import type { TerminalCalls, TerminalClient } from "./terminal-gateway"
 import { wholeAppView } from "../../../installed-apps/model/app-views"
 
-/**
- * The fake's client: the source's, and the permission-rule calls
- * Settings makes on the same conversation. The workspace adapter never calls
- * those. A window fake still has to answer, because the window's client
- * requires them.
- */
 export type FakeGatewayClient = {
   readonly boat: import("@nessa/client/internal").BoatApi
   readonly agent37: import("@nessa/client/internal").Agent37Api

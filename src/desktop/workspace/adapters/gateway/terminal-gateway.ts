@@ -107,6 +107,7 @@ export function terminalGateway(options: {
   let pendingRestore: TerminalClient | null = null
   let stopFollowingClient: (() => void) | undefined
   let connectionRevision = 0
+  let connectionEnd = new AbortController()
 
   const route = (terminalId: string, viewId: string) => `${terminalId} ${viewId}`
   const tell = (terminals: readonly TerminalSummary[]) => {
@@ -195,6 +196,8 @@ export function terminalGateway(options: {
           scheduleRestore(next)
         } else if (state.status !== "connected" && lastStatus === "connected") {
           connectionRevision++
+          connectionEnd.abort()
+          connectionEnd = new AbortController()
           pendingRestore = null
         }
         lastStatus = state.status
@@ -356,7 +359,10 @@ export function terminalGateway(options: {
         history(start, count) {
           if (!released && view.fit)
             send("history", (api) =>
-              api.getTerminalHistory({ terminalId, viewId: view.viewId, start, count }),
+              api.getTerminalHistory(
+                { terminalId, viewId: view.viewId, start, count },
+                { signal: connectionEnd.signal },
+              ),
             )
         },
         release() {

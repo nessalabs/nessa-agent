@@ -125,6 +125,53 @@ describe("the gateway's terminals", () => {
     view.release()
   })
 
+  it("[TERM-005|test|offline-keys] drops keys typed offline, also behind a scroll that was still waiting", async () => {
+    const { gateway, source } = setup()
+    const opened = await source.open({ kind: "shell" }, "r1", { cols: 80, rows: 24 })
+    const calls = gateway.client.calls.window
+    let online = true
+    const arrived: string[] = []
+    vi.spyOn(calls, "getTerminalHistory").mockImplementation(
+      (_params, options) =>
+        new Promise((resolve, reject) => {
+          back.promise.then(() => resolve({}))
+          options?.signal?.addEventListener("abort", () => reject(new Error("aborted")))
+        }),
+    )
+    const back = deferred<void>()
+    vi.spyOn(calls, "writeTerminal").mockImplementation(async ({ data }) => {
+      if (!online) throw new NessaConnectionClosedError(1006, "closed")
+      arrived.push(new TextDecoder().decode(fromBase64(data)))
+      return {}
+    })
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const view = source.view(opened.id)
+    view.fit({ cols: 40, rows: 5 })
+    await drained()
+    view.history(0, 20)
+    await drained()
+
+    online = false
+    gateway.setState({
+      status: "reconnecting",
+      attempt: 1,
+      error: new NessaConnectionClosedError(1006, "closed"),
+    })
+    view.input(new TextEncoder().encode("rm -r build\r"))
+    await drained()
+    online = true
+    gateway.setState({ status: "connected" })
+    back.resolve()
+    await drained()
+    expect(arrived).toEqual([])
+
+    view.input(new TextEncoder().encode("ls\r"))
+    await drained()
+    expect(arrived).toEqual(["ls\r"])
+    view.release()
+    warned.mockRestore()
+  })
+
   it("restores focus only to the last focused view after reconnect", async () => {
     const { gateway, source } = setup()
     const focus = vi.spyOn(gateway.client.calls.window, "focusTerminal")
