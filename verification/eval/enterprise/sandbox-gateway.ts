@@ -22,7 +22,11 @@ import {
   type Window,
   type World,
 } from "../src/index.ts"
-import { sandboxRunnerExecutable } from "../src/sandbox.ts"
+import {
+  openAgentControlSteps,
+  sandboxAgentProgram,
+  sandboxRunnerExecutable,
+} from "../src/sandbox.ts"
 import { startModelProvider, type ModelProviderHandle } from "./fake-model-probe.ts"
 
 const NOBODY = 65534
@@ -308,6 +312,7 @@ export function writeRunnerWrapper(options: {
   )
   chmodSync(agent, 0o755)
 
+  const program = sandboxAgentProgram("claude")
   const controlDir = controlDirOf(agentArgv)
   const wrapper = join(scratch, "runner")
   const root = process.getuid?.() === 0
@@ -320,10 +325,7 @@ export function writeRunnerWrapper(options: {
       ]
     : []
   const controlMount = controlDir
-    ? [
-        `chown -R ${NOBODY}:${NOBODY} ${shellQuote(controlDir)}`,
-        `shown="$shown\n"${shellQuote(controlDir)}`,
-      ]
+    ? [...openAgentControlSteps(controlDir), `shown="$shown\n"${shellQuote(controlDir)}`]
     : []
   const drop = root
     ? [
@@ -380,8 +382,8 @@ export function writeRunnerWrapper(options: {
       '  previous="$word"',
       "done",
       'if [ -n "$root" ]; then',
-      '  mkdir -p "$root/opt/nessa/agents/claude"',
-      `  cp ${shellQuote(agent)} "$root/opt/nessa/agents/claude/claude-agent-acp"`,
+      `  mkdir -p "$root"${shellQuote(dirname(program))}`,
+      `  cp ${shellQuote(agent)} "$root"${shellQuote(program)}`,
       "fi",
       ...(before ? [before] : []),
       drop,

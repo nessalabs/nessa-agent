@@ -163,6 +163,13 @@ toolchain, the Rust cache, Node, the pnpm install, and the gateway built with
 everywhere, and a phase whose capability needs a build, a browser or a
 service adds it there once.
 
+`eval.yml` runs the `enterprise` area as root, because a sandbox gets its own
+network, processes and users. Its `ci.json` requires `world.sandbox.root` in the
+`merge`, `full` and `nightly` tiers, so a runner without root fails the area
+instead of leaving those checks unreached. The other sandbox checks in the area
+then drop to an unprivileged user themselves. The `pr` tier runs without root and
+reports them as not reached.
+
 The `pr` tier runs with `--changed-from` on pull requests and every area on
 pushes; its step bound is
 the sum of the areas' `pr` budgets plus `EVAL_HEADROOM_MINUTES`, held by
