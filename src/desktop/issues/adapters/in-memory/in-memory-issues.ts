@@ -1,4 +1,4 @@
-import { NessaRpcError, following, issueBounds } from "@nessa/client"
+import { NessaRpcError, Refusal, following, issueBounds } from "@nessa/client"
 import type {
   Issue,
   IssueCard,
@@ -26,7 +26,7 @@ interface Live {
   readonly closedSince: number
   readonly heard: FollowHeard<IssueFollowed, Error>
   place?: Place
-  told: Record<string, string>
+  told?: string
 }
 
 interface Place {
@@ -63,6 +63,12 @@ export interface InMemoryIssues extends IssuesGateway {
   readonly calls: readonly string[]
   issues(projectId: string): readonly Issue[]
 }
+
+const notYours = () =>
+  new Refusal("follow", "issue_not_permitted", "no", {
+    message: "not yours",
+    listed: true,
+  })
 
 const textBytes = (text: string) => new TextEncoder().encode(text).length
 
@@ -256,7 +262,6 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
     const now = history(sub)
     const whole = sub.place?.history !== now || sub.place.seq > seq
     const from = whole ? 0 : (sub.place?.seq ?? 0)
-    if (whole) sub.told = {}
     const changes: IssueFollowed[] = [...store.values()]
       .filter(({ issue }) => follows(sub, issue.projectId) && issue.changeSeq > from)
       .filter(
@@ -266,13 +271,10 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
       .map((stored) => ({ issue: card(stored) }))
     sub.place = { history: now, seq }
     const place = JSON.stringify(sub.place)
-    for (const fact of factsOf(sub)) {
-      const kind = Object.keys(fact).join()
-      const told = JSON.stringify(fact)
-      if (sub.told[kind] === told) continue
-      sub.told[kind] = told
-      changes.push(fact)
-    }
+    const facts = factsOf(sub)
+    const told = JSON.stringify(facts)
+    if (whole || told !== sub.told) changes.push(...facts)
+    sub.told = told
     if (changes.length === 0) {
       if (first || whole) sub.heard.part({ place, whole, more: false })
       return
@@ -423,7 +425,7 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
       for (const sub of live) {
         if (sub.projectId !== projectId) continue
         live.delete(sub)
-        const refusal = new NessaRpcError("issue_not_permitted", "not yours")
+        const refusal = notYours()
         sub.heard.ended({ again: false, refusal })
       }
       wake(projectId)
@@ -457,7 +459,6 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
             every,
             closedSince,
             heard,
-            told: {},
             ...(after === undefined ? {} : { place: JSON.parse(after) as Place }),
           }
           opened.set(open, sub)
@@ -466,7 +467,7 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
             if (!live.has(sub)) return
             if (every || !revoked.has(projectId)) return send(sub, true)
             live.delete(sub)
-            const refusal = new NessaRpcError("issue_not_permitted", "not yours")
+            const refusal = notYours()
             heard.ended({ again: false, refusal })
           })
         },
@@ -627,11 +628,6 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
         if (!entry) throw new Error("the comment was not kept")
         return { entryId: entry.entryId, issueId: stored.issue.issueId, at: entry.at }
       })
-    },
-
-    readSource(projectId) {
-      calls.push("readSource")
-      return answer(() => sourceResult(projectId))
     },
 
     setSource({ project: projectId, source, sourceVersion }) {

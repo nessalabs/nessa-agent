@@ -47,7 +47,9 @@ export interface IssuesGateway {
   projectOf(projectId: string): string
   follow(
     project: string,
-    options: Pick<FollowOptions, "signal" | "onState"> & { closedSince: number },
+    options: Pick<FollowOptions, "shown" | "signal" | "onState"> & {
+      closedSince: number
+    },
   ): AsyncIterable<Followed>
   children(issueId: string, cursor?: number): Promise<IssueChildrenResult>
   read(issueId: string, options?: { before?: string }): Promise<IssueReadResult>
@@ -76,7 +78,6 @@ export interface IssuesGateway {
     startLead?: StartLead
   }): Promise<Issue>
   comment(params: { issue: string; body: string }): Promise<IssueEntryAck>
-  readSource(project: string): Promise<IssueSourceResult>
   setSource(params: {
     project: string
     source: {
@@ -148,10 +149,7 @@ export interface IssuesEvents {
   feedRefused(at: { project: string; feed: number; code: string }): void
   feedReopened(at: { project: string }): void
   feedReleased(at: { project: string; feed: number }): void
-  sourceAsked(at: { project: string; feed: number }): void
-  sourceAnswered(at: { project: string; feed: number; source: SourceSeen }): void
-  sourceFrame(at: { project: string; feed: number; source: SourceSeen }): void
-  sourceRefused(at: { project: string; feed: number; code: string }): void
+  sourceArrived(at: { project: string; feed: number; source: SourceSeen }): void
   countsFrame(at: {
     project: string
     feed: number

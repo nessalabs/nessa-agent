@@ -9402,6 +9402,8 @@ export interface IssueFollowed {
 }
 /** Where a project takes its issues from, as it stands now. */
 export interface IssueSourceState {
+  /** Public identifier of the configured provider offered for this personal project, as issue.readSource answers it. It grants no access. */
+  availableProvider?: string
   /** The project (channel): default for the default channel. */
   projectId: string
   /** The project's issue source as it stands now. */
@@ -9413,7 +9415,7 @@ export interface IssueSourceState {
 }
 /** A sheet that shows one of these with another mark asks issue.readGithub again with cached. Nothing reads GitHub because of it. */
 export interface IssueGithubReads {
-  /** The issues of this project whose GitHub read changed last, newest first. */
+  /** Every issue of this project whose held GitHub read changed, newest first. */
   reads: IssueGithubMark[]
 }
 /** One issue whose linked GitHub work was read again and changed. */
@@ -9424,7 +9426,7 @@ export interface IssueGithubMark {
   mark: number
 }
 /** Where the next issue.children continues: above this number. */
-export interface IssuePageCursor {
+export interface IssueChildrenCursor {
   /** The highest issue number the page before held. */
   number: number
 }
@@ -9435,7 +9437,7 @@ export interface IssueChildrenParams {
   /** Whose issue. Omitted is the caller; a guest from another gateway must name it. */
   owner?: WorkOwner
   /** The cursor of the page before; without it, the first page. */
-  cursor?: IssuePageCursor
+  cursor?: IssueChildrenCursor
 }
 /** One page of the issues under an issue. */
 export interface IssueChildrenResult {
@@ -9444,7 +9446,7 @@ export interface IssueChildrenResult {
   /** No issue above cursor is left. */
   complete: boolean
   /** Pass it to read the next page. Absent when complete. */
-  cursor?: IssuePageCursor
+  cursor?: IssueChildrenCursor
 }
 /** One project the person may read that has issues. */
 export interface IssueProjectCount {

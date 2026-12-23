@@ -10,7 +10,6 @@ pub const REFRESH_FLOOR_MS: u64 = 10_000;
 pub const RATE_LIMIT_PAUSE_MS: u64 = 60_000;
 pub const MAX_FETCHES: usize = 4;
 pub const MAX_HELD: usize = 256;
-pub const MAX_CHANGES: usize = 64;
 pub const MAX_MARKED_REPOSITORIES: usize = 64;
 
 pub type SignInMark = (u64, u64);

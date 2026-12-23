@@ -75,12 +75,6 @@ const gateway: IssuesGateway = {
   slotClose: async (pageId) => {
     slotSeen.closes.push(pageId)
   },
-  readSource: async () => ({
-    projectId: project,
-    availableProvider: "Atlas",
-    source: { kind: view === "picker" ? "nessa" : "provider", state: "armed" },
-    sync: { state: "off", sourceVersion: 1, lastOutcome: "complete" },
-  }),
   providerBoard: async (_project, _version, poll, open) => {
     const reviewsFor = open && "reviews" in open ? open.reviews : undefined
     if (view === "unavailable" && (open || poll)) throw new Error()

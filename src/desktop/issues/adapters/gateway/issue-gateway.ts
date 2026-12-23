@@ -59,7 +59,6 @@ export function issueGateway(
     setStatus: async (params) => (await issues()).setStatus(params),
     handOff: async (params) => (await issues()).handOff(params),
     comment: async (params) => (await issues()).comment({ ...params, ...whose }),
-    readSource: async (project) => (await issues()).readSource(gatewayProjectId(project)),
     setSource: async ({ project, ...params }) =>
       (await issues()).setSource({ ...params, projectId: gatewayProjectId(project) }),
     sync: async (project) => (await issues()).sync(gatewayProjectId(project)),

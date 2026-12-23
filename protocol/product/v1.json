@@ -24057,6 +24057,12 @@
       "additionalProperties": false,
       "required": ["projectId", "source", "sync"],
       "properties": {
+        "availableProvider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Public identifier of the configured provider offered for this personal project, as issue.readSource answers it. It grants no access."
+        },
         "projectId": {
           "type": "string",
           "minLength": 7,
@@ -24088,9 +24094,9 @@
       "properties": {
         "reads": {
           "type": "array",
-          "maxItems": 64,
+          "maxItems": 256,
           "items": { "$ref": "#/$defs/IssueGithubMark" },
-          "description": "The issues of this project whose GitHub read changed last, newest first."
+          "description": "Every issue of this project whose held GitHub read changed, newest first."
         }
       },
       "description": "A sheet that shows one of these with another mark asks issue.readGithub again with cached. Nothing reads GitHub because of it."
@@ -24116,7 +24122,7 @@
       },
       "description": "One issue whose linked GitHub work was read again and changed."
     },
-    "IssuePageCursor": {
+    "IssueChildrenCursor": {
       "type": "object",
       "additionalProperties": false,
       "required": ["number"],
@@ -24147,7 +24153,7 @@
           "description": "Whose issue. Omitted is the caller; a guest from another gateway must name it."
         },
         "cursor": {
-          "$ref": "#/$defs/IssuePageCursor",
+          "$ref": "#/$defs/IssueChildrenCursor",
           "description": "The cursor of the page before; without it, the first page."
         }
       },
@@ -24169,7 +24175,7 @@
           "description": "No issue above cursor is left."
         },
         "cursor": {
-          "$ref": "#/$defs/IssuePageCursor",
+          "$ref": "#/$defs/IssueChildrenCursor",
           "description": "Pass it to read the next page. Absent when complete."
         }
       },

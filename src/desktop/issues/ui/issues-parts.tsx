@@ -16,6 +16,19 @@ export const phaseWords: Partial<Record<FeedPhase, string>> = {
   catchingUp: "Catching up…",
 }
 
+type Waits = { readonly phase: FeedPhase; readonly downBecause?: string }
+
+export function tasksUnavailable({ phase, downBecause }: Waits): boolean {
+  const code = phase === "down" || phase === "catchingUp" ? downBecause : undefined
+  return code === "temporarily_unavailable" || code === "issues_unavailable"
+}
+
+export function waitingWords(copy: Waits): string | undefined {
+  if (tasksUnavailable(copy))
+    return "Tasks are unavailable on this gateway. Trying again…"
+  return phaseWords[copy.phase]
+}
+
 export function typedOutsideAField(event: KeyboardEvent): boolean {
   if (event.metaKey || event.ctrlKey || event.altKey) return false
   const target = event.target as HTMLElement

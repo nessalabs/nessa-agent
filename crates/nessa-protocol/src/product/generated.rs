@@ -10353,6 +10353,8 @@ pub struct IssueFollowed {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSourceState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub available_provider: Option<String>,
     pub project_id: String,
     pub source: IssueSourceView,
     pub sync: IssueSyncStatus,
@@ -10372,7 +10374,7 @@ pub struct IssueGithubMark {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssuePageCursor {
+pub struct IssueChildrenCursor {
     pub number: u64,
 }
 #[derive(Deserialize, Serialize)]
@@ -10382,7 +10384,7 @@ pub struct IssueChildrenParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<WorkOwner>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<IssuePageCursor>,
+    pub cursor: Option<IssueChildrenCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -10390,7 +10392,7 @@ pub struct IssueChildrenResult {
     pub issues: Vec<IssueCard>,
     pub complete: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<IssuePageCursor>,
+    pub cursor: Option<IssueChildrenCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

@@ -90,10 +90,11 @@ sequenceDiagram
    shared with the person is the one exception: when a page that shows it
    starts a new follower, after the share is given back or the person opens
    Tasks again, it follows once more.
-5. **The source is the follow's too.** Where the project's issues come from
-   and how its syncs stand is stamped with the feed it was learnt on. A
-   project of Nessa's own reads it once per feed, and what the follow tells
-   is always the latest word, so a read that was asked earlier is dropped.
+5. **The source is the follow's too.** Where the project's issues come from,
+   which provider can be chosen and how its syncs stand is told by the
+   follow, stamped with the feed it was learnt on, and the window reads it
+   nowhere else. A copy that is live without having been told says that the
+   source can't be read; the gateway looks again each minute.
 6. **The board shows what the follow brought.** Cards read only for an open
    issue's sub-issue rows or its own page are held off the board
    (`offBoard`) until the follow brings them

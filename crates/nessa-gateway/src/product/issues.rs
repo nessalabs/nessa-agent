@@ -788,7 +788,7 @@ impl Call<'_> {
         let last = result.issues.last().map(|card| card.number);
         result.cursor = last
             .filter(|_| !result.complete)
-            .map(|number| wire::IssuePageCursor { number });
+            .map(|number| wire::IssueChildrenCursor { number });
         json(&result)
     }
 

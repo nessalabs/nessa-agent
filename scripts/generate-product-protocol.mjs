@@ -596,8 +596,6 @@ const maxPeers = schema.$defs.PeerListResult.properties.items.maxItems
 if (!Number.isSafeInteger(maxPeers) || maxPeers <= 0)
   throw new Error("Invalid peer list bound")
 rs += `pub const MAX_PEERS: usize = ${maxPeers};\n`
-// The most projects one issue.counts list names: every channel a person may
-// keep and the default one must fit, since a list is sent whole or not at all.
 const maxIssueCountsProjects = schema.$defs.IssueCounts.properties.projects.maxItems
 const maxChannels = schema["x-channelRules"]?.maxChannels
 if (

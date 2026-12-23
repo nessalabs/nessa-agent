@@ -597,7 +597,10 @@ impl OwnerPhonePolicyEvaluator for NoLongerFollowed {
     }
 }
 
-struct DefaultSharedWith(PrincipalId);
+struct DefaultSharedWith {
+    viewer: PrincipalId,
+    ended: Arc<AtomicBool>,
+}
 
 impl ShareRows for DefaultSharedWith {
     fn reaching(
@@ -608,12 +611,11 @@ impl ShareRows for DefaultSharedWith {
         Vec<ShareRow>,
         AccessError,
     > {
-        let project = resource.kind
-            == SharedKind::Channel
-            && resource.id == "default";
-        Ok(project
+        let project = resource.kind == SharedKind::Channel && resource.id == "default";
+        let shared = project && !self.ended.load(Ordering::SeqCst);
+        Ok(shared
             .then(|| ShareRow {
-                subject: OwnerRef::Person(self.0.clone()),
+                subject: OwnerRef::Person(self.viewer.clone()),
                 role: ShareRole::Read,
                 ends_at_ms: None,
             })
@@ -699,9 +701,13 @@ async fn spec_follow_026_an_owner_phones_follow_ends_once_its_tasks_are_no_longe
 #[tokio::test]
 async fn spec_follow_026_a_shared_project_tells_its_tasks_but_not_its_source_or_github() {
     let mut fixture = IssueFixture::new().await;
-    let viewer = fixture.session.context().principal_id().clone();
+    let ended = Arc::new(AtomicBool::new(false));
+    let shares = DefaultSharedWith {
+        viewer: fixture.session.context().principal_id().clone(),
+        ended: ended.clone(),
+    };
     let policy = CedarIssuePolicyEvaluator::new().unwrap();
-    let policy = policy.with_shares(Arc::new(DefaultSharedWith(viewer)));
+    let policy = policy.with_shares(Arc::new(shares));
     let (service, linked) = issues_with_source(&fixture.path, policy);
     fixture.service = service;
     fixture.state = fixture.state.clone().with_issues(fixture.service.clone());
@@ -726,5 +732,50 @@ async fn spec_follow_026_a_shared_project_tells_its_tasks_but_not_its_source_or_
         let told = client.told("other").await;
         assert_eq!(refusal(&told), "issue_not_permitted", "{what}");
     }
+    ended.store(true, Ordering::SeqCst);
+    client.nothing_told("tasks").await;
+    a_minute_later().await;
+    assert_eq!(refusal(&client.told("tasks").await), "issue_not_permitted");
+    client.close().await;
+}
+
+async fn a_minute_later() {
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(61)).await;
+    tokio::time::resume();
+}
+
+#[tokio::test]
+async fn spec_follow_025_a_source_that_can_not_be_read_keeps_nothing_else_back() {
+    let mut fixture = IssueFixture::new().await;
+    let policy = CedarIssuePolicyEvaluator::new().unwrap();
+    let (service, _) = issues_with_source(&fixture.path, policy);
+    fixture.service = service;
+    fixture.state = fixture.state.clone().with_issues(fixture.service.clone());
+    fixture.open("Kept").await;
+    let store = nessa_local_database::rusqlite::Connection::open(&fixture.path).unwrap();
+    store
+        .execute_batch("PRAGMA ignore_check_constraints = ON;")
+        .unwrap();
+    let written = store.execute(
+        "INSERT INTO project_sources (organization_id, owner_kind, owner_id, project, kind, state, source_version)
+         SELECT organization_id, owner_kind, owner_id, project, 'elsewhere', 'armed', 1 FROM issues LIMIT 1",
+        [],
+    );
+    assert_eq!(written.unwrap(), 1);
+    let mut client = fixture.connect();
+    client.follow_issues("tasks", default_project()).await;
+    let shown = client.all_now("tasks").await;
+    assert_eq!(shown.titles, ["Kept"]);
+    assert!(facts_named(&shown, "source").is_empty());
+    assert_eq!(facts_named(&shown, "github").len(), 1);
+    store.execute("DELETE FROM project_sources", []).unwrap();
+    client.nothing_told("tasks").await;
+    a_minute_later().await;
+    let shown = client
+        .shown_until("tasks", |shown, _| !facts_named(shown, "source").is_empty())
+        .await;
+    assert_eq!(facts_named(&shown, "source")[0]["source"]["source"]["kind"], "nessa");
+    assert!(shown.titles.is_empty());
     client.close().await;
 }

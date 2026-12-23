@@ -20,13 +20,8 @@ import {
   moveSettled,
 } from "../../model/issue-copy"
 import { childRowsFailed, childRowsPage, childRowsSent } from "../../model/sub-issues"
-import {
-  currentSource,
-  sourceAnswered,
-  sourceAsked,
-  sourceFrame,
-  sourceRefused,
-} from "../../model/issue-source"
+import { currentSource, sourceArrived } from "../../model/issue-source"
+import { tellsItsSource } from "../../model/feed-key"
 
 import type {
   IssueDetailData,
@@ -143,26 +138,11 @@ const copiesSlice = createSlice({
     },
     feedReleased: (state, { payload }: At<{ feed: number }>) =>
       update(state, payload.project, feedDown(copyOf(state, payload.project), payload)),
-    sourceAsked: (state, { payload }: At<{ feed: number }>) =>
+    sourceArrived: (state, { payload }: At<{ feed: number; source: SourceSeen }>) =>
       update(
         state,
         payload.project,
-        sourceAsked(copyOf(state, payload.project), payload),
-      ),
-    sourceAnswered: (state, { payload }: At<{ feed: number; source: SourceSeen }>) =>
-      update(
-        state,
-        payload.project,
-        sourceAnswered(copyOf(state, payload.project), {
-          feed: payload.feed,
-          seen: payload.source,
-        }),
-      ),
-    sourceFrame: (state, { payload }: At<{ feed: number; source: SourceSeen }>) =>
-      update(
-        state,
-        payload.project,
-        sourceFrame(copyOf(state, payload.project), {
+        sourceArrived(copyOf(state, payload.project), {
           feed: payload.feed,
           seen: payload.source,
         }),
@@ -178,15 +158,6 @@ const copiesSlice = createSlice({
         payload.project,
         countsArrived(copyOf(state, payload.project), payload),
       ),
-    sourceRefused: (state, { payload }: At<{ feed: number; code: string }>) => {
-      const before = copyOf(state, payload.project)
-      const after = sourceRefused(before, payload)
-      if (after === before) return state
-      return withNotice(update(state, payload.project, after), {
-        project: payload.project,
-        code: payload.code,
-      })
-    },
     moveNotMade: (
       state,
       { payload }: At<{ issueId: string; code: string; text?: string }>,
@@ -341,11 +312,8 @@ export function issuesEvents(
     feedRefused: (at) => void dispatch(a.feedRefused(at)),
     feedReopened: (at) => void dispatch(a.feedReopened(at)),
     feedReleased: (at) => void dispatch(a.feedReleased(at)),
-    sourceAsked: (at) => void dispatch(a.sourceAsked(at)),
-    sourceAnswered: (at) => void dispatch(a.sourceAnswered(at)),
-    sourceFrame: (at) => void dispatch(a.sourceFrame(at)),
+    sourceArrived: (at) => void dispatch(a.sourceArrived(at)),
     countsFrame: (at) => void dispatch(a.countsFrame(at)),
-    sourceRefused: (at) => void dispatch(a.sourceRefused(at)),
     moveSent: (at) => void dispatch(a.moveSent(at)),
     moveSettled: (at) => void dispatch(a.moveSettled(at)),
     detailReadSent: (at) => void dispatch(a.detailReadSent(at)),
@@ -369,7 +337,8 @@ export function selectProjectSource(
   state: WithCopies,
   project: string,
 ): KnownSource | undefined {
-  return currentSource(copyOf(state.issues.copies, project))
+  const source = currentSource(copyOf(state.issues.copies, project))
+  return source === "unreadable" && !tellsItsSource(project) ? undefined : source
 }
 
 export function selectSourceKind(

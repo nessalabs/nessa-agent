@@ -480,7 +480,7 @@ export type {
 export { CallFailed, Refusal } from "./application/call-errors.js"
 export { following, type Following, type FollowOptions } from "./application/following.js"
 export type { FollowHeard, FollowLink, LinkHeard } from "./ports/follow-link.js"
-export type { FollowState, Taken } from "./domain/model/follow.js"
+export { FOLLOW_STEADY_MS, type FollowState, type Taken } from "./domain/model/follow.js"
 export { isRefusal } from "./application/product-refusal.js"
 export type { Applied, CallFailure } from "./domain/model/call.js"
 export type { CallOptions, Requester } from "./ports/requester.js"

@@ -716,6 +716,20 @@ async fn spec_provider_014_picker_admission() {
         assert_eq!(read["ok"], true);
         assert_eq!(read["payload"]["availableProvider"].as_str(), expected);
         assert!(!read.to_string().contains("synthetic-team"));
+        client.send(&format!("follow-{id}"), "issue.follow", json!({"followId":id,"projectId":"default"}));
+        let told = loop {
+            let message = client.next().await;
+            let payload = &message["payload"];
+            assert_ne!(message["event"], "follows.ended", "{message}");
+            if payload["followId"] == id && !payload["change"]["source"].is_null() {
+                break payload["change"]["source"].clone();
+            }
+        };
+        assert_eq!(told["availableProvider"].as_str(), expected);
+        assert_eq!(told["source"], read["payload"]["source"]);
+        assert!(!told.to_string().contains("synthetic-team"));
+        client.send(&format!("stop-{id}"), "follows.stop", json!({"followId":id}));
+        client.reply(&format!("stop-{id}")).await;
     }
     assert!(!root.path().join("audit").exists());
     assert_eq!(select(&mut client, selection(0)).await["ok"], true);

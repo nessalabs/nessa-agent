@@ -53,7 +53,13 @@ import { IssuesBoard } from "./issues-board"
 import { IssuesList } from "./issues-list"
 import { useFollowProject, useIssues } from "./issues-context"
 import { ThreadPicker } from "./thread-picker"
-import { IssuePeek, NoRows, phaseWords, typedOutsideAField } from "./issues-parts"
+import {
+  IssuePeek,
+  NoRows,
+  tasksUnavailable,
+  typedOutsideAField,
+  waitingWords,
+} from "./issues-parts"
 import { ProjectsPage } from "./projects-page"
 import "./issues.css"
 import { useWidth } from "./use-width"
@@ -260,10 +266,8 @@ export function IssuesView({
   const noLocalCards = boardCards(copy).length === 0
   const empty = noLocalCards && !external?.length
   const noRows = showing === "list" && rows.length === 0
-  const unavailable = copy.phase === "down" && copy.downBecause !== undefined
-  const waitingWords = unavailable
-    ? "Tasks are unavailable on this gateway. Trying again…"
-    : phaseWords[copy.phase]
+  const unavailable = tasksUnavailable(copy)
+  const words = waitingWords(copy)
   const canCreate = useCanCreate(project) && own
   const asking = useNewTask(issues.available && own ? project : null)
   const said = (next: () => void) => () => {
@@ -461,7 +465,7 @@ export function IssuesView({
                   : "Provider unavailable."}
           </span>
         ) : null}
-        {waitingWords ? <span className="issues-phase">{waitingWords}</span> : null}
+        {words ? <span className="issues-phase">{words}</span> : null}
         {!fits && mode === "board" ? (
           <span>The board needs a wider window. Showing the list.</span>
         ) : null}

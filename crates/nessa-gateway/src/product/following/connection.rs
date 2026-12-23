@@ -1,5 +1,5 @@
 use super::{
-    access::SessionAccess,
+    access::{Also, SessionAccess},
     agents::Agents,
     artifact::OneArtifact,
     issues::Issues,
@@ -98,18 +98,18 @@ impl ConnectionFollows {
             self.follows.stop(&stop.follow_id);
             return Ok(());
         }
-        let access = |method, own| SessionAccess {
+        let access = |method, also| SessionAccess {
             state: state.clone(),
             session: session.clone(),
             method,
-            own,
+            also,
         };
         if frame.method == product_method::ARTIFACT_FOLLOW {
             let follow: ArtifactFollowParams = params(frame)?;
             let artifact =
                 artifact(&follow.artifact_id).map_err(|_| SharedRefusal::InvalidRequest.code())?;
             let source = OneArtifact::new(state, artifact);
-            let access = access(product_method::ARTIFACT_FOLLOW, true);
+            let access = access(product_method::ARTIFACT_FOLLOW, Also::OwnSession);
             return self.open(follow.follow_id, None, source, access);
         }
         if frame.method == product_method::ISSUE_FOLLOW {
@@ -121,11 +121,11 @@ impl ConnectionFollows {
             let follow: IssueFollowParams = params(frame)?;
             let source = Issues::new(state, session, &follow)
                 .ok_or_else(|| SharedRefusal::InvalidRequest.code())?;
-            let access = access(product_method::ISSUE_FOLLOW, false);
+            let access = access(product_method::ISSUE_FOLLOW, Also::Board(source.board()));
             return self.open(follow.follow_id, follow.after, source, access);
         }
         let follow: AgentsFollowParams = params(frame)?;
-        let access = access(product_method::AGENTS_FOLLOW, false);
+        let access = access(product_method::AGENTS_FOLLOW, Also::Nothing);
         self.open(follow.follow_id, None, Agents::new(state), access)
     }
 

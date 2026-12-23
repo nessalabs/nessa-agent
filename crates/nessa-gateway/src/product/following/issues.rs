@@ -2,6 +2,7 @@ use super::access::request_turn;
 use crate::product::{
     issue_source::{source_view, sync_status},
     issues::{board_access, project_allowed, requested_owner, wire_card, BoardAccess},
+    provider_probe,
     socket::admit_now,
     state::ProductRouteState,
 };
@@ -9,7 +10,7 @@ use async_trait::async_trait;
 use nessa_auth::{application::session::AuthenticatedSession, domain::Owner};
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Refusal, Row, Then, Woken};
 use nessa_issues::{
-    application::{IssueError, IssuesService, OldClosed, ProjectCount},
+    application::{IssueError, IssuesService, OldClosed, ProjectCount, SourceView},
     domain::{Issue, ProjectId},
 };
 use nessa_product_values::{ErrorCode, SharedRefusal};
@@ -28,7 +29,7 @@ use tokio::sync::watch;
 
 const ASKS_AGAIN: Duration = Duration::from_millis(FOLLOW_ASK_AGAIN_MS);
 const READ_AT_ONCE: usize = 256;
-const REQUEST: &str = product_method::ISSUE_FOLLOW;
+const GATHERS: Duration = Duration::from_millis(250);
 
 const _: () =
     assert!(nessa_conversation::domain::MAX_CHANNELS_PER_OWNER < MAX_ISSUE_COUNTS_PROJECTS);
@@ -38,24 +39,66 @@ struct Kept {
     changes: watch::Receiver<u64>,
 }
 
-pub(in crate::product) struct Issues {
+#[derive(Clone)]
+pub(super) struct Board {
     state: ProductRouteState,
-    kept: Option<Kept>,
+    follow_id: String,
     owner: Owner,
     project: Option<ProjectId>,
+}
+
+pub(in crate::product) struct Issues {
+    board: Board,
+    kept: Option<Kept>,
     closed_since: Option<i64>,
 }
 
 struct Reader<'a> {
-    issues: &'a Issues,
+    board: &'a Board,
     service: &'a IssuesService,
-    session: AuthenticatedSession,
+    session: &'a AuthenticatedSession,
     access: BoardAccess,
+}
+
+struct Facts {
+    told: Vec<IssueFollowed>,
+    unread: bool,
 }
 
 struct Reach {
     allowed: HashMap<ProjectId, bool>,
     counts: Option<Vec<ProjectCount>>,
+}
+
+impl Board {
+    pub async fn access(
+        &self,
+        session: &AuthenticatedSession,
+    ) -> Result<Option<BoardAccess>, NotRead> {
+        let Some(service) = &self.state.issues else {
+            return Ok(None);
+        };
+        let access = board_access(service, session, &self.owner, product_method::ISSUE_FOLLOW)
+            .map_err(|_| unavailable())?
+            .ok_or_else(not_permitted)?;
+        let permitted = match &self.project {
+            Some(project) => self.may_read(session, access, project).await?,
+            None => access == BoardAccess::Owner,
+        };
+        permitted.then_some(Some(access)).ok_or_else(not_permitted)
+    }
+
+    async fn may_read(
+        &self,
+        session: &AuthenticatedSession,
+        access: BoardAccess,
+        project: &ProjectId,
+    ) -> Result<bool, NotRead> {
+        let (state, owner) = (&self.state, &self.owner);
+        project_allowed(state, session, &self.follow_id, owner, access, project)
+            .await
+            .map_err(|_| unavailable())
+    }
 }
 
 impl Issues {
@@ -77,12 +120,19 @@ impl Issues {
             service,
         });
         Some(Self {
-            state: state.clone(),
+            board: Board {
+                state: state.clone(),
+                follow_id: follow.follow_id.clone(),
+                owner,
+                project,
+            },
             kept,
-            owner,
-            project,
             closed_since: closed_since.transpose().ok()?,
         })
+    }
+
+    pub(super) fn board(&self) -> Board {
+        self.board.clone()
     }
 
     fn hidden(&self, reach: &Reach) -> String {
@@ -127,12 +177,21 @@ impl Followed for Issues {
         session: &AuthenticatedSession,
         after: Option<&Place>,
     ) -> Result<Read<IssueFollowed>, NotRead> {
-        let never = NotRead::Refused(SharedRefusal::NotSupported.into());
-        let service = &self.kept.as_ref().ok_or(never)?.service;
-        let _turn = request_turn(&self.state).await?;
-        let reader = Reader::admit(self, service, session).await?;
+        let never = || NotRead::Refused(SharedRefusal::NotSupported.into());
+        let service = &self.kept.as_ref().ok_or_else(never)?.service;
+        let _turn = request_turn(&self.board.state).await?;
+        let access = self.board.access(session).await?.ok_or_else(never)?;
+        let reader = Reader {
+            board: &self.board,
+            service,
+            session,
+            access,
+        };
         let reach = reader.reach().await?;
-        let head = service.head(self.owner.clone()).await.map_err(failed)?;
+        let head = service
+            .head(self.board.owner.clone())
+            .await
+            .map_err(failed)?;
         let told = Told {
             history: head.incarnation,
             closed_since: self.closed_since,
@@ -149,7 +208,7 @@ impl Followed for Issues {
             until,
             since: self.closed_since,
         };
-        let (owner, project) = (self.owner.clone(), self.project.clone());
+        let Board { owner, project, .. } = self.board.clone();
         let changed = service
             .changed_since(owner, project, seq, closed, READ_AT_ONCE)
             .await
@@ -159,10 +218,11 @@ impl Followed for Issues {
         let then = if changed.len() == READ_AT_ONCE {
             Then::ReadOn(place(last))
         } else {
+            let Facts { told, unread } = reader.facts(&reach).await?;
             Then::Rest {
                 place: Some(place(last.max(head.change_seq))),
-                facts: reader.facts(&reach).await?,
-                look_again: self.project.is_none().then_some(ASKS_AGAIN),
+                facts: told,
+                look_again: (unread || self.board.project.is_none()).then_some(ASKS_AGAIN),
             }
         };
         Ok(Read {
@@ -171,49 +231,31 @@ impl Followed for Issues {
             then,
         })
     }
+
+    fn gathers(&self) -> Duration {
+        match self.board.project {
+            Some(_) => Duration::ZERO,
+            None => GATHERS,
+        }
+    }
 }
 
-impl<'a> Reader<'a> {
-    async fn admit(
-        issues: &'a Issues,
-        service: &'a IssuesService,
-        session: &AuthenticatedSession,
-    ) -> Result<Self, NotRead> {
-        let access = board_access(service, session, &issues.owner, REQUEST)
-            .map_err(|_| unavailable())?
-            .ok_or_else(not_permitted)?;
-        if issues.project.is_none() && access != BoardAccess::Owner {
-            return Err(not_permitted());
-        }
-        Ok(Self {
-            issues,
-            service,
-            session: session.clone(),
-            access,
-        })
-    }
-
+impl Reader<'_> {
     async fn may_read(&self, project: &ProjectId) -> Result<bool, NotRead> {
-        let Issues { state, owner, .. } = self.issues;
-        project_allowed(state, &self.session, REQUEST, owner, self.access, project)
-            .await
-            .map_err(|_| unavailable())
+        let (board, access) = (self.board, self.access);
+        board.may_read(self.session, access, project).await
     }
 
     async fn reach(&self) -> Result<Reach, NotRead> {
-        let mut allowed = HashMap::new();
-        if let Some(project) = &self.issues.project {
-            if !self.may_read(project).await? {
-                return Err(not_permitted());
-            }
-            allowed.insert(project.clone(), true);
+        if let Some(project) = &self.board.project {
             return Ok(Reach {
-                allowed,
+                allowed: HashMap::from([(project.clone(), true)]),
                 counts: None,
             });
         }
-        let counts = self.service.project_counts(self.issues.owner.clone());
+        let counts = self.service.project_counts(self.board.owner.clone());
         let counts = counts.await.map_err(failed)?;
+        let mut allowed = HashMap::new();
         for count in &counts {
             let may_read = self.may_read(&count.project).await?;
             allowed.insert(count.project.clone(), may_read);
@@ -232,19 +274,21 @@ impl<'a> Reader<'a> {
     ) -> Result<Vec<Row<IssueFollowed>>, NotRead> {
         let mut rows = Vec::with_capacity(changed.len());
         for issue in changed {
-            match reach.allowed.get(&issue.project) {
-                Some(true) => rows.push(Row {
+            let may_read = match reach.allowed.get(&issue.project) {
+                Some(may_read) => *may_read,
+                None => self.may_read(&issue.project).await?,
+            };
+            if may_read {
+                rows.push(Row {
                     change: card(wire_card(issue)),
                     place: Some(place(issue.change_seq)),
-                }),
-                Some(false) => {}
-                None => return Err(NotRead::Again(None)),
+                });
             }
         }
         Ok(rows)
     }
 
-    async fn facts(&self, reach: &Reach) -> Result<Vec<IssueFollowed>, NotRead> {
+    async fn facts(&self, reach: &Reach) -> Result<Facts, NotRead> {
         if let Some(counts) = &reach.counts {
             let projects: Vec<_> = counts
                 .iter()
@@ -254,68 +298,93 @@ impl<'a> Reader<'a> {
                     open: u64::from(count.open),
                 })
                 .collect();
-            return Ok(vec![IssueFollowed {
-                counts: Some(IssueCounts { projects }),
-                ..nothing()
-            }]);
+            return Ok(Facts {
+                told: vec![IssueFollowed {
+                    counts: Some(IssueCounts { projects }),
+                    ..nothing()
+                }],
+                unread: false,
+            });
         }
-        let Some(project) = &self.issues.project else {
-            return Ok(Vec::new());
+        let mut facts = Facts {
+            told: Vec::new(),
+            unread: false,
         };
-        let mut facts = Vec::new();
-        facts.extend(self.source(project).await?);
-        facts.extend(self.github(project).await?);
+        if let Some(project) = &self.board.project {
+            self.source(project, &mut facts).await?;
+            self.github(project, &mut facts).await?;
+        }
         Ok(facts)
     }
 
-    async fn source(&self, project: &ProjectId) -> Result<Option<IssueFollowed>, NotRead> {
+    async fn source(&self, project: &ProjectId, facts: &mut Facts) -> Result<(), NotRead> {
         let Some(sources) = self.service.sources() else {
-            return Ok(None);
+            return Ok(());
         };
-        if !self.owner_may(product_method::ISSUE_READ_SOURCE).await? {
-            return Ok(None);
+        if !self.also_may(product_method::ISSUE_READ_SOURCE).await? {
+            return Ok(());
         }
-        let view = sources
-            .view(self.issues.owner.clone(), project.clone())
-            .await
-            .map_err(|_| unavailable())?;
-        Ok(Some(IssueFollowed {
+        let owner = self.board.owner.clone();
+        let Ok(view) = sources.view(owner, project.clone()).await else {
+            facts.unread = true;
+            return Ok(());
+        };
+        facts.told.push(IssueFollowed {
             source: Some(IssueSourceState {
+                available_provider: self.provider(project, &view).await,
                 project_id: project.as_str().to_owned(),
                 source: source_view(&view),
                 sync: sync_status(&view),
                 board_revision: view.row.as_ref().and_then(|row| row.provider_revision),
             }),
             ..nothing()
-        }))
+        });
+        Ok(())
     }
 
-    async fn github(&self, project: &ProjectId) -> Result<Option<IssueFollowed>, NotRead> {
+    async fn provider(&self, project: &ProjectId, view: &SourceView) -> Option<String> {
+        let Board {
+            state,
+            follow_id,
+            owner,
+            ..
+        } = self.board;
+        let own = requested_owner(self.session, None);
+        if own.as_ref() != Some(owner) {
+            return None;
+        }
+        provider_probe::available(state, self.session, follow_id, project, view).await
+    }
+
+    async fn github(&self, project: &ProjectId, facts: &mut Facts) -> Result<(), NotRead> {
         let Some(linked) = self.service.linked() else {
-            return Ok(None);
+            return Ok(());
         };
-        if !self.owner_may(product_method::ISSUE_READ_GITHUB).await? {
-            return Ok(None);
+        if !self.also_may(product_method::ISSUE_READ_GITHUB).await? {
+            return Ok(());
         }
         let reads = linked
-            .newest_changes(&self.issues.owner, project)
+            .newest_changes(&self.board.owner, project)
             .into_iter()
             .map(|(issue, mark)| IssueGithubMark {
                 issue_id: issue.as_str().to_owned(),
                 mark,
             })
             .collect();
-        Ok(Some(IssueFollowed {
+        facts.told.push(IssueFollowed {
             github: Some(IssueGithubReads { reads }),
             ..nothing()
-        }))
+        });
+        Ok(())
     }
 
-    async fn owner_may(&self, method: &str) -> Result<bool, NotRead> {
-        if self.access != BoardAccess::Owner {
+    async fn also_may(&self, method: &str) -> Result<bool, NotRead> {
+        let Board { state, owner, .. } = self.board;
+        let access = board_access(self.service, self.session, owner, method);
+        if access.map_err(|_| unavailable())? != Some(self.access) {
             return Ok(false);
         }
-        match admit_now(&self.issues.state, &self.session, method).await {
+        match admit_now(state, self.session, method).await {
             Ok(_) => Ok(true),
             Err(code) if code == SharedRefusal::NotAllowed.code() => Ok(false),
             Err(_) => Err(unavailable()),

@@ -19,7 +19,6 @@ describe("the issue port on a gateway client", () => {
       follow: vi.fn(async function* () {}),
       children: vi.fn(async () => ({})),
       create: vi.fn(async () => ({})),
-      readSource: vi.fn(async () => ({})),
       setSource: vi.fn(async () => ({})),
       sync: vi.fn(async () => ({})),
     }
@@ -31,7 +30,6 @@ describe("the issue port on a gateway client", () => {
     for await (const _ of port.follow(everyProject("local"), { closedSince: 5 }));
     await port.children("iss_1", 3)
     await port.create({ project, title: "T" })
-    await port.readSource(project)
     await port.setSource({ project, source: { kind: "nessa" } })
     await port.sync(project)
     expect(issues.follow.mock.calls).toEqual([
@@ -43,7 +41,6 @@ describe("the issue port on a gateway client", () => {
       cursor: { number: 3 },
     })
     expect(issues.create).toHaveBeenCalledWith({ projectId: "default", title: "T" })
-    expect(issues.readSource).toHaveBeenCalledWith("default")
     expect(issues.setSource).toHaveBeenCalledWith({
       projectId: "default",
       source: { kind: "nessa" },

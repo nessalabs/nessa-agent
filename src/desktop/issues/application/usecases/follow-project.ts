@@ -1,12 +1,13 @@
 import {
+  CallFailed,
+  FOLLOW_STEADY_MS,
   NessaRpcError,
-  type IssueCard,
+  Refusal,
   type IssueGithubMark,
   type FollowState,
 } from "@nessa/client"
 import { detailNeedsRead } from "../../model/issue-copy"
 import { childRowsNeedRead } from "../../model/sub-issues"
-import { isEveryProject } from "../../model/feed-key"
 import { doneColumnDays } from "../../model/board"
 import {
   IssuesNotOffered,
@@ -25,7 +26,6 @@ export interface FollowContext {
   readonly copy: () => IssuesCopy
   readonly events: IssuesEvents
   readonly feed?: boolean
-  readonly readsSource?: boolean
   readonly reopensEnded?: boolean
   readonly refused?: (issueId: string, error: unknown) => void
 }
@@ -41,10 +41,9 @@ export const reopenDelays = [0, 250, 1000, 2000, 5000, 10000] as const
 
 const day = 24 * 60 * 60 * 1000
 
-export const settledAfter = 10_000
-
-const retried = new Set([
+const mayPass = new Set([
   "follow_limit_reached",
+  "temporarily_unavailable",
   "issues_unavailable",
   "issue_source_unreachable",
 ])
@@ -57,8 +56,11 @@ export type Failure =
 export function failureOf(error: unknown): Failure {
   if (error instanceof IssuesNotOffered)
     return { kind: "final", code: "issues_not_offered" }
-  if (!(error instanceof NessaRpcError)) return { kind: "lost" }
-  return retried.has(error.code)
+  if (error instanceof CallFailed && error.reason === "too_large")
+    return { kind: "final", code: error.reason }
+  if (!(error instanceof NessaRpcError || error instanceof Refusal))
+    return { kind: "lost" }
+  return mayPass.has(error.code)
     ? { kind: "retry", code: error.code }
     : { kind: "final", code: error.code }
 }
@@ -100,7 +102,6 @@ function retrier(timers: IssuesTimers) {
 }
 
 const feedKey = "feed"
-const sourceKey = "source"
 const detailKey = (issueId: string) => `detail:${issueId}`
 const childrenKey = (parent: string) => `children:${parent}`
 
@@ -201,29 +202,6 @@ export function followProject(context: FollowContext): ProjectFollower {
     }
   }
 
-  let sourceRead = 0
-  function readSource(stamp: number) {
-    if (!alive(stamp) || isEveryProject(project) || context.readsSource === false) return
-    const read = ++sourceRead
-    again.forget(sourceKey)
-    events.sourceAsked({ project, feed: stamp })
-    gateway.readSource(project).then(
-      (answer) => {
-        if (read !== sourceRead || !alive(stamp)) return
-        events.sourceAnswered({ project, feed: stamp, source: sourceSeen(answer) })
-      },
-      (error: unknown) => {
-        if (read !== sourceRead || !alive(stamp)) return
-        const failure = failureOf(error)
-        if (failure.kind !== "final") {
-          again.later(sourceKey, () => readSource(stamp))
-          return
-        }
-        events.sourceRefused({ project, feed: stamp, code: failure.code })
-      },
-    )
-  }
-
   const githubMarks = new Map<string, number>()
   function githubRead(reads: readonly IssueGithubMark[]) {
     for (const { issueId, mark } of reads) {
@@ -234,12 +212,11 @@ export function followProject(context: FollowContext): ProjectFollower {
   }
 
   async function follow(stamp: number, signal: AbortSignal) {
-    const keepsShown = copy().complete
-    let gathered: IssueCard[] | undefined
     const shown = (state: FollowState, code?: string) => {
       if (!alive(stamp)) return
       if (state === "opening") return
       if (state !== "live") {
+        liveSince = undefined
         githubMarks.clear()
         events.feedDown({
           project,
@@ -249,8 +226,6 @@ export function followProject(context: FollowContext): ProjectFollower {
         })
         return
       }
-      if (gathered) events.feedStart({ project, feed: stamp, issues: gathered })
-      gathered = undefined
       events.feedLive({ project, feed: stamp })
       liveSince = timers.now()
       look()
@@ -258,15 +233,11 @@ export function followProject(context: FollowContext): ProjectFollower {
     const closedSince = Math.floor(timers.now()) - doneColumnDays * day
     const taken = (step: Followed) => {
       const issues = step.changes.flatMap(({ issue }) => (issue ? [issue] : []))
-      const partly = keepsShown && copy().phase !== "live" && liveSince === undefined
-      if (partly) gathered = step.start ? issues : [...(gathered ?? []), ...issues]
-      else if (step.start) events.feedStart({ project, feed: stamp, issues })
+      if (step.start) events.feedStart({ project, feed: stamp, issues })
       else if (issues.length > 0) events.feedChanges({ project, feed: stamp, issues })
       for (const { source, counts, github } of step.changes) {
-        if (source) {
-          events.sourceFrame({ project, feed: stamp, source: sourceSeen(source) })
-          if (source.source.kind !== "github") readSource(stamp)
-        }
+        if (source)
+          events.sourceArrived({ project, feed: stamp, source: sourceSeen(source) })
         if (counts)
           events.countsFrame({ project, feed: stamp, projects: counts.projects })
         if (github) githubRead(github.reads)
@@ -275,6 +246,7 @@ export function followProject(context: FollowContext): ProjectFollower {
     }
     for await (const step of gateway.follow(project, {
       closedSince,
+      shown: copy().complete,
       signal,
       onState: shown,
     })) {
@@ -292,7 +264,6 @@ export function followProject(context: FollowContext): ProjectFollower {
     githubMarks.clear()
     events.feedFollowing({ project })
     const stamp = copy().feed
-    readSource(stamp)
     look()
     try {
       await follow(stamp, signal)
@@ -309,7 +280,7 @@ export function followProject(context: FollowContext): ProjectFollower {
         feed: stamp,
         ...(failure.kind === "retry" ? { code: failure.code } : {}),
       })
-      if (liveSince !== undefined && timers.now() - liveSince >= settledAfter)
+      if (liveSince !== undefined && timers.now() - liveSince >= FOLLOW_STEADY_MS)
         again.forget(feedKey)
       again.later(feedKey, () => void open())
     }

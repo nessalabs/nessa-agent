@@ -53,57 +53,26 @@ export function sourceSeen(answer: {
   }
 }
 
-export type FeedSource =
-  | {
-      readonly feed: number
-      readonly seen?: SourceSeen
-      readonly asked: boolean
-    }
-  | { readonly feed: number; readonly refused: string }
+export interface FeedSource {
+  readonly feed: number
+  readonly seen: SourceSeen
+}
 
 interface SourceHolder {
   readonly feed: number
+  readonly phase: string
   readonly source?: FeedSource
 }
 
-export function sourceAsked<T extends SourceHolder>(copy: T, at: { feed: number }): T {
-  if (at.feed !== copy.feed) return copy
-  const held = copy.source?.feed === at.feed ? copy.source : undefined
-  const seen = held && "seen" in held ? held.seen : undefined
-  return { ...copy, source: { feed: at.feed, ...(seen ? { seen } : {}), asked: true } }
-}
-
-export function sourceFrame<T extends SourceHolder>(
+export function sourceArrived<T extends SourceHolder>(
   copy: T,
   at: { feed: number; seen: SourceSeen },
 ): T {
   if (at.feed !== copy.feed) return copy
-  return { ...copy, source: { feed: at.feed, seen: at.seen, asked: false } }
-}
-
-export function sourceAnswered<T extends SourceHolder>(
-  copy: T,
-  at: { feed: number; seen: SourceSeen },
-): T {
-  if (!readStands(copy, at.feed)) return copy
-  return { ...copy, source: { feed: at.feed, seen: at.seen, asked: false } }
-}
-
-export function sourceRefused<T extends SourceHolder>(
-  copy: T,
-  at: { feed: number; code: string },
-): T {
-  if (!readStands(copy, at.feed)) return copy
-  return { ...copy, source: { feed: at.feed, refused: at.code } }
-}
-
-function readStands(copy: SourceHolder, feed: number): boolean {
-  const held = copy.source
-  return feed === copy.feed && held?.feed === feed && "asked" in held && held.asked
+  return { ...copy, source: { feed: at.feed, seen: at.seen } }
 }
 
 export function currentSource(copy: SourceHolder): SourceSeen | "unreadable" | undefined {
-  const held = copy.source
-  if (held?.feed !== copy.feed) return undefined
-  return "refused" in held ? "unreadable" : held.seen
+  if (copy.source?.feed === copy.feed) return copy.source.seen
+  return copy.phase === "live" ? "unreadable" : undefined
 }

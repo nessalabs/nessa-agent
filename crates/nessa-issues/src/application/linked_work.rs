@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::Semaphore;
 
 pub use nessa_issues_core::linked_work::{
-    Refresh, SignInMark, MAX_CHANGES, MAX_FETCHES, MAX_HELD, MAX_MARKED_REPOSITORIES,
+    Refresh, SignInMark, MAX_FETCHES, MAX_HELD, MAX_MARKED_REPOSITORIES,
 };
 
 pub const FRESH_WHILE_RUNNING_MS: i64 =
@@ -109,8 +109,9 @@ impl State {
         self.seq += 1;
         let seq = self.seq;
         let changes = self.changes.entry(project_key(owner, project)).or_default();
+        changes.retain(|(_, known)| *known != issue);
         changes.push_back((seq, issue));
-        while changes.len() > MAX_CHANGES {
+        while changes.len() > MAX_HELD {
             changes.pop_front();
         }
     }
@@ -212,14 +213,9 @@ impl LinkedWorkReads {
 
     pub fn newest_changes(&self, owner: &Owner, project: &ProjectId) -> Vec<(IssueId, u64)> {
         let state = self.lock();
-        let mut newest: Vec<(IssueId, u64)> = Vec::new();
         let changes = state.changes.get(&project_key(owner, project));
-        for (seq, issue) in changes.into_iter().flatten().rev() {
-            if newest.iter().all(|(seen, _)| seen != issue) {
-                newest.push((issue.clone(), *seq));
-            }
-        }
-        newest
+        let newest = changes.into_iter().flatten().rev();
+        newest.map(|(seq, issue)| (issue.clone(), *seq)).collect()
     }
 
     fn fence(state: &mut State, generation: Option<SignInMark>) {
@@ -806,6 +802,32 @@ mod tests {
         assert_eq!(second.len(), 1, "each issue once");
         assert!(second[0].1 > first[0].1, "another mark for another change");
         assert_eq!(newest(&ProjectId::new("other").unwrap()), vec![]);
+    }
+
+    #[tokio::test]
+    async fn one_webhook_marks_every_issue_it_changed() {
+        let w = world((0..MAX_HELD).map(|_| Ok(work("a"))).collect());
+        for n in 0..MAX_HELD {
+            let issue = IssueId::new(&format!("i{n}")).unwrap();
+            let read = w
+                .reads
+                .read(&w.owner, &w.project, &issue, &w.links, Refresh::Cached);
+            read.await.unwrap();
+        }
+        let before: HashMap<_, _> = w
+            .reads
+            .newest_changes(&w.owner, &w.project)
+            .into_iter()
+            .collect();
+        assert_eq!(before.len(), MAX_HELD);
+        w.reads.github_event("nessalabs", "nessa-agent");
+        let after: HashMap<_, _> = w
+            .reads
+            .newest_changes(&w.owner, &w.project)
+            .into_iter()
+            .collect();
+        assert_eq!(after.len(), MAX_HELD);
+        assert!(after.iter().all(|(issue, mark)| *mark > before[issue]));
     }
 
     #[tokio::test]

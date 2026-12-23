@@ -1,6 +1,13 @@
 import { configureStore } from "@reduxjs/toolkit"
 import { afterEach, describe, expect, it } from "vitest"
-import { NessaRpcError, type IssueCard } from "@nessa/client"
+import {
+  CallFailed,
+  FOLLOW_STEADY_MS,
+  NessaRpcError,
+  Refusal,
+  type FollowState,
+  type IssueCard,
+} from "@nessa/client"
 import {
   inMemoryIssues,
   type InMemoryIssues,
@@ -12,9 +19,12 @@ import {
   selectProjectCopy,
   selectProjectSource,
 } from "../../adapters/store/issues-store"
-import { followProject, settledAfter, type ProjectFollower } from "./follow-project"
+import { followProject, type ProjectFollower } from "./follow-project"
 import { moveCard } from "./move-card"
 import { everyProject } from "../../model/feed-key"
+
+const refusal = (code: string) =>
+  new Refusal("issue.follow", code, "no", { message: code, listed: true })
 
 const settle = async (rounds = 20) => {
   for (let i = 0; i < rounds; i += 1) await new Promise((done) => setTimeout(done, 0))
@@ -241,9 +251,13 @@ describe("following a project's issues", () => {
   })
 
   it("[IFEED-015|test|asks-again-only-when-it-may-pass] does not follow again after a refusal for good, and does after one that may pass", async () => {
-    for (const [refusal, asked] of [
-      [new NessaRpcError("invalid_request", "refused"), 1],
-      [new NessaRpcError("follow_limit_reached", "refused"), 2],
+    for (const [thrown, asked] of [
+      [refusal("issue_not_permitted"), 1],
+      [refusal("not_supported"), 1],
+      [new CallFailed("issue.follow", "too_large", "no"), 1],
+      [refusal("follow_limit_reached"), 2],
+      [refusal("temporarily_unavailable"), 2],
+      [new CallFailed("issue.follow", "not_connected", "no"), 2],
       [new Error("the client closed"), 2],
     ] as const) {
       const gateway = seeded(2)
@@ -251,7 +265,7 @@ describe("following a project's issues", () => {
       const refusing = Object.create(gateway) as InMemoryIssues
       refusing.follow = (...args: Parameters<InMemoryIssues["follow"]>) => {
         follows += 1
-        if (follows === 1) throw refusal
+        if (follows === 1) throw thrown
         return gateway.follow(...args)
       }
       const { copy } = harness(refusing)
@@ -261,18 +275,30 @@ describe("following a project's issues", () => {
     }
   })
 
-  it("[IFEED-010|test|says-why-it-waits] says that the store is unavailable while the gateway asks to come back", async () => {
+  it("[IFEED-010|test|says-why-it-waits] says that the store is unavailable until it is live again, also at each try", async () => {
     const gateway = seeded(2)
-    const refusing = Object.create(gateway) as InMemoryIssues
-    refusing.follow = async function* (_project, { onState }) {
-      onState?.("waiting", "temporarily_unavailable")
+    let tell: ((state: FollowState, code?: string) => void) | undefined
+    const waiting = Object.create(gateway) as InMemoryIssues
+    waiting.follow = async function* (_project, { onState }) {
+      tell = onState
       await new Promise(() => undefined)
       yield { start: true, changes: [] }
     }
-    const { copy } = harness(refusing)
+    const { copy } = harness(waiting)
     await settle()
-    expect(copy().phase).toBe("down")
-    expect(copy().downBecause).toBe("temporarily_unavailable")
+    const seen = (
+      ["waiting", "catching up", "waiting", "catching up", "live"] as const
+    ).map((state, at) => {
+      tell?.(state, at === 0 ? "temporarily_unavailable" : undefined)
+      return [copy().phase, copy().downBecause]
+    })
+    expect(seen).toEqual([
+      ["down", "temporarily_unavailable"],
+      ["catchingUp", "temporarily_unavailable"],
+      ["down", undefined],
+      ["catchingUp", undefined],
+      ["live", undefined],
+    ])
   })
 
   it("reads an open detail again after a failed read, with no frame to prompt it", async () => {
@@ -310,83 +336,52 @@ describe("following a project's issues", () => {
     expect(reads).toBe(1)
   })
 
-  it("reads the source on the feed it opens, again after a read that may pass", async () => {
-    const gateway = seeded(1)
-    let reads = 0
-    const flaky = Object.create(gateway) as InMemoryIssues
-    flaky.readSource = (...args: Parameters<InMemoryIssues["readSource"]>) => {
-      reads += 1
-      return reads === 1 ? Promise.reject(new Error("lost")) : gateway.readSource(...args)
-    }
-    const { store } = harness(flaky)
-    await settle()
-    expect(reads).toBe(2)
-    expect(selectProjectSource(store.getState(), "default")).toEqual({
-      kind: "nessa",
-      version: 0,
-      sync: { state: "off" },
-    })
-  })
-
-  it("spec_provider_014_source_order refreshes options after the feed and ignores an earlier reply", async () => {
+  it("spec_provider_014_source_order takes the source the follow told last, with the provider on offer", async () => {
     const base = seeded(0)
     const gateway = Object.create(base) as InMemoryIssues
-    gateway.follow = async function* () {
-      await new Promise((done) => setTimeout(done, 5))
-      yield { start: true, changes: [{ source: await base.readSource("default") }] }
-      await new Promise(() => undefined)
+    const source = {
+      projectId: "default",
+      source: { kind: "nessa" as const, state: "armed" as const },
+      sync: { state: "off" as const, sourceVersion: 1 },
     }
-    let finish: (() => void) | undefined
-    let reads = 0
-    gateway.readSource = async (project) => {
-      const first = ++reads === 1
-      const answer = await base.readSource(project)
-      if (first)
-        await new Promise<void>((resolve) => {
-          finish = resolve
+    let next: (() => void) | undefined
+    gateway.follow = async function* (_project, { onState }) {
+      for (const availableProvider of ["old", "configured"]) {
+        yield { start: false, changes: [{ source: { ...source, availableProvider } }] }
+        onState?.("live")
+        await new Promise<void>((done) => {
+          next = done
         })
-      return { ...answer, availableProvider: first ? "old" : "configured" }
+      }
     }
     const { store } = harness(gateway)
     await settle()
-    await new Promise((done) => setTimeout(done, 20))
-    expect(reads).toBe(2)
-    finish?.()
+    expect(selectProjectSource(store.getState(), "default")).toMatchObject({
+      availableProvider: "old",
+    })
+    next?.()
     await settle()
     expect(selectProjectSource(store.getState(), "default")).toMatchObject({
+      kind: "nessa",
       availableProvider: "configured",
     })
+    expect(base.calls).toEqual([])
   })
 
-  it("follows a source change from the feed, and drops a read answered before it", async () => {
-    const gateway = seeded(1)
-    let release: (() => void) | undefined
-    const slow = Object.create(gateway) as InMemoryIssues
-    let reads = 0
-    slow.readSource = (...args: Parameters<InMemoryIssues["readSource"]>) => {
-      reads += 1
-      if (reads > 1) return gateway.readSource(...args)
-      const stale = gateway.readSource(...args)
-      return new Promise((done) => {
-        release = () => void stale.then(done)
-      })
+  it("says that the source can't be read once it is live without one", async () => {
+    const gateway = seeded(0)
+    const silent = Object.create(gateway) as InMemoryIssues
+    let live: (() => void) | undefined
+    silent.follow = async function* (_project, { onState }) {
+      live = () => onState?.("live")
+      yield { start: true, changes: [] }
+      await new Promise(() => undefined)
     }
-    const { store } = harness(slow)
+    const { store } = harness(silent)
     await settle()
-    await gateway.setSource({
-      project: "default",
-      source: { kind: "github", repository: "nessalabs/gateway" },
-    })
-    await settle()
-    expect(selectProjectSource(store.getState(), "default")).toEqual({
-      kind: "github",
-      repository: "nessalabs/gateway",
-      version: 1,
-      sync: { state: "idle" },
-    })
-    release?.()
-    await settle()
-    expect(selectProjectSource(store.getState(), "default")).toMatchObject({ version: 1 })
+    expect(selectProjectSource(store.getState(), "default")).toBeUndefined()
+    live?.()
+    expect(selectProjectSource(store.getState(), "default")).toBe("unreadable")
   })
 
   it("sees a source that changed while it was cut off", async () => {
@@ -464,6 +459,7 @@ describe("following a project's issues", () => {
     const gateway = seeded(2)
     let clockNow = 1_700_000_000_000
     let fails = true
+    let waitsFor: string | undefined
     let cut: (() => void) | undefined
     const flaky = Object.create(gateway) as InMemoryIssues
     flaky.follow = async function* (_project, { onState }) {
@@ -471,7 +467,10 @@ describe("following a project's issues", () => {
       yield { start: true, changes: [] }
       onState?.("live")
       await new Promise<void>((_, refuse) => {
-        cut = () => refuse(new Error("lost"))
+        cut = () => {
+          if (waitsFor) onState?.("waiting")
+          refuse(new Error("lost"))
+        }
       })
     }
     const clock = manualTimers()
@@ -493,7 +492,15 @@ describe("following a project's issues", () => {
     expect(clock.waits()).toEqual([5000])
     clock.runDue()
     await settle()
-    clockNow += settledAfter
+    waitsFor = "the connection"
+    clockNow += FOLLOW_STEADY_MS
+    cut?.()
+    await settle()
+    expect(clock.waits()).toEqual([10_000])
+    waitsFor = undefined
+    clock.runDue()
+    await settle()
+    clockNow += FOLLOW_STEADY_MS
     cut?.()
     await settle()
     expect(clock.waits()).toEqual([0])
@@ -524,28 +531,18 @@ describe("following a project's issues", () => {
     await settle()
     follower.stop()
     gateway.restore((issue) => issue.issueId !== "iss_2")
-    const steps: string[] = []
-    const inParts = Object.create(gateway) as InMemoryIssues
-    inParts.follow = async function* (_project, { onState }) {
-      const [one, three] = gateway.issues("default") as unknown as IssueCard[]
-      yield { start: true, changes: [{ issue: one }] }
-      steps.push(Object.keys(copy().held).join(" "))
-      yield { start: false, changes: [{ issue: three }] }
-      steps.push(Object.keys(copy().held).join(" "))
-      onState?.("live")
-      await new Promise(() => undefined)
-    }
+    const painted = new Set<string>()
+    store.subscribe(() => painted.add(Object.keys(copy().held).join(" ")))
     const again = followProject({
       project: "default",
-      gateway: inParts,
+      gateway,
       timers,
       copy,
       events: issuesEvents(store.dispatch),
     })
     followers.push(again)
     await settle()
-    expect(steps).toEqual(["iss_1 iss_2 iss_3", "iss_1 iss_2 iss_3"])
-    expect(Object.keys(copy().held)).toEqual(["iss_1", "iss_3"])
+    expect([...painted]).toEqual(["iss_1 iss_2 iss_3", "iss_1 iss_3"])
     expect(copy().phase).toBe("live")
   })
 })

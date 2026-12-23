@@ -206,7 +206,7 @@ export function feedDown<C extends CardShape, D>(
   return {
     ...copy,
     phase: cause.catchingUp ? "catchingUp" : "down",
-    downBecause: cause.code,
+    downBecause: cause.code ?? (cause.catchingUp ? copy.downBecause : undefined),
   }
 }
 

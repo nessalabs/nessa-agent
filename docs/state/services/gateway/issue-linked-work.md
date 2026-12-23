@@ -7,7 +7,7 @@ parent: gateway
 summary: The gateway reads an issue's pull requests, checks and linked GitHub
   issues for the person who holds the GitHub sign-in, keeps one in-memory read
   per issue made by one fetch at a time within one sign-in generation, holds
-  back while GitHub's rate limit answers, and tells open issue feeds when a read
+  back while GitHub's rate limit answers, and tells who follows the issues when a read
   changed.
 sources:
   - docs/state/tla/services/gateway/IssueLinkedWork.tla
