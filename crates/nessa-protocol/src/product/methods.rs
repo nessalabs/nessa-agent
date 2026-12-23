@@ -23,11 +23,6 @@ impl ErrorCode for dto::ShareErrorCode {
         self.as_str()
     }
 }
-impl ErrorCode for dto::PersonErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
 impl ErrorCode for dto::ChangesErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
@@ -256,6 +251,146 @@ impl ErrorCode for GroupCreateError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PersonRenameError {
+    PersonNotFound,
+    PersonCapacity,
+    PersonStoreUnavailable,
+}
+impl ErrorCode for PersonRenameError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PersonNotFound => "person_not_found",
+            Self::PersonCapacity => "person_capacity",
+            Self::PersonStoreUnavailable => "person_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PersonMembershipError {}
+impl ErrorCode for PersonMembershipError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PersonInviteError {
+    PersonCapacity,
+    PersonStoreUnavailable,
+    MembershipManagedByProvider,
+    PersonStandingConflict,
+}
+impl ErrorCode for PersonInviteError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PersonCapacity => "person_capacity",
+            Self::PersonStoreUnavailable => "person_store_unavailable",
+            Self::MembershipManagedByProvider => "membership_managed_by_provider",
+            Self::PersonStandingConflict => "person_standing_conflict",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PersonInvitesError {
+    PersonStoreUnavailable,
+    MembershipManagedByProvider,
+}
+impl ErrorCode for PersonInvitesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PersonStoreUnavailable => "person_store_unavailable",
+            Self::MembershipManagedByProvider => "membership_managed_by_provider",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PersonWithdrawInviteError {
+    PersonCapacity,
+    PersonStoreUnavailable,
+    MembershipManagedByProvider,
+    InviteNotFound,
+    PersonStandingConflict,
+}
+impl ErrorCode for PersonWithdrawInviteError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PersonCapacity => "person_capacity",
+            Self::PersonStoreUnavailable => "person_store_unavailable",
+            Self::MembershipManagedByProvider => "membership_managed_by_provider",
+            Self::InviteNotFound => "invite_not_found",
+            Self::PersonStandingConflict => "person_standing_conflict",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PersonRemoveError {
+    PersonNotFound,
+    PersonCapacity,
+    PersonStoreUnavailable,
+    MembershipManagedByProvider,
+    PersonStandingConflict,
+    PersonLastAdmin,
+}
+impl ErrorCode for PersonRemoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PersonNotFound => "person_not_found",
+            Self::PersonCapacity => "person_capacity",
+            Self::PersonStoreUnavailable => "person_store_unavailable",
+            Self::MembershipManagedByProvider => "membership_managed_by_provider",
+            Self::PersonStandingConflict => "person_standing_conflict",
+            Self::PersonLastAdmin => "person_last_admin",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PersonRestoreError {
+    PersonNotFound,
+    PersonCapacity,
+    PersonStoreUnavailable,
+    MembershipManagedByProvider,
+    PersonStandingConflict,
+}
+impl ErrorCode for PersonRestoreError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PersonNotFound => "person_not_found",
+            Self::PersonCapacity => "person_capacity",
+            Self::PersonStoreUnavailable => "person_store_unavailable",
+            Self::MembershipManagedByProvider => "membership_managed_by_provider",
+            Self::PersonStandingConflict => "person_standing_conflict",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PersonSetRoleError {
+    PersonNotFound,
+    PersonCapacity,
+    PersonStoreUnavailable,
+    MembershipManagedByProvider,
+    PersonStandingConflict,
+    PersonLastAdmin,
+}
+impl ErrorCode for PersonSetRoleError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PersonNotFound => "person_not_found",
+            Self::PersonCapacity => "person_capacity",
+            Self::PersonStoreUnavailable => "person_store_unavailable",
+            Self::MembershipManagedByProvider => "membership_managed_by_provider",
+            Self::PersonStandingConflict => "person_standing_conflict",
+            Self::PersonLastAdmin => "person_last_admin",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GroupRenameError {
     GroupNotFound,
     GroupMemberNotFound,
@@ -384,6 +519,22 @@ impl ErrorCode for AgentsFollowError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FollowsStopError {}
 impl ErrorCode for FollowsStopError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnerChoicesError {}
+impl ErrorCode for OwnerChoicesError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnerPeopleError {}
+impl ErrorCode for OwnerPeopleError {
     fn code(&self) -> &'static str {
         match *self {}
     }
@@ -672,7 +823,7 @@ impl Method for PersonRename {
     const GRANT: Option<&'static str> = Some("person.manage");
     type Params = dto::PersonRenameParams;
     type Answer = dto::PersonRenameResult;
-    type Error = dto::PersonErrorCode;
+    type Error = PersonRenameError;
 }
 pub struct PersonMembership;
 impl Method for PersonMembership {
@@ -682,7 +833,7 @@ impl Method for PersonMembership {
     const GRANT: Option<&'static str> = Some("person.manage");
     type Params = NoParams;
     type Answer = dto::PersonMembershipResult;
-    type Error = dto::PersonErrorCode;
+    type Error = PersonMembershipError;
 }
 pub struct PersonInvite;
 impl Method for PersonInvite {
@@ -692,7 +843,7 @@ impl Method for PersonInvite {
     const GRANT: Option<&'static str> = Some("person.manage");
     type Params = dto::PersonInviteParams;
     type Answer = dto::PersonInviteResult;
-    type Error = dto::PersonErrorCode;
+    type Error = PersonInviteError;
 }
 pub struct PersonInvites;
 impl Method for PersonInvites {
@@ -702,7 +853,7 @@ impl Method for PersonInvites {
     const GRANT: Option<&'static str> = Some("person.manage");
     type Params = dto::PersonInvitesParams;
     type Answer = dto::PersonInvitesResult;
-    type Error = dto::PersonErrorCode;
+    type Error = PersonInvitesError;
 }
 pub struct PersonWithdrawInvite;
 impl Method for PersonWithdrawInvite {
@@ -712,7 +863,7 @@ impl Method for PersonWithdrawInvite {
     const GRANT: Option<&'static str> = Some("person.manage");
     type Params = dto::PersonWithdrawInviteParams;
     type Answer = dto::PersonChangeResult;
-    type Error = dto::PersonErrorCode;
+    type Error = PersonWithdrawInviteError;
 }
 pub struct PersonRemove;
 impl Method for PersonRemove {
@@ -722,7 +873,7 @@ impl Method for PersonRemove {
     const GRANT: Option<&'static str> = Some("person.manage");
     type Params = dto::PersonRemoveParams;
     type Answer = dto::PersonChangeResult;
-    type Error = dto::PersonErrorCode;
+    type Error = PersonRemoveError;
 }
 pub struct PersonRestore;
 impl Method for PersonRestore {
@@ -732,7 +883,7 @@ impl Method for PersonRestore {
     const GRANT: Option<&'static str> = Some("person.manage");
     type Params = dto::PersonRestoreParams;
     type Answer = dto::PersonChangeResult;
-    type Error = dto::PersonErrorCode;
+    type Error = PersonRestoreError;
 }
 pub struct PersonSetRole;
 impl Method for PersonSetRole {
@@ -742,7 +893,7 @@ impl Method for PersonSetRole {
     const GRANT: Option<&'static str> = Some("person.manage");
     type Params = dto::PersonSetRoleParams;
     type Answer = dto::PersonChangeResult;
-    type Error = dto::PersonErrorCode;
+    type Error = PersonSetRoleError;
 }
 pub struct GroupRename;
 impl Method for GroupRename {
@@ -2472,7 +2623,7 @@ impl Method for OwnerChoices {
     const GRANT: Option<&'static str> = Some("organization.read");
     type Params = NoParams;
     type Answer = dto::OwnerChoicesResult;
-    type Error = dto::ChannelErrorCode;
+    type Error = OwnerChoicesError;
 }
 pub struct OwnerPeople;
 impl Method for OwnerPeople {
@@ -2482,7 +2633,7 @@ impl Method for OwnerPeople {
     const GRANT: Option<&'static str> = Some("organization.read");
     type Params = dto::OwnerPeopleParams;
     type Answer = dto::OwnerPeopleResult;
-    type Error = dto::ChannelErrorCode;
+    type Error = OwnerPeopleError;
 }
 pub struct ChannelList;
 impl Method for ChannelList {

@@ -397,7 +397,7 @@ async fn send(
     write.journaling = true;
     write.unsettled = Some(Unsettled {
         journal: source.journal.clone(),
-        clock: source.clock.clone(),
+        clock: source.connections.clock.clone(),
         binding: request.binding.clone(),
         own: WriteKey {
             intent: request.intent.clone(),

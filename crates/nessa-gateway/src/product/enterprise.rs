@@ -1,4 +1,3 @@
-use super::owners::{within_frame, FRAME_ROOM};
 use super::socket::{failure, failure_with_details, success};
 use super::state::ProductRouteState;
 use nessa_auth::application::org_publication::{LeaveRequest, RuleChangeError, RuleChangeRequest};
@@ -18,6 +17,7 @@ use nessa_enterprise::link::application::{
     OwnTeamsRefused, Passed, RepinOutcome, MAX_OPEN_INVITES, MAX_STATUS_ORGANIZATIONS,
 };
 use nessa_enterprise::link::publication::{policy_of, rule_of};
+use nessa_gateway_frame::fit;
 use nessa_protocol::product::generated::{
     DirectoryErrorCode, DirectoryOrganization, DirectoryPerson, DirectorySearchParams,
     DirectorySearchResult, DirectoryTeam, DirectoryTeamsParams, DirectoryTeamsResult,
@@ -34,7 +34,9 @@ use nessa_protocol::product::generated::{
     EnterpriseWithdrawInviteParams, OrgDirectoryListing, OrgPolicyErrorCode, OrgPolicyGetResult,
     OrgPolicySetParams, OrgPolicySetResult, OrgRule,
 };
-use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
+use nessa_protocol::protocol::{
+    OutgoingMessage, RequestFrame, LISTED_ROOM_BYTES as FRAME_ROOM, MAX_PAYLOAD_BYTES,
+};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -363,7 +365,7 @@ pub(super) async fn directory_search(
         }
     };
     let rows: Vec<DirectoryPerson> = page.people.iter().map(directory_person).collect();
-    let (people, whole) = within_frame(rows, DIRECTORY_PAGE, FRAME_ROOM - CURSOR_ROOM);
+    let (people, whole) = fit(rows, DIRECTORY_PAGE, FRAME_ROOM - CURSOR_ROOM);
     let after = if whole {
         page.after.as_ref().map(DirectoryCursor::encode)
     } else {
@@ -429,7 +431,7 @@ pub(super) async fn directory_teams(
             .collect()
     };
     teams.sort_by(|a, b| (&a.name, &a.group).cmp(&(&b.name, &b.group)));
-    let (teams, complete) = within_frame(teams, MAX_PUBLISHED_TEAMS, FRAME_ROOM);
+    let (teams, complete) = fit(teams, MAX_PUBLISHED_TEAMS, FRAME_ROOM);
     success(&frame.id, &DirectoryTeamsResult { teams, complete })
 }
 
@@ -793,7 +795,7 @@ pub(super) async fn invites(
             expires_at_ms: row.expires_at_ms,
         })
         .collect();
-    let (invites, complete) = within_frame(rows, MAX_OPEN_INVITES, FRAME_ROOM);
+    let (invites, complete) = fit(rows, MAX_OPEN_INVITES, FRAME_ROOM);
     success(&frame.id, &EnterpriseInvitesResult { invites, complete })
 }
 
@@ -1233,7 +1235,7 @@ pub(super) async fn people(
                         .collect(),
                 })
                 .collect();
-            let (people, whole) = within_frame(
+            let (people, whole) = fit(
                 rows,
                 nessa_enterprise::application::MAX_ADMIN_PEOPLE_PAGE,
                 FRAME_ROOM.saturating_sub(256),

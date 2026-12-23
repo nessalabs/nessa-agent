@@ -491,7 +491,7 @@ fn live_through_fitting(
     let settings = McpServerSettings::new(
         Arc::new(store),
         audit,
-        live(LiveMcpServers::new(servers.clone(), launches)),
+        live(LiveMcpServers::new(Arc::new(servers.clone()), launches)),
         inspector,
         list_fits,
         Arc::new(PermissiveHandoff),
