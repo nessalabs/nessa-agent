@@ -30,7 +30,7 @@ owns which crate may name which.
 - **WORKAREA-006**: A folder change that ended without the Library's own answer says that it may have happened, also when it is not sure that it did not. Asked again with the same request, it gets the answer of the first time and is made once.
   Required scenarios: lost-answer, store-away, a-list-changes-nothing
 - **WORKAREA-007**: Every folder method first asks the area's door whether this caller may use the Library. A caller it refuses reaches nothing. A change is made as the caller, under the request's id.
-  Required scenarios: the-door-refuses, as-the-caller, a-paired-device-through-the-real-gate
+  Required scenarios: the-door-refuses, as-the-caller, a-paired-device-through-the-real-gate, no-library
 
 ## Plan
 
@@ -57,8 +57,8 @@ read as its owner. That it is paired is known to the gateway's receiver bindings
 `WhoseLibrary` in `nessa-gateway/src/product/library_door.rs` asks them, with the
 same check the methods of artifacts use, and `nessa-server` hands it to the area.
 
-A gateway without conversations has no folder handlers, so it answers
-`unknown_method`. The methods of artifacts still say
+A gateway without conversations has no Library, so after the door each method
+answers `unknown_method`: this gateway does not offer it. The methods of artifacts still say
 `conversations_not_configured` there.
 
 What still sits in `nessa-gateway`, and why:

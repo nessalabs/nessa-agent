@@ -1,33 +1,21 @@
 use super::*;
-use crate::product::WhoseLibrary;
-use nessa_gateway_frame::Caller;
-use nessa_gateway_work::folders::{FoldersArea, LibraryDoor, ServiceLibrary};
-use nessa_product_values::SharedRefusal;
-
-struct Door(WhoseLibrary);
-
-#[async_trait::async_trait]
-impl LibraryDoor for Door {
-    async fn open(&self, caller: &Caller) -> Result<(), SharedRefusal> {
-        self.0.open(caller.session()).await
-    }
-}
+use crate::product::library_door::tests::with_folders_area;
 
 pub(super) async fn library() -> SubscriptionFixture {
+    without_folders().await.with_folders()
+}
+
+async fn without_folders() -> SubscriptionFixture {
     let fixture = SubscriptionFixture::new().await;
     crate::conversation_test_support::bind_memory_artifacts(&fixture.service);
     let allowed = nessa_types::permissions::work_and(&["conversation.read", "server.read"]);
     grants(&fixture.authority, &allowed);
-    fixture.with_folders()
+    fixture
 }
 
 impl SubscriptionFixture {
     fn with_folders(mut self) -> Self {
-        let area = FoldersArea {
-            door: Arc::new(Door(WhoseLibrary::new(self.state.clone()))),
-            library: Arc::new(ServiceLibrary(self.service.clone())),
-        };
-        self.state = self.state.clone().with_areas(area.routes());
+        self.state = with_folders_area(self.state.clone());
         self
     }
 
@@ -111,12 +99,15 @@ fn folder_asks(folder: &Value) -> [(&'static str, Value); 5] {
 
 #[tokio::test]
 async fn spec_workarea_007_a_paired_device_reaches_no_folder_through_the_real_gate() {
-    let mut fixture = library().await;
+    let mut fixture = without_folders().await;
+    let unset = fixture.state.clone();
+    fixture = fixture.with_folders();
     let made = json!({"requestId": "folder", "name": "Trips", "place": {}});
     let folder = fixture.carried_out("folder.create", made).await["folder"]["folderId"].clone();
     let before = fixture.carried_out("folder.list", json!({})).await;
     let owners = fixture.state.clone();
     for (active, code) in [(true, "forbidden"), (false, "unauthorized")] {
+        fixture.state = unset.clone();
         fixture = fixture.with_devices(this_device(active)).with_folders();
         for (method, params) in folder_asks(&folder) {
             let answer = fixture.call(method, params).await;

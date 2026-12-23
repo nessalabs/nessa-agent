@@ -21,3 +21,7 @@ fn shared(code: &str) -> SharedRefusal {
         .find(|refusal| refusal.code() == code)
         .unwrap_or(SharedRefusal::Unavailable)
 }
+
+#[cfg(test)]
+#[path = "../../tests/product/library_door.rs"]
+pub(super) mod tests;

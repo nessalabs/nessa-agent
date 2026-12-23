@@ -46,10 +46,10 @@ impl LibraryDoor for Door {
 
 impl Gateway {
     fn over(library: Arc<dyn Library>) -> Self {
-        Self::behind(Door(Ok(())), library)
+        Self::behind(Door(Ok(())), Some(library))
     }
 
-    fn behind(door: Door, library: Arc<dyn Library>) -> Self {
+    fn behind(door: Door, library: Option<Arc<dyn Library>>) -> Self {
         let area = FoldersArea {
             door: Arc::new(door),
             library,
@@ -518,7 +518,7 @@ async fn spec_workarea_007_whoever_the_door_refuses_reaches_nothing() {
         (SharedRefusal::Unavailable, "temporarily_unavailable"),
     ] {
         let library = Answers::arranging(NotArranged::Lost);
-        let gateway = Gateway::behind(Door(Err(why)), library.clone());
+        let gateway = Gateway::behind(Door(Err(why)), Some(library.clone()));
         for method in CHANGES.into_iter().chain(["folder.list"]) {
             let params = match method {
                 "folder.list" => json!({}),
@@ -531,6 +531,27 @@ async fn spec_workarea_007_whoever_the_door_refuses_reaches_nothing() {
             );
         }
         assert!(library.asked.lock().unwrap().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn spec_workarea_007_a_gateway_without_a_library_offers_no_folders() {
+    for (door, code) in [
+        (Ok(()), "unknown_method"),
+        (Err(SharedRefusal::NotAllowed), "forbidden"),
+    ] {
+        let gateway = Gateway::behind(Door(door), None);
+        for method in CHANGES.into_iter().chain(["folder.list"]) {
+            let params = match method {
+                "folder.list" => json!({}),
+                _ => changing(method, ABSENT),
+            };
+            assert_eq!(
+                gateway.refusal(method, params).await,
+                (code, Happened::No),
+                "{method}"
+            );
+        }
     }
 }
 
