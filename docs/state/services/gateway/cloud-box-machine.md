@@ -17,15 +17,16 @@ model:
   config: tla/services/gateway/CloudBoxMachine.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T13:26:02.082Z
+  date: 2026-12-23T13:38:11.135Z
   config: tla/services/gateway/CloudBoxMachine.cfg
-  modelDigest: 5b16a7abffcdc65adbfda1441257c86363cc561e17ff8802c1d140daa3a2877c
-  states: 595
+  modelDigest: d3353b2c11ff23b6f786c60497be0a39d45ca404d9308018cd50feff08d17310
+  states: 639
   held:
     - TypeOK
     - NothingCostsUnseen
     - UsedOnlyAfterSaved
     - WorkGoesOnlyWhenAsked
+    - SameMachine
     - GoneIsTrue
     - GivenUpIsSaidFirst
     - OthersUntouched
@@ -77,7 +78,7 @@ stateDiagram-v2
 | Asking | Maybe | Try again, remove |
 | SettingUp | Yes | Try again, remove |
 | Ready | Yes, unless it sleeps | Open, put to sleep, remove |
-| Refused | Yes, until it is stopped. It may hold work | Try again, remove |
+| Refused | Yes, until it is stopped, and it may hold work. No, if the cloud no longer has it | Try again, remove |
 | Removing | Maybe, until the cloud says it is gone | Wait |
 | Failed | No. One that still turns up is removed | Try again, remove the entry |
 | Removed | No. One that still turns up is removed | |
@@ -100,28 +101,38 @@ case: the machine is stopped, and the box stays at Asking.
 
 ## Each machine on the account is somebody's
 
-The SDK finds a box's machine by its saved id, so it never notices a second one
+The SDK finds a box's machine by its saved id, so it doesn't notice a second one
 under the same key. That happens when the first request arrives late, after a
 second one was answered. And a request can still arrive after its key was given
 up. So one place per connected cloud account lists all its machines, at the
-start, after a removal and then from time to time, and puts each into one row:
+start, after a removal and then from time to time. Each goes into the first row
+that fits:
 
 | The machine | What happens |
 | --- | --- |
 | Its key was given up | It is deleted |
-| It has a box's key, and the box's saved id or no id is saved yet | It is that box's |
+| Its id is saved with a box, or it has the key of a box that saved no id yet | It is that box's |
 | It has a box's key, and another id | The box shows it as an extra machine that may cost money |
-| It has the key of a chat's machine on this computer | It is that chat's, and isn't shown here |
+| Its id or its key is saved with a chat on this computer | It is that chat's, and isn't shown here |
 | It has another key | Shown as a machine Nessa doesn't know. Another computer of the person may use it |
 | It has no key | The same. The person made it, or a Nessa from before the keys |
+
+A chat's machine on Boat has no key today, so its saved id is what counts.
 
 Nessa deletes only those of the first row. An extra machine goes with its box,
 since removing deletes everything under the key. To delete only the extra one,
 the person uses the cloud's own site: the SDK can't delete one of several.
 
+When the machine with the saved id is gone, the SDK answers with another one that
+has the key. That one is empty, and must not pass for the box. So the box
+compares the id before each wake, and a box that was ready also compares which
+gateway answers. It is never set up a second time. If they differ, it says that
+its machine is gone and that another one exists.
+
 The listing also goes on with every box at Removing. It holds the box's lock
-while it does, because the SDK takes the operations on one key one at a time. A
-given-up key that no box has any more needs no lock, since only the sweep uses it.
+while it does, and also while it deletes a machine whose key a box still names,
+because the SDK takes the operations on one key one at a time. A key that no box
+names any more needs no lock, since only the sweep uses it.
 
 ## Another account
 
@@ -129,6 +140,13 @@ A box keeps the name of the cloud account it was made with. With another account
 connected, or none, nothing is asked about the box: "not found" there would say
 nothing. The box stays on the list as "on another account", also while it is
 being removed.
+
+Boat's sign-in names the account. A pasted Boat token and an Agent37 key don't.
+There, a changed key counts as another account until it finds a machine with a
+box's saved id. Then that box goes on with it. If the person knows that the
+machine is gone, they can take the entry off the list. The words then say that
+Nessa didn't check. The key isn't given up, so a machine that turns up after all
+is shown as one that Nessa doesn't know, and is never swept.
 
 One gap stays. A box is removed while its first request was never answered, the
 account is then disconnected, and the machine arrives. Nobody sees it until the
@@ -157,6 +175,7 @@ Not in the model:
 | --- | --- |
 | `NothingCostsUnseen` | A machine that exists, or may still be made, belongs to a box on the list or to a key that is given up |
 | `UsedOnlyAfterSaved` | A box without a saved good answer has a machine nobody used |
+| `SameMachine` | Only the machine whose id was saved is used as the box |
 | `WorkGoesOnlyWhenAsked` | A machine that was used is deleted only when the person asked |
 | `GoneIsTrue` | A box is said to be gone only when no machine has its key at that moment |
 | `GivenUpIsSaidFirst` | A box whose key is given up says so |

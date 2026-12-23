@@ -14,8 +14,8 @@ given up must never be used again.
   Required scenarios: every-store-answers-the-same, a-long-list-is-answered-whole
 - **MACHINEKEYS-002**: A key that was given up stays so after a restart. Every gateway on the same store sees it as soon as giving it up was answered.
   Required scenarios: a-key-stays-given-up-after-a-restart, everyone-on-the-store-sees-it-at-once
-- **MACHINEKEYS-003**: When the store can't answer, or a newer gateway took over, every answer is `Records`, so the SDK deletes and makes nothing. It is never a shorter list.
-  Required scenarios: a-deposed-gateway-gives-nothing-up, a-deposed-gateway-gets-no-machine, a-store-that-cannot-answer-never-answers-less
+- **MACHINEKEYS-003**: When the store can't answer, or a newer gateway took over, every answer is `Records`, never a shorter list. A gateway that was already replaced when it asks makes and deletes nothing. One that is replaced while the cloud makes its machine gets `Records` and must not call that "nothing happened".
+  Required scenarios: a-deposed-gateway-gives-nothing-up, a-deposed-gateway-gets-no-machine, a-gateway-deposed-while-it-asks-is-not-told-nothing-happened, a-store-that-cannot-answer-never-answers-less
 - **MACHINEKEYS-004**: A machine that is made after its key was given up is listed as given up, refused for use, and can be removed, also after a restart.
   Required scenarios: a-machine-that-arrives-after-its-key-was-given-up-is-found-out
 

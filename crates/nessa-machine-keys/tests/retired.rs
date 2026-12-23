@@ -5,13 +5,14 @@ use std::{
         atomic::{AtomicU32, Ordering},
         Arc,
     },
+    time::Duration,
 };
 
 use nessa_machine_keys::{SqlRetiredKeys, SCHEMA};
 use nessa_postgres::{BlockingDatabase, PoolOptions};
 use nessa_sql::{Epoch, PostgresTarget, SqlStore};
 use workspace_sdk::{
-    domain::machines::{Labels, MachineError, MachineKey, MachineRef, Removal},
+    domain::machines::{Applied, Labels, MachineError, MachineKey, MachineRef, Removal},
     ports::{IMachines, IRetiredKeys},
     providers::CloudMachines,
     testing::{IContractCloud, MemoryRetiredKeys, StandInCloud, Step, Trouble},
@@ -174,6 +175,29 @@ async fn spec_machinekeys_003_a_deposed_gateway_gets_no_machine() {
         assert_eq!(asked.err(), Some(MachineError::Records));
         cloud.act_late().await;
         assert!(cloud.billed().is_empty());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_machinekeys_003_a_gateway_deposed_while_it_asks_is_not_told_nothing_happened() {
+    for place in places() {
+        let cloud = StandInCloud::new();
+        let old = machines(&cloud, place.opened(1));
+        let slow = Duration::from_secs(2);
+        cloud.trouble(Step::Create, Trouble::Slow(slow));
+        let request = cloud.request();
+        let one = key("one");
+        let (asked, ()) = tokio::join!(old.create(&request, &one), async {
+            while cloud.asked() < 2 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            place.opened(2);
+            assert!(cloud.billed().is_empty());
+        });
+        let error = asked.err().unwrap();
+        assert_eq!(error, MachineError::Records);
+        assert_eq!(error.applied(), Applied::Unknown);
+        assert_eq!(cloud.billed().len(), 1);
     }
 }
 

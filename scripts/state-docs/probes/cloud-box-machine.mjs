@@ -30,7 +30,10 @@ export const probes = [
   control(
     "Use the machine before its good answer is saved",
     ["UsedOnlyAfterSaved"],
-    [`Use == /\\ op = "readying"`, `Use == /\\ op \\in {"readying", "answered"}`],
+    [
+      `Use == /\\ op = "readying" /\\ vm[n] > 0 /\\ own`,
+      `Use == /\\ vm[n] > 0 /\\ (op = "answered" \\/ (op = "readying" /\\ own))`,
+    ],
   ),
   control(
     "Sweep away a used machine because it was refused",
@@ -38,6 +41,14 @@ export const probes = [
     [
       `Sweep(k) == /\\ vm[k] > 0 /\\ k \\in retired`,
       `Sweep(k) == /\\ vm[k] > 0 /\\ (k \\in retired \\/ (k = n /\\ phase = "Refused"))`,
+    ],
+  ),
+  control(
+    "Take an extra machine for the box's own",
+    ["SameMachine"],
+    [
+      `Use == /\\ op = "readying" /\\ vm[n] > 0 /\\ own`,
+      `Use == /\\ op = "readying" /\\ vm[n] > 0`,
     ],
   ),
   control(
