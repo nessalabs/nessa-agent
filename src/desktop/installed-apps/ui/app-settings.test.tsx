@@ -1092,11 +1092,11 @@ it("[PLUGIN-022|test|refusal-names-its-app] says a refusal against its app until
 })
 
 function drawWith(gateway: InstalledAppsGateway, screen: React.ReactNode) {
-  const draws = (shown: React.ReactNode) =>
+  const draws = (shown: React.ReactNode, from = gateway) =>
     act(() =>
       root.render(
         <ToastsProvider toasts={toasts}>
-          <InstalledAppsProvider gateway={gateway} requestId={() => "req"}>
+          <InstalledAppsProvider gateway={from} requestId={() => "req"}>
             {shown}
           </InstalledAppsProvider>
         </ToastsProvider>,
@@ -1106,6 +1106,7 @@ function drawWith(gateway: InstalledAppsGateway, screen: React.ReactNode) {
   draws(screen)
   return {
     leave: () => draws(null),
+    moveTo: (next: InstalledAppsGateway) => draws(null, next),
     told: () => toasts.state().toasts.map(({ title, body }) => [title, body]),
   }
 }
@@ -1165,18 +1166,8 @@ it.each([true, false])(
   },
 )
 
-it("[PLUGIN-022|test|told-after-leaving] says that an app is still in the sidebar when it couldn't be taken out", async () => {
-  const gateway = keeping()
-  gateway.installed_.set("notes", notes({ mountedSidebar: true }))
-  gateway.setMounted.mockRejectedValueOnce(new Error("closed"))
-  const { told } = drawWith(
-    gateway,
-    <Provider store={configureStore({ reducer: () => ({}) })}>
-      <MountedAppMenu appId="notes" />
-    </Provider>,
-  )
-  await settle()
-  const unpin = await vi.waitFor(async () => {
+async function unpinItem() {
+  return vi.waitFor(async () => {
     await act(async () => {
       container
         .querySelector("button")
@@ -1188,9 +1179,83 @@ it("[PLUGIN-022|test|told-after-leaving] says that an app is still in the sideba
     if (!found) throw new Error("the menu did not open")
     return found
   })
+}
+
+it("[PLUGIN-022|test|told-after-leaving] says that an app is still in the sidebar when it couldn't be taken out", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", notes({ mountedSidebar: true }))
+  gateway.setMounted.mockRejectedValueOnce(new Error("closed"))
+  const { told } = drawWith(
+    gateway,
+    <Provider store={configureStore({ reducer: () => ({}) })}>
+      <MountedAppMenu appId="notes" />
+    </Provider>,
+  )
+  await settle()
+  const unpin = await unpinItem()
   await act(async () => unpin.click())
   await settle()
   expect(told()).toEqual([
     ["Couldn’t change Notes in the sidebar", "That didn’t work. Try again."],
   ])
 })
+
+it("[PLUGIN-022|test|replaced-gateway-changes-nothing] tells nothing of an unpin that a replaced gateway refused", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", notes({ mountedSidebar: true }))
+  let refuse: (cause: Error) => void = () => undefined
+  gateway.setMounted.mockImplementationOnce(
+    () => new Promise<never>((_, reject) => (refuse = reject)),
+  )
+  const { told, moveTo } = drawWith(
+    gateway,
+    <Provider store={configureStore({ reducer: () => ({}) })}>
+      <MountedAppMenu appId="notes" />
+    </Provider>,
+  )
+  await settle()
+  const unpin = await unpinItem()
+  await act(async () => unpin.click())
+  expect(gateway.setMounted).toHaveBeenCalledTimes(1)
+  moveTo(keeping())
+  refuse(new Error("closed"))
+  await settle()
+  expect(told()).toEqual([])
+})
+
+it.each([true, false])(
+  "[PLUGIN-022|test|replaced-gateway-changes-nothing] tells a failed sign-in only while its gateway is the one in use: replaced %s",
+  async (replaced) => {
+    const gateway = keeping()
+    gateway.installed_.set("notes", notes())
+    const requested = ["list"] as AppCapability[]
+    gateway.permissions.mockResolvedValue({ requested, turnedOff: [] } as never)
+    gateway.setPermission.mockResolvedValueOnce(["list"] as AppCapability[])
+    let refuse: (cause: Error) => void = () => undefined
+    gateway.read.mockImplementationOnce(
+      () => new Promise<CheckedAppPackage>((_, reject) => (refuse = reject)),
+    )
+    const { leave, told, moveTo } = drawWith(
+      gateway,
+      <AppPermissions appId="notes" digest={DIGEST} name="Notes" heading={() => null} />,
+    )
+    await settle()
+    await press('[data-app-permission="list"] [role="switch"]')
+    await settle()
+    expect(gateway.read).toHaveBeenCalledTimes(1)
+    leave()
+    if (replaced) moveTo(keeping())
+    refuse(new Error("closed"))
+    await settle()
+    expect(told()).toEqual(
+      replaced
+        ? []
+        : [
+            [
+              "Notes couldn’t sign in again",
+              "Open it from Settings › Plugins to sign it in.",
+            ],
+          ],
+    )
+  },
+)

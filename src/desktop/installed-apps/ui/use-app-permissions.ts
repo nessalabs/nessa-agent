@@ -87,7 +87,7 @@ export function useAppPermissions({
     const hand = ++hands.current
     if (!from || !step({ type: "hand", source, hand })) return
     const signedIn = await replaceAppCredential(from, appId, requestId)
-    if (!signedIn && !shown.current && changes.live() !== undefined)
+    if (!signedIn && !shown.current && from.isLive())
       raise({
         key: `app:${appId}:sign-in`,
         title: `${appName(appId)} couldn’t sign in again`,
