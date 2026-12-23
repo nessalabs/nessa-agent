@@ -363,9 +363,11 @@ async fn spec_compute_019_the_sweep_ends_machines_whose_time_is_up() {
     world.desk.sweep().await;
     assert_eq!(world.provider.machines().len(), 2);
     world.time_is_up();
+    world.told();
     world.entry.locked.store(true, Ordering::SeqCst);
     world.desk.sweep().await;
     assert_eq!(world.provider.machines().len(), 2);
+    assert_eq!(world.told(), []);
     world.entry.locked.store(false, Ordering::SeqCst);
     world.desk.sweep().await;
     assert!(world.provider.machines().is_empty());

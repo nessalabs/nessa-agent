@@ -418,8 +418,12 @@ impl ComputeDesk {
             let problem = match desk.connected().await {
                 Ok(compute) => sweep_problem(compute).await,
                 Err(DeskError::NotConnected) => None,
+                Err(DeskError::VaultLocked) => continue,
                 Err(problem) => Some(format!("{problem:?}")),
             };
+            if problem.is_some() && desk.saved().await == Ok(false) {
+                continue;
+            }
             self.swept(desk, problem).await;
         }
     }
