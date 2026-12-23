@@ -15,8 +15,8 @@ nessa-server ──▶ nessa-device-pairing ──▶ nessa-auth, nessa-protocol
 
 Arrows are compile-time dependencies. nessa-server imports it as
 `nessa_device_pairing`. The receiver adapter over the conversation context's
-`LocalReceiverAuthority` stays in the server (`device_pairing/conversation.rs`),
-as do the owner product methods and composition. After a pairing cancellation
+`LocalReceiverAuthority` stays in the server
+(`composition/conversation_receivers.rs`), as do the owner product methods and composition. After a pairing cancellation
 commits, the runtime asks the deletion inventory through
 `nessa_protocol::conversation::fence_capture::FenceCapture`.
 

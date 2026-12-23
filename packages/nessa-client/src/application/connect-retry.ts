@@ -1,6 +1,7 @@
 import { NessaRpcError } from "./rpc-error.js"
 import { StageConfigError } from "./stage.js"
 import { NessaConnectionClosedError } from "./connection-closed-error.js"
+import { backoffMs } from "../domain/model/backoff.js"
 
 /** Temporary transport failure. Never contains credential evidence. */
 export class RetryableConnectError extends Error {
@@ -85,14 +86,13 @@ export async function retryProductConnection<T>(
     } catch (error) {
       const transient = isRetryableConnectionError(error)
       if (!transient || index + 1 >= policy.maxAttempts) throw error
-      // Cap the exponent as well, so even a very large attempt count stays finite.
-      const ceiling = Math.min(
-        policy.maxDelayMs,
-        policy.initialDelayMs * 2 ** Math.min(index, 31),
-      )
       await timing.wait(
         Math.max(
-          policy.jitter ? ceiling / 2 + (timing.random() * ceiling) / 2 : ceiling,
+          backoffMs(
+            { firstMs: policy.initialDelayMs, longestMs: policy.maxDelayMs },
+            index,
+            policy.jitter ? timing.random() : 1,
+          ),
           error instanceof NessaConnectionClosedError ? (error.retryAfterMs ?? 0) : 0,
         ),
       )

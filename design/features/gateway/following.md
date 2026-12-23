@@ -25,8 +25,7 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
   loses what was on its way.
 - The gateway can restart and forget every follow. What it stored stays.
 - A store can be recreated or restored, and old changes can be trimmed, so a place can
-  stop counting. A restored store gets a new name, which `renew_incarnation` does for
-  issues today.
+  stop counting. Of all stores, only issues get a new name on a restore today.
 - What a caller may read of a thing can change, such as a project shared with them.
 - A followed thing is one of two kinds. A log (issues, grants, a chat's events) has
   stored changes, each with a place. A picture (a chat's view, the agents, one
@@ -50,7 +49,16 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
 - **A place counts for one history and one reach.** The source puts both in it: the
   store's name and what the caller may read. When either is different, the caller gets
   a fresh start. So a project shared with someone later brings its older issues too.
-- **A log always starts with a place.** Its first answer is a start, also when that is
+- **After a restore, every place stops counting.** The gateway has one random name. It
+  makes one when it finds none, and keeps it in a file no backup carries. A restore
+  removes that file. The engine puts the name in front of every place and compares it
+  before the source sees the place. So no store needs a new name of its own, and a second
+  restore of the same copy counts as another one.
+- **Every open gets a first answer,** also when nothing changed. It then has no
+  `change` and no `more`. The state is `live` once that answer
+  is complete and the caller took all of it. Changes made after that do not end it.
+- **A log starts with a place**, except for a paired reader's chat list, which follows the
+  picture rule below. Its first answer is a start, also when that is
   empty. Otherwise a caller that never got a change would open at the newest one again
   after a lost connection, and miss what came between.
 - **A place grants nothing.** It comes from outside. The gateway limits its size and
@@ -61,7 +69,8 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
   issue's source and counts. GitHub work has no whole state here. It is a notice to read
   again, so one notice for all of it comes at each open and start.
 - **A picture has no place.** It is sent whole at each open and replaces what waits.
-- **The loop puts a start together, not the caller.** It yields `{ start, changes }`.
+- **The loop puts a start together, not the caller.** It yields `{ start, changes }`,
+  with everything that waits at that moment, so a slow caller draws once for many changes.
   `start` means: drop what you hold. A caller that has shown a whole start gets the
   next one in one piece. A first start comes in parts, newest first, so a list appears
   from its first frame, and the state stays `opening` until it is complete.
@@ -73,9 +82,18 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
 - **A start is sent by the source, not fetched by the caller.** The board's paging and
   `grants.page` go. `issue.page` also reads the tasks inside a task, which is no
   follow: that becomes a plain `issues.children` read.
-- **A follow tells its state.** `onState` gives `opening`, `live`, `catching up` or
+- **A follow tells its state.** The step is pure, and one loop around it keeps the
+  timers and the connection. `live` is told when the caller asks for the next change, so
+  its screen already shows what it was given. `onState` gives `opening`, `live`, `catching up` or
   `waiting`, with the code when the gateway gave one. Screens show from it what they
   show today, such as "Trying again" or a board that refuses drags.
+- **A connection that is gone for good ends the follow.** The client tells the loop why,
+  for example that the person signed out or that it stopped trying to connect. The loop
+  throws that after what waits, like a refusal. A lost connection that may come back is
+  never thrown.
+- **What the loop needs of a connection** is in `ports/follow-link.ts`: it tells at once
+  whether it is up, and later each change. It may call back before `open` returns.
+  `onState` is synchronous. It is not called for an ending, which the loop throws.
 - **An open is answered at once, before any read.** It only says that the open is well
   formed and within the limit. It takes no request slot, and neither does a stop, so many
   follows can open together after a lost connection. Their reads
@@ -109,7 +127,7 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
 |---|---|
 | `issues.follow`, `sessions.follow`, `sessions.followView`, `sessions.followList`, `grants.follow`, `artifacts.follow`, `agents.follow` | `followId`, `after?`, and what to follow. Answers at once |
 | `follows.stop` | `followId`. Always answers; stopping twice is fine |
-| `follows.changed` | `followId`, `place?`, `whole?`, `more?`, `change` |
+| `follows.changed` | `followId`, `place?`, `whole?`, `more?`, `change?` |
 | `follows.ended` | `followId`, `again`, and `refusal` when the caller may not go on |
 
 `whole` marks the first part of a fresh start. `more` says that the source had more to
@@ -184,12 +202,16 @@ What each keeps, moves or drops:
 | Any | The caller leaves, or its signal aborts | What waits is dropped; stop on the gateway |
 | Any | A frame with another number | Dropped |
 
-The pause doubles from 250 ms to 10 s and starts over once a follow has been live for
-10 s. There is none after a slow caller, who sets the pace. Reconnecting belongs to
+The pause doubles from 250 ms to 10 s, less up to half by chance so that not all
+follows come back together, and starts over once a follow has been live for
+10 s without a break. The formula is `backoffMs`, shared with the connection. There is none after a slow caller, who sets the pace. Reconnecting belongs to
 the connection, not to a follow.
 
-Room is 16 changes, and a start counts once however many parts it has. The caller holds
+Room is 16 changes. A start counts once however many parts it has, and so do the facts
+without a place that come before an open's first part without `more`. The caller holds
 all of a start in the end, so the memory for it is what showing the thing takes anyway.
+Only a start cut many times over holds its facts more than once until it is complete.
+Each part costs `O(1)`, and a take costs `O(n)` in the changes it gives.
 
 ## What this replaces
 
@@ -226,6 +248,30 @@ retires the page and its model, or cuts them down to what is left.
   Model rules: gateway-follow-live#NeverAhead, gateway-follow-live#NeverStuck
   Tier: pr
 
+- **FOLLOW-007**: The client's pure follow ends up to date, refused or left in every state it can reach, with places in every part of a start or only at its end; it waits for no more than its room, says `live` only for a complete copy, gives a later start in one piece, goes on inside a start that was cut, and waits longer after each ending.
+  Required scenarios: every-state-with-places, every-state-with-room-for-two, every-state-with-late-places, slow-caller, every-state-with-empty-ends, cut-start, longer-waits
+  Tier: pr
+- **FOLLOW-008**: Leaving the loop by `break`, `return`, `throw` or from inside `onState` stops the follow once, also before the first answer, and leaves no timer, listener or open follow. A loop nobody reads asks for nothing.
+  Required scenarios: leaving-once, leaving-during-a-pause, never-read, leaving-from-on-state
+  Tier: pr
+- **FOLLOW-009**: An abort ends the loop without throwing. Nothing that waited is given after it, and a later start that is not complete is never shown.
+  Required scenarios: abort-before-reading, abort-in-first-start, abort-in-later-start, abort-with-changes-waiting
+  Tier: pr
+- **FOLLOW-010**: `live` is told only when the caller comes back from a complete copy. A lost connection is told at once, also while the caller is busy. What `onState` throws ends the loop and is thrown from it.
+  Required scenarios: live-after-showing, waiting-told-at-once, reasons-change, read-ahead, on-state-throws
+  Tier: pr
+- **FOLLOW-011**: The loop opens again after a pause that grows with each ending, also for an open that is never answered, takes chance into each pause, starts the pauses over only after ten seconds live without a break, waits for a first connection, and throws a refusal once, after what came before it.
+  Required scenarios: again-after-a-pause, not-all-together, steady-starts-over, unanswered-open, slow-caller, cut-later-start, told-while-opening, refused, offline-start
+  Tier: pr
+- **FOLLOW-012**: Whatever order changes, reads, lost connections, endings, unanswered opens and a replaced store come in, the caller holds only what was once stored, and ends with exactly what is stored now.
+  Required scenarios: seeded-orders
+  Tier: pr
+- **FOLLOW-013**: The loop leaves nothing and never hangs when the connection misbehaves: an open that ends before it returns, a call that throws, a stop that brings other news, late frames of an earlier open, or a connection that is gone for good, whose reason is thrown after what waited.
+  Required scenarios: ends-at-once, gone-for-good, throws, clock-throws, refused-unwatch-throws, lost-by-stopping, stop-leaves-again, late-frames
+  Tier: pr
+
+The model's own runs are replayed on the same code in `scripts/state-docs/replays/follow.mjs`.
+
 The checker also holds each model's `Arrives`, which rules out going round without end. It
 is not cited above, because the checker cannot show a broken version of such a rule.
 
@@ -233,14 +279,11 @@ The rules below get their numbers with the code that proves them.
 
 | Comes with | Rule | Check |
 |---|---|---|
-| Client | Every state of the pure follow, explored in full, keeps the model's rules, and TLC's traces replay on it | `model/**` reachability, trace replay |
-| Client | Leaving the loop, `return`, `throw` and the signal each stop once, also before the answer | Fake wire |
-| Client | An abort during a first start, during a later start and between changes ends the loop without throwing, yields nothing more, and leaves what a whole start gave | Fake wire |
-| Client | The state it tells is `live` only after a complete start | Fake wire |
-| Client | An open whose answer never comes is given up with the call's time limit and tried again | Fake wire and clock |
+| Client | The real connection passes the same tests as the fake: frames in order, also before the answer, one time limit for an open, and a stop that frees its place | Shared tests of `FollowLink` |
 | Gateway | The pure engine keeps the model's rules for any source | Kani, trace replay |
 | Gateway | Every source passes one set of tests: watch before read, go on from its own place, a place of another store or another reach, or newer than the newest change, starts afresh, a cut start converges, a closed source | Shared source tests, on a fake and each real one |
 | Gateway | A change too large for a frame ends the follow with `too_large` | Engine test |
+| Gateway | A copy is restored while a follower is connected, the follower takes a change, and the same copy is restored again: a fresh start each time | Server test |
 | Both | Gateway restarts and cut connections while chats run: every follower ends with exactly the stored records, and never more than 16 wait | Evaluation suite, seeded |
 
 ## Order of the work
@@ -249,8 +292,6 @@ The rules below get their numbers with the code that proves them.
 2. The pure follow in the client, then `follow` over it with a fake wire.
 3. The engine and `Followed` in the gateway, with the fake source and its tests.
 4. One source at a time, each with:
-   - a new name for its store on restore, or a test that it has one. Only issues do this
-     today; a chat's events are restored with their old name;
    - its reads, with the index they use and their `O(...)`. Issues need changes within a
      bound, newest first. The chat list reads all catalogues once for a start, as today,
      and gives no place until its last part, in the order the list is shown.

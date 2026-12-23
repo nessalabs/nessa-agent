@@ -706,8 +706,8 @@ product socket holds, and `owner_admission.rs`, the lease every owner command
 holds until shutdown drains it. The crate's `tunnel/` is the public URL a
 paired device reaches the gateway through. The receiver port over the
 conversation context's `LocalReceiverAuthority` is
-`nessa_conversation::device_pairing`, which
-`crates/nessa-gateway/src/device_pairing/mod.rs` re-exports. The native device client is
+`crates/nessa-server/src/composition/conversation_receivers.rs`, so the
+conversation crate does not depend on enrollment. The native device client is
 `crates/nessa-client-core/src/pairing/client.rs`; the gateway links it for a
 peer gateway's side, and gateway tests consume it.
 The owner product methods are `nessa-gateway/src/product/pairing.rs`, the
@@ -2495,6 +2495,18 @@ facts and later independent settlement/purge failures; `retained/device.rs` runs
 both inside the existing physical worker/permit. Current reader/product selection
 uses the same freshly reloaded, correlated issued record. Generated Apple bindings
 and app Send remain consuming integration work.
+
+### One type per gateway method
+
+`crates/nessa-product-values` holds what a gateway method is: `Method`,
+`ErrorCode`, `SharedRefusal`, `Applied`, `ProductLane` and `NoParams`. It has no
+IO, no runtime and none of our own crates below it.
+`crates/nessa-protocol/src/product/methods.rs` implements `Method` once per
+manifest method, and `packages/nessa-client/src/generated/product-methods.ts` is
+the client's map of the same methods. `scripts/generate-product-protocol.mjs`
+writes all three generated files through `scripts/product-protocol/method-types.mjs`;
+`method-errors.mjs` there names each method's error enum until the manifest lists
+them. Rules: [method contract](../design/features/gateway/method-contract.md).
 
 ### Shared product contract values
 
