@@ -13,6 +13,7 @@ import {
 } from "../application/product-connect-flow.js"
 import { productMethodRules } from "../generated/product-method-rules.js"
 import type { Requester } from "../ports/requester.js"
+import { longestWait } from "../domain/method-waits.js"
 import { sharedRefusals, type ProductMethods } from "../generated/product-methods.js"
 import { checkedAnswer, checkedEvent } from "../protocol/product-shape.js"
 import { Calls } from "../application/calls.js"
@@ -132,6 +133,7 @@ export async function establishManagedSession(options: NessaClientConnectOptions
     rules: productMethodRules,
     sharedRefusals,
     timeoutMs: config.requestTimeoutMs,
+    longestWait,
     readAnswer: checkedAnswer,
   })
   const follower = new ConnectionFollows({

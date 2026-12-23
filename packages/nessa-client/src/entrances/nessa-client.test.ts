@@ -1,9 +1,13 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { type AddressInfo } from "node:net"
 import { WebSocket, WebSocketServer } from "ws"
 
-import { NessaClient } from "./nessa-client.js"
-import { NessaClient as NodeClient } from "./node.js"
+import { CallFailed, Refusal } from "../application/call-errors.js"
+import { productGroups } from "../generated/product-groups.js"
+import { connect, NessaClient } from "./nessa-client.js"
+import { connect as connectFromNode, NessaClient as NodeClient } from "./node.js"
+import { NessaClientConfig } from "../application/client-config.js"
+import type { ComputeStartParams } from "../generated/product.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import gatewayPorts from "../../../../protocol/defaults/gateway-ports.json"
 
@@ -33,10 +37,12 @@ const CONVERSATION_ID = "00000000-0000-4000-8000-000000000001"
 describe("NessaClient", () => {
   let wss: WebSocketServer
   let port: number
+  let connections = 0
 
   beforeAll(async () => {
     wss = new WebSocketServer({ host: "127.0.0.1", port: 0 })
     wss.on("connection", (socket, request) => {
+      connections += 1
       let seq = 0
       let connected = false
       const product = request.url === "/session"
@@ -215,6 +221,8 @@ describe("NessaClient", () => {
           )
           return
         }
+
+        if (frame.method === "compute.start" || frame.method === "group.list") return
 
         if (frame.method === "server.health") {
           if (!connected) {
@@ -402,6 +410,104 @@ describe("NessaClient", () => {
     client.close()
     expect(client.constructor).toBe(Client)
   })
+
+  describe.each([
+    ["any host", connect],
+    ["Node", connectFromNode],
+  ])("connect for %s", (_name, open) => {
+    const options = () => ({
+      stage: "ci" as const,
+      url: `ws://127.0.0.1:${port}`,
+      role: "surface" as const,
+      surface: { kind: "cli" as const, instance: "groups" },
+      client: { id: "groups", version: "1", platform: "node" as const },
+      auth: { credential: TOKEN },
+    })
+
+    it("[GROUPS-005|test|groups-over-the-connection] calls, is refused, and ends with its connection", async () => {
+      const before = connections
+      const client = await open(options())
+      const states: string[] = []
+      const closed = vi.fn()
+      client.onConnectionStateChange((state) => states.push(state.status))
+      client.onClose(closed)
+      expect(client.connectionState.status).toBe("connected")
+      expect(await client.connection.getGatewayHealth()).toMatchObject({ uptimeMs: 42 })
+      const refused = await client.projects.list({}).catch((error: unknown) => error)
+      expect(refused).toBeInstanceOf(Refusal)
+      expect(refused).toMatchObject({ method: "channel.list", code: "unknown_method" })
+      expect(connections).toBe(before + 1)
+
+      client.close()
+      expect(client.connectionState.status).toBe("closed")
+      expect(states).toEqual(["closed"])
+      expect(closed).toHaveBeenCalledOnce()
+      const late = await client.connection
+        .getGatewayHealth()
+        .catch((error: unknown) => error)
+      expect(late).toBeInstanceOf(CallFailed)
+      expect(late).toMatchObject({ applied: "no" })
+    })
+
+    it("[GROUPS-004|test|waits-for-the-method] gives a slow method its own time", async () => {
+      const client = await open({
+        ...options(),
+        config: new NessaClientConfig({ requestTimeoutMs: 300 }),
+      })
+      const failure = (call: Promise<unknown>) =>
+        call.then(
+          () => undefined,
+          (error: unknown) => error,
+        )
+      const slow = failure(client.machines.startComputeGroup({} as ComputeStartParams))
+      expect(await failure(client.organization.listGroups({}))).toMatchObject({
+        reason: "timed_out",
+      })
+      client.close()
+      expect(await slow).toMatchObject({ method: "compute.start", reason: "lost" })
+    })
+
+    it("answers with the groups and its connection, and nothing else", async () => {
+      const client = await open(options())
+      client.close()
+      expect(Object.keys(client).sort()).toEqual(
+        [
+          ...Object.keys(productGroups),
+          "connectionState",
+          "onConnectionStateChange",
+          "onClose",
+          "close",
+        ].sort(),
+      )
+    })
+  })
+
+  it.each([
+    ["any host", NessaClient],
+    ["Node", NodeClient],
+  ])(
+    "[GROUPS-005|test|class-and-groups-share] gives the class for %s the groups on its own connection",
+    async (_name, Client) => {
+      const before = connections
+      const client = await Client.connect({
+        stage: "ci",
+        url: `ws://127.0.0.1:${port}`,
+        role: "surface",
+        surface: { kind: "cli", instance: "shared" },
+        client: { id: "shared", version: "1", platform: "node" },
+        auth: { credential: TOKEN },
+      })
+      expect(await client.server.health()).toMatchObject({ uptimeMs: 42 })
+      expect(await client.calls.connection.getGatewayHealth()).toMatchObject({
+        uptimeMs: 42,
+      })
+      expect(connections).toBe(before + 1)
+      client.close()
+      await expect(client.calls.connection.getGatewayHealth()).rejects.toBeInstanceOf(
+        CallFailed,
+      )
+    },
+  )
 
   it("routes four public thread methods through the existing authenticated session", async () => {
     const client = await NessaClient.connect({

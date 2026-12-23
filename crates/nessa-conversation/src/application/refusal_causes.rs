@@ -10,9 +10,7 @@
 //! and protocol text, provider diagnostics, hook messages, paths, policy and
 //! agent ids — only names, typed reasons and numbers.
 
-use crate::conversation::application::{
-    ConversationError, DeletionFailures, LibraryRefusal, McpAppError, StopFailure,
-};
+use super::{ConversationError, DeletionFailures, LibraryRefusal, McpAppError, StopFailure};
 use nessa_sdk::application::agent_execution::{
     agents::AgentError,
     hooks::{HookError, HookFailure},
@@ -21,7 +19,7 @@ use nessa_sdk::application::agent_execution::{
 use std::fmt::Write as _;
 
 /// `close-incomplete(agent: closed, release: attachment-release(storage-io))`.
-pub(super) fn refusal_causes(error: &ConversationError) -> String {
+pub fn refusal_causes(error: &ConversationError) -> String {
     let mut out = String::new();
     conversation(&mut out, error);
     out
