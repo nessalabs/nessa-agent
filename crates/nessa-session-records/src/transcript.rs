@@ -4592,7 +4592,12 @@ mod tests {
                 resumed.assert_retained_accounting();
             }
         }
-        assert!(!drawn.contains(&0), "{drawn:?}");
-        eprintln!("{drawn:?} {read:?}");
+        for (shape, (drawn, read)) in drawn.into_iter().zip(read).enumerate() {
+            if (6..=10).contains(&shape) {
+                assert!(read < drawn, "shape {shape} never left a gap");
+            } else {
+                assert!(read > 0, "shape {shape} was never read whole");
+            }
+        }
     }
 }
