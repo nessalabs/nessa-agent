@@ -2,9 +2,9 @@ use crate::application::GuideShape;
 use crate::domain::{GuideOutline, GuideRef, SequenceOutline};
 use serde_json::Value;
 
-pub(crate) const REFUSED_TITLE: &str = "refused by the published shape";
+pub const REFUSED_TITLE: &str = "refused by the published shape";
 
-pub(crate) struct PlainGuides;
+pub struct PlainGuides;
 
 impl GuideShape for PlainGuides {
     fn accepts(&self, guide: &Value) -> bool {

@@ -2256,6 +2256,8 @@ pub struct ConversationMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_owed: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_sent: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_at_ms: Option<u64>,
     pub attachments: Vec<ImageAttachment>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

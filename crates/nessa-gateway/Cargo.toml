@@ -21,6 +21,7 @@ nessa-host-core = { path = "../nessa-host-core" }
 nessa-gateway-desk = { path = "../nessa-gateway-desk" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-github = { path = "../nessa-github" }
+nessa-github-access = { path = "../nessa-github-access" }
 nessa-gateway-follows = { path = "../nessa-gateway-follows" }
 nessa-gateway-machines = { path = "../nessa-gateway-machines" }
 nessa-login-shell = { path = "../nessa-login-shell" }
@@ -156,11 +157,11 @@ nessa-keychain = { path = "../nessa-keychain" }
 security-framework = "3.7"
 
 [dev-dependencies]
-nessa-github-https = { path = "../nessa-github-https" }
 nessa-keychain = { path = "../nessa-keychain" }
 nessa-mcp-client = { path = "../nessa-mcp-client" }
 nessa-apps-core = { path = "../nessa-apps-core" }
 nessa-gateway-work = { path = "../nessa-gateway-work" }
+nessa-github-access = { path = "../nessa-github-access", features = ["test-support"] }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-gateway-follows = { path = "../nessa-gateway-follows", features = ["contract-tests"] }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }

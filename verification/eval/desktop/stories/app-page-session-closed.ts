@@ -7,7 +7,7 @@ const html = `<!doctype html><html><body>
 <output id="project"></output>
 <button id="start">Start</button><button id="send">Send</button><button id="read">Read</button><button id="write">Write</button><output id="said"></output>
 <script>
-const { calls } = nessa
+const { client: calls } = nessa
 const chat = crypto.randomUUID()
 let presses = 0
 nessa.onContext(({ projectId }) => { document.getElementById("project").textContent = projectId })

@@ -684,9 +684,11 @@ Later person work cannot erase an admitted relationship. `owed_turn_ids(snapshot
 reads historical
 owed work using the same `nessa-agent-core` decision as `Agent::owed_turns` and its
 admission recheck. It includes exhausted chains awaiting a host decline; it
-never grants permission to resume. `resumable_turn_ids` is the part of it whose
-words will be sent again and `finished_turn_ids` the part the agent had finished; the
-rest only lacks an ending. Runtime unfinished identities, canonical
+never grants permission to resume. `ended_turns(snapshot).resumable` is the part of it whose
+words are owed to the agent again and `finished_turn_ids` the part the agent had finished; the
+rest only lacks an ending. `ended_turns(snapshot).unsent` names the turns the host
+stopped before the agent was given their words in any try, which a newer message
+or a usage limit left behind before anybody decided about them: they will never be sent. Runtime unfinished identities, canonical
 successor links and future resumption eligibility remain separate facts.
 Gateway Stop consumes unfinished identities plus historically owed work;
 reports follow a canonical successor before asking whether work remains owed.

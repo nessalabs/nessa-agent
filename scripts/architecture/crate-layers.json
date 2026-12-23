@@ -315,6 +315,10 @@
         "nessa-types"
       ]
     },
+    "nessa-github-access": {
+      "layer": "use cases",
+      "only": ["nessa-github", "nessa-mcp-authorization", "nessa-timer"]
+    },
     "nessa-installed-apps": {
       "layer": "use cases",
       "only": [
@@ -497,6 +501,10 @@
       "layer": "adapters",
       "area": "work"
     },
+    "nessa-changes-git": {
+      "layer": "adapters",
+      "only": ["nessa-changes"]
+    },
     "nessa-github-https": {
       "layer": "adapters",
       "only": ["nessa-github", "nessa-https-archives", "nessa-protocol"]
@@ -617,11 +625,6 @@
     "nessa-gateway-cloud": "cloud"
   },
   "toRemove": [
-    {
-      "from": "nessa-changes",
-      "to": "libc",
-      "piece": "P"
-    },
     {
       "from": "nessa-conversation",
       "to": "libc",
@@ -801,6 +804,11 @@
     {
       "from": "nessa-gateway",
       "to": "nessa-gateway-machines",
+      "piece": "P"
+    },
+    {
+      "from": "nessa-gateway",
+      "to": "nessa-github-access",
       "piece": "P"
     },
     {
