@@ -4,7 +4,7 @@
  * rounded-square app badge; otherwise shows the standard terminal glyph.
  */
 import { memo } from "react"
-import { AppFace, tileHeight } from "../../../ui/app-face/app-face"
+import { AppFace, listFaceSize } from "../../../ui/app-face/app-face"
 import { tooltip } from "../../../ui/tooltip"
 import {
   terminalAgentName,
@@ -22,11 +22,10 @@ export const TerminalIcon = memo(function TerminalIcon({
   agent: TerminalAgent | null
   size?: number
 }) {
-  const height = tileHeight(size)
   return (
     <AppFace
       face={agent ? { kind: "agent", agent } : { kind: "terminal" }}
-      size={height}
+      size={listFaceSize(size)}
     />
   )
 })

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { dayLabel } from "../../model/day-label"
 import {
-  ago,
   answerLabel,
   answeredHead,
   decisionsByDay,
@@ -147,14 +146,6 @@ describe("decisions", () => {
     expect(left(now + 125 * minute, now)).toBe("2h 5m")
     expect(left(now + 1, now)).toBe("0:01")
     expect(left(now - minute, now)).toBe("0:00")
-  })
-
-  it("say how long ago in the units a list uses", () => {
-    expect(ago(now, now)).toBe("just now")
-    expect(ago(now - 3 * 60 * minute, now)).toBe("3h ago")
-    expect(ago(now - 49 * 60 * minute, now)).toBe("2d ago")
-    // A clock that runs behind never says a time to come.
-    expect(ago(now + minute, now)).toBe("just now")
   })
 })
 

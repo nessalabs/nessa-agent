@@ -156,7 +156,7 @@ export function GithubRow() {
         setting="github"
         found={found}
         label={entry.label}
-        detail={gateway ? "Loading…" : "Not available in this window."}
+        detail={gateway ? "Loading…" : entry.detail}
         unavailable
         data-github-state={gateway ? "reading" : "absent"}
       />

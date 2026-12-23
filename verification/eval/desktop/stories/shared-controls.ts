@@ -18,8 +18,7 @@ const EMPTY_STATE = '[data-slot="empty-state"]'
 const EMPTY_TITLE = '[data-slot="empty-state-title"]'
 const KEY_CAP = "kbd"
 const SWITCHER_RESULTS = "#workspace-switcher-results"
-const OVERVIEW_COUNT = ".agents-overview-counts button"
-const SEGMENTED_CONTROL = '[data-slot="segmented-control"]'
+const OVERVIEW_COUNT = ".agents-overview-heading"
 
 async function readWindowScale(page: Page) {
   return page.evaluate(() => {
@@ -269,67 +268,44 @@ export default story(
       () => page.locator(OVERVIEW_COUNT).count(),
       (count) => count >= 1,
       abort,
-      "overview segmented control counts to render",
+      "overview group headings to render",
     )
-    const readSegmented = () =>
-      page.evaluate(
-        ([countSel, segmentedSel]) => {
-          const options = Array.from(document.querySelectorAll(countSel))
-          return {
-            role: options[0]?.closest(segmentedSel)?.getAttribute("role") ?? "",
-            options: options.map((option) => ({
-              kit: option.getAttribute("data-slot") === "segmented-control-option",
-              pressed: option.getAttribute("aria-pressed") === "true",
-              fill: getComputedStyle(option).backgroundColor,
-              box: Array.from(Object.values(option.getBoundingClientRect().toJSON())).map(
-                (n) => Math.round(Number(n) * 10) / 10,
-              ),
-            })),
-          }
-        },
-        [OVERVIEW_COUNT, SEGMENTED_CONTROL],
-      )
+    const readFirst = () =>
+      page.evaluate((sel) => {
+        const heading = document.querySelector(sel)
+        if (!heading) return undefined
+        const { x, y, width, height } = heading.getBoundingClientRect()
+        return {
+          pressed: heading.getAttribute("aria-pressed") === "true",
+          fill: getComputedStyle(heading).backgroundColor,
+          box: [x, y, width, height].map((n) => Math.round(n * 10) / 10),
+        }
+      }, OVERVIEW_COUNT)
 
-    const beforeSeg = await readSegmented()
-    assert.equal(beforeSeg.role, "group")
-    assert.equal(
-      beforeSeg.options.every((option) => option.kit),
-      true,
-    )
-    assert.equal(
-      beforeSeg.options.some((option) => option.pressed),
-      false,
-    )
+    const before = await readFirst()
+    assert.equal(before?.pressed, false)
 
-    const firstOption = page.locator(OVERVIEW_COUNT).first()
-    await firstOption.click()
+    const heading = page.locator(OVERVIEW_COUNT).first()
+    await heading.click()
     await page.mouse.move(1, 1)
     await waitFor(
-      async () => {
-        const current = await readSegmented()
-        return (
-          current.options[0]?.pressed === true &&
-          current.options[0]?.fill === scale.selected
-        )
-      },
-      (settled) => settled,
+      readFirst,
+      (now) => now?.pressed === true && now.fill === scale.selected,
       abort,
-      "segmented option to become pressed and settle on selected fill",
+      "group heading to press and settle on the selected fill",
     )
-    const pressedSeg = await readSegmented()
-    assert.equal(pressedSeg.options[0]?.fill, scale.selected)
     assert.deepEqual(
-      pressedSeg.options.map((option) => option.box),
-      beforeSeg.options.map((option) => option.box),
-      "toggling segmented option must not shift option boxes",
+      (await readFirst())?.box,
+      before?.box,
+      "pressing a group heading must not move it",
     )
 
-    await firstOption.click()
+    await heading.click()
     await waitFor(
-      async () => (await readSegmented()).options.every((option) => !option.pressed),
+      async () => (await readFirst())?.pressed === false,
       (released) => released,
       abort,
-      "clicking pressed segmented option again to release it",
+      "pressing the heading again to show every group",
     )
 
     await page.keyboard.press("Escape")

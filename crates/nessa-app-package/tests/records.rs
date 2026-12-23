@@ -33,7 +33,7 @@ fn package(id: &str, version: &str) -> VerifiedPackage {
             "sizeBytes": page.len(),
             "sha256": hex::encode(Sha256::digest(&page)),
         }],
-        "requestedCapabilities": ["records"],
+        "requestedCapabilities": ["records.change"],
     });
     verify_package(
         serde_json::to_vec(&manifest).unwrap(),

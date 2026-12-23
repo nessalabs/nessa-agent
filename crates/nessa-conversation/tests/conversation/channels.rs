@@ -321,6 +321,17 @@ impl Fixture {
 
     #[cfg(unix)]
     fn holding(attachments: Arc<dyn crate::application::ConversationAttachments>) -> Self {
+        Self::holding_under(
+            crate::conversation_test_support::access_policy(),
+            attachments,
+        )
+    }
+
+    #[cfg(unix)]
+    fn holding_under(
+        policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator>,
+        attachments: Arc<dyn crate::application::ConversationAttachments>,
+    ) -> Self {
         let directory = tempfile::tempdir().unwrap();
         nessa_local_storage::create_directory(&directory.path().join("gateway")).unwrap();
         let source = Arc::new(RecordingSource {
@@ -336,7 +347,7 @@ impl Fixture {
             None,
             |_| crate::infrastructure::in_process_environment().into(),
             Bound {
-                policy: crate::conversation_test_support::access_policy(),
+                policy,
                 attachments: Some(attachments),
             },
         )

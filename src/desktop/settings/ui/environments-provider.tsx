@@ -9,6 +9,7 @@ import type { GithubGateway } from "../adapters/github-gateway"
 import type { McpServersGateway } from "../adapters/mcp-servers-gateway"
 import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
 import type { NessaCloudWebhooksGateway } from "../adapters/nessa-cloud-webhooks-gateway"
+import type { RentedMachinesGateway } from "../adapters/rented-machines-gateway"
 import type { ReplyStyleGateway } from "../adapters/reply-style-gateway"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import type { UsageGateway } from "../adapters/usage-gateway"
@@ -26,6 +27,7 @@ export interface WorkspaceSettingsGateways {
   readonly cloud: CloudSources
   readonly nessaCloudWebhooks: NessaCloudWebhooksGateway
   readonly agent37: Agent37Gateway
+  readonly rentedMachines: RentedMachinesGateway
   readonly github: GithubGateway
   readonly teams: TeamsGateway
   readonly usage: UsageGateway

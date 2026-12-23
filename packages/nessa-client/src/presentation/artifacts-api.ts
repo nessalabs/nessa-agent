@@ -20,6 +20,8 @@ import {
   type ArtifactRepliesResult,
   type ArtifactReplyParams,
   type ArtifactResolveParams,
+  type ArtifactSaveParams,
+  type ArtifactSaveResult,
   type ArtifactReviseParams,
   type ArtifactVersionsParams,
   type ArtifactVersionsResult,
@@ -47,6 +49,7 @@ export type ArtifactsApi = {
   library(params: ArtifactLibraryParams): Promise<ArtifactLibraryResult>
   opened(params: ArtifactOpenedParams): Promise<ArtifactOpenedResult>
   revise(params: ArtifactReviseParams): Promise<ArtifactWriteResult>
+  save(params: ArtifactSaveParams): Promise<ArtifactSaveResult>
   comments(params: ArtifactCommentsParams): Promise<ArtifactCommentsResult>
   replies(params: ArtifactRepliesParams): Promise<ArtifactRepliesResult>
   comment(params: ArtifactCommentParams): Promise<ArtifactCommentResult>
@@ -83,6 +86,8 @@ export function createArtifactsApi(port: RpcRequester): ArtifactsApi {
         ProductMethod.ArtifactRevise,
         params,
       )) as ArtifactWriteResult,
+    save: async (params) =>
+      (await session.request(ProductMethod.ArtifactSave, params)) as ArtifactSaveResult,
     comments: async (params) =>
       (await session.request(
         ProductMethod.ArtifactComments,

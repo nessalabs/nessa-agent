@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
+import type { Page } from "playwright"
 import type { PersonClient, World } from "../src/api.ts"
 import { gateway, mock, waitFor } from "../src/index.ts"
 import { connectPerson } from "../src/person.ts"
@@ -96,7 +97,7 @@ export async function connectApp(
   return connectPerson(gateway, `app-${randomUUID()}`, credential)
 }
 
-export const FULL = ["send", "stop", "list", "read", "create"] as const
+export const FULL = ["chats.change", "chats.read"] as const
 
 export async function installedApp(
   world: World,
@@ -112,6 +113,46 @@ export async function installedApp(
   const issued = await owner.apps.issueCredential(appId, randomUUID())
   const app = await connectApp(world, issued.credential)
   return { app, credential: issued.credential, principal: app.productSession.principalId }
+}
+
+export async function openPagePlugin(
+  owner: PersonClient,
+  page: Page,
+  plugin: {
+    readonly appId: string
+    readonly title: string
+    readonly html: string
+    readonly rights: readonly string[]
+  },
+) {
+  const { appId, title, html, rights } = plugin
+  const manifest = {
+    schemaVersion: 1,
+    appId,
+    packageVersion: "1.0.0",
+    entrypoint: "index.html",
+    icon: null,
+    requestedCapabilities: rights,
+    views: [{ id: "home", title, places: ["sidebar"] }],
+    assets: [
+      {
+        path: "index.html",
+        sizeBytes: Buffer.byteLength(html),
+        sha256: createHash("sha256").update(html).digest("hex"),
+      },
+    ],
+  }
+  const pkg = {
+    manifest: Buffer.from(JSON.stringify(manifest)).toString("base64"),
+    assets: [{ path: "index.html", bytes: Buffer.from(html).toString("base64") }],
+  }
+  const review = await owner.apps.review(pkg)
+  await owner.apps.install(pkg, review.digest, randomUUID())
+  await owner.apps.setMounted(appId, true, randomUUID())
+  await page.locator(".sidebar-mounted-app").filter({ hasText: title }).click()
+  return page
+    .frameLocator(`iframe[data-mounted-app-frame="${appId}"]`)
+    .frameLocator("iframe")
 }
 
 export function appWorld() {

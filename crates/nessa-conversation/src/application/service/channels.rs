@@ -31,7 +31,7 @@ use crate::domain::{
     MAX_CHANNELS_PER_OWNER,
 };
 use nessa_artifacts::application::ChatArtifacts;
-use nessa_auth::application::owner_moves::OwnerMoving;
+use nessa_auth::application::{app_credential::is_app_principal, owner_moves::OwnerMoving};
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId,
@@ -285,6 +285,7 @@ impl From<ConversationError> for ChannelError {
         match error {
             ConversationError::InvalidInput => Self::InvalidInput,
             ConversationError::RequestConflict => Self::RequestConflict,
+            ConversationError::NotFound => Self::Forbidden,
             ConversationError::Metadata => Self::Storage,
             _ => Self::Unavailable,
         }
@@ -412,6 +413,19 @@ fn channel_id_for(owner: &Owner, request_id: &str) -> ChannelId {
     ChannelId::from_random(bytes)
 }
 
+fn request_kept_for(caller: &ConversationCaller, request_id: String) -> String {
+    if !is_app_principal(&caller.principal_id) {
+        return request_id;
+    }
+    let mut digest = Sha256::new();
+    digest.update(b"nessa.channel.request.app\0");
+    for part in [caller.principal_id.as_str(), &request_id] {
+        digest.update((part.len() as u64).to_be_bytes());
+        digest.update(part.as_bytes());
+    }
+    format!("app-{:x}", digest.finalize())
+}
+
 impl ConversationService {
     /// The id `channel.create` gives the channel `caller` asks for under
     /// `request_id`, before it is made: a project's issue source is kept
@@ -464,6 +478,49 @@ impl ConversationService {
             .get()
             .ok_or(ConversationError::Audit)?;
         audit.record(record).await
+    }
+
+    pub(super) async fn recorded_for_app<T>(
+        &self,
+        caller: &ConversationCaller,
+        change: SettingsChange,
+        work: impl std::future::Future<Output = Result<T, ChannelError>>,
+    ) -> Result<T, ChannelError> {
+        if !is_app_principal(&caller.principal_id) {
+            return work.await;
+        }
+        let operation_id = uuid::Uuid::new_v4().to_string();
+        let record = |outcome| SettingsAuditRecord {
+            operation_id: operation_id.clone(),
+            caller: caller.clone(),
+            change: change.clone(),
+            outcome,
+        };
+        self.record_setting(record(SettingsOutcome::Requested))
+            .await
+            .map_err(|_| ChannelError::Unavailable)?;
+        match work.await {
+            Ok(done) => {
+                let applied = SettingsOutcome::Applied {
+                    changed: true,
+                    coordinator: None,
+                };
+                self.record_setting(record(applied))
+                    .await
+                    .map_err(|_| ChannelError::Unavailable)?;
+                Ok(done)
+            }
+            Err(error) => {
+                if self
+                    .record_setting(record(SettingsOutcome::Failed))
+                    .await
+                    .is_err()
+                {
+                    tracing::warn!("a plugin's failed project change was not recorded");
+                }
+                Err(error)
+            }
+        }
     }
 
     pub(super) fn channel_store(&self) -> Option<&Arc<dyn ChannelStore>> {
@@ -522,6 +579,7 @@ impl ConversationService {
     ) -> Result<Channel, ChannelError> {
         let _admission = self.admit().await.map_err(|_| ChannelError::Unavailable)?;
         caller.actor().map_err(|_| ChannelError::InvalidInput)?;
+        let request_id = request_kept_for(&caller, request_id);
         self.admit_channel(
             &caller,
             AccessAction::ChannelCreate,
@@ -625,7 +683,16 @@ impl ConversationService {
         .with_coordinator_on(resolved.coordinator_on)
         .with_twin_of(resolved.twin_of.clone())
         .made_for(resolved.made_for.clone());
-        let kept = store.create(channel.clone()).await?;
+        let made = SettingsChange::ChannelMade {
+            channel: channel.id().clone(),
+            name: channel.name().as_str().to_owned(),
+            folder: channel.folder().path.clone(),
+        };
+        let kept = self
+            .recorded_for_app(&caller, made, async {
+                Ok(store.create(channel.clone()).await?)
+            })
+            .await?;
         // A creation that raced this one under the same request id kept its
         // own; this one is the same request only if it asked for the same.
         if kept != channel && !kept.made_of(&resolved) {
@@ -652,19 +719,27 @@ impl ConversationService {
         caller: &ConversationCaller,
         _admission: &tokio::sync::RwLockReadGuard<'_, ()>,
     ) -> Result<ChannelListing, ChannelError> {
-        self.admit_channel(
+        let person = self.catalogue_person(caller)?;
+        let owner = Owner::person(caller.organization_id.clone(), person.clone());
+        match self.admit_channel(
             caller,
             AccessAction::ChannelList,
             AccessResource::Catalogue {
-                owner: &caller.owner(),
+                owner: &owner,
                 app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             },
-        )?;
+        ) {
+            Err(ChannelError::Forbidden) if person != caller.principal_id => {
+                return self.own_project_listing(caller, &owner).await;
+            }
+            answer => answer?,
+        }
         // The caller's own channels, then those of each group they are in
         // now, each group's catalogue asked of the policy on its own.
-        let owners = self
-            .reached_owners(caller, caller.owner())
+        let mut owners = self
+            .reached_owners(caller, owner)
             .map_err(|_| ChannelError::Unavailable)?;
+        owners.dedup();
         let (channels, coordinator, mut places) = match self.channel_store() {
             Some(store) => {
                 let mut channels = Vec::new();
@@ -692,7 +767,7 @@ impl ConversationService {
                     match &self.inner.workspace {
                         Some(_) => Some(
                             store
-                                .default_coordinator(&caller.organization_id, &caller.principal_id)
+                                .default_coordinator(&caller.organization_id, &person)
                                 .await?,
                         ),
                         None => None,
@@ -711,6 +786,46 @@ impl ConversationService {
                 coordinator,
                 place: default_place,
             }),
+            channels,
+            places,
+        })
+    }
+
+    async fn own_project_listing(
+        &self,
+        caller: &ConversationCaller,
+        owner: &Owner,
+    ) -> Result<ChannelListing, ChannelError> {
+        let mut channels = Vec::new();
+        let mut places = HashMap::new();
+        if let Some(store) = self.channel_store() {
+            for channel in store.list(owner).await? {
+                if channel.made_for_app() != Some(&caller.principal_id) {
+                    continue;
+                }
+                match self.admit_channel(
+                    caller,
+                    AccessAction::ChannelRead,
+                    AccessResource::Channel {
+                        id: None,
+                        owner: channel.owner(),
+                        made_for: channel.made_for_app(),
+                    },
+                ) {
+                    Ok(()) => {
+                        places.insert(
+                            channel.id().clone(),
+                            store.channel_place(owner, channel.id()).await?,
+                        );
+                        channels.push(channel);
+                    }
+                    Err(ChannelError::Forbidden) => {}
+                    Err(error) => return Err(error),
+                }
+            }
+        }
+        Ok(ChannelListing {
+            default: None,
             channels,
             places,
         })
@@ -975,12 +1090,14 @@ impl ConversationService {
         on: bool,
     ) -> Result<DefaultChannel, ChannelError> {
         let _admission = self.admit().await.map_err(|_| ChannelError::Unavailable)?;
+        let person = self.catalogue_person(caller)?;
+        let whose = Owner::person(caller.organization_id.clone(), person.clone());
         self.admit_channel(
             caller,
             AccessAction::ChannelSettings,
             AccessResource::Channel {
                 id: None,
-                owner: &caller.owner(),
+                owner: &whose,
                 made_for: None,
             },
         )?;
@@ -990,11 +1107,11 @@ impl ConversationService {
             .workspace
             .clone()
             .ok_or(ChannelError::NotConfigured)?;
-        let (organization, owner) = (&caller.organization_id, &caller.principal_id);
+        let (organization, owner) = (&caller.organization_id, &person);
         let _switch = self.inner.channel_switches.lock().await;
         let current = store.default_coordinator(organization, owner).await?;
         let place = store
-            .channel_place(&caller.owner(), &ChannelId::default_channel())
+            .channel_place(&whose, &ChannelId::default_channel())
             .await?;
         if current.coordinator_on() == on {
             return Ok(DefaultChannel {

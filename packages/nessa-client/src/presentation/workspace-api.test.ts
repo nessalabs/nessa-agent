@@ -50,6 +50,25 @@ describe("telling the gateway what the window shows", () => {
     }
   })
 
+  it("reads and arranges a window, naming one only when asked to", async () => {
+    const done = { windowId, revision: 4, changed: true }
+    const request = vi.fn().mockResolvedValue(done)
+    const api = createWorkspaceApi({ request })
+    const action = { kind: "sidebar", open: false } as const
+    expect(await api.arrange(action)).toEqual(done)
+    expect(request).toHaveBeenLastCalledWith("workspace.arrange", { action })
+    await api.arrange(action, windowId)
+    expect(request).toHaveBeenLastCalledWith("workspace.arrange", { windowId, action })
+    await api.closePane(windowId)
+    expect(request).toHaveBeenLastCalledWith("workspace.closePane", {
+      conversationId: windowId,
+    })
+    const open = { windows: [{ windowId, revision: 4, window }], complete: true }
+    request.mockResolvedValue(open)
+    expect(await api.read()).toEqual(open)
+    expect(request).toHaveBeenLastCalledWith("workspace.read", {})
+  })
+
   it("answers a command, and refuses an answer that is not the protocol's", async () => {
     const request = vi.fn().mockResolvedValue({ settled: true })
     const api = createWorkspaceApi({ request })

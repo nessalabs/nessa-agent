@@ -49,6 +49,7 @@ export const advancedPage = {
     {
       id: "setup",
       label: "Setup",
+      gate: "setup",
       keywords: "onboarding first run welcome intro tour",
       settings: [
         {

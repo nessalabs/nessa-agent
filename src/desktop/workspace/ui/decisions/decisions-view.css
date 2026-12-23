@@ -141,7 +141,7 @@
   width: 100%;
   min-height: 30px;
   margin: 0;
-  padding: 5px 8px 5px 32px;
+  padding: 5px 8px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -587,32 +587,6 @@ button.decisions-view-row:not([aria-current="true"]) .decisions-view-row-q {
   line-height: 24px;
 }
 
-.decision-doc-recommendation {
-  margin: 28px 0 0;
-  padding: 14px 16px;
-  border-radius: 10px;
-  background: color-mix(in oklab, var(--decisions-ask) 6%, transparent);
-}
-
-.decision-doc-recommendation b {
-  display: block;
-  margin-bottom: 2px;
-  color: var(--decisions-ink);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.decision-doc-recommendation p {
-  max-width: 72ch;
-  margin: 0;
-  font-size: 14.5px;
-  line-height: 1.55;
-}
-
-.decision-doc-recommendation strong {
-  font-weight: 600;
-}
-
 .decision-doc-section {
   margin-top: 32px;
 }
@@ -696,6 +670,14 @@ button.decisions-view-row:not([aria-current="true"]) .decisions-view-row-q {
 .decision-doc-then {
   max-width: 72ch;
   margin: 0;
+  font-size: 14px;
+  line-height: 24px;
+}
+
+.decision-doc-why {
+  max-width: 72ch;
+  margin: 6px 0 0;
+  color: var(--decisions-muted);
   font-size: 14px;
   line-height: 24px;
 }
@@ -812,9 +794,10 @@ button.decisions-view-row:not([aria-current="true"]) .decisions-view-row-q {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  width: min(232px, 40vw);
+  width: auto;
+  max-width: min(320px, 40vw);
   height: 38px;
-  padding: 0 6px 0 14px;
+  padding: 0 12px 0 14px;
   border: 0;
   border-radius: var(--desktop-radius-pill);
   background: var(--decisions-ask);
@@ -851,11 +834,18 @@ button.decisions-view-row:not([aria-current="true"]) .decisions-view-row-q {
 }
 
 .decision-pill-go [data-slot="kbd"] {
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: color-mix(in oklab, var(--decisions-on-ask) 16%, transparent);
+  padding: 0;
+  background: none;
   font: inherit;
   font-size: 11.5px;
+  opacity: 0.7;
+}
+
+.decision-pill-go > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  opacity: 0.7;
 }
 
 .decision-pill-letters {
@@ -1038,11 +1028,6 @@ button.decisions-view-row:not([aria-current="true"]) .decisions-view-row-q {
   margin: 12px 0 0;
 }
 
-.decision-doc-recommendation .decision-doc-assumptions {
-  padding-top: 10px;
-  border-top: 1px solid color-mix(in oklab, var(--decisions-ink) 10%, transparent);
-}
-
 .decision-doc-assumptions ul {
   display: flex;
   flex-direction: column;
@@ -1077,40 +1062,6 @@ button.decisions-view-row:not([aria-current="true"]) .decisions-view-row-q {
   text-decoration: underline;
   text-decoration-color: color-mix(in oklab, var(--decisions-muted) 40%, transparent);
   text-underline-offset: 3px;
-}
-
-.decision-doc-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  margin: 12px 0 0 -8px;
-}
-
-.decision-doc-nav button {
-  height: 26px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--desktop-radius-sm);
-  background: transparent;
-  color: var(--decisions-muted);
-  font: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-  transition: color var(--desktop-fast) ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .decision-doc-nav button:hover {
-    color: var(--decisions-ink);
-  }
-}
-
-.decision-doc-nav button:focus-visible {
-  outline: var(--desktop-focus-outline);
-}
-
-.decision-doc-section-recommended .decision-doc-tag[data-decisions-suggested] {
-  display: none;
 }
 
 .decision-doc-section {

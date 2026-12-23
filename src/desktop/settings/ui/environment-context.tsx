@@ -39,6 +39,7 @@ import {
   GithubProvider,
   McpServersOf,
   NessaCloudProvider,
+  RentedMachinesProvider,
   NessaCloudWebhooksProvider,
 } from "./settings-wiring"
 import { TeamsProvider } from "./teams-context"
@@ -137,7 +138,11 @@ function ScopedTo({
                 >
                   <Agent37Provider gateway={gateways.agent37}>
                     <GithubProvider gateway={gateways.github} avatar={avatar}>
-                      <CloudSourcesOf sources={gateways.cloud}>{children}</CloudSourcesOf>
+                      <RentedMachinesProvider gateway={gateways.rentedMachines}>
+                        <CloudSourcesOf sources={gateways.cloud}>
+                          {children}
+                        </CloudSourcesOf>
+                      </RentedMachinesProvider>
                     </GithubProvider>
                   </Agent37Provider>
                 </TeamsProvider>

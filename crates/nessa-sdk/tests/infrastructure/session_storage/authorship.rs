@@ -194,6 +194,7 @@ async fn record_storage_restores_agent_origin_in_a_forks_copied_input() {
     let handoff = HandoffRecord {
         id: HandoffId::of_request(&actor),
         kind: HandoffKind::Fork {
+            side: false,
             root: SessionId::new("original-chat").unwrap(),
             source: SessionId::new("original-chat").unwrap(),
             history: CarriedHistory::new(

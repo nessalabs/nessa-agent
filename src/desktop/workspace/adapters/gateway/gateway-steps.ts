@@ -120,7 +120,7 @@ function mcpInput(
 function isNessaShell(tool: ConversationTool): boolean {
   return tool.mcp
     ? tool.mcp.server === "nessa" && tool.mcp.tool === "shell"
-    : tool.title === "nessa_shell"
+    : nessaShellNames.has(tool.title)
 }
 
 /**
@@ -132,8 +132,27 @@ function isNessaShell(tool: ConversationTool): boolean {
 export function shellReason(tool: ConversationTool): string | undefined {
   if (!isNessaShell(tool)) return undefined
   const args = jsonObject(tool.mcp?.argumentsJson) ?? mcpInput(jsonObject(tool.input))
+  return reasonIn(args)
+}
+
+function reasonIn(args: Record<string, unknown> | undefined): string | undefined {
   const reason = args?.reason
   return typeof reason === "string" && reason.trim() !== "" ? reason.trim() : undefined
+}
+
+const nessaShellNames = new Set([
+  "mcp__nessa__shell",
+  "mcp.nessa.shell",
+  "nessa.shell",
+  "nessa_shell",
+  "nessa/shell",
+])
+
+export function askedReason(toolName: string, argumentsJson: string): string | undefined {
+  const input = jsonObject(argumentsJson)
+  const wrapped =
+    !toolName.startsWith("mcp__") && input?.server === "nessa" && input.tool === "shell"
+  return wrapped || nessaShellNames.has(toolName) ? reasonIn(mcpInput(input)) : undefined
 }
 
 const threadTools = new Set([

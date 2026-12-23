@@ -192,7 +192,7 @@ it("a query that matches nothing shows the kit's empty state, and clearing it br
   }
   await act(async () => type("zzzz-no-such-session"))
   expect(host.querySelector("[data-slot=empty-state]")?.textContent).toContain(
-    "No sessions match",
+    "No chats match",
   )
   expect(host.querySelector(".desktop-list-row")).toBeNull()
   await act(async () => type(""))
@@ -399,7 +399,7 @@ it("Delete asks first: Cancel deletes nothing, Delete deletes, and keys in it st
   const dialog = () => document.querySelector("[data-delete-session]")
   await more(row)
   await choose("Delete…")
-  expect(dialog()?.textContent).toContain("Delete this session?")
+  expect(dialog()?.textContent).toContain("Delete this chat?")
   // ↓ in the question walks nothing in the list behind it.
   await act(async () => {
     dialog()?.dispatchEvent(

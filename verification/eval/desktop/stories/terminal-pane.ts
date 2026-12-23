@@ -217,7 +217,7 @@ export default story(
         .count()) > 0,
       "Open beside chat options show agent tiles",
     )
-    const freshOption = dialog.getByRole("option", { name: /^New terminal in #/ })
+    const freshOption = dialog.getByRole("option", { name: /^New terminal in / })
     assert.ok((await freshOption.count()) > 0, "Open beside offers New terminal")
     await freshOption.click()
 

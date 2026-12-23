@@ -3,6 +3,7 @@
 export {
   VaultProvider,
   useVaultSettled,
+  useVaultSource,
   useVaultTouchId,
   useVaultUnlock,
 } from "./ui/provider"
