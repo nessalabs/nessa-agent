@@ -5795,6 +5795,7 @@ dependencies = [
  "nessa-sandbox",
  "nessa-sandbox-core",
  "nessa-sql",
+ "nessa-telemetry",
  "nessa-timer",
  "rcgen",
  "reqwest 0.13.4",

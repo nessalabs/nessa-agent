@@ -12,9 +12,9 @@ summary: Project rules are confirmed, edited, retired, or declined only by a
 sources:
   - docs/state/tla/services/gateway/DecisionTenets.tla
   - crates/nessa-conversation-core/src/project_rules.rs
-  - crates/nessa-conversation/src/application/service/project_rules.rs
-  - crates/nessa-conversation/src/application/service/settle.rs
-  - crates/nessa-conversation/src/application/service/agent_tools.rs
+  - crates/nessa-conversation/src/application/service/reviewing/project_rules.rs
+  - crates/nessa-conversation/src/application/service/reviewing/settle.rs
+  - crates/nessa-conversation/src/application/service/tools/agent_tools.rs
   - crates/nessa-conversation/src/application/access_policy.rs
   - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/decisions.cedar
   - crates/nessa-conversation-stores/src/infrastructure/schema.sql

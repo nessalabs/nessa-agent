@@ -550,7 +550,7 @@ async fn spec_appchats_003_chats_an_app_starts_for_its_person_count_toward_its_l
 
 #[test]
 fn spec_appchats_003_an_apps_message_never_settles_a_question_asked_of_the_person() {
-    use crate::application::{service::settle::settlement_of, TurnOrigin};
+    use crate::application::{service::reviewing::settle::settlement_of, TurnOrigin};
     let plugin = TurnOrigin::Plugin {
         app: "notes".into(),
     };
@@ -575,7 +575,7 @@ async fn spec_appchats_005_a_stop_an_app_asks_for_names_the_app() {
             service.commands().unwrap(),
             id.clone(),
             caller(APP, "stop"),
-            crate::application::service::mutation::stop_lookup_binding(
+            crate::application::service::sending::mutation::stop_lookup_binding(
                 &id,
                 &caller(APP, "stop"),
                 "mine",

@@ -20,7 +20,7 @@ use super::{
     RuleChangeRequest, RuleConfirmedEvent, RULE_QUESTION_CONFIRM_LABEL,
     RULE_QUESTION_DECLINE_LABEL,
 };
-use crate::application::service::settle::SettleAttempt;
+use crate::application::service::reviewing::settle::SettleAttempt;
 use crate::application::{
     AgentPlace, ChannelFolders, ConversationAgent, ConversationAgentFuture,
     ConversationAgentSource, ConversationAgents, ConversationCaller, ConversationDependencies,

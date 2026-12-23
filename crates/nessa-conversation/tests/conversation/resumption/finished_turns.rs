@@ -1,5 +1,5 @@
 use super::super::faulty_storage::{Fault, FaultyStorage};
-use super::super::settled_turns::{in_record, invocation, Found, SettledHistory};
+use super::super::sending::settled_turns::{in_record, invocation, Found, SettledHistory};
 use super::*;
 use crate::application::{PendingReport, ReportRegistration, ThreadReport, ThreadReportStore};
 use nessa_agent_domain::agent_execution::executions::Resumption;

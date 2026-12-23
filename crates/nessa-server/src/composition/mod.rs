@@ -47,7 +47,7 @@ pub use restore_planning::run_restore_planner;
 #[cfg(test)]
 pub(crate) use serving_restore::{
     bind_installed_owner, bind_restored_owner, exclude_deleted_streams, install_serving_stores,
-    install_serving_stores_audited, merge_published_session,
+    install_serving_stores_audited, merge_published_session, Merged,
 };
 
 pub use root::CompositionRoot;
