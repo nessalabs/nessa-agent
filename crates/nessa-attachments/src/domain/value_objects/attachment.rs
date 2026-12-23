@@ -1,6 +1,6 @@
 use super::MediaType;
 use crate::domain::AttachmentError;
-use nessa_sdk::domain::{
+use nessa_agent_domain::{
     agent_execution::prompts::ImageReference,
     common::value_objects::{ImageMediaType, Sha256Digest},
 };
@@ -22,7 +22,7 @@ impl Attachment {
     /// Largest file storage accepts: what the image library will read, so a
     /// camera's raw file fits. The prompt's own image budget is far smaller.
     pub const MAX_BYTES: u64 =
-        nessa_sdk::domain::agent_execution::prompts::UploadedFileReference::MAX_BYTES;
+        nessa_agent_domain::agent_execution::prompts::UploadedFileReference::MAX_BYTES;
 
     pub fn new(
         digest: Sha256Digest,

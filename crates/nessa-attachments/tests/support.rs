@@ -14,12 +14,12 @@ use crate::{
     },
     domain::{ArtifactId, Attachment, Hold, MediaType, RetiredFrom},
 };
+use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_auth::{
     application::ports::Clock,
     domain::{OrganizationId, PrincipalId},
 };
 use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},

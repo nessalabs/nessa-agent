@@ -5,27 +5,25 @@
 //! depend on the SDK. A conversion is [`ViewOf`] when it maps one value to one
 //! view value, and a function when it needs more than one record.
 use crate::view_of::{IntoView, ViewOf};
-use nessa_protocol::conversation::view::*;
-use nessa_sdk::{
-    application::agent_execution::{
-        providers::{
-            CompactionReportingCapability, ElicitationForwardingCapability,
-            IncomingElicitationCapability, ModelSwitchReportingCapability,
-            NativeHookSuppressionCapability, OperationCapabilities, PermissionDeferralCapability,
-            PermissionDenialCapability, PolicyCloseSessionCapability, PolicyEndTurnCapability,
-            PreToolPolicyCapability, ProviderIdentity,
-        },
-        sessions::{
-            CommittedViewState, HandoffKind, HandoffRecord, NoteDelivery, NoteRecord,
-            NoteRetirementReason, NoteState, SessionSnapshot,
-        },
+use nessa_agent_domain::agent_execution::{
+    executions::{AgentSource, Initiator},
+    permissions::PermissionEffect,
+    prompts::{ImageReference, LinkedFile, MessageSender, UploadedFileReference, UserMessage},
+};
+use nessa_agent_engine::agent_execution::{
+    providers::{
+        CompactionReportingCapability, ElicitationForwardingCapability,
+        IncomingElicitationCapability, ModelSwitchReportingCapability,
+        NativeHookSuppressionCapability, OperationCapabilities, PermissionDeferralCapability,
+        PermissionDenialCapability, PolicyCloseSessionCapability, PolicyEndTurnCapability,
+        PreToolPolicyCapability, ProviderIdentity,
     },
-    domain::agent_execution::{
-        executions::{AgentSource, Initiator},
-        permissions::PermissionEffect,
-        prompts::{ImageReference, LinkedFile, MessageSender, UploadedFileReference, UserMessage},
+    sessions::{
+        CommittedViewState, HandoffKind, HandoffRecord, NoteDelivery, NoteRecord,
+        NoteRetirementReason, NoteState, SessionSnapshot,
     },
 };
+use nessa_protocol::conversation::view::*;
 
 impl ViewOf<CommittedViewState> for ConversationTranscriptState {
     fn view_of(state: CommittedViewState) -> Self {
@@ -201,8 +199,6 @@ impl ViewOf<OperationCapabilities> for ConversationAgentFeatures {
     }
 }
 
-/// `note` where it stands: `state` is its
-/// [`SessionSnapshot::note_state`](nessa_sdk::application::agent_execution::sessions::SessionSnapshot::note_state).
 pub fn note(note: &NoteRecord, state: &NoteState) -> ConversationNote {
     ConversationNote {
         message_id: note.id.as_str().into(),
