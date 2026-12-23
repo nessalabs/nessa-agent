@@ -1467,7 +1467,12 @@ async fn spec_gwcall_013_nothing_waits_in_a_composed_server() {
     nessa_local_storage::create_directory(&data).unwrap();
     let env = MockEnv::new()
         .set("NESSA_DATA_DIR", data.to_str().unwrap())
-        .set("NESSA_STAGE", "ci");
+        .set("NESSA_STAGE", "ci")
+        .set("NESSA_IDENTITY_PROVIDER", "oidc")
+        .set("NESSA_IDENTITY_ISSUER", "https://id.example")
+        .set("NESSA_IDENTITY_CLIENT_ID", "client")
+        .set("NESSA_IDENTITY_MEMBERS", "roster")
+        .set("NESSA_IDENTITY_FIRST_ADMIN", "ada@example.com");
     let config = Environment::load(&env).unwrap();
     let leader = super::super::leader::lead_now(&config).await.unwrap();
     let product = product_state(&config, Arc::new(StartupClock), None, &leader)
