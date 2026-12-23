@@ -227,6 +227,10 @@ jobs:
         if: ${{ !cancelled() }}
       - run: cargo clippy --locked -p nessa-timer -p nessa-eval-control -p nessa-sql --features nessa-eval-control/active,nessa-sql/eval --all-targets -- -D warnings
         if: ${{ !cancelled() }}
+      - run: cargo test --locked -p nessa-model-egress --features eval --test eval
+        if: ${{ !cancelled() }}
+      - run: cargo clippy --locked -p nessa-model-egress --features eval --test eval -- -D warnings
+        if: ${{ !cancelled() }}
       # Test before lint, here and in the matrix below, and it is worth saying
       # why because the intuitive order is the other one. Reporting a
       # `-D warnings` failure first would be better if it were free, and it is
@@ -250,6 +254,10 @@ jobs:
       - run: cargo test -p nessa-sandbox
         if: ${{ !cancelled() }}
       - run: cargo clippy -p nessa-sandbox --all-targets -- -D warnings
+        if: ${{ !cancelled() }}
+      - run: cargo test -p nessa-compute -p nessa-lambda-client
+        if: ${{ !cancelled() }}
+      - run: cargo clippy -p nessa-compute -p nessa-lambda-client --all-targets -- -D warnings
         if: ${{ !cancelled() }}
       - run: cargo test -p nessa-aws-setup
         if: ${{ !cancelled() }}
@@ -345,6 +353,7 @@ jobs:
               'crates/nessa-protocol/src/product_contract/generated.rs',
               'crates/nessa-product-values/src/generated.rs',
               'crates/nessa-protocol/src/relay.rs',
+              'crates/nessa-types/src/app_rights.rs',
               'src-tauri/src/vault/application/contract.rs',
           ]:
               destination = root / name
@@ -354,12 +363,11 @@ jobs:
           product.mkdir(parents=True)
           shutil.copy2('crates/nessa-protocol/src/product/generated.rs', product / 'generated.rs')
           shutil.copy2('crates/nessa-protocol/src/product/methods.rs', product / 'methods.rs')
-          shutil.copy2('vitest.config.ts', root / 'vitest.config.ts')
-          # Every run loads the config's setup files, this harness's included, so
-          # copy each one and the local modules it imports, read from the config.
+          # Every run loads the config and its setup files, this harness's included,
+          # so copy each one and the local modules it imports.
           import re
           config = pathlib.Path('vitest.config.ts').read_text()
-          pending = re.findall(r'"([^"]+)"', re.search(r'setupFiles:\s*\[([^\]]*)\]', config).group(1))
+          pending = ['vitest.config.ts', *re.findall(r'"([^"]+)"', re.search(r'setupFiles:\s*\[([^\]]*)\]', config).group(1))]
           copied = set()
           while pending:
               source = pathlib.Path(pending.pop()).resolve().relative_to(pathlib.Path.cwd())
@@ -369,15 +377,15 @@ jobs:
               (root / source).parent.mkdir(parents=True, exist_ok=True)
               shutil.copy2(source, root / source)
               for spec in re.findall(r'from\s+"(\.[^"]+)"', source.read_text()):
-                  # A bare module name is a .ts file; a JSON import names its file.
+                  # A bare module name is a .ts file; a JSON or .mjs import names its file.
                   target = source.parent / spec
-                  pending.append(str(target if target.suffix == '.json' else source.parent / (spec + '.ts')))
+                  pending.append(str(target if target.suffix in ('.json', '.mjs') else source.parent / (spec + '.ts')))
           shutil.copy2('prettier.config.js', root / 'prettier.config.js')
           shutil.copy2('.prettierignore', root / '.prettierignore')
           package = json.loads(pathlib.Path('package.json').read_text())
           dependencies = {
-              name: package['devDependencies'][name].lstrip('^~')
-              for name in ['@types/node', '@types/ws', 'ajv', 'ajv-formats', 'json-schema-to-typescript', 'prettier', 'typescript', 'vitest', 'ws']
+              name: {**package['dependencies'], **package['devDependencies']}[name].lstrip('^~')
+              for name in ['@types/node', '@types/ws', 'ajv', 'ajv-formats', 'jsdom', 'json-schema-to-typescript', 'prettier', 'react', 'react-dom', 'typescript', 'vitest', 'ws']
           }
           (root / 'package.json').write_text(json.dumps({'private': True, 'type': 'module', 'devDependencies': dependencies}))
       - run: npm install --ignore-scripts

@@ -32,5 +32,6 @@ export const productOutputs = {
   rust: "crates/nessa-protocol/src/product/generated.rs",
   rustMethods: "crates/nessa-protocol/src/product/methods.rs",
   rustValues: "crates/nessa-product-values/src/generated.rs",
+  appRights: "crates/nessa-types/src/app_rights.rs",
   rustContract: "crates/nessa-protocol/src/product_contract/generated.rs",
 }

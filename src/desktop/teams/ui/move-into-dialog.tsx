@@ -37,19 +37,12 @@ export function MoveIntoDialog({
       }}
       footer={
         <>
-          <Button
-            variant="tinted"
-            size="30"
-            shape="pill"
-            disabled={sending}
-            onClick={onCancel}
-          >
+          <Button variant="tinted" size="30" disabled={sending} onClick={onCancel}>
             Cancel
           </Button>
           <Button
             variant="inverse"
             size="30"
-            shape="pill"
             disabled={!changed || sending}
             onClick={onMove}
           >

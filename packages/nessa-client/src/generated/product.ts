@@ -1237,7 +1237,7 @@ export interface ArtifactReadParams {
 export type ArtifactId = string
 /** One version of an artifact: 1 for the record that minted its id, then one more for each later record, at most 200 (version_cap refuses another). */
 export type ArtifactVersion = number
-/** lease: published by the conversation's agent, or a command, under a lease. person: written by a person from a surface of theirs (artifact.revise). app: saved by an installed app for the person who set it up (artifact.save on the app's own session); the actor is that person and the app is named beside them. */
+/** lease: published by the conversation's agent, or a command, under a lease. person: written by a person from a surface of theirs (artifact.revise). app: written by an installed app for the person who set it up (artifact.save or artifact.revise on the app's own session); the actor is that person and the app is named beside them. */
 export const ArtifactSourceKind = {
   Lease: "lease",
   Person: "person",
@@ -1269,6 +1269,8 @@ export interface ArtifactActor {
   personName?: string
   /** The turn the agent acted in, when kind is agent and a turn was running. */
   executionId?: string
+  /** The installed app that wrote it for that person, by app id. Only on a comment or a reply; a version names its app in source. */
+  app?: string
 }
 /** Read the newest version of one artifact by its id, for an artifact the conversation's view no longer lists among its newest. */
 export interface ArtifactGetParams {
@@ -1427,7 +1429,7 @@ export interface ArtifactUpload {
   /** Exact length of the uploaded bytes. */
   size: number
 }
-/** Record a person's new version of a markdown or HTML artifact. baseVersion must be the newest version (stale_version otherwise). replace is true only when the person chose to keep their own text over blocks someone else changed since their base; the gateway records such a version as an audited replacement listing the blocks it overrides. Bytes equal to the newest add no version. */
+/** Record a new version of a markdown or HTML artifact, by a person or by an installed app with artifacts.change for its person. baseVersion must be the newest version (stale_version otherwise). replace is true only when the person chose to keep their own text over blocks someone else changed since their base; the gateway records such a version as an audited replacement listing the blocks it overrides. Bytes equal to the newest add no version. */
 export interface ArtifactReviseParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
@@ -1453,9 +1455,9 @@ export interface ArtifactWriteResult {
   /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
   change: number
 }
-/** Save a small text file as a new artifact, from an installed app's own session only: the gateway starts a chat in the app's own project for it, owned by the person who set the app up and made for the app, and records the file there as version 1, written by the app for that person. Admitted by the app_call.artifacts policy when the person left artifacts on, and only for the app's own project (app_call.shape). A person's session is refused forbidden. */
+/** Save a small text file as a new artifact, from an installed app's own session only: the gateway starts a chat in the named project for it, owned by the person who set the app up, and records the file there as version 1, written by the app for that person. Admitted by the app_call.right policy while the person leaves artifacts.change on. In a project that is not the app's own it needs artifacts.change.everywhere, and chats.change.everywhere for the chat it starts (app_call.shape). A person's session is refused forbidden. */
 export interface ArtifactSaveParams {
-  /** The app's own project, as nessa/app-context names it. */
+  /** The project it is saved in: the app's own, as nessa/app-context names it, or another of the person's. */
   projectId: string
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
@@ -2366,6 +2368,8 @@ export interface ConversationView {
   modelChangeEffect?: ModelChangeEffect
   /** The conversation's selected catalog model, present whether or not an agent is open. */
   model: string
+  /** The conversation this one is a side chat of (conversation.fork with `side`). Its agent was given that conversation's newest turns, as many as a copy holds, and `handoffs` does not list them. Absent for any other conversation. */
+  sideOf?: string
   /** The org sandbox this conversation runs in, carried by the existing conversation.view event. Absent for a conversation that does not run in an org sandbox. */
   sandbox?: ConversationSandbox
 }
@@ -4168,7 +4172,7 @@ export interface AppReview {
   /** Lowercase hex SHA-256 of the package's exact manifest bytes. The manifest declares every asset's size and digest, so this names the whole package. */
   digest: string
   /** What the app asks to do in Nessa, in a fixed order. Empty for an app that asks for nothing. Installing the app approves exactly these: apps.issueCredential issues a credential that holds them and nothing else. */
-  requestedCapabilities: AppCapability[]
+  requestedCapabilities: AppRight[]
   /** The program a dynamic app runs on this computer while it is open. Absent for a static app, which runs no program. */
   server?: AppServer
   /** What the app asks for on this computer, in a fixed order: running its own program (a dynamic app always asks), notifications, a tray item. Asking grants nothing; the setup sheet asks the person once. */
@@ -4205,24 +4209,38 @@ export type AppDesktopRequest = (typeof AppDesktopRequest)[keyof typeof AppDeskt
 /** What runs a dynamic app's program: Node.js or Bun, as installed on this computer. */
 export const AppServerRuntime = { Node: "node", Bun: "bun" } as const
 export type AppServerRuntime = (typeof AppServerRuntime)[keyof typeof AppServerRuntime]
-/** One thing an app may do. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: start chats in the app's own project (conversation.create with its channelId), open tabs beside the app: web pages, and chats of its own project (tab.open), and have the window open a chat the app may read (reference.open). readOthers: list, read and page through every chat the person owns (critical). allChats: what readOthers admits, and start, fork, send to, steer and stop any chat the person owns, those with full access included (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). records: keep its own records on this gateway, and let agents in its own project read and write them (record.list, record.read, record.write, record.delete). Without readOthers or allChats an app sees only conversations it created and those in its own project. github is asked for on the setup sheet but no method honours it yet: holding one admits nothing more. */
-export const AppCapability = {
-  List: "list",
-  Read: "read",
-  Create: "create",
-  Subscribe: "subscribe",
-  Stop: "stop",
-  Send: "send",
-  Issues: "issues",
-  AllIssues: "allIssues",
-  Artifacts: "artifacts",
-  Tabs: "tabs",
-  ReadOthers: "readOthers",
-  AllChats: "allChats",
-  Github: "github",
-  Records: "records",
+/** One right an app may hold: a group of methods, whether it may read or change there, and how far it reaches. Which methods a group holds is the right each method names in manifest.json. A right to change includes reading. Without everywhere a right covers the app's own work: the chats it started and those in its project, its project's issues, and its own records. With everywhere it covers all of that kind its person has. A group with nothing that is the app's own, such as usage, reaches only everywhere. Such a right is critical: off until the person turns it on. chats.change.everywhere includes chats whose agent has full access to this computer, and starting one so. */
+export const AppRight = {
+  ChatsRead: "chats.read",
+  ChatsChange: "chats.change",
+  ChatsReadEverywhere: "chats.read.everywhere",
+  ChatsChangeEverywhere: "chats.change.everywhere",
+  IssuesRead: "issues.read",
+  IssuesChange: "issues.change",
+  IssuesReadEverywhere: "issues.read.everywhere",
+  IssuesChangeEverywhere: "issues.change.everywhere",
+  ArtifactsRead: "artifacts.read",
+  ArtifactsChange: "artifacts.change",
+  ArtifactsReadEverywhere: "artifacts.read.everywhere",
+  ArtifactsChangeEverywhere: "artifacts.change.everywhere",
+  RecordsRead: "records.read",
+  RecordsChange: "records.change",
+  WorkspaceChange: "workspace.change",
+  WorkspaceReadEverywhere: "workspace.read.everywhere",
+  WorkspaceChangeEverywhere: "workspace.change.everywhere",
+  DevicesReadEverywhere: "devices.read.everywhere",
+  DevicesChangeEverywhere: "devices.change.everywhere",
+  UsageReadEverywhere: "usage.read.everywhere",
+  UsageChangeEverywhere: "usage.change.everywhere",
+  AgentsRead: "agents.read",
+  AgentsChangeEverywhere: "agents.change.everywhere",
+  ProjectsRead: "projects.read",
+  ProjectsChange: "projects.change",
+  ProjectsReadEverywhere: "projects.read.everywhere",
+  ProjectsChangeEverywhere: "projects.change.everywhere",
+  Everything: "everything",
 } as const
-export type AppCapability = (typeof AppCapability)[keyof typeof AppCapability]
+export type AppRight = (typeof AppRight)[keyof typeof AppRight]
 /** Where a list of an app's records stopped. Give it back as it was answered. */
 export interface AppRecordCursor {
   /** The revision reached. */
@@ -4241,7 +4259,7 @@ export interface AppRecord {
   /** The chat whose agent wrote this revision. Absent when the app's own page wrote it. */
   conversationId?: string
 }
-/** List the app's records in the order they were last written, so that listing again after the answered cursor answers only what changed since. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden. */
+/** List the app's records in the order they were last written, so that listing again after the answered cursor answers only what changed since. From an installed app's own session only, admitted by the app_call.right policy while the person leaves records.read on; a person's session is refused forbidden. */
 export interface AppRecordListParams {
   /** Only records whose key begins with this, whole segments ending in `/`. Absent or empty lists every record. */
   prefix?: string
@@ -4259,7 +4277,7 @@ export interface AppRecordListResult {
   /** The cursor given was from before a record was deleted, so this page starts from the first record: forget what earlier pages answered. */
   restarted: boolean
 }
-/** Read one of the app's records. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden. */
+/** Read one of the app's records. From an installed app's own session only, admitted by the app_call.right policy while the person leaves records.read on; a person's session is refused forbidden. */
 export interface AppRecordReadParams {
   /** The record's key: one to 16 segments joined by `/`, unique in the app. */
   key: string
@@ -4269,7 +4287,7 @@ export interface AppRecordReadResult {
   /** The record. Absent when the key holds none. */
   record?: AppRecord
 }
-/** Keep a value at a key, in place of what is there. When the answer is lost, read the record to learn whether it landed. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden. */
+/** Keep a value at a key, in place of what is there. When the answer is lost, read the record to learn whether it landed. From an installed app's own session only, admitted by the app_call.right policy while the person leaves records.change on; a person's session is refused forbidden. */
 export interface AppRecordWriteParams {
   /** The record's key: one to 16 segments joined by `/`, unique in the app. */
   key: string
@@ -4283,7 +4301,7 @@ export interface AppRecordWriteResult {
   /** The app's revision at this write. Each write takes the next one, and none is used twice. */
   revision: number
 }
-/** Delete one of the app's records. It is in the apps audit before it happens and with its outcome. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden. */
+/** Delete one of the app's records. It is in the apps audit before it happens and with its outcome. From an installed app's own session only, admitted by the app_call.right policy while the person leaves records.change on; a person's session is refused forbidden. */
 export interface AppRecordDeleteParams {
   /** The record's key: one to 16 segments joined by `/`, unique in the app. */
   key: string
@@ -4298,7 +4316,7 @@ export interface AppRecordDeleteResult {
 /** What an app's reference may name. chat: a conversation, by conversationId. */
 export const ReferenceKind = { Chat: "chat" } as const
 export type ReferenceKind = (typeof ReferenceKind)[keyof typeof ReferenceKind]
-/** A thing the app asks the person's window to show. From an installed app's own session only, admitted by the app_call.references policy while the person leaves tabs on; a person's session is refused forbidden. A chat the app may not read and one that does not exist are both not_found. */
+/** A thing the app asks the person's window to show. From an installed app's own session only, admitted by the app_call.right policy while the person leaves workspace.change on; a person's session is refused forbidden. A chat the app may not read and one that does not exist are both not_found. */
 export interface ReferenceOpenParams {
   /** What kind of thing it names. */
   kind: ReferenceKind
@@ -4359,7 +4377,7 @@ export interface AppsInstallParams {
   /** The digest the owner was shown and approved. A package whose digest differs is refused app_review_stale. */
   reviewedDigest: string
   /** What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts. Absent turns nothing off. */
-  turnedOff?: AppCapability[]
+  turnedOff?: AppRight[]
   /** The person left the sheet's Show in the sidebar on: the app is pinned in the same write as the installed row. Counts only for a package with a view that asks for the sidebar. Absent pins nothing. */
   mountedSidebar?: boolean
 }
@@ -4412,9 +4430,9 @@ export interface AppsPermissionsParams {
 /** An installed app's permissions in Nessa, as they stand. */
 export interface AppsPermissionsResult {
   /** What the installed package asks for, in a fixed order. Empty for an app that asks for nothing. */
-  requested: AppCapability[]
+  requested: AppRight[]
   /** Which of those the person turned off. */
-  turnedOff: AppCapability[]
+  turnedOff: AppRight[]
 }
 /** Turn one of an installed app's permissions off, or back on, from its settings (apps.setPermission). The app's live credentials are revoked, so the next one issued holds only what is on; nothing is asked again. */
 export interface AppsSetPermissionParams {
@@ -4423,7 +4441,7 @@ export interface AppsSetPermissionParams {
   /** The installed app. */
   appId: string
   /** The permission to turn off or on. */
-  permission: AppCapability
+  permission: AppRight
   /** true turns it back on; false turns it off. */
   on: boolean
 }
@@ -4432,7 +4450,7 @@ export interface AppsSetPermissionResult {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** Every permission now turned off. */
-  turnedOff: AppCapability[]
+  turnedOff: AppRight[]
 }
 /** The updated installed app after apps.setMounted. */
 export interface AppsSetMountedResult {
@@ -4456,7 +4474,7 @@ export interface AppsUpdateParams {
   /** The digest the person was shown on the setup sheet and approved. Absent asks the gateway whether the version installs on its check alone. A package whose digest differs is refused app_review_stale. */
   reviewedDigest?: string
   /** With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts. Absent turns nothing off. Without reviewedDigest it is refused as invalid_request: what was off stays off. */
-  turnedOff?: AppCapability[]
+  turnedOff?: AppRight[]
 }
 /** What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what the person has off now that the version still asks for, so the setup sheet opens with them off, and added names what it asks for the first time. */
 export interface AppsUpdateResult {
@@ -4465,9 +4483,9 @@ export interface AppsUpdateResult {
   review: AppReview
   app?: InstalledApp
   /** When the version asks again, what the person has turned off now that it still requests. */
-  turnedOff?: AppCapability[]
+  turnedOff?: AppRight[]
   /** When the version asks again, what it requests that the installed version did not. */
-  added?: AppCapability[]
+  added?: AppRight[]
 }
 /** Every installed app, in identity order (apps.installed). An empty list means none is installed. */
 export interface AppsInstalledResult {
@@ -4494,7 +4512,7 @@ export interface AppCatalogueEntry {
   /** Who vouches for the version, as Cedar answers it now. A version Cedar answers blocked is not listed. */
   trust: AppCatalogueTrust
   /** What the version asks to do in Nessa, in a fixed order. */
-  requestedCapabilities: AppCapability[]
+  requestedCapabilities: AppRight[]
   /** What the version asks for on this computer, in a fixed order. */
   desktop: AppDesktopRequest[]
   /** The digest of the installed version this one updates (apps.update). Absent for an app that is not installed, which this version would add (apps.install). */
@@ -4593,7 +4611,7 @@ export interface AppsIssueCredentialResult {
   /** When the credential stops working, in Unix seconds. */
   expiresAt: number
   /** What the credential lets the app do, in a fixed order. */
-  capabilities: AppCapability[]
+  capabilities: AppRight[]
 }
 /** Revoke every credential issued to one app (apps.revokeCredentials). A session signed in with one is ended at its next request. apps.uninstall does this too. */
 export interface AppsRevokeCredentialsParams {
@@ -7113,6 +7131,10 @@ export interface ConversationForkParams {
   requestId: string
   /** The conversation to copy, which must be the caller's own. */
   sourceConversationId: string
+  /** What the new conversation is called, as conversation.rename takes a title. Omitted, it has the source's title. A retry of the request does not change it. */
+  title?: string
+  /** Make it a side chat of the source: its agent is given the copied turns, and its view names the source as `sideOf` and shows only what is said in it. Omitted, it is false. A retry of the request does not change it. */
+  side?: boolean
 }
 /** Durably confirmed model and approval preset, with native effect timing. */
 export interface ConversationSetModelResult {
@@ -7658,6 +7680,22 @@ export interface WorkspaceAnswerParams {
 export interface WorkspaceAnswerResult {
   /** False when the command was not this connection's to answer, was answered already, or nobody waits for it now. */
   settled: boolean
+}
+/** One desktop window the person has open, as it last published itself. */
+export interface WorkspaceOpenWindow {
+  /** The window's own id, which workspace.arrange and workspace.closePane take. */
+  windowId: string
+  /** The publication that shows it. */
+  revision: number
+  /** What it shows. */
+  window: WorkspaceWindow
+}
+/** The answer to workspace.read: every desktop window the person has open, the most recently published first. A pane names its conversation by id only; reading that conversation is asked for separately. */
+export interface WorkspaceReadResult {
+  /** The windows. Empty when none is open. */
+  windows: WorkspaceOpenWindow[]
+  /** False when older windows were left out because they would not fit one message. */
+  complete: boolean
 }
 /** Change what one of the person's desktop windows shows (workspace.arrange), as a click there would: nothing is taken off the screen, and each change is undone the same way. The window carries it out by its own rules and the answer comes once it has published what it shows after. Audited, as each window change is. */
 export interface WorkspaceArrangeParams {
@@ -10529,6 +10567,8 @@ export interface NessaCloudSignInState {
   provider?: NessaCloudProvider
   /** When failed: why the attempt ended without saving a connection. */
   cause?: NessaCloudSignInCause
+  /** When failed because this computer could not save the connection or its record: the id of the sign-in's run, shown to the person as the error code. */
+  runId?: string
 }
 /** Secret-free Nessa Cloud account status. */
 export interface NessaCloudStatus {
@@ -12225,7 +12265,7 @@ export interface CloudUsage {
 /** A kind of tab an installed app may ask for. page: a web page. chat: a chat in the app's own project. */
 export const TabKind = { Page: "page", Chat: "chat" } as const
 export type TabKind = (typeof TabKind)[keyof typeof TabKind]
-/** Ask to open one tab beside the app, from an installed app's own session only. The gateway decides and opens nothing itself; the window opens the tab on a yes. Admitted by the app_call.tabs policy when the person left tabs on, and what it names by app_call.shape. Exactly the field its kind needs is given, or the ask is invalid_request. A person's session is refused forbidden. */
+/** Ask to open one tab beside the app, from an installed app's own session only. The gateway decides and opens nothing itself; the window opens the tab on a yes. Admitted when the person left workspace.change on, and what it names by app_call.shape. Exactly the field its kind needs is given, or the ask is invalid_request. A person's session is refused forbidden. */
 export interface TabOpenParams {
   /** What to open. */
   kind: TabKind
@@ -12248,6 +12288,270 @@ export const TabErrorCode = {
   TemporarilyUnavailable: "temporarily_unavailable",
 } as const
 export type TabErrorCode = (typeof TabErrorCode)[keyof typeof TabErrorCode]
+/** A provider that rents GPU machines. */
+export const ComputeCloud = { Modal: "modal", Lambda: "lambda" } as const
+export type ComputeCloud = (typeof ComputeCloud)[keyof typeof ComputeCloud]
+/** Why a compute method did not do what was asked. compute_not_configured: this gateway rents no machines. compute_not_connected: no account of that provider is saved. compute_already_connected: disconnect the saved account first. compute_in_use: the account still has machines of Nessa's, or something is starting there, so it cannot be disconnected yet. compute_key_refused, compute_account_refused, compute_quota, compute_no_room, compute_rejected: the provider said no, and nothing was changed. compute_shape_not_offered: the provider has no such machine. compute_out_of_bounds: a size, time or script outside the limits. compute_group_differs, compute_job_differs: the name is in use for something else. compute_not_found: no such group, machine or job. compute_unavailable: nothing was changed; ask again. compute_uncertain: it may have happened; asking the same again is safe for every method but compute.run. compute_left_running: the start failed and machines of it may still run; stop the group. compute_unrecorded: the record could not be kept. Nothing new was started; what was asked to end may have ended. compute_storage_unavailable: the vault could not save or delete the account; compute.accounts says whether it is saved. vault_locked: unlock Nessa first. */
+export const ComputeErrorCode = {
+  ComputeNotConfigured: "compute_not_configured",
+  ComputeNotConnected: "compute_not_connected",
+  ComputeAlreadyConnected: "compute_already_connected",
+  ComputeInUse: "compute_in_use",
+  ComputeKeyRefused: "compute_key_refused",
+  ComputeAccountRefused: "compute_account_refused",
+  ComputeQuota: "compute_quota",
+  ComputeNoRoom: "compute_no_room",
+  ComputeShapeNotOffered: "compute_shape_not_offered",
+  ComputeOutOfBounds: "compute_out_of_bounds",
+  ComputeGroupDiffers: "compute_group_differs",
+  ComputeJobDiffers: "compute_job_differs",
+  ComputeRejected: "compute_rejected",
+  ComputeNotFound: "compute_not_found",
+  ComputeUnavailable: "compute_unavailable",
+  ComputeUncertain: "compute_uncertain",
+  ComputeLeftRunning: "compute_left_running",
+  ComputeUnrecorded: "compute_unrecorded",
+  ComputeStorageUnavailable: "compute_storage_unavailable",
+  VaultLocked: "vault_locked",
+} as const
+export type ComputeErrorCode = (typeof ComputeErrorCode)[keyof typeof ComputeErrorCode]
+/** Whether a provider's account is connected. The keys are never returned. */
+export interface ComputeAccount {
+  /** The provider. */
+  cloud: ComputeCloud
+  /** Whether an account is saved in the gateway's vault. */
+  connected: boolean
+  /** Why Nessa could not end machines whose time is up when it last tried, a minute ago or less. They may still run and cost money. Left out when it could, and when the provider does it itself. */
+  sweepProblem?: string
+  /** Whether the provider ends a machine when its time is up. When false, only a running, unlocked gateway does, and a machine costs money until then. */
+  endsMachinesItself: boolean
+}
+/** Every provider and whether it is connected (compute.accounts, compute.connect, compute.disconnect). */
+export interface ComputeAccounts {
+  /** One entry for each provider. */
+  accounts: ComputeAccount[]
+  /** Every provider is included. */
+  complete: true
+}
+/** Check a provider's key and save it in the gateway's vault (compute.connect). */
+export interface ComputeConnectParams {
+  /** The provider. */
+  cloud: ComputeCloud
+  /** Modal's token ID. Left out for Lambda, whose key has no ID. */
+  keyId?: string
+  /** Modal's token secret, or Lambda's API key. */
+  key: string
+}
+/** Forget a provider's account (compute.disconnect). Refused with compute_in_use while it has machines of Nessa's. */
+export interface ComputeDisconnectParams {
+  /** The provider. */
+  cloud: ComputeCloud
+  /** Forget the account even though the provider refuses its key or the account itself, so that Nessa cannot tell whether machines still run there and cost money. Left out, that is refused with the provider's reason. */
+  leaveMachines?: boolean
+}
+/** Names one provider. */
+export interface ComputeCloudParams {
+  /** The provider. */
+  cloud: ComputeCloud
+}
+/** A shape of machine a provider rents. */
+export interface ComputeOffer {
+  /** The name compute.start takes. */
+  shape: string
+  /** The GPU. Left out for a machine without one. */
+  gpu?: string
+  /** How many GPUs one machine has. */
+  gpus: number
+  /** Price of one machine in US cents an hour. Left out when the provider does not say. */
+  centsPerHour?: number
+  /** Regions with room now. Left out when the provider does not say. */
+  regions?: string[]
+}
+/** What a provider rents now (compute.offers). */
+export interface ComputeOffers {
+  /** The shapes. */
+  offers: ComputeOffer[]
+  /** False when some were left out because the answer would not fit one frame. */
+  complete: boolean
+}
+/** broken: the machine failed, or Nessa's labels on it cannot be read. It still costs money until it is stopped. */
+export const ComputeMachineState = {
+  Starting: "starting",
+  Ready: "ready",
+  Stopping: "stopping",
+  Broken: "broken",
+} as const
+export type ComputeMachineState =
+  (typeof ComputeMachineState)[keyof typeof ComputeMachineState]
+/** One rented machine. */
+export interface ComputeMachine {
+  /** Its place in the group, from 0. 65535 when its labels cannot be read. */
+  machine: number
+  /** The provider's own ID. */
+  id: string
+  /** Its shape. */
+  shape: string
+  /** Its region, when known. */
+  region?: string
+  /** Its state now. */
+  state: ComputeMachineState
+  /** When its time is up, in Unix seconds. 0 when its labels cannot be read. */
+  endsAt: number
+}
+/** A group of equal machines, read from the provider. */
+export interface ComputeGroup {
+  /** Its name. */
+  group: string
+  /** Whether every machine is ready. */
+  ready: boolean
+  /** Its machines, in order. */
+  machines: ComputeMachine[]
+  /** False when some were left out because the answer would not fit one frame. */
+  complete: boolean
+}
+/** A group without its machines. */
+export interface ComputeGroupSummary {
+  /** Its name. */
+  group: string
+  /** How many machines it has. */
+  machines: number
+  /** Whether every machine is ready. */
+  ready: boolean
+  /** When the first of them runs out of time, in Unix seconds. */
+  endsAt: number
+}
+/** The groups that run at a provider (compute.groups). */
+export interface ComputeGroups {
+  /** By name. */
+  groups: ComputeGroupSummary[]
+  /** False when some were left out because the answer would not fit one frame. */
+  complete: boolean
+}
+/** Names one group. */
+export interface ComputeGroupParams {
+  /** The provider. */
+  cloud: ComputeCloud
+  /** The group: up to 40 lower-case letters, digits and dashes. */
+  group: string
+}
+/** Start a group of equal machines, whole or not at all (compute.start). Asking the same again answers the same group. It costs the account's money until the group is stopped or its time is up. */
+export interface ComputeStartParams {
+  /** The provider. */
+  cloud: ComputeCloud
+  /** The group: up to 40 lower-case letters, digits and dashes. */
+  group: string
+  /** How many machines. */
+  size: number
+  /** A shape from compute.offers. */
+  shape: string
+  /** A region. Left out, one with room is taken. */
+  region?: string
+  /** What the machine starts with: a container image at Modal, an image family at Lambda. Left out, the provider's usual one. */
+  image?: string
+  /** How long the machines may run. Modal allows a day, Lambda 30 days. */
+  seconds: number
+}
+/** A stopped group (compute.stop). */
+export interface ComputeStopResult {
+  /** How many machines were stopped. 0 when the group did not run. */
+  stopped: number
+}
+/** The addresses a group's machines reach each other by (compute.addresses). */
+export interface ComputeAddresses {
+  /** In the order of the machines. */
+  addresses: ComputeAddress[]
+  /** False when some were left out because the answer would not fit one frame. */
+  complete: boolean
+}
+/** One machine's private address. */
+export interface ComputeAddress {
+  /** The machine's place in its group, from 0. */
+  machine: number
+  /** An IP address. Left out when the machine has none. */
+  address?: string
+}
+/** Run a short script on one machine and wait for its end (compute.run). Longer work is a job. */
+export interface ComputeRunParams {
+  /** The provider. */
+  cloud: ComputeCloud
+  /** The group: up to 40 lower-case letters, digits and dashes. */
+  group: string
+  /** The machine's place in its group, from 0. */
+  machine: number
+  /** A POSIX shell script. */
+  script: string
+  /** Bytes for the script's standard input, base64: at most 24 KiB of them. */
+  input?: string
+  /** How long the script may take. */
+  seconds: number
+}
+/** How a script ended. */
+export interface ComputeRunResult {
+  /** Its exit code. */
+  code: number
+  /** The start of what it wrote to standard output, base64. */
+  stdout: string
+  /** The start of what it wrote to standard error, base64. */
+  stderr: string
+  /** Whether some of either is left out. */
+  cut: boolean
+}
+/** Start a long script on one machine and return at once (compute.startJob). Asking the same again answers the same run. */
+export interface ComputeStartJobParams {
+  /** The provider. */
+  cloud: ComputeCloud
+  /** The group: up to 40 lower-case letters, digits and dashes. */
+  group: string
+  /** The machine's place in its group, from 0. */
+  machine: number
+  /** The job's name on that machine: up to 40 lower-case letters, digits and dashes. */
+  job: string
+  /** A POSIX shell script. */
+  script: string
+}
+/** Read a job's state and a part of its output (compute.readJob). */
+export interface ComputeReadJobParams {
+  /** The provider. */
+  cloud: ComputeCloud
+  /** The group: up to 40 lower-case letters, digits and dashes. */
+  group: string
+  /** The machine's place in its group, from 0. */
+  machine: number
+  /** The job's name on that machine: up to 40 lower-case letters, digits and dashes. */
+  job: string
+  /** The first byte of output to answer. */
+  from: number
+}
+/** Names one job. */
+export interface ComputeJobParams {
+  /** The provider. */
+  cloud: ComputeCloud
+  /** The group: up to 40 lower-case letters, digits and dashes. */
+  group: string
+  /** The machine's place in its group, from 0. */
+  machine: number
+  /** The job's name on that machine: up to 40 lower-case letters, digits and dashes. */
+  job: string
+}
+/** lost: it ended without saying how, for example because the machine restarted. */
+export const ComputeJobState = {
+  Running: "running",
+  Ended: "ended",
+  Stopped: "stopped",
+  Lost: "lost",
+} as const
+export type ComputeJobState = (typeof ComputeJobState)[keyof typeof ComputeJobState]
+/** A job's state and a part of its output. */
+export interface ComputeJobRead {
+  /** Its state now. */
+  state: ComputeJobState
+  /** Its exit code, once ended. */
+  code?: number
+  /** Output from the byte asked for, base64. Ask again from the next byte for more. */
+  output: string
+  /** How much output there is so far. */
+  outputBytes: number
+}
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
 export const nessaRelay = "relay.nessalabs.ai:443" as const
@@ -12325,7 +12629,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 444,
+  maxReadyMethods: 458,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -12758,6 +13062,7 @@ export const ProductMethod = {
   ConversationRevokePermissionRule: "conversation.revokePermissionRule",
   WorkspacePublish: "workspace.publish",
   WorkspaceAnswer: "workspace.answer",
+  WorkspaceRead: "workspace.read",
   WorkspaceArrange: "workspace.arrange",
   WorkspaceClosePane: "workspace.closePane",
   ChannelCreate: "channel.create",
@@ -13011,6 +13316,19 @@ export const ProductMethod = {
   AccountKeySetServerAccess: "accountKey.setServerAccess",
   AccountKeyUnlocks: "accountKey.unlocks",
   NessaCloudUsage: "nessaCloud.usage",
+  ComputeAccounts: "compute.accounts",
+  ComputeConnect: "compute.connect",
+  ComputeDisconnect: "compute.disconnect",
+  ComputeOffers: "compute.offers",
+  ComputeGroups: "compute.groups",
+  ComputeGroup: "compute.group",
+  ComputeStart: "compute.start",
+  ComputeStop: "compute.stop",
+  ComputeAddresses: "compute.addresses",
+  ComputeRun: "compute.run",
+  ComputeStartJob: "compute.startJob",
+  ComputeReadJob: "compute.readJob",
+  ComputeStopJob: "compute.stopJob",
 } as const
 export const ProductEvent = {
   SessionChallenge: "session.challenge",
@@ -13038,6 +13356,90 @@ export const ProductEvent = {
   DocPresence: "doc.presence",
   DocEnded: "doc.ended",
 } as const
+/** Every right each right gives, itself among them. */
+export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> = {
+  "chats.read": ["chats.read"],
+  "chats.change": ["chats.read", "chats.change"],
+  "chats.read.everywhere": ["chats.read", "chats.read.everywhere"],
+  "chats.change.everywhere": [
+    "chats.read",
+    "chats.change",
+    "chats.read.everywhere",
+    "chats.change.everywhere",
+  ],
+  "issues.read": ["issues.read"],
+  "issues.change": ["issues.read", "issues.change"],
+  "issues.read.everywhere": ["issues.read", "issues.read.everywhere"],
+  "issues.change.everywhere": [
+    "issues.read",
+    "issues.change",
+    "issues.read.everywhere",
+    "issues.change.everywhere",
+  ],
+  "artifacts.read": ["artifacts.read"],
+  "artifacts.change": ["artifacts.read", "artifacts.change"],
+  "artifacts.read.everywhere": ["artifacts.read", "artifacts.read.everywhere"],
+  "artifacts.change.everywhere": [
+    "artifacts.read",
+    "artifacts.change",
+    "artifacts.read.everywhere",
+    "artifacts.change.everywhere",
+  ],
+  "records.read": ["records.read"],
+  "records.change": ["records.read", "records.change"],
+  "workspace.change": ["workspace.change"],
+  "workspace.read.everywhere": ["workspace.read.everywhere"],
+  "workspace.change.everywhere": [
+    "workspace.change",
+    "workspace.read.everywhere",
+    "workspace.change.everywhere",
+  ],
+  "devices.read.everywhere": ["devices.read.everywhere"],
+  "devices.change.everywhere": ["devices.read.everywhere", "devices.change.everywhere"],
+  "usage.read.everywhere": ["usage.read.everywhere"],
+  "usage.change.everywhere": ["usage.read.everywhere", "usage.change.everywhere"],
+  "agents.read": ["agents.read"],
+  "agents.change.everywhere": ["agents.read", "agents.change.everywhere"],
+  "projects.read": ["projects.read"],
+  "projects.change": ["projects.read", "projects.change"],
+  "projects.read.everywhere": ["projects.read", "projects.read.everywhere"],
+  "projects.change.everywhere": [
+    "projects.read",
+    "projects.change",
+    "projects.read.everywhere",
+    "projects.change.everywhere",
+  ],
+  everything: [
+    "chats.read",
+    "chats.change",
+    "chats.read.everywhere",
+    "chats.change.everywhere",
+    "issues.read",
+    "issues.change",
+    "issues.read.everywhere",
+    "issues.change.everywhere",
+    "artifacts.read",
+    "artifacts.change",
+    "artifacts.read.everywhere",
+    "artifacts.change.everywhere",
+    "records.read",
+    "records.change",
+    "workspace.change",
+    "workspace.read.everywhere",
+    "workspace.change.everywhere",
+    "devices.read.everywhere",
+    "devices.change.everywhere",
+    "usage.read.everywhere",
+    "usage.change.everywhere",
+    "agents.read",
+    "agents.change.everywhere",
+    "projects.read",
+    "projects.change",
+    "projects.read.everywhere",
+    "projects.change.everywhere",
+    "everything",
+  ],
+}
 export const ProductHandshakeMethod = "session.authenticate" as const
 export const productReadyMethods = [
   "auth.session",
@@ -13231,6 +13633,7 @@ export const productReadyMethods = [
   "conversation.revokePermissionRule",
   "workspace.publish",
   "workspace.answer",
+  "workspace.read",
   "workspace.arrange",
   "workspace.closePane",
   "channel.create",
@@ -13484,6 +13887,19 @@ export const productReadyMethods = [
   "accountKey.setServerAccess",
   "accountKey.unlocks",
   "nessaCloud.usage",
+  "compute.accounts",
+  "compute.connect",
+  "compute.disconnect",
+  "compute.offers",
+  "compute.groups",
+  "compute.group",
+  "compute.start",
+  "compute.stop",
+  "compute.addresses",
+  "compute.run",
+  "compute.startJob",
+  "compute.readJob",
+  "compute.stopJob",
 ] as const
 /** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. Writing to a conversation — an answer, an upload, an app's calls — asks for conversation.write; reading its records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage. */
 export const productMethodGrants = {
@@ -13679,6 +14095,7 @@ export const productMethodGrants = {
   "conversation.revokePermissionRule": "conversation.write",
   "workspace.publish": "conversation.write",
   "workspace.answer": "conversation.write",
+  "workspace.read": "conversation.write",
   "workspace.arrange": "conversation.write",
   "workspace.closePane": "conversation.write",
   "channel.create": "conversation.write",
@@ -13932,4 +14349,17 @@ export const productMethodGrants = {
   "accountKey.setServerAccess": "accountKey.manage",
   "accountKey.unlocks": "accountKey.read",
   "nessaCloud.usage": "credential.manage",
+  "compute.accounts": "credential.manage",
+  "compute.connect": "credential.manage",
+  "compute.disconnect": "credential.manage",
+  "compute.offers": "credential.manage",
+  "compute.groups": "credential.manage",
+  "compute.group": "credential.manage",
+  "compute.start": "credential.manage",
+  "compute.stop": "credential.manage",
+  "compute.addresses": "credential.manage",
+  "compute.run": "credential.manage",
+  "compute.startJob": "credential.manage",
+  "compute.readJob": "credential.manage",
+  "compute.stopJob": "credential.manage",
 } as const

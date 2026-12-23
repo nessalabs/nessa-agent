@@ -374,13 +374,9 @@ the place. `moving` in `names.json` lists them.
   person's Nessa Cloud account. It takes in `copies.listComputers`,
   `accountKey.listDevices` and `accountKey.removeDevice`. Approving a new device
   stays with the account key. The machines area doesn't use the word.
-
-- **What main brings.** `comingMethods` holds rows for `workspace.read` and the
-  thirteen `compute.*` calls. When main is merged, the check asks to move each
-  to `methods` and to compare every right with the one main declares. Four `compute` lists
-  then answer `items`, and main's type `AppRight` is `PluginRight`. A method
-  nobody has named yet fails the check with its name. `window.openTab` goes then,
-  because on main a page opens its own tabs through `window.nessa`.
+- **What another branch brings.** A row in `comingMethods` names a call before it is
+  here. When it arrives, the check asks to move the row to `methods`. A method nobody
+  has named yet fails the check with its name.
 
 ## What the rename script can't do alone
 

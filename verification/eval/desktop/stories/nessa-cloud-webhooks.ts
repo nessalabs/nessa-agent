@@ -118,6 +118,8 @@ export default story(
     const registeredHooks = new Map<string, { inboxPk: Buffer; sigHeader: string }>()
     const activeSockets = new Set<WebSocket>()
     const ackedSeqs: number[] = []
+    const runsRefused: string[] = []
+    let isDown = false
 
     const { WebSocketServer } = await import("ws")
     const wss = new WebSocketServer({ noServer: true })
@@ -239,6 +241,11 @@ export default story(
       }
 
       if (req.method === "DELETE" && parsed.pathname.startsWith("/v1/hooks/")) {
+        if (isDown) {
+          runsRefused.push(String(req.headers["x-request-id"]))
+          res.writeHead(503).end()
+          return
+        }
         const hookId = parsed.pathname.slice("/v1/hooks/".length)
         registeredHooks.delete(hookId)
         res
@@ -359,15 +366,11 @@ export default story(
       )
       await labelInput.fill("GitHub PR webhook")
       const convChoice = page.locator('[data-webhooks="conversation-choice"]')
-      if ((await convChoice.count()) > 0) {
-        if ((await convChoice.getAttribute("data-choice")) !== conversationId) {
-          await convChoice.click()
-          await page
-            .locator(`[role="menuitemradio"][data-value="${conversationId}"]`)
-            .click()
-        }
-      } else {
-        await page.locator('[data-webhooks="conversation-input"]').fill(conversationId)
+      if ((await convChoice.getAttribute("data-choice")) !== conversationId) {
+        await convChoice.click()
+        await page
+          .locator(`[role="menuitemradio"][data-value="${conversationId}"]`)
+          .click()
       }
       await page.locator('[data-webhooks="submit-create"]').click()
 
@@ -458,9 +461,21 @@ export default story(
         "Target conversation to contain admitted encrypted webhook turn",
       )
 
+      const confirmRevoke = page.locator('[data-webhooks="confirm-revoke"]')
+      isDown = true
       await page.locator(`[data-webhooks="more-${hookId}"]`).click()
       await page.locator(`[data-webhooks="revoke-${hookId}"]`).click()
-      const confirmRevoke = page.locator('[data-webhooks="confirm-revoke"]')
+      await confirmRevoke.click()
+      const code = page.locator('[data-setting="webhooks"] .cloud-error-code code')
+      const shown = await code.innerText()
+      assert.ok(
+        runsRefused.includes(shown.replaceAll("-", "")),
+        "[DEVRUN-008] the cloud was asked under the code on the page",
+      )
+      isDown = false
+
+      await page.locator(`[data-webhooks="more-${hookId}"]`).click()
+      await page.locator(`[data-webhooks="revoke-${hookId}"]`).click()
       await waitFor(
         () => confirmRevoke.count(),
         (count) => count === 1,

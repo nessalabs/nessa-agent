@@ -112,8 +112,18 @@ export function hostBundle(
   const processes = systemProcesses()
   const tree = join(scratch, `runtime-${version}`)
   mkdirSync(tree, { recursive: true })
-  copyFileSync(broken ? "/bin/false" : nessa, join(tree, "nessa"))
-  chmodSync(join(tree, "nessa"), 0o755)
+  const program = join(tree, "nessa")
+  if (broken) copyFileSync("/bin/false", program)
+  else {
+    const stripped = processes.run(
+      "strip",
+      ["-o", program, nessa],
+      { PATH: process.env.PATH ?? "" },
+      `eval-host-bundle-${process.pid}`,
+    )
+    if (stripped.status !== 0) throw new Error(`strip failed: ${stripped.stderr}`)
+  }
+  chmodSync(program, 0o755)
   writeFileSync(join(tree, "version.txt"), version)
   for (const name of ["nessa-mcp", "node"]) {
     writeFileSync(join(tree, name), "#!/bin/sh\nexit 0\n", { mode: 0o755 })

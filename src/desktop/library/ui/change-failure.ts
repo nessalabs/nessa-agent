@@ -1,4 +1,5 @@
 import { useCallback, useEffect } from "react"
+import { withCode } from "../../cloud/ui/code-toast"
 import { refusalOf, type CloudRefusal } from "../../cloud/model/refusal"
 import type { Shown } from "../../teams/model/team-reads"
 import type { HeldChange } from "../../cloud/model/held"
@@ -50,7 +51,10 @@ export function useChangeFailure<C>(
       try {
         await run()
       } catch (error) {
-        raise({ key, title: titleOf(change), body: refusalWords(refusalOf(error)) })
+        const refusal = refusalOf(error)
+        raise(
+          withCode({ key, title: titleOf(change), body: refusalWords(refusal) }, refusal),
+        )
         throw error
       }
     },

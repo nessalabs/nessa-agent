@@ -18,7 +18,6 @@ use crate::mcp_servers::{
         built_in_digest, read_line, write_line, Answer, ConversationGrants, Hello, OsTokens, Relay,
     },
 };
-use nessa_auth::application::app_credential::AppCapability;
 use nessa_auth::domain::PrincipalId;
 #[cfg(unix)]
 use nessa_sdk::{
@@ -44,6 +43,7 @@ use nessa_sdk::{
     },
     domain::agent_execution::executions::{ExecutionId, ExecutionOutcome, Initiation},
 };
+use nessa_types::app_rights::AppRight;
 #[cfg(unix)]
 use serde_json::{json, Value};
 use std::sync::{
@@ -119,9 +119,9 @@ async fn source_admission_preserves_the_running_owner_actor_and_target() {
     retire(service, storage, metadata).await;
 }
 
-struct Holds(Mutex<Vec<AppCapability>>);
+struct Holds(Mutex<Vec<AppRight>>);
 impl crate::application::AppHoldings for Holds {
-    fn holds<'a>(&'a self, app: &'a PrincipalId) -> ConversationFuture<'a, Vec<AppCapability>> {
+    fn holds<'a>(&'a self, app: &'a PrincipalId) -> ConversationFuture<'a, Vec<AppRight>> {
         assert_eq!(app.as_str(), "app:lab");
         let held = self.0.lock().unwrap().clone();
         Box::pin(async move { Ok(held) })
@@ -137,7 +137,7 @@ async fn spec_plugrec_006_agent_writes_for_its_app_until_records_are_off() {
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
     let audit = Arc::new(Audit::default());
     service.bind_agent_tool_audit(audit.clone());
-    let holdings = Arc::new(Holds(Mutex::new(vec![AppCapability::Records])));
+    let holdings = Arc::new(Holds(Mutex::new(vec![AppRight::RecordsChange])));
     service.bind_app_holdings(holdings.clone());
     let write = |call: &str| {
         let (_, stop) = tokio::sync::watch::channel(false);
@@ -169,6 +169,11 @@ async fn spec_plugrec_006_agent_writes_for_its_app_until_records_are_off() {
     let admitted = write("made-for").await.unwrap();
     assert_eq!(admitted.made_for(), Some(&app));
     assert_eq!(admitted.conversation(), &source);
+    *holdings.0.lock().unwrap() = vec![AppRight::RecordsRead];
+    assert!(matches!(
+        write("read-only").await,
+        Err(ConversationError::NotFound)
+    ));
     holdings.0.lock().unwrap().clear();
     assert!(matches!(
         write("turned-off").await,
@@ -186,6 +191,7 @@ async fn spec_plugrec_006_agent_writes_for_its_app_until_records_are_off() {
         [
             ("other-chat".to_owned(), false),
             ("made-for".to_owned(), true),
+            ("read-only".to_owned(), false),
             ("turned-off".to_owned(), false),
         ]
     );

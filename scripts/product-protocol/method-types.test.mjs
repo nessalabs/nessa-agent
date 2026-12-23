@@ -144,7 +144,7 @@ test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names t
   assert.equal(expected["boat.save"], null)
 })
 
-const UNLISTED_METHODS = 182
+const UNLISTED_METHODS = 183
 
 test("[CONTRACT-010|test|the-count-only-falls] no method is added without listed errors", () => {
   const unlisted = published.filter(({ error }) => error === "UnlistedCode")

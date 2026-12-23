@@ -3,7 +3,14 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 
 import { mainRunPlan } from "./ci-main-run.mjs"
-import { GH_API_MAX_BUFFER, sweepPlan } from "./ci-sweep-main.mjs"
+import {
+  answeredStatus,
+  closedPullSweepPlan,
+  GH_API_MAX_BUFFER,
+  hasStarted,
+  mainSweepPlan,
+  whyLeftAlone,
+} from "./ci-sweep-queue.mjs"
 
 const MINUTE = 60 * 1000
 const WINDOW = 60 * MINUTE
@@ -19,7 +26,7 @@ const run = (fields) => ({
 })
 
 test("only the newest waiting main push run of each workflow survives", () => {
-  const plan = sweepPlan([
+  const plan = mainSweepPlan([
     run({ id: 1, head_sha: "a", created_at: "2026-12-08T10:00:00Z" }),
     run({ id: 2, head_sha: "b", created_at: "2026-12-08T10:05:00Z", status: "pending" }),
     run({ id: 3, head_sha: "c", created_at: "2026-12-08T10:10:00Z" }),
@@ -60,12 +67,12 @@ test("started runs, other branches, schedules and pull requests are never swept"
       status: "completed",
     }),
   ]
-  assert.deepEqual(sweepPlan([...kept, newest]), [])
+  assert.deepEqual(mainSweepPlan([...kept, newest]), [])
 })
 
 test("runs created in the same second keep the higher id", () => {
   const at = "2026-12-08T10:00:00Z"
-  const plan = sweepPlan([
+  const plan = mainSweepPlan([
     run({ id: 7, head_sha: "a", created_at: at }),
     run({ id: 8, head_sha: "b", created_at: at }),
   ])
@@ -99,7 +106,7 @@ function swept(pushes, delays, offset, plan) {
   return { runs, cancelled }
 }
 
-function play(pushes, delays, offset, plan = sweepPlan) {
+function play(pushes, delays, offset, plan = mainSweepPlan) {
   const { runs, cancelled } = swept(pushes, delays, offset, plan)
   const started = runs
     .filter((each) => !cancelled.has(each.id))
@@ -187,15 +194,119 @@ test("sweeping the newest waiting run too, the rule this one refuses, leaves a c
   )
 })
 
-test("the sweep workflow runs this script on a schedule with permission to cancel runs", () => {
+const pullRun = (fields) =>
+  run({
+    event: "pull_request",
+    head_branch: "closed",
+    head_repository: { full_name: "acme/app", owner: { login: "acme" } },
+    ...fields,
+  })
+const openPull = (ref, repo = { full_name: "acme/app" }) => ({ head: { ref, repo } })
+
+test("every unfinished run of a branch with no open pull request is swept", () => {
+  const plan = closedPullSweepPlan(
+    [
+      pullRun({ id: 1 }),
+      pullRun({ id: 2, status: "pending", workflow_id: 2 }),
+      pullRun({ id: 3, event: "pull_request_review" }),
+      pullRun({ id: 6, status: "in_progress" }),
+      pullRun({ id: 4, head_branch: "open" }),
+      pullRun({ id: 7, head_branch: "open", status: "in_progress" }),
+      pullRun({
+        id: 5,
+        head_branch: "open",
+        head_repository: { full_name: "fork/app", owner: { login: "fork" } },
+      }),
+    ],
+    [openPull("open"), openPull("other"), openPull("gone", null)],
+  )
+  assert.deepEqual(
+    plan.map((each) => [each.id, each.closedBranch]),
+    [
+      [1, "acme:closed"],
+      [2, "acme:closed"],
+      [3, "acme:closed"],
+      [6, "acme:closed"],
+      [5, "fork:open"],
+    ],
+  )
+})
+
+test("main, merge queue, scheduled and finished runs outlive a closed pull request", () => {
+  const kept = [
+    pullRun({ id: 1, event: "push", head_branch: "main" }),
+    pullRun({ id: 2, event: "merge_group", head_branch: "gh-readonly-queue/main/pr-1" }),
+    pullRun({ id: 3, event: "schedule", head_branch: "main" }),
+    pullRun({ id: 4, event: "workflow_dispatch" }),
+    pullRun({ id: 5, event: "push", head_branch: "main", status: "in_progress" }),
+    pullRun({ id: 6, status: "completed" }),
+    pullRun({ id: 7, head_repository: null }),
+  ]
+  assert.deepEqual(closedPullSweepPlan(kept, []), [])
+})
+
+test("the sweep workflow runs this script on a schedule and when a pull request closes, with permission to cancel runs", () => {
   const workflow = readFileSync(
-    new URL("../.github/workflows/sweep-main-queue.yml", import.meta.url),
+    new URL("../.github/workflows/sweep-queue.yml", import.meta.url),
     "utf8",
   )
   assert.match(workflow, /cron: "\*\/15 \* \* \* \*"/)
+  assert.match(workflow, /pull_request:\r?\n\s+types: \[closed\]/)
+  assert.match(workflow, /ref: main/)
+  assert.match(workflow, /jobs:[\s\S]*concurrency:/)
   assert.match(workflow, /actions: write/)
-  assert.match(workflow, /sparse-checkout: \|\r?\n\s+\/scripts\/ci-sweep-main\.mjs/)
-  assert.match(workflow, /run: node scripts\/ci-sweep-main\.mjs/)
+  assert.match(workflow, /pull-requests: read/)
+  assert.match(workflow, /sparse-checkout: \|\r?\n\s+\/scripts\/ci-sweep-queue\.mjs/)
+  assert.match(workflow, /run: node scripts\/ci-sweep-queue\.mjs/)
+})
+
+test("a sweep started by a closed pull request never cancels itself", () => {
+  const own = pullRun({ id: 1, status: "in_progress", name: "Sweep the queue" })
+  assert.deepEqual(closedPullSweepPlan([own], [], 1), [])
+  assert.equal(closedPullSweepPlan([own], [], 2).length, 1)
+})
+
+test("just before a cancel, a started main run and a branch with an open pull request are left alone", () => {
+  const asked = []
+  const why = (run, status, openPulls = []) =>
+    whyLeftAlone(run, "acme/app", (path) => {
+      asked.push(path)
+      if (path.includes("/pulls?")) return openPulls
+      return path.includes("/jobs?") ? { jobs } : { status }
+    })
+  let jobs = [{ status: "queued" }]
+  const main = { id: 1, replacedBy: "c" }
+  const closed = { id: 2, closedBranch: "acme:a/b" }
+  assert.equal(why(main, "queued"), null)
+  assert.equal(why(main, "in_progress"), "is in_progress now")
+  jobs = [{ status: "completed" }, { status: "queued" }]
+  assert.equal(why(main, "queued"), "has started its jobs")
+  assert.equal(why(closed, "queued"), null)
+  assert.equal(why(closed, "in_progress"), null)
+  assert.equal(why(closed, "completed"), "is completed now")
+  assert.equal(why(closed, "in_progress", [{}]), "has an open pull request")
+  assert.equal(asked.at(-1), "repos/acme/app/pulls?state=open&head=acme%3Aa%2Fb")
+})
+
+test("a run has started once any of its jobs has left the queue", () => {
+  const jobs = (...statuses) => statuses.map((status) => ({ status }))
+  assert.equal(hasStarted([]), false)
+  assert.equal(hasStarted(jobs("queued", "waiting", "pending")), false)
+  assert.equal(hasStarted(jobs("queued", "in_progress")), true)
+  assert.equal(hasStarted(jobs("completed", "queued")), true)
+})
+
+test("a failed call is classified by the status in GitHub's answer, never by its text", () => {
+  const failed = (stdout) => Object.assign(new Error("HTTP 409"), { stdout })
+  assert.equal(
+    answeredStatus(failed('{"message":"Cannot cancel","status":"409"}')),
+    "409",
+  )
+  assert.equal(answeredStatus(failed('{"message":"HTTP 409","status":"403"}')), "403")
+  assert.equal(answeredStatus(failed('{"message":"HTTP 409"}')), null)
+  assert.equal(answeredStatus(failed("<html>502</html>")), null)
+  assert.equal(answeredStatus(failed("")), null)
+  assert.equal(answeredStatus(new Error("HTTP 409")), null)
 })
 
 test("gh api calls allocate at least 32 MiB of stdout buffer", () => {

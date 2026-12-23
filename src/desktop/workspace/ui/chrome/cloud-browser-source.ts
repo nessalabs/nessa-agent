@@ -28,11 +28,11 @@ export function useCloudBrowserSource(sessionId: string | null) {
             switch (error.code) {
               case "preview_service_unavailable":
                 throw Error(
-                  `No HTTP service owned by this conversation answered on port ${port}.`,
+                  `No HTTP service owned by this chat answered on port ${port}.`,
                   { cause: error },
                 )
               case "preview_unavailable":
-                throw Error("Start a dev server in this conversation and try again.", {
+                throw Error("Start a dev server in this chat and try again.", {
                   cause: error,
                 })
               case "preview_limit":

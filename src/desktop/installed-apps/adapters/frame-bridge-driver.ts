@@ -1,4 +1,11 @@
-import { NessaConnectionClosedError, NessaRpcError } from "@nessa/client"
+import {
+  NessaConnectionClosedError,
+  NessaRequestTooLargeError,
+  NessaRpcError,
+  pageMessages,
+  type PageCommand,
+  type PageContext,
+} from "@nessa/client"
 import type { FrameBridgeLink } from "../../widgets/app/ui/sandboxed-document-frame"
 import { refuseFor } from "../../widgets/app/model/json-rpc"
 import { pendingLimit } from "../../widgets/app/application/bridge"
@@ -17,7 +24,7 @@ import { AppSessionClosed, type AppSessions } from "./app-sessions"
 
 const openReference = "reference.open"
 
-export const appContextNotification = "nessa/app-context"
+export const appContextNotification = pageMessages.context
 
 export const pressLastsMs = 30_000
 
@@ -35,7 +42,7 @@ export interface FrameTabs {
   dropped(): void
 }
 
-export const commandNotification = "nessa/command"
+export const commandNotification = pageMessages.command
 
 export interface FrameBridge extends FrameBridgeLink {
   project(projectId: string | undefined): void
@@ -44,18 +51,22 @@ export interface FrameBridge extends FrameBridgeLink {
   end(): void
 }
 
-function refusalCode(cause: unknown): string {
-  if (cause instanceof NessaRpcError) return cause.code
-  if (cause instanceof AppSessionClosed || cause instanceof NessaConnectionClosedError) {
-    return "app_session_closed"
+function refusalOf(cause: unknown): Extract<BridgeAnswer, { kind: "error" }> {
+  if (cause instanceof NessaRpcError) {
+    const { code, message, details } = cause
+    return { kind: "error", code, message, details }
   }
-  return "unavailable"
+  if (cause instanceof AppSessionClosed || cause instanceof NessaConnectionClosedError)
+    return { kind: "error", code: "app_session_closed" }
+  if (cause instanceof NessaRequestTooLargeError)
+    return { kind: "error", code: "request_too_large", message: cause.message }
+  return { kind: "error", code: "unavailable" }
 }
 
 export function frameAnswer(id: string | number, answer: BridgeAnswer): unknown {
   return answer.kind === "result"
     ? { jsonrpc: "2.0", id, result: answer.result }
-    : refuseFor(id, answer.code)
+    : refuseFor(id, answer.code, answer)
 }
 
 export function frameBridge(
@@ -100,11 +111,16 @@ export function frameBridge(
         const answered = (answer: BridgeAnswer) =>
           dispatch({ type: "answered", call, answer })
         ;(sessions
-          ? sessions.call(appId, call.method, call.params)
+          ? sessions.call(
+              appId,
+              call.method,
+              call.params,
+              ...(call.atLeastMs === undefined ? [] : [{ atLeastMs: call.atLeastMs }]),
+            )
           : Promise.reject(new AppSessionClosed())
         ).then(
           (result) => answered(settled(call, result)),
-          (cause: unknown) => answered({ kind: "error", code: refusalCode(cause) }),
+          (cause: unknown) => answered(refusalOf(cause)),
         )
       } else if (effect.kind === "openTab") {
         tabs.open(effect.tab, effect.opens)
@@ -117,14 +133,18 @@ export function frameBridge(
       } else if (effect.kind === "command") {
         const picked = takeCommand()
         if (picked)
-          post?.({ jsonrpc: "2.0", method: commandNotification, params: picked })
+          post?.({
+            jsonrpc: "2.0",
+            method: commandNotification,
+            params: picked satisfies PageCommand,
+          })
       } else if (effect.document === state.document) {
         post?.(
           effect.kind === "context"
             ? {
                 jsonrpc: "2.0",
                 method: appContextNotification,
-                params: effect.context,
+                params: effect.context satisfies PageContext,
               }
             : frameAnswer(effect.id, effect.answer),
         )
@@ -146,8 +166,7 @@ export function frameBridge(
       keepPress = after(pressLastsMs, () => dispatch({ type: "pressLapsed", document }))
     },
     tabsDrawn: (drawn) => dispatch({ type: "tabsDrawn", drawn }),
-    heard: (id, method, params) =>
-      dispatch({ type: "frameCall", document: state.document, id, method, params }),
+    heard: (call) => dispatch({ type: "frameCall", document: state.document, ...call }),
     open: (id, reference, show) => {
       if (typeof reference === "object" && reference !== null) shows.set(reference, show)
       dispatch({

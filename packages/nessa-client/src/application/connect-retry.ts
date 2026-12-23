@@ -3,6 +3,7 @@ import { NessaRpcError } from "../ports/rpc-error.js"
 import { StageConfigError } from "../domain/stage.js"
 import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import { backoffMs } from "../domain/model/backoff.js"
+import { longestTimerMs } from "../domain/longest-timer.js"
 
 /** Retry settings for initial product connection setup. */
 export type ProductConnectRetryOptions = {
@@ -36,7 +37,7 @@ export function resolveConnectRetry(
   }
   for (const name of ["initialDelayMs", "maxDelayMs"] as const) {
     const value = resolved[name]
-    if (!Number.isSafeInteger(value) || value < 0 || value > 2_147_483_647) {
+    if (!Number.isSafeInteger(value) || value < 0 || value > longestTimerMs) {
       throw new StageConfigError(
         `retry.${name} must be an integer from 0 to 2147483647 milliseconds`,
       )

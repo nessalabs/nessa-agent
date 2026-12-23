@@ -12,6 +12,7 @@ import { NessaRequestTooLargeError } from "../ports/request-too-large-error.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import type { RequestDeadline } from "../ports/session-port.js"
+import { longestTimerMs } from "../domain/longest-timer.js"
 import { bounds, ProductEvent, ProductMethod } from "../generated/product.js"
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
@@ -31,7 +32,7 @@ function boundedUtf8Length(text: string, maximum: number): number {
 function boundedTimeout(configuredMs: number, deadline?: RequestDeadline): number {
   return deadline?.atLeastMs === undefined
     ? configuredMs
-    : Math.max(configuredMs, deadline.atLeastMs)
+    : Math.min(Math.max(configuredMs, deadline.atLeastMs), longestTimerMs)
 }
 
 /**

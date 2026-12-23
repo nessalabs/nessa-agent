@@ -283,8 +283,9 @@ describe("searchSettings", () => {
   })
 
   it("ranks a label that starts with the query above one that only contains it", () => {
-    const labels = searchSettings("session").map((match) => match.label)
-    expect(labels.indexOf("Sessions")).toBeLessThan(labels.indexOf("Show session list"))
+    const labels = searchSettings("chat").map((match) => match.label)
+    expect(labels).toContain("Chats")
+    expect(labels.indexOf("Chats")).toBeLessThan(labels.indexOf("Show chat list"))
   })
 
   it("does not return every setting in a category for the category's name", () => {

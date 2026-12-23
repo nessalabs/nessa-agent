@@ -40,37 +40,73 @@ function opened(
   }
 }
 
-export const SmallApp = sheet(opened(["list", "read", "create", "send"], []))
+export const SmallApp = sheet(opened(["chats.change", "records.change"], []))
 
 export const BigApp = sheet(
   opened(
     [
-      "list",
-      "read",
-      "create",
-      "send",
-      "tabs",
-      "issues",
-      "artifacts",
-      "readOthers",
-      "allChats",
-      "github",
+      "chats.read",
+      "chats.change",
+      "issues.change",
+      "artifacts.change",
+      "records.change",
+      "workspace.change",
+      "chats.read.everywhere",
+      "chats.change.everywhere",
+      "issues.change.everywhere",
+      "artifacts.change.everywhere",
     ],
     ["notifications", "localCode"],
   ),
 )
 
-export const Blocked = sheet(opened(["list", "send"], [], "blocked"))
+export const ChangesAgents = sheet(
+  opened(["chats.change", "agents.read", "agents.change.everywhere"], []),
+)
 
-export const UnknownAsk = sheet(opened(["list", "camera"], []))
+export const ChangesProjects = sheet(
+  opened(
+    [
+      "projects.read",
+      "projects.change",
+      "projects.read.everywhere",
+      "projects.change.everywhere",
+    ],
+    [],
+  ),
+)
+
+export const AllowsEverything = sheet(opened(["chats.change", "everything"], []))
+
+export const Blocked = sheet(opened(["chats.read", "chats.change"], [], "blocked"))
+
+export const UnknownAsk = sheet(opened(["chats.read", "camera"], []))
 
 export const UpdateAsksAgain = sheet({
   type: "openUpdate",
   seq: 1,
   appId: "student-workspace",
   digest: "e".repeat(64),
-  capabilities: ["list", "read", "create", "send", "github"],
+  capabilities: ["chats.read", "chats.change", "issues.change", "issues.read.everywhere"],
   desktop: ["notifications"],
-  off: ["send"],
+  off: ["chats.change", "issues.read.everywhere"],
+  trust: "local",
+})
+
+export const UpdateGroupApart = sheet({
+  type: "openUpdate",
+  seq: 1,
+  appId: "student-workspace",
+  digest: "f".repeat(64),
+  capabilities: [
+    "chats.read",
+    "chats.change",
+    "issues.change",
+    "artifacts.change",
+    "records.change",
+    "workspace.change",
+  ],
+  desktop: ["notifications"],
+  off: ["chats.change"],
   trust: "local",
 })

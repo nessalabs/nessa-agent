@@ -281,14 +281,24 @@ test("[NAMES-005|test|plugin-rights] the table and the manifest agree on plugins
 })
 
 test("[NAMES-001|test|coming] a method that has come moves to its place", () => {
-  finds(({ manifest }) => {
-    manifest.methods["compute.run"] = { params: null, grant: null }
+  const comes = ({ names, manifest }) => {
+    names.comingMethods["compute.run"] = names.methods["compute.run"]
+    delete names.methods["compute.run"]
+    delete manifest.methods["compute.run"]
+  }
+  assert.deepEqual(broken(comes), [])
+  finds((input) => {
+    const row = input.manifest.methods["compute.run"]
+    comes(input)
+    input.manifest.methods["compute.run"] = row
   }, /method compute\.run has come/)
-  finds(({ names }) => {
-    names.comingMethods["compute.run"].permission = "machines.use"
+  finds((input) => {
+    comes(input)
+    input.names.comingMethods["compute.run"].permission = "machines.use"
   }, /compute\.run: machines\.use is not a listed permission/)
-  finds(({ names }) => {
-    names.comingMethods["compute.run"].name = "computeGroups.launch"
+  finds((input) => {
+    comes(input)
+    input.names.comingMethods["compute.run"].name = "computeGroups.launch"
   }, /computeGroups\.launch is not a listed noun/)
 })
 
@@ -326,6 +336,10 @@ test("[NAMES-005|test|reading-sources] calls are read, and an unknown one is not
   assert.deepEqual(read("nessa.open(chat)"), ["reference.open"])
   assert.deepEqual(read("client.issues.read(); client.close()"), ["issue.read"])
   assert.deepEqual(read("client.createThread()"), ["conversation.create"])
+  assert.deepEqual(read("let{issues:n}=e.client;n.read();n.bind()"), ["issue.read"])
+  assert.deepEqual(read("e.open({kind:`chat`})"), ["reference.open"])
+  assert.throws(() => read("const { other } = client"), /other/)
+  assert.throws(() => read("const { issues } = client; issues.other()"), /issues/)
   assert.throws(() => read("client.other()"), /client\.other/)
   assert.throws(() => read("client.issue.other()"), /issue\.other/)
 })

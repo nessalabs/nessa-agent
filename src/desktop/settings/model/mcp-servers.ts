@@ -491,7 +491,7 @@ export const sentences = {
     "Changing the command, arguments or variables needs every stored value entered again.",
   /** A save or switch the gateway stored while stopping (L2, L3). */
   notLiveSaved: (what: "save" | "change") =>
-    `${what === "save" ? "Saved" : "Changed"}. The gateway is stopping, so new conversations get it once it starts again.`,
+    `${what === "save" ? "Saved" : "Changed"}. The gateway is stopping, so new chats get it once it starts again.`,
   /** A remove whose resulting list did not go live as a whole (L5). */
   notLiveRemoved:
     "Removed. The rest of the list takes effect once the configuration is fixed, or the gateway starts again.",
@@ -560,15 +560,15 @@ export const sentences = {
         ? "It offers 1 tool."
         : `It offers ${count} tools.`,
   removeTitle: (name: string) => `Remove ${quoted(name)}?`,
-  removeAsk: "New conversations stop getting it. Open ones keep it until they close.",
+  removeAsk: "New chats stop getting it. Open ones keep it until they close.",
   /** A group's one action: the gateway removes by name, the first stored under it (G3). */
   removeFirst: (name: string) => `Remove the first server named ${quoted(name)}`,
   /** Names the first one's command: the server the gateway will remove (M5). */
   removeFirstAsk: (name: string, command: string) =>
-    `Remove the first server named ${quoted(name)}, which runs ${command}? New conversations stop getting it. Open ones keep it until they close.`,
+    `Remove the first server named ${quoted(name)}, which runs ${command}? New chats stop getting it. Open ones keep it until they close.`,
   /** A name typed against a list too large to show may be stored more than once (G9). */
   removeByNameAsk: (name: string) =>
-    `Remove ${quoted(name)}? This removes the first server stored under that name. New conversations stop getting it. Open ones keep it until they close.`,
+    `Remove ${quoted(name)}? This removes the first server stored under that name. New chats stop getting it. Open ones keep it until they close.`,
   sharedCount,
   nameShared: (count: number) =>
     `${sharedCount(count)}. Only the first can be removed here, and none edited.`,

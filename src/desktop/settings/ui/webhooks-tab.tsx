@@ -12,7 +12,6 @@ import { Dialog } from "@nessa-ui/react/dialog"
 import { ReactReduxContext } from "react-redux"
 import {
   NessaCloudHookProvider,
-  NessaCloudHooksError,
   type NessaCloudDeadLetter,
   type NessaCloudHookCreateParams,
   type NessaCloudHookCreateResult,
@@ -22,6 +21,7 @@ import {
 } from "@nessa/client"
 import { useClipboardWrite } from "../../../conversation"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
+import { ErrorCode } from "../../cloud"
 import type { DesktopStore } from "../../store"
 import { LOCAL_GATEWAY_ID, parseQualifiedId, useActiveWorkspace } from "../../workspace"
 import { IconButton } from "../../ui/icon-button"
@@ -37,11 +37,12 @@ import {
   deadLetterReasonText,
   formatQuotaSummary,
   githubAppConnectUrl,
-  nessaCloudHooksErrorText,
+  nessaCloudHooksProblem,
   webhookProviderLabel,
   webhookStreamLabel,
   type NessaCloudWebhooksGateway,
 } from "../adapters/nessa-cloud-webhooks-gateway"
+import { noNessaCloudProblem } from "../adapters/nessa-cloud-gateway"
 import { useNessaCloudConnection } from "./nessa-cloud-row"
 import { NessaCloudSignInDialog } from "./nessa-cloud-sign-in-dialog"
 import { Group, ItemRow, RowAction } from "./settings-controls"
@@ -72,7 +73,7 @@ function useOptionalWorkspaceConversations(
     for (const [qualifiedId, session] of Object.entries(sessions)) {
       const { gatewayId, rawId } = parseQualifiedId(qualifiedId)
       if (gatewayId !== activeWorkspaceId) continue
-      const title = session.title.trim() || `Conversation ${rawId.slice(0, 8)}`
+      const title = session.title.trim() || "Untitled chat"
       items.push({ id: rawId, title })
     }
     return items
@@ -104,8 +105,9 @@ export function WebhooksTab() {
   const [quota, setQuota] = useState<NessaCloudHooksQuotaResult>()
   const [deadLetters, setDeadLetters] = useState<readonly NessaCloudDeadLetter[]>([])
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
-  const [dialogError, setDialogError] = useState("")
+  const [error, setError] = useState(noNessaCloudProblem)
+  const [readError, setReadError] = useState(noNessaCloudProblem)
+  const [dialogError, setDialogError] = useState(noNessaCloudProblem)
   const [createOpen, setCreateOpen] = useState(false)
   const [createInitialProvider, setCreateInitialProvider] =
     useState<NessaCloudHookProvider>(NessaCloudHookProvider.Github)
@@ -143,8 +145,9 @@ export function WebhooksTab() {
     setListResult(undefined)
     setQuota(undefined)
     setDeadLetters([])
-    setError("")
-    setDialogError("")
+    setError(noNessaCloudProblem)
+    setReadError(noNessaCloudProblem)
+    setDialogError(noNessaCloudProblem)
     setCreateOpen(false)
     setCreatedResult(undefined)
     setConfirmRevoke(undefined)
@@ -167,6 +170,7 @@ export function WebhooksTab() {
           if (!current || revision !== reads.current) return
           if (listed.state !== "connected") {
             reading.current = false
+            setReadError(noNessaCloudProblem)
             setListResult(listed)
             setQuota(undefined)
             setDeadLetters([])
@@ -178,14 +182,17 @@ export function WebhooksTab() {
           ])
           if (!current || revision !== reads.current) return
           reading.current = false
+          setReadError(noNessaCloudProblem)
           setListResult(listed)
           setQuota(nextQuota)
           setDeadLetters(nextDeadLetters.items)
         })
-        .catch(() => {
+        .catch((cause: unknown) => {
           if (!current || revision !== reads.current) return
           reading.current = false
-          setError("Encrypted webhook status could not be read.")
+          setReadError(
+            nessaCloudHooksProblem(cause, "Encrypted webhook status could not be read."),
+          )
         })
     }
     reads.current += 1
@@ -231,18 +238,18 @@ export function WebhooksTab() {
     reading.current = false
     reads.current += 1
     setBusy(true)
-    setError("")
-    if (targetError === "dialog") setDialogError("")
+    setError(noNessaCloudProblem)
+    setReadError(noNessaCloudProblem)
+    if (targetError === "dialog") setDialogError(noNessaCloudProblem)
     try {
       if (!(await ensure())) return
       if (!isCurrent()) return
       await work(startedGateway, isCurrent)
     } catch (cause) {
       if (!isCurrent()) return
-      const refusal = cause instanceof NessaCloudHooksError ? cause.refusal : undefined
-      const text = nessaCloudHooksErrorText(refusal, fallback)
-      if (targetError === "dialog") setDialogError(text)
-      else setError(text)
+      const problem = nessaCloudHooksProblem(cause, fallback)
+      if (targetError === "dialog") setDialogError(problem)
+      else setError(problem)
     } finally {
       if (actionId === actions.current) {
         acting.current = false
@@ -284,7 +291,7 @@ export function WebhooksTab() {
     const startedGateway = gateway
     if (!startedGateway || acting.current) return
     const attempt = ++openAttempts.current
-    setDialogError("")
+    setDialogError(noNessaCloudProblem)
     setCreatedResult(undefined)
     setCreateInitialProvider(initialProvider)
     if (!(await ensure())) return
@@ -351,7 +358,7 @@ export function WebhooksTab() {
   const handleConnectGithub = async () => {
     const startedCloudGateway = activeCloudGatewayRef.current
     if (!startedCloudGateway) {
-      setError("Nessa Cloud browser connection is unavailable.")
+      setError({ text: "Nessa Cloud browser connection is unavailable." })
       return
     }
     if (existingGithubAppHook) {
@@ -395,15 +402,24 @@ export function WebhooksTab() {
   }
 
   const state = listResult?.state
+  const told = error.text ? error : readError
+  const errorNote = told.text ? (
+    <>
+      <span className="webhooks-error" role="status">
+        {told.text}
+      </span>
+      <ErrorCode runId={told.runId} />
+    </>
+  ) : undefined
   const conversationName = (conversationId: string) => {
     const found = conversations.find((item) => item.id === conversationId)
-    return found ? found.title : `Conversation ${conversationId.slice(0, 8)}`
+    return found ? found.title : "a chat that isn’t listed here"
   }
 
   return (
     <div data-setting="webhooks" data-webhooks={state ?? "loading"}>
       {state === "locked" ? (
-        <Group title="Encrypted webhooks" note={error || undefined}>
+        <Group title="Encrypted webhooks" note={errorNote}>
           <ItemRow
             label="Nessa is locked"
             detail="Unlock to manage webhooks."
@@ -431,7 +447,7 @@ export function WebhooksTab() {
         </Group>
       ) : state === "disconnected" ? (
         <>
-          <Group title="Encrypted webhooks" note={error || undefined}>
+          <Group title="Encrypted webhooks" note={errorNote}>
             <ItemRow
               label="Nessa Cloud sign-in required"
               detail="Sign in to receive external webhooks."
@@ -464,7 +480,7 @@ export function WebhooksTab() {
           <Group
             title="Encrypted webhooks"
             note={
-              error ||
+              errorNote ??
               (quota
                 ? `${formatQuotaSummary(quota)} · ${webhookStreamLabel(listResult?.streamState ?? "idle")}`
                 : listResult
@@ -579,7 +595,7 @@ export function WebhooksTab() {
               setCreateOpen(open)
               if (!open) {
                 setCreatedResult(undefined)
-                setDialogError("")
+                setDialogError(noNessaCloudProblem)
               }
             }}
             onCreate={handleCreate}

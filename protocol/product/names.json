@@ -177,7 +177,6 @@
     "side-chat": {"how": "plugin page", "file": "packages/nessa-client/examples/side-chat/index.html"},
     "student-workspace": {"how": "plugin page", "file": "packages/nessa-client/examples/student-workspace/app/host.ts"},
     "outside-dashboard": {"how": "client", "file": "packages/nessa-client/examples/outside-dashboard/dashboard.ts"},
-    "student-workspace-outside": {"how": "client", "file": "packages/nessa-client/examples/student-workspace/workspace.ts"},
     "product-client": {"how": "client", "file": "packages/nessa-client/examples/product-client.ts"}
   },
   "methods": {
@@ -361,7 +360,7 @@
     "conversation.subscribeList": {"name": "sessions.followList", "area": "sessions", "client": "sessions.followList", "permission": "sessions.read", "right": null},
     "conversation.subscribe": {"name": "sessions.followView", "area": "sessions", "client": "sessions.followView", "permission": "sessions.read", "right": null},
     "conversation.fork": {"name": "sessions.fork", "area": "sessions", "client": "sessions.fork", "permission": "sessions.change", "right": "sessions.change", "calledBy": ["side-chat"]},
-    "conversation.read": {"name": "sessions.get", "area": "sessions", "client": "sessions.get", "permission": "sessions.read", "right": "sessions.read"},
+    "conversation.read": {"name": "sessions.get", "area": "sessions", "client": "sessions.get", "permission": "sessions.read", "right": "sessions.read", "calledBy": ["experiments", "side-chat"]},
     "conversation.peek": {"name": "sessions.getActiveTurn", "area": "sessions", "client": "sessions.getActiveTurn", "permission": "sessions.read", "right": null},
     "conversation.catalogueResolve": {"name": "sessions.getCatalogEntry", "area": "sessions", "client": "sessions.getCatalogEntry", "permission": "sessions.history", "right": null},
     "conversation.catalogueHead": {"name": "sessions.getCatalogHead", "area": "sessions", "client": "sessions.getCatalogHead", "permission": "sessions.history", "right": null},
@@ -372,7 +371,7 @@
     "conversation.recordsHead": {"name": "sessions.getRecordsHead", "area": "sessions", "client": "sessions.getRecordsHead", "permission": "sessions.history", "right": null},
     "conversation.readTranscript": {"name": "sessions.getTranscript", "area": "sessions", "client": "sessions.getTranscript", "permission": "sessions.history", "right": null},
     "conversation.webhook.cursor": {"name": "sessions.getWebhookCursor", "area": "sessions", "client": "sessions.getWebhookCursor", "permission": "sessions.manage", "right": null},
-    "conversation.list": {"name": "sessions.list", "area": "sessions", "client": "sessions.list", "permission": "sessions.read", "right": "sessions.read", "calledBy": ["outside-dashboard", "student-workspace-outside"]},
+    "conversation.list": {"name": "sessions.list", "area": "sessions", "client": "sessions.list", "permission": "sessions.read", "right": "sessions.read", "calledBy": ["experiments", "outside-dashboard"]},
     "conversation.observe": {"name": "sessions.listAll", "area": "sessions", "client": "sessions.listAll", "permission": "sessions.read", "right": "sessions.read"},
     "conversation.catalogueManifest": {"name": "sessions.listCatalog", "area": "sessions", "client": "sessions.listCatalog", "permission": "sessions.history", "right": null},
     "conversation.decisions": {"name": "sessions.listDecisions", "area": "sessions", "client": "sessions.listDecisions", "permission": "sessions.read", "right": null},
@@ -392,7 +391,7 @@
     "conversation.unarchive": {"name": "sessions.unarchive", "area": "sessions", "client": "sessions.unarchive", "permission": "sessions.change", "right": null},
     "conversation.unsubscribe": {"name": "sessions.unfollow", "area": "sessions", "client": "sessions.unfollow", "permission": "sessions.read", "right": null, "calledBy": ["product-client"]},
     "conversation.remove": {"name": "turns.remove", "area": "sessions", "client": "sessions.removeTurn", "permission": "sessions.change", "right": null},
-    "conversation.stop": {"name": "turns.stop", "area": "sessions", "client": "sessions.stopTurn", "permission": "sessions.change", "right": "sessions.change"},
+    "conversation.stop": {"name": "turns.stop", "area": "sessions", "client": "sessions.stopTurn", "permission": "sessions.change", "right": "sessions.change", "calledBy": ["experiments"]},
     "conversation.answer": {"name": "reviews.answer", "area": "sessions", "client": "sessions.answerReview", "permission": "sessions.change", "right": null},
     "conversation.cancel": {"name": "reviews.cancel", "area": "sessions", "client": "sessions.cancelReview", "permission": "sessions.change", "right": null},
     "conversation.permissionReview": {"name": "reviews.read", "area": "sessions", "client": "sessions.readReview", "permission": "sessions.read", "right": null},
@@ -432,7 +431,7 @@
     "voice.read": {"name": "voice.callTool", "area": "sessions", "client": "voice.callTool", "permission": "voice.read", "right": null},
     "voice.forgetKey": {"name": "voice.deleteKey", "area": "sessions", "client": "voice.deleteKey", "permission": "voice.manage", "right": null},
     "voice.endCall": {"name": "voice.endCall", "area": "sessions", "client": "voice.endCall", "permission": "voice.change", "right": null},
-    "voice.status": {"name": "voice.getStatus", "area": "sessions", "client": "voice.getStatus", "permission": "voice.manage", "right": null, "calledBy": ["student-workspace-outside"]},
+    "voice.status": {"name": "voice.getStatus", "area": "sessions", "client": "voice.getStatus", "permission": "voice.manage", "right": null},
     "voice.renewCall": {"name": "voice.renewCall", "area": "sessions", "client": "voice.renewCall", "permission": "voice.change", "right": null},
     "voice.saveKey": {"name": "voice.setKey", "area": "sessions", "client": "voice.setKey", "permission": "voice.manage", "right": null},
     "voice.startCall": {"name": "voice.startCall", "area": "sessions", "client": "voice.startCall", "permission": "voice.change", "right": null},
@@ -600,7 +599,7 @@
     "workspace.answer": {"name": "window.answer", "area": "desk", "client": "window.answer", "permission": "window.change", "right": null},
     "workspace.arrange": {"name": "window.arrange", "area": "desk", "client": "window.arrange", "permission": "window.change", "right": "window.change.everywhere"},
     "workspace.closePane": {"name": "window.closePane", "area": "desk", "client": "window.closePane", "permission": "window.change", "right": "window.change.everywhere"},
-    "tab.open": {"name": "window.openTab", "area": "desk", "client": "window.openTab", "permission": "window.change", "right": null},
+    "tab.open": {"name": "window.openTab", "area": "desk", "client": "window.openTab", "permission": "window.change", "right": "window.change"},
     "workspace.publish": {"name": "window.publish", "area": "desk", "client": "window.publish", "permission": "window.change", "right": null},
     "reference.open": {"name": "window.show", "area": "desk", "client": "window.show", "permission": "window.change", "right": "window.change", "calledBy": ["side-chat", "experiments"]},
     "terminal.attach": {"name": "terminals.attach", "area": "desk", "client": "window.attachTerminal", "permission": "window.manage", "right": null},
@@ -622,12 +621,10 @@
     "session.refresh": {"name": "connection.refresh", "area": "desk", "client": "connection.refresh", "permission": null, "right": null},
     "server.drain": {"name": "gateway.drain", "area": "desk", "client": "connection.drainGateway", "permission": "machines.manage", "right": null},
     "server.activity": {"name": "gateway.getActivity", "area": "desk", "client": "connection.getGatewayActivity", "permission": "machines.manage", "right": "machines.read.everywhere"},
-    "server.health": {"name": "gateway.getHealth", "area": "desk", "client": "connection.getGatewayHealth", "permission": "machines.read", "right": "machines.read.everywhere", "calledBy": ["outside-dashboard", "product-client", "student-workspace-outside"]},
+    "server.health": {"name": "gateway.getHealth", "area": "desk", "client": "connection.getGatewayHealth", "permission": "machines.read", "right": "machines.read.everywhere", "calledBy": ["outside-dashboard", "product-client"]},
     "server.reach": {"name": "gateway.getReach", "area": "desk", "client": "connection.getGatewayReach", "permission": "machines.read", "right": "machines.read.everywhere"},
     "server.reopen": {"name": "gateway.reopen", "area": "desk", "client": "connection.reopenGateway", "permission": "machines.manage", "right": null},
-    "conversation.setUsageLimitAutoContinue": {"name": "gateway.setAutoContinue", "area": "desk", "client": "connection.setGatewayAutoContinue", "permission": "machines.manage", "right": null}
-  },
-  "comingMethods": {
+    "conversation.setUsageLimitAutoContinue": {"name": "gateway.setAutoContinue", "area": "desk", "client": "connection.setGatewayAutoContinue", "permission": "machines.manage", "right": null},
     "workspace.read": {"name": "window.get", "area": "desk", "client": "window.get", "permission": "window.read", "right": "window.read.everywhere"},
     "compute.accounts": {"name": "computeAccounts.list", "area": "machines", "client": "machines.listComputeAccounts", "permission": "machines.manage", "right": null},
     "compute.connect": {"name": "computeAccounts.connect", "area": "machines", "client": "machines.connectComputeAccount", "permission": "machines.manage", "right": null},
@@ -643,6 +640,7 @@
     "compute.readJob": {"name": "computeJobs.get", "area": "machines", "client": "machines.getComputeJob", "permission": "machines.manage", "right": null},
     "compute.stopJob": {"name": "computeJobs.stop", "area": "machines", "client": "machines.stopComputeJob", "permission": "machines.manage", "right": null}
   },
+  "comingMethods": {},
   "rightsApart": {
     "channel.folderRead": "Reading the packed folder goes with the right to pack it, so a plugin needs projects.change."
   },
@@ -1047,7 +1045,7 @@
     "AppTrust": "PluginTrust",
     "AppDesktopRequest": "PluginDesktopRequest",
     "AppServerRuntime": "PluginServerRuntime",
-    "AppCapability": "PluginRight",
+    "AppRight": "PluginRight",
     "AppRecordCursor": "PluginRecordCursor",
     "AppRecord": "PluginRecord",
     "AppRecordListParams": "RecordsListParams",
@@ -1481,6 +1479,12 @@
     "TabOpenResult": "WindowOpenTabResult"
   },
   "fields": {
+    "ComputeAccounts": {"accounts": "items"},
+    "ComputeOffers": {"offers": "items"},
+    "ComputeGroups": {"groups": "items"},
+    "ComputeAddresses": {"addresses": "items"},
+    "ComputeMachine": {"endsAt": "endsAtSeconds"},
+    "ComputeGroupSummary": {"endsAt": "endsAtSeconds"},
     "OrgPolicySetParams": {"revision": "ifRevision"},
     "EnterpriseInvitesResult": {"invites": "items"},
     "EnterprisePrepareAdminResult": {"expectedRevision": "revision"},

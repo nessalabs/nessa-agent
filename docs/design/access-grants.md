@@ -103,6 +103,14 @@ Policy bundles, each the decider for its question:
 | Which tools a turn may call | `crates/nessa-conversation/src/infrastructure/tool_policy/cedar/tools.cedar` |
 | Who may edit a remembered permission rule | `crates/nessa-conversation/src/infrastructure/permission_rules/cedar/rules.cedar` (the owner; a grant is refused) |
 
+In `ownership.cedar` the principal is a person on one of their own surfaces, and
+knowing an id grants nothing. The `owner` of a conversation, a catalogue, a
+channel or a person's workspace is an `Owner` entity, and a person or a turn is
+`in` the owner entities it belongs to: its own `person:` one. A setting is the
+person's machine and compares the person instead. Nobody a permit does not name is
+allowed, and they are told what a missing conversation is told. A plugin is never
+`in` its person's owner entity: its permits name `app.actsFor` and the right it holds.
+
 The socket has one admission, `admit_request` in
 `crates/nessa-gateway/src/product/read_access.rs`. A paired command is
 returned as `Initiation::grant(receiver, policy_revision)`. The turn records

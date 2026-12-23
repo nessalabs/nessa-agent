@@ -214,10 +214,10 @@ export default story(
         .click({ timeout: STEP_MS })
       await settings
         .locator("[data-decisions-projects]")
-        .getByRole("button", { name: `#${PROJECT}`, exact: true })
+        .getByRole("button", { name: PROJECT, exact: true })
         .click({ timeout: STEP_MS })
       await settings
-        .getByRole("heading", { name: `Decision helper in #${PROJECT}` })
+        .getByRole("heading", { name: `Decision helper in ${PROJECT}` })
         .waitFor({ state: "visible", timeout: STEP_MS })
       assert.equal(
         await settings

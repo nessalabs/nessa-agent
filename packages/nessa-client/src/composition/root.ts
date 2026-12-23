@@ -15,6 +15,7 @@ import {
 import type { ProductSessionReady } from "../protocol/product-types.js"
 import { attachmentUploadUrl } from "../application/attachment-upload.js"
 import type { AttachmentUploadRequest } from "../ports/attachment-upload.js"
+import type { RequestTimer } from "../application/gateway-http.js"
 import { fetchAttachmentUpload } from "../transport/attachment-upload.js"
 import { mcpResourceUrl } from "../application/mcp-resource-fetch.js"
 import type { McpResourceRequest } from "../ports/mcp-resource-fetch.js"
@@ -154,7 +155,6 @@ export async function establishManagedSession(
   )
   return {
     managed,
-    profile: initial.session.profile,
     newRequestId: () => crypto.randomUUID(),
     // Uploads go to the gateway this session is connected to, and nowhere a
     // caller names later. `fetch` is looked up per request, so a runtime
@@ -178,12 +178,13 @@ export async function establishManagedSession(
         ).get(request)
       },
     },
-    // The real clock for those requests' deadlines; tests of the APIs pass their own.
-    httpTimer: (ms: number, elapsed: () => void) => {
-      const timer = setTimeout(elapsed, ms)
-      return () => clearTimeout(timer)
-    },
+    httpTimer,
   }
+}
+
+export const httpTimer: RequestTimer = (ms, elapsed) => {
+  const timer = setTimeout(elapsed, ms)
+  return () => clearTimeout(timer)
 }
 
 async function locateEndpoint(

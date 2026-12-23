@@ -180,6 +180,7 @@ export default story(
         "conversation.read",
         "conversation.subscribe",
         "conversation.decisions",
+        "decision.helperQueue",
         "conversation.pauseAutoPick",
         "conversation.send",
         "conversation.steer",
@@ -254,6 +255,11 @@ export default story(
             },
           }
         }
+        if (method === "decision.helperQueue")
+          return {
+            ok: true,
+            payload: { screening: 0, returned: [], answered: [], truncated: false },
+          }
         if (method === "conversation.subscribe") {
           subscriptions += 1
           const subscriptionId = String(subscriptions)

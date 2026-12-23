@@ -8,27 +8,32 @@ import {
 
 type Source = "here" | "elsewhere"
 
-const read = (off: readonly ("allChats" | "send")[]) =>
-  ({ kind: "read", requested: ["send", "allChats"], off }) as const
+const read = (off: readonly ("chats.change.everywhere" | "chats.change")[]) =>
+  ({ kind: "read", requested: ["chats.change", "chats.change.everywhere"], off }) as const
 
 const play = (...events: readonly PermissionsEvent<Source>[]) =>
   events.reduce<PermissionsReader<Source>>(permissionsAfter, unaskedPermissions)
 
 const opened = [
   { type: "asked", source: "here", ask: 1 },
-  { type: "answered", ask: 1, reading: read(["allChats"]) },
+  { type: "answered", ask: 1, reading: read(["chats.change.everywhere"]) },
 ] as const
 
-const change = { type: "change", source: "here", ask: 2, name: "allChats" } as const
+const change = {
+  type: "change",
+  source: "here",
+  ask: 2,
+  name: "chats.change.everywhere",
+} as const
 
 it("[PLUGIN-019|test|page-shows-what-is-on] shows only the newest answer from the current gateway", () => {
-  expect(play(...opened).reading).toEqual(read(["allChats"]))
+  expect(play(...opened).reading).toEqual(read(["chats.change.everywhere"]))
   const again = play(
     ...opened,
     { type: "asked", source: "here", ask: 2 },
     { type: "asked", source: "here", ask: 3 },
     { type: "answered", ask: 3, reading: read([]) },
-    { type: "answered", ask: 2, reading: read(["send"]) },
+    { type: "answered", ask: 2, reading: read(["chats.change"]) },
   )
   expect(again.reading).toEqual(read([]))
   const moved = play(...opened, change, { type: "asked", source: "elsewhere", ask: 3 })
@@ -43,11 +48,11 @@ it("[PLUGIN-019|test|page-shows-what-is-on] shows only the newest answer from th
 
 it("[PLUGIN-019|test|one-change-at-a-time] admits one change, and shows it only once answered", () => {
   const changing = play(...opened, change)
-  expect(changing.reading).toEqual(read(["allChats"]))
-  expect(changing.changing).toEqual({ ask: 2, name: "allChats" })
+  expect(changing.reading).toEqual(read(["chats.change.everywhere"]))
+  expect(changing.changing).toEqual({ ask: 2, name: "chats.change.everywhere" })
   for (const late of [
     { ...change, ask: 3 },
-    { ...change, ask: 3, name: "send" },
+    { ...change, ask: 3, name: "chats.change" },
     { type: "asked", source: "here", ask: 3 },
     { type: "answered", ask: 1, reading: read([]) },
     { type: "changed", ask: 1, off: [] },
@@ -60,21 +65,21 @@ it("[PLUGIN-019|test|one-change-at-a-time] admits one change, and shows it only 
 
 it("[PLUGIN-019|test|failed-change-keeps-the-answer] keeps the last answer and says why until the next change", () => {
   const refused = play(...opened, change, { type: "refused", ask: 2, words: "No." })
-  expect(refused.reading).toEqual(read(["allChats"]))
-  expect(refused.failed).toEqual({ name: "allChats", words: "No." })
+  expect(refused.reading).toEqual(read(["chats.change.everywhere"]))
+  expect(refused.failed).toEqual({ name: "chats.change.everywhere", words: "No." })
   const reread = [
     { type: "asked", source: "here", ask: 3 },
-    { type: "answered", ask: 3, reading: read(["allChats"]) },
+    { type: "answered", ask: 3, reading: read(["chats.change.everywhere"]) },
   ] as const
   const after = reread.reduce<PermissionsReader<Source>>(permissionsAfter, refused)
-  expect(after.failed).toEqual({ name: "allChats", words: "No." })
+  expect(after.failed).toEqual({ name: "chats.change.everywhere", words: "No." })
   const unread = permissionsAfter(permissionsAfter(refused, reread[0]), {
     type: "answered",
     ask: 3,
     reading: { kind: "unread" },
   })
-  expect(unread.reading).toEqual(read(["allChats"]))
-  expect(unread.failed).toEqual({ name: "allChats", words: "No." })
+  expect(unread.reading).toEqual(read(["chats.change.everywhere"]))
+  expect(unread.failed).toEqual({ name: "chats.change.everywhere", words: "No." })
   expect(permissionsAfter(after, { ...change, ask: 4 }).failed).toBeUndefined()
 })
 
@@ -89,5 +94,5 @@ it("[PLUGIN-019|test|unread-is-not-off] changes nothing it could not read or was
   const again = permissionsAfter(unread, { type: "asked", source: "here", ask: 2 })
   expect([again.reading.kind, again.waiting]).toEqual(["unread", true])
   const shown = play(...opened)
-  expect(permissionsAfter(shown, { ...change, name: "github" })).toBe(shown)
+  expect(permissionsAfter(shown, { ...change, name: "records.read" })).toBe(shown)
 })
