@@ -92,6 +92,13 @@ It keeps serving its own members: age alone never refuses them. When the
 gateway applies a view that removes something (a sibling organization, a
 person), it ends that thing's sessions at once and refuses it from then on.
 
+Joining another enterprise drops the held view before the new enterprise's
+first view arrives. In between there is no view, so cross-org work and new
+sign-ins are refused, but the running gateway keeps its own members at the
+standing the dropped view gave them. The first view of the new enterprise
+then decides alone. The model below holds one enterprise and does not cover
+this.
+
 ## Rules
 
 - `ViewNeverGoesBack`: the revision the gateway holds never goes down.

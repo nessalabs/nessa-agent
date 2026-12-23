@@ -10,7 +10,7 @@ export const accountsPage = {
     {
       id: "accounts",
       label: "Accounts",
-      keywords: "sign in github login nessa cloud boat agent37",
+      keywords: "sign in github login nessa cloud boat agent37 modal lambda gpu",
       settings: [
         {
           id: "nessa-cloud",
@@ -47,8 +47,20 @@ export const accountsPage = {
         {
           id: "cloud-choice",
           label: "Default cloud",
-          detail: "Used when a channel doesn’t specify a cloud.",
+          detail: "Used when a project doesn’t specify a cloud.",
           keywords: "cloud vm boat agent37 default provider workspace choose",
+        },
+        {
+          id: "modal",
+          label: "Modal",
+          detail: "GPU machines on your own Modal account.",
+          keywords: "gpu cluster rent machine compute token key",
+        },
+        {
+          id: "lambda",
+          label: "Lambda",
+          detail: "GPU machines on your own Lambda account.",
+          keywords: "gpu cluster rent machine compute api key lambda labs",
         },
       ],
     },

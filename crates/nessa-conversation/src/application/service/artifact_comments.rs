@@ -1,5 +1,5 @@
 use super::artifact_readers::ArtifactReach;
-use super::artifacts::store_error;
+use super::artifacts::{app_request, store_error};
 use super::{supervised, ConversationService};
 use crate::application::{AccessAction, AgentToolSource, ConversationCaller, ConversationError};
 use nessa_artifacts::{
@@ -150,8 +150,17 @@ impl ConversationService {
         artifact: ArtifactId,
         ask: CommentAsk,
     ) -> Result<CommentAnswer, ConversationError> {
-        let by = actor.actor()?;
-        self.write_comment(reach, access, (by, None), artifact, ask)
+        let writer = match self.writing_app(&actor)? {
+            Some(app) => ConversationCaller {
+                action_id: app_request(
+                    "artifact.comment",
+                    &format!("{}\n{}", app.app.as_str(), actor.action_id),
+                ),
+                ..Self::written_by(&actor, &app)
+            },
+            None => actor,
+        };
+        self.write_comment(reach, access, (writer.actor()?, None), artifact, ask)
             .await?
             .ok_or(ConversationError::Unavailable)
     }
@@ -247,6 +256,9 @@ impl ConversationService {
             },
             CommentAsk::Resolve { thread, resolved } => CommentChange::Resolve { thread, resolved },
         };
+        let listed = self
+            .admit_comment(&reach, &access, artifact, &steady)
+            .await?;
         let write = CommentWrite {
             artifact,
             by,

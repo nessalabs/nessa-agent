@@ -8,7 +8,9 @@ import { story, waitFor } from "../../src/index.ts"
 import { asApp } from "../client.ts"
 import { agentWorld, LEAD_AGENT } from "../world.ts"
 import { WITH_WINDOW, chooseLayout, ownerWindow } from "../window/issues-view.ts"
-import { PROJECT_CARD, PROJECTS_PLACE } from "../window/projects.ts"
+import { ISSUES_PROJECT_ROW, PROJECT_CARD, PROJECTS_PLACE } from "../window/projects.ts"
+
+const ORANGE = { from: 38, to: 48 }
 
 function chunk(kind: string, data: Buffer): Buffer {
   const head = Buffer.alloc(8)
@@ -73,23 +75,30 @@ export default story(
       has: page.getByText(name, { exact: true }),
     })
     await card.waitFor({ timeout: 15_000 })
-    const drawn = await waitFor(
+    await waitFor(
       () =>
         card
-          .locator(".projects-folder img")
+          .locator(".glass-folder:not([data-neutral])")
+          .evaluate((folder) =>
+            Number(getComputedStyle(folder).getPropertyValue("--folder-hue")),
+          ),
+      (hue) => hue >= ORANGE.from && hue <= ORANGE.to,
+      abort,
+      "the orange icon to tint the project's folder",
+    )
+    const drawn = await waitFor(
+      () =>
+        page
+          .locator(ISSUES_PROJECT_ROW, { has: page.getByText(name, { exact: true }) })
+          .locator(".app-face img")
           .first()
           .getAttribute("src", { timeout: 1_000 })
           .catch(() => null),
       (src) => src?.startsWith("data:image/png") ?? false,
       abort,
-      "the project's card to draw the icon the gateway found",
+      "the project's row in the sidebar to draw the icon the gateway found",
     )
     assert.ok(drawn)
-    assert.equal(
-      await card.getAttribute("data-neutral"),
-      null,
-      "an orange icon tints the folder",
-    )
     assert.deepEqual(window.errors(), [])
   },
 )

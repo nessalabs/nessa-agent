@@ -42,7 +42,7 @@ export function SubagentsView({ model }: { model: SubagentsPanelModel }) {
         <EmptyState
           data-subagent-empty
           title="No subagents"
-          description="This conversation has not put any agents to work."
+          description="This chat has not put any agents to work."
         />
       ) : read.kind === "ready" && read.subagents.length === 0 ? (
         <Unreadable keys={read.unreadable} />
@@ -170,7 +170,7 @@ function SubagentDetail({
         className="subagents-scroll"
         data-subagent-scroll
         tabIndex={-1}
-        aria-label={`${subagent.name}'s conversation`}
+        aria-label={`${subagent.name}'s chat`}
         ref={model.stick.ref}
         onScroll={model.stick.onScroll}
       >

@@ -206,6 +206,6 @@ it("lists kept programs, whether each comes back, and forgets one", async () => 
 
 it("rests with no gateway", async () => {
   await draw(undefined)
-  expect(container.textContent).toContain("Connect a gateway")
+  expect(container.textContent).toContain("Connect to Nessa")
   expect(toggle()?.hasAttribute("disabled")).toBe(true)
 })

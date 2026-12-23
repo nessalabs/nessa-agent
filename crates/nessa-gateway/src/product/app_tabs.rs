@@ -1,49 +1,59 @@
-use super::app_session::still_reaches;
+use super::app_session::{still_admits, still_reaches, Asked};
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
+use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AppCallAsk, ScopedAppSession};
 use nessa_browser_contracts::page::PageUrl;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{TabErrorCode, TabKind, TabOpenParams, TabOpenResult};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_types::app_rights::{AppMethodRight, AppRightReach};
 use serde::Deserialize;
 
 pub(super) const TAB_OPEN: &str = "tab.open";
 pub const MAX_TAB_URL_BYTES: usize = 8_192;
 
-fn ask_for(kind: TabKind) -> AppCallAsk {
+fn asks_for(kind: TabKind) -> &'static [AppCallAsk] {
     match kind {
-        TabKind::Page => AppCallAsk::WebPage,
-        TabKind::Chat => AppCallAsk::OwnProject,
+        TabKind::Page => &[AppCallAsk::WebPage],
+        TabKind::Chat => &[],
     }
 }
 
-pub(super) async fn asks(
+async fn opens_tabs(
+    state: &ProductRouteState,
+    session: &ScopedAppSession,
+) -> Result<bool, AccessError> {
+    still_reaches(state, session, TAB_OPEN, AppRightReach::Own).await
+}
+
+pub(super) async fn asked(
     state: &ProductRouteState,
     session: &ScopedAppSession,
     frame: &RequestFrame,
+    right: AppMethodRight,
     own_project: Option<&str>,
-) -> Result<Vec<AppCallAsk>, &'static str> {
+) -> Result<Asked, &'static str> {
     let invalid = TabErrorCode::InvalidRequest.as_str();
     let params = TabOpenParams::deserialize(&frame.params).map_err(|_| invalid)?;
-    match (params.kind, params.url, params.conversation_id) {
-        (TabKind::Page, Some(url), None) if web_page(&url) => Ok(vec![ask_for(TabKind::Page)]),
+    let asks = match (params.kind, params.url, params.conversation_id) {
+        (TabKind::Page, Some(url), None) if web_page(&url) => asks_for(TabKind::Page),
         (TabKind::Chat, None, Some(chat)) => {
             let chat = ConversationId::new(&chat).map_err(|_| invalid)?;
-            if matches!(
-                still_reaches(state, session, TAB_OPEN, &[]).await,
-                Ok(false)
-            ) {
-                return Ok(Vec::new());
-            }
-            Ok(vec![if in_project(state, &chat, own_project).await? {
-                ask_for(TabKind::Chat)
+            if matches!(opens_tabs(state, session).await, Ok(false))
+                || in_project(state, &chat, own_project).await?
+            {
+                asks_for(TabKind::Chat)
             } else {
-                AppCallAsk::OtherProject
-            }])
+                &[AppCallAsk::OtherChat]
+            }
         }
-        _ => Err(invalid),
-    }
+        _ => return Err(invalid),
+    };
+    Ok(Asked {
+        reach: right.reach,
+        asks: asks.to_vec(),
+    })
 }
 
 fn web_page(url: &str) -> bool {
@@ -69,7 +79,7 @@ pub(super) async fn answer(
 ) -> OutgoingMessage {
     let mut opens = Vec::new();
     for kind in [TabKind::Page, TabKind::Chat] {
-        match still_reaches(state, session, TAB_OPEN, &[ask_for(kind)]).await {
+        match still_admits(state, session, TAB_OPEN, AppRightReach::Own, asks_for(kind)).await {
             Ok(true) => opens.push(kind),
             Ok(false) => {}
             Err(_) => return failure(id, TabErrorCode::TemporarilyUnavailable.as_str()),
@@ -83,9 +93,9 @@ pub(super) async fn refusal(
     session: &ScopedAppSession,
     asks: &[AppCallAsk],
 ) -> &'static str {
-    match still_reaches(state, session, TAB_OPEN, &[]).await {
+    match opens_tabs(state, session).await {
         Ok(false) => TabErrorCode::AppTabsOff,
-        Ok(true) if asks.contains(&AppCallAsk::OtherProject) => TabErrorCode::AppTabNotItsOwn,
+        Ok(true) if asks.contains(&AppCallAsk::OtherChat) => TabErrorCode::AppTabNotItsOwn,
         Ok(true) => TabErrorCode::Forbidden,
         Err(_) => TabErrorCode::TemporarilyUnavailable,
     }

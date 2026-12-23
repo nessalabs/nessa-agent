@@ -251,6 +251,128 @@ CREATE TABLE installed_app_records (
 
 PRAGMA user_version = 8;",
     ),
+    Upgrade::new(
+        8,
+        "CREATE TABLE installed_permissions_renamed (
+    app_id TEXT NOT NULL,
+    install_id TEXT NOT NULL,
+    requested_before TEXT NOT NULL,
+    requested_after TEXT NOT NULL,
+    turned_off_before TEXT NOT NULL,
+    turned_off_after TEXT NOT NULL,
+    store_version INTEGER NOT NULL CHECK (store_version >= 1),
+    PRIMARY KEY (app_id, store_version)
+) STRICT;
+
+CREATE TEMP TABLE right_names (old TEXT NOT NULL, name TEXT);
+INSERT INTO right_names VALUES
+    ('list', 'chats.read'), ('read', 'chats.read'), ('subscribe', 'chats.read'),
+    ('create', 'chats.change'), ('send', 'chats.change'), ('stop', 'chats.change'),
+    ('readOthers', 'chats.read.everywhere'), ('allChats', 'chats.change.everywhere'),
+    ('issues', 'issues.change'), ('allIssues', 'issues.change.everywhere'),
+    ('artifacts', 'artifacts.change'), ('records', 'records.change'),
+    ('tabs', 'workspace.change'), ('github', NULL);
+
+INSERT INTO team_approvals_dropped (app_id, digest, store_version)
+    SELECT app_id, digest, 9 FROM team_approved_packages
+    WHERE CASE WHEN json_valid(CAST(manifest AS TEXT))
+        THEN EXISTS (SELECT 1
+            FROM json_each(CAST(manifest AS TEXT), '$.requestedCapabilities')
+            JOIN right_names ON old = value) ELSE 0 END;
+
+DELETE FROM team_approved_package_assets
+    WHERE (app_id, digest) IN
+        (SELECT app_id, digest FROM team_approvals_dropped WHERE store_version = 9);
+
+DELETE FROM team_approved_packages
+    WHERE (app_id, digest) IN
+        (SELECT app_id, digest FROM team_approvals_dropped WHERE store_version = 9);
+
+INSERT INTO installed_trust_lowered
+        (app_id, install_id, package_version, trust_before, store_version)
+    SELECT a.app_id, s.install_id,
+           json_extract(CAST(a.manifest AS TEXT), '$.packageVersion'), s.trust, 9
+    FROM installed_apps a JOIN installed_app_setup s ON s.app_id = a.app_id
+    WHERE s.trust = 'team' AND CASE WHEN json_valid(CAST(a.manifest AS TEXT))
+        THEN EXISTS (SELECT 1
+            FROM json_each(CAST(a.manifest AS TEXT), '$.requestedCapabilities')
+            JOIN right_names ON old = value) ELSE 0 END;
+
+UPDATE installed_app_setup SET trust = 'local'
+    WHERE app_id IN
+        (SELECT app_id FROM installed_trust_lowered WHERE store_version = 9);
+
+CREATE TEMP TABLE asked AS
+    SELECT a.app_id, CAST(a.manifest AS TEXT) AS was, old.value AS old,
+           json_extract(CAST(a.manifest AS TEXT), '$.server') IS NOT NULL AS server
+    FROM installed_apps a,
+         json_each(CASE WHEN json_valid(CAST(a.manifest AS TEXT))
+             THEN CAST(a.manifest AS TEXT) ELSE '{}' END, '$.requestedCapabilities') old
+    WHERE old.value IN (SELECT old FROM right_names);
+
+CREATE TEMP TABLE off AS
+    SELECT DISTINCT asked.app_id, asked.old
+    FROM asked JOIN installed_app_setup s ON s.app_id = asked.app_id, json_each(s.turned_off) o
+    WHERE o.value = asked.old;
+
+DELETE FROM off WHERE old IN ('list', 'read', 'subscribe', 'create', 'send', 'stop', 'readOthers')
+    AND EXISTS (SELECT 1 FROM asked a WHERE a.app_id = off.app_id
+        AND (a.old = 'allChats'
+            OR (a.old = 'readOthers' AND off.old IN ('list', 'read', 'subscribe')))
+        AND NOT EXISTS (SELECT 1 FROM off o WHERE o.app_id = a.app_id AND o.old = a.old));
+
+CREATE TEMP TABLE held AS
+    SELECT app_id, name, max(EXISTS (SELECT 1 FROM off
+               WHERE off.app_id = asked.app_id
+                 AND (off.old = asked.old
+                     OR (off.old = 'tabs' AND name = 'chats.change'
+                         AND NOT EXISTS (SELECT 1 FROM asked a
+                             WHERE a.app_id = off.app_id AND a.old = 'allChats'
+                               AND NOT EXISTS (SELECT 1 FROM off o
+                                   WHERE o.app_id = a.app_id AND o.old = 'allChats')))))) AS off
+    FROM asked JOIN right_names USING (old)
+    WHERE name IS NOT NULL AND (old != 'allIssues'
+        OR EXISTS (SELECT 1 FROM asked i WHERE i.app_id = asked.app_id AND i.old = 'issues'))
+    GROUP BY app_id, name;
+
+CREATE TEMP TABLE renamed AS
+    SELECT app_id, was,
+           CASE WHEN server THEN '[\"records.read\"]' ELSE '[]' END AS least,
+           (SELECT json_group_array(name) FROM (SELECT name FROM held
+               WHERE held.app_id = asked.app_id ORDER BY name)) AS named,
+           (SELECT json_group_array(name) FROM (SELECT name FROM held
+               WHERE held.app_id = asked.app_id AND off ORDER BY name)) AS off
+    FROM asked GROUP BY app_id;
+
+UPDATE renamed SET named = least, off = least
+    WHERE named = '[]'
+       OR length(CAST(json_set(was, '$.requestedCapabilities', json(named)) AS BLOB)) > 65536;
+
+INSERT INTO installed_permissions_renamed
+    SELECT r.app_id, s.install_id, json_extract(r.was, '$.requestedCapabilities'), r.named,
+           s.turned_off, r.off, 9
+    FROM renamed r JOIN installed_app_setup s ON s.app_id = r.app_id;
+
+UPDATE installed_app_setup SET
+    turned_off = (SELECT off FROM renamed r WHERE r.app_id = installed_app_setup.app_id),
+    chosen_off = (SELECT json_group_array(name) FROM (SELECT DISTINCT name
+        FROM right_names JOIN json_each(chosen_off) ON old = value
+        WHERE name IS NOT NULL ORDER BY name))
+    WHERE app_id IN (SELECT app_id FROM renamed);
+
+UPDATE installed_apps SET manifest = (
+        SELECT CAST(json_set(was, '$.requestedCapabilities', json(named)) AS BLOB)
+        FROM renamed r WHERE r.app_id = installed_apps.app_id)
+    WHERE app_id IN (SELECT app_id FROM renamed);
+
+DROP TABLE renamed;
+DROP TABLE held;
+DROP TABLE off;
+DROP TABLE asked;
+DROP TABLE right_names;
+
+PRAGMA user_version = 9;",
+    ),
 ];
 
 pub const MAX_APPROVED_VERSIONS: usize = 256;
@@ -390,6 +512,15 @@ pub struct LoweredTrust {
     pub store_version: u32,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RenamedPermissions {
+    pub app: ExtensionAppId,
+    pub install_id: String,
+    pub requested: (Vec<String>, Vec<String>),
+    pub turned_off: (Vec<String>, Vec<String>),
+    pub store_version: u32,
+}
+
 const ENDINGS: &str = "SELECT app_id, operation_id, organization_id, principal_id, credential_id,
             audience_id, request_id, blocked_source, removed
      FROM app_endings";
@@ -413,6 +544,13 @@ fn ending_of(row: &rusqlite::Row<'_>) -> Result<AppEnding, StoreError> {
             .map_err(|_| StoreError::InvalidTeamRule)?,
         removed: row.get(8)?,
     })
+}
+
+fn named_off(turned_off: &[&str]) -> Result<String, StoreError> {
+    let mut turned_off = turned_off.to_vec();
+    turned_off.sort_unstable();
+    turned_off.dedup();
+    serde_json::to_string(&turned_off).map_err(|_| StoreError::StepOutOfOrder)
 }
 
 fn trust_code(trust: VersionTrust) -> Option<&'static str> {
@@ -482,11 +620,7 @@ impl InstalledAppStore {
         let Some(trust) = trust_code(trust) else {
             return Err(StoreError::Blocked);
         };
-        let mut turned_off: Vec<&str> = turned_off.to_vec();
-        turned_off.sort_unstable();
-        turned_off.dedup();
-        let turned_off =
-            serde_json::to_string(&turned_off).map_err(|_| StoreError::StepOutOfOrder)?;
+        let turned_off = named_off(turned_off)?;
         let transaction = self.connection.transaction()?;
         let app_id = package.manifest().app_id().as_str();
         let inserted = transaction.execute(
@@ -547,11 +681,7 @@ impl InstalledAppStore {
             .next()
             .ok_or(StoreError::GenerationExhausted)?;
         let stored = i64::try_from(next.get()).map_err(|_| StoreError::GenerationExhausted)?;
-        let mut turned_off: Vec<&str> = turned_off.to_vec();
-        turned_off.sort_unstable();
-        turned_off.dedup();
-        let turned_off =
-            serde_json::to_string(&turned_off).map_err(|_| StoreError::StepOutOfOrder)?;
+        let turned_off = named_off(turned_off)?;
         let transaction = self.connection.transaction()?;
         let app_id = app.as_str();
         transaction.execute(
@@ -677,33 +807,22 @@ impl InstalledAppStore {
         self.setup(app)?.ok_or(StoreError::NotInstalled)
     }
 
-    pub fn set_permission(
+    pub fn set_turned_off(
         &mut self,
         app: &ExtensionAppId,
-        permission: &str,
-        on: bool,
+        turned_off: &[&str],
     ) -> Result<AppSetup, StoreError> {
         let Some(setup) = self.setup(app)? else {
             return Err(StoreError::NotInstalled);
         };
-        let mut turned_off: Vec<String> = setup
-            .turned_off
-            .into_iter()
-            .filter(|name| name != permission)
-            .collect();
-        if !on {
-            turned_off.push(permission.to_owned());
-            turned_off.sort();
-        }
         let next = setup
             .generation
             .next()
             .ok_or(StoreError::GenerationExhausted)?;
         let stored = i64::try_from(next.get()).map_err(|_| StoreError::GenerationExhausted)?;
-        let text = serde_json::to_string(&turned_off).map_err(|_| StoreError::StepOutOfOrder)?;
         self.connection.execute(
             "UPDATE installed_app_setup SET turned_off = ?2, generation = ?3 WHERE app_id = ?1",
-            params![app.as_str(), text, stored],
+            params![app.as_str(), named_off(turned_off)?, stored],
         )?;
         self.setup(app)?.ok_or(StoreError::NotInstalled)
     }
@@ -992,6 +1111,39 @@ impl InstalledAppStore {
         self.connection.execute(
             "DELETE FROM installed_trust_lowered WHERE app_id = ?1 AND store_version = ?2",
             params![lowered.app.as_str(), lowered.store_version],
+        )?;
+        Ok(())
+    }
+
+    pub fn renamed_permissions(&self) -> Result<Vec<RenamedPermissions>, StoreError> {
+        let mut query = self.connection.prepare(
+            "SELECT app_id, install_id, requested_before, requested_after,
+                    turned_off_before, turned_off_after, store_version
+             FROM installed_permissions_renamed ORDER BY app_id, store_version",
+        )?;
+        let mut rows = query.query([])?;
+        let mut renamed = Vec::new();
+        while let Some(row) = rows.next()? {
+            let app: String = row.get(0)?;
+            let names = |at: usize| -> Result<Vec<String>, StoreError> {
+                serde_json::from_str(&row.get::<_, String>(at)?)
+                    .map_err(|_| StoreError::StepOutOfOrder)
+            };
+            renamed.push(RenamedPermissions {
+                app: ExtensionAppId::new(app).map_err(|_| StoreError::InvalidStoredAppId)?,
+                install_id: row.get(1)?,
+                requested: (names(2)?, names(3)?),
+                turned_off: (names(4)?, names(5)?),
+                store_version: row.get(6)?,
+            });
+        }
+        Ok(renamed)
+    }
+
+    pub fn forget_renamed(&mut self, renamed: &RenamedPermissions) -> Result<(), StoreError> {
+        self.connection.execute(
+            "DELETE FROM installed_permissions_renamed WHERE app_id = ?1 AND store_version = ?2",
+            params![renamed.app.as_str(), renamed.store_version],
         )?;
         Ok(())
     }

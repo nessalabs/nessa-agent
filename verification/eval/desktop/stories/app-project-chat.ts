@@ -4,8 +4,6 @@ import { story } from "../../src/index.ts"
 import { AGENT, appWorld, audited, FULL, installedApp } from "../apps.ts"
 import { refusal, settled } from "../conversations.ts"
 
-const ASKS = [...FULL, "tabs"]
-
 export default story(
   {
     rule: "PLUGIN-016",
@@ -15,8 +13,8 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const owner = await people.owner.app()
-    const { app } = await installedApp(world, owner, "planner", ASKS)
-    const { app: other } = await installedApp(world, owner, "elsewhere", ASKS)
+    const { app } = await installedApp(world, owner, "planner", FULL)
+    const { app: other } = await installedApp(world, owner, "elsewhere", FULL)
     try {
       const installed = await owner.apps.installed()
       const project = installed.find((each) => each.appId === "planner")?.setup?.projectId

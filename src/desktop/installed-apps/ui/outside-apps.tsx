@@ -1,6 +1,8 @@
 import { Input } from "@nessa-ui/react/input"
 import { useEffect, useReducer, useRef, useState } from "react"
+import { useNow } from "../../../clock"
 import { useClipboardWrite } from "../../../conversation"
+import { dayOf } from "../../model/when"
 import { Choice, Group, ItemRow, RowAction } from "../../settings/ui/settings-controls"
 import type { OutsideKeysGateway } from "../adapters/outside-keys-gateway"
 import {
@@ -41,6 +43,7 @@ export function OutsideApps({
   const [copied, setCopied] = useState(false)
   const writeClipboard = useClipboardWrite()
   const listed = useRef(0)
+  const now = useNow(60_000)
 
   useEffect(() => {
     if (!gateway) return
@@ -117,7 +120,7 @@ export function OutsideApps({
         <ItemRow
           key={key.credentialId}
           label={key.name || "Unnamed key"}
-          detail={`${SCOPE_WORDS[key.scope]} · made ${made(key.issuedAt)}`}
+          detail={`${SCOPE_WORDS[key.scope]} · made ${dayOf(key.issuedAt * 1000, now)}`}
           data-outside-key={key.credentialId}
           control={
             <RowAction
@@ -248,14 +251,6 @@ export function OutsideApps({
       )}
     </Group>
   )
-}
-
-function made(issuedAt: number): string {
-  return new Date(issuedAt * 1000).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  })
 }
 
 function words(error: unknown): string {

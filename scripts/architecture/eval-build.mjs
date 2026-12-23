@@ -7,6 +7,8 @@ const EVAL_ONLY = [
   "nessa-timer/sim-clock",
   "nessa-server/eval",
   "nessa-sql/eval",
+  "nessa-model-egress/eval",
+  "nessa-enterprise/eval",
 ]
 
 function featureTable(text) {

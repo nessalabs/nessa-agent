@@ -7,8 +7,6 @@ import {
   useId,
   useLayoutEffect,
   useRef,
-  type CSSProperties,
-  type KeyboardEvent as ReactKeyboardEvent,
   type KeyboardEventHandler,
   type ReactNode,
 } from "react"
@@ -47,7 +45,6 @@ import "./item-row.css"
  *     │
  *     ├── Row ─── one catalogued setting: name, description and control
  *     └── ItemRow  something listed rather than catalogued (an agent, a key)
- *   SettingGroup  one catalogued setting that is a card of its own (theme, layout)
  * ```
  */
 
@@ -300,115 +297,12 @@ export function SettingGroup({
     >
       <RowAvailable.Provider value={available}>
         <GroupNote.Provider value={available ? undefined : noteId}>
-          <NamedBy id={nameId} describedBy={available ? undefined : noteId}>
+          <RowDescription.Provider value={available ? undefined : noteId}>
             {children}
-          </NamedBy>
+          </RowDescription.Provider>
         </GroupNote.Provider>
       </RowAvailable.Provider>
     </SettingsGroup>
-  )
-}
-
-/** Names the controls inside by `id`, as a row names its own. */
-const GroupName = createContext<string | undefined>(undefined)
-
-function NamedBy({
-  id,
-  describedBy: note,
-  children,
-}: {
-  id: string
-  describedBy?: string
-  children: ReactNode
-}) {
-  return (
-    <GroupName.Provider value={id}>
-      <RowDescription.Provider value={note}>{children}</RowDescription.Provider>
-    </GroupName.Provider>
-  )
-}
-
-/**
- * A radio group the arrow keys walk, as a radio group should: one Tab stop —
- * the chosen option — and ←/→ (↑/↓) choosing the one beside it, Home and End
- * the first and last. The kit has no card radio group yet (see `Choices`).
- */
-function useRadioKeys<T extends string>(
-  options: readonly { id: T }[],
-  value: T,
-  onChange: (next: T) => void,
-) {
-  const group = useRef<HTMLDivElement>(null)
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    const at = options.findIndex((option) => option.id === value)
-    const step =
-      event.key === "ArrowRight" || event.key === "ArrowDown"
-        ? 1
-        : event.key === "ArrowLeft" || event.key === "ArrowUp"
-          ? -1
-          : 0
-    const next =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? options.length - 1
-          : step === 0
-            ? -1
-            : (at + step + options.length) % options.length
-    const option = options[next]
-    if (!option) return
-    event.preventDefault()
-    onChange(option.id)
-    group.current?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus()
-  }
-  return { ref: group, onKeyDown }
-}
-
-/**
- * Cards picked by sight — themes, icon families, layouts — named by their
- * group: a radio group, each card drawn by `art`. Settings' own until the
- * kit has a card radio group.
- */
-export function Choices<T extends string>({
-  options,
-  value,
-  onChange,
-  art,
-}: {
-  options: readonly { id: T; label: string }[]
-  value: T
-  onChange: (next: T) => void
-  art: (id: T) => ReactNode
-}) {
-  const name = useContext(GroupName)
-  const description = useContext(RowDescription)
-  const available = useContext(RowAvailable)
-  const keys = useRadioKeys(options, value, onChange)
-  return (
-    <div
-      className="settings-choices"
-      role="radiogroup"
-      aria-labelledby={name}
-      aria-describedby={description}
-      style={{ "--settings-choices-n": options.length } as CSSProperties}
-      {...keys}
-    >
-      {options.map((option) => (
-        <button
-          key={option.id}
-          type="button"
-          role="radio"
-          aria-checked={option.id === value}
-          tabIndex={option.id === value ? 0 : -1}
-          disabled={!available}
-          className="settings-choice"
-          onClick={() => onChange(option.id)}
-        >
-          {art(option.id)}
-          <span>{option.label}</span>
-        </button>
-      ))}
-    </div>
   )
 }
 
@@ -416,7 +310,6 @@ const onOrOff = [
   { id: "on", label: "On" },
   { id: "off", label: "Off" },
 ] as const
-
 /** An on/off setting: the kit's switch, named by its row and described by its row's line. */
 export function Toggle({
   checked,
@@ -490,6 +383,7 @@ export function Segmented<T extends string>({
   value,
   options,
   onChange,
+  art,
   label,
   "aria-labelledby": labelledBy,
 }: {
@@ -497,6 +391,7 @@ export function Segmented<T extends string>({
   /** An option `disabled` is shown but cannot be chosen, such as one not connected yet. */
   options: readonly { id: T; label: string; disabled?: boolean }[]
   onChange: (next: T) => void
+  art?: (id: T) => ReactNode
   /** Only outside a row; in one, the row's name is the group's. */
   label?: string
   "aria-labelledby"?: string
@@ -522,8 +417,9 @@ export function Segmented<T extends string>({
           value={option.id}
           data-value={option.id}
           disabled={!available || option.disabled === true}
+          {...(art ? { "aria-label": option.label, ...tooltip(option.label) } : {})}
         >
-          {option.label}
+          {art ? art(option.id) : option.label}
         </SegmentedControlOption>
       ))}
     </SegmentedControl>
@@ -594,6 +490,7 @@ export function RowAction({
   /** Resting for now, such as while the action it started is in flight. */
   disabled?: boolean
   icon?: DesktopIconRole
+  "aria-label"?: string
   "aria-describedby"?: string
   "aria-disabled"?: boolean
   "aria-expanded"?: boolean

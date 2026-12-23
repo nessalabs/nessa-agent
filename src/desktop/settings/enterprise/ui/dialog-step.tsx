@@ -31,16 +31,10 @@ export function DialogStep({
       }}
       footer={
         <>
-          <Button variant="tinted" size="30" shape="pill" onClick={back ?? onCancel}>
+          <Button variant="tinted" size="30" onClick={back ?? onCancel}>
             {back ? "Back" : "Cancel"}
           </Button>
-          <Button
-            variant="inverse"
-            size="30"
-            shape="pill"
-            disabled={!next}
-            onClick={next}
-          >
+          <Button variant="inverse" size="30" disabled={!next} onClick={next}>
             {nextLabel}
           </Button>
         </>

@@ -223,11 +223,13 @@ body {
   /* What waits on the person (the kit's attention colour, its one owner), and what is running. */
   --desktop-needs: var(--nessa-attention);
   --desktop-run: var(--desktop-light-edge);
+  --desktop-waiting: oklch(0.84 0.08 215);
 }
 
 /* The lights were drawn for the dark window; in light they need ink in them. */
 html:not(.dark),
 html:not(.dark) [data-surface] {
+  --desktop-waiting: oklch(0.52 0.09 228);
   --desktop-rim: color-mix(in oklab, var(--foreground) 9%, transparent);
   --desktop-focus-ring: color-mix(in oklab, var(--foreground) 24%, transparent);
   --desktop-run: color-mix(in oklab, var(--desktop-light-edge) 45%, oklch(0.45 0.08 250));
@@ -1914,4 +1916,8 @@ html:not(.dark) .desktop-tooltip {
 :root[data-motion="reduced"] .desktop-home-inner,
 :root[data-motion="reduced"] .desktop-popover[data-state="open"] {
   animation: none;
+}
+
+[data-slot="dialog"]:focus-visible {
+  outline: none;
 }

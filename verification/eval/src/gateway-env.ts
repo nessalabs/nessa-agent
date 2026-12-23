@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto"
 import {
   chmodSync,
   existsSync,
@@ -21,19 +22,28 @@ export const STOP_KILL_WAIT_MS = 5_000
 
 export type HostEnvironment = Readonly<Record<string, string | undefined>>
 
-export function freePort(): Promise<number> {
+export const FREE_PORTS = { from: 20_000, to: 27_000 } as const
+
+function listens(port: number): Promise<boolean> {
   return new Promise((done, fail) => {
     const server = createServer()
-    server.once("error", fail)
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address()
-      server.close(() =>
-        typeof address === "object" && address !== null
-          ? done(address.port)
-          : fail(new Error("no port was assigned")),
-      )
-    })
+    server.once("error", (error: NodeJS.ErrnoException) =>
+      error.code === "EADDRINUSE" || error.code === "EACCES" ? done(false) : fail(error),
+    )
+    server.listen(port, "127.0.0.1", () => server.close(() => done(true)))
   })
+}
+
+const handedOut = new Set<number>()
+
+export async function freePort(): Promise<number> {
+  for (let tries = FREE_PORTS.to - FREE_PORTS.from; tries > 0; tries -= 1) {
+    const port = randomInt(FREE_PORTS.from, FREE_PORTS.to)
+    if (handedOut.has(port)) continue
+    handedOut.add(port)
+    if (await listens(port)) return port
+  }
+  throw new Error(`no free port from ${FREE_PORTS.from} to ${FREE_PORTS.to}`)
 }
 
 export const EVAL_BUILD_COMMAND =

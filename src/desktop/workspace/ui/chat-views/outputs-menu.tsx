@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
 import { useReadHeldFile } from "../../../../conversation"
@@ -147,6 +147,7 @@ export function useOutputsMenu({
       </>
     )
 
+  const cancel = useRef<HTMLButtonElement>(null)
   const close = () => {
     if (!deleting) setAsked(null)
   }
@@ -162,10 +163,11 @@ export function useOutputsMenu({
         description={`It’s removed from the Library and every chat, with its versions, for good.${sessionId === undefined ? "" : " Someone else’s only leaves this chat."}`}
         showCloseButton={false}
         data-delete-output=""
+        initialFocus={cancel}
         footer={
           <>
             <DialogClose asChild>
-              <Button variant="outline" disabled={deleting}>
+              <Button ref={cancel} variant="outline" disabled={deleting}>
                 Cancel
               </Button>
             </DialogClose>

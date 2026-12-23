@@ -1,0 +1,22 @@
+.file-glyph {
+  display: block;
+  flex: none;
+}
+
+.file-glyph-top {
+  stop-color: oklch(calc(0.7 + var(--file-lift)) var(--file-chroma) var(--file-hue));
+}
+
+.file-glyph-bottom {
+  stop-color: oklch(calc(0.59 + var(--file-lift)) var(--file-chroma) var(--file-hue));
+}
+
+.file-glyph-fold {
+  fill: oklch(
+    calc(0.86 + var(--file-lift)) calc(var(--file-chroma) * 0.5) var(--file-hue)
+  );
+}
+
+.file-glyph-ink {
+  color: #fff;
+}

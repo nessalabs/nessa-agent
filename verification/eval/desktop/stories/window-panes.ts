@@ -181,7 +181,7 @@ export default story(
             const title = pane
               .querySelector("[data-shown] .workspace-pane-title")
               ?.textContent?.trim()
-            return title === "New session"
+            return title === "New chat"
           },
           [FOCUSED_PANE, PANE_HOME],
         ),

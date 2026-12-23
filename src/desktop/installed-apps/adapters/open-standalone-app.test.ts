@@ -77,7 +77,7 @@ it("[PLUGIN-019|test|on-again-gives-it-back] restarts a running plugin with its 
     read: async () =>
       ({
         package: {},
-        review: { digest: "d", server: {}, requestedCapabilities: ["send"] },
+        review: { digest: "d", server: {}, requestedCapabilities: ["chats.change"] },
       }) as unknown as CheckedAppPackage,
     issueCredential: vi.fn(
       async () => ({ credential: "again" }) as AppsIssueCredentialResult,
@@ -110,7 +110,7 @@ function runningPlugin() {
     read: async () =>
       ({
         package: {},
-        review: { digest: "d", server: {}, requestedCapabilities: ["send"] },
+        review: { digest: "d", server: {}, requestedCapabilities: ["chats.change"] },
       }) as unknown as CheckedAppPackage,
     issueCredential: vi.fn(
       async () => ({ credential: "next" }) as AppsIssueCredentialResult,

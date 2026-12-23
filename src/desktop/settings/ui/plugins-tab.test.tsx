@@ -606,7 +606,7 @@ const studentEntry: AppCatalogueEntry = {
   digest: "d".repeat(64),
   description: "Courses and deadlines in one place.",
   trust: "nessa",
-  requestedCapabilities: ["tabs"],
+  requestedCapabilities: ["workspace.change"],
   desktop: [],
 }
 
@@ -616,7 +616,7 @@ const labEntry: AppCatalogueEntry = {
   packageVersion: "0.4.2",
   digest: "e".repeat(64),
   trust: "team",
-  requestedCapabilities: ["list"],
+  requestedCapabilities: ["chats.read"],
   desktop: [],
 }
 
@@ -860,7 +860,7 @@ it("[PLUGIN-018|test|add-through-setup-sheet] has Add on the page of a plugin no
   const page = () => host.querySelector("[data-plugin-page]")
   expect(page()?.querySelector("[data-plugin-owner]")).toBeNull()
   expect(page()?.textContent).toContain("Courses and deadlines in one place.")
-  expect(page()?.textContent).toContain("Open tabs in its project")
+  expect(page()?.textContent).toContain("Open chats in Nessa’s window")
   await pressAdd()
   await answer("cancel")
   expect(document.activeElement).toBe(addButton())
@@ -1303,7 +1303,7 @@ it("[PLUGIN-022|test|replaced-gateway-changes-nothing] draws no app of a replace
 
 const servedEntry: AppCatalogueEntry = {
   ...studentEntry,
-  requestedCapabilities: ["list"],
+  requestedCapabilities: ["chats.read"],
 }
 
 function offeringServer(issue: () => Promise<never>) {
@@ -1693,31 +1693,34 @@ async function openStudent(gateway: InstalledAppsGateway) {
 }
 
 const everyNormalAsk = [
-  "list",
-  "read",
-  "create",
-  "subscribe",
-  "stop",
-  "send",
-  "tabs",
+  "chats.read",
+  "chats.change",
+  "issues.read",
+  "issues.change",
+  "artifacts.change",
+  "records.change",
+  "workspace.change",
 ] as const
 
 it("[PLUGIN-019|test|critical-never-folded] draws each permission on its own, critical ones on cards of their own", async () => {
   await openStudent(
     permitting(async () => ({
-      requested: [...everyNormalAsk, "github", "allChats"],
-      turnedOff: ["allChats", "send"],
+      requested: [...everyNormalAsk, "issues.read.everywhere", "chats.change.everywhere"],
+      turnedOff: ["chats.change.everywhere", "chats.change"],
     })),
   )
   expect(everyNormalAsk.map(isOn)).toEqual(
-    everyNormalAsk.map((n) => String(n !== "send")),
+    everyNormalAsk.map((n) => String(n !== "chats.change")),
   )
-  expect([isOn("github"), isOn("allChats")]).toEqual(["true", "false"])
-  for (const name of ["github", "allChats"]) {
+  expect([isOn("issues.read.everywhere"), isOn("chats.change.everywhere")]).toEqual([
+    "true",
+    "false",
+  ])
+  for (const name of ["issues.read.everywhere", "chats.change.everywhere"]) {
     const card = permission(name)?.closest('[data-tone="critical"]')
     expect(card?.querySelectorAll("[data-app-permission]")).toHaveLength(1)
   }
-  expect(permission("list")?.closest('[data-tone="critical"]')).toBeNull()
+  expect(permission("chats.read")?.closest('[data-tone="critical"]')).toBeNull()
   const page = host.querySelector('[data-app-permissions="read"]')
   expect(page?.firstElementChild?.textContent).toContain(
     "out and stops the chats it is running",
@@ -1725,47 +1728,47 @@ it("[PLUGIN-019|test|critical-never-folded] draws each permission on its own, cr
 })
 
 it("[PLUGIN-019|test|one-change-at-a-time] waits for the gateway's answer and sends no second change", async () => {
-  let answer: (off: ["send"]) => void = () => {}
-  let off: readonly "send"[] = []
+  let answer: (off: ["chats.change"]) => void = () => {}
+  let off: readonly "chats.change"[] = []
   const gateway = permitting(
-    async () => ({ requested: ["list", "send"], turnedOff: [...off] }),
+    async () => ({ requested: ["chats.read", "chats.change"], turnedOff: [...off] }),
     () => new Promise((resolve) => (answer = resolve)),
   )
   await openStudent(gateway)
-  switchOf("send")?.focus()
-  await press("send")
-  await press("send")
-  await press("list")
+  switchOf("chats.change")?.focus()
+  await press("chats.change")
+  await press("chats.change")
+  await press("chats.read")
   expect(gateway.setPermission).toHaveBeenCalledExactlyOnceWith(
     "student-workspace",
-    "send",
+    "chats.change",
     false,
     "r",
   )
-  expect(isOn("send")).toBe("true")
-  expect(permission("send")?.getAttribute("aria-busy")).toBe("true")
-  expect(permission("list")?.getAttribute("aria-busy")).toBeNull()
-  expect(switchOf("list")?.getAttribute("aria-disabled")).toBe("true")
-  off = ["send"]
-  await act(async () => answer(["send"]))
-  expect(isOn("send")).toBe("false")
-  expect(permission("send")?.getAttribute("aria-busy")).toBeNull()
-  expect(document.activeElement).toBe(switchOf("send"))
+  expect(isOn("chats.change")).toBe("true")
+  expect(permission("chats.change")?.getAttribute("aria-busy")).toBe("true")
+  expect(permission("chats.read")?.getAttribute("aria-busy")).toBeNull()
+  expect(switchOf("chats.read")?.getAttribute("aria-disabled")).toBe("true")
+  off = ["chats.change"]
+  await act(async () => answer(["chats.change"]))
+  expect(isOn("chats.change")).toBe("false")
+  expect(permission("chats.change")?.getAttribute("aria-busy")).toBeNull()
+  expect(document.activeElement).toBe(switchOf("chats.change"))
   expect(gateway.permissions).toHaveBeenCalledTimes(2)
 })
 
 it("[PLUGIN-019|test|failed-change-keeps-the-answer] says a change failed and shows what the gateway holds", async () => {
   await openStudent(
     permitting(
-      async () => ({ requested: ["send"], turnedOff: [] }),
+      async () => ({ requested: ["chats.change"], turnedOff: [] }),
       async () => {
         throw new NessaRpcError("apps_audit_unavailable", "no", undefined)
       },
     ),
   )
-  await press("send")
-  expect(isOn("send")).toBe("true")
-  expect(permission("send")?.querySelector('[role="alert"]')?.textContent).toBe(
+  await press("chats.change")
+  expect(isOn("chats.change")).toBe("true")
+  expect(permission("chats.change")?.querySelector('[role="alert"]')?.textContent).toBe(
     "That didn’t finish, and it may be signed out. Try again.",
   )
 })
@@ -1774,7 +1777,7 @@ it("[PLUGIN-019|test|failed-change-keeps-the-answer] still says so when it canno
   let gone = false
   const refuse = async () => {
     if (gone) throw new Error("gone")
-    return { requested: ["send" as const], turnedOff: [] }
+    return { requested: ["chats.change" as const], turnedOff: [] }
   }
   await openStudent(
     permitting(refuse, async () => {
@@ -1782,9 +1785,9 @@ it("[PLUGIN-019|test|failed-change-keeps-the-answer] still says so when it canno
       throw new Error("gone")
     }),
   )
-  await press("send")
-  expect(isOn("send")).toBe("true")
-  expect(permission("send")?.querySelector('[role="alert"]')).not.toBeNull()
+  await press("chats.change")
+  expect(isOn("chats.change")).toBe("true")
+  expect(permission("chats.change")?.querySelector('[role="alert"]')).not.toBeNull()
 })
 
 it("[PLUGIN-019|test|off-ends-its-reach] replaces the sign-in this computer keeps for a plugin's own program, and says when it could not", async () => {
@@ -1792,11 +1795,11 @@ it("[PLUGIN-019|test|off-ends-its-reach] replaces the sign-in this computer keep
     requested: ["localCode"],
     granted: ["localCode"],
   })
-  let off: "send"[] = []
+  let off: "chats.change"[] = []
   const gateway = {
     ...permitting(
-      async () => ({ requested: ["list", "send"], turnedOff: [...off] }),
-      async () => (off = ["send"]),
+      async () => ({ requested: ["chats.read", "chats.change"], turnedOff: [...off] }),
+      async () => (off = ["chats.change"]),
     ),
     read: async () =>
       ({
@@ -1804,7 +1807,7 @@ it("[PLUGIN-019|test|off-ends-its-reach] replaces the sign-in this computer keep
         review: {
           digest: student.digest,
           server: {},
-          requestedCapabilities: ["list", "send"],
+          requestedCapabilities: ["chats.read", "chats.change"],
         },
       }) as unknown as CheckedAppPackage,
     issueCredential: vi.fn(
@@ -1815,8 +1818,8 @@ it("[PLUGIN-019|test|off-ends-its-reach] replaces the sign-in this computer keep
   hostWindow.handInstalledAppCredential
     .mockClear()
     .mockRejectedValueOnce(new Error("disk"))
-  await press("send")
-  expect(isOn("send")).toBe("false")
+  await press("chats.change")
+  expect(isOn("chats.change")).toBe("false")
   const failed = host.querySelector('[role="alert"] [data-app-sign-in="failed"]')
   expect(failed?.textContent).toContain("may be signed out or stopped")
   hostWindow.handInstalledAppCredential.mockClear()
@@ -1835,7 +1838,7 @@ it("[PLUGIN-019|test|off-ends-its-reach] replaces the sign-in this computer keep
 
 it("[PLUGIN-019|test|off-ends-its-reach] leaves a plugin's own program alone when the gateway refused the change untouched", async () => {
   const gateway = permitting(
-    async () => ({ requested: ["send"], turnedOff: [] }),
+    async () => ({ requested: ["chats.change"], turnedOff: [] }),
     async () => {
       throw new NessaRpcError("app_permission_not_requested", "not asked for")
     },
@@ -1843,28 +1846,28 @@ it("[PLUGIN-019|test|off-ends-its-reach] leaves a plugin's own program alone whe
   await openStudent(gateway)
   hostWindow.handInstalledAppCredential.mockClear()
   hostWindow.stopInstalledApp.mockClear()
-  await press("send")
-  expect(permission("send")?.querySelector('[role="alert"]')).not.toBeNull()
+  await press("chats.change")
+  expect(permission("chats.change")?.querySelector('[role="alert"]')).not.toBeNull()
   expect(gateway.read).not.toHaveBeenCalled()
   expect(hostWindow.handInstalledAppCredential).not.toHaveBeenCalled()
   expect(hostWindow.stopInstalledApp).not.toHaveBeenCalled()
 })
 
 it("[PLUGIN-019|test|off-ends-its-reach] asks a new gateway for no sign-in when a change made on the one before it is answered late", async () => {
-  const late = held<readonly "send"[]>()
-  const read = async () => ({ requested: ["send" as const], turnedOff: [] })
+  const late = held<readonly "chats.change"[]>()
+  const read = async () => ({ requested: ["chats.change" as const], turnedOff: [] })
   await openStudent(permitting(read, late.promise))
-  await press("send")
+  await press("chats.change")
   const second = permitting(read)
   await openStudent(second)
   await settle()
   const asked = vi.mocked(second.permissions).mock.calls.length
   hostWindow.installedAppGrants.mockClear()
-  await act(async () => late.answer(["send"]))
+  await act(async () => late.answer(["chats.change"]))
   await settle()
   expect(hostWindow.installedAppGrants).not.toHaveBeenCalled()
   expect(second.permissions).toHaveBeenCalledTimes(asked)
-  expect(isOn("send")).toBe("true")
+  expect(isOn("chats.change")).toBe("true")
 })
 
 it("[PLUGIN-019|test|unread-is-not-off] says it could not read them, and reads again when asked", async () => {
@@ -1872,7 +1875,7 @@ it("[PLUGIN-019|test|unread-is-not-off] says it could not read them, and reads a
   await openStudent(
     permitting(async () => {
       if (fails) throw new Error("gone")
-      return { requested: ["send"], turnedOff: [] }
+      return { requested: ["chats.change"], turnedOff: [] }
     }),
   )
   const unread = host.querySelector('[data-app-permissions="unread"]')
@@ -1882,7 +1885,7 @@ it("[PLUGIN-019|test|unread-is-not-off] says it could not read them, and reads a
   const again = unread?.querySelector("button")
   again?.focus()
   await act(async () => again?.click())
-  expect(isOn("send")).toBe("true")
+  expect(isOn("chats.change")).toBe("true")
   expect(document.activeElement).toBe(host.querySelector("[data-app-permissions]"))
 })
 

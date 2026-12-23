@@ -23,19 +23,24 @@ export function BrowserSignIn({
       <form onSubmit={submit} className="nessa-browser-card">
         <h1>Connect to Nessa</h1>
         <p>Use an access token from your local Nessa server.</p>
-        <label htmlFor="browser-token">Access token</label>
         <input
-          id="browser-token"
           name="token"
           type="password"
+          aria-label="Access token"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? "browser-token-error" : undefined}
+          placeholder="Access token"
           autoComplete="off"
           required
           maxLength={16384}
           disabled={busy}
           spellCheck={false}
         />
-        <p>Sessions end after 30 idle days, or when the access token expires.</p>
-        {error && <p role="alert">{error}</p>}
+        {error && (
+          <p id="browser-token-error" role="alert">
+            {error}
+          </p>
+        )}
         <button type="submit" disabled={busy}>
           {busy ? "Connecting…" : "Connect"}
         </button>
@@ -44,6 +49,7 @@ export function BrowserSignIn({
             Retry connection
           </button>
         )}
+        <small>Lasts 30 idle days, or until the token expires.</small>
       </form>
     </main>
   )

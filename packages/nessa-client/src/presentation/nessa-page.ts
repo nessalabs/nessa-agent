@@ -1,0 +1,117 @@
+import {
+  pageMessages,
+  type PageCommand,
+  type PageContext,
+  type PageHostContext,
+  type PageReference,
+  type PageTheme,
+} from "../protocol/page-messages.js"
+import { refusalCode } from "../application/refusal-code.js"
+import type { PageLink } from "../transport/page-link.js"
+import type { NessaClient } from "./nessa-client.js"
+
+export interface PageOpenOptions {
+  readonly opens?: "here" | "beside"
+}
+
+export interface NessaPage {
+  readonly client: NessaClient
+  refusal(error: unknown): string | undefined
+  readonly context: PageContext | undefined
+  readonly theme: PageTheme
+  onContext(handler: (context: PageContext) => void): () => void
+  onCommand(handler: (command: PageCommand) => void): () => void
+  onTheme(handler: (theme: PageTheme) => void): () => void
+  open(reference: PageReference, options?: PageOpenOptions): Promise<void>
+}
+
+function audience<T>() {
+  const handlers = new Set<{ readonly hear: (value: T) => void }>()
+  return {
+    any: () => handlers.size > 0,
+    join: (hear: (value: T) => void) => {
+      const seat = { hear }
+      handlers.add(seat)
+      return () => {
+        handlers.delete(seat)
+      }
+    },
+    tell: (value: T) => {
+      for (const { hear } of [...handlers]) {
+        try {
+          hear(value)
+        } catch (cause) {
+          queueMicrotask(() => {
+            throw cause
+          })
+        }
+      }
+    },
+  }
+}
+
+export function createNessaPage(
+  link: PageLink,
+  client: NessaClient,
+  first: PageTheme,
+  wear: (context: PageHostContext) => void,
+): NessaPage {
+  const contexts = audience<PageContext>()
+  const commands = audience<PageCommand>()
+  const themes = audience<PageTheme>()
+  let context: PageContext | undefined
+  let picked: PageCommand | undefined
+  let theme = first
+  let listening = false
+
+  const listen = () => {
+    if (listening) return
+    listening = true
+    link.tell(pageMessages.ready)
+  }
+
+  link.hear(pageMessages.context, (params) => {
+    context = params as PageContext
+    contexts.tell(context)
+  })
+  link.hear(pageMessages.command, (params) => {
+    if (commands.any()) commands.tell(params as PageCommand)
+    else if (listening) picked = params as PageCommand
+  })
+  link.hear(pageMessages.hostContext, (params) => {
+    const next = params as PageHostContext
+    wear(next)
+    if (next.theme === theme) return
+    theme = next.theme
+    themes.tell(theme)
+  })
+
+  return {
+    client,
+    refusal: refusalCode,
+    get context() {
+      return context
+    },
+    get theme() {
+      return theme
+    },
+    onContext: (handler) => {
+      const leave = contexts.join(handler)
+      if (context) handler(context)
+      listen()
+      return leave
+    },
+    onCommand: (handler) => {
+      const leave = commands.join(handler)
+      const kept = picked
+      picked = undefined
+      if (kept) handler(kept)
+      listen()
+      return leave
+    },
+    onTheme: (handler) => themes.join(handler),
+    open: async (reference, options = {}) => {
+      await link.ask(pageMessages.open, { ...reference, ...options })
+    },
+  }
+}

@@ -11,6 +11,7 @@ import { request as httpsRequest } from "node:https"
 import { dirname, join } from "node:path"
 import type {
   Action,
+  Build,
   CheckContext,
   HarnessVariant,
   Invariant,
@@ -814,13 +815,14 @@ async function joinAll(authority: Authority, health: Health): Promise<void> {
   }
 }
 
-function authoritySpec(authority: Authority): ProcessSpec {
+export function authoritySpec(authority: Authority, build: Build): ProcessSpec {
   return {
     name: AUTHORITY_PROCESS,
     needs: [],
     command: authority.executable,
     args: ["enterprise", "serve"],
     env: authority.baseEnv,
+    acknowledges: build === "eval",
     startTimeoutMs: 30_000,
     graceMs: STOP_GRACE_MS,
     async ready(_child, abort) {
@@ -1091,7 +1093,7 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
           processes: [
             ...prepared.processes,
             ...(second?.processes ?? []),
-            authoritySpec(authority),
+            authoritySpec(authority, context.build),
           ],
           dispose,
         }

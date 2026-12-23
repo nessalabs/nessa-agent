@@ -18,7 +18,7 @@ export const sentences = {
   unconfirmed: "The gateway hasn’t answered yet.",
   on: "Phones can find this Mac.",
   refused:
-    "This sign-in cannot manage credentials and read conversations. Run auth recover-owner, then sign in again.",
+    "This sign-in cannot manage credentials and read chats. Run auth recover-owner, then sign in again.",
   tryAgain: "Approval is saved. Activation stopped. Try again.",
   pairAgain:
     "Approval is saved. Activation cannot finish this way. Cancel this request and pair again.",

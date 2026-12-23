@@ -77,15 +77,16 @@
         const title = document.getElementById("title")
         const detail = document.getElementById("detail")
         const next = document.getElementById("next")
-        const waiting = new Map()
         const listingWaitMs = 200
         const listingTries = 50
+        const mark = "Side chat"
+        const longestTitle = 48
         const words = {
           idle: [
             "No side chat yet",
-            "Choose “Start side chat” in a chat’s menu to open a copy of that chat beside it.",
+            "Choose “Start side chat” in a chat’s menu to ask something on the side.",
           ],
-          starting: ["Starting a side chat…", "Copying what was said so far."],
+          starting: ["Starting a side chat…", "It will know what was said so far."],
           ready: ["Your side chat is ready", "It’s in your list of chats too."],
           failed: ["Couldn’t start the side chat", "Your chat is unchanged."],
           mayNotCopy: [
@@ -94,22 +95,13 @@
           ],
           mayNotOpen: [
             "Side chat can’t open chats",
-            "Your side chat is in your list of chats. To open it here, turn on “Open tabs in its project” in Settings › Plugins, then try again.",
+            "Your side chat is in your list of chats. To open it here, turn on “Open chats in Nessa’s window” in Settings › Plugins, then try again.",
           ],
           notShown: ["Couldn’t open the side chat here", "It’s in your list of chats."],
         }
         const refusals = ["forbidden", "conversation_not_found"]
-        let asks = 0
         let picked
         let working = false
-
-        function ask(method, params) {
-          return new Promise(function (resolve, reject) {
-            asks += 1
-            waiting.set(asks, { resolve, reject })
-            parent.postMessage({ jsonrpc: "2.0", id: asks, method, params }, "*")
-          })
-        }
 
         function show([says, more], label, act) {
           working = false
@@ -129,23 +121,40 @@
         async function open(pick) {
           for (let left = listingTries; pick === picked; left -= 1) {
             try {
-              await ask("nessa/open", {
-                kind: "chat",
-                conversationId: pick.conversationId,
-                opens: "here",
-              })
+              await nessa.open(
+                { kind: "chat", conversationId: pick.conversationId },
+                { opens: "here" },
+              )
               return
             } catch (error) {
               if (pick !== picked) return
-              if (error.message === "not_found" && left > 0) await pause()
-              else if (error.message === "not_focused")
+              const code = nessa.refusal(error)
+              if (code === "not_found" && left > 0) await pause()
+              else if (code === "not_focused")
                 return show(words.ready, "Open side chat", () => open(pick))
-              else if (error.message === "forbidden")
+              else if (code === "forbidden")
                 return show(words.mayNotOpen, "Try again", () => open(pick))
-              else if (error.message === "not_found" && pick.unsure)
+              else if (code === "not_found" && pick.unsure)
                 return show(words.failed, "Try again", () => start(pick.source))
               else return show(words.notShown, "Try again", () => open(pick))
             }
+          }
+        }
+
+        function titleFor(name) {
+          if (!name) return mark
+          if (name === mark || name.startsWith(`${mark}: `)) return name
+          const letters = Array.from(`${mark}: ${name}`)
+          if (letters.length <= longestTitle) return letters.join("")
+          const start = letters.slice(0, longestTitle - 1).join("")
+          return `${start.replace(/[\s\p{P}]+$/u, "")}…`
+        }
+
+        async function nameOf(conversationId) {
+          try {
+            return (await nessa.client.conversation.read(conversationId)).title
+          } catch {
+            return undefined
           }
         }
 
@@ -158,21 +167,24 @@
           picked = pick
           show(words.starting)
           working = true
+          if (pick.title === undefined) {
+            pick.title = titleFor(await nameOf(source))
+            if (pick !== picked) return
+          }
           try {
-            await ask("nessa/call", {
-              method: "conversation.fork",
-              params: {
-                conversationId: pick.conversationId,
-                requestId: pick.requestId,
-                sourceConversationId: source,
-              },
+            await nessa.client.conversation.fork(source, {
+              conversationId: pick.conversationId,
+              requestId: pick.requestId,
+              title: pick.title,
+              side: true,
             })
           } catch (error) {
             if (pick !== picked) return
-            if (error.message !== "submission_unresolved") {
-              const same = refusals.includes(error.message) ? undefined : pick
+            const code = nessa.refusal(error)
+            if (code !== "submission_unresolved") {
+              const same = refusals.includes(code) ? undefined : pick
               return show(
-                error.message === "forbidden" ? words.mayNotCopy : words.failed,
+                code === "forbidden" ? words.mayNotCopy : words.failed,
                 "Try again",
                 () => start(source, same),
               )
@@ -182,33 +194,12 @@
           await open(pick)
         }
 
-        function wear({ theme, tokens }) {
-          const root = document.documentElement
-          root.style.colorScheme = theme
-          for (const [name, value] of Object.entries(tokens))
-            root.style.setProperty(name, value)
-        }
-
-        addEventListener("message", function (event) {
-          const message = event.data
-          if (event.source !== parent || message?.jsonrpc !== "2.0") return
-          if (message.method === "nessa/host-context") return wear(message.params)
-          if (message.method === "nessa/app-context") {
-            if (picked === undefined) show(words.idle)
-            return
-          }
-          if (message.method === "nessa/command") {
-            const { conversationId } = message.params.reference
-            if (!working || picked.source !== conversationId) void start(conversationId)
-            return
-          }
-          const asked = waiting.get(message.id)
-          if (asked === undefined) return
-          waiting.delete(message.id)
-          if (message.error) asked.reject(new Error(message.error.message))
-          else asked.resolve(message.result)
+        nessa.onContext(function () {
+          if (picked === undefined) show(words.idle)
         })
-        parent.postMessage({ jsonrpc: "2.0", method: "nessa/ready" }, "*")
+        nessa.onCommand(function ({ reference: { conversationId } }) {
+          if (!working || picked.source !== conversationId) void start(conversationId)
+        })
       })()
     </script>
   </body>

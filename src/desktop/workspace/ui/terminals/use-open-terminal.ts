@@ -33,7 +33,7 @@ function nextStepAction(
       if (!context.channelId || !context.hasChannel) return undefined
       const targetChannelId = context.channelId
       return {
-        label: "Channel settings",
+        label: "Project settings",
         run: () => context.frame.openChannelSettings(targetChannelId, { page: "where" }),
       }
     }

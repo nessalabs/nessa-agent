@@ -8,16 +8,8 @@
  */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import {
-  Choices,
-  Group,
-  ItemRow,
-  Row,
-  Segmented,
-  SettingGroup,
-  Toggle,
-} from "./settings-controls"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { Group, ItemRow, Row, Segmented, SettingGroup, Toggle } from "./settings-controls"
 
 let root: Root
 let host: HTMLDivElement
@@ -123,7 +115,7 @@ describe("a group's title", () => {
           <ItemRow label="Settings" />
         </Group>
         <Group>
-          <ItemRow label="New session" />
+          <ItemRow label="New chat" />
         </Group>
       </>,
     )
@@ -148,35 +140,28 @@ describe("a group's title", () => {
     expect(described).toBe(`${note?.textContent} | Installed`)
   })
 
-  it("names a card of choices, and stays only for assistive technology when it repeats its tab", async () => {
+  it("shows a drawn choice's picture and keeps its name for assistive technology", async () => {
+    const chosen = vi.fn()
     await render(
-      <>
-        <SettingGroup id="mcp-servers">
-          <Choices
-            options={[{ id: "columns", label: "Three columns" }]}
-            value="columns"
-            onChange={noop}
-            art={() => null}
+      <Group>
+        <Row id="color-scheme">
+          <Segmented
+            options={[
+              { id: "light", label: "Light" },
+              { id: "dark", label: "Dark" },
+            ]}
+            value="dark"
+            onChange={chosen}
+            art={(id) => <i data-art={id} />}
           />
-        </SettingGroup>
-        <SettingGroup id="icon-family">
-          <Choices
-            options={[{ id: "nessa", label: "Nessa" }]}
-            value="nessa"
-            onChange={noop}
-            art={() => null}
-          />
-        </SettingGroup>
-      </>,
+        </Row>
+      </Group>,
     )
-    const [mcp, icons] = host.querySelectorAll(".settings-group")
-    expect(mcp.getAttribute("data-title")).toBe("hidden")
-    expect(icons.getAttribute("data-title")).toBeNull()
-    expect(textOf(mcp.querySelector('[role="radiogroup"]'), "aria-labelledby")).toBe(
-      "MCP servers",
-    )
-    expect(textOf(icons.querySelector('[role="radiogroup"]'), "aria-labelledby")).toBe(
-      "Icons",
-    )
+    const light = host.querySelector<HTMLButtonElement>('button[aria-label="Light"]')
+    expect(light?.querySelector("[data-art=light]")).not.toBeNull()
+    expect(light?.textContent).toBe("")
+    expect(light?.dataset.tooltip).toBe("Light")
+    await act(async () => light?.click())
+    expect(chosen).toHaveBeenCalledExactlyOnceWith("light")
   })
 })

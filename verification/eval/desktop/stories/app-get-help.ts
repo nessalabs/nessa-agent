@@ -14,10 +14,12 @@ export default story(
   async ({ world, people }) => {
     const owner = await people.owner.app()
     const { app } = await installedApp(world, owner, "student-workspace", [
-      "issues",
-      "tabs",
+      "issues.change",
+      "chats.change",
     ])
-    const { app: narrow } = await installedApp(world, owner, "flashcards", ["issues"])
+    const { app: narrow } = await installedApp(world, owner, "flashcards", [
+      "issues.change",
+    ])
     try {
       const installed = await owner.apps.installed()
       const project = (appId: string) =>
@@ -53,12 +55,12 @@ export default story(
         await refusal(
           narrow.issues.create({
             projectId: narrowProject,
-            title: "No lead without tabs",
+            title: "No lead without its chats",
             startLead: { agent: AGENT },
           }),
         ),
         "allowed",
-        "a lead needs tabs left on",
+        "a lead needs its chats left on",
       )
       const listed = await owner.issues.list({ projectId: narrowProject })
       assert.equal(listed.issues.length, 0, "a refused lead writes nothing")

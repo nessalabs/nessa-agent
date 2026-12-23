@@ -170,11 +170,12 @@ impl State {
     }
 
     pub(super) fn comment(&mut self, write: &CommentWrite) -> Result<CommentWritten, RecordsError> {
+        let budget = write.author().budget();
         let window = write.at_ms.saturating_sub(ArtifactCommentLimits::WINDOW_MS);
         let recent = self
             .comment_writes
             .iter()
-            .filter(|(person, _)| person == write.by.principal_id())
+            .filter(|(writer, _)| *writer == budget)
             .filter(|(_, at)| *at > window)
             .count();
         let Some(kept) = self.get_mut(&write.artifact) else {
@@ -243,10 +244,9 @@ impl State {
             };
             self.keep(&event, action, changed, Some(before), Some(after));
         }
-        let person = write.by.principal_id();
         self.comment_writes
-            .retain(|(writer, at)| writer != person || *at > window);
-        self.comment_writes.push((person.to_owned(), write.at_ms));
+            .retain(|(writer, at)| *writer != budget || *at > window);
+        self.comment_writes.push((budget, write.at_ms));
         Ok(written)
     }
 }
