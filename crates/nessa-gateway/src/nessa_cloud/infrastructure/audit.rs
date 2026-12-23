@@ -75,6 +75,9 @@ fn fact(record: &CloudAuditRecord) -> Fact {
     let fact = match &record.event {
         CloudAuditEvent::HookDeliveryAdmitted { seq, .. }
         | CloudAuditEvent::HookDeliveryDeadLettered { seq, .. } => fact.number("seq", *seq),
+        CloudAuditEvent::HookDeliveriesMissed { first, through } => {
+            fact.number("first", *first).number("through", *through)
+        }
         _ => {
             let operation = record.operation_id.as_str();
             let request = OPERATIONS
@@ -96,6 +99,7 @@ fn hook(event: &CloudAuditEvent) -> Option<&str> {
     let (CloudAuditEvent::HookCreated { hook_id, .. }
     | CloudAuditEvent::HookRevokeRequested { hook_id }
     | CloudAuditEvent::HookSecretGiven { hook_id }
+    | CloudAuditEvent::HookSecretNotSaved { hook_id }
     | CloudAuditEvent::HookRevoked { hook_id }
     | CloudAuditEvent::HookRevokeFailed { hook_id, .. }
     | CloudAuditEvent::HookDeliveryAdmitted { hook_id, .. }
@@ -115,6 +119,7 @@ fn failure(event: &CloudAuditEvent) -> Option<&'static str> {
         | CloudAuditEvent::DirectoryListFailed { cause }
         | CloudAuditEvent::DirectoryRemoveFailed { cause } => Some(cause),
         CloudAuditEvent::HookDeliveryDeadLettered { reason, .. } => Some(reason.as_str()),
+        CloudAuditEvent::HookSecretNotSaved { .. } => Some("not_saved"),
         CloudAuditEvent::ConnectRequested { .. }
         | CloudAuditEvent::Connected { .. }
         | CloudAuditEvent::ConnectCancelled { .. }
@@ -127,6 +132,8 @@ fn failure(event: &CloudAuditEvent) -> Option<&'static str> {
         | CloudAuditEvent::HookSecretGiven { .. }
         | CloudAuditEvent::HookRevoked { .. }
         | CloudAuditEvent::HookDeliveryAdmitted { .. }
+        | CloudAuditEvent::HookDeliveriesMissed { .. }
+        | CloudAuditEvent::HookDeadLetterDismissed { .. }
         | CloudAuditEvent::PhoneIntroduced { .. }
         | CloudAuditEvent::DirectoryListed { .. }
         | CloudAuditEvent::DirectoryRemoved => None,
@@ -147,10 +154,13 @@ fn event_name(event: &CloudAuditEvent) -> &'static str {
         CloudAuditEvent::HookCreateFailed { .. } => "cloud.hook_create_failed",
         CloudAuditEvent::HookRevokeRequested { .. } => "cloud.hook_revoke_requested",
         CloudAuditEvent::HookSecretGiven { .. } => "cloud.hook_secret_given",
+        CloudAuditEvent::HookSecretNotSaved { .. } => "cloud.hook_secret_not_saved",
         CloudAuditEvent::HookRevoked { .. } => "cloud.hook_revoked",
         CloudAuditEvent::HookRevokeFailed { .. } => "cloud.hook_revoke_failed",
         CloudAuditEvent::HookDeliveryAdmitted { .. } => "cloud.hook_delivery_admitted",
         CloudAuditEvent::HookDeliveryDeadLettered { .. } => "cloud.hook_delivery_dead_lettered",
+        CloudAuditEvent::HookDeliveriesMissed { .. } => "cloud.hook_deliveries_missed",
+        CloudAuditEvent::HookDeadLetterDismissed { .. } => "cloud.hook_dead_letter_dismissed",
         CloudAuditEvent::PhoneIntroduced { .. } => "cloud.phone_introduced",
         CloudAuditEvent::PhoneIntroductionRefused { .. } => "cloud.phone_introduction_refused",
         CloudAuditEvent::DirectoryListed { .. } => "cloud.directory_listed",
@@ -206,8 +216,11 @@ fn cause_slug(event: &CloudAuditEvent) -> &'static str {
         | CloudAuditEvent::HookCreateFailed { .. }
         | CloudAuditEvent::HookRevokeRequested { .. }
         | CloudAuditEvent::HookSecretGiven { .. }
+        | CloudAuditEvent::HookSecretNotSaved { .. }
+        | CloudAuditEvent::HookDeadLetterDismissed { .. }
         | CloudAuditEvent::HookRevoked { .. }
         | CloudAuditEvent::HookRevokeFailed { .. } => "caller_requested",
+        CloudAuditEvent::HookDeliveriesMissed { .. } => "inbox_answered",
         CloudAuditEvent::HookDeliveryAdmitted { .. }
         | CloudAuditEvent::HookDeliveryDeadLettered { .. } => "webhook_delivered",
         CloudAuditEvent::PhoneIntroduced { .. }
@@ -267,6 +280,7 @@ fn serialize_record(record: &CloudAuditRecord) -> Value {
         }),
         CloudAuditEvent::HookRevokeRequested { hook_id }
         | CloudAuditEvent::HookSecretGiven { hook_id }
+        | CloudAuditEvent::HookSecretNotSaved { hook_id }
         | CloudAuditEvent::HookRevoked { hook_id } => json!({
             "hookId": hook_id,
         }),
@@ -287,13 +301,20 @@ fn serialize_record(record: &CloudAuditRecord) -> Value {
         }),
         CloudAuditEvent::HookDeliveryDeadLettered {
             hook_id,
+            conversation_id,
             seq,
             reason,
         } => json!({
             "hookId": hook_id,
+            "conversationId": conversation_id,
             "seq": seq,
             "reason": reason.as_str(),
         }),
+        CloudAuditEvent::HookDeliveriesMissed { first, through } => json!({
+            "first": first,
+            "through": through,
+        }),
+        CloudAuditEvent::HookDeadLetterDismissed { entry } => json!({ "entry": entry }),
         CloudAuditEvent::PhoneIntroduced {
             invitation,
             short_fingerprint,
@@ -450,6 +471,25 @@ mod tests {
                 "hook-secret-given",
             ),
             (
+                CloudAuditEvent::HookSecretNotSaved {
+                    hook_id: hook_id.clone(),
+                },
+                "hook-secret-not-saved",
+            ),
+            (
+                CloudAuditEvent::HookDeliveriesMissed {
+                    first: 1,
+                    through: 3,
+                },
+                "hook-deliveries-missed",
+            ),
+            (
+                CloudAuditEvent::HookDeadLetterDismissed {
+                    entry: "webhook_1".into(),
+                },
+                "hook-dead-letter-dismissed",
+            ),
+            (
                 CloudAuditEvent::HookRevoked {
                     hook_id: hook_id.clone(),
                 },
@@ -475,6 +515,7 @@ mod tests {
                 CloudAuditEvent::HookDeliveryDeadLettered {
                     hook_id,
                     seq: 1,
+                    conversation_id: None,
                     reason: DeadLetterReason::UnknownHook,
                 },
                 "hook-delivery-dead-lettered",
@@ -516,6 +557,7 @@ mod tests {
         let refused = CloudAuditEvent::HookDeliveryDeadLettered {
             hook_id,
             seq: 9_007_199_254_740_991,
+            conversation_id: None,
             reason: DeadLetterReason::MissingSignature,
         };
         assert_eq!(

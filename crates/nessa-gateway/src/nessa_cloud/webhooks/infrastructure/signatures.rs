@@ -232,8 +232,6 @@ fn verify_timestamped_v1(
                 return Err(SignatureProblem::Invalid);
             }
             v1_candidates.push(sig);
-        } else {
-            return Err(SignatureProblem::Invalid);
         }
     }
 
@@ -377,9 +375,8 @@ fn extract_bounded_turn(
     };
 
     let mut message = format!(
-        "[Incoming webhook · {} · {}]\n{}\n",
+        "[Incoming webhook · {}]\n{}\n",
         provider_display_name(provider),
-        webhook,
         header_line
     );
     if !details.is_empty() {

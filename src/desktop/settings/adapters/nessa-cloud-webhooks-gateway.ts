@@ -174,6 +174,12 @@ export function deadLetterReasonText(reason: NessaCloudDeadLetterReason): string
     : "Delivery could not be verified."
 }
 
+export function deadLetterDetail(entry: NessaCloudDeadLetter): string {
+  const reason = deadLetterReasonText(entry.reason)
+  const isTheTitle = entry.reason === NessaCloudDeadLetterReason.GivenUp
+  return entry.count === 1 || isTheTitle ? reason : `${reason} ${entry.count} webhooks.`
+}
+
 export function nessaCloudHooksErrorText(
   refusal: NessaCloudHooksErrorCode | undefined,
   fallback: string,

@@ -9,9 +9,14 @@ use nessa_vault::{
 use super::world::{github, World, CHAT_B, SENDER_SECRET};
 use crate::nessa_cloud::{
     application::StoreError,
+    domain::MAX_EXPIRES_AT_SECONDS,
     webhooks::{
         application::{HooksVaultStore, NoTurn},
-        domain::{ChosenChat, HookId, HooksState, UnfinishedHook},
+        domain::{
+            ChosenChat, DeadLetterEntry, DeadLetterHook, DeadLetterReason, HookCreator, HookId,
+            HookLabel, HookProvider, HookRecord, HookSigningSecret, HooksState, TurnBudget,
+            UnfinishedHook, MAX_SIGNING_SECRET_BYTES,
+        },
         infrastructure::VaultCloudWebhooksStore,
     },
 };
@@ -59,6 +64,64 @@ fn everything() -> HooksState {
     state
 }
 
+fn as_much_as_fits(quote: &str) -> HooksState {
+    let mut state = everything();
+    let first = state.hooks[0].clone();
+    let creator = HookCreator {
+        organization_id: quote.repeat(20),
+        principal_id: quote.repeat(20),
+        credential_id: quote.repeat(20),
+    };
+    for number in 1.. {
+        let asked = UnfinishedHook {
+            request: format!("request-of-a-usual-length-{number}"),
+            name: "github_app".to_owned(),
+        };
+        if state.begins_hook(asked.clone()).is_err() {
+            assert!(number > 3, "only {number} addresses");
+            break;
+        }
+        let hook_id = HookId::new(format!("hook_{number:032x}")).unwrap();
+        let turns = TurnBudget::from_timestamps(vec![9_999_999_999; 10]);
+        let hook = HookRecord::new(
+            hook_id.clone(),
+            HookLabel::new(quote.repeat(80)).unwrap(),
+            HookProvider::Stripe,
+            first.conversation_id().to_owned(),
+            first.url().to_owned(),
+            None,
+            creator.clone(),
+            MAX_EXPIRES_AT_SECONDS,
+            Some(MAX_EXPIRES_AT_SECONDS),
+            MAX_EXPIRES_AT_SECONDS,
+            turns,
+        );
+        assert!(state.finishes_hook(&asked.request, hook.unwrap()));
+        let secret = HookSigningSecret::new(quote.repeat(MAX_SIGNING_SECRET_BYTES)).unwrap();
+        let mut with_secret = state.clone();
+        if with_secret.gives_secret(hook_id.as_str(), secret).is_ok() {
+            state = with_secret;
+        }
+    }
+    for order in state.place.after() + 1..200 {
+        let entry = DeadLetterEntry::new(
+            format!("webhook_{order:032x}"),
+            Some(DeadLetterHook {
+                hook_id: first.hook_id().clone(),
+                label: Some(HookLabel::new(quote.repeat(80)).unwrap()),
+                provider: Some(HookProvider::GithubApp),
+            }),
+            Some(CHAT_B.to_owned()),
+            MAX_EXPIRES_AT_SECONDS,
+            MAX_EXPIRES_AT_SECONDS,
+            DeadLetterReason::ConversationUnavailable,
+        );
+        state.sets_aside(order, entry.unwrap());
+    }
+    assert!(state.dead_letters.len() >= 2);
+    state
+}
+
 #[tokio::test]
 async fn spec_nchook_004_all_of_it_comes_back_from_the_vault_as_it_was() {
     let directory = tempfile::tempdir().unwrap();
@@ -82,6 +145,15 @@ async fn spec_nchook_004_all_of_it_comes_back_from_the_vault_as_it_was() {
     store.save(generation, &state).await.unwrap();
     assert_eq!(store.load(generation).await, Ok(state.clone()));
     assert!(!format!("{state:?}").contains(SENDER_SECRET));
+
+    for quote in ["\"", "\\", "a"] {
+        let quote = quote.to_owned();
+        let full = std::thread::spawn(move || as_much_as_fits(&quote));
+        let full = full.join().unwrap();
+        store.save(generation, &full).await.unwrap();
+        assert_eq!(store.load(generation).await, Ok(full));
+    }
+    store.save(generation, &state).await.unwrap();
 
     let another = generation + 1;
     assert_eq!(store.load(another).await, Err(StoreError::Locked));

@@ -27391,7 +27391,7 @@
         },
         "hooks": {
           "type": "array",
-          "maxItems": 100,
+          "maxItems": 20,
           "x-whole": "crates/nessa-gateway/src/nessa_cloud/webhooks/domain/limits.rs#MAX_CLOUD_HOOKS",
           "items": { "$ref": "#/$defs/NessaCloudHookSummary" },
           "description": "All encrypted incoming webhooks stored on this gateway."

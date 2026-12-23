@@ -6,6 +6,7 @@ import {
   NessaCloudHooksStreamState,
 } from "@nessa/client"
 import {
+  deadLetterDetail,
   deadLetterReasonText,
   deadLetterTitle,
   githubAppConnectUrl,
@@ -64,6 +65,9 @@ describe("nessaCloudWebhooksGateway", () => {
     expect(deadLetterTitle({ ...entry, reason, count: 12 })).toBe(
       "Up to 12 webhooks missed",
     )
+    expect(deadLetterDetail({ ...entry, reason, count: 12 })).not.toContain("12")
+    expect(deadLetterDetail(entry)).not.toContain("webhooks.")
+    expect(deadLetterDetail({ ...entry, count: 3 })).toMatch(/ 3 webhooks\.$/)
   })
 
   it("delegates list, create, setSigningSecret, revoke, deadLetters, and dismissDeadLetter to client.nessaCloudHooks", async () => {

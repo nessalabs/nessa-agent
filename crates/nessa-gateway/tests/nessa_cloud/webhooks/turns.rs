@@ -1,6 +1,8 @@
+use std::sync::atomic::Ordering;
+
 use super::world::{caller, github, hmac_hex, World, CHAT_A, CHAT_B, SENDER_SECRET, START_SECONDS};
 use crate::nessa_cloud::webhooks::{
-    application::{HooksListView, NewHook, NoTurn, WebhookRequest},
+    application::{CannotTake, HooksListView, NewHook, NoTurn, WebhookRequest},
     domain::{DeadLetterReason, HookProvider, LONGEST_HOLD_SECONDS},
 };
 
@@ -55,14 +57,41 @@ fn spec_nchook_010_each_refusal_is_set_aside_with_its_chat() {
             NoTurn::UnauthorizedCreator,
             DeadLetterReason::UnauthorizedCreator,
         ),
-        (
-            NoTurn::ConversationUnavailable,
-            DeadLetterReason::ConversationUnavailable,
-        ),
     ] {
         let world = after_one_answer(answer);
         assert_eq!(set_aside(&world), [(reason, Some(CHAT_A.to_owned()))]);
     }
+}
+
+#[test]
+fn spec_nchook_010_a_chat_that_is_gone_before_the_first_try_is_never_tried() {
+    for (cannot, reason) in [
+        (
+            CannotTake::ConversationUnavailable,
+            DeadLetterReason::ConversationUnavailable,
+        ),
+        (
+            CannotTake::UnauthorizedCreator,
+            DeadLetterReason::UnauthorizedCreator,
+        ),
+    ] {
+        let (world, hook) = World::with_a_hook();
+        *world.chats.cannot_take.lock().unwrap() = Some(cannot);
+        world.cloud.receives(&hook, github(None, "one"));
+        world.lives(None, async |_life| world.settles().await);
+        assert_eq!(set_aside(&world), [(reason, Some(CHAT_A.to_owned()))]);
+        assert_eq!(world.chats.asked.load(Ordering::SeqCst), 0);
+    }
+}
+
+#[test]
+fn spec_nchook_010_the_same_event_sent_again_starts_nothing_and_says_nothing() {
+    let (world, hook) = World::with_a_hook();
+    world.cloud.receives(&hook, github(Some("one"), "one"));
+    world.cloud.receives(&hook, github(Some("one"), "one"));
+    world.lives(None, async |_life| world.settles().await);
+    assert_eq!(world.chats.turns().len(), 1);
+    assert!(set_aside(&world).is_empty());
 }
 
 #[test]
@@ -72,10 +101,6 @@ fn spec_nchook_010_after_an_earlier_try_only_a_refused_turn_surely_did_not_start
         (NoTurn::EventIdReused, DeadLetterReason::TurnUnconfirmed),
         (
             NoTurn::UnauthorizedCreator,
-            DeadLetterReason::TurnUnconfirmed,
-        ),
-        (
-            NoTurn::ConversationUnavailable,
             DeadLetterReason::TurnUnconfirmed,
         ),
     ] {
@@ -187,7 +212,7 @@ fn spec_nchook_009_a_stripe_secret_is_given_after_the_address_exists() {
             let mut signed = format!("{START_SECONDS}.").into_bytes();
             signed.extend_from_slice(&body);
             let signature = hmac_hex(SENDER_SECRET, &signed);
-            let signature = format!("t={START_SECONDS},v1={signature}");
+            let signature = format!("t={START_SECONDS},v1={signature},v0=0a1b");
             let headers = vec![("stripe-signature".to_owned(), signature.into_bytes())];
             Ok(WebhookRequest { headers, body })
         };

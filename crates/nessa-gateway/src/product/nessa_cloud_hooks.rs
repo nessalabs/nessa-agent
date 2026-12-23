@@ -117,7 +117,7 @@ pub(super) async fn dispatch(
             else {
                 return failure(&frame.id, NessaCloudHooksErrorCode::InvalidRequest.as_str());
             };
-            match webhooks.dismiss_dead_letter(params.id).await {
+            match webhooks.dismiss_dead_letter(caller, params.id).await {
                 Ok(items) => success(&frame.id, &map_dead_letters_wire(items)),
                 Err(err) => failure(&frame.id, map_error_code(err).as_str()),
             }

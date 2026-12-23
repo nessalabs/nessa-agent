@@ -1,7 +1,9 @@
+use std::sync::atomic::Ordering;
+
 use nessa_account_key::infrastructure::halfway::{signs_out_at, SignedOut};
 use serde_json::Value;
 
-use super::world::{caller, github, github_hook, person, World, CHAT_A};
+use super::world::{caller, github, github_hook, person, waits_until, World, CHAT_A};
 use crate::nessa_cloud::{
     application::{CloudAuditEvent, CloudConnectionWatcher},
     webhooks::{
@@ -104,6 +106,7 @@ fn spec_nchook_008_what_the_service_says_no_to_is_forgotten() {
         world.lives(None, async |life| {
             let made = life.hooks.create_hook(caller(), github_hook()).await;
             assert_eq!(made.unwrap_err(), error);
+            world.settles().await;
         });
         agrees(&world, "a refusal");
         assert!(world.vault.saved().hooks.is_empty());
@@ -257,9 +260,12 @@ fn spec_nchook_003_the_list_says_who_is_there() {
 
         let aside = hooks.dead_letters().await.unwrap();
         let id = aside[0].id().to_owned();
-        let left = hooks.dismiss_dead_letter(id.clone()).await.unwrap();
+        let left = hooks
+            .dismiss_dead_letter(caller(), id.clone())
+            .await
+            .unwrap();
         assert!(left.is_empty());
-        let again = hooks.dismiss_dead_letter(id).await;
+        let again = hooks.dismiss_dead_letter(caller(), id).await;
         assert_eq!(again.unwrap_err(), WebhooksError::DeadLetterNotFound);
 
         life.signed_in.ends().await;
@@ -283,6 +289,45 @@ fn spec_nchook_003_the_list_says_who_is_there() {
         world.vault.opens(None);
         assert_eq!(hooks.list_hooks().await.unwrap(), HooksListView::Locked);
     });
+}
+
+#[test]
+fn spec_nchook_008_an_address_left_from_another_account_is_removed() {
+    let (world, _) = World::with_a_hook();
+    world.lives(None, async |life| {
+        life.sign_ins.now(Some(person("account_2")));
+        life.signed_in.changes();
+        let there = std::mem::take(&mut world.cloud.state().live);
+        let made = life.hooks.create_hook(caller(), github_hook()).await;
+        let made = made.unwrap().hook.hook_id().clone();
+        world.settles().await;
+        assert_eq!(world.cloud.state().live, [made]);
+
+        life.sign_ins.now(Some(person("account_1")));
+        life.signed_in.changes();
+        world.cloud.state().live = there;
+        life.hooks.connection_changed();
+        waits_until("the old address is gone", || {
+            world.cloud.state().live.is_empty()
+        })
+        .await;
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        assert_eq!(life.hooks.stream_state(), HooksStreamState::Idle);
+    });
+}
+
+#[test]
+fn spec_nchook_003_a_secret_that_was_not_saved_is_told_as_that() {
+    let (world, hook) = World::with_a_hook();
+    world.lives(None, async |life| {
+        world.vault.is_full.store(true, Ordering::SeqCst);
+        let given = life
+            .hooks
+            .set_signing_secret(caller(), &hook, "whsec_12345678".to_owned());
+        assert_eq!(given.await.unwrap_err(), WebhooksError::StorageUnavailable);
+    });
+    let told = world.audit.told.lock().unwrap();
+    assert!(told.contains(&CloudAuditEvent::HookSecretNotSaved { hook_id: hook }));
 }
 
 #[test]

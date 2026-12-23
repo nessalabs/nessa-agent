@@ -1,6 +1,6 @@
 use super::*;
 use crate::nessa_cloud::webhooks::{
-    application::{HooksTurnAdmitter, NoTurn, TurnRequest},
+    application::{CannotTake, HooksTurnAdmitter, NoTurn, TurnRequest},
     domain::{HookCreator, HookId},
     infrastructure::EventBindingTurnAdmitter,
 };
@@ -126,8 +126,14 @@ async fn spec_nchook_010_only_what_can_pass_makes_a_webhook_wait() {
     assert_eq!(hook.turn(&chat, "a webhook").await, Err(NoTurn::Later));
     fixture.authority.unavailable.store(false, Ordering::SeqCst);
 
-    let gone = hook.turn(&id(), "a webhook").await;
-    assert_eq!(gone, Err(NoTurn::ConversationUnavailable));
+    let chats = &hook.admitter;
+    let can_take = chats.can_take(&hook.creator, &chat.to_string()).await;
+    assert_eq!(can_take, Ok(()));
+    let gone = id();
+    let can_take = chats.can_take(&hook.creator, &gone.to_string()).await;
+    assert_eq!(can_take, Err(CannotTake::ConversationUnavailable));
+    let gone = hook.turn(&gone, "a webhook").await;
+    assert_eq!(gone, Err(NoTurn::Unconfirmed));
 
     fixture.authority.now.store(10_000_000, Ordering::SeqCst);
     let expired = hook.turn(&chat, "a webhook").await;

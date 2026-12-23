@@ -148,6 +148,9 @@ pub enum CloudAuditEvent {
     HookSecretGiven {
         hook_id: String,
     },
+    HookSecretNotSaved {
+        hook_id: String,
+    },
     HookRevoked {
         hook_id: String,
     },
@@ -163,8 +166,16 @@ pub enum CloudAuditEvent {
     },
     HookDeliveryDeadLettered {
         hook_id: String,
+        conversation_id: Option<String>,
         seq: u64,
         reason: DeadLetterReason,
+    },
+    HookDeliveriesMissed {
+        first: u64,
+        through: u64,
+    },
+    HookDeadLetterDismissed {
+        entry: String,
     },
     PhoneIntroduced {
         invitation: String,

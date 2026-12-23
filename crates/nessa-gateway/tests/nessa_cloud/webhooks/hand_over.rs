@@ -180,11 +180,60 @@ fn spec_nchook_005_a_locked_vault_holds_everything() {
         world.vault.opens(Some(2));
         life.sign_ins.opens(Some(2));
         life.signed_in.changes();
-        life.hooks.connection_changed();
         world.settles().await;
     });
     assert_eq!(world.chats.turns().len(), 1);
     assert!(reasons(&world).is_empty());
+}
+
+#[test]
+fn spec_nchook_005_a_start_with_a_locked_vault_goes_on_after_it_opens() {
+    let (world, hook) = World::with_a_hook();
+    world.vault.opens(None);
+    world.cloud.receives(&hook, github(None, "held"));
+    world.lives(None, async |life| {
+        tokio::time::sleep(HOUR).await;
+        world.vault.opens(Some(1));
+        life.sign_ins.opens(Some(1));
+        life.signed_in.changes();
+        tokio::time::sleep(Duration::from_secs(310)).await;
+        assert_eq!(world.chats.turns().len(), 1);
+    });
+}
+
+#[test]
+fn spec_nchook_005_a_vault_that_cannot_be_read_for_a_while_ends_nothing() {
+    let (world, hook) = World::with_a_hook();
+    world.lives(None, async |_life| {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        world.vault.cannot_be_read.store(true, Ordering::SeqCst);
+        world.cloud.receives(&hook, github(None, "held"));
+        tokio::time::sleep(HOUR).await;
+        assert!(world.chats.turns().is_empty());
+        world.vault.cannot_be_read.store(false, Ordering::SeqCst);
+        world.settles().await;
+    });
+    assert_eq!(world.chats.turns().len(), 1);
+}
+
+#[test]
+fn spec_nchook_006_a_flood_of_unsigned_webhooks_takes_one_line() {
+    let (world, hook) = World::with_a_hook();
+    world.cloud.receives(&hook, Err(NotOpened::Locked));
+    for _ in 0..500 {
+        world.cloud.receives(&hook, badly_signed());
+    }
+    world.cloud.receives(&hook, github(None, "good"));
+    world.lives(None, async |_life| world.settles().await);
+    assert_eq!(
+        reasons(&world),
+        [
+            DeadLetterReason::CannotBeOpened,
+            DeadLetterReason::InvalidSignature
+        ]
+    );
+    assert_eq!(world.vault.saved().dead_letters[1].count(), 500);
+    assert_eq!(world.chats.turns().len(), 1);
 }
 
 #[test]
@@ -277,7 +326,8 @@ fn spec_nchook_002_a_hook_starts_ten_turns_in_fifteen_minutes() {
     world.lives(None, async |_life| {
         world.settles().await;
         assert_eq!(world.chats.turns().len(), HOOK_MAX_TURNS_PER_WINDOW);
-        assert_eq!(reasons(&world), [DeadLetterReason::BudgetExceeded; 2]);
+        assert_eq!(reasons(&world), [DeadLetterReason::BudgetExceeded]);
+        assert_eq!(world.vault.saved().dead_letters[0].count(), 2);
         world.clock.goes_on(901);
         world.cloud.receives(&hook, github(None, "later"));
         world.settles().await;

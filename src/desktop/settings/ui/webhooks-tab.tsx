@@ -32,7 +32,7 @@ import {
   MenuSeparator,
 } from "../../ui/menu"
 import {
-  deadLetterReasonText,
+  deadLetterDetail,
   deadLetterTitle,
   githubAppConnectUrl,
   nessaCloudHooksProblem,
@@ -421,7 +421,7 @@ export function WebhooksTab() {
   return (
     <div data-setting="webhooks" data-webhooks={state ?? "loading"}>
       {state === "locked" ? (
-        <Group title="Webhooks" note={errorNote}>
+        <Group note={errorNote}>
           <ItemRow
             label="Nessa is locked"
             detail="Unlock to manage webhooks."
@@ -449,7 +449,7 @@ export function WebhooksTab() {
         </Group>
       ) : state === "disconnected" ? (
         <>
-          <Group title="Webhooks" note={errorNote}>
+          <Group note={errorNote}>
             <ItemRow
               label="Nessa Cloud sign-in required"
               detail="Sign in to receive external webhooks."
@@ -578,7 +578,7 @@ export function WebhooksTab() {
                   key={item.id}
                   data-dead-letter-row={item.id}
                   label={deadLetterTitle(item)}
-                  detail={deadLetterReasonText(item.reason)}
+                  detail={deadLetterDetail(item)}
                   control={
                     <RowAction
                       disabled={busy}

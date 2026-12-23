@@ -131,8 +131,17 @@ export function WebhookCreateDialog({
     [conversations],
   )
 
+  const takesSecretFor =
+    open && created && webhookPreset(created.hook.provider).secretIsFrom
+      ? created.hook.hookId
+      : undefined
+  useEffect(() => {
+    if (takesSecretFor) secretInputRef.current?.focus()
+  }, [takesSecretFor])
+
   if (!open) return null
 
+  const isChangingSecret = created !== undefined && !created.hook.needsSigningSecret
   const secretIsFrom = created && webhookPreset(created.hook.provider).secretIsFrom
   const givenSecret = secret.trim()
   const canSaveSecret = givenSecret.length >= MIN_SIGNING_SECRET_LENGTH && !busy
@@ -197,7 +206,9 @@ export function WebhookCreateDialog({
       }}
       title={
         secretIsFrom
-          ? `Connect ${secretIsFrom}`
+          ? isChangingSecret
+            ? "Change signing secret"
+            : `Connect ${secretIsFrom}`
           : created
             ? "Webhook ready"
             : "New webhook"
@@ -206,7 +217,9 @@ export function WebhookCreateDialog({
         created
           ? created.signingSecret
             ? "Copy this signing secret now. It won’t be shown again."
-            : webhookPreset(created.hook.provider).instructions
+            : secretIsFrom && isChangingSecret
+              ? `Paste the new signing secret from ${secretIsFrom}.`
+              : webhookPreset(created.hook.provider).instructions
           : "Send what happens in another service to a chat."
       }
       footer={
@@ -219,7 +232,7 @@ export function WebhookCreateDialog({
               data-webhooks="secret-later"
               onClick={() => onOpenChange(false)}
             >
-              Later
+              {isChangingSecret ? "Cancel" : "Later"}
             </Button>
             <Button
               type="button"
@@ -298,6 +311,7 @@ export function WebhookCreateDialog({
 
           {secretIsFrom ? (
             <form
+              className="webhooks-dialog"
               onSubmit={(event) => {
                 event.preventDefault()
                 saveSecret()

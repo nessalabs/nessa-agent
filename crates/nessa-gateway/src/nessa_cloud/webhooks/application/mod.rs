@@ -3,9 +3,9 @@ mod round;
 mod service;
 
 pub use ports::{
-    BellSilent, CloudInbox, EntropyUnavailable, ExtractedWebhookTurn, GithubEventRef, HeldInbox,
-    HeldInboxes, HooksTurnAdmitter, HooksVaultStore, InboxBell, InboxProblem, MadeHook, NoTurn,
-    NotOpened, SignatureProblem, SignedWebhook, TurnRequest, Waiting, WaitingWebhook,
+    BellSilent, CannotTake, CloudInbox, EntropyUnavailable, ExtractedWebhookTurn, GithubEventRef,
+    HeldInbox, HeldInboxes, HooksTurnAdmitter, HooksVaultStore, InboxBell, InboxProblem, MadeHook,
+    NoTurn, NotOpened, SignatureProblem, SignedWebhook, TurnRequest, Waiting, WaitingWebhook,
     WebhookRequest, WebhookSignatures, WebhookTargetResolver,
 };
 pub use service::{

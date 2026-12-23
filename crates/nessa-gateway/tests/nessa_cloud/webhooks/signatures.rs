@@ -276,7 +276,7 @@ fn spec_nchook_002_github_through_nessa_cloud_is_checked_and_read() {
     assert_eq!(extracted.event_id, "deliv-ci-1");
     assert!(extracted
         .formatted_text
-        .contains("[Incoming webhook · GitHub App · webhook_1]"));
+        .contains("[Incoming webhook · GitHub App]"));
     assert!(extracted
         .formatted_text
         .contains("Event: workflow_run.completed on nessalabs/nessa-agent (by spanthee)"));

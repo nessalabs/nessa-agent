@@ -1,8 +1,12 @@
 use super::limits::{
-    LONGEST_HOLD_SECONDS, MAX_CLOUD_DEAD_LETTERS, MAX_CLOUD_HOOKS, MAX_UNFINISHED_CHANGES,
+    LONGEST_HOLD_SECONDS, MAX_CLOUD_DEAD_LETTERS, MAX_CLOUD_HOOKS, MAX_SAVED_ADDRESS_BYTES,
+    MAX_SAVED_BYTES, MAX_UNFINISHED_CHANGES, NEW_ADDRESS_BYTES,
 };
 use super::place::{Missed, Place};
-use super::types::{DeadLetterEntry, DeadLetterReason, HookId, HookProblem, HookRecord};
+use super::types::{
+    DeadLetterEntry, DeadLetterReason, HookId, HookProblem, HookRecord, HookSigningSecret,
+};
+use super::weight;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InboxOwner {
@@ -38,6 +42,7 @@ pub struct HooksState {
     pub dead_letters: Vec<DeadLetterEntry>,
     pub unfinished: Vec<UnfinishedHook>,
     pub leaving: Vec<HookId>,
+    pub has_looked_for_strays: bool,
 }
 
 impl HooksState {
@@ -56,7 +61,7 @@ impl HooksState {
     }
 
     pub fn has_loose_ends(&self) -> bool {
-        !self.unfinished.is_empty() || !self.leaving.is_empty()
+        !self.has_looked_for_strays || !self.unfinished.is_empty() || !self.leaving.is_empty()
     }
 
     pub fn hook(&self, hook_id: &str) -> Option<&HookRecord> {
@@ -72,18 +77,37 @@ impl HooksState {
     }
 
     pub fn begins_hook(&mut self, unfinished: UnfinishedHook) -> Result<(), HookProblem> {
-        let is_full = self.hooks.len() + self.unfinished.len() >= MAX_CLOUD_HOOKS
+        let made = self.hooks.len() + self.unfinished.len();
+        let new = (self.unfinished.len() + 1) * NEW_ADDRESS_BYTES;
+        let is_full = made >= MAX_CLOUD_HOOKS
+            || weight::addresses(self) + new > MAX_SAVED_ADDRESS_BYTES
             || self.unfinished.len() + self.leaving.len() >= MAX_UNFINISHED_CHANGES;
         if is_full {
             return Err(HookProblem::LimitReached);
         }
         self.unfinished.push(unfinished);
+        self.makes_room();
+        Ok(())
+    }
+
+    pub fn gives_secret(
+        &mut self,
+        hook_id: &str,
+        secret: HookSigningSecret,
+    ) -> Result<(), HookProblem> {
+        let hook = self.hook_mut(hook_id).ok_or(HookProblem::Id)?;
+        hook.takes_signing_secret(secret)?;
+        if weight::addresses(self) > MAX_SAVED_ADDRESS_BYTES {
+            return Err(HookProblem::LimitReached);
+        }
+        self.makes_room();
         Ok(())
     }
 
     pub fn finishes_hook(&mut self, request: &str, record: HookRecord) -> bool {
         self.gives_up_hook(request) && {
             self.hooks.push(record);
+            self.makes_room();
             true
         }
     }
@@ -143,14 +167,8 @@ impl HooksState {
             .unwrap_or_default();
         let id = format!("given_up_{ending}_{}", missed.through);
         let count = missed.through - missed.first + 1;
-        let entry = DeadLetterEntry::new(
-            id,
-            None,
-            None,
-            count,
-            now_seconds,
-            DeadLetterReason::GivenUp,
-        );
+        let reason = DeadLetterReason::GivenUp;
+        let entry = DeadLetterEntry::new(id, None, None, count, now_seconds, reason);
         self.moves_to(place);
         if let Ok(entry) = entry {
             self.pushes(entry);
@@ -165,8 +183,21 @@ impl HooksState {
 
     fn pushes(&mut self, entry: DeadLetterEntry) {
         self.dead_letters.retain(|one| one.id() != entry.id());
-        let extra = (self.dead_letters.len() + 1).saturating_sub(MAX_CLOUD_DEAD_LETTERS);
-        self.dead_letters.drain(..extra);
+        let alike = self.dead_letters.iter().position(|one| one.is_like(&entry));
+        let entry = match alike.map(|at| self.dead_letters.remove(at)) {
+            Some(earlier) => entry.together_with(&earlier),
+            None => entry,
+        };
         self.dead_letters.push(entry);
+        self.makes_room();
+    }
+
+    fn makes_room(&mut self) {
+        while self.dead_letters.len() > 1
+            && (self.dead_letters.len() > MAX_CLOUD_DEAD_LETTERS
+                || weight::whole(self) > MAX_SAVED_BYTES)
+        {
+            self.dead_letters.remove(0);
+        }
     }
 }

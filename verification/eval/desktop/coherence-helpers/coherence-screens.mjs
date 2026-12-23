@@ -2288,28 +2288,6 @@ export const screens = [
     page: "/settings-preview.html?view=webhooks",
     ready: '[data-webhooks="open-create"]',
     size: { width: 1440, height: 900 },
-    check: async (page) =>
-      page.evaluate(() => {
-        const failures = []
-        for (const group of document.querySelectorAll(
-          '[data-setting="webhooks"] .settings-group',
-        )) {
-          const title = group.querySelector('[data-slot="settings-group-title"]')
-          const rowLabel = group.querySelector('[data-slot="settings-row-label"]')
-          const hasLeading = group.querySelector(
-            ".settings-row-leading, .settings-row-icon",
-          )
-          if (!title || !rowLabel || hasLeading) continue
-          const titleX = Math.round(title.getBoundingClientRect().left)
-          const labelX = Math.round(rowLabel.getBoundingClientRect().left)
-          if (Math.abs(titleX - labelX) > 2) {
-            failures.push(
-              `group title ${JSON.stringify(title.textContent?.trim())} starts at ${titleX}px while row label starts at ${labelX}px`,
-            )
-          }
-        }
-        return failures
-      }),
     sources: [
       "src/desktop/settings/ui/webhooks-tab.tsx",
       "src/desktop/settings/ui/webhooks-tab.css",

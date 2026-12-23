@@ -2,6 +2,7 @@ pub mod limits;
 pub mod place;
 pub mod state;
 pub mod types;
+mod weight;
 
 pub use limits::{
     HOOK_MAX_TURNS_PER_WINDOW, HOOK_TURN_WINDOW_SECONDS, LONGEST_HOLD_SECONDS,

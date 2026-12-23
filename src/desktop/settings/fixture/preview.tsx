@@ -149,6 +149,7 @@ const nessaCloudFixture: NessaCloudGateway = {
   disconnect: async () => ({ state: "disconnected" }),
   open: () => {},
 }
+const sendersWithTheirOwnSecret = new Set(["linear", "stripe", "sentry"])
 const webhooksFixture: NessaCloudWebhooksGateway = {
   list: async () => ({
     state: "connected",
@@ -185,9 +186,9 @@ const webhooksFixture: NessaCloudWebhooksGateway = {
       url: "https://nessalabs.ai/_api/v1/webhooks/in/preview-address",
       createdAt: 1_750_000_100,
       deliveredCount: 0,
-      needsSigningSecret: input.provider === "stripe",
+      needsSigningSecret: sendersWithTheirOwnSecret.has(input.provider),
     },
-    ...(input.provider === "stripe"
+    ...(sendersWithTheirOwnSecret.has(input.provider)
       ? {}
       : {
           signingSecret:
@@ -208,7 +209,7 @@ const webhooksFixture: NessaCloudWebhooksGateway = {
         hookId: "hook_preview_github",
         hookLabel: "GitHub PR alerts",
         provider: "github",
-        count: 1,
+        count: 3,
         at: 1_750_000_060,
         reason: "invalid_signature",
       },

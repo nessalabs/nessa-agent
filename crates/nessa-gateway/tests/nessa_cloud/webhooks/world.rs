@@ -22,10 +22,10 @@ use crate::nessa_cloud::{
     },
     webhooks::{
         application::{
-            BellSilent, CloudInbox, GithubEventRef, HeldInbox, HeldInboxes, HooksTurnAdmitter,
-            HooksVaultStore, InboxBell, InboxProblem, MadeHook, NessaCloudWebhooks, NewHook,
-            NoTurn, NotOpened, TurnRequest, Waiting, WaitingWebhook, WebhookPorts, WebhookRequest,
-            WebhookTargetResolver,
+            BellSilent, CannotTake, CloudInbox, GithubEventRef, HeldInbox, HeldInboxes,
+            HooksTurnAdmitter, HooksVaultStore, InboxBell, InboxProblem, MadeHook,
+            NessaCloudWebhooks, NewHook, NoTurn, NotOpened, TurnRequest, Waiting, WaitingWebhook,
+            WebhookPorts, WebhookRequest, WebhookTargetResolver,
         },
         domain::{HookCreator, HookId, HookProvider, HooksState, InboxOwner, UnfinishedHook},
         infrastructure::SenderSignatures,
@@ -216,6 +216,11 @@ impl CloudInbox for FakeCloud {
         Ok(made)
     }
 
+    async fn addresses(&self) -> Result<Vec<HookId>, InboxProblem> {
+        self.steps.step().await;
+        Ok(self.reachable()?.live.clone())
+    }
+
     async fn remove_hook(&self, hook_id: &HookId) -> Result<(), InboxProblem> {
         self.steps.step().await;
         let was_there = {
@@ -248,6 +253,7 @@ pub struct FakeVault {
     generation: Mutex<Option<u64>>,
     saved: Mutex<HooksState>,
     pub is_full: AtomicBool,
+    pub cannot_be_read: AtomicBool,
 }
 
 impl FakeVault {
@@ -279,6 +285,9 @@ impl CloudAccess for FakeVault {
 impl HooksVaultStore for FakeVault {
     async fn load(&self, generation: u64) -> Result<HooksState, StoreError> {
         self.is_open_at(generation)?;
+        if self.cannot_be_read.load(Ordering::SeqCst) {
+            return Err(StoreError::Unavailable);
+        }
         Ok(self.saved())
     }
 
@@ -316,6 +325,7 @@ pub struct FakeChats {
     record: Mutex<HashMap<TurnKey, Tried>>,
     pub answers: Mutex<VecDeque<NoTurn>>,
     pub always: Mutex<Option<NoTurn>>,
+    pub cannot_take: Mutex<Option<CannotTake>>,
     pub issue_is_in: Mutex<Option<String>>,
     pub hangs: watch::Sender<bool>,
     pub asked: AtomicUsize,
@@ -335,8 +345,9 @@ impl FakeChats {
 
 #[async_trait]
 impl HooksTurnAdmitter for FakeChats {
-    async fn can_take(&self, _: &HookCreator, _: &str) -> bool {
-        true
+    async fn can_take(&self, _: &HookCreator, _: &str) -> Result<(), CannotTake> {
+        let cannot = *self.cannot_take.lock().unwrap();
+        cannot.map_or(Ok(()), Err)
     }
 
     async fn admit_turn(&self, turn: TurnRequest<'_>) -> Result<String, NoTurn> {
@@ -540,6 +551,7 @@ impl World {
                 generation: Mutex::new(Some(1)),
                 saved: Mutex::default(),
                 is_full: AtomicBool::new(false),
+                cannot_be_read: AtomicBool::new(false),
             }),
             chats: Arc::new(FakeChats {
                 steps: steps.clone(),
@@ -547,6 +559,7 @@ impl World {
                 record: Mutex::default(),
                 answers: Mutex::default(),
                 always: Mutex::default(),
+                cannot_take: Mutex::default(),
                 issue_is_in: Mutex::default(),
                 hangs: watch::Sender::new(false),
                 asked: AtomicUsize::new(0),

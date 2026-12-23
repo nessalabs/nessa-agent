@@ -6,7 +6,7 @@ use nessa_cloud_client::{
     Target,
 };
 use nessa_cloud_contract::{
-    ConfirmWebhooksRequest, Hook, InboxRing, MakeHookRequest, Refusal, WaitingWebhooks,
+    ConfirmWebhooksRequest, Hook, HookPage, InboxRing, MakeHookRequest, Refusal, WaitingWebhooks,
     WebhookContent,
 };
 use nessa_cloud_sealing::{from_text, open_webhook, SealingSecret, WebhookLock};
@@ -19,6 +19,7 @@ use crate::nessa_cloud::webhooks::domain::{HookId, InboxOwner, UnfinishedHook};
 
 const MOST_IN_ONE_ANSWER: &str = "50";
 const MOST_ANSWER_BYTES: usize = 24 * 1024 * 1024;
+const MOST_ADDRESS_PAGES: usize = 20;
 const MOST_RING_BYTES: usize = 4 * 1024;
 
 pub struct ServiceInbox {
@@ -133,6 +134,29 @@ impl CloudInbox for ServiceInbox {
             hook_id: HookId::new(made.hook).map_err(|_| InboxProblem::Unconfirmed)?,
             url: made.url,
         })
+    }
+
+    async fn addresses(&self) -> Result<Vec<HookId>, InboxProblem> {
+        let mut found = Vec::new();
+        let mut after: Option<String> = None;
+        for _ in 0..MOST_ADDRESS_PAGES {
+            let cursor = after.as_deref().map(|cursor| ("after", cursor));
+            let query: Vec<(&str, &str)> = cursor.into_iter().collect();
+            let target = Target::with_query(&["webhooks", "addresses"], &query)
+                .map_err(|_| InboxProblem::Refused)?;
+            let answer = self.client.send(&CloudRequest::get(target)).await;
+            let answer = answer.map_err(|error| problem_of(&error))?;
+            let page: HookPage =
+                serde_json::from_slice(&answer).map_err(|_| InboxProblem::Unconfirmed)?;
+            for one in page.items {
+                found.push(HookId::new(one.hook).map_err(|_| InboxProblem::Unconfirmed)?);
+            }
+            after = page.next;
+            if after.is_none() {
+                return Ok(found);
+            }
+        }
+        Err(InboxProblem::Unconfirmed)
     }
 
     async fn remove_hook(&self, hook_id: &HookId) -> Result<(), InboxProblem> {

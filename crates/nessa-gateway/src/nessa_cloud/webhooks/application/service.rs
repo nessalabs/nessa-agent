@@ -129,9 +129,15 @@ impl NessaCloudWebhooks {
     pub async fn list_hooks(self: &Arc<Self>) -> Result<HooksListView, WebhooksError> {
         let held = match self.held().await {
             Ok(held) => held,
-            Err(WebhooksError::VaultLocked) => return Ok(HooksListView::Locked),
+            Err(WebhooksError::VaultLocked) => {
+                self.ensure_worker_running();
+                return Ok(HooksListView::Locked);
+            }
             Err(WebhooksError::NotConnected) => return Ok(HooksListView::Disconnected),
-            Err(error) => return Err(error),
+            Err(error) => {
+                self.ensure_worker_running();
+                return Err(error);
+            }
         };
         let state = self.load(&held).await?;
         if state.has_work() {
@@ -311,12 +317,18 @@ impl NessaCloudWebhooks {
         let given = CloudAuditEvent::HookSecretGiven {
             hook_id: hook_id.to_owned(),
         };
-        self.record(&random_id(16)?, &caller, given).await?;
-        self.change(&held, |state| {
-            let hook = state.hook_mut(hook_id).ok_or(HookProblem::Id)?;
-            hook.takes_signing_secret(secret)
-        })
-        .await?;
+        let operation_id = random_id(16)?;
+        self.record(&operation_id, &caller, given).await?;
+        let saved = self
+            .change(&held, |state| state.gives_secret(hook_id, secret))
+            .await;
+        if let Err(error) = saved {
+            let not_saved = CloudAuditEvent::HookSecretNotSaved {
+                hook_id: hook_id.to_owned(),
+            };
+            let _ = self.record(&operation_id, &caller, not_saved).await;
+            return Err(error);
+        }
         Ok(self.shows(self.load(&held).await?))
     }
 
@@ -371,6 +383,7 @@ impl NessaCloudWebhooks {
 
     pub async fn dismiss_dead_letter(
         &self,
+        caller: CloudCaller,
         id: String,
     ) -> Result<Vec<DeadLetterEntry>, WebhooksError> {
         if id.is_empty() || id.chars().any(char::is_control) {
@@ -382,6 +395,8 @@ impl NessaCloudWebhooks {
         if !state.dismisses(&id) {
             return Err(WebhooksError::DeadLetterNotFound);
         }
+        let dismissed = CloudAuditEvent::HookDeadLetterDismissed { entry: id };
+        self.record(&random_id(16)?, &caller, dismissed).await?;
         self.saves(&held, &state).await?;
         Ok(state.dead_letters)
     }
@@ -409,10 +424,7 @@ impl NessaCloudWebhooks {
     }
 
     async fn one_round(&self, held: &HeldInbox, confirmed: &mut Option<Place>) -> RoundEnd {
-        {
-            let _one_at_a_time = self.addresses.lock().await;
-            self.ties_up(held).await;
-        }
+        self.ties_up_first(held).await;
         let resolver = self
             .target_resolver
             .lock()
@@ -433,9 +445,22 @@ impl NessaCloudWebhooks {
         .await
     }
 
-    async fn held_with_work(&self) -> Option<HeldInbox> {
-        let held = self.held().await.ok()?;
-        self.load(&held).await.ok()?.has_work().then_some(held)
+    async fn work(&self) -> Work {
+        let held = match self.held().await {
+            Ok(held) => held,
+            Err(WebhooksError::NotConnected) => return Work::Nothing,
+            Err(_) => return Work::CannotTell,
+        };
+        match self.load(&held).await {
+            Ok(state) if state.has_work() => Work::Held(held),
+            Ok(_) => Work::Nothing,
+            Err(_) => Work::CannotTell,
+        }
+    }
+
+    async fn ties_up_first(&self, held: &HeldInbox) {
+        let _one_at_a_time = self.addresses.lock().await;
+        self.ties_up(held).await;
     }
 
     async fn ties_up(&self, held: &HeldInbox) {
@@ -463,6 +488,7 @@ impl NessaCloudWebhooks {
                             state.gives_up_hook(&request);
                         }
                         LooseEnd::Gone(hook_id) => state.hook_is_gone(&hook_id),
+                        LooseEnd::LookedForStrays => state.has_looked_for_strays = true,
                     }
                 }
                 Ok(())
@@ -563,6 +589,12 @@ impl NessaCloudWebhooks {
     }
 }
 
+enum Work {
+    Held(HeldInbox),
+    Nothing,
+    CannotTell,
+}
+
 struct Working {
     hooks: Arc<NessaCloudWebhooks>,
     worker_id: u64,
@@ -581,13 +613,31 @@ impl Drop for Working {
 impl Working {
     async fn works(self) {
         let mut reopens_after = self.hooks.first_wait;
+        let mut looks_after = self.hooks.first_wait;
         while let Some(epoch) = self.hooks.epoch(self.worker_id) {
-            let Some(held) = self.hooks.held_with_work().await else {
-                if self.hooks.retires(self.worker_id, epoch) {
-                    return;
+            let held = match self.hooks.work().await {
+                Work::Held(held) => held,
+                Work::Nothing => {
+                    if self.hooks.retires(self.worker_id, epoch) {
+                        return;
+                    }
+                    continue;
                 }
-                continue;
+                Work::CannotTell => {
+                    self.shows(HooksStreamState::Idle);
+                    tokio::select! {
+                        () = nessa_timer::clock::sleep(looks_after) => {}
+                        () = self.hooks.wake.notified() => {}
+                    }
+                    looks_after = (looks_after * 2).min(LONGEST_WAIT);
+                    continue;
+                }
             };
+            looks_after = self.hooks.first_wait;
+            self.hooks.ties_up_first(&held).await;
+            if matches!(self.hooks.work().await, Work::Nothing) {
+                continue;
+            }
             let pass = held.holding.pass().clone();
             let inbox = held.inbox.clone();
             drop(held);
@@ -623,7 +673,7 @@ impl Working {
         let mut confirmed: Option<Place> = None;
         let mut tries_after = hooks.first_wait;
         loop {
-            let Some(held) = hooks.held_with_work().await else {
+            let Work::Held(held) = hooks.work().await else {
                 return Followed::Ended;
             };
             if held.holding.pass().number() != pass.number() {

@@ -3,8 +3,8 @@ use std::sync::Arc;
 use nessa_auth::application::ports::Clock;
 
 use super::ports::{
-    CloudInbox, ExtractedWebhookTurn, HeldInbox, HooksTurnAdmitter, HooksVaultStore, NoTurn,
-    SignedWebhook, TurnRequest, WaitingWebhook, WebhookSignatures, WebhookTargetResolver,
+    CannotTake, CloudInbox, ExtractedWebhookTurn, HeldInbox, HooksTurnAdmitter, HooksVaultStore,
+    NoTurn, SignedWebhook, TurnRequest, WaitingWebhook, WebhookSignatures, WebhookTargetResolver,
 };
 use crate::nessa_cloud::application::{CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCaller};
 use crate::nessa_cloud::domain::{MAX_EXPIRES_AT_SECONDS, MIN_EXPIRES_AT_SECONDS};
@@ -80,6 +80,11 @@ impl Round<'_> {
             }
             Found::Missed { place, missed } => {
                 let now = self.now_seconds();
+                let event = CloudAuditEvent::HookDeliveriesMissed {
+                    first: missed.first,
+                    through: missed.through,
+                };
+                self.tells(&waiting.inbox, inbox_itself(), event).await?;
                 self.change(|state| state.tells_missing(place, missed, now))
                     .await?;
             }
@@ -140,7 +145,8 @@ impl Round<'_> {
             } else {
                 reason
             };
-            return self.sets_aside(state, webhook, earlier, reason).await;
+            let chat = earlier.map(|chosen| chosen.conversation_id);
+            return self.sets_aside(state, webhook, chat, reason).await;
         };
         let turn = match self.reads(webhook, &hook) {
             Ok(turn) => turn,
@@ -150,13 +156,28 @@ impl Round<'_> {
                 } else {
                     reason
                 };
-                return self.sets_aside(state, webhook, earlier, reason).await;
+                let chat = earlier.map(|chosen| chosen.conversation_id);
+                return self.sets_aside(state, webhook, chat, reason).await;
             }
         };
         let chosen = match earlier {
             Some(chosen) => chosen,
             None => {
                 let now = self.now_seconds();
+                let chat = self.chat_for(&hook, &turn).await;
+                let can_take = self.admitter.can_take(hook.creator(), &chat).await;
+                let refused = match can_take {
+                    Ok(()) | Err(CannotTake::CannotTell) => None,
+                    Err(CannotTake::UnauthorizedCreator) => {
+                        Some(DeadLetterReason::UnauthorizedCreator)
+                    }
+                    Err(CannotTake::ConversationUnavailable) => {
+                        Some(DeadLetterReason::ConversationUnavailable)
+                    }
+                };
+                if let Some(reason) = refused {
+                    return self.sets_aside(state, webhook, Some(chat), reason).await;
+                }
                 let has_room = state
                     .hook_mut(&webhook.hook)
                     .is_some_and(|hook| hook.try_consume_turn_budget(now));
@@ -166,7 +187,7 @@ impl Round<'_> {
                 }
                 let chosen = ChosenChat {
                     order: webhook.order,
-                    conversation_id: self.chat_for(&hook, &turn).await,
+                    conversation_id: chat,
                     since_seconds: now,
                 };
                 state.chosen = Some(chosen.clone());
@@ -193,7 +214,6 @@ impl Round<'_> {
             }
             Err(NoTurn::Later | NoTurn::Unconfirmed) => DeadLetterReason::TurnUnconfirmed,
             Err(NoTurn::UnauthorizedCreator) => DeadLetterReason::UnauthorizedCreator,
-            Err(NoTurn::ConversationUnavailable) => DeadLetterReason::ConversationUnavailable,
             Err(NoTurn::Refused) => DeadLetterReason::TurnRefused,
             Err(NoTurn::EventIdReused) => DeadLetterReason::EventIdReused,
         };
@@ -202,7 +222,8 @@ impl Round<'_> {
         } else {
             reason
         };
-        self.sets_aside(state, webhook, Some(chosen), reason).await
+        let chat = chosen.conversation_id;
+        self.sets_aside(state, webhook, Some(chat), reason).await
     }
 
     fn reads(
@@ -237,7 +258,8 @@ impl Round<'_> {
                 .resolve_github_conversation(hook.creator(), &turn.github_refs)
                 .await;
             if let Some(chat) = found {
-                if self.admitter.can_take(hook.creator(), &chat).await {
+                let can_take = self.admitter.can_take(hook.creator(), &chat).await;
+                if can_take.is_ok() {
                     return chat;
                 }
             }
@@ -255,7 +277,7 @@ impl Round<'_> {
     ) -> Result<Dealt, Later> {
         let creator = hook.creator();
         self.tells(
-            webhook,
+            &webhook.webhook,
             CloudCaller {
                 organization_id: creator.organization_id.clone(),
                 principal_id: creator.principal_id.clone(),
@@ -282,7 +304,7 @@ impl Round<'_> {
         &self,
         mut state: HooksState,
         webhook: &WaitingWebhook,
-        chosen: Option<ChosenChat>,
+        chat: Option<String>,
         reason: DeadLetterReason,
     ) -> Result<Dealt, Later> {
         let hook = state.hook(&webhook.hook);
@@ -299,10 +321,11 @@ impl Round<'_> {
                 provider: hook.map(HookRecord::provider),
             });
         self.tells(
-            webhook,
+            &webhook.webhook,
             caller,
             CloudAuditEvent::HookDeliveryDeadLettered {
                 hook_id: webhook.hook.clone(),
+                conversation_id: chat.clone(),
                 seq: webhook.order,
                 reason,
             },
@@ -311,7 +334,7 @@ impl Round<'_> {
         let entry = DeadLetterEntry::new(
             webhook.webhook.clone(),
             named,
-            chosen.map(|chosen| chosen.conversation_id),
+            chat,
             1,
             (webhook.received_at_ms / 1000).min(MAX_EXPIRES_AT_SECONDS),
             reason,
@@ -326,12 +349,12 @@ impl Round<'_> {
 
     async fn tells(
         &self,
-        webhook: &WaitingWebhook,
+        operation_id: &str,
         caller: CloudCaller,
         event: CloudAuditEvent,
     ) -> Result<(), Later> {
         let record = CloudAuditRecord {
-            operation_id: webhook.webhook.clone(),
+            operation_id: operation_id.to_owned(),
             caller,
             event,
         };
@@ -401,18 +424,39 @@ pub(super) async fn ties_up_loose_ends(
         }
     }
     for hook_id in &state.leaving {
-        match inbox.remove_hook(hook_id).await {
-            Ok(()) | Err(super::ports::InboxProblem::Gone) => {
-                tied.push(LooseEnd::Gone(hook_id.clone()));
-            }
-            Err(_) => return tied,
+        if !is_removed(inbox, hook_id).await {
+            return tied;
         }
+        tied.push(LooseEnd::Gone(hook_id.clone()));
+    }
+    if !state.has_looked_for_strays && has_no_strays(inbox, state).await {
+        tied.push(LooseEnd::LookedForStrays);
     }
     tied
+}
+
+async fn is_removed(inbox: &dyn CloudInbox, hook_id: &HookId) -> bool {
+    matches!(
+        inbox.remove_hook(hook_id).await,
+        Ok(()) | Err(super::ports::InboxProblem::Gone)
+    )
+}
+
+async fn has_no_strays(inbox: &dyn CloudInbox, state: &HooksState) -> bool {
+    let Ok(there) = inbox.addresses().await else {
+        return false;
+    };
+    for hook_id in &there {
+        if state.hook(hook_id.as_str()).is_none() && !is_removed(inbox, hook_id).await {
+            return false;
+        }
+    }
+    true
 }
 
 pub(super) enum LooseEnd {
     Found { request: String, hook_id: HookId },
     NeverMade(String),
     Gone(HookId),
+    LookedForStrays,
 }

@@ -80,6 +80,8 @@ pub trait CloudInbox: Send + Sync {
 
     async fn make_hook(&self, asked: &UnfinishedHook) -> Result<MadeHook, InboxProblem>;
 
+    async fn addresses(&self) -> Result<Vec<HookId>, InboxProblem>;
+
     async fn remove_hook(&self, hook_id: &HookId) -> Result<(), InboxProblem>;
 
     async fn bell(&self) -> Result<Box<dyn InboxBell>, InboxProblem>;
@@ -197,11 +199,17 @@ pub trait HooksVaultStore: Send + Sync {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoTurn {
     UnauthorizedCreator,
-    ConversationUnavailable,
     Refused,
     Unconfirmed,
     EventIdReused,
     Later,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CannotTake {
+    UnauthorizedCreator,
+    ConversationUnavailable,
+    CannotTell,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -215,7 +223,11 @@ pub struct TurnRequest<'a> {
 
 #[async_trait]
 pub trait HooksTurnAdmitter: Send + Sync {
-    async fn can_take(&self, creator: &HookCreator, conversation_id: &str) -> bool;
+    async fn can_take(
+        &self,
+        creator: &HookCreator,
+        conversation_id: &str,
+    ) -> Result<(), CannotTake>;
 
     async fn admit_turn(&self, turn: TurnRequest<'_>) -> Result<String, NoTurn>;
 }

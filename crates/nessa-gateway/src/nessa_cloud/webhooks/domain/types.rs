@@ -364,6 +364,21 @@ pub enum DeadLetterReason {
 }
 
 impl DeadLetterReason {
+    pub fn is_counted_together(self) -> bool {
+        matches!(
+            self,
+            Self::CannotBeOpened
+                | Self::Unreadable
+                | Self::UnknownHook
+                | Self::NoSigningSecret
+                | Self::MissingSignature
+                | Self::DuplicateSignature
+                | Self::InvalidSignature
+                | Self::StaleTimestamp
+                | Self::BudgetExceeded
+        )
+    }
+
     pub fn when_tried_before(self) -> Self {
         match self {
             Self::TurnRefused => self,
@@ -464,6 +479,19 @@ impl DeadLetterEntry {
 
     pub fn id(&self) -> &str {
         &self.id
+    }
+
+    pub fn is_like(&self, other: &Self) -> bool {
+        self.reason == other.reason
+            && self.reason.is_counted_together()
+            && self.hook == other.hook
+            && self.conversation_id == other.conversation_id
+    }
+
+    pub fn together_with(mut self, earlier: &Self) -> Self {
+        self.count = (self.count + earlier.count).min(MAX_EXPIRES_AT_SECONDS);
+        self.at_seconds = self.at_seconds.max(earlier.at_seconds);
+        self
     }
 
     pub fn hook(&self) -> Option<&DeadLetterHook> {

@@ -1,4 +1,4 @@
-pub const MAX_CLOUD_HOOKS: usize = 100;
+pub const MAX_CLOUD_HOOKS: usize = 20;
 pub const MAX_CLOUD_DEAD_LETTERS: usize = 64;
 pub const MAX_HOOK_LABEL_BYTES: usize = 80;
 pub const MAX_HOOK_ID_BYTES: usize = 64;
@@ -9,5 +9,8 @@ pub const HOOK_TURN_WINDOW_SECONDS: u64 = 900;
 pub const HOOK_MAX_TURNS_PER_WINDOW: usize = 10;
 pub const MIN_SIGNING_SECRET_BYTES: usize = 8;
 pub const MAX_SIGNING_SECRET_BYTES: usize = 256;
-pub const MAX_UNFINISHED_CHANGES: usize = 32;
+pub const MAX_UNFINISHED_CHANGES: usize = 8;
 pub const LONGEST_HOLD_SECONDS: u64 = 86_400;
+pub const MAX_SAVED_BYTES: usize = 16_000;
+pub const MAX_SAVED_ADDRESS_BYTES: usize = 12_288;
+pub const NEW_ADDRESS_BYTES: usize = 1_024;

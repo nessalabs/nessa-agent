@@ -22,7 +22,9 @@ use crate::external_events::{
     domain::EventId,
 };
 use crate::nessa_cloud::infrastructure::KnownCredential;
-use crate::nessa_cloud::webhooks::application::{HooksTurnAdmitter, NoTurn, TurnRequest};
+use crate::nessa_cloud::webhooks::application::{
+    CannotTake, HooksTurnAdmitter, NoTurn, TurnRequest,
+};
 use crate::nessa_cloud::webhooks::domain::HookCreator;
 
 pub struct EventBindingTurnAdmitter {
@@ -96,16 +98,20 @@ impl EventBindingTurnAdmitter {
 
 #[async_trait]
 impl HooksTurnAdmitter for EventBindingTurnAdmitter {
-    async fn can_take(&self, creator: &HookCreator, conversation_id: &str) -> bool {
-        let Some(service) = self.current_conversations() else {
-            return false;
-        };
-        let Ok(conversation) = ConversationId::new(conversation_id) else {
-            return false;
-        };
-        let Ok(session) = self.session_of(creator).await else {
-            return false;
-        };
+    async fn can_take(
+        &self,
+        creator: &HookCreator,
+        conversation_id: &str,
+    ) -> Result<(), CannotTake> {
+        let service = self.current_conversations();
+        let service = service.ok_or(CannotTake::CannotTell)?;
+        let conversation = ConversationId::new(conversation_id)
+            .map_err(|_| CannotTake::ConversationUnavailable)?;
+        let session = self.session_of(creator).await;
+        let session = session.map_err(|problem| match problem {
+            NoTurn::UnauthorizedCreator => CannotTake::UnauthorizedCreator,
+            _ => CannotTake::CannotTell,
+        })?;
         let context = session.context();
         let caller = ConversationCaller {
             organization_id: context.organization_id().clone(),
@@ -114,15 +120,20 @@ impl HooksTurnAdmitter for EventBindingTurnAdmitter {
             action_id: format!("cloud-hook-check-{conversation_id}"),
             person: None,
         };
-        service.active_execution(conversation, caller).await.is_ok()
+        let active = service.active_execution(conversation, caller).await;
+        active.map(drop).map_err(|error| match error {
+            ConversationError::NotFound | ConversationError::Deleted => {
+                CannotTake::ConversationUnavailable
+            }
+            _ => CannotTake::CannotTell,
+        })
     }
 
     async fn admit_turn(&self, turn: TurnRequest<'_>) -> Result<String, NoTurn> {
         let service = self.current_conversations().ok_or(NoTurn::Later)?;
         let commands = service.commands().ok_or(NoTurn::Later)?;
         let conversation_id = turn.conversation_id;
-        let gone = |_| NoTurn::ConversationUnavailable;
-        let conversation = ConversationId::new(conversation_id).map_err(gone)?;
+        let conversation = ConversationId::new(conversation_id).map_err(|_| NoTurn::Refused)?;
         let session = self.session_of(turn.creator).await?;
         let binding_id = format!("cloud-hook:{}:{conversation_id}", turn.hook_id.as_str());
         let binding = EventBinding {
@@ -186,6 +197,6 @@ fn from_conversation(error: ConversationError) -> NoTurn {
         ConversationError::Revoked
         | ConversationError::RevokedAfterSave
         | ConversationError::PrincipalFenced => NoTurn::UnauthorizedCreator,
-        _ => NoTurn::ConversationUnavailable,
+        _ => NoTurn::Unconfirmed,
     }
 }
