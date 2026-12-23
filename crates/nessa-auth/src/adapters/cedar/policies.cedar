@@ -253,9 +253,6 @@ when {
     principal.grants.contains({ action: "conversation.read", resourceId: resource.id, organizationId: resource.organizationId })
 };
 
-// What a person's own work asks for. Each is a permission of its own: a
-// credential that holds one may do that and nothing else.
-// `context.permission` is the name of the action being asked.
 @id("work.permission")
 permit (
     principal is Nessa::Actor,
@@ -338,10 +335,6 @@ when {
     context.action == "app.author"
 };
 
-// `conversation.write` stood for all of a person's own work before each kind of
-// work had its own permission. A registry that holds a credential given then
-// still opens, so its owner can recover. Nothing asks for the word, and no path
-// issues it.
 @id("hold.stored_retired")
 permit (
     principal is Nessa::Holder,

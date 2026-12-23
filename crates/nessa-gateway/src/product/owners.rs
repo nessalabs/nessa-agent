@@ -1,14 +1,6 @@
 //! `owner.choices` and `owner.people`: who the caller may give work to, and
 //! who reaches work an owner owns.
 //!
-//! ```text
-//! owner.choices ──▶ admitted as organization.read ──▶ GroupAdmin::owners(caller)
-//!   ──▶ { revision, owners: the caller, then each group they reach, deepest first }
-//! owner.people ──▶ admitted as organization.read ──▶ Cedar `owner.list` on
-//!   the owner's catalogue ── deny ──▶ forbidden
-//!   └ allow ──▶ GroupAdmin::owners(caller) ──▶ { people, the caller first, complete }
-//! ```
-//!
 //! Whether the caller may see who reaches an owner is Cedar's `owner.list`,
 //! the rule that lets them list that owner's work; the registry's closure is
 //! only where the people are read from. `owner.choices` reads the same

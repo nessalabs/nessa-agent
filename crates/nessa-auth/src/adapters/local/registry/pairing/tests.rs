@@ -3628,12 +3628,6 @@ fn a_peer_enrollment_issues_a_gateway_principal_bound_to_its_key() {
     );
 }
 
-/// Rows H4, H6: a gateway principal comes from pairing alone, and its kind
-/// cannot express the conversation authority's grants. `credential.issue`
-/// refuses one; a registry in which a peer is an admin, holds a bearer
-/// credential, holds a work permission or `credential.manage`, names
-/// another principal than its key's, or lost the class that named it is
-/// refused on open, and is never written.
 #[test]
 fn a_gateway_principal_holds_only_what_pairing_issued_it() {
     let fixture = peer_claim();

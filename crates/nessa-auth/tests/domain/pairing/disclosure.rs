@@ -393,8 +393,6 @@ fn owner_phone_disclosure_requires_full_same_resource_ordered_capabilities() {
     }
 }
 
-/// A pairing is read back with what it gave when it was made. Only the owner's
-/// phone was ever given more than one permission, so only it has an older list.
 #[test]
 fn spec_authz_008_a_pairing_is_read_back_with_what_it_gave() {
     let on = || resource("org-1", "gateway-1");

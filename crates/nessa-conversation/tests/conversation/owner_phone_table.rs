@@ -241,7 +241,6 @@ fn rows() -> Vec<Row<Ask>> {
     for name in SESSION_AND_AGENTS {
         rows.push((published("session-and-agents", name), Allow));
     }
-    // The last four ask for a permission the phone holds for another method.
     for name in [
         "channel.create",
         "apps.install",

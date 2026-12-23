@@ -133,8 +133,6 @@ fn a_first_sign_in_creates_the_person_once_with_the_tokens_role() {
     assert!(membership(&reopened, &first).is_active());
 }
 
-/// A person who signed in through the organization holds every permission of
-/// their own work, each by itself.
 #[test]
 fn spec_authz_008_a_first_sign_in_holds_all_work() {
     let directory = tempfile::tempdir().unwrap();

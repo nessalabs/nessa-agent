@@ -17,7 +17,6 @@ fn consent(value: &Value) -> nessa_auth::domain::pairing::DisclosedConsent {
         _ => panic!("expected protected consent"),
     }
 }
-/// What an owner's phone holds beside `conversation.read`, in its order.
 fn additional() -> Vec<&'static str> {
     vec![
         "artifacts.change",

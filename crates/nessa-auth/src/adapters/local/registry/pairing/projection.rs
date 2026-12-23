@@ -279,8 +279,6 @@ impl StoredPairing {
             .iter()
             .any(|step| matches!(step.event, StoredEvent::Activate { .. }))
     }
-    /// Whether `grants` are what this pairing gave: what the phone signed for
-    /// where it signed, and otherwise what the class gives or gave then.
     fn gave(&self, intent: &ConsentIntent, grants: &[CredentialGrantDto]) -> bool {
         let actions = grants.iter().map(|grant| grant.action.as_str());
         match self.owner_phone_request() {

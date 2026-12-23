@@ -279,8 +279,6 @@ function choicesOf([session, credentials]: Awaited<
 >): SharingChoices {
   return {
     targets: credentials.credentials.flatMap((credential) => {
-      // The owner's phone already reads every chat, and one paired before the
-      // permissions were split can use no share.
       const device = linkedDeviceOf(credential, session.credentialId)
       return device?.access === "shared" ? [device] : []
     }),

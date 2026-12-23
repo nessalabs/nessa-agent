@@ -2835,12 +2835,6 @@ pub(super) async fn admit_grant(
     }
 }
 
-/// A request's admission outside `dispatch`: the session as it stands now,
-/// then [`admit_action`] for `method`. The session found current.
-///
-/// Paired reads use [`read_access::admit_paired_read`]: pairing mints
-/// `conversation.read`, while their manifest asks `sessions.read`.
-/// Their target still asks [`read_access::admit_conversation`].
 pub(super) async fn admit_now(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -7394,9 +7388,6 @@ mod tests {
         }
     }
 
-    /// A member who can write conversations is refused before params are read,
-    /// and nothing is written. The credential also carries the work permissions,
-    /// so a method mapped to that grant would pass this caller.
     #[tokio::test]
     async fn review_setting_native_hooks_needs_the_owner_grant() {
         let root = tempfile::tempdir().unwrap();

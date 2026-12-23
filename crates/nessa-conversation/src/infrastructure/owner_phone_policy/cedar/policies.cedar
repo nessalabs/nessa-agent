@@ -22,11 +22,6 @@ when { principal.purposeOrganization != resource.organization };
 @id("owner-phone.current-linkage")
 permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"phone.context", resource is NessaPhone::Scope);
 
-// Current and future methods default deny. Coarse grants are separately asked
-// of Auth; these published action facts prevent stale classification permits.
-// ConsentClass::grants holds exactly the published actions named here.
-// A live conversation is conversation.subscribe. The chat list is
-// conversation.subscribeList. The payloadless watch methods are not this purpose.
 @id("owner-phone.chat-reads")
 permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"product.request", resource is NessaPhone::Scope)
 when {

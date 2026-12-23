@@ -98,8 +98,6 @@ fn purpose_requires_actual_signed_active_device_and_retains_original_receiver_sc
     let wrong = tls_channel(43);
     assert!(device_session(&f.store, &wrong, "owner-phone-device").is_err());
 }
-/// A registry with a phone paired under the old word opens. The phone holds
-/// none of the work, and its credential can be revoked.
 #[test]
 fn spec_authz_008_a_phone_paired_before_the_split_reads_back() {
     let f = signed_fixture();

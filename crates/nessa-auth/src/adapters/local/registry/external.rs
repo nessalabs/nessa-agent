@@ -28,9 +28,6 @@ use sha2::{Digest, Sha256};
 const RESYNC_SKEW_SECONDS: u64 = 60;
 /// How many standing changes the registry keeps, newest last.
 pub const KEPT_EXTERNAL_TRANSITIONS: usize = 4096;
-/// The grants every hosted person's credential holds beside those of a
-/// person's own work. Whether admin powers apply is the membership role's,
-/// which the provider decides.
 const EXTERNAL_ACTIONS: [&str; 3] = ["server.read", "conversation.read", "credential.manage"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

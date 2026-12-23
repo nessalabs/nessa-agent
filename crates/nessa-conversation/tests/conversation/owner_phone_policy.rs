@@ -114,8 +114,6 @@ async fn owner_phone_cedar_admits_published_chat_methods_and_default_denies_admi
         &f.receiver,
     ));
 }
-/// The phone's credential holds what the methods it may call ask for: none is
-/// missing, and none is held for nothing.
 #[tokio::test]
 async fn spec_authz_008_phone_holds_what_it_calls() {
     use nessa_protocol::product::generated::{action_for_method, PRODUCT_READY_METHODS};

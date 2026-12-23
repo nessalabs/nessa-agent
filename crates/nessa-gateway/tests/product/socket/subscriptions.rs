@@ -2336,10 +2336,6 @@ async fn a_paired_device_on_the_socket_sees_only_what_it_was_granted() {
     assert_eq!(fixture.listed().await.len(), 1);
 }
 
-/// A linked device holds `conversation.read`, the grant pairing mints, and
-/// not a permission of [`WORK`](nessa_types::permissions::WORK). It follows a conversation that grant shares
-/// with it. An ungranted id is `conversation_not_found`. Its list
-/// subscription uses the same grant scope.
 #[tokio::test]
 async fn a_paired_reader_follows_a_granted_conversation_with_the_read_grant() {
     let fixture = SubscriptionFixture::new().await;
@@ -3453,12 +3449,6 @@ async fn a_drive_grant_drives_only_the_conversation_it_names() {
     assert_eq!(receipt["payload"]["found"], true, "{receipt}");
 }
 
-/// Row J12: a paired session is refused `forbidden` every other method whose
-/// grant is one of a person's own work, even holding that grant and whatever
-/// conversation it names, so a device can never act as its owner beyond
-/// what its share grants admit. The methods
-/// are every published one, not a list kept here. A Read or Comment grant
-/// drives nothing.
 #[tokio::test]
 async fn a_paired_session_writes_only_what_a_drive_grant_admits() {
     use crate::conversation::application::ShareGrantTransition;
@@ -3536,9 +3526,6 @@ async fn a_paired_session_writes_only_what_a_drive_grant_admits() {
             );
         }
     }
-    // A peer gateway, signed in as its own principal and holding Drive,
-    // drives that conversation. Delete, archive, and a model change stay
-    // forbidden, even when the credential also holds every one of them.
     fixture
         .grant_to(ShareGrantTransition::Grant(drive_access()))
         .await;
@@ -4205,9 +4192,6 @@ async fn a_comment_or_drive_grant_leaves_notes_on_the_conversation_it_names() {
             ("drive".to_owned(), grant(driven)),
         ]
     );
-    // A peer gateway, signed in as its own principal, leaves a note under
-    // the comment grant. The credential's `sessions.change` is not what
-    // admits it.
     fixture.grant_to(ShareGrantTransition::Grant(comment)).await;
     let commented = revision().await;
     let fixture = fixture

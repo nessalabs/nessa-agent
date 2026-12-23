@@ -120,6 +120,12 @@ function client(
 }
 
 describe("reading a session's sharing", () => {
+  it("[AUTHZ-008|test|an-old-phone-is-no-share-target] offers no phone of the owner's", async () => {
+    const source = sharingGateway({ connected: async () => client() })
+    const { targets } = await source.choices()
+    expect(targets.map((target) => target.credentialId)).toEqual(["phone", "tablet"])
+  })
+
   it("reads its grants, the linked devices and the schema's bounds", async () => {
     const gateway = client()
     const source = sharingGateway({ connected: async () => gateway })

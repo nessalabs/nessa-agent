@@ -241,19 +241,12 @@ fn validate_options(args: &[String], allowed: &[&str]) -> Result<(), RunError> {
     }
     Ok(())
 }
-/// What the local owner, and the default owner surface `nessa-panel`, may do:
-/// every permission of a person's own work, and these: read the gateway, read
-/// its conversations, and manage credentials.
-/// Reading conversations is also what lets the owner propose a device's read
-/// consent when pairing (design row S17 in `docs/design/auth/device-pairing.md`).
 const OWNER_GRANTS: [&str; 3] = ["server.read", "conversation.read", "credential.manage"];
 
 fn owner_grants() -> String {
     work_and(&OWNER_GRANTS).join(",")
 }
 
-/// What `nessa mcp` holds beside a person's own work, unless an operator names
-/// other grants: health and reading, not credential administration.
 const MCP_GRANTS: [&str; 2] = ["server.read", "conversation.read"];
 
 /// Each grant named once, and each one a surface may hold. Which actions that

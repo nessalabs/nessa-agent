@@ -1036,10 +1036,6 @@ impl Writer {
     fn is_internal(&self) -> bool {
         matches!(self, Self::Internal | Self::Nudge(_))
     }
-    /// Who the turn is saved as started by. An app's call asks for
-    /// `plugins.change`, which no paired session is admitted for
-    /// (`read_access::admit_request`), so an app's message is always from the
-    /// owner's own surface.
     fn initiation(&self) -> Initiation {
         match self {
             Self::Person(initiation, _) => initiation.clone(),

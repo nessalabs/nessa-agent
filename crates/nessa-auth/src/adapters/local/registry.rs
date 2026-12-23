@@ -4040,8 +4040,6 @@ mod tests {
         assert!(ready(store.verify(&recovered.evidence, &audience)).is_ok());
     }
 
-    /// A registry written before each kind of work had its own permission opens,
-    /// and its owner recovers into today's permissions.
     #[test]
     fn spec_authz_007_an_old_owner_credential_loads_and_recovers() {
         let root = tempfile::tempdir().unwrap();

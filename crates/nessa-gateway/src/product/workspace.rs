@@ -4,7 +4,6 @@
 //!
 //! ```text
 //! socket opens ──▶ WindowSlot for the session's principal
-//! workspace.publish ──▶ admitted as `window.change` (a paired session is refused)
 //!   ──▶ window id a UUID, revision within 2^53 - 1
 //!   ──▶ wire window ──▶ WorkspaceWindow (refused `invalid_request` when not one)
 //!   ──▶ WindowSlot::publish(window id, revision, window) ──▶ { revision, applied }
@@ -15,14 +14,6 @@
 //! MCP client (`nessa mcp`), through the one path agents' window tools take
 //! (`ConversationService::control_window`):
 //!
-//! ```text
-//! workspace.arrange / workspace.closePane ──▶ admitted as `window.change`
-//!   ──▶ params ──▶ WindowAction (each kind with exactly its fields, else invalid_request)
-//!   ──▶ control_window(caller, Session, window named or newest, action)
-//!   ──▶ { windowId, revision, changed } | its code
-//! the window's connection ◀── workspace.command { windowId, commandId, action }
-//! workspace.answer ──▶ WindowSlot::answer(commandId, answer) ──▶ { settled }
-//! ```
 use super::owners::{within_frame, FRAME_ROOM};
 use super::socket::{failure, success};
 use super::state::ProductRouteState;

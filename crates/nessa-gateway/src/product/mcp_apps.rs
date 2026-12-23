@@ -1,9 +1,3 @@
-//! An MCP App's wire commands (#348, #390): `mcp.callTool`,
-//! `mcp.readResource`, `mcp.sendMessage`, `mcp.updateModelContext` and
-//! `mcp.releaseApp`, translated into the conversation service's app calls.
-//! The socket has already checked current access and the
-//! `plugins.change` grant, and admitted all but the release onto the app
-//! lane.
 use super::{
     conversation::{caller, conversation_id},
     socket::{failure, failure_with_details, success},

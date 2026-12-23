@@ -15413,15 +15413,6 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "compute.stopJob",
 ];
 /// The grant Cedar is asked for before this method is dispatched.
-///
-/// Generated from `protocol/product/manifest.json`. What a
-/// person works with has a permission for each thing and what is done to it,
-/// such as `sessions.change` or `issues.read`. Reading a chat's records or
-/// catalogue asks for `conversation.read`. Running a configured server with
-/// the gateway's authority, and enrolling a device, asks for
-/// `credential.manage`; Auth asks again for the exact consent. `None`
-/// means another owner admits the method: the handshake or `auth.session`,
-/// or the manifest has no such method.
 pub fn action_for_method(method: &str) -> Option<&'static str> {
     ProductMethod::parse(method).and_then(ProductMethod::grant)
 }

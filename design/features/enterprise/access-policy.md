@@ -147,9 +147,13 @@ lists them as not building.
 
 ## Verification
 
-- `crates/nessa-auth/src/adapters/cedar/policy_table.rs`: `spec_authz_00N_*`
+- `crates/nessa-auth/src/adapters/cedar/policy_table_tests.rs`: `spec_authz_00N_*`
   and `every_access_policy_mutant_breaks_a_row`.
 - `crates/nessa-policy-table/src/tests.rs`:
   `a_declared_equivalent_passes_only_while_it_survives`.
 - `crates/nessa-auth/src/adapters/cedar/evaluator_tests.rs` holds the
-  evaluator's identity and snapshot checks.
+  evaluator's identity and snapshot checks, and one permission against each other.
+- `crates/nessa-auth/src/adapters/local/registry.rs`, `external_tests.rs` and
+  `pairing/owner_phone_purpose_tests.rs` open registries written before the split, and
+  `crates/nessa-auth/tests/domain/pairing/disclosure.rs` checks what a pairing gave.
+- `src/desktop/workspace/adapters/gateway/sharing-gateway.test.ts` holds the share targets.
