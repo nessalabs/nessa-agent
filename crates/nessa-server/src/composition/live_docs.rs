@@ -33,12 +33,12 @@ pub(super) fn open(
 mod tests {
     use super::*;
     use crate::composition::{artifacts, leader::lead_locally};
-    use crate::conversation::infrastructure::CedarConversationAccessPolicy;
     use crate::core::RunError;
     use nessa_artifacts::application::{
         ArtifactOwner, ArtifactWrite, VersionAsk, VersionDraft, WriteTarget,
     };
     use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
+    use nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy;
     use nessa_docs::application::{DocMerge, LiveEvent, Piece};
     use nessa_docs::domain::{
         Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, PersonId,

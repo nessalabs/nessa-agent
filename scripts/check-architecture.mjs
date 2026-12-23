@@ -17,6 +17,7 @@ import { setupGatePlacementViolations } from "./architecture/setup-gate-placemen
 import { standDownPlacementViolations } from "./architecture/stand-down-placement.mjs"
 import { blockingRunViolations } from "./architecture/blocking-runs.mjs"
 import { environmentPortViolations } from "./architecture/environment-port.mjs"
+import { agentProgramViolations } from "./architecture/agent-programs.mjs"
 import {
   policyEngineDependencyViolations,
   policyEngineViolations,
@@ -559,6 +560,7 @@ for (const crate of readdirSync(join(root, "crates"))) {
     const text = readFileSync(file, "utf8")
     for (const violation of [
       ...environmentPortViolations(rel(file), text),
+      ...agentProgramViolations(rel(file), text),
       ...blockingRunViolations(rel(file), text),
     ])
       fail(file, violation)

@@ -689,7 +689,7 @@ admission or audit; nothing is validated after admission.
 Implementation ownership: `composition/conversation_tools.rs` owns MCP parsing,
 serialization and bounded polling; `conversation/application/service/agent_tools.rs`
 owns source admission; the existing Cedar access adapter owns delegation policy;
-`conversation/infrastructure/agent_tool_audit.rs` owns durable delivery. Event
+`nessa-conversation-stores/src/infrastructure/agent_tool_audit.rs` owns durable delivery. Event
 projection and target admission are shared through the conversation application;
 private record formats stay in SDK infrastructure.
 

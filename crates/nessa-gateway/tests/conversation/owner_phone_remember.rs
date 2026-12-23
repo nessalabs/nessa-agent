@@ -6,12 +6,12 @@ use crate::conversation::application::{
     ConversationLimits, OwnerPhoneDecision, OwnerPhoneOperation, OwnerPhonePolicyEvaluator,
     OwnerPhonePolicyFacts, PermissionRuleCatalog, RulePrincipal,
 };
-use crate::conversation::infrastructure::{CedarOwnerPhonePolicyEvaluator, PermissionMemory};
 use crate::conversation_test_support::{self, EveryConversationGranted};
 use crate::product::{dispatch_conversation, ProductDependencies, ProductRouteState};
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::{AccessError, Clock};
 use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
+use nessa_conversation_stores::infrastructure::{CedarOwnerPhonePolicyEvaluator, PermissionMemory};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use nessa_sdk::application::agent_execution::permissions::PermissionRules;
 use nessa_sdk::domain::agent_execution::executions::{ExecutionId, Initiation};

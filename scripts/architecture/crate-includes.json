@@ -5,6 +5,19 @@
       "to": "crates/nessa-session-store/src/memory.rs"
     },
     {
+      "from": "crates/nessa-conversation/src/lib.rs",
+      "to": "crates/nessa-conversation-stores/src/shared.rs",
+      "modules": [
+        "infrastructure",
+        "stores",
+        "conversation_test_support",
+        "app_call_test_support",
+        "owner_phone_test_support",
+        "catalogue_receiver_store"
+      ],
+      "files": 63
+    },
+    {
       "from": "crates/nessa-mcp-authorization/src/infrastructure/mod.rs",
       "to": "crates/nessa-local-storage/tests/support/physical_operation.rs"
     },

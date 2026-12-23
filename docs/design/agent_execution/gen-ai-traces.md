@@ -22,7 +22,7 @@ without the oversized text.
 `SpanExporter` is the plug for one extra receiver of each finished span.
 `LocalTraceStore::set_exporter` installs it, and the store must not be
 installed as its own exporter. When `config.json` turns telemetry on, the
-gateway installs `GenAiTelemetry` (nessa-conversation) there: it tells each
+gateway installs `GenAiTelemetry` (nessa-conversation-stores) there: it tells each
 span through the telemetry dispatcher inside the turn's `nessa.turn` span,
 converts its times with the binding's clock, and leaves content attributes
 off (ADR 1491).

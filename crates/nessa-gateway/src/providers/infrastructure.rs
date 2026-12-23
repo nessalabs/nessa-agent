@@ -1,12 +1,14 @@
 use super::{Evidence, Host, Unavailable};
+use crate::core::local_programs::{LocalPrograms, ProgramStart};
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
 use nessa_sdk::application::agent_execution::providers::HarnessProcess;
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 use uuid::Uuid;
 
 pub(super) struct Local {
     pub(super) executable: PathBuf,
     pub(super) audit: PathBuf,
+    pub(super) programs: Arc<dyn LocalPrograms>,
 }
 
 impl Host for Local {
@@ -16,7 +18,13 @@ impl Host for Local {
 
     fn start(&self) -> Result<HarnessProcess, Unavailable> {
         let directory = self.executable.parent().ok_or(Unavailable)?;
-        crate::core::infrastructure::process::start(&self.executable, &[], directory, Vec::new())
+        self.programs
+            .start(ProgramStart {
+                executable: &self.executable,
+                arguments: &[],
+                workspace: directory,
+                environment: &[],
+            })
             .map_err(|_| Unavailable)
     }
 

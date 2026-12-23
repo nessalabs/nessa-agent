@@ -13,7 +13,7 @@ use nessa_agent_launch::{
     spec::EgressProvider,
 };
 use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
-use nessa_conversation::infrastructure::CedarConversationAccessPolicy;
+use nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy;
 use nessa_deployment::{CellId, DeploymentId, Epoch, StoreIncarnation};
 use nessa_protocol::sandbox_runner::{
     self, GitCredentialAnswer, GitCredentialMint, GitCredentialRefusal, Hello, Keepalive,

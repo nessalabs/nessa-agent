@@ -85,7 +85,7 @@ and current Cedar authority. Moving another supervisor or a copy of the grants
 into the desktop would split ownership of revocation and source changes.
 
 The [preview bridge](../../../src-tauri/src/preview_pane/bridge.rs) checks
-the peer UID and token. Its [client](../../../crates/nessa-conversation/src/infrastructure/browser_bridge_client.rs)
+the peer UID and token. Its [client](../../../crates/nessa-conversation-stores/src/infrastructure/browser_bridge_client.rs)
 accepts a ready greeting and can reuse the stream. A disposable same-UID
 listener without a window answered that greeting and received a synthetic
 browser request. This establishes no viewer identity. A window label, signed

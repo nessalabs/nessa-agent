@@ -26,7 +26,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Observations and assumptions
 
-- The policy is `crates/nessa-conversation/src/infrastructure/access_policy/cedar/shares.cedar`.
+- The policy is `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/shares.cedar`.
   The rows that reach a chat, the person's teams and whether they are a
   member now are read by the evaluator and handed to Cedar; these rules hold
   for those facts as read, not for how they are read.
@@ -94,7 +94,7 @@ Each row is one question to the checked-in policy. "Today" is what it answers.
 
 ## Verification
 
-- Table and mutation tests: `crates/nessa-conversation/tests/conversation/shares_policy.rs`.
+- Table and mutation tests: `crates/nessa-conversation-stores/tests/conversation/shares_policy.rs`.
 - Model: `docs/state/tla/services/auth/ResourceShare.tla`, checked against
   Cedar by `every_share_state_answers_as_resource_share_tla_says`.
 - Eval stories: `verification/eval/enterprise/stories/shares-conversation-lifecycle.ts`,
