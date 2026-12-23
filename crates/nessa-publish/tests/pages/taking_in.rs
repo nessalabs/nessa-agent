@@ -344,29 +344,78 @@ async fn spec_pagepub_021_a_draft_that_is_over_does_not_go_live() {
     }
 }
 
+async fn unanswered_draft(fault: Fault) -> (Fixture, PageView, Restore) {
+    let mut fixture = fixture();
+    let view = fixture.published("planner", public("trip")).await;
+    let draft = draft_of(&view, 2);
+    let made = fixture.pages.make_release(&caller(), &draft).await;
+    let back = Restore {
+        release: made.unwrap(),
+        from_draft: true,
+    };
+    fixture.cloud.set_draft(&view.page.page, &back.release);
+    for _ in 0..3 {
+        fixture.cloud.next(Operation::Switch, fault.clone());
+    }
+    let restore = ask("request_restore", &view);
+    let told = fixture.pages.restore(&caller(), &restore, &back).await;
+    assert_eq!(told, Err(PageProblem::Unconfirmed));
+    fixture.restart();
+    (fixture, view, back)
+}
+
 #[tokio::test]
 async fn spec_pagepub_021_a_draft_goes_live_once_when_the_answer_is_lost() {
     for fault in [Fault::AnswerLost, Fault::LostOnTheWay] {
-        let mut fixture = fixture();
-        let view = fixture.published("planner", public("trip")).await;
-        let draft = draft_of(&view, 2);
-        let made = fixture.pages.make_release(&caller(), &draft).await;
-        let back = Restore {
-            release: made.unwrap(),
-            from_draft: true,
-        };
-        fixture.cloud.set_draft(&view.page.page, &back.release);
-        for _ in 0..3 {
-            fixture.cloud.next(Operation::Switch, fault.clone());
+        for forgets in [true, false] {
+            let (fixture, view, back) = unanswered_draft(fault.clone()).await;
+            if forgets {
+                fixture.cloud.forget_answers();
+            }
+            let restore = ask("request_restore", &view);
+            let told = fixture.pages.restore(&caller(), &restore, &back).await;
+            assert_eq!(live(&told.unwrap()), back.release);
+            assert_eq!(fixture.cloud.switches().len(), 2);
         }
-        let restore = ask("request_restore", &view);
+    }
+}
+
+#[tokio::test]
+async fn spec_pagepub_021_a_draft_closed_while_its_request_waits_does_not_go_live() {
+    let (fixture, view, back) = unanswered_draft(Fault::LostOnTheWay).await;
+    fixture.cloud.close_draft(&view.page.page);
+    let restore = ask("request_restore", &view);
+    for _ in 0..2 {
         let told = fixture.pages.restore(&caller(), &restore, &back).await;
-        assert_eq!(told, Err(PageProblem::Unconfirmed));
-        fixture.restart();
-        fixture.cloud.forget_answers();
-        let told = fixture.pages.restore(&caller(), &restore, &back).await;
-        assert_eq!(live(&told.unwrap()), back.release);
-        assert_eq!(fixture.cloud.switches().len(), 2);
+        assert!(matches!(told, Err(PageProblem::Stale(_))), "{told:?}");
+    }
+    assert_eq!(fixture.cloud.switches().len(), 1);
+}
+
+#[tokio::test]
+async fn spec_pagepub_021_an_earlier_version_goes_live_unless_it_was_asked_for_as_the_draft() {
+    for from_draft in [true, false] {
+        for in_the_last_instant in [true, false] {
+            let fixture = fixture();
+            let one = fixture.published("planner", public("trip")).await;
+            let update = again("request_two", "planner", 2, &one);
+            let two = fixture.pages.publish(&caller(), &update).await.unwrap();
+            let back = Restore {
+                release: live(&one).to_owned(),
+                from_draft,
+            };
+            fixture.cloud.set_draft(&two.page.page, &back.release);
+            match in_the_last_instant {
+                true => fixture.cloud.close_draft_before_next_switch(),
+                false => fixture.cloud.close_draft(&two.page.page),
+            }
+            let restore = ask("request_back", &two);
+            let told = fixture.pages.restore(&caller(), &restore, &back).await;
+            match from_draft {
+                true => assert!(matches!(told, Err(PageProblem::Stale(_))), "{told:?}"),
+                false => assert_eq!(live(&told.unwrap()), back.release),
+            }
+        }
     }
 }
 

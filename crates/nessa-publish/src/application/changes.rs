@@ -159,15 +159,15 @@ impl Pages {
             .draft
             .as_ref()
             .is_some_and(|draft| draft.release == release);
-        let switch = SwitchCall {
+        let switch = |from_draft| SwitchCall {
             page: ask.page.clone(),
             revision: ask.change,
             release: release.to_owned(),
-            from_draft: is_draft,
+            from_draft,
         };
         if matches!(&page.standing, PageStanding::Live { release: live, .. } if live == release) {
             let kept = RequestRecord {
-                state: Request::Published(switch),
+                state: Request::Published(switch(back.from_draft)),
                 ..self.claim(&ask.request, fresh).await?
             };
             self.world.ledger.save_request(&ask.request, &kept).await?;
@@ -182,7 +182,8 @@ impl Pages {
             .find_release(session, &ask.page, release)
             .await?
             .ok_or(PageProblem::ReleaseNotFound)?;
-        if found.last_live_at_ms.is_none() && !is_draft {
+        let was_live = found.last_live_at_ms.is_some();
+        if !was_live && !is_draft {
             return Err(PageProblem::ReleaseNotFound);
         }
         if !self
@@ -200,6 +201,7 @@ impl Pages {
             live_before: found.last_live_at_ms,
             ..claimed
         };
+        let switch = switch(back.from_draft || !was_live);
         let record = self.save_switch(&ask.request, &record, &switch).await?;
         self.send_switch(session, &ask.request, &record, &switch, false)
             .await
