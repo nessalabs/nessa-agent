@@ -20,4 +20,4 @@ extern crate self as nessa_agent_engine;
 pub mod agent_execution;
 #[doc(hidden)]
 pub use nessa_agent_ports::bounded_json;
-pub use nessa_agent_ports::{clock, dto, model_catalog, model_metadata_json};
+pub use nessa_agent_ports::{clock, dto, host_context, model_catalog, model_metadata_json};

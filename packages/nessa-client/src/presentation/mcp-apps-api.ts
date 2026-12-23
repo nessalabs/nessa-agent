@@ -3,6 +3,7 @@ import { requestWithin, type RequestTimer } from "../application/gateway-http.js
 import { NessaMcpAppError } from "../application/mcp-app-call.js"
 import { NessaMcpResourceError } from "../application/mcp-resource-fetch.js"
 import { RequestsInDoubt } from "../application/requests-in-doubt.js"
+import { sha256Hex } from "../application/sha256-hex.js"
 import { type McpResourceTransport } from "../ports/mcp-resource-fetch.js"
 import type { RpcRequester } from "../ports/session-port.js"
 import {
@@ -241,12 +242,6 @@ export type McpAppsApi = {
   ) => Promise<ConversationMutationResult>
 }
 
-function hex(digest: ArrayBuffer): string {
-  return Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("")
-}
-
 export function createMcpAppsApi(
   port: RpcRequester,
   transport: McpResourceTransport,
@@ -388,7 +383,7 @@ export function createMcpAppsApi(
       // socket described are no resource at all, however they arrived.
       if (reply.bytes.byteLength !== expected.size)
         throw new NessaMcpResourceError("integrity", 200)
-      const digest = hex(await crypto.subtle.digest("SHA-256", reply.bytes))
+      const digest = await sha256Hex(reply.bytes)
       if (digest !== expected.sha256) throw new NessaMcpResourceError("integrity", 200)
       return reply.bytes
     },
