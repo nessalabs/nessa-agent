@@ -4377,6 +4377,10 @@ pub enum AppRight {
     WorkspaceReadEverywhere,
     #[serde(rename = "workspace.change.everywhere")]
     WorkspaceChangeEverywhere,
+    #[serde(rename = "devices.read.everywhere")]
+    DevicesReadEverywhere,
+    #[serde(rename = "devices.change.everywhere")]
+    DevicesChangeEverywhere,
     #[serde(rename = "usage.read.everywhere")]
     UsageReadEverywhere,
     #[serde(rename = "usage.change.everywhere")]
@@ -4414,6 +4418,8 @@ impl AppRight {
             Self::WorkspaceChange => "workspace.change",
             Self::WorkspaceReadEverywhere => "workspace.read.everywhere",
             Self::WorkspaceChangeEverywhere => "workspace.change.everywhere",
+            Self::DevicesReadEverywhere => "devices.read.everywhere",
+            Self::DevicesChangeEverywhere => "devices.change.everywhere",
             Self::UsageReadEverywhere => "usage.read.everywhere",
             Self::UsageChangeEverywhere => "usage.change.everywhere",
             Self::AgentsRead => "agents.read",
@@ -15429,11 +15435,23 @@ impl ProductMethod {
             ProductMethod::SessionAuthenticate => None,
             ProductMethod::AuthSession => None,
             ProductMethod::SessionRefresh => None,
-            ProductMethod::ServerHealth => None,
-            ProductMethod::ServerReach => None,
+            ProductMethod::ServerHealth => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Devices,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::ServerReach => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Devices,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::ProvidersCloseIssue => None,
             ProductMethod::ProvidersProbe => None,
-            ProductMethod::ServerActivity => None,
+            ProductMethod::ServerActivity => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Devices,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::ServerDrain => None,
             ProductMethod::ServerReopen => None,
             ProductMethod::CredentialIssue => None,
@@ -15742,7 +15760,11 @@ impl ProductMethod {
             ProductMethod::GithubLiveEvents => None,
             ProductMethod::GithubStatus => None,
             ProductMethod::GithubConnect => None,
-            ProductMethod::DevicesList => None,
+            ProductMethod::DevicesList => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Devices,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::GithubCancel => None,
             ProductMethod::GithubDisconnect => None,
             ProductMethod::GithubRepositories => None,
@@ -15756,9 +15778,17 @@ impl ProductMethod {
             ProductMethod::PeerForget => None,
             ProductMethod::PeerRelay => None,
             ProductMethod::PeerFollow => None,
-            ProductMethod::RemoteList => None,
+            ProductMethod::RemoteList => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Devices,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::RemoteAdd => None,
-            ProductMethod::RemoteRemove => None,
+            ProductMethod::RemoteRemove => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Devices,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::RemoteCredential => None,
             ProductMethod::GrantsSubscribe => None,
             ProductMethod::GrantsPage => None,
@@ -15867,8 +15897,16 @@ impl ProductMethod {
             ProductMethod::Agent37Status => None,
             ProductMethod::Agent37Save => None,
             ProductMethod::Agent37Disconnect => None,
-            ProductMethod::CloudRead => None,
-            ProductMethod::CloudChoose => None,
+            ProductMethod::CloudRead => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Devices,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::CloudChoose => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Devices,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::PreviewOpen => None,
             ProductMethod::CloudAwsProfiles => None,
             ProductMethod::CloudAwsBegin => None,
@@ -15880,13 +15918,33 @@ impl ProductMethod {
             ProductMethod::CloudAwsAgain => None,
             ProductMethod::CloudAwsClose => None,
             ProductMethod::CloudAwsGateway => None,
-            ProductMethod::CloudBoxesList => None,
+            ProductMethod::CloudBoxesList => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Devices,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::CloudBoxesCreate => None,
             ProductMethod::CloudBoxesEnsure => None,
-            ProductMethod::CloudBoxesWake => None,
-            ProductMethod::CloudBoxesSleep => None,
-            ProductMethod::CloudBoxesRename => None,
-            ProductMethod::CloudBoxesDelete => None,
+            ProductMethod::CloudBoxesWake => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Devices,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::CloudBoxesSleep => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Devices,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::CloudBoxesRename => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Devices,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::CloudBoxesDelete => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Devices,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::ConversationWebhookCursor => None,
             ProductMethod::ConversationWebhookReset => None,
             ProductMethod::ConversationResetSandbox => None,
@@ -19374,6 +19432,10 @@ impl From<nessa_types::app_rights::AppRight> for AppRight {
             nessa_types::app_rights::AppRight::WorkspaceChangeEverywhere => {
                 Self::WorkspaceChangeEverywhere
             }
+            nessa_types::app_rights::AppRight::DevicesReadEverywhere => Self::DevicesReadEverywhere,
+            nessa_types::app_rights::AppRight::DevicesChangeEverywhere => {
+                Self::DevicesChangeEverywhere
+            }
             nessa_types::app_rights::AppRight::UsageReadEverywhere => Self::UsageReadEverywhere,
             nessa_types::app_rights::AppRight::UsageChangeEverywhere => Self::UsageChangeEverywhere,
             nessa_types::app_rights::AppRight::AgentsRead => Self::AgentsRead,
@@ -19411,6 +19473,8 @@ impl From<AppRight> for nessa_types::app_rights::AppRight {
             AppRight::WorkspaceChange => Self::WorkspaceChange,
             AppRight::WorkspaceReadEverywhere => Self::WorkspaceReadEverywhere,
             AppRight::WorkspaceChangeEverywhere => Self::WorkspaceChangeEverywhere,
+            AppRight::DevicesReadEverywhere => Self::DevicesReadEverywhere,
+            AppRight::DevicesChangeEverywhere => Self::DevicesChangeEverywhere,
             AppRight::UsageReadEverywhere => Self::UsageReadEverywhere,
             AppRight::UsageChangeEverywhere => Self::UsageChangeEverywhere,
             AppRight::AgentsRead => Self::AgentsRead,

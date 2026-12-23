@@ -3158,6 +3158,239 @@ mod admission {
     }
 
     #[tokio::test]
+    async fn spec_appright_015_an_app_sees_computers_and_only_one_that_may_forgets_one() {
+        use crate::remote_gateways::{
+            application::{
+                AuditUnavailable, RemoteAudit, RemoteCaller, RemoteGateways, RemotePorts,
+                RemoteRecord, RemoteStore, StoreFailure,
+            },
+            domain::{NewRemote, RemoteList},
+        };
+
+        #[derive(Default)]
+        struct Kept(Mutex<RemoteList>, Mutex<Vec<RemoteRecord>>);
+        impl RemoteStore for Kept {
+            fn load(&self) -> Result<RemoteList, StoreFailure> {
+                Ok(self.0.lock().unwrap().clone())
+            }
+            fn save(&self, list: &RemoteList) -> Result<(), StoreFailure> {
+                *self.0.lock().unwrap() = list.clone();
+                Ok(())
+            }
+        }
+        impl RemotePorts for Kept {
+            fn free(&self, _: &[u16]) -> Option<u16> {
+                Some(4000)
+            }
+        }
+        impl RemoteAudit for Kept {
+            fn record(&self, record: &RemoteRecord) -> Result<(), AuditUnavailable> {
+                self.1.lock().unwrap().push(record.clone());
+                Ok(())
+            }
+        }
+
+        let reads = [
+            "server.health",
+            "server.reach",
+            "server.activity",
+            "devices.list",
+            "remote.list",
+            "cloud.read",
+            "cloud.boxes.list",
+        ];
+        let changes = [
+            "remote.remove",
+            "cloud.choose",
+            "cloud.boxes.wake",
+            "cloud.boxes.sleep",
+            "cloud.boxes.rename",
+            "cloud.boxes.delete",
+        ];
+        for (may, changing) in [
+            (AppRight::DevicesReadEverywhere, false),
+            (AppRight::DevicesChangeEverywhere, true),
+        ] {
+            let gateway = with_an_app_that(may).await;
+            let kept = Arc::new(Kept::default());
+            let remotes = RemoteGateways::new(
+                kept.clone(),
+                kept.clone(),
+                kept.clone(),
+                Arc::new(|| 100),
+                Arc::new(|| "box-1".into()),
+            );
+            remotes
+                .add(
+                    NewRemote {
+                        ssh_alias: "box".into(),
+                        gateway_id: "far".into(),
+                        build_version: "1".into(),
+                        credential: "far-secret".into(),
+                    },
+                    RemoteCaller {
+                        organization_id: "organization".into(),
+                        principal_id: "owner".into(),
+                        credential_id: "cli".into(),
+                    },
+                )
+                .unwrap();
+            let state = gateway
+                .started_unchecked()
+                .with_remote_gateways(Arc::new(remotes));
+            let (mut peer, ready) = gateway.sign_in_to(state).await;
+            let mut offered = reads.to_vec();
+            if changing {
+                offered.extend(changes);
+            }
+            offered.sort_unstable();
+            let mut methods: Vec<String> =
+                serde_json::from_value(ready["payload"]["methods"].clone()).unwrap();
+            methods.sort();
+            assert_eq!(methods, offered);
+
+            for method in ["server.health", "server.reach", "server.activity"] {
+                let read = asked_of(&mut peer, method, method, json!({})).await;
+                assert_eq!(read["ok"], true, "{read}");
+            }
+            let far = asked_of(&mut peer, "far", "remote.list", json!({})).await;
+            assert_eq!(far["payload"]["items"][0]["id"], "box-1", "{far}");
+            assert!(!far.to_string().contains("far-secret"), "{far}");
+            let key = asked_of(
+                &mut peer,
+                "key",
+                "remote.credential",
+                json!({ "id": "box-1" }),
+            )
+            .await;
+            assert_eq!(key["error"]["code"], "forbidden", "{key}");
+
+            for method in &changes[1..] {
+                let answer = asked_of(&mut peer, method, method, json!({})).await;
+                let code = if changing {
+                    "cloud_not_configured"
+                } else {
+                    "forbidden"
+                };
+                assert_eq!(answer["error"]["code"], code, "{method}: {answer}");
+            }
+            let gone = asked_of(
+                &mut peer,
+                "gone",
+                "remote.remove",
+                json!({ "id": "box-1" }),
+            )
+            .await;
+            let after = asked_of(&mut peer, "after", "remote.list", json!({})).await;
+            let left = after["payload"]["items"].as_array().unwrap().len();
+            let records = kept.1.lock().unwrap().clone();
+            if changing {
+                assert_eq!(gone["payload"]["id"], "box-1", "{gone}");
+                assert_eq!((left, records.len()), (0, 2));
+                assert!(records[1].caller.principal_id.starts_with("app:"));
+            } else {
+                assert_eq!(gone["error"]["code"], "forbidden", "{gone}");
+                assert_eq!((left, records.len()), (1, 1));
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn spec_appright_015_a_box_change_is_kept_under_the_apps_name() {
+        use crate::workspaces::{
+            application::{
+                BoxFuture, BoxGateway, BoxHomes, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxStore,
+                CloudBoxes,
+            },
+            domain::{
+                Admitted, Cloud, CloudBoxError, CloudBoxId, CloudBoxName, CloudBoxRecord,
+                CloudConnection,
+            },
+            infrastructure::FileCloudBoxStore,
+        };
+
+        #[derive(Default)]
+        struct Kept(Mutex<Vec<CloudBoxAuditEvent>>);
+        impl CloudBoxAudit for Kept {
+            fn record(&self, event: CloudBoxAuditEvent) -> Result<(), CloudBoxError> {
+                self.0.lock().unwrap().push(event);
+                Ok(())
+            }
+        }
+        impl BoxHomes for Kept {
+            fn is_home<'a>(
+                &'a self,
+                _: &'a CloudBoxId,
+            ) -> BoxFuture<'a, Result<bool, CloudBoxError>> {
+                Box::pin(async { Ok(true) })
+            }
+        }
+        impl BoxGateway for Kept {
+            fn drain<'a>(
+                &'a self,
+                _: Cloud,
+                _: &'a CloudConnection,
+                _: &'a str,
+                _: &'a Admitted,
+            ) -> BoxFuture<'a, Result<bool, CloudBoxError>> {
+                Box::pin(async { Ok(true) })
+            }
+            fn reopen<'a>(
+                &'a self,
+                _: Cloud,
+                _: &'a CloudConnection,
+                _: &'a str,
+                _: &'a Admitted,
+            ) -> BoxFuture<'a, Result<(), CloudBoxError>> {
+                Box::pin(async { Ok(()) })
+            }
+        }
+
+        let id = "0b9d2f3e-1c4a-4f6b-8a7d-2e5c9f1b3a40";
+        let held = CloudBoxId::parse(id).unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let store = Arc::new(FileCloudBoxStore::new(folder.path().join("cloud-boxes")));
+        store
+            .append(
+                &held,
+                CloudBoxRecord::Provisioning {
+                    box_id: held.clone(),
+                    name: CloudBoxName::new("Cloud box").unwrap(),
+                    cloud: Cloud::Boat,
+                    created_at_ms: 1,
+                },
+            )
+            .unwrap();
+        let kept = Arc::new(Kept::default());
+        let boxes = Arc::new(CloudBoxes::new(
+            Vec::new(),
+            store,
+            kept.clone(),
+            kept.clone(),
+        ));
+        boxes.bind_homes(kept.clone());
+
+        let gateway = with_an_app_that(AppRight::DevicesChangeEverywhere).await;
+        let state = gateway.started_unchecked().with_cloud_boxes(boxes);
+        let (mut peer, _) = gateway.sign_in_to(state).await;
+        let listed = asked_of(&mut peer, "list", "cloud.boxes.list", json!({})).await;
+        assert_eq!(listed["payload"]["complete"], true, "{listed}");
+        let gone = asked_of(
+            &mut peer,
+            "gone",
+            "cloud.boxes.delete",
+            json!({ "boxId": id }),
+        )
+        .await;
+        assert_eq!(gone["error"]["code"], "cloud_box_in_use", "{gone}");
+        let records = kept.0.lock().unwrap();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].action, "delete_refused");
+        assert!(records[0].initiator.starts_with("app:"), "{records:?}");
+    }
+
+    #[tokio::test]
     async fn spec_appref_001_an_app_without_the_window_has_nothing_opened() {
         let gateway = with_an_app_that(AppRight::ChatsChange).await;
         let state = with_two_chats(&gateway).await;

@@ -18,7 +18,7 @@ fn spec_appright_001_every_method_open_to_an_app_is_a_real_product_method() {
         .map(|method| method.as_str())
         .filter(|method| right_of(method).is_some())
         .collect();
-    assert_eq!(open.len(), 62);
+    assert_eq!(open.len(), 75);
     for method in open {
         assert!(action_for_method(method).is_some(), "{method}");
     }
@@ -61,6 +61,61 @@ fn asked(frame: &mut RequestFrame, own_project: Option<&str>) -> Result<Asked, &
 }
 
 #[test]
+fn spec_appright_015_what_takes_or_answers_a_credential_has_no_right() {
+    let closed = [
+        "agent37.",
+        "apps.",
+        "auth.",
+        "boat.",
+        "browser.",
+        "cloud.aws.",
+        "cloud.boxes.create",
+        "cloud.boxes.ensure",
+        "credential.",
+        "pairing.",
+        "phone.",
+        "remote.add",
+        "remote.credential",
+        "server.drain",
+        "server.reopen",
+        "session.",
+        "vault.",
+    ];
+    for name in closed {
+        let mut found = ProductMethod::ALL
+            .iter()
+            .map(|method| method.as_str())
+            .filter(|method| method.starts_with(name))
+            .peekable();
+        assert!(found.peek().is_some(), "{name}");
+        for method in found {
+            assert_eq!(right_of(method), None, "{method}");
+        }
+    }
+}
+
+#[test]
+fn spec_appright_015_a_refused_change_names_the_computer_it_was_for() {
+    for (method, params) in [
+        ("remote.remove", json!({ "id": "far" })),
+        ("cloud.choose", json!({ "cloud": "far" })),
+        ("cloud.boxes.wake", json!({ "boxId": "far" })),
+        ("cloud.boxes.sleep", json!({ "boxId": "far" })),
+        (
+            "cloud.boxes.rename",
+            json!({ "boxId": "far", "name": "near" }),
+        ),
+        ("cloud.boxes.delete", json!({ "boxId": "far" })),
+    ] {
+        assert_eq!(
+            target(&frame(method, params)).as_deref(),
+            Some("far"),
+            "{method}"
+        );
+    }
+}
+
+#[test]
 fn spec_appright_007_what_has_no_own_part_is_asked_for_everywhere() {
     for method in [
         "usage.summary",
@@ -71,6 +126,19 @@ fn spec_appright_007_what_has_no_own_part_is_asked_for_everywhere() {
         "workspace.read",
         "workspace.arrange",
         "workspace.closePane",
+        "server.health",
+        "server.reach",
+        "server.activity",
+        "devices.list",
+        "remote.list",
+        "remote.remove",
+        "cloud.read",
+        "cloud.choose",
+        "cloud.boxes.list",
+        "cloud.boxes.wake",
+        "cloud.boxes.sleep",
+        "cloud.boxes.rename",
+        "cloud.boxes.delete",
     ] {
         assert_eq!(
             asked(&mut frame(method, json!({})), Some("ch_aaaaaaaaaa")),
@@ -405,5 +473,20 @@ fn spec_appright_011_a_refused_agent_change_is_a_refusal_and_a_failure_is_not() 
     }
     for code in ["temporarily_unavailable", "invalid_request"] {
         assert!(!refused_a_change("agents.setEnabled", &failure("1", code)));
+    }
+}
+
+#[test]
+fn spec_appright_015_a_change_a_computer_or_box_refuses_is_journaled() {
+    for (method, code) in [
+        ("remote.remove", "remote_not_found"),
+        ("cloud.boxes.delete", "cloud_box_not_found"),
+        ("cloud.boxes.sleep", "cloud_box_active_work"),
+        ("cloud.boxes.wake", "vault_locked"),
+        ("cloud.choose", "cloud_not_configured"),
+    ] {
+        let response = failure("1", code);
+        assert!(refused_a_change(method, &response), "{method} {code}");
+        assert!(!refused_a_change("cloud.read", &response), "{code}");
     }
 }
