@@ -35,6 +35,8 @@ import { teamsGatewayRuleViolations } from "./architecture/teams-gateway-rules.m
 import { personNameViolations } from "./architecture/person-names.mjs"
 import { streamOwnerViolations } from "./architecture/stream-owners.mjs"
 import { answerListViolations } from "./architecture/answer-lists.mjs"
+import { CRATE_INCLUDES, crateIncludeFailures } from "./architecture/crate-includes.mjs"
+import { testFeatureFailures } from "./architecture/test-features.mjs"
 import {
   normalizedPath,
   rustBoundaryViolations,
@@ -645,13 +647,25 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
   const headText = (path) =>
     existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : undefined
   const crateLayers = JSON.parse(headText(CRATE_LAYERS))
+  const placedPackages = metadata.packages.map((pkg) => ({
+    ...pkg,
+    manifest: relative(root, pkg.manifest_path).replaceAll("\\", "/"),
+  }))
+  const localBase = () => gitBase((args) => show(args) ?? null)
   for (const failure of crateLayerFailures(
-    metadata.packages.map((pkg) => ({
-      ...pkg,
-      manifest: relative(root, pkg.manifest_path).replaceAll("\\", "/"),
-    })),
+    placedPackages,
     crateLayers,
-    crateLayerBase(process.env, show, () => gitBase((args) => show(args) ?? null)),
+    crateLayerBase(process.env, show, localBase),
+  ))
+    failures.push(failure)
+  for (const failure of testFeatureFailures(placedPackages)) failures.push(failure)
+  for (const failure of crateIncludeFailures(
+    new Map(
+      files.filter((file) => file.endsWith(".rs")).map((file) => [file, headText(file)]),
+    ),
+    JSON.parse(headText(CRATE_INCLUDES)),
+    placedPackages.map((pkg) => dirname(pkg.manifest)),
+    crateLayerBase(process.env, show, localBase, CRATE_INCLUDES)?.table,
   ))
     failures.push(failure)
   for (const failure of rebuildBudgetFailures(

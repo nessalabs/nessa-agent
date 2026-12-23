@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import test from "node:test"
 import { ADAPTER_METADATA } from "./architecture/vendor-placement.mjs"
+import { workspaceMembers } from "./rust-packages.mjs"
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8")
 const exists = (path) => existsSync(new URL(`../${path}`, import.meta.url))
@@ -33,13 +34,6 @@ function crateRoots(member, manifest) {
   return roots.map((root) => `${member}/${root}`)
 }
 
-/** The `members` array of the root `[workspace]` table. */
-function workspaceMembers(manifest) {
-  const block = manifest.match(/^\[workspace\][^[]*?members\s*=\s*\[([^\]]*)\]/ms)
-  if (!block) return null
-  return [...block[1].matchAll(/"([^"]+)"/g)].map((match) => match[1])
-}
-
 /** Whether a member's manifest takes its lints from the workspace table. */
 function inheritsWorkspaceLints(manifest) {
   return /^\[lints\]\s*\n(?:\s*#[^\n]*\n)*\s*workspace\s*=\s*true\s*$/m.test(manifest)
@@ -48,8 +42,8 @@ function inheritsWorkspaceLints(manifest) {
 test("every workspace crate inherits the root lints table", () => {
   const root = read("Cargo.toml")
   assert.match(root, /^\[workspace\.lints\.clippy\]$/m)
-  const members = workspaceMembers(root)
-  assert.ok(members && members.length > 0, "root Cargo.toml lists no members")
+  const members = workspaceMembers()
+  assert.ok(members.length > 0, "root Cargo.toml lists no members")
   const missing = members.filter(
     (member) => !inheritsWorkspaceLints(read(`${member}/Cargo.toml`)),
   )
@@ -66,7 +60,7 @@ test("every workspace crate inherits the root lints table", () => {
 // the clock directly, so every root carries it and nessa_timer::clock alone
 // allows the calls.
 test("every crate root bans direct clock calls outside its tests", () => {
-  const members = workspaceMembers(read("Cargo.toml"))
+  const members = workspaceMembers()
   const roots = members.flatMap((member) =>
     crateRoots(member, read(`${member}/Cargo.toml`)),
   )
@@ -239,7 +233,7 @@ function reachesChildModules(text) {
 }
 
 test("only the listed modules opt out of the clock and process lints", () => {
-  const members = workspaceMembers(read("Cargo.toml"))
+  const members = workspaceMembers()
   const found = {}
   const groups = []
   for (const file of members.flatMap(sources)) {
@@ -358,11 +352,7 @@ test("the opt-out readers see what clippy sees", () => {
   assert.deepEqual(groupOptOuts("#[allow(clippy::too_many_lines)]"), [])
 })
 
-test("the member and opt-in readers see what cargo sees", () => {
-  assert.deepEqual(
-    workspaceMembers('[workspace]\nresolver = "2"\nmembers = [\n  "a", "b/c"]\n'),
-    ["a", "b/c"],
-  )
+test("the opt-in reader sees what cargo sees", () => {
   assert.equal(inheritsWorkspaceLints("[lints]\nworkspace = true\n"), true)
   assert.equal(inheritsWorkspaceLints("[lints]\nworkspace = false\n"), false)
   assert.equal(inheritsWorkspaceLints('[lints.clippy]\ntodo = "warn"\n'), false)

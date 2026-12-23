@@ -1233,12 +1233,14 @@ work can't hold up another:
 | Deletions | A delete may start the agent to ask about its record of a session, and take minutes |
 | App calls | No pool in the frame: the conversation service counts them and holds each until it ends |
 
-[`nessa-agent-core`](../crates/nessa-agent-core/src/fate.rs) will own what became of
+[`nessa-agent-core`](../crates/nessa-agent-core/src/fate.rs) owns what became of
 a message sent to an agent: whether the agent may have been given it, and whether its
 work is owed. `fate` folds one message and the turns that resumed it, one saved step
 at a time, with Kani proofs in `src/fate_proofs.rs`; `messages` adds what later
-messages do to it and forgets the ones that can change nothing. nessa-agent-engine's
-`resumption.rs` still decides this in production; the comparison between the two is
+messages do to it and forgets the ones that can change nothing. In nessa-agent-engine,
+`agents/saved_turns.rs` reads saved records as those steps, `agents/faults.rs` says
+which failure can pass, and `agents/resumption.rs` acts on the answer. The comparison
+of whole records with single steps is
 `crates/nessa-agent-engine/tests/application/agent_execution/fates.rs`.
 
 [`nessa-conversation-core`](../crates/nessa-conversation-core/src/selection.rs)
@@ -2628,8 +2630,8 @@ source files to it. Tests may cross layers.
 | `ports/` | What the client needs from outside, and the errors an adapter may raise. `ports/testing/` has the fakes, and the wire tests that the fake and the WebSocket both pass |
 | `application/` | Connecting, reconnecting, sign-in and what a refusal means |
 | `transport/` | The WebSocket, HTTP and private file adapters |
-| `presentation/` | The method groups and `NessaClient` |
-| `composition/` | Picks the real adapters |
+| `presentation/` | The method groups, on `GatewayClient`, which works over any session |
+| `entrances/` | Picks the real adapters. The only folder that does |
 
 The two HTTP ports, `ports/attachment-upload.ts` and `ports/mcp-resource-fetch.ts`,
 share these terms. An adapter rejects only when no answer arrived. The status
@@ -2638,9 +2640,19 @@ resource body only for a `200`, cut off one byte past `maxBytes`. The caller of 
 port decides what either means. After an abort, the ticket may
 or may not be spent. A ticket is a secret and is never logged.
 
-One import still breaks the rule: `presentation/nessa-client.ts` calls
-`composition/root.ts`. It goes when the client gets separate entrances
-([plan](../design/features/client/calls.md#plan)).
+The client has three entrances. `entrances/session.ts` puts a connected session
+together for the first two. Each has its own `NessaClient` and its own guest
+reach, so nothing in one connects through the other.
+
+| Import | File | For |
+| --- | --- | --- |
+| `@nessa/client` | `index.ts`, `entrances/nessa-client.ts` | Our windows and any other host. Reads no files. Needs a credential, or a source for one, and a URL outside `dev`. In `dev` the URL falls back to `defaultUrl` |
+| `@nessa/client/node` | `entrances/node.ts` | Node: the same, and it finds the local gateway and its credential file. A plugin's own server gets this one as `@nessa/client` (`scripts/desktop/app-client-bundle.mjs`) |
+| `@nessa/client/page` | `entrances/page.ts`, `entrances/page-client.ts` | A plugin's page. It speaks to its window only, has no socket, and stays under a size limit |
+
+`NessaClient.defaultUrl` uses port 7421, the `dev` port in
+`protocol/defaults/gateway-ports.json`. An installed Nessa owns 7420.
+`entrances/nessa-client.test.ts` holds the two together.
 
 ### Device client core
 
