@@ -252,7 +252,7 @@ async fn auth_commit_and_uncertain_install_ack_recover_without_another_credentia
             })
             .execute(proposal)
             .await,
-            Err(RegistrationFailure::Store(OutboxError::Unavailable))
+            Err(RegistrationFailure::NotInstalled(OutboxError::Unavailable))
         ));
         assert_eq!(f.count("registrations"), i64::from(committed));
         f.reopen();

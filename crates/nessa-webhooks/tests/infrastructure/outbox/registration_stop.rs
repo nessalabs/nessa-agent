@@ -284,7 +284,7 @@ async fn different_actual_credential_cannot_publish_a_pending_registration_oblig
     f.store.owner.connection.lock().unwrap().execute_batch("CREATE TRIGGER lose_initial_stop_ack BEFORE UPDATE OF published ON audit BEGIN SELECT RAISE(IGNORE); END;").unwrap();
     assert!(matches!(
         f.command(&f.store).execute(proposal).await,
-        Err(RegistrationFailure::Store(OutboxError::Conflict))
+        Err(RegistrationFailure::NotInstalled(OutboxError::Conflict))
     ));
     f.store
         .owner
