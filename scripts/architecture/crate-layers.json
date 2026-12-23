@@ -815,11 +815,6 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-https-archives",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-images",
       "piece": "P"
     },

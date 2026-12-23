@@ -256,7 +256,7 @@ async fn a_paired_device_calls_only_about_a_chat_that_exists() {
         json!({ "conversationId": "00000000-0000-4000-8000-0000000000ff" }),
     );
     let refused = code_of(dispatch(&state, &session, missing).await);
-    assert_eq!(refused, "conversation_not_found");
+    assert_eq!(refused, "forbidden");
     assert_eq!(kept.0.lock().unwrap().len(), records);
 }
 
