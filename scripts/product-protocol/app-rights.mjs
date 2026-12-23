@@ -118,6 +118,30 @@ pub struct AppMethodRight {
     pub access: AppRightAccess,
 }
 
+impl AppMethodRight {
+    /// The least reach a right to this can have. A group with nothing that is
+    /// the app's own is only ever asked for everywhere.
+    pub const fn least_reach(self) -> AppRightReach {
+        match (self.group, self.access) {
+${rights
+  .filter(
+    (right) =>
+      right.reach === "everywhere" &&
+      !rights.some(
+        (own) =>
+          own.group === right.group && own.access === right.access && own.reach === "own",
+      ),
+  )
+  .map(
+    (right) =>
+      `            (AppRightGroup::${pascal(right.group)}, AppRightAccess::${pascal(right.access)}) => AppRightReach::Everywhere,`,
+  )
+  .join("\n")}
+            _ => AppRightReach::Own,
+        }
+    }
+}
+
 /// One right an app asks for and its person allows.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum AppRight {

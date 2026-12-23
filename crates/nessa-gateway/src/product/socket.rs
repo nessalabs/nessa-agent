@@ -4173,7 +4173,10 @@ fn correlatable_invalid_request(text: &str) -> Option<OutgoingMessage> {
 }
 
 pub(super) fn bounded_success(id: &str, payload: &impl serde::Serialize) -> OutgoingMessage {
-    let response = success(id, payload);
+    bounded(id, success(id, payload))
+}
+
+pub(super) fn bounded(id: &str, response: OutgoingMessage) -> OutgoingMessage {
     if response
         .to_wire_text()
         .is_ok_and(|text| text.len() <= MAX_PAYLOAD_BYTES as usize)

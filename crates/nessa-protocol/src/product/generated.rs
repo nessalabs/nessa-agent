@@ -4365,6 +4365,10 @@ pub enum AppRight {
     RecordsChange,
     #[serde(rename = "workspace.change")]
     WorkspaceChange,
+    #[serde(rename = "usage.read.everywhere")]
+    UsageReadEverywhere,
+    #[serde(rename = "usage.change.everywhere")]
+    UsageChangeEverywhere,
 }
 impl AppRight {
     pub fn as_str(self) -> &'static str {
@@ -4381,6 +4385,8 @@ impl AppRight {
             Self::RecordsRead => "records.read",
             Self::RecordsChange => "records.change",
             Self::WorkspaceChange => "workspace.change",
+            Self::UsageReadEverywhere => "usage.read.everywhere",
+            Self::UsageChangeEverywhere => "usage.change.everywhere",
         }
     }
 }
@@ -15377,11 +15383,26 @@ impl ProductMethod {
             ProductMethod::GuestDial => None,
             ProductMethod::GuestHangUp => None,
             ProductMethod::VisitorStatement => None,
-            ProductMethod::BudgetList => None,
-            ProductMethod::BudgetSet => None,
-            ProductMethod::BudgetRemove => None,
-            ProductMethod::ModelUsageList => None,
-            ProductMethod::UsageSummary => None,
+            ProductMethod::BudgetList => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Usage,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
+            ProductMethod::BudgetSet => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Usage,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
+            ProductMethod::BudgetRemove => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Usage,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
+            ProductMethod::ModelUsageList => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Usage,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
+            ProductMethod::UsageSummary => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Usage,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
             ProductMethod::ModelAccountGet => None,
             ProductMethod::ModelAccountSetKey => None,
             ProductMethod::ModelAccountClearKey => None,
@@ -18586,6 +18607,8 @@ impl From<nessa_types::app_rights::AppRight> for AppRight {
             nessa_types::app_rights::AppRight::RecordsRead => Self::RecordsRead,
             nessa_types::app_rights::AppRight::RecordsChange => Self::RecordsChange,
             nessa_types::app_rights::AppRight::WorkspaceChange => Self::WorkspaceChange,
+            nessa_types::app_rights::AppRight::UsageReadEverywhere => Self::UsageReadEverywhere,
+            nessa_types::app_rights::AppRight::UsageChangeEverywhere => Self::UsageChangeEverywhere,
         }
     }
 }
@@ -18604,6 +18627,8 @@ impl From<AppRight> for nessa_types::app_rights::AppRight {
             AppRight::RecordsRead => Self::RecordsRead,
             AppRight::RecordsChange => Self::RecordsChange,
             AppRight::WorkspaceChange => Self::WorkspaceChange,
+            AppRight::UsageReadEverywhere => Self::UsageReadEverywhere,
+            AppRight::UsageChangeEverywhere => Self::UsageChangeEverywhere,
         }
     }
 }

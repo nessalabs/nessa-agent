@@ -21,7 +21,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 
 | Part | Values | Means |
 | --- | --- | --- |
-| Group | `chats`, `issues`, `artifacts`, `records`, `workspace` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it. |
+| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `usage` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it. `usage` is tokens, spend and cost limits. |
 | Access | `read`, `change` | To change includes to read. |
 | Reach | none, or `everywhere` | None is the plugin's own: its project, its chats, its records. `everywhere` is everything of the person's, and includes its own. |
 
@@ -61,6 +61,20 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 - Every right that reaches everywhere is a critical card of its own and is off
   until the person turns it on. A right to the plugin's own work is an ordinary
   line.
+- A group with nothing that is the plugin's own reaches only everywhere, so it is
+  a critical card and starts off. The generator says so for each method
+  (`AppMethodRight::least_reach`), and the gateway asks policy for that reach.
+  Rejected: an own reach that is refused on every call, which would be a switch
+  that does nothing.
+- `usage` is such a group. The ledger counts by organization, team and person,
+  not by plugin or project. Rejected for now: the spend of the plugin's own chats
+  as an own reach, until a plugin needs it, since the ledger does not say whose
+  plugin a chat is.
+- Setting a cost limit is `usage.change`, not organization policy: it is part of
+  the same page in Settings, and the person who may allow it is an admin. The
+  limit is kept as set by the plugin's own principal.
+  Keeping what a limit was before, for a person's change or a plugin's, is
+  [#2606](https://github.com/nessalabs/nessa-agent/issues/2606).
 - The permission to use the person's GitHub sign-in is gone. No method ever
   read it.
 - Installed plugins keep what they have. The store rewrites each manifest and
@@ -135,6 +149,14 @@ authorizes by, so it is never handed to that one.
   off, records each rewrite in the apps audit once, and lets the next version
   ask for what the old names did not cover.
   Required scenarios: store-upgraded, off-stays-off, rewrite-audited, update-asks-for-the-rest
+- **APPRIGHT-007**: A right in a group with nothing of the plugin's own exists
+  only everywhere, and its methods are asked for at that reach. A plugin with
+  `usage.read.everywhere` reads tokens, spend and cost limits and changes none;
+  one with `usage.change.everywhere` also sets and removes limits, and a limit it
+  set names it as the one who set it. A plugin without either is refused both. An
+  answer too big for one message is refused `response_too_large`, and the plugin's
+  session goes on.
+  Required scenarios: no-own-part, usage-read-changes-nothing, limit-set-by-plugin
 
 ## Verification
 
@@ -158,3 +180,9 @@ authorizes by, so it is never handed to that one.
   `crates/nessa-app-package/tests/installed_store.rs`, from a stored version 8
   database, and in `crates/nessa-gateway/tests/installed_apps/mod.rs`
   (rewrite-audited, update-asks-for-the-rest).
+- APPRIGHT-007: `scripts/product-protocol/protocol-generation.test.mjs`
+  (no-own-part), `spec_appright_007_*` in
+  `crates/nessa-gateway/tests/product/app_session.rs` and
+  `crates/nessa-gateway/tests/product/socket/installed_apps.rs`, and eval story
+  `verification/eval/desktop/stories/app-right-usage.ts` over a running gateway
+  (usage-read-changes-nothing, limit-set-by-plugin).

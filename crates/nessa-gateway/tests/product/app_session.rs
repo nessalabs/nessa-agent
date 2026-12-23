@@ -18,7 +18,7 @@ fn spec_appright_001_every_method_open_to_an_app_is_a_real_product_method() {
         .map(|method| method.as_str())
         .filter(|method| right_of(method).is_some())
         .collect();
-    assert_eq!(open.len(), 20);
+    assert_eq!(open.len(), 25);
     for method in open {
         assert!(action_for_method(method).is_some(), "{method}");
     }
@@ -45,6 +45,35 @@ fn spec_appright_001_what_is_the_persons_alone_has_no_right() {
         assert_eq!(right_of(method), None, "{method}");
     }
     assert_eq!(right_of("no.such"), None);
+}
+
+fn asked(frame: &mut RequestFrame, own_project: Option<&str>) -> Result<Asked, &'static str> {
+    let right = right_of(&frame.method).expect("a method open to plugins");
+    super::asked(frame, right, own_project)
+}
+
+#[test]
+fn spec_appright_007_what_has_no_own_part_is_asked_for_everywhere() {
+    for method in [
+        "usage.summary",
+        "modelUsage.list",
+        "budget.list",
+        "budget.set",
+        "budget.remove",
+    ] {
+        assert_eq!(
+            asked(&mut frame(method, json!({})), Some("ch_aaaaaaaaaa")),
+            everywhere(&[]),
+            "{method}"
+        );
+    }
+    for method in ["conversation.list", "record.list", "reference.open"] {
+        assert_eq!(
+            asked(&mut frame(method, json!({})), None),
+            own(&[]),
+            "{method}"
+        );
+    }
 }
 
 fn own(asks: &[AppCallAsk]) -> Result<Asked, &'static str> {

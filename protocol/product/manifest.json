@@ -6,7 +6,8 @@
     "issues": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] },
     "artifacts": { "change": ["own"] },
     "records": { "read": ["own"], "change": ["own"] },
-    "workspace": { "change": ["own"] }
+    "workspace": { "change": ["own"] },
+    "usage": { "read": ["everywhere"], "change": ["everywhere"] }
   },
   "methods": {
     "session.authenticate": {
@@ -2120,30 +2121,35 @@
     "budget.list": {
       "params": null,
       "grant": "budget.manage",
+      "right": "usage.read",
       "lane": "requests",
       "result": "BudgetListResult"
     },
     "budget.set": {
       "params": "BudgetSetParams",
       "grant": "budget.manage",
+      "right": "usage.change",
       "lane": "requests",
       "result": "BudgetChangeResult"
     },
     "budget.remove": {
       "params": "BudgetRemoveParams",
       "grant": "budget.manage",
+      "right": "usage.change",
       "lane": "requests",
       "result": "BudgetChangeResult"
     },
     "modelUsage.list": {
       "params": "ModelUsageListParams",
       "grant": "usage.read",
+      "right": "usage.read",
       "lane": "requests",
       "result": "ModelUsageListResult"
     },
     "usage.summary": {
       "params": "UsageSummaryParams",
       "grant": "usage.read",
+      "right": "usage.read",
       "lane": "requests",
       "result": "UsageSummaryResult"
     },
