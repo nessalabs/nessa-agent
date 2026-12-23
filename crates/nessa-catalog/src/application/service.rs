@@ -2,6 +2,7 @@ use super::Catalog;
 use super::CatalogMembers;
 use crate::domain::{override_sha256, CatalogSource, OverrideState};
 use nessa_agent_ports::model_catalog::ModelChoices;
+use nessa_telemetry::{Fact, Run};
 use nessa_types::agents::runtimes::{CatalogRevision, SnapshotId};
 use nessa_types::agents::{AgentId, EnabledLaunch};
 use std::collections::BTreeMap;
@@ -622,7 +623,8 @@ pub async fn keep_current(service: Arc<CatalogService>, every: Duration) {
     loop {
         nessa_timer::clock::sleep(every).await;
         let service = service.clone();
-        if let Err(error) = tokio::task::spawn_blocking(move || service.refresh()).await {
+        let refreshed = async { nessa_telemetry::blocking(move || service.refresh()).await };
+        if let Err(error) = Run::of_work("catalog_check").carry(refreshed).await {
             tracing::error!(%error, "the catalog override refresh failed; it is retried on the next poll");
         }
     }
@@ -662,6 +664,7 @@ fn starting_sources(
     let (enablements, unreadable) = match ports.enablements.load() {
         Ok(enablements) => (enablements, None),
         Err(problem) => {
+            Run::here().raise(Fact::new("catalog.enabled_agents_unreadable"));
             tracing::error!(%problem, "agent enablements cannot be read; no catalog agent is enabled and none can be changed until the gateway restarts with a readable file");
             (
                 BTreeMap::new(),
