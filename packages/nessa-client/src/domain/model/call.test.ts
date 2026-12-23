@@ -112,7 +112,7 @@ const worldStep =
         return tell(
           world.link === "up"
             ? { type: "connected", peer: world.peer }
-            : { type: "unavailable" },
+            : { type: world.link === "closed" ? "closed" : "not_connected" },
         )
       case "stop":
         return tell({ type: action.as })
@@ -204,7 +204,7 @@ const invariants: readonly Invariant<World, Action>[] = [
     name: "a waiting call ends when the connection is closed for good",
     check: (world) =>
       world.call.phase !== "waiting" ||
-      step(world.call, { type: "unavailable" }).phase === "ended",
+      step(world.call, { type: "closed" }).phase === "ended",
   },
 ]
 
@@ -332,5 +332,194 @@ describe("one call", () => {
       expect(() => newCall({ changes: true, repeat: "safe", maxSends })).toThrow(
         RangeError,
       )
+  })
+
+  const changing: CallRules = { changes: true, repeat: "safe", maxSends: SENDS }
+  const once: CallRules = { ...changing, repeat: "once" }
+  const reading: CallRules = { ...changing, changes: false }
+  const run = (rules: CallRules, ...events: readonly CallEvent<Peer>[]) =>
+    events.reduce(step, newCall<Peer>(rules))
+  const up = { type: "connected", peer: "home" } as const
+  const elsewhere = { type: "connected", peer: "elsewhere" } as const
+  const lost = (send: number) => ({ type: "lost", send }) as const
+
+  const starts = {
+    new: [],
+    first: [up],
+    waiting: [up, lost(1)],
+    repeat: [up, lost(1), up],
+    last: [up, lost(1), up, lost(2), up],
+  } as const
+  type Start = keyof typeof starts
+  type Told = readonly [reason: string, changing: Applied | "", reading: Applied | ""]
+  type Expected = Told | "stays" | "waits" | "sends"
+
+  const rows: readonly (readonly [
+    string,
+    (send: number) => CallEvent<Peer>,
+    Partial<Record<Start, Expected>>,
+  ])[] = [
+    [
+      "connected",
+      () => up,
+      { new: "sends", first: "stays", waiting: "sends", repeat: "stays" },
+    ],
+    [
+      "connected elsewhere",
+      () => elsewhere,
+      {
+        new: "sends",
+        first: "stays",
+        waiting: ["lost", "unknown", "no"],
+        repeat: "stays",
+      },
+    ],
+    [
+      "not connected",
+      () => ({ type: "not_connected" }),
+      {
+        new: ["not_connected", "no", "no"],
+        first: "stays",
+        waiting: "stays",
+        repeat: "stays",
+      },
+    ],
+    [
+      "closed for good",
+      () => ({ type: "closed" }),
+      {
+        new: ["not_connected", "no", "no"],
+        first: "stays",
+        waiting: ["lost", "unknown", "no"],
+        repeat: "stays",
+      },
+    ],
+    [
+      "cancelled",
+      () => ({ type: "cancelled" }),
+      {
+        new: ["cancelled", "no", "no"],
+        first: ["cancelled", "unknown", "no"],
+        waiting: ["cancelled", "unknown", "no"],
+        repeat: ["cancelled", "unknown", "no"],
+      },
+    ],
+    [
+      "out of time",
+      () => ({ type: "timed_out" }),
+      {
+        new: ["timed_out", "no", "no"],
+        first: ["timed_out", "unknown", "no"],
+        waiting: ["timed_out", "unknown", "no"],
+        repeat: ["timed_out", "unknown", "no"],
+      },
+    ],
+    [
+      "answered",
+      (send) => ({ type: "answered", send }),
+      { first: ["answered", "", ""], waiting: "stays", repeat: ["answered", "", ""] },
+    ],
+    [
+      "refused with no",
+      (send) => ({ type: "refused", send, applied: "no" }),
+      {
+        first: ["refused", "no", "no"],
+        waiting: "stays",
+        repeat: ["refused", "unknown", "no"],
+      },
+    ],
+    [
+      "refused with unknown",
+      (send) => ({ type: "refused", send, applied: "unknown" }),
+      {
+        first: ["refused", "unknown", "no"],
+        waiting: "stays",
+        repeat: ["refused", "unknown", "no"],
+      },
+    ],
+    [
+      "lost",
+      lost,
+      {
+        first: "waits",
+        waiting: "stays",
+        repeat: "waits",
+        last: ["lost", "unknown", "no"],
+      },
+    ],
+    [
+      "not taken by a connection",
+      (send) => ({ type: "not_sent", send, reason: "not_connected" }),
+      {
+        first: ["not_connected", "no", "no"],
+        waiting: "stays",
+        repeat: "waits",
+        last: ["lost", "unknown", "no"],
+      },
+    ],
+    [
+      "too large",
+      (send) => ({ type: "not_sent", send, reason: "too_large" }),
+      {
+        first: ["too_large", "no", "no"],
+        waiting: "stays",
+        repeat: ["too_large", "unknown", "no"],
+      },
+    ],
+    [
+      "unreadable",
+      (send) => ({ type: "unreadable", send }),
+      {
+        first: ["unreadable", "unknown", "no"],
+        waiting: "stays",
+        repeat: ["unreadable", "unknown", "no"],
+      },
+    ],
+  ]
+  const cells = rows.flatMap(([name, event, expected]) =>
+    (Object.entries(expected) as [Start, Expected][]).flatMap(([start, due]) =>
+      [changing, reading].map((rules) => ({
+        name,
+        start,
+        rules,
+        changes: rules.changes,
+        event,
+        due,
+      })),
+    ),
+  )
+  const toldBy = (call: CallState<Peer>) => {
+    if (call.phase !== "ended") return call.phase
+    const { ending: end } = call
+    if (end.kind === "answered") return ["answered", ""]
+    return [end.kind === "refused" ? "refused" : end.reason, end.applied]
+  }
+
+  it.each(cells)(
+    "[CALL-004|unit|every-row-of-the-table] $start, $name, changes $changes",
+    ({ start, rules, event, due }) => {
+      const before = run(rules, ...starts[start])
+      const after = step(before, event(sendsOf(before)))
+      if (due === "stays") expect(after).toBe(before)
+      else if (due === "waits")
+        expect(after).toMatchObject({ phase: "waiting", sends: sendsOf(before) })
+      else if (due === "sends")
+        expect(after).toMatchObject({ phase: "sent", sends: sendsOf(before) + 1 })
+      else expect(toldBy(after)).toEqual([due[0], due[rules.changes ? 1 : 2]])
+    },
+  )
+
+  it.each(rows)(
+    "[CALL-004|unit|old-news-does-nothing] ignores it after the end or for an earlier send: %s",
+    (_name, event) => {
+      const ended = run(changing, up, { type: "answered", send: 1 })
+      expect(step(ended, event(1))).toBe(ended)
+      const repeat = run(changing, ...starts.repeat)
+      if ("send" in event(1)) expect(step(repeat, event(1))).toBe(repeat)
+    },
+  )
+
+  it("[CALL-004|unit|once-is-lost-at-once] does not wait to repeat a call marked once", () => {
+    expect(toldBy(run(once, up, lost(1)))).toEqual(["lost", "unknown"])
   })
 })

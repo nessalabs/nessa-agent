@@ -31,7 +31,8 @@ export type CallState<Peer> =
 
 export type CallEvent<Peer> =
   | { readonly type: "connected"; readonly peer: Peer }
-  | { readonly type: "unavailable" }
+  | { readonly type: "not_connected" }
+  | { readonly type: "closed" }
   | {
       readonly type: "not_sent"
       readonly send: number
@@ -71,10 +72,15 @@ export function stepCall<Peer>(
   if (event.type === "cancelled" || event.type === "timed_out")
     return fail(event.type, sends > 0)
 
-  if (event.type === "connected" || event.type === "unavailable") {
+  if (event.type === "not_connected" || event.type === "closed") {
+    if (state.phase === "new") return fail("not_connected", false)
+    return state.phase === "waiting" && event.type === "closed"
+      ? fail("lost", true)
+      : state
+  }
+
+  if (event.type === "connected") {
     if (state.phase === "sent") return state
-    if (event.type === "unavailable")
-      return state.phase === "new" ? fail("not_connected", false) : fail("lost", true)
     if (state.phase === "new") return { phase: "sent", rules, sends: 1, peer: event.peer }
     return samePeer(state.peer, event.peer)
       ? { ...state, phase: "sent", sends: sends + 1 }

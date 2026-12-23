@@ -119,6 +119,17 @@ Next ==
   \/ \E to \in {"first", "other"} : Reconnect(to)
 Spec == Init /\ [][Next]_vars
 
+\* The same steps for random runs, which would otherwise mostly end
+\* early. Remembered calls always get to a second send.
+Steered ==
+  /\ (outcome' = "stopped" /\ outcome # "stopped") => (phase = "waiting" \/ sends = MaxSends)
+  /\ phase = "new" => phase' = "sent"
+  /\ (phase = "sent" /\ news[sends] = "none") => news'[sends] # "none"
+  /\ (kind = "remembered" /\ sends < MaxSends /\ sends' < MaxSends) =>
+       /\ link' # "closed" /\ gateway' = "first" /\ phase' # "ended"
+       /\ news'[1] \in {"none", "lost"}
+SteeredSpec == Init /\ link = "up" /\ [][Next /\ Steered]_vars
+
 TypeOK ==
   /\ kind \in Kinds /\ phase \in {"new", "sent", "waiting", "ended"}
   /\ sends \in Nat /\ link \in {"up", "down", "closed"} /\ gateway \in {"first", "other"}
@@ -133,5 +144,6 @@ NoMeansNotDone == applied = "no" => effects = 0
 UnknownNeedsASend == applied = "unknown" => Changes /\ sends > 0
 AnsweredMeansDone == (outcome = "answered" /\ Changes) => effects > 0
 EndedByTheNewestSend == source \in {0, sends}
+RefusedOnlySendSaysNo == (outcome = "refused" /\ sends = 1 /\ news[1] = "no") => applied = "no"
 RepeatsStayOnOneGateway == ~strayed
 =============================================================================

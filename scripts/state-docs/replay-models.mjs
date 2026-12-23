@@ -252,11 +252,13 @@ export async function verifyModel(
   })
   let stepsReplayed = 0
   let failure = null
+  const replayed = new Set()
   const baselineOutcomes = new Map()
   for (const trace of simulation.traces) {
     const outcome = replayTrace(adapter, trace)
     baselineOutcomes.set(trace.index, outcome)
     stepsReplayed += outcome.stepsReplayed
+    for (const action of outcome.actions) replayed.add(action)
     if (!outcome.ok) {
       const shrunk = await shrinkFailedTrace(adapter, trace, outcome)
       failure = {
@@ -275,6 +277,7 @@ export async function verifyModel(
   const controls = runControls
     ? await verifyNegativeControls(adapter, simulation, baselineOutcomes)
     : []
+  const neverReplayed = (adapter.mustReplay ?? []).filter((name) => !replayed.has(name))
   const controlsOk = controls.every((entry) => entry.caught)
   return {
     id: adapter.id,
@@ -286,7 +289,8 @@ export async function verifyModel(
     depth,
     traces: simulation.traces.length,
     stepsReplayed,
-    ok: failure === null && controlsOk,
+    ok: failure === null && controlsOk && neverReplayed.length === 0,
+    ...(neverReplayed.length > 0 ? { neverReplayed } : {}),
     ...(failure ? { failure } : {}),
     controls,
   }

@@ -103,4 +103,10 @@ export const probes = [
     expectedRules: ["AnsweredMeansDone"],
     mutate: swap('news[s] = "answer" /\\ End', 'news[s] \\in {"answer", "lost"} /\\ End'),
   },
+  {
+    document,
+    name: "Say unknown when the only send was refused",
+    expectedRules: ["RefusedOnlySendSaysNo"],
+    mutate: swap('End("refused", Doubt(s > 1), s)', 'End("refused", Doubt(TRUE), s)'),
+  },
 ]

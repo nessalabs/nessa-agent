@@ -17,9 +17,9 @@ model:
   config: tla/services/client/Call.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T08:15:35.353Z
+  date: 2026-12-23T08:36:23.126Z
   config: tla/services/client/Call.cfg
-  modelDigest: 0bc0c53a26745533874d1be34b93b7fd8a609a072f3cb5e0412f44d7706e69ec
+  modelDigest: d0450f24c2543d94b346e16ba036f37e0b3cf65506b44a0e72323218d3093773
   states: 1394
   held:
     - TypeOK
@@ -32,6 +32,7 @@ modelCheck:
     - RepeatsStayOnOneGateway
     - EndedByTheNewestSend
     - UnknownNeedsASend
+    - RefusedOnlySendSaysNo
   broke: []
   unchecked: []
 ---
@@ -39,7 +40,7 @@ modelCheck:
 
 A caller asks for one thing and is told one thing: an answer, a refusal, or that the call failed. When the connection drops after the request was sent, nobody on this side knows whether the gateway did the work. The contract says what may happen next. A method marked `safe` or `remembered` is sent again on the next connection, with the same request ID. A method marked `once` is not.
 
-Each failure says whether the work may have been done. `no` is a promise: nothing was done and nothing still will be. `unknown` means it may have been.
+Each failure says whether the work may have been done. `no` is a promise about this call: none of its sends did anything, and none still will. If the caller already used the same request ID in an earlier call, it says nothing about that one. `unknown` means it may have been.
 
 This chart follows one call. [Managed connection](connection.md) owns reconnecting, and is the only thing that opens a connection. [Wire requests and command uncertainty](commands.md) covers the older calls that a caller retries by hand.
 
@@ -69,7 +70,8 @@ stateDiagram-v2
 | --- | --- | --- | --- | --- |
 | Look: connected, same gateway and person | send it | nothing | send again | nothing |
 | Look: connected, another gateway or person | send it | nothing | fail | nothing |
-| Look: no connection, and none coming for a waiting call | fail, `no` | nothing | fail | nothing |
+| Look: no connection now | fail, `no` | nothing | nothing | nothing |
+| Look: closed for good | fail, `no` | nothing | fail | nothing |
 | News of an earlier send | | nothing | nothing | nothing |
 | Newest send: answered | | answered | nothing | nothing |
 | Newest send: refused | | refused: what the gateway said, but `unknown` once there was an earlier send | nothing | nothing |
@@ -93,8 +95,8 @@ A first send can still finish on the gateway after its repeat was answered. If s
 
 ## Model coverage
 
-Direct model: one call of each kind (`read`, `safe`, `remembered`, `once`), at most two sends, and one connection at a time that can drop, come back to the same or another gateway, or close for good. A connection can be lost, and another one be up, before the call hears of it. The call can hear the same news twice. The gateway can finish a send after its connection is gone. The caller can stop the call at any moment. Cancelling and running out of time are one step in the model.
+Direct model: one call of each kind (`read`, `safe`, `remembered`, `once`), at most two sends, and one connection at a time that can drop, come back to the same or another gateway, or close for good. A connection can be lost, and another one be up, before the call hears of it. The gateway can finish a send after its connection is gone. The caller can stop the call at any moment. Cancelling and running out of time are one step in the model.
 
-The finite model checks safety only. That a time limit ends the call from every state, that a waiting call ends when the connection closes for good, and that a repeat can be answered are checked by exploring the TypeScript step with three sends. The model leaves out backoff timing, a request that is too large, unreadable answers and other calls on the same connection. It counts work as done in one step, so two sends of one `remembered` request running side by side on the gateway are the gateway's to keep apart. It assumes that the gateway keeps what it remembers, also after a restart, and that a new connection to the same gateway signs in the same person or is treated as another one.
+The finite model checks safety only. That a time limit ends the call from every state, that a waiting call ends when the connection closes for good, and that a repeat can be answered are checked by exploring the TypeScript step with three sends. One test per cell of the table above pins what the caller is told, also when old news comes again. The model leaves out backoff timing, a request that is too large, unreadable answers and other calls on the same connection. It counts work as done in one step, so two sends of one `remembered` request running side by side on the gateway are the gateway's to keep apart. It assumes that the gateway keeps what it remembers, also after a restart, and that a new connection to the same gateway signs in the same person or is treated as another one.
 
-Negative controls are in `scripts/state-docs/probes/client-call.mjs`. An independent reviewer read the first version against the client on 2026-12-23. It lost calls to late signals from an old connection, had no event for a request that never left, and its rules also held for a client that never repeats. This version fixes all three.
+Negative controls are in `scripts/state-docs/probes/client-call.mjs`. An independent reviewer read the first version against the client on 2026-12-23. That version lost calls to late signals from an old connection, had no event for a request that never left, and its rules also held for a client that never repeats. This one fixes all three. A second reviewer found no wrong behaviour, but rows that no test reached. Every row now has one, and the replay fails if it never reaches a repeat.

@@ -31,6 +31,8 @@ Sources:
   wire keeps no timer of its own.
 - The same person means the same gateway, organization and principal in the
   session the gateway confirmed.
+- `applied` speaks for this call only. A caller who repeats by hand with an ID
+  from an earlier call still has the doubt that call left.
 - "Same request ID" is `params.requestId`. The ID on the wire is the run ID in
   the logs, and is new for every send.
 - A call is sent at most three times (`MAX_SENDS` in the pure step).
@@ -54,7 +56,7 @@ Sources:
 - **CALL-002** [model]: A method marked `once` is sent once. Any other is sent a bounded number of times, and only to the gateway its first send went to. The work is done at most once.
   Model rules: client-call#OnceIsSentOnce, client-call#RepeatsAreBounded, client-call#RepeatsStayOnOneGateway, client-call#DoneOnce
 - **CALL-003** [model]: `applied: "no"` is said only when the work was not done and will not be. `unknown` is said only when a request that changes something was sent. An answer is given only when the work was done.
-  Model rules: client-call#NoMeansNotDone, client-call#UnknownNeedsASend, client-call#AnsweredMeansDone
+  Model rules: client-call#NoMeansNotDone, client-call#UnknownNeedsASend, client-call#RefusedOnlySendSaysNo, client-call#AnsweredMeansDone
 - **CALL-004** [property]: The client's own step keeps those rules from every state it can reach, agrees with the model on replayed runs, always ends at its time limit, and can be answered on a repeat.
 - **CALL-005**: A call repeats, ends and reports as the step decides: the same request ID on every send, the caller's own ID when given, one time limit for the whole call, and nothing left behind when it ends.
   Required scenarios: repeats-with-the-same-id, uses-the-callers-id, once-is-not-repeated, cancel-before-sending, cancel-while-sent, cancel-while-waiting, time-limit-covers-repeats, another-gateway, closed-for-good, not-connected, leaves-nothing-behind
@@ -76,7 +78,9 @@ Sources:
 - [ ] `requester` Requests typed by the contract, and the two errors.
 - [ ] `repeat` Repeats by the contract's `repeat`. Update what promises that
   nothing is ever repeated: the connection and commands state pages, the client
-  README, `managed-session.ts`, `options.ts` and `nessa-client.ts`. Add a check
+  README, `managed-session.ts`, `options.ts`, `nessa-client.ts`, and the state
+  page on authenticating and reconnecting a surface session. The comments in the
+  older groups stay true until those groups are replaced. Add a check
   that only one file may repeat a call.
 - [ ] `entrances` The four entrances and the size check.
 

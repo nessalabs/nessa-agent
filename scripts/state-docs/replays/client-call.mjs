@@ -39,7 +39,7 @@ function eventBetween(prev, next) {
   if (prev.phase === "sent") return newsOf(prev.news[prev.sends - 1], prev.sends)
   return prev.link === "up"
     ? { type: "connected", peer: prev.gateway }
-    : { type: "unavailable" }
+    : { type: prev.link === "closed" ? "closed" : "not_connected" }
 }
 
 const step = (state, event) => stepCall(state, event, Object.is)
@@ -49,7 +49,10 @@ function stepWith(clientStep) {
     const event = eventBetween(prev, next)
     return event === undefined
       ? { action: "elsewhere", state: impl }
-      : { action: event.type, state: clientStep(impl, event) }
+      : {
+          action: `${impl.phase} ${impl.sends ?? 0}: ${event.type}`,
+          state: clientStep(impl, event),
+        }
   }
 }
 
@@ -72,10 +75,25 @@ export const clientCallReplay = {
   id: "client-call",
   name: "Call",
   spec: "docs/state/tla/services/client/Call.tla",
-  config: "docs/state/tla/services/client/Call.cfg",
+  config: "docs/state/tla/services/client/CallReplay.cfg",
   sources: ["packages/nessa-client/src/domain/model/call.ts"],
   defaultSeed: 263401,
   defaultTraces: 300,
+  mustReplay: [
+    "new 0: connected",
+    "sent 1: answered",
+    "sent 1: refused",
+    "sent 1: lost",
+    "sent 1: not_sent",
+    "waiting 1: connected",
+    "waiting 1: closed",
+    "waiting 1: timed_out",
+    "sent 2: answered",
+    "sent 2: refused",
+    "sent 2: lost",
+    "sent 2: not_sent",
+    "sent 2: cancelled",
+  ],
   init: (tla) => newCall(rulesOf(tla.kind)),
   step: stepWith(step),
   observe,
