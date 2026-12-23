@@ -840,13 +840,22 @@ impl Chats {
         id: &ConversationId,
         attempt: &str,
     ) -> Result<(), ConversationError> {
+        self.uses(id, attempt, "create_thread").await
+    }
+
+    async fn uses(
+        &self,
+        id: &ConversationId,
+        attempt: &str,
+        tool: &str,
+    ) -> Result<(), ConversationError> {
         let (_stop, stopped) = tokio::sync::watch::channel(false);
         self.fixture
             .service
             .admit_agent_tool(
                 id.clone(),
                 attempt.into(),
-                "create_thread".into(),
+                tool.into(),
                 Some(new_id()),
                 crate::application::AgentToolRequest {
                     logical: attempt.into(),
@@ -1145,15 +1154,28 @@ async fn spec_appchats_003_an_agent_in_an_apps_own_chat_keeps_its_tools() {
             .unwrap();
         chats.starts_a_thread(&id, "steered").await.unwrap();
         if in_its_project {
-            for (off, left) in [
-                ("reads-only", AppRight::ChatsRead),
-                ("records-only", AppRight::RecordsChange),
+            for (left, admitted) in [
+                (
+                    AppRight::ChatsChange,
+                    &["create_thread", "send_message", "stop_thread", "subscribe"][..],
+                ),
+                (AppRight::ChatsRead, &["subscribe"][..]),
+                (AppRight::RecordsChange, &[][..]),
             ] {
                 chats.now(Credential::Live(AppRights::new(left, &[])));
-                assert!(matches!(
-                    chats.starts_a_thread(&id, off).await,
-                    Err(ConversationError::NotFound)
-                ));
+                for tool in [
+                    "create_thread",
+                    "send_message",
+                    "stop_thread",
+                    "close_thread",
+                    "subscribe",
+                ] {
+                    let used = chats
+                        .uses(&id, &format!("{}-{tool}", left.as_str()), tool)
+                        .await;
+                    let wanted = admitted.contains(&tool);
+                    assert_eq!(used.is_ok(), wanted, "{left:?} {tool}: {used:?}");
+                }
             }
         }
         finish.send(()).unwrap();

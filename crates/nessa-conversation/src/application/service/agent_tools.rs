@@ -91,8 +91,6 @@ fn app_needs(tool: &str) -> Option<AppRight> {
             Some(AppRight::ChatsChange)
         }
         "subscribe" => Some(AppRight::ChatsRead),
-        WRITE_RECORD_TOOL => Some(AppRight::RecordsChange),
-        record if is_record_tool(record) => Some(AppRight::RecordsRead),
         _ => None,
     }
 }
@@ -595,7 +593,7 @@ impl ConversationService {
             None => true,
         };
         let app_needs = app_needs(&tool);
-        let app_holds = if app_needs.is_some() {
+        let app_holds = if app_needs.is_some() || is_record_tool(&tool) {
             Some(self.app_holds(&source).await?)
         } else {
             None

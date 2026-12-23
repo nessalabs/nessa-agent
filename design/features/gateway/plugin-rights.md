@@ -48,8 +48,8 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   asked for one of them before the upgrade can do all three after it, start its
   chats in its own project, put an issue's agent lead there, and read what it
   works in: its own chats, and those the person started in its project
-  (PLUGIN-016). It reaches no other chat. The agent in a plugin's chat uses a
-  thread tool on the same terms: starting, messaging, stopping and closing need
+  (PLUGIN-016). It reaches no other chat. The agent in a chat of the
+  plugin's project uses a thread tool on the same terms: starting, messaging, stopping and closing need
   `chats.change`, following needs `chats.read` or more.
 - A right is on only while every right it includes is on. Turning `chats.read`
   off turns `chats.change` and both `everywhere` rights off with it, and turning
