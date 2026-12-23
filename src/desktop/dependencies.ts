@@ -102,7 +102,12 @@ import {
 } from "./devices"
 import { openPlaceEvent } from "./workspace/adapters/open-place"
 import { gatewayVault, type VaultSource } from "../vault"
-import type { ClientGroups, CloudBoxCreateResult, RemoteApi, AppsApi } from "@nessa/client/internal"
+import type {
+  ClientGroups,
+  CloudBoxCreateResult,
+  RemoteApi,
+  AppsApi,
+} from "@nessa/client/internal"
 /**
  * The desktop window's composition: every outside thing it talks to — the
  * workspace source, the clock, ids, the page's measure of the panes' room,

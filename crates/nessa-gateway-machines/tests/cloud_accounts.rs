@@ -43,7 +43,7 @@ impl Kept {
 }
 
 fn refusal(of: &Mutex<Option<Failure>>) -> Result<(), Failure> {
-    of.lock().unwrap().clone().map_or(Ok(()), Err)
+    of.lock().unwrap().map_or(Ok(()), Err)
 }
 
 #[async_trait]

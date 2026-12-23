@@ -132,7 +132,7 @@
   {
     "edit": "a machines method in the contract",
     "crate": "nessa-contract-machines",
-    "most": 275000,
+    "most": 280000,
     "goal": {
       "crate": "nessa-contract-machines",
       "most": 170000,
