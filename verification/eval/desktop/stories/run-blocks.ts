@@ -214,28 +214,42 @@ export default story(
     )
 
     const panesBefore = await page.locator(PANE).count()
-    await waits.getByRole("button", { name: "Open Beside" }).click()
     const terminalPane = page.locator(".workspace-terminal-pane")
-    await waitFor(
-      () => terminalPane.count(),
-      (count) => count > 0,
-      abort,
-      "Open Beside to open a terminal pane",
-    )
-    assert.equal(
-      await page.locator(PANE).count(),
-      panesBefore + 1,
-      "Open Beside adds a pane beside the chat",
-    )
-    assert.equal(
-      await waits.locator("[data-run-output]").count(),
-      0,
-      "Run hides inline output while shown in a pane",
-    )
-    await terminalPane
-      .first()
-      .getByRole("button", { name: /^(Close|End Terminal)$/ })
-      .click()
+    for (const { block, run } of [
+      { block: waits, run: "a running Run" },
+      { block: prints, run: "an ended Run" },
+    ]) {
+      await block.getByRole("button", { name: "Open Beside" }).click()
+      await waitFor(
+        () => terminalPane.count(),
+        (count) => count > 0,
+        abort,
+        `Open Beside to open a terminal pane for ${run}`,
+      )
+      assert.equal(
+        await page.locator(PANE).count(),
+        panesBefore + 1,
+        `Open Beside adds a pane beside the chat for ${run}`,
+      )
+      assert.equal(
+        await block.locator("[data-run-output]").count(),
+        0,
+        `${run} hides inline output while shown in a pane`,
+      )
+      await terminalPane
+        .first()
+        .getByRole("button", { name: /^(Close|End Terminal)$/ })
+        .click()
+      await waitFor(
+        async () => ({
+          panes: await terminalPane.count(),
+          state: await block.getAttribute("data-run-state"),
+        }),
+        ({ panes, state }) => panes === 0 && state !== "running",
+        abort,
+        `closing the pane to end ${run}`,
+      )
+    }
 
     for (const each of await client.terminals.list()) {
       if (each.kind === "run" && each.conversationId === chatId) {
