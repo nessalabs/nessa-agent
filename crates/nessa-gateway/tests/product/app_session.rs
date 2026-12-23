@@ -18,7 +18,7 @@ fn spec_appright_001_every_method_open_to_an_app_is_a_real_product_method() {
         .map(|method| method.as_str())
         .filter(|method| right_of(method).is_some())
         .collect();
-    assert_eq!(open.len(), 41);
+    assert_eq!(open.len(), 50);
     for method in open {
         assert!(action_for_method(method).is_some(), "{method}");
     }
@@ -40,6 +40,11 @@ fn spec_appright_001_what_is_the_persons_alone_has_no_right() {
         "terminal.open",
         "workspace.publish",
         "channel.setDefaults",
+        "agents.subscribe",
+        "agentAccount.list",
+        "agentAccount.setKey",
+        "modelAccount.setKey",
+        "agent37.save",
     ] {
         assert!(action_for_method(method).is_some(), "{method}");
         assert_eq!(right_of(method), None, "{method}");
@@ -91,6 +96,29 @@ fn everywhere(asks: &[AppCallAsk]) -> Result<Asked, &'static str> {
         reach: AppRightReach::Everywhere,
         asks: asks.to_vec(),
     })
+}
+
+#[test]
+fn spec_appright_011_changing_an_agent_reaches_everywhere_and_seeing_one_does_not() {
+    for method in ["agents.list", "agents.describe", "agents.runtimeStatus"] {
+        assert_eq!(asked(&mut frame(method, json!({})), None), own(&[]));
+    }
+    for method in [
+        "agents.setEnabled",
+        "agents.setExecutablePath",
+        "agents.setLaunchSource",
+        "agents.applyLaunchSources",
+        "agents.setNativeHooks",
+        "agents.recheckRuntimes",
+    ] {
+        let mut request = frame(method, json!({ "agent": "codex" }));
+        assert_eq!(
+            asked(&mut request, Some("ch_aaaaaaaaaa")),
+            everywhere(&[]),
+            "{method}"
+        );
+        assert_eq!(target(&request).as_deref(), Some("codex"));
+    }
 }
 
 /// A request's asks are named for policy (`app_call.shape`, which refuses
@@ -270,4 +298,30 @@ fn spec_appchats_005_a_change_refused_as_not_there_is_a_refusal_and_a_read_is_no
     }
     let away = failure("1", "unavailable");
     assert!(!refused_a_change("conversation.send", &away));
+}
+
+#[test]
+fn spec_appright_011_a_refused_agent_change_is_a_refusal_and_a_failure_is_not() {
+    for code in [
+        "agent_executable_invalid",
+        "agent_runtime_managed",
+        "launch_changed",
+        "not_a_catalog_agent",
+        "rate_limited",
+    ] {
+        let response = failure("1", code);
+        for method in [
+            "agents.setExecutablePath",
+            "agents.setEnabled",
+            "agents.setLaunchSource",
+            "agents.recheckRuntimes",
+        ] {
+            assert!(refused_a_change(method, &response), "{method} {code}");
+        }
+        assert!(!refused_a_change("agents.runtimeStatus", &response));
+        assert!(!refused_a_change("conversation.send", &response));
+    }
+    for code in ["temporarily_unavailable", "invalid_request"] {
+        assert!(!refused_a_change("agents.setEnabled", &failure("1", code)));
+    }
 }

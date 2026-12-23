@@ -7,7 +7,8 @@
     "artifacts": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] },
     "records": { "read": ["own"], "change": ["own"] },
     "workspace": { "read": ["everywhere"], "change": ["own", "everywhere"] },
-    "usage": { "read": ["everywhere"], "change": ["everywhere"] }
+    "usage": { "read": ["everywhere"], "change": ["everywhere"] },
+    "agents": { "read": ["own"], "change": ["everywhere"] }
   },
   "methods": {
     "session.authenticate": {
@@ -626,30 +627,35 @@
     "agents.list": {
       "params": null,
       "grant": "server.read",
+      "right": "agents.read",
       "lane": "requests",
       "result": "AgentsListResult"
     },
     "agents.describe": {
       "params": null,
       "grant": "server.read",
+      "right": "agents.read",
       "lane": "requests",
       "result": "AgentsDescribeResult"
     },
     "agents.applyLaunchSources": {
       "params": "AgentsApplyLaunchSourcesParams",
       "grant": "credential.manage",
+      "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsApplyLaunchSourcesResult"
     },
     "agents.setLaunchSource": {
       "params": "AgentsSetLaunchSourceParams",
       "grant": "credential.manage",
+      "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsSetLaunchSourceResult"
     },
     "agents.setNativeHooks": {
       "params": "AgentsSetNativeHooksParams",
       "grant": "credential.manage",
+      "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsSetNativeHooksResult"
     },
@@ -668,24 +674,28 @@
     "agents.runtimeStatus": {
       "params": null,
       "grant": "server.read",
+      "right": "agents.read",
       "lane": "requests",
       "result": "AgentsRuntimeStatusResult"
     },
     "agents.recheckRuntimes": {
       "params": "AgentsRecheckRuntimesParams",
       "grant": "runtime.manage",
+      "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsRecheckRuntimesResult"
     },
     "agents.setExecutablePath": {
       "params": "AgentsSetExecutablePathParams",
       "grant": "runtime.manage",
+      "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsSetExecutablePathResult"
     },
     "agents.setEnabled": {
       "params": "AgentsSetEnabledParams",
       "grant": "runtime.manage",
+      "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsSetEnabledResult"
     },

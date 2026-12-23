@@ -3198,6 +3198,104 @@ mod admission {
         }
     }
 
+    fn hooked(gateway: &Gateway) -> (ProductRouteState, std::path::PathBuf) {
+        struct Now;
+        impl nessa_auth::application::ports::Clock for Now {
+            fn unix_milliseconds(&self) -> u64 {
+                1
+            }
+        }
+        let folder = gateway.folder.path().join("hooks");
+        let hooks = crate::agents::infrastructure::NativeHooksPreferences::open(
+            folder.clone(),
+            Arc::new(Now),
+        )
+        .unwrap();
+        let state = gateway
+            .started_unchecked()
+            .with_native_hooks(hooks)
+            .with_caller_kinds(gateway.registry.clone());
+        (state, folder.join("audit").join("native-hooks"))
+    }
+
+    #[tokio::test]
+    async fn spec_appright_011_an_app_that_sees_agents_changes_none() {
+        let gateway = with_an_app_that(AppRight::AgentsRead).await;
+        let (state, audit) = hooked(&gateway);
+        let (mut peer, ready) = gateway.sign_in_to(state).await;
+        assert_eq!(
+            ready["payload"]["methods"],
+            json!(["agents.list", "agents.describe", "agents.runtimeStatus"])
+        );
+        for method in ["agents.describe", "agents.runtimeStatus"] {
+            assert_eq!(
+                code_asked(&mut peer, method, method, json!({})).await,
+                "answered"
+            );
+        }
+        let on = json!({ "requestId": "h1", "agent": "claude", "enabled": true });
+        assert_eq!(
+            code_asked(&mut peer, "set", "agents.setNativeHooks", on).await,
+            "forbidden"
+        );
+        assert!(!audit.exists() || std::fs::read_dir(&audit).unwrap().next().is_none());
+        let records = gateway.journal.settled(2).await;
+        assert_eq!(denials(&records), ["agents.setNativeHooks"]);
+        let denied = records.last().unwrap().app.as_ref().unwrap();
+        assert_eq!(denied.acts_for.as_str(), "owner");
+        assert_eq!(denied.target.as_deref(), Some("claude"));
+    }
+
+    #[tokio::test]
+    async fn spec_appright_011_an_app_that_changes_agents_is_recorded_as_itself() {
+        let gateway = with_an_app_that(AppRight::AgentsChangeEverywhere).await;
+        let (state, audit) = hooked(&gateway);
+        let (mut peer, ready) = gateway.sign_in_to(state).await;
+        assert_eq!(ready["ok"], true, "{ready}");
+        for method in ["agents.describe", "agents.setNativeHooks"] {
+            assert!(
+                ready["payload"]["methods"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!(method)),
+                "{ready}"
+            );
+        }
+        assert_eq!(
+            code_asked(&mut peer, "see", "agents.describe", json!({})).await,
+            "answered"
+        );
+        let on = json!({ "requestId": "h1", "agent": "claude", "enabled": true });
+        let set = asked_of(&mut peer, "set", "agents.setNativeHooks", on).await;
+        assert_eq!(set["payload"]["enabled"], true, "{set}");
+        let principal = gateway
+            .registry
+            .app_principal_for(
+                &OrganizationId::new("organization").unwrap(),
+                &AudienceId::new("gateway").unwrap(),
+                &ExtensionAppId::new("notes").unwrap(),
+            )
+            .unwrap();
+        let initiators: Vec<Value> = std::fs::read_dir(audit)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.extension().is_some_and(|kind| kind == "json"))
+            .map(|path| {
+                let record: Value =
+                    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+                record["initiator"].clone()
+            })
+            .collect();
+        assert_eq!(initiators.len(), 2);
+        for initiator in initiators {
+            assert_eq!(initiator["kind"], "integration", "{initiator}");
+            assert!(
+                initiator.to_string().contains(principal.as_str()),
+                "{initiator}"
+            );
+        }
+    }
+
     #[tokio::test]
     async fn spec_appchats_004_a_permission_turned_off_ends_a_session_at_its_next_call() {
         let gateway = with_an_app_that(AppRight::ChatsChangeEverywhere).await;

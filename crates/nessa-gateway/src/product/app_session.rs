@@ -7,17 +7,18 @@ use futures_util::{Sink, Stream, StreamExt};
 use nessa_auth::application::app_credential::AppCredentialBinding;
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{
-    AdmitAppCall, AppCallAsk, AppCallFacts, AuthenticateAppSession, ReadCurrentAppSession,
-    ScopedAppSession,
+    AdmitAppCall, AppCallAsk, AppCallFacts, AuthenticateAppSession, AuthenticatedSession,
+    ReadCurrentAppSession, ScopedAppSession,
 };
 use nessa_protocol::product::generated::{
-    ApprovalMode, AppsErrorCode, ConversationCreateParams, ProductMethod,
+    AgentRuntimeCommandErrorCode, ApprovalMode, AppsErrorCode, ConversationCreateParams,
+    ProductMethod,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_sdk::domain::agent_execution::executions::Initiation;
 use nessa_timer::clock::{interval, timeout};
 use nessa_types::app_identity::ExtensionAppId;
-use nessa_types::app_rights::{AppMethodRight, AppRightReach};
+use nessa_types::app_rights::{AppMethodRight, AppRightAccess, AppRightGroup, AppRightReach};
 use serde_json::Value;
 use tokio::time::MissedTickBehavior;
 
@@ -389,6 +390,7 @@ fn target(frame: &RequestFrame) -> Option<String> {
     let named = match frame.method.as_str() {
         "conversation.fork" => frame.params.get("sourceConversationId"),
         "workspace.arrange" => frame.params.pointer("/action/conversationId"),
+        method if method.starts_with("agents.") => frame.params.get("agent"),
         _ => frame.params.get("conversationId"),
     };
     named
@@ -398,30 +400,33 @@ fn target(frame: &RequestFrame) -> Option<String> {
 }
 
 fn refused_a_change(method: &str, response: &OutgoingMessage) -> bool {
-    [
-        "conversation.create",
-        "conversation.fork",
-        "conversation.stop",
-        "conversation.send",
-        "conversation.steer",
-        "artifact.revise",
-        "artifact.unpublish",
-        "artifact.comment",
-        "artifact.reply",
-        "artifact.resolve",
-        "attachment.begin",
-    ]
-    .contains(&method)
-        && [
+    let codes: &[&str] = match right_of(method) {
+        Some(AppMethodRight {
+            group: AppRightGroup::Chats | AppRightGroup::Artifacts,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
             "conversation_not_found",
             "conversation_deleted",
             "channel_not_found",
             "capabilities_refused",
             "app_limit_reached",
             "revoked",
-        ]
-        .iter()
-        .any(|code| refused_with(response, code))
+        ],
+        Some(AppMethodRight {
+            group: AppRightGroup::Agents,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
+            AgentRuntimeCommandErrorCode::AgentExecutableInvalid.as_str(),
+            AgentRuntimeCommandErrorCode::AgentRuntimeManaged.as_str(),
+            AgentRuntimeCommandErrorCode::LaunchChanged.as_str(),
+            AgentRuntimeCommandErrorCode::NotACatalogAgent.as_str(),
+            AgentRuntimeCommandErrorCode::RateLimited.as_str(),
+        ],
+        _ => &[],
+    };
+    codes.iter().any(|code| refused_with(response, code))
 }
 
 async fn dispatch(
@@ -432,66 +437,59 @@ async fn dispatch(
     client: &str,
     own_project: Option<&str>,
 ) -> OutgoingMessage {
-    if frame.method == "artifact.save" {
-        return super::app_artifacts::save(state, session, frame).await;
-    }
-    match frame.method.as_str() {
-        "artifact.read" => {
-            return super::attachment::dispatch_read(state, session.app_identity(), frame).await
+    let Some((method, right)) = ProductMethod::parse(&frame.method)
+        .and_then(|method| method.right().map(|right| (method, right)))
+    else {
+        return failure(&frame.id, "forbidden");
+    };
+    let app = session.app_identity();
+    match right.group {
+        AppRightGroup::Agents => super::socket::agents(state, app, method, frame).await,
+        AppRightGroup::Artifacts => match method {
+            ProductMethod::ArtifactSave => super::app_artifacts::save(state, session, frame).await,
+            ProductMethod::ArtifactRead => {
+                super::attachment::dispatch_read(state, app, frame).await
+            }
+            ProductMethod::ArtifactLibrary => {
+                super::artifact_library::dispatch(state, app, frame).await
+            }
+            ProductMethod::AttachmentBegin => super::attachment::dispatch(state, app, frame).await,
+            ProductMethod::AttachmentWrite => super::attachment::dispatch_write(state, frame).await,
+            _ => in_chats(state, app, frame, client).await,
+        },
+        AppRightGroup::Workspace if method == ProductMethod::ReferenceOpen => {
+            super::app_references::open(state, session, frame).await
         }
-        "artifact.library" => {
-            return super::artifact_library::dispatch(state, session.app_identity(), frame).await
-        }
-        "attachment.begin" => {
-            return super::attachment::dispatch(state, session.app_identity(), frame).await
-        }
-        "attachment.write" => return super::attachment::dispatch_write(state, frame).await,
-        _ => {}
-    }
-    if frame.method == "reference.open" {
-        return super::app_references::open(state, session, frame).await;
-    }
-    if frame.method.starts_with("record.") {
-        return super::app_records::dispatch(state, session, frame).await;
-    }
-    if frame.method.starts_with("issue.") {
-        let Some(project) = own_project else {
-            return failure(&frame.id, "forbidden");
-        };
-        return super::issues::dispatch_for_app(state, session, journal, project, frame).await;
-    }
-    match ProductMethod::parse(&frame.method) {
-        Some(ProductMethod::UsageSummary) => {
-            return super::usage::dispatch(state, session.app_identity(), frame).await;
-        }
-        Some(
-            method @ (ProductMethod::BudgetList
-            | ProductMethod::BudgetSet
-            | ProductMethod::BudgetRemove
-            | ProductMethod::ModelUsageList),
-        ) => {
-            return super::budgets::dispatch(state, session.app_identity(), method, frame).await;
-        }
-        Some(ProductMethod::WorkspaceRead) => {
+        AppRightGroup::Workspace if method == ProductMethod::WorkspaceRead => {
             let person = session.binding().person();
-            return super::workspace::read(state, session.app_identity(), Some(person), frame)
-                .await;
+            super::workspace::read(state, app, Some(person), frame).await
         }
-        Some(ProductMethod::WorkspaceArrange | ProductMethod::WorkspaceClosePane) => {
+        AppRightGroup::Workspace => {
             let person = session.binding().person();
-            return super::workspace::control(state, session.app_identity(), Some(person), frame)
-                .await;
+            super::workspace::control(state, app, Some(person), frame).await
         }
-        _ => {}
+        AppRightGroup::Records => super::app_records::dispatch(state, session, frame).await,
+        AppRightGroup::Issues => match own_project {
+            Some(project) => {
+                super::issues::dispatch_for_app(state, session, journal, project, frame).await
+            }
+            None => failure(&frame.id, "forbidden"),
+        },
+        AppRightGroup::Usage if method == ProductMethod::UsageSummary => {
+            super::usage::dispatch(state, app, frame).await
+        }
+        AppRightGroup::Usage => super::budgets::dispatch(state, app, method, frame).await,
+        AppRightGroup::Chats => in_chats(state, app, frame, client).await,
     }
-    super::conversation::dispatch_from(
-        state,
-        session.app_identity(),
-        frame,
-        Initiation::owner(),
-        Some(client),
-    )
-    .await
+}
+
+async fn in_chats(
+    state: &ProductRouteState,
+    app: &AuthenticatedSession,
+    frame: RequestFrame,
+    client: &str,
+) -> OutgoingMessage {
+    super::conversation::dispatch_from(state, app, frame, Initiation::owner(), Some(client)).await
 }
 
 /// A new conversation that names no approval mode is given `auto`, never
