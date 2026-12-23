@@ -124,8 +124,10 @@ file in `crates/nessa-gateway/src/product` at a time.
    happened. Match every error of the port by name, so that a new one doesn't compile
    until somebody has decided. When a store may have saved the change before it failed, answer
    `Unknown` or `UnknownShared`.
-6. **List the methods in `routes()`.** A method that may take longer than two
-   minutes, or is an app's call, names its deadline there with `on_within`.
+6. **List the methods in `routes()`.** Its time limit comes from the contract
+   ([CONTRACT-022](method-contract.md)). A method that may take longer than 25
+   seconds says so in `answeredWithin` in `protocol/product/method-facts.json`;
+   the client then waits for it too.
 7. **Change the owner in the gateway.** Add the methods to `answered_by_areas!`
    in `areas.rs`, take them out of the big match in `socket.rs`, and delete the
    old file with what only it used from `ProductRouteState`. Update what named

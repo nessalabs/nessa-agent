@@ -1,17 +1,16 @@
 use std::collections::BTreeMap;
 use std::marker::PhantomData;
 use std::sync::Arc;
+#[cfg(feature = "test-support")]
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use nessa_gateway_frame_core::{Does, Said};
-use nessa_product_values::{ErrorCode, Method, ProductLane};
+use nessa_product_values::{ErrorCode, Method, ProductLane, TimeLimit};
 use serde_json::{Map, Value};
 
 use crate::caller::Caller;
 use crate::handle::{Handle, Refused};
-
-pub const ANSWER_DEADLINE: Duration = Duration::from_secs(120);
 
 #[derive(Clone, Default)]
 pub struct Routes {
@@ -25,22 +24,26 @@ impl Routes {
 
     #[must_use]
     pub fn on<M: Method, A: Handle<M> + 'static>(self, area: &Arc<A>) -> Self {
-        assert!(
-            !matches!(M::LANE, ProductLane::AppCalls),
-            "{} stops at its deadline, so its area names it",
-            M::NAME
-        );
-        self.on_within::<M, A>(area, ANSWER_DEADLINE)
+        self.on_limited::<M, A>(area, M::ANSWERED_WITHIN)
     }
 
+    #[cfg(feature = "test-support")]
     #[must_use]
     pub fn on_within<M: Method, A: Handle<M> + 'static>(
-        mut self,
+        self,
         area: &Arc<A>,
         deadline: Duration,
     ) -> Self {
+        self.on_limited::<M, A>(area, TimeLimit::Always(deadline))
+    }
+
+    fn on_limited<M: Method, A: Handle<M> + 'static>(
+        mut self,
+        area: &Arc<A>,
+        answered_within: TimeLimit,
+    ) -> Self {
         self.put(Route {
-            deadline,
+            answered_within,
             start: Some(Arc::new(Typed {
                 area: area.clone(),
                 method: PhantomData::<fn() -> M>,
@@ -108,7 +111,7 @@ pub(crate) struct Route {
     pub(crate) name: &'static str,
     pub(crate) does: Does,
     pub(crate) lane: ProductLane,
-    pub(crate) deadline: Duration,
+    pub(crate) answered_within: TimeLimit,
     pub(crate) start: Option<Arc<dyn Start>>,
 }
 
@@ -122,7 +125,7 @@ impl Route {
                 Does::Reads
             },
             lane: M::LANE,
-            deadline: ANSWER_DEADLINE,
+            answered_within: M::ANSWERED_WITHIN,
             start: None,
         }
     }

@@ -1,49 +1,17 @@
-use nessa_protocol::product_contract::generated::{
-    MCP_APP_CALL_TIMEOUT_MS, MCP_APP_REVIEW_DEADLINE_MS,
-};
-use serde::Deserialize;
 use std::time::Duration;
 
-const BUDGETS_JSON: &str =
-    include_str!("../../../../../protocol/defaults/agent-startup-budgets.json");
+use nessa_product_values::TimeLimit;
+use nessa_protocol::product::generated::{product_method, ProductMethod};
+use serde_json::Value;
 
-#[derive(Deserialize)]
-struct Budgets {
-    deletion: Deletion,
-    client: Client,
-    workspace: Workspace,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Deletion {
-    worst_case_ms: u64,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Client {
-    margin_ms: u64,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Workspace {
-    connect_ms: u64,
-}
-
-fn budgets() -> Budgets {
-    serde_json::from_str(BUDGETS_JSON).expect("agent startup budgets must parse")
-}
-
-/// The wait for `nessa call` and `nessa mcp`.
-pub fn surface_call_budget() -> Duration {
-    let table = budgets();
-    let margin = Duration::from_millis(table.client.margin_ms);
-    let delete = Duration::from_millis(table.deletion.worst_case_ms).saturating_add(margin);
-    let workspace = Duration::from_millis(table.workspace.connect_ms).saturating_add(delete);
-    let app_call = Duration::from_millis(MCP_APP_REVIEW_DEADLINE_MS)
-        .saturating_add(Duration::from_millis(MCP_APP_CALL_TIMEOUT_MS))
-        .saturating_add(margin);
-    workspace.max(app_call)
+/// How long `nessa call` and `nessa mcp` wait for one call. It is never less
+/// than the wait for an app's call: the gateway holds only the methods that
+/// come through its one way in to their own limit.
+pub fn surface_call_wait(method: &str, params: &Value) -> Duration {
+    let own = product_method(method).map_or(TimeLimit::Ordinary, ProductMethod::answered_within);
+    own.wait_for(params).max(
+        ProductMethod::McpCallTool
+            .answered_within()
+            .wait_for(params),
+    )
 }

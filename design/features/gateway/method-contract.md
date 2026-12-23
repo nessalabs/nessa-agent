@@ -105,6 +105,8 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: a-refusal-says-whether-it-may-have-happened, the-schema-spells-the-same-two-answers
 - **CONTRACT-020**: What a refusal says follows [GWCALL-002](gateway-call.md): `no` when the method changes nothing, when its handler was not reached, or when the handler knows; `unknown` otherwise. It holds the same for a person, for an installed app, for a visitor and for the bridge to a person's own gateway. A call made before signing in did nothing; a refused sign-in is `unknown`.
   Required scenarios: a-change-that-reached-its-handler-may-have-happened, a-handler-that-cannot-tell-leaves-a-change-unknown, an-app-is-told-whether-a-refused-call-may-have-happened, a-call-before-sign-in-did-nothing-and-a-refused-sign-in-may-have, the-window-cannot-send-session-or-guest-methods-or-the-bridge-ids, reads-answered-outside-the-router-change-nothing, a-method-that-is-not-built-yet-did-nothing, a-visitor-is-told-whether-a-refused-call-may-have-happened
+- **CONTRACT-022**: How long the gateway may work on a call is said once for each method, in `method-facts.json`, and a method that says nothing has the ordinary time. The gateway's one way in stops waiting then, and every client that reads the table waits that long and the travel time, so an answer the gateway still gives is not missed. A limit that somebody else owns, such as a chat's deletion, is named there and not written again. A call's params may decide it. A method whose work is stopped at the limit must say one.
+  Required scenarios: a-limit-with-an-owner-is-named, only-a-real-limit, both-sides-have-the-limits, the-params-decide, the-way-in-waits-for-the-methods-own-limit, a-client-waits-longer-than-the-gateway-works, nessa-call-waits-as-long-as-the-method-says
 
 ## Checks
 
@@ -113,6 +115,7 @@ of the wire, and the compiler should tell them when they disagree.
 | CONTRACT-006, 010 to 018 | `scripts/product-protocol/method-facts.test.mjs` |
 | CONTRACT-001, 006, 007, 008, 010 | `scripts/product-protocol/method-types.test.mjs` |
 | CONTRACT-001, 002 | `crates/nessa-protocol/tests/product_methods.rs` |
+| CONTRACT-022 | `scripts/product-protocol/time-limits.test.mjs`, `crates/nessa-product-values/tests/values.rs`, `crates/nessa-gateway-frame/tests/way_in.rs`, `crates/nessa-gateway/tests/cli/surface.rs`, `packages/nessa-client/src/domain/method-waits.test.ts` |
 | CONTRACT-019 | `crates/nessa-protocol/src/protocol/frames.rs` |
 | CONTRACT-020 | `crates/nessa-gateway/src/product/refusals.rs`, `socket.rs`, `not_available.rs`, `tests/product/socket/installed_apps.rs`, `tests/product/socket/session_journal.rs`, `tests/product/socket/writer.rs`, `tests/product/socket/subscriptions.rs`, `subscriptions/close.rs`, `subscriptions/binding.rs`, `src/product/guest_bridge_route_tests.rs` |
 | CONTRACT-003, 004, 005, 017 | `crates/nessa-product-values/tests/values.rs` |

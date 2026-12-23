@@ -32,6 +32,11 @@ import { errorEnumByMethod } from "./product-protocol/method-errors.mjs"
 import { methodGroups, typescriptGroups } from "./product-protocol/method-groups.mjs"
 import { methodFacts, typescriptMethodRules } from "./product-protocol/method-facts.mjs"
 import {
+  commonTimeLimits,
+  ownedTimeLimits,
+  rustTimeLimit,
+} from "./product-protocol/time-limits.mjs"
+import {
   methodTypeName,
   rustMethodTypes,
   rustValues,
@@ -120,22 +125,13 @@ const factTable = JSON.parse(
   readFileSync(resolve(root, "protocol/product/method-facts.json"), "utf8"),
 )
 for (const key of Object.keys(factTable))
-  if (!["methods", "sharedErrorDetails"].includes(key))
+  if (!["methods", "sharedErrorDetails", "timeLimits"].includes(key))
     throw new Error(`Unknown key ${key} in protocol/product/method-facts.json`)
 const errorFields = sharedErrorFields(
   factTable.sharedErrorDetails,
   sharedErrors,
   schema.$defs,
 )
-const facts = methodFacts({
-  facts: factTable.methods,
-  sharedErrors,
-  methods: productMethods,
-  errorEnums: errorEnumByMethod(Object.keys(productMethods), schema.$defs),
-  defs: schema.$defs,
-  hints: surfaceHints,
-  names,
-})
 const readyMethods = Object.keys(productMethods).filter(
   (method) => method !== manifest.handshakeMethod,
 )
@@ -259,6 +255,26 @@ mcpServerInspect.requestDeadlineMs =
   mcpServerInspect.deadlineMs + mcpServerInspect.clientAllowanceMs
 if (mcpServerInspect.requestDeadlineMs > 2_147_483_647)
   throw new Error("MCP server inspection deadline exceeds the runtime timer range")
+
+const timeLimits = {
+  common: commonTimeLimits(factTable.timeLimits),
+  owned: ownedTimeLimits(
+    { passiveReadTiming, mcpAppCallTiming, mcpServerInspect },
+    JSON.parse(
+      readFileSync(resolve(root, "protocol/defaults/agent-startup-budgets.json"), "utf8"),
+    ),
+  ),
+}
+const facts = methodFacts({
+  timeLimits,
+  facts: factTable.methods,
+  sharedErrors,
+  methods: productMethods,
+  errorEnums: errorEnumByMethod(Object.keys(productMethods), schema.$defs),
+  defs: schema.$defs,
+  hints: surfaceHints,
+  names,
+})
 
 // The rules for a stored MCP server, owned by the SDK (StdioMcpServer::problem,
 // problem_in and McpServerLaunch::problem) and published as schema data so the
@@ -476,7 +492,7 @@ function doc(description) {
 let ts =
   "/* eslint-disable */\n/* Generated from protocol/product/v1.json and manifest.json. Do not edit. */\n"
 let rs =
-  "//! Generated from protocol/product/v1.json and manifest.json. Do not edit.\n//! Bounds are validated at the transport boundary; these are payload types only.\n//! Variant names are the schema's wire spellings, so a shared prefix is the wire's.\n#![allow(dead_code, clippy::enum_variant_names)]\nuse nessa_product_values::{Method, ProductLane};\nuse serde::{Deserialize, Serialize};\nuse serde_json::Value;\nuse super::methods;\n"
+  "//! Generated from protocol/product/v1.json and manifest.json. Do not edit.\n//! Bounds are validated at the transport boundary; these are payload types only.\n//! Variant names are the schema's wire spellings, so a shared prefix is the wire's.\n#![allow(dead_code, clippy::enum_variant_names)]\nuse std::time::Duration;\n\nuse nessa_product_values::{Method, ProductLane, TimeLimit};\nuse serde::{Deserialize, Serialize};\nuse serde_json::Value;\nuse super::methods;\n"
 // ConversationErrorCode is named by MCP app audit — a refused call, an app's
 // message answered and not sent — and by the product wire.
 // It has no payload field, so it is published here with the other outcome
@@ -1377,7 +1393,7 @@ const formattedMethods = spawnSync("rustfmt", ["--edition", "2021"], {
 })
 if (formattedMethods.status !== 0) throw new Error(formattedMethods.stderr)
 const formattedValues = spawnSync("rustfmt", ["--edition", "2021"], {
-  input: rustValues(sharedErrors, productLanes, errorFields),
+  input: rustValues(sharedErrors, productLanes, errorFields, timeLimits.common),
   encoding: "utf8",
 })
 if (formattedValues.status !== 0) throw new Error(formattedValues.stderr)
@@ -1389,7 +1405,7 @@ const methodMapTs = await format(
   },
 )
 const methodRulesTs = await format(
-  `/* eslint-disable */\n/* Generated from protocol/product/method-facts.json. Do not edit. */\n${typescriptMethodRules(facts)}`,
+  `/* eslint-disable */\n/* Generated from protocol/product/method-facts.json. Do not edit. */\n${typescriptMethodRules(facts, timeLimits.common)}`,
   {
     ...(await resolveConfig(resolve(root, "prettier.config.js"))),
     parser: "typescript",
@@ -1646,6 +1662,20 @@ impl ProductMethod {
     pub const fn lane(self) -> ProductLane {
         match self {
             ${entries.map(([method, spec]) => `ProductMethod::${methodTypeName(method)} => ProductLane::${methodTypeName(spec.lane)},`).join("\n            ")}
+        }
+    }
+
+    /// How long the gateway may work on a call.
+    pub const fn answered_within(self) -> TimeLimit {
+        match self {
+            ${entries
+              .filter(([method]) => facts[method].answeredWithin !== undefined)
+              .map(
+                ([method]) =>
+                  `ProductMethod::${methodTypeName(method)} => ${rustTimeLimit(facts[method].answeredWithin)},`,
+              )
+              .join("\n            ")}
+            _ => TimeLimit::Ordinary,
         }
     }
 

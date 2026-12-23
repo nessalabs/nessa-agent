@@ -40,11 +40,13 @@ Sources:
   every plugin moves once, in that step.
 - Four methods declare no result in the manifest, `server.health` among them, so
   their answers are `unknown` here. Naming the results is the contract's part.
-- How long a method may take is one table in `domain/method-waits.ts`. The class
-  of today and the groups both read it, and so does opening a subscription.
-- `conversation.send` is not in that table. Whether it has to start a workspace
-  is not in its parameters, so a caller who knows passes
-  `timeoutMs: conversationWorkspaceTimeoutMs`.
+- How long a method may take comes from the contract's table
+  ([CONTRACT-022](../gateway/method-contract.md)), read in
+  `domain/method-waits.ts`. The class of today and the groups both read it, and so
+  does opening a subscription.
+- Whether `conversation.send` has to start a workspace first is not in its
+  parameters, so its wait is always the long one. A caller who knows that no
+  workspace has to start can pass a shorter `timeoutMs`; the class of today does.
 - Sending a file's bytes and fetching an app's resource go over HTTP and are no
   methods of the contract. They stay with today's class until its screens move.
 

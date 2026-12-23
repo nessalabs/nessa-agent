@@ -1,4 +1,5 @@
 import { errorEnumByMethod } from "./method-errors.mjs"
+import { rustTimeLimit } from "./time-limits.mjs"
 
 export function methodTypeName(method) {
   return method
@@ -44,6 +45,7 @@ impl Method for ${name} {
     const CHANGES: bool = ${facts[method].changes};
     const LANE: ProductLane = ProductLane::${methodTypeName(lane)};
     const GRANT: Option<&'static str> = ${grant === null ? "None" : `Some(${JSON.stringify(grant)})`};
+    const ANSWERED_WITHIN: TimeLimit = ${rustTimeLimit(facts[method].answeredWithin)};
     type Params = ${params === null ? "NoParams" : path(params)};
     type Answer = ${answer};
     type Error = ${listed.includes(method) ? `${name}Error` : error === null ? "UnlistedCode" : errorPath(error)};
@@ -51,7 +53,9 @@ impl Method for ${name} {
 `
   })
   return `#![allow(clippy::enum_variant_names)]
-use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane};
+use std::time::Duration;
+
+use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane, TimeLimit};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -156,7 +160,7 @@ export function sharedErrorFields(details, errors, defs) {
   )
 }
 
-export function rustValues(errors, lanes, fields) {
+export function rustValues(errors, lanes, fields, { ordinaryMs, travelMs }) {
   const variant = variantName
   const spelled = [...new Set(errors.map(({ code }) => code))]
   const pattern = (name) => `Self::${variant(name)}${fields[name] ? " { .. }" : ""}`
@@ -165,9 +169,17 @@ export function rustValues(errors, lanes, fields) {
       `Self::${variant(name)} { ${names.join(",")} } => Some(json!({ ${names.map((field) => `"${field}": ${field}`).join(",")} }))`,
   )
   return `//! Generated from protocol/product/manifest.json, method-facts.json and v1.json. Do not edit.
+use std::time::Duration;
+
 use serde_json::{json, Value};
 
 use crate::ErrorCode;
+
+/// How long the gateway may work on a call to a method that names no limit.
+pub const ORDINARY_TIME_LIMIT: Duration = Duration::from_millis(${ordinaryMs});
+
+/// How much longer than the gateway a client waits, for the way there and back.
+pub const TRAVEL_TIME: Duration = Duration::from_millis(${travelMs});
 
 /// An admission lane: the capacity a method waits in on the gateway. Each has
 /// its own, so a burst of one kind of request never takes another lane's place.

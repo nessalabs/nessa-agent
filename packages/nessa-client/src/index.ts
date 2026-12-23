@@ -714,7 +714,7 @@ export {
   type NessaCloudSignInState,
   type NessaCloudStatus,
 } from "./generated/product.js"
-export { conversationWorkspaceTimeoutMs } from "./domain/agent-budgets.js"
+export { conversationWorkspaceTimeoutMs } from "./domain/method-waits.js"
 export { NessaHeldFileError } from "./application/held-file-read.js"
 export { NessaMcpAppError } from "./application/mcp-app-call.js"
 export { NessaGithubError } from "./application/github-error.js"

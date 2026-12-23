@@ -1,5 +1,16 @@
+import { answeredWithin } from "./time-limits.mjs"
+
 const promises = ["safe", "remembered", "once"]
-const fields = ["changes", "repeat", "guard", "ends", "proofs", "requestIdOf", "errors"]
+const fields = [
+  "changes",
+  "repeat",
+  "guard",
+  "ends",
+  "proofs",
+  "requestIdOf",
+  "errors",
+  "answeredWithin",
+]
 const endingVerb = /^(delete|remove|revoke|cancel|close|end|deny)([A-Z]|$)/
 
 export function methodFacts({
@@ -10,6 +21,7 @@ export function methodFacts({
   names,
   sharedErrors,
   errorEnums,
+  timeLimits,
 }) {
   const shared = new Set(sharedErrors.map(({ code }) => code))
   for (const method of Object.keys(facts))
@@ -50,6 +62,14 @@ export function methodFacts({
       const params = methods[method].params
       const takes = params === null ? {} : (defs[params].properties ?? {})
       const required = params === null ? [] : (defs[params].required ?? [])
+      const within = answeredWithin(fact.answeredWithin, {
+        ...timeLimits,
+        takes,
+        required,
+        lane: methods[method].lane,
+        refuse,
+      })
+      if (within !== undefined) own.answeredWithin = within
       const reasons = [guard, ends, proofs].filter((reason) => reason !== undefined)
       const takesId = Object.hasOwn(takes, "requestId")
       if (requestIdOf !== undefined) {
@@ -120,11 +140,15 @@ export function changesWithoutRequestId(facts) {
   )
 }
 
-export function typescriptMethodRules(facts) {
+export function typescriptMethodRules(facts, { ordinaryMs, travelMs }) {
   const rows = Object.entries(facts)
     .filter(
-      ([, { changes, repeat, requestId, errors }]) =>
-        !changes || repeat !== "once" || requestId || errors !== undefined,
+      ([, { changes, repeat, requestId, errors, answeredWithin }]) =>
+        !changes ||
+        repeat !== "once" ||
+        requestId ||
+        errors !== undefined ||
+        answeredWithin !== undefined,
     )
     .map(([method, rule]) => `  ${JSON.stringify(method)}: ${JSON.stringify(rule)},`)
   return `/** What a caller may do about a method when its answer is lost. */
@@ -135,9 +159,21 @@ export interface ProductMethodRule {
   readonly requestId: boolean
   /** The codes this method adds to the ones any method may be refused with. Missing when they are not listed yet. */
   readonly errors?: readonly string[]
+  /** How long the gateway may work on it. Missing when that is the ordinary time. */
+  readonly answeredWithin?: ProductTimeLimit
 }
 
-/** A method missing here changes something, may happen twice when repeated and takes no request id. Its errors are not listed yet. */
+/** A time that holds for every call, only for a call that has one of the params in "with", or on top of the seconds a param says. */
+export interface ProductTimeLimit {
+  readonly ms: number
+  readonly with?: readonly string[]
+  readonly plusSeconds?: string
+}
+
+/** The time the gateway has for a method that names none, and how much longer than the gateway a client waits. */
+export const productTimeLimits = { ordinaryMs: ${ordinaryMs}, travelMs: ${travelMs} } as const
+
+/** A method missing here changes something, may happen twice when repeated and takes no request id. Its errors are not listed yet, and it has the ordinary time. */
 export const productMethodRules: { readonly [method: string]: ProductMethodRule } = {
 ${rows.join("\n")}
 }

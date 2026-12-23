@@ -2,13 +2,15 @@
 //! Bounds are validated at the transport boundary; these are payload types only.
 //! Variant names are the schema's wire spellings, so a shared prefix is the wire's.
 #![allow(dead_code, clippy::enum_variant_names)]
+use std::time::Duration;
+
 use super::methods;
 use crate::product_contract::generated::SessionCloseReason;
 use nessa_auth::application::dto::{
     CredentialGrantDto, CredentialMetadataDto, MembershipInputDto, PrincipalInputDto,
 };
 use nessa_auth::domain::pairing::{ConsentIntentId, DeviceKey, InvitationId};
-use nessa_product_values::{Method, ProductLane};
+use nessa_product_values::{Method, ProductLane, TimeLimit};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -19908,6 +19910,76 @@ impl ProductMethod {
             ProductMethod::ComputeStartJob => ProductLane::Requests,
             ProductMethod::ComputeReadJob => ProductLane::Requests,
             ProductMethod::ComputeStopJob => ProductLane::Controls,
+        }
+    }
+
+    /// How long the gateway may work on a call.
+    pub const fn answered_within(self) -> TimeLimit {
+        match self {
+            ProductMethod::ConversationCreate => {
+                TimeLimit::With(&["channelId", "environment"], Duration::from_millis(363000))
+            }
+            ProductMethod::ConversationRecordsHead => {
+                TimeLimit::Always(Duration::from_millis(40000))
+            }
+            ProductMethod::ConversationRecordsPage => {
+                TimeLimit::Always(Duration::from_millis(40000))
+            }
+            ProductMethod::ConversationSend => TimeLimit::Always(Duration::from_millis(363000)),
+            ProductMethod::ConversationSteer => TimeLimit::Always(Duration::from_millis(363000)),
+            ProductMethod::ConversationDelete => TimeLimit::Always(Duration::from_millis(243000)),
+            ProductMethod::ConversationCatalogueHead => {
+                TimeLimit::Always(Duration::from_millis(40000))
+            }
+            ProductMethod::ConversationCatalogueManifest => {
+                TimeLimit::Always(Duration::from_millis(40000))
+            }
+            ProductMethod::ConversationCatalogueResolve => {
+                TimeLimit::Always(Duration::from_millis(40000))
+            }
+            ProductMethod::McpCallTool => TimeLimit::Always(Duration::from_millis(370000)),
+            ProductMethod::McpReadResource => TimeLimit::Always(Duration::from_millis(370000)),
+            ProductMethod::McpSendMessage => TimeLimit::Always(Duration::from_millis(370000)),
+            ProductMethod::McpUpdateModelContext => {
+                TimeLimit::Always(Duration::from_millis(370000))
+            }
+            ProductMethod::McpServersInspect => TimeLimit::Always(Duration::from_millis(40000)),
+            ProductMethod::ConversationSubscribe => TimeLimit::Always(Duration::from_millis(40000)),
+            ProductMethod::ConversationSubscribeList => {
+                TimeLimit::Always(Duration::from_millis(40000))
+            }
+            ProductMethod::ConversationSubscribeEvents => {
+                TimeLimit::Always(Duration::from_millis(40000))
+            }
+            ProductMethod::ConversationPeek => TimeLimit::Always(Duration::from_millis(40000)),
+            ProductMethod::CloudBoxesCreate => TimeLimit::Always(Duration::from_millis(240000)),
+            ProductMethod::CloudBoxesEnsure => TimeLimit::Always(Duration::from_millis(240000)),
+            ProductMethod::CloudBoxesWake => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::CloudBoxesSleep => TimeLimit::Always(Duration::from_millis(60000)),
+            ProductMethod::CloudBoxesDelete => TimeLimit::Always(Duration::from_millis(60000)),
+            ProductMethod::ConversationWebhookCursor => {
+                TimeLimit::With(&["includeSourceHead"], Duration::from_millis(40000))
+            }
+            ProductMethod::IssueSubscribe => TimeLimit::Always(Duration::from_millis(40000)),
+            ProductMethod::PagePublish => TimeLimit::Always(Duration::from_millis(120000)),
+            ProductMethod::PageSetAccess => TimeLimit::Always(Duration::from_millis(120000)),
+            ProductMethod::PagePublishDraft => TimeLimit::Always(Duration::from_millis(120000)),
+            ProductMethod::PageCopy => TimeLimit::Always(Duration::from_millis(120000)),
+            ProductMethod::PageCheckOut => TimeLimit::Always(Duration::from_millis(120000)),
+            ProductMethod::ComputeAccounts => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::ComputeConnect => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::ComputeDisconnect => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::ComputeOffers => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::ComputeGroups => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::ComputeGroup => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::ComputeStart => TimeLimit::Always(Duration::from_millis(2700000)),
+            ProductMethod::ComputeStop => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::ComputeAddresses => TimeLimit::Always(Duration::from_millis(2700000)),
+            ProductMethod::ComputeRun => TimeLimit::Plus("seconds", Duration::from_millis(150000)),
+            ProductMethod::ComputeStartJob => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::ComputeReadJob => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::ComputeStopJob => TimeLimit::Always(Duration::from_millis(150000)),
+            _ => TimeLimit::Ordinary,
         }
     }
 

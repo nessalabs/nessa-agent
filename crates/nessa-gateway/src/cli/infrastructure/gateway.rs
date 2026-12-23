@@ -1,5 +1,5 @@
 //! CLI command interpretation over the shared bounded local product transport.
-use super::surface_call_budget;
+use super::surface_call_wait;
 use crate::browser_session::domain::value_objects::browser_actions;
 use crate::cli::application::{
     BrowserToken, CliError, Gateway, GatewayCallError, GatewayIdentity, TokenRequest,
@@ -37,7 +37,7 @@ pub struct LocalGateway {
     identity: GatewayIdentity,
     dial: Dial,
     caller: ProductCaller,
-    wait: Duration,
+    wait: Option<Duration>,
 }
 impl LocalGateway {
     pub fn connect(address: SocketAddr, credential_file: &Path) -> Result<Self, CliError> {
@@ -49,19 +49,15 @@ impl LocalGateway {
         credential_file: &Path,
         caller: ProductCaller,
     ) -> Result<Self, CliError> {
-        Self::open(
-            address,
-            credential_file.to_path_buf(),
-            caller,
-            surface_call_budget(),
-        )
+        Self::open(address, credential_file.to_path_buf(), caller, None)
     }
-    /// `wait` is how long one surface call may run before its outcome is unknown.
+    /// `wait` replaces how long one surface call may run before its outcome is
+    /// unknown.
     pub fn open(
         address: SocketAddr,
         credential: PathBuf,
         caller: ProductCaller,
-        wait: Duration,
+        wait: Option<Duration>,
     ) -> Result<Self, CliError> {
         Self::dial(
             Dial::Local {
@@ -78,13 +74,9 @@ impl LocalGateway {
         id_token: Zeroizing<String>,
         caller: ProductCaller,
     ) -> Result<Self, CliError> {
-        Self::dial(
-            Dial::Hosted { address, id_token },
-            caller,
-            surface_call_budget(),
-        )
+        Self::dial(Dial::Hosted { address, id_token }, caller, None)
     }
-    fn dial(dial: Dial, caller: ProductCaller, wait: Duration) -> Result<Self, CliError> {
+    fn dial(dial: Dial, caller: ProductCaller, wait: Option<Duration>) -> Result<Self, CliError> {
         let mut gateway = Self {
             client: None,
             identity: GatewayIdentity {
@@ -169,7 +161,9 @@ impl Gateway for LocalGateway {
         Ok(())
     }
     fn call(&mut self, method: &str, params: Value) -> Result<Value, GatewayCallError> {
-        let wait = self.wait;
+        let wait = self
+            .wait
+            .unwrap_or_else(|| surface_call_wait(method, &params));
         let outcome = {
             let client = self.live().map_err(GatewayCallError::Transport)?;
             client.exchange(method, params, wait)

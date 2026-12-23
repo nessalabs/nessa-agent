@@ -7,7 +7,7 @@ import { internalMethods, type pluginGroups } from "../generated/product-groups.
 import type { ProductMethods } from "../generated/product-methods.js"
 import { lastingConnectionContract } from "../ports/testing/connection-contract.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
-import { conversationWorkspaceTimeoutMs } from "../domain/agent-budgets.js"
+import { conversationWorkspaceTimeoutMs } from "../domain/method-waits.js"
 import { NessaAnswerShapeError } from "../protocol/product-shape.js"
 import { openNessaPage } from "./page-client.js"
 
