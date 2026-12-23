@@ -1234,7 +1234,8 @@ three runners if placed in the platform steps).
     its tests need a service or features of their own) gets a CI step and an
     entry with a reason in `NOT_SHARED` in `scripts/rust-packages.mjs`. A
     workflow step or package script that needs the list calls that script; it
-    never spells the crates out.
+    never spells the crates out. Cargo refuses a folder in `crates/` without a
+    `Cargo.toml`, so delete what a removed crate leaves behind.
   - **TypeScript (`scripts/ts-plan.mjs`).** Maps changed TS/JS files to affected
     `vitest related` suites plus `CROSS_BOUNDARY_TESTS` when shared contracts or
     configs change.

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-import { spawnSync } from "node:child_process"
-import { existsSync, readFileSync, readdirSync } from "node:fs"
+import { spawn } from "node:child_process"
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
+import { constants } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
@@ -21,8 +22,8 @@ export const NOT_SHARED = Object.freeze({
     "Tested beside the pinned agents, in a workflow of its own.",
   ),
   "nessa-app": elsewhere(
-    "release.yml",
-    "The desktop app needs system libraries and its own features. Elsewhere it is compiled, and only its updater key test runs.",
+    "scripts/check-desktop.mjs",
+    "The desktop app needs system libraries and features of its own.",
   ),
   "nessa-app-package": elsewhere("local-auth.yml", "Checked with all its features on."),
   "nessa-aws": elsewhere("local-auth.yml", "Once on Linux, in a step of its own."),
@@ -50,16 +51,12 @@ export const NOT_SHARED = Object.freeze({
     "local-auth.yml",
     "Answers differ on each system, so its own step runs before the shared ones.",
   ),
-  "nessa-mcp": elsewhere("local-auth.yml", "Once on Linux, in a step of its own."),
-  "nessa-policy-table": elsewhere(
-    "local-auth.yml",
-    "Once on Linux, in a step of its own.",
-  ),
+  "nessa-mcp": elsewhere("local-auth.yml", "In steps of its own, on Linux and macOS."),
   "nessa-postgres": elsewhere("store-contract.yml", "Its tests need a Postgres service."),
   "nessa-sandbox": elsewhere("local-auth.yml", "Once on Linux, in a step of its own."),
   "nessa-sandbox-runner": elsewhere(
     "sandbox-image.yml",
-    "Its tests need root inside the sandbox image.",
+    "Only its two root tests run, as root on Linux. No workflow runs the rest.",
   ),
   "nessa-secrets": elsewhere("local-auth.yml", "Once on Linux, in a step of its own."),
   "nessa-sql": elsewhere(
@@ -90,6 +87,8 @@ export function workspaceMembers(root = ROOT) {
   const listed = table.match(/^\s*members\s*=\s*\[([\s\S]*?)\]/m)
   if (!listed) throw new Error("the root Cargo.toml has no workspace members")
   const entries = [...listed[1].matchAll(/"([^"]+)"/g)].map((item) => item[1])
+  if (entries.length === 0 || /[^\s,]/.test(listed[1].replace(/"[^"]+"/g, "")))
+    throw new Error("the workspace members must be plain strings in double quotes")
   return entries.flatMap((entry) => folders(root, entry)).sort()
 }
 
@@ -98,7 +97,7 @@ function folders(root, entry) {
   if (parent)
     return readdirSync(join(root, parent))
       .map((name) => `${parent}/${name}`)
-      .filter((dir) => existsSync(join(root, dir, "Cargo.toml")))
+      .filter((dir) => statSync(join(root, dir)).isDirectory())
   if (/[*?[]/.test(entry))
     throw new Error(`rust-packages.mjs reads "folder/*" members only, not "${entry}"`)
   return [entry.replace(/\/+$/, "")]
@@ -106,6 +105,8 @@ function folders(root, entry) {
 
 export function workspacePackages(root = ROOT) {
   return workspaceMembers(root).map((dir) => {
+    if (!existsSync(join(root, dir, "Cargo.toml")))
+      throw new Error(`${dir} has no Cargo.toml: delete the folder if its crate is gone`)
     const manifest = readFileSync(join(root, dir, "Cargo.toml"), "utf8")
     const name = manifest.match(/^\[package\][^[]*?^\s*name\s*=\s*"([^"]+)"/ms)?.[1]
     if (!name) throw new Error(`${dir}/Cargo.toml has no package name`)
@@ -116,6 +117,7 @@ export function workspacePackages(root = ROOT) {
 export function packageGroups(packages) {
   const tested = packages.filter((name) => !Object.hasOwn(NOT_SHARED, name)).sort()
   const own = new Set([...AUTH_CRATES, ...SDK_CRATES])
+  if (tested.length === 0) throw new Error("no crate is left for the shared steps")
   return {
     tested,
     auth: [...AUTH_CRATES],
@@ -136,7 +138,16 @@ export function withPackages(command, names) {
   )
 }
 
-function main([group, ...command]) {
+function run(program, args) {
+  const child = spawn(program, args, { stdio: "inherit" })
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal))
+  return new Promise((resolve, reject) => {
+    child.on("error", reject)
+    child.on("exit", (code, signal) => resolve(code ?? 128 + constants.signals[signal]))
+  })
+}
+
+async function main([group, ...command]) {
   const groups = packageGroups(workspacePackages())
   if (!group || !Object.hasOwn(groups, group))
     throw new Error(
@@ -148,18 +159,16 @@ Prints the group as -p arguments, or runs the command with CRATES replaced by th
     return 0
   }
   const [program, ...args] = withPackages(command, groups[group])
-  const ran = spawnSync(program === "node" ? process.execPath : program, args, {
-    stdio: "inherit",
-  })
-  if (ran.error) throw ran.error
-  return ran.status ?? 1
+  return run(program === "node" ? process.execPath : program, args)
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  try {
-    process.exitCode = main(process.argv.slice(2))
-  } catch (error) {
-    console.error(error.message)
-    process.exitCode = 1
-  }
-}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  main(process.argv.slice(2)).then(
+    (code) => {
+      process.exitCode = code
+    },
+    (error) => {
+      console.error(error.message)
+      process.exitCode = 1
+    },
+  )

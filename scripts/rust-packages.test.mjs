@@ -21,6 +21,10 @@ const read = (path) => readFileSync(join(ROOT, path), "utf8")
 const workflows = readdirSync(join(ROOT, ".github/workflows")).filter((name) =>
   /\.ya?ml$/.test(name),
 )
+const calls = (script) =>
+  workflows.some((name) =>
+    read(`.github/workflows/${name}`).includes(`run: node ${script}`),
+  )
 const stepsTesting = (workflow, name) =>
   read(`.github/workflows/${workflow}`)
     .split("\n")
@@ -66,7 +70,10 @@ test("every crate is in the shared steps or left out by name with a reason", () 
 
 test("a crate left out is tested where its entry says", () => {
   for (const [name, { tests }] of Object.entries(NOT_SHARED)) {
-    if (tests) assert.ok(stepsTesting(tests, name).length > 0, `${tests}: ${name}`)
+    if (tests?.startsWith("scripts/")) {
+      assert.ok(calls(tests), `no workflow runs ${tests}`)
+      assert.match(read(tests), new RegExp(`\\["test", "-p", "${name}"`))
+    } else if (tests) assert.ok(stepsTesting(tests, name).length > 0, `${tests}: ${name}`)
     else
       for (const workflow of workflows)
         assert.deepEqual(stepsTesting(workflow, name), [], `${workflow}: ${name}`)
@@ -152,8 +159,9 @@ test("a job that checks out only some scripts has every script those import", ()
 test("members are read from folders and from a folder's crates", () => {
   const root = workspace(
     '[workspace]\nresolver = "2"\nmembers = ["crates/*", "app/"]\n\n[profile.dev]\n',
-    { "crates/b": "b", "crates/a": "a", "crates/leftover": null, app: "the-app" },
+    { "crates/b": "b", "crates/a": "a", app: "the-app" },
   )
+  writeFileSync(join(root, "crates/notes.txt"), "")
   assert.deepEqual(workspaceMembers(root), ["app", "crates/a", "crates/b"])
   assert.deepEqual(workspacePackages(root), ["the-app", "a", "b"])
 })
@@ -164,6 +172,35 @@ test("a workspace this script would read differently from Cargo is refused", () 
   refused('[workspace]\nmembers = ["a"]\nexclude = ["b"]\n', /exclude/)
   refused('[workspace]\nmembers = ["crates/nessa-*"]\n', /"crates\/nessa-\*"/)
   refused("[package]\n", /no workspace members/)
+  refused("[workspace]\nmembers = ['crates/a', \"app\"]\n", /double quotes/)
+  refused('[workspace]\nmembers = [ # see [1]\n  "app"]\n', /double quotes/)
+  refused("[workspace]\nmembers = []\n", /double quotes/)
+  const leftover = workspace('[workspace]\nmembers = ["crates/*"]\n', {
+    "crates/a": "a",
+    "crates/gone": null,
+  })
+  assert.throws(() => workspacePackages(leftover), /crates\/gone has no Cargo.toml/)
+  assert.throws(() => packageGroups([]), /no crate is left/)
+})
+
+test("the gateway's log filter quiets only the crates it names, and their cores", () => {
+  const filter = read("crates/nessa-gateway/src/core/logging.rs").match(
+    /DEFAULT_FILTER: &str = concat!\(([\s\S]*?)\n\);/,
+  )[1]
+  const levels = [...filter.matchAll(/"([\w:]+)=(\w+),?"/g)].map((each) => each.slice(1))
+  assert.deepEqual(levels[0], ["nessa_", "info"])
+  assert.ok(levels.length > 10)
+  const quiet = levels.filter(([, level]) => level !== "info").map(([target]) => target)
+  for (const name of workspacePackages().map((each) => each.replaceAll("-", "_"))) {
+    const nearest = levels
+      .map(([target]) => target)
+      .filter((target) => name.startsWith(target))
+      .sort((a, b) => b.length - a.length)[0]
+    assert.ok(
+      !quiet.includes(nearest) || [nearest, `${nearest}_core`].includes(name),
+      `${nearest} also quiets ${name}: give ${name} a line of its own in logging.rs`,
+    )
+  }
 })
 
 test("the word CRATES becomes the arguments, and must be there once", () => {
@@ -190,6 +227,10 @@ test("the command runs with the crates and its exit code is passed on", () => {
   )
   assert.equal(echo.stdout, `${packageArguments(auth)}\n`)
   assert.equal(run("auth", "node", "-e", "process.exit(7)", "--", "CRATES").status, 7)
+  if (process.platform !== "win32") {
+    const killed = "process.kill(process.pid, 'SIGTERM'); setTimeout(() => {}, 9000)"
+    assert.equal(run("auth", "node", "-e", killed, "--", "CRATES").status, 143)
+  }
   assert.equal(run("auth", "no-such-program", "CRATES").status, 1)
   assert.equal(run("auth", "node", "-e", "0").status, 1)
   assert.equal(run("everything").status, 1)
