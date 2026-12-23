@@ -63,12 +63,13 @@ Lambda the next start or a stop finds both.
 | A start runs | the same start | waits, then answers the first one's machines | `racing-starts-make-one-group` |
 | A start runs | a stop | no further machine is asked for, the one being asked for gets 20 seconds to answer, the start undoes itself, then the stop ends the group | `a-stop-does-not-wait-for-a-start` |
 | A start runs | a machine fails, or its answer is lost | the listing is read and every machine of this start is stopped | `no-failure-leaves-a-machine-unsaid-and-a-retry-is-whole` |
-| A start was cut and its machine is not listed | the start answers, or a stop waiting on it does | both say a machine may still appear; its tags and time limit are on it, so the next stop, start or sweep ends or finds it | `a-machine-that-may-still-appear-is-said`, `an-unsettled-start-says-so` |
+| A start was cut and its machine is not listed | the start answers, or a stop waiting on it does | both say a machine may still appear; its tags and time limit are on it, so the next stop, start or sweep ends or finds it | `a-machine-that-may-still-appear-is-said`, `a-doubt-outlives-the-start-that-had-it`, `an-unsettled-start-says-so` |
 | All machines started | the record of it fails | the start undoes itself | `nothing-starts-unrecorded-and-nothing-stays-up-for-a-record` |
 | A start undoes itself | the stop or the listing fails | the error is `LeftRunning` and carries both failures | `no-failure-leaves-a-machine-unsaid-and-a-retry-is-whole` |
 | Part of a group is gone | a start that refills it fails | the machines that ran stay | `a-failed-refill-keeps-the-machines-that-ran` |
 | A group is stopping | a start | refused as not yet possible | `a-group-that-is-stopping-is-not-started-into` |
 | A start runs | the sweep | the machines whose time is up end at once | `a-long-start-does-not-hold-the-sweep` |
+| A start runs | the time of its first machines runs out | the start undoes itself | `a-start-that-outlasts-its-time-is-undone` |
 | A group's time is up | the same start | refused as not yet possible until it ended | `a-group-whose-time-is-up-is-not-answered` |
 | Two machines hold one place | a start | the lowest ID is kept and the other is stopped | `a-machine-found-twice-is-stopped-once` |
 | The caller of a start goes away | nothing more is started | what started keeps its tags and time limit; the next start, stop or sweep finds it | `asking-again-answers-the-same-group` |
@@ -80,13 +81,13 @@ Lambda the next start or a stop finds both.
 ## Requirements
 
 - **COMPUTE-001**: A start answers a whole group: every place filled, each machine tagged with its group, its place and the end of its time.
-  Required scenarios: a-group-starts-whole-with-its-time-limit
+  Required scenarios: a-group-starts-whole-with-its-time-limit, a-start-that-outlasts-its-time-is-undone
 - **COMPUTE-002**: The same ask names the same machines, however often or at once it is made. A place found twice keeps one machine. Another shape, region, image or smaller size under a name in use is refused, and nothing changes.
   Required scenarios: every-listing-leaves-one-machine-for-each-place, a-group-that-is-something-else-is-refused, asking-again-answers-the-same-group, racing-starts-make-one-group, a-machine-found-twice-is-stopped-once
 - **COMPUTE-003**: A start that fails at any step stops the machines it started and no others, or says that machines may still run. A retry makes the group whole.
   Required scenarios: no-failure-leaves-a-machine-unsaid-and-a-retry-is-whole, a-failed-refill-keeps-the-machines-that-ran, an-unsettled-start-says-so
 - **COMPUTE-004**: A stop ends every machine of its group and none of another, ends a start that is still running, and can be asked again.
-  Required scenarios: a-stop-does-not-wait-for-a-start, a-machine-that-may-still-appear-is-said, a-stop-ends-only-its-group-and-can-be-asked-again, a-group-that-is-stopping-is-not-started-into
+  Required scenarios: a-stop-does-not-wait-for-a-start, a-machine-that-may-still-appear-is-said, a-doubt-outlives-the-start-that-had-it, a-stop-ends-only-its-group-and-can-be-asked-again, a-group-that-is-stopping-is-not-started-into
 - **COMPUTE-005**: The sweep ends the machines whose time is up and no others, and one group it cannot end does not hold up the rest. A time, size or shape that cannot be kept is refused before anything starts.
   Required scenarios: only-machines-whose-time-is-up-are-ended, one-group-that-cannot-be-ended-does-not-hold-the-others, a-long-start-does-not-hold-the-sweep, a-group-whose-time-is-up-is-not-answered, a-time-or-shape-that-cannot-be-kept-is-refused-first
 - **COMPUTE-006**: Every start, end and failure of a group, a command or a job is recorded with the provider, the group, the machines, the cause and who asked: a person, or Nessa itself for the sweep. Nothing starts unrecorded, and a group whose start could not be recorded as done is given back; an unrecorded stop still happens, and says so.

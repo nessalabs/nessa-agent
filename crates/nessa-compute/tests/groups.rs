@@ -227,7 +227,7 @@ async fn spec_compute_003_a_failed_refill_keeps_the_machines_that_ran() {
 enum Hangs {
     BeforeTheMachine,
     AfterTheMachine,
-    ForASecond,
+    For(Duration),
 }
 
 struct Slow(Arc<MemoryProvider>, Hangs);
@@ -256,8 +256,8 @@ impl ComputeProvider for Slow {
         if spec.index == 1 && self.1 == Hangs::BeforeTheMachine {
             std::future::pending::<()>().await;
         }
-        if spec.index == 1 && self.1 == Hangs::ForASecond {
-            tokio::time::sleep(Duration::from_secs(1)).await;
+        if let (1, Hangs::For(time)) = (spec.index, self.1) {
+            tokio::time::sleep(time).await;
         }
         let machine = self.0.start(spec).await?;
         if spec.index == 1 && self.1 == Hangs::AfterTheMachine {
@@ -318,7 +318,7 @@ async fn stopped_while_starting(
 
 #[tokio::test(start_paused = true)]
 async fn spec_compute_004_a_stop_does_not_wait_for_a_start() {
-    for hangs in [Hangs::AfterTheMachine, Hangs::ForASecond] {
+    for hangs in [Hangs::AfterTheMachine, Hangs::For(Duration::from_secs(1))] {
         let (provider, _, started, stopped) = stopped_while_starting(hangs).await;
         assert!(matches!(started, ComputeError::Uncertain(_)), "{started}");
         assert_eq!(stopped, Ok(0));
@@ -337,6 +337,57 @@ async fn spec_compute_004_a_machine_that_may_still_appear_is_said() {
     assert!(provider.machines().is_empty());
     let name = GroupName::parse("sweep").unwrap();
     assert_eq!(compute.stop(&name, &by()).await, Ok(0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_compute_004_a_doubt_outlives_the_start_that_had_it() {
+    for (queued, abandoned) in [(true, false), (false, true)] {
+        let provider = Arc::new(MemoryProvider::new(std::env::temp_dir()));
+        let compute = Arc::new(Compute::new(
+            Arc::new(Slow(provider.clone(), Hangs::BeforeTheMachine)),
+            Arc::new(MemoryAudit::default()),
+        ));
+        let start = || {
+            let compute = compute.clone();
+            tokio::spawn(async move { compute.start(&ask("sweep", 3), &by(), at(0)).await })
+        };
+        let first = start();
+        while provider.machines().is_empty() {
+            tokio::task::yield_now().await;
+        }
+        let second = queued.then(start);
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        let stopping = tokio::spawn({
+            let compute = compute.clone();
+            async move {
+                let name = GroupName::parse("sweep").unwrap();
+                compute.stop(&name, &by()).await
+            }
+        });
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        if abandoned {
+            first.abort();
+        }
+        let stopped = stopping.await.unwrap();
+        assert!(
+            matches!(stopped, Err(ComputeError::Uncertain(_))),
+            "{queued} {abandoned}: {stopped:?}"
+        );
+        assert!(provider.machines().is_empty());
+        if let Some(second) = second {
+            assert!(second.await.unwrap().is_err());
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_compute_001_a_start_that_outlasts_its_time_is_undone() {
+    let provider = Arc::new(MemoryProvider::new(std::env::temp_dir()));
+    let slow = Slow(provider.clone(), Hangs::For(Duration::from_secs(600)));
+    let compute = Compute::new(Arc::new(slow), Arc::new(MemoryAudit::default()));
+    let started = compute.start(&ask("sweep", 2), &by(), at(0)).await;
+    assert!(matches!(started, Err(ComputeError::Unavailable(_))));
+    assert!(provider.machines().is_empty());
 }
 
 #[tokio::test]

@@ -176,6 +176,8 @@ async fn spec_compute_014_a_command_keeps_its_bytes() {
 #[tokio::test]
 async fn spec_compute_015_every_failure_reads_as_what_a_retry_may_assume() {
     let world = world();
+    let kinds = serde_json::from_str::<Value>(AGREED).unwrap()["refusals"].take();
+    let mut expected_kinds = Vec::new();
     let told = |kind: &str| json!({"error": {"kind": kind, "detail": "why"}});
     for (kind, expected) in [
         ("keyRefused", ComputeError::from(Refusal::KeyRefused)),
@@ -187,9 +189,9 @@ async fn spec_compute_015_every_failure_reads_as_what_a_retry_may_assume() {
     ] {
         world.answer(&told(kind));
         assert_eq!(world.provider.start(&spec()).await, Err(expected), "{kind}");
+        expected_kinds.push(kind);
     }
-    let kinds = serde_json::from_str::<Value>(AGREED).unwrap()["refusals"].take();
-    assert_eq!(kinds.as_array().unwrap().len(), 6);
+    assert_eq!(kinds, json!(expected_kinds));
     let one = [MachineId::parse("sb-aaaaaaaaaaaaaaaaaaaaaa").unwrap()];
     world.answer(&json!({ "ok": agreed("answers", "stop") }));
     world.provider.stop(&one).await.unwrap();

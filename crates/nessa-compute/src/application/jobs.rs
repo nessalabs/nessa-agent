@@ -1,6 +1,9 @@
 use std::time::Duration;
 
-use super::{compute::settled, Action, Compute, Initiator};
+use super::{
+    compute::{done_unrecorded, settled},
+    Action, Compute, Initiator,
+};
 use crate::domain::{
     Command, CommandEnd, ComputeError, Job, JobName, JobRead, JobState, Machine, Refusal,
     MOST_OUTPUT_BYTES,
@@ -99,7 +102,11 @@ impl Compute {
             Ok(_) => Action::JobStarted(name.clone()),
             Err(error) => Action::JobStartFailed(name.clone(), error.clone()),
         };
-        settled(started, self.record_on(machine, by, action).await)
+        let recorded = self
+            .record_on(machine, by, action)
+            .await
+            .map_err(|error| done_unrecorded(error, "the job was started"));
+        settled(started, recorded)
     }
 
     pub async fn read_job(&self, job: &Job, from: u64) -> Result<JobRead, ComputeError> {

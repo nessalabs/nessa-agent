@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     net::IpAddr,
     pin::pin,
     sync::{Arc, Weak},
@@ -25,7 +25,15 @@ pub struct Compute {
 
 #[derive(Default)]
 struct Turn {
-    in_doubt: bool,
+    in_doubt: BTreeSet<u16>,
+}
+
+impl Turn {
+    fn seen(&mut self, listed: &[Machine]) {
+        for machine in listed {
+            self.in_doubt.remove(&machine.index);
+        }
+    }
 }
 
 struct Place {
@@ -72,7 +80,7 @@ fn seconds(now: SystemTime) -> u64 {
 
 struct Fill {
     started: Vec<Machine>,
-    failed: Option<(ComputeError, Option<u16>)>,
+    failed: Option<ComputeError>,
 }
 
 pub(super) fn settled<T>(
@@ -90,6 +98,16 @@ pub(super) fn settled<T>(
         }
         (Ok(done), recorded) => recorded.map(|()| done),
         (Err(cause), _) => Err(cause),
+    }
+}
+
+pub(super) fn done_unrecorded(recorded: ComputeError, done: &str) -> ComputeError {
+    match recorded {
+        ComputeError::AuditFailed { cause: None, audit } => ComputeError::AuditFailed {
+            cause: Some(Box::new(ComputeError::Uncertain(done.to_owned()))),
+            audit,
+        },
+        other => other,
     }
 }
 
@@ -178,9 +196,12 @@ impl Compute {
             return Err(Refusal::Time.into());
         }
         plan(ask, &[])?;
+        let began = clock::now();
+        let now = || seconds(now + clock::now().duration_since(began));
         let place = self.place(&ask.name).await;
         let mut turn = place.turn().await;
         let found = self.provider.list(Some(&ask.name)).await?;
+        turn.seen(&found);
         if found
             .iter()
             .any(|machine| machine.state == MachineState::Stopping)
@@ -189,13 +210,13 @@ impl Compute {
                 "the group of this name is still stopping".to_owned(),
             ));
         }
-        if found.iter().any(|machine| machine.until <= seconds(now)) {
+        if found.iter().any(|machine| machine.until <= now()) {
             return Err(ComputeError::Unavailable(
                 "the time of the group of this name is up and it has to end first".to_owned(),
             ));
         }
         let plan = plan(ask, &found)?;
-        let until = seconds(now).saturating_add(ask.time.as_secs());
+        let until = now().saturating_add(ask.time.as_secs());
         let region = if plan.start.is_empty() {
             None
         } else {
@@ -217,16 +238,23 @@ impl Compute {
             self.stop_machines(&ask.name, by, Cause::Duplicate, plan.stop.clone())
                 .await?;
         }
-        let filled = self.fill(&place, ask, &plan, region, until).await;
+        let filled = self
+            .fill(&place, &mut turn, ask, &plan, region, until)
+            .await;
         let failed = match filled.failed {
             Some(failed) => failed,
             None => {
                 let mut machines = plan.keep.clone();
                 machines.extend(filled.started.iter().cloned());
                 machines.sort_by_key(|machine| machine.index);
-                let recorded = self
-                    .record(&ask.name, by, Cause::Asked, Action::Started, ids(&machines))
-                    .await;
+                let recorded = if machines.iter().any(|machine| machine.until <= now()) {
+                    Err(ComputeError::Unavailable(
+                        "the time was up before the whole group had started".to_owned(),
+                    ))
+                } else {
+                    self.record(&ask.name, by, Cause::Asked, Action::Started, ids(&machines))
+                        .await
+                };
                 match recorded {
                     Ok(()) => {
                         return Ok(Group {
@@ -234,7 +262,7 @@ impl Compute {
                             machines,
                         })
                     }
-                    Err(unrecorded) => (unrecorded, None),
+                    Err(failed) => failed,
                 }
             }
         };
@@ -257,12 +285,13 @@ impl Compute {
                 return settled(Err(error), recorded);
             }
         };
+        turn.seen(&found);
         let machines = ids(&found);
         if !machines.is_empty() {
             self.stop_machines(name, by, Cause::Asked, machines.clone())
                 .await?;
         }
-        if std::mem::take(&mut turn.in_doubt) {
+        if !std::mem::take(&mut turn.in_doubt).is_empty() {
             return Err(ComputeError::Uncertain(
                 "a machine asked for just before the stop may still appear; stop again".to_owned(),
             ));
@@ -305,7 +334,11 @@ impl Compute {
             Ok(end) => Action::CommandEnded(end.code),
             Err(error) => Action::CommandFailed(error.clone()),
         };
-        settled(ran, self.record_on(machine, by, action).await)
+        let recorded = self
+            .record_on(machine, by, action)
+            .await
+            .map_err(|error| done_unrecorded(error, "the command ran and ended"));
+        settled(ran, recorded)
     }
 
     pub async fn private_addresses(
@@ -326,6 +359,7 @@ impl Compute {
     async fn fill(
         &self,
         place: &Place,
+        turn: &mut Turn,
         ask: &GroupRequest,
         plan: &GroupPlan,
         region: Option<String>,
@@ -336,7 +370,7 @@ impl Compute {
             if place.stopping() {
                 return Fill {
                     started,
-                    failed: Some((stopped_meanwhile(), None)),
+                    failed: Some(stopped_meanwhile()),
                 };
             }
             let spec = MachineSpec {
@@ -350,6 +384,7 @@ impl Compute {
                 until,
                 reachable_by_group: ask.size > 1 && region.is_some(),
             };
+            let mut newly = turn.in_doubt.insert(*index);
             let mut starting = pin!(self.provider.start(&spec));
             let answer = tokio::select! {
                 biased;
@@ -358,13 +393,16 @@ impl Compute {
                     .unwrap_or_else(|_| Err(stopped_meanwhile())),
                 answer = &mut starting => answer,
             };
+            newly &= !matches!(answer, Err(ComputeError::Uncertain(_)));
+            if newly {
+                turn.in_doubt.remove(index);
+            }
             match answer {
                 Ok(machine) => started.push(machine),
                 Err(cause) => {
-                    let in_doubt = matches!(cause, ComputeError::Uncertain(_)).then_some(*index);
                     return Fill {
                         started,
-                        failed: Some((cause, in_doubt)),
+                        failed: Some(cause),
                     };
                 }
             }
@@ -381,7 +419,7 @@ impl Compute {
         by: &Initiator,
         plan: &GroupPlan,
         started: &[Machine],
-        (cause, in_doubt): (ComputeError, Option<u16>),
+        cause: ComputeError,
         turn: &mut Turn,
     ) -> ComputeError {
         let listed = self.provider.list(Some(&ask.name)).await;
@@ -394,18 +432,14 @@ impl Compute {
                         machines.push(machine.id.clone());
                     }
                 }
-                turn.in_doubt = in_doubt
-                    .is_some_and(|index| !listed.iter().any(|machine| machine.index == index));
-                if turn.in_doubt {
+                turn.seen(listed);
+                if !turn.in_doubt.is_empty() {
                     left = Some(ComputeError::Uncertain(
                         "the last machine asked for may still appear".to_owned(),
                     ));
                 }
             }
-            Err(error) => {
-                turn.in_doubt = in_doubt.is_some();
-                left = Some(error.clone());
-            }
+            Err(error) => left = Some(error.clone()),
         }
         let mut unrecorded = Ok(());
         if !machines.is_empty() {

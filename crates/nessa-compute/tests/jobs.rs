@@ -321,8 +321,16 @@ async fn spec_compute_006_commands_and_jobs_are_recorded_with_who_asked() {
     );
     for event in &events {
         assert_eq!((&event.by, &event.group), (&by(), &world.machine.group));
-        assert_eq!(event.machines, [world.machine.id.clone()]);
+        assert_eq!(event.machines, std::slice::from_ref(&world.machine.id));
     }
+    let done = |audit: &ComputeError| matches!(audit, ComputeError::AuditFailed { cause: Some(cause), .. } if matches!(**cause, ComputeError::Uncertain(_)));
+    world.audit.fail_after(1);
+    let started = world.start("told", "exit 0").await;
+    assert!(done(&started.unwrap_err()));
+    let nothing = Command::new("exit 0", Vec::new(), Duration::from_secs(5)).unwrap();
+    world.audit.fail_after(1);
+    let ran = world.compute.run(&world.machine, &nothing, &by()).await;
+    assert!(done(&ran.unwrap_err()));
     world.audit.fail(true);
     let unrecorded = world.start("other", "echo ran >\"$HOME/ran\"").await;
     assert!(matches!(
