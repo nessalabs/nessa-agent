@@ -77,16 +77,15 @@ impl Agent {
             TurnStop::Ask {
                 session,
                 permit,
-                asker_of,
+                turn,
             } => {
                 let asked = self.ask_to_stop(&session, &permit, id.clone()).await;
-                asked.map_err(|failure| {
-                    let (error, session) = failure.into_parts();
-                    if let (ProviderSessionState::Usable, Some(work)) = (session, asker_of) {
-                        self.inner.lifecycle.turn_stop_refused(work);
-                    }
-                    StopFailure::Asked(error)
-                })
+                let refused = asked.as_ref().is_err_and(|failure| {
+                    matches!(failure.session_state(), ProviderSessionState::Usable)
+                });
+                let lifecycle = &self.inner.lifecycle;
+                lifecycle.turn_stop_answered(turn, &permit, refused);
+                asked.map_err(|failure| StopFailure::Asked(failure.into_parts().0))
             }
         })
     }

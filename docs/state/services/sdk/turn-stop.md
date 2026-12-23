@@ -19,10 +19,10 @@ model:
   config: tla/services/sdk/TurnStop.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T21:02:20.903Z
+  date: 2026-12-23T21:22:40.290Z
   config: tla/services/sdk/TurnStop.cfg
-  modelDigest: 8664d9f2173915f018502eb88d586d6f5f815dad1d15643eb3eeb3db1aef2a71
-  states: 242
+  modelDigest: 2c474701514cc6be59ac6a507fc266b88408a61f6b68bf6759c96842b9ea1238
+  states: 1632
   held:
     - TypeOK
     - OkReachesTheTurn
@@ -52,7 +52,8 @@ this call once they move to the handles.
 | Whether the turn waits | the queue |
 | Whether the turn was selected, runs or is being settled, and which stop reached it first | the lifecycle, in one look under its lock |
 | Whether the turn runs in the agent program | the agent program |
-| How the turn ended, and who stopped it | the turn's settlement, from the lifecycle's first stop |
+| Which stops the agent program was asked for and did not refuse | the lifecycle |
+| How the turn ended, and who stopped it | the turn's settlement: the domain says whether an outcome is known, and only without one does an asked stop end it |
 
 ## States and events
 
@@ -88,6 +89,9 @@ depends on what came first.
 | a stop reached the turn | a close, or the agent dies | the turn is recorded as stopped, and is not owed |
 | the agent refused the stop | a close | the turn is owed as if nobody had asked |
 | a stop reached the turn | the turn fails before it sees that | what waits behind ends because of the failure, and is not recorded as stopped by a person |
+| two stops ask the agent, and it refuses one | a close | the other stop stands, and the turn is not owed |
+| a close came while the agent was asked, and the agent then refuses | a second stop, and the agent dies | the turn is recorded as stopped, because the second stop was told so |
+| the turn finished although it was asked to stop | a hook or a save fails | it ends as it finished |
 | another message is being saved | a stop of a turn that left the queue | the stop does not wait for the save |
 
 A stopped turn ends as cancelled, also one that only waited, and its record names who
@@ -95,8 +99,8 @@ stopped it. The turns behind it go on.
 
 ## Bounded rule model
 
-[TurnStop.tla](../../tla/services/sdk/TurnStop.tla) follows one turn and one stop that
-looks at the lifecycle, tries the queue and looks again. The turn is free to move, fail,
+[TurnStop.tla](../../tla/services/sdk/TurnStop.tla) follows one turn and two stops.
+Each stop looks at the lifecycle, tries the queue and looks again. The turn is free to move, fail,
 finish or be closed between these steps.
 
 | Rule | What it says |
@@ -105,7 +109,7 @@ finish or be closed between these steps.
 | `OkIsNeverOwed` | After ok no close, failure or lost agent leaves the turn owed. |
 | `EndedMeansEnded` | "Ended" is answered only for a turn whose outcome is known. |
 | `StoppedBeforeMeansNeverGiven` | A turn that was stopped without asking the agent is never given to it. |
-| `RefusedTouchesNothing` | When the agent is closing, cannot stop one turn or refuses, the stop changes nothing. |
+| `RefusedTouchesNothing` | When the agent is closing, cannot stop one turn or refuses, the stop leaves nothing of its own behind. |
 | `ClosedMeansClosing` | "Closed" is answered only when a close came first. |
 | `OnlyAStopStops` | No turn ends as stopped unless a stop was called. |
 

@@ -378,3 +378,13 @@ async fn spec_embed_023_a_turn_stopped_before_its_hooks_runs_none() {
     host.storage.holding.send_replace(None);
     assert_eq!(within(turn.wait()).await, Ok(ExecutionOutcome::Cancelled));
 }
+
+#[tokio::test]
+async fn spec_embed_023_a_refused_stop_leaves_another_one_standing() {
+    let program = Asking::new().stopping(Stopping::RefusesTheFirst);
+    let (host, _, agent, turn) = asking(program).await;
+    let (first, second) = within(async { tokio::join!(turn.stop(), turn.stop()) }).await;
+    assert!(matches!(first, Err(StopError::Undelivered(_))), "{first:?}");
+    second.unwrap();
+    stopped_by_owner(&host, agent, turn.id()).await;
+}

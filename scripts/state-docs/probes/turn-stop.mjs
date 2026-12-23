@@ -7,8 +7,8 @@ export const probes = [
     expectedRules: ["EndedMeansEnded"],
     mutate: (spec) =>
       spec.replace(
-        `ELSE step' = "LookAgain" /\\ UNCHANGED <<place, how, answer>>`,
-        `ELSE Answer("Ended") /\\ UNCHANGED <<place, how>>`,
+        `ELSE Go(c, "LookAgain") /\\ UNCHANGED <<place, how>>`,
+        `ELSE Answer(c, "Ended") /\\ UNCHANGED <<place, how>>`,
       ),
   },
   {
@@ -27,8 +27,8 @@ export const probes = [
     expectedRules: ["OkIsNeverOwed", "OkReachesTheTurn"],
     mutate: (spec) =>
       spec.replace(
-        `Answer("Closed") /\\ UNCHANGED <<mark, asked>>`,
-        `Answer("Ok") /\\ UNCHANGED <<mark, asked>>`,
+        `Answer(c, "Closed") /\\ UNCHANGED <<mark, asks>>`,
+        `Answer(c, "Ok") /\\ UNCHANGED <<mark, asks>>`,
       ),
   },
   {
@@ -36,13 +36,13 @@ export const probes = [
     name: "Let a close forget that the agent was asked",
     expectedRules: ["OkIsNeverOwed"],
     mutate: (spec) =>
-      spec.replace(`mark' = IF asked THEN "Stop" ELSE "Close"`, `mark' = "Close"`),
+      spec.replace(`mark' = IF asks # {} THEN "Stop" ELSE "Close"`, `mark' = "Close"`),
   },
   {
     document,
     name: "Say the turn stops when the agent cannot stop one",
     expectedRules: ["OkReachesTheTurn", "StoppedBeforeMeansNeverGiven"],
-    mutate: (spec) => spec.replace(`Answer("Unsupported")`, `Answer("Ok")`),
+    mutate: (spec) => spec.replace(`Answer(c, "Unsupported")`, `Answer(c, "Ok")`),
   },
   {
     document,
@@ -50,8 +50,8 @@ export const probes = [
     expectedRules: ["RefusedTouchesNothing"],
     mutate: (spec) =>
       spec.replace(
-        `Answer("Unsupported") /\\ UNCHANGED <<mark, asked>>`,
-        `Answer("Unsupported") /\\ asked' = TRUE /\\ UNCHANGED mark`,
+        `Answer(c, "Unsupported") /\\ UNCHANGED <<mark, asks>>`,
+        `Answer(c, "Unsupported") /\\ asks' = {c} /\\ UNCHANGED mark`,
       ),
   },
   {
@@ -60,8 +60,8 @@ export const probes = [
     expectedRules: ["ClosedMeansClosing"],
     mutate: (spec) =>
       spec.replace(
-        `            mark' = "Stop" /\\ Answer("Ok") /\\ UNCHANGED asked`,
-        `            Answer("Closed") /\\ UNCHANGED <<mark, asked>>`,
+        `            mark' = "Stop" /\\ Answer(c, "Ok") /\\ UNCHANGED asks`,
+        `            Answer(c, "Closed") /\\ UNCHANGED <<mark, asks>>`,
       ),
   },
   {
@@ -79,12 +79,28 @@ export const probes = [
     name: "Let a turn whose agent died after the stop run again",
     expectedRules: ["OkIsNeverOwed"],
     mutate: (spec) =>
-      spec.replace(`Settle(IF asked THEN "Stopped" ELSE "Failed")`, `Settle("Failed")`),
+      spec.replace(
+        `Settle(IF asks # {} \\/ mark = "Stop" THEN "Stopped" ELSE "Failed")`,
+        `Settle("Failed")`,
+      ),
   },
   {
     document,
     name: "Keep a stop that the agent refused",
     expectedRules: ["RefusedTouchesNothing"],
-    mutate: (spec) => spec.replace(`/\\ asked' = FALSE /\\`, `/\\ UNCHANGED asked /\\`),
+    mutate: (spec) =>
+      spec.replace(`/\\ asks' = asks \\ {c} /\\`, `/\\ UNCHANGED asks /\\`),
+  },
+  {
+    document,
+    name: "Let a refusal take back the stop of another call",
+    expectedRules: ["OkIsNeverOwed", "OkReachesTheTurn"],
+    mutate: (spec) => spec.replace(`asks' = asks \\ {c} /\\`, `asks' = {} /\\`),
+  },
+  {
+    document,
+    name: "Forget the stop that a close kept when the agent refuses it",
+    expectedRules: ["OkIsNeverOwed"],
+    mutate: (spec) => spec.replace(`asks # {} \\/ mark = "Stop" THEN`, `asks # {} THEN`),
   },
 ]

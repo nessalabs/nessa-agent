@@ -1326,7 +1326,9 @@ impl Agent {
         let was_stopped = !pending._work.execution_started()
             || self.inner.manager.invocation_cancelled(pending.index).await
             || matches!(&result, Err(AgentError::Closed));
-        let cancellation = pending._work.end_turn(was_stopped, result.is_err());
+        let stops = pending._work.end_turn();
+        let asked = stops.asked;
+        let mut cancellation = asked.clone().or(stops.first).filter(|_| was_stopped);
         // Preserve failure settlement even if dispatch never reached a provider.
         let finish_failure = self
             .inner
@@ -1336,15 +1338,20 @@ impl Agent {
             .err();
         // Domain history chooses success/failed completion from known facts,
         // including provider outcomes preserved beneath later local failures.
-        let cause = if let Some(cancellation) = &cancellation {
-            Ok(cancellation.cause)
-        } else if dispatch_failed {
+        let settled = if dispatch_failed {
             Ok(SchedulingCause::DispatchFailed)
         } else {
             self.inner
                 .manager
                 .scheduling_settlement_cause(pending.index)
                 .await
+        };
+        if matches!(settled, Ok(SchedulingCause::ExecutionFailed)) {
+            cancellation = cancellation.or(asked);
+        }
+        let cause = match &cancellation {
+            Some(stop) => Ok(stop.cause),
+            None => settled,
         };
         let settlement = match cause {
             Ok(cause) => {

@@ -236,6 +236,8 @@ pub enum Stopping {
     Waits,
     /// It says that it failed, and goes on.
     Fails,
+    /// It refuses the first stop once a second one is there, which it agrees to.
+    RefusesTheFirst,
 }
 
 struct Session {
@@ -243,6 +245,8 @@ struct Session {
     stopping: Mutex<Stopping>,
     asked_to_stop: Notify,
     dead: AtomicBool,
+    second_stop: AtomicBool,
+    refuse_first: Notify,
     preparing: Notify,
     ready: watch::Sender<Release>,
     controller: Mutex<ExecutionController>,
@@ -260,6 +264,8 @@ impl Asking {
             stopping: Mutex::new(Stopping::Cannot),
             asked_to_stop: Notify::new(),
             dead: AtomicBool::new(false),
+            second_stop: AtomicBool::new(false),
+            refuse_first: Notify::new(),
             preparing: Notify::new(),
             ready: watch::Sender::new(Release::Works),
             controller: Mutex::new(ExecutionController::new(id)),
@@ -453,6 +459,15 @@ impl ProviderSessionBackend for Session {
             match stopping {
                 Stopping::Agrees => Ok(()),
                 Stopping::Waits => std::future::pending().await,
+                Stopping::RefusesTheFirst => {
+                    if self.second_stop.load(Ordering::SeqCst) {
+                        self.refuse_first.notify_one();
+                        return Ok(());
+                    }
+                    self.second_stop.store(true, Ordering::SeqCst);
+                    self.refuse_first.notified().await;
+                    Err(refused(AgentError::Unsupported("not active".into())))
+                }
                 Stopping::Cannot | Stopping::Fails => {
                     Err(refused(AgentError::Transport("pipe".into())))
                 }

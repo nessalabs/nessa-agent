@@ -50,7 +50,7 @@ pub enum SchedulingCause {
     /// Provider closure evidence carries its own deadline/loss/cleanup reason.
     RunnerStopped,
     /// A stop of this one turn ended it, before or after the provider was given it.
-    /// The provider's report says which.
+    /// A provider report shows that it was; a provider that failed may leave none.
     TurnStopped,
     /// A verified caller removed pending input before dispatch.
     Withdrawn,

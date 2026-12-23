@@ -101,9 +101,31 @@ struct OwnedWork {
     work_generation: WorkGeneration,
     phase: WorkPhase,
     execution: Option<ExecutionId>,
-    asker: Option<ActionContext>,
+    asks: StopAsks,
     // The first stop affecting this owner; later cleanup/close cannot replace its cause.
     cancellation: watch::Sender<Option<InvocationCancellationEvent>>,
+}
+/// Who asked the agent program to stop one turn. An ask counts from the moment it is
+/// made, until the program refuses it: an answer that got lost may have stopped the turn.
+#[derive(Default)]
+struct StopAsks {
+    accepted: Option<ActionContext>,
+    unanswered: Vec<(u64, ActionContext)>,
+}
+impl StopAsks {
+    fn first(&self) -> Option<&ActionContext> {
+        let unanswered = self.unanswered.first().map(|(_, actor)| actor);
+        self.accepted.as_ref().or(unanswered)
+    }
+    fn answered(&mut self, ask: u64, refused: bool) {
+        let Some(at) = self.unanswered.iter().position(|(id, _)| *id == ask) else {
+            return;
+        };
+        let (_, actor) = self.unanswered.remove(at);
+        if !refused {
+            self.accepted.get_or_insert(actor);
+        }
+    }
 }
 impl OwnedWork {
     fn stopped_before_handoff(&self) -> bool {
@@ -126,6 +148,11 @@ fn turn_stopped(actor: Option<ActionContext>) -> InvocationCancellationEvent {
         actor,
     }
 }
+/// The stops of one turn. Whether they ended it is for its outcome to say.
+pub(super) struct TurnStops {
+    pub(super) first: Option<InvocationCancellationEvent>,
+    pub(super) asked: Option<InvocationCancellationEvent>,
+}
 /// What a stop of one turn found, and did, in one look.
 pub(super) enum TurnStop {
     /// No turn here has that id: it waits, its outcome is known, or it has ended.
@@ -136,12 +163,12 @@ pub(super) enum TurnStop {
     Closing,
     /// The agent program has it and cannot stop one turn.
     Unsupported,
-    /// The agent program has it, and is to be asked. `asker_of` is the work that this
-    /// stop was the first to ask about.
+    /// The agent program has it, and is to be asked. The answer goes to
+    /// [`SessionLifecycle::turn_stop_answered`].
     Ask {
         session: ProviderSession,
         permit: WorkPermit,
-        asker_of: Option<u64>,
+        turn: u64,
     },
 }
 /// Why something asks to be let in, which decides whether a close that waits
@@ -462,20 +489,22 @@ impl WorkPermit {
         work.execution = None;
         work.stopped_before_handoff()
     }
-    /// The stop that the ending of the turn is recorded with. A turn that failed after
-    /// the agent program was asked to stop it ended by that stop, so that it is not
-    /// owed.
-    pub(super) fn end_turn(
-        &self,
-        stopped: bool,
-        failed: bool,
-    ) -> Option<InvocationCancellationEvent> {
+    /// The first stop that reached the turn, and the one that the agent program was
+    /// asked for. A close that came while it was asked keeps that stop as the first, and
+    /// later stops were told yes because of it, so it counts even when it is then refused.
+    /// No later stop finds the turn.
+    pub(super) fn end_turn(&self) -> TurnStops {
         let mut state = self.owner.state.lock().expect("session lifecycle");
         let work = state.work.get_mut(&self.id).expect("owned work permit");
         work.execution = None;
-        match work.asker.take() {
-            Some(actor) if stopped || failed => Some(turn_stopped(Some(actor))),
-            _ => work.cancellation.borrow().clone().filter(|_| stopped),
+        let asked = work.asks.first().cloned();
+        let first = work.cancellation.borrow().clone();
+        let stopped = first
+            .clone()
+            .filter(|stop| stop.cause == SchedulingCause::TurnStopped);
+        TurnStops {
+            first,
+            asked: asked.map(|actor| turn_stopped(Some(actor))).or(stopped),
         }
     }
     pub(super) fn stop_notice(&self) -> watch::Receiver<Option<InvocationCancellationEvent>> {
@@ -1389,7 +1418,7 @@ impl SessionLifecycle {
                 work_generation,
                 phase,
                 execution: None,
-                asker: None,
+                asks: StopAsks::default(),
                 cancellation,
             },
         );
@@ -1572,24 +1601,26 @@ impl SessionLifecycle {
         if !session.supports_turn_cancel() {
             return TurnStop::Unsupported;
         }
-        let asker_of = (work.asker.is_none() && actor.is_some()).then_some(*key);
-        if asker_of.is_some() {
-            work.asker = actor.cloned();
+        let turn = *key;
+        let accepted = self.accept_work_locked(&mut state, WorkPhase::Active, Purpose::Control);
+        let Ok(permit) = accepted else {
+            return TurnStop::Closing;
+        };
+        if let (Some(actor), Some(work)) = (actor, state.work.get_mut(&turn)) {
+            work.asks.unanswered.push((permit.id, actor.clone()));
         }
-        match self.accept_work_locked(&mut state, WorkPhase::Active, Purpose::Control) {
-            Ok(permit) => TurnStop::Ask {
-                session,
-                permit,
-                asker_of,
-            },
-            Err(_) => TurnStop::Closing,
+        TurnStop::Ask {
+            session,
+            permit,
+            turn,
         }
     }
-    /// The agent program refused the stop, and the turn goes on as if nobody asked.
-    pub(super) fn turn_stop_refused(&self, asker_of: u64) {
+    /// The agent program answered the stop that `ask` carried, or its answer got lost.
+    /// A refused one leaves nothing behind.
+    pub(super) fn turn_stop_answered(&self, turn: u64, ask: &WorkPermit, refused: bool) {
         let mut state = self.state.lock().expect("session lifecycle");
-        if let Some(work) = state.work.get_mut(&asker_of) {
-            work.asker = None;
+        if let Some(work) = state.work.get_mut(&turn) {
+            work.asks.answered(ask.id, refused);
         }
     }
     pub(super) fn finish_execution(&self, work_generation: WorkGeneration) {
@@ -1901,7 +1932,7 @@ impl SessionLifecycle {
                 && (include_waiting || !matches!(work.phase, WorkPhase::Waiting))
                 && work.cancellation.borrow().is_none()
             {
-                let asked = work.asker.clone();
+                let asked = work.asks.first().cloned();
                 let first = asked.map(|actor| turn_stopped(Some(actor)));
                 let first = first.unwrap_or_else(|| cancellation.clone());
                 work.cancellation.send_replace(Some(first));
