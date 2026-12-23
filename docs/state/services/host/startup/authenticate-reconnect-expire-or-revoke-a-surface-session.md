@@ -38,6 +38,7 @@ stateDiagram-v2
     Discovering --> Authenticating: Verified endpoint and assigned token
     Authenticating --> CheckingHealth: ProductSessionReady
     CheckingHealth --> Ready: Authorized server.health succeeds
+    CheckingHealth --> CheckingHealth: Socket dropped / client reconnects and asks again
     Discovering --> Backoff: Retryable transport failure
     Authenticating --> Backoff: Retryable connection failure
     CheckingHealth --> Backoff: Retryable health cause / close client
