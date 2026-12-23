@@ -86,13 +86,8 @@ impl ConversationService {
                 running_conversations += 1;
             }
         }
-        let background_commands = self
-            .inner
-            .background_tasks
-            .get()
-            .map_or(0, |tasks| tasks.running_count());
-        let app_calls = super::super::tools::app_calls::MAX_APP_CALLS
-            .saturating_sub(self.inner.app_calls.available_permits());
+        let background_commands = self.background_tasks_running();
+        let app_calls = self.app_calls_running();
         GatewayActivity {
             running_conversations,
             background_commands,
@@ -152,6 +147,7 @@ impl ConversationService {
 
     fn draining_slot(&self) -> std::sync::MutexGuard<'_, Option<oneshot::Sender<()>>> {
         self.inner
+            .reading
             .drain
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)

@@ -4125,7 +4125,7 @@ pub struct McpReadResourceResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prefers_border: Option<bool>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpRemoteErrorDetails {
     pub code: i64,
@@ -4631,7 +4631,7 @@ impl AppRecordErrorCode {
         }
     }
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppRecordConflict {
     pub revision: u64,
@@ -5048,7 +5048,7 @@ pub struct McpServersRevokeResult {
     pub remote_observation: Option<McpRemoteObservation>,
     pub evidence_acknowledged: bool,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersAuthorizationHeldDetails {
     pub applied: bool,
@@ -5147,7 +5147,7 @@ impl McpServerProblemCode {
         }
     }
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersInvalidDetails {
     pub problem: McpServerProblemCode,
@@ -5156,24 +5156,24 @@ pub struct McpServersInvalidDetails {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersRevisionConflictDetails {
     pub revision: String,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersAuditUnavailableDetails {
     pub applied: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<McpServersErrorCode>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersConfigTooLargeDetails {
     pub revision: String,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersStorageUnavailableDetails {
     pub applied: bool,
@@ -9596,6 +9596,51 @@ pub struct TerminalSavedProgram {
     pub saved_at_ms: u64,
     pub comes_back: bool,
     pub open: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum TerminalErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "terminal_unavailable")]
+    TerminalUnavailable,
+    #[serde(rename = "channel_not_found")]
+    ChannelNotFound,
+    #[serde(rename = "conversation_not_found")]
+    ConversationNotFound,
+    #[serde(rename = "terminal_folder_missing")]
+    TerminalFolderMissing,
+    #[serde(rename = "terminal_limit")]
+    TerminalLimit,
+    #[serde(rename = "terminal_start_failed")]
+    TerminalStartFailed,
+    #[serde(rename = "terminal_not_found")]
+    TerminalNotFound,
+    #[serde(rename = "terminal_closing")]
+    TerminalClosing,
+    #[serde(rename = "terminal_resume_storage_unavailable")]
+    TerminalResumeStorageUnavailable,
+    #[serde(rename = "terminal_resume_rules_limit")]
+    TerminalResumeRulesLimit,
+    #[serde(rename = "terminal_resume_rule_invalid")]
+    TerminalResumeRuleInvalid,
+}
+impl TerminalErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::ChannelNotFound => "channel_not_found",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::TerminalFolderMissing => "terminal_folder_missing",
+            Self::TerminalLimit => "terminal_limit",
+            Self::TerminalStartFailed => "terminal_start_failed",
+            Self::TerminalNotFound => "terminal_not_found",
+            Self::TerminalClosing => "terminal_closing",
+            Self::TerminalResumeStorageUnavailable => "terminal_resume_storage_unavailable",
+            Self::TerminalResumeRulesLimit => "terminal_resume_rules_limit",
+            Self::TerminalResumeRuleInvalid => "terminal_resume_rule_invalid",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -20191,7 +20236,22 @@ impl ProductMethod {
             ProductMethod::McpUpdateModelContext => {
                 TimeLimit::Always(Duration::from_millis(370000))
             }
+            ProductMethod::McpServersSave => TimeLimit::Always(Duration::from_millis(70000)),
+            ProductMethod::McpServersRemove => TimeLimit::Always(Duration::from_millis(70000)),
             ProductMethod::McpServersInspect => TimeLimit::Always(Duration::from_millis(40000)),
+            ProductMethod::McpServersAuthorize => TimeLimit::Always(Duration::from_millis(120000)),
+            ProductMethod::McpServersRevoke => TimeLimit::Always(Duration::from_millis(70000)),
+            ProductMethod::GithubLiveEvents => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::GithubStatus => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::GithubConnect => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::GithubCancel => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::GithubDisconnect => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::GithubRepositories => TimeLimit::Always(Duration::from_millis(120000)),
+            ProductMethod::GithubFeed => TimeLimit::Always(Duration::from_millis(120000)),
+            ProductMethod::GithubComments => TimeLimit::Always(Duration::from_millis(120000)),
+            ProductMethod::GithubAddComment => TimeLimit::Always(Duration::from_millis(120000)),
+            ProductMethod::GithubReactComment => TimeLimit::Always(Duration::from_millis(120000)),
+            ProductMethod::GithubUnreactComment => TimeLimit::Always(Duration::from_millis(120000)),
             ProductMethod::ConversationSubscribe => TimeLimit::Always(Duration::from_millis(40000)),
             ProductMethod::ConversationSubscribeList => {
                 TimeLimit::Always(Duration::from_millis(40000))

@@ -4866,7 +4866,7 @@ export interface McpServersRevisionConflictDetails {
 }
 /** Attached to a refusal coded audit_unavailable from an mcpServers method. Nothing is rolled back; mcpServers.list shows where things stand. */
 export interface McpServersAuditUnavailableDetails {
-  /** For mcpServers.save and mcpServers.remove: whether the change was published all the same; the live set may not have been replaced if the gateway is stopping. For mcpServers.inspect: whether the server was started — or its launch had begun, when the work failed unexpectedly after that. */
+  /** For mcpServers.save and mcpServers.remove: whether the change was published all the same; the live set may not have been replaced if the gateway is stopping. For mcpServers.inspect: whether the server was started — or its launch had begun, when the work failed unexpectedly after that. For mcpServers.authorize: always false, because no consent began; the sign-in there was may have been given up. */
   applied: boolean
   /** What the request would have been answered had its record been written: the refusal or failure that stopped it, or mcp_servers_storage_unavailable for a change published but not made durable. Absent when nothing stopped it, or when the first record could not be written and nothing was done. Never audit_unavailable. */
   code?: McpServersErrorCode
@@ -8651,6 +8651,22 @@ export interface TerminalSavedProgram {
   /** Whether its terminal is running now. */
   open: boolean
 }
+/** Why the gateway refused a terminal method. invalid_request: a size, title, origin or view the method does not take. terminal_unavailable: this gateway runs no terminals, its terminal helper did not answer, or it is stopping. terminal_not_found: the caller has no such terminal, or this connection no such view of it; a terminal that ended takes no input. channel_not_found and conversation_not_found: the place the terminal was to open in. terminal_folder_missing: that place's folder is not on this machine. terminal_limit: the caller holds as many terminals, or the terminal as many views, as it may. terminal_start_failed: the program did not start, or the helper did not say in time that it did. terminal_closing: a close of this terminal waits for its answer. terminal_resume_storage_unavailable: the programs that come back could not be read or saved. terminal_resume_rules_limit: too many rules. terminal_resume_rule_invalid: a rule names no program, folder or arguments it could match (details: TerminalResumeRuleDetails). */
+export const TerminalErrorCode = {
+  InvalidRequest: "invalid_request",
+  TerminalUnavailable: "terminal_unavailable",
+  ChannelNotFound: "channel_not_found",
+  ConversationNotFound: "conversation_not_found",
+  TerminalFolderMissing: "terminal_folder_missing",
+  TerminalLimit: "terminal_limit",
+  TerminalStartFailed: "terminal_start_failed",
+  TerminalNotFound: "terminal_not_found",
+  TerminalClosing: "terminal_closing",
+  TerminalResumeStorageUnavailable: "terminal_resume_storage_unavailable",
+  TerminalResumeRulesLimit: "terminal_resume_rules_limit",
+  TerminalResumeRuleInvalid: "terminal_resume_rule_invalid",
+} as const
+export type TerminalErrorCode = (typeof TerminalErrorCode)[keyof typeof TerminalErrorCode]
 /** The person's terminal resume settings and the programs kept under them. */
 export interface TerminalResumeState {
   /** The settings as kept. */

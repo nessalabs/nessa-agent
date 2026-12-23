@@ -1,29 +1,24 @@
 import {
   LibraryErrorCode,
-  NessaLibraryError,
+  failedRun,
+  refusalAmong,
   type ArtifactFolder,
   type ArtifactPlace,
-  type LibraryApi,
+  type ClientGroups,
 } from "@nessa/client/internal"
 import { cloudChangesMs, type Follow } from "../../../cloud/adapters/gateway/follow"
-import {
-  CloudRefused,
-  inRun,
-  refusalOf,
-  type CloudRefusal,
-} from "../../../cloud/model/refusal"
+import { notAnswered } from "../../../cloud/adapters/gateway/not-answered"
+import { CloudRefused, inRun, type CloudRefusal } from "../../../cloud/model/refusal"
 import type { ArtifactSource } from "../../../workspace/application/ports"
 import type { FolderSource } from "../../application/ports"
 import type { FolderChange, LibraryFolder } from "../../model/library-folders"
 import type { LibraryRow } from "../../model/library-row"
 
-export interface LibraryClient {
-  readonly library?: LibraryApi
-}
+export type LibraryCalls = Pick<ClientGroups, "artifacts">
 
 export interface GatewayFoldersPorts {
   readonly gatewayIds: () => readonly string[]
-  readonly clientOf: (gatewayId: string) => Promise<LibraryClient>
+  readonly clientOf: (gatewayId: string) => Promise<LibraryCalls>
   readonly newest: ArtifactSource["newest"]
   readonly changes: readonly Follow[]
   readonly after: (ms: number, run: () => void) => () => void
@@ -42,12 +37,10 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
   const tellAll = () => [...followers].forEach((changed) => changed())
 
   const apiAt = async (gatewayId: string) => {
-    const client = await ports.clientOf(gatewayId).catch((cause: unknown) => {
+    const calls = await ports.clientOf(gatewayId).catch((cause: unknown) => {
       throw cause instanceof CloudRefused ? cause : new CloudRefused({ kind: "offline" })
     })
-    const { library } = client
-    if (!library) throw new CloudRefused({ kind: "not_available" })
-    return library
+    return calls.artifacts
   }
 
   const listAt = async (gatewayId: string, read: number): Promise<Listed> => {
@@ -55,7 +48,7 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
     const found: ArtifactFolder[] = []
     let cursor: string | undefined
     do {
-      const page = await library.folders(cursor === undefined ? {} : { cursor })
+      const page = await library.listFolders(cursor === undefined ? {} : { cursor })
       found.push(...page.folders)
       cursor = page.next
     } while (cursor !== undefined)
@@ -102,34 +95,30 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
       case "create": {
         const library = await apiAt(change.gatewayId)
         const place = placeOf(change)
-        await library.createFolder({ requestId, name: change.name, place })
+        await library.createFolder({ name: change.name, place }, { requestId })
         return
       }
       case "rename": {
         const { gatewayId, folderId } = change.folder
         const library = await apiAt(gatewayId)
-        await library.renameFolder({
-          requestId,
-          folderId,
-          expectedName: change.from,
-          name: change.name,
-        })
+        await library.renameFolder(
+          { folderId, expectedName: change.from, name: change.name },
+          { requestId },
+        )
         return
       }
       case "delete": {
         const { gatewayId, folderId } = change.folder
-        await (await apiAt(gatewayId)).deleteFolder({ requestId, folderId })
+        await (await apiAt(gatewayId)).deleteFolder({ folderId }, { requestId })
         return
       }
       case "renameArtifact": {
         const { gatewayId, artifactId } = change.artifact
         const library = await apiAt(gatewayId)
-        await library.renameArtifact({
-          requestId,
-          artifactId,
-          expectedName: change.from,
-          name: change.name,
-        })
+        await library.rename(
+          { artifactId, expectedName: change.from, name: change.name },
+          { requestId },
+        )
       }
     }
   }
@@ -144,14 +133,14 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
           throw new CloudRefused({ kind: "not_allowed" })
         const library = await apiAt(gatewayId)
         const place = placeOf(to ?? (channelId === undefined ? {} : { channelId }))
-        const { change } = await library.moveArtifact({ requestId, artifactId, place })
+        const { change } = await library.move({ artifactId, place }, { requestId })
         return change
       }).finally(tellAll),
     make: (requestId, { gatewayId, name, ...home }) =>
       answered(async (): Promise<LibraryRow> => {
         const library = await apiAt(gatewayId)
         const place = placeOf(home)
-        const made = await library.createArtifact({ requestId, name, place })
+        const made = await library.createBlank({ name, place }, { requestId })
         const { version: first, change } = await ports.newest({
           gatewayId,
           artifactId: made.artifactId,
@@ -195,6 +184,8 @@ function placeOf({ folderId, channelId }: ArtifactPlace): ArtifactPlace {
   return channelId === undefined ? {} : { channelId }
 }
 
+const libraryRefusal = refusalAmong(LibraryErrorCode)
+
 const refusals: Readonly<Record<LibraryErrorCode, CloudRefusal>> = {
   [LibraryErrorCode.NotAvailableYet]: { kind: "not_available" },
   [LibraryErrorCode.InvalidRequest]: { kind: "not_allowed" },
@@ -222,12 +213,9 @@ const refusals: Readonly<Record<LibraryErrorCode, CloudRefusal>> = {
 }
 
 function refusalFrom(cause: unknown): CloudRefusal {
-  if (!(cause instanceof NessaLibraryError)) return refusalOf(cause)
-  const refusal: CloudRefusal =
-    cause.refusal === undefined
-      ? { kind: cause.isMalformed ? "malformed" : "unanswered" }
-      : refusals[cause.refusal]
-  return inRun(refusal, cause.runId)
+  if (cause instanceof CloudRefused) return cause.refusal
+  const code = libraryRefusal(cause)
+  return inRun(code === undefined ? notAnswered(cause) : refusals[code], failedRun(cause))
 }
 
 async function answered<Answer>(ask: () => Promise<Answer>): Promise<Answer> {

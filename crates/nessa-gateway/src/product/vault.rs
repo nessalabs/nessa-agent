@@ -53,7 +53,7 @@ async fn takes_short_password(routes: &VaultRoutes) -> bool {
 /// Unique connection-owner guard. Request state contains only its non-owning lease.
 pub(super) struct ConnectionVault {
     session: Session,
-    github: Option<Arc<super::GithubRoutes>>,
+    github: Option<Arc<nessa_github_access::GithubConnections>>,
 }
 impl ConnectionVault {
     pub(super) fn attach(
@@ -80,7 +80,7 @@ impl ConnectionVault {
             tracing::error!("vault key cleared but connection-close audit failed");
         }
         if let Some(github) = &self.github {
-            if github.connections.clear_locked().is_err() {
+            if github.clear_locked().is_err() {
                 tracing::error!("vault sealed but GitHub cleanup audit failed");
             }
         }
@@ -122,7 +122,7 @@ pub(super) async fn dispatch(
         .github
         .as_ref()
         .filter(|_| sealed)
-        .map(|github| github.connections.clear_locked())
+        .map(|github| github.clear_locked())
         .transpose();
     if cleanup.is_err() && result.is_ok() {
         return failure(&frame.id, "vault_audit_unavailable");
@@ -135,7 +135,7 @@ pub(super) async fn dispatch(
                     hooks.connection_changed();
                 }
                 if let Some(github) = &state.accounts.github {
-                    if github.connections.restore().await.is_err() {
+                    if github.restore().await.is_err() {
                         tracing::warn!(
                             "vault unlocked; saved GitHub connection could not be restored"
                         );
@@ -188,7 +188,7 @@ async fn change_passphrase(
         let cleanup_failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             github
                 .as_ref()
-                .is_some_and(|github| github.connections.clear_locked().is_err())
+                .is_some_and(|github| github.clear_locked().is_err())
         }))
         .unwrap_or(true);
         match changed {

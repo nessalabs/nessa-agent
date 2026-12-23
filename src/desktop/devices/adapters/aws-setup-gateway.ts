@@ -1,6 +1,6 @@
 import {
   AwsSetupErrorCode,
-  refusalCode,
+  refusalAmong,
   type AwsProfile,
   type AwsSetupForm,
   type AwsSetupView,
@@ -39,14 +39,7 @@ export interface AwsSetupGateway {
 
 export type AwsSetupCalls = Pick<ClientGroups, "machines">
 
-const refusals: readonly string[] = Object.values(AwsSetupErrorCode)
-
-function refusalOf(error: unknown): AwsSetupErrorCode | undefined {
-  const code = refusalCode(error)
-  return code !== undefined && refusals.includes(code)
-    ? (code as AwsSetupErrorCode)
-    : undefined
-}
+const refusalOf = refusalAmong(AwsSetupErrorCode)
 
 const at = ({ setup, run }: AwsSetupView) => ({ setup, run })
 

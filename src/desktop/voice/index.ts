@@ -12,7 +12,7 @@ export type {
 export {
   voiceGateway,
   voiceKeyGateway,
-  type VoiceClient,
+  type VoiceCalls,
   type VoiceKeyGateway,
 } from "./adapters/voice-gateway"
 export { watchedVoiceKey, type WatchedVoiceKey } from "./adapters/watched-voice-key"

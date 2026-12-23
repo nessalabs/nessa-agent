@@ -273,6 +273,7 @@ impl ConversationService {
     ) -> Result<TeamConnector, ConversationError> {
         let audit = self
             .inner
+            .sharing
             .connector_use_audit
             .get()
             .cloned()
@@ -467,7 +468,7 @@ impl ConversationService {
     }
 
     pub fn bind_connector_use_audit(&self, audit: Arc<dyn ConnectorUseAudit>) {
-        let _ = self.inner.connector_use_audit.set(audit);
+        let _ = self.inner.sharing.connector_use_audit.set(audit);
     }
 }
 

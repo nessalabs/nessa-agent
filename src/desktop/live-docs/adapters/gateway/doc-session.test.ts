@@ -1,4 +1,4 @@
-import { DocEndReason, DocErrorCode, type DocsApi } from "@nessa/client/internal"
+import { DocEndReason, DocErrorCode } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import { joinBytes } from "../../model/delivery"
 import { refused, unanswered } from "../../testing/docs-room"
@@ -12,6 +12,7 @@ import {
   settle,
 } from "../../testing/doc-window"
 import { gatewayDocLink } from "./doc-link"
+import type { GatewayDocs } from "./gateway-docs"
 import { gatewayDocSession, SAVE_BYTES } from "./doc-session"
 
 describe("a document over the gateway", () => {
@@ -433,7 +434,7 @@ describe("a document over the gateway", () => {
     const first = connection(docs.client("Ana"))
     const second = connection(docs.client("Ana"))
     let connects = 0
-    const shown: (DocsApi | undefined)[] = []
+    const shown: (GatewayDocs | undefined)[] = []
     const stop = gatewayDocLink({
       connected: async () => {
         connects += 1

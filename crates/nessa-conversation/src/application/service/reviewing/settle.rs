@@ -286,7 +286,7 @@ impl ConversationService {
         &self,
         authority: std::sync::Arc<dyn crate::application::VoiceLeaseAuthority>,
     ) {
-        let _ = self.inner.voice_lease.set(authority);
+        let _ = self.inner.reviewing.voice_lease.set(authority);
     }
 
     pub(in crate::application::service) fn voice_grant_live(
@@ -296,6 +296,7 @@ impl ConversationService {
         grant_id: &str,
     ) -> bool {
         self.inner
+            .reviewing
             .voice_lease
             .get()
             .is_some_and(|authority| authority.grant_live(organization, principal, grant_id))
@@ -307,6 +308,7 @@ impl ConversationService {
         principal: &PrincipalId,
     ) -> bool {
         self.inner
+            .reviewing
             .voice_lease
             .get()
             .is_some_and(|authority| authority.lease_live(organization, principal))
@@ -318,6 +320,7 @@ impl ConversationService {
         principal: &PrincipalId,
     ) -> Option<u64> {
         self.inner
+            .reviewing
             .voice_lease
             .get()
             .and_then(|authority| authority.expired_lease_end_ms(organization, principal))
@@ -338,7 +341,7 @@ impl ConversationService {
                 self.inner.live_changes.publish(&entry.conversation);
             }
         }
-        self.inner.auto_pick_wakeup.notify_one();
+        self.wake_auto_pick();
     }
 
     pub async fn record_call_pause_ended(
@@ -355,7 +358,7 @@ impl ConversationService {
         for conversation in affected {
             self.inner.live_changes.publish(&conversation);
         }
-        self.inner.auto_pick_wakeup.notify_one();
+        self.wake_auto_pick();
         Ok(())
     }
 }

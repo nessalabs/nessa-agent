@@ -13011,7 +13011,7 @@
       "properties": {
         "applied": {
           "type": "boolean",
-          "description": "For mcpServers.save and mcpServers.remove: whether the change was published all the same; the live set may not have been replaced if the gateway is stopping. For mcpServers.inspect: whether the server was started — or its launch had begun, when the work failed unexpectedly after that."
+          "description": "For mcpServers.save and mcpServers.remove: whether the change was published all the same; the live set may not have been replaced if the gateway is stopping. For mcpServers.inspect: whether the server was started — or its launch had begun, when the work failed unexpectedly after that. For mcpServers.authorize: always false, because no consent began; the sign-in there was may have been given up."
         },
         "code": {
           "$ref": "#/$defs/McpServersErrorCode",
@@ -22132,6 +22132,24 @@
         }
       },
       "required": ["terminalId", "title", "command", "savedAtMs", "comesBack", "open"]
+    },
+    "TerminalErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "terminal_unavailable",
+        "channel_not_found",
+        "conversation_not_found",
+        "terminal_folder_missing",
+        "terminal_limit",
+        "terminal_start_failed",
+        "terminal_not_found",
+        "terminal_closing",
+        "terminal_resume_storage_unavailable",
+        "terminal_resume_rules_limit",
+        "terminal_resume_rule_invalid"
+      ],
+      "description": "Why the gateway refused a terminal method. invalid_request: a size, title, origin or view the method does not take. terminal_unavailable: this gateway runs no terminals, its terminal helper did not answer, or it is stopping. terminal_not_found: the caller has no such terminal, or this connection no such view of it; a terminal that ended takes no input. channel_not_found and conversation_not_found: the place the terminal was to open in. terminal_folder_missing: that place's folder is not on this machine. terminal_limit: the caller holds as many terminals, or the terminal as many views, as it may. terminal_start_failed: the program did not start, or the helper did not say in time that it did. terminal_closing: a close of this terminal waits for its answer. terminal_resume_storage_unavailable: the programs that come back could not be read or saved. terminal_resume_rules_limit: too many rules. terminal_resume_rule_invalid: a rule names no program, folder or arguments it could match (details: TerminalResumeRuleDetails)."
     },
     "TerminalResumeState": {
       "type": "object",

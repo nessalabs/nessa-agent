@@ -160,12 +160,6 @@
       "client": "machines",
       "permission": "compute"
     },
-    "computePrices": {
-      "one": "computePrice",
-      "many": "computePrices",
-      "area": "machines",
-      "client": "machines"
-    },
     "computeGroups": {
       "one": "computeGroup",
       "many": "computeGroups",
@@ -3714,15 +3708,7 @@
     "conversation.permissionRules": "The list answers it back and does nothing else with it.",
     "mcp.readResource": "Reading for an MCP app is written down as an action of its own."
   },
-  "comingMethods": {
-    "compute.prices": {
-      "name": "computePrices.list",
-      "area": "machines",
-      "client": "machines.listComputePrices",
-      "permission": "machines.manage",
-      "right": null
-    }
-  },
+  "comingMethods": {},
   "rightsApart": {
     "channel.folderRead": "Reading the packed folder goes with the right to pack it, so a plugin needs projects.change."
   },
@@ -5617,6 +5603,14 @@
       "nessa_cloud_not_configured": "cloud_not_set_up",
       "nessa_cloud_not_connected": "cloud_not_connected",
       "nessa_cloud_upstream_unavailable": "cloud_unreachable"
+    },
+    "TerminalErrorCode": {
+      "terminal_unavailable": "unavailable",
+      "channel_not_found": "project_not_found",
+      "conversation_not_found": "session_not_found",
+      "terminal_limit": "terminal_limit_reached",
+      "terminal_resume_rules_limit": "terminal_resume_rule_limit_reached",
+      "terminal_resume_storage_unavailable": "terminal_resume_unavailable"
     },
     "TabErrorCode": {
       "app_tabs_off": "plugin_tabs_off",

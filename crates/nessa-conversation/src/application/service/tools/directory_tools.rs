@@ -148,6 +148,12 @@ fn code(refusal: WalkRefusal) -> String {
 }
 
 impl ConversationService {
+    pub(in crate::application::service) fn directory_files(
+        &self,
+    ) -> Option<Arc<dyn DirectoryFiles>> {
+        self.inner.tools.directory_files.get().cloned()
+    }
+
     /// Bind this computer's directory grants and the folder they open:
     /// every call of a constrained subject's turn is then decided by them.
     pub fn bind_directory_access(
@@ -156,13 +162,13 @@ impl ConversationService {
         files: Arc<dyn DirectoryFiles>,
     ) {
         let _ = self.inner.directory.set(directory);
-        let _ = self.inner.directory_files.set(files);
+        let _ = self.inner.tools.directory_files.set(files);
     }
 
     fn directory(&self) -> Result<(Arc<DirectoryAccess>, Arc<dyn DirectoryFiles>), String> {
         match (
             self.inner.directory.get().cloned(),
-            self.inner.directory_files.get().cloned(),
+            self.inner.tools.directory_files.get().cloned(),
         ) {
             (Some(directory), Some(files)) => Ok((directory, files)),
             _ => Err("directory_unavailable".to_owned()),

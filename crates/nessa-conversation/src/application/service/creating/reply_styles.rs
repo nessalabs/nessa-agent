@@ -75,11 +75,11 @@ impl ConversationService {
     /// Keep reply styles in `store`. Unbound, no agent is told a style and
     /// nothing can be changed.
     pub fn bind_reply_styles(&self, store: std::sync::Arc<dyn ReplyStyleStore>) {
-        let _ = self.inner.reply_styles.store.set(store);
+        let _ = self.inner.creating.reply_styles.store.set(store);
     }
 
     fn reply_style_store(&self) -> Option<&std::sync::Arc<dyn ReplyStyleStore>> {
-        self.inner.reply_styles.store.get()
+        self.inner.creating.reply_styles.store.get()
     }
 
     async fn style_scope(
@@ -153,7 +153,7 @@ impl ConversationService {
             .ok_or(ConversationError::Unavailable)?
             .clone();
         let (organization, owner) = (&caller.organization_id, &caller.principal_id);
-        let _change = self.inner.reply_styles.changes.lock().await;
+        let _change = self.inner.creating.reply_styles.changes.lock().await;
         let before = store
             .styles(organization, owner, scope.channel())
             .await?

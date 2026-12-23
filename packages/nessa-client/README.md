@@ -73,6 +73,12 @@ client.close()
   an artifact holds. `readAppResource` fetches the page of an MCP app that
   `sessions.getMcpAppResource` described. The last two hand over only bytes that
   match the named size and SHA-256.
+- `client.chat`, on `NessaClient` for now, has what a chat needs besides single
+  calls. `send` takes a message that was prepared once with its own IDs, `setModel`,
+  `setAgent` and `addNote` take a request ID, and all four remember an earlier try
+  that may have happened. `readReview` and `readQuestion` put together what comes in
+  ranges. `answerReview`, `cancelReview` and `answerQuestion` take what
+  `permissionTargets` and `questionTargets` captured from a view.
 - The parameters and answers still have the gateway's names of today, such as
   `conversationId`.
 
@@ -331,8 +337,7 @@ document.querySelector("#start")?.addEventListener("click", async () => {
 
 | Member | What it does |
 | --- | --- |
-| `client` | The calls a plugin may make, [by topic](#calls-by-topic), ready at once. `records` keeps the plugin's own data; `records.set` for a key at another revision than `ifRevision` is refused `app_record_conflict`. |
-| `attachments` | Puts a file's bytes into a chat and reads them back, as today's class does. |
+| `client` | The calls a plugin may make, [by topic](#calls-by-topic), ready at once. `records` keeps the plugin's own data; `records.set` for a key at another revision than `ifRevision` is refused `app_record_conflict`. `files` puts a file's bytes into a chat (`upload`) and reads them back checked (`read`), as the app's own client does. |
 | `refusal` | The code a call was refused with, whichever error it rejected with. Undefined when nothing refused it. |
 | `context`, `onContext` | The page's view, place and project; `projectId` is absent until the window has read the plugin's setup. A subscriber is given the current one, then each change. |
 | `onCommand` | A command of the plugin's that the person picked. One picked before anyone listened goes to the first listener. |
@@ -347,7 +352,7 @@ refused the call and no answer came: that is a `CallFailed`, whose `reason` is
 `no` or `unknown`: whether the change may have happened all the same. After
 `unknown`, look before you repeat a change that takes no request ID.
 
-What `attachments.upload` finds wrong with the upload itself, such as
+What `files.upload` finds wrong with the upload itself, such as
 `ticket_invalid`, is on `error.code`. Beside the gateway's codes, the window answers
 these:
 
@@ -361,7 +366,7 @@ these:
 `artifacts` reads and changes artifacts as far as the plugin's permissions reach:
 its project's with `artifacts.read` or `artifacts.change`, all the person's with
 `….everywhere`. To write a new version, upload it into the chat that holds the
-artifact, then name the stored file. A page has no network, so `attachments.upload`
+artifact, then name the stored file. A page has no network, so `files.upload`
 sends the bytes over the plugin's session, 32 KiB at a time.
 
 ```ts
@@ -371,13 +376,14 @@ const digest = `sha256:${Array.from(new Uint8Array(bytes), (byte) =>
   byte.toString(16).padStart(2, "0"),
 ).join("")}`
 const file = { digest, mimeType: text.type, size: text.size }
-const { attachments, client } = nessa
-const begun = await attachments.begin(conversationId, file)
+const { artifacts, files, sessions } = nessa.client
+const begun = await sessions.beginAttachmentUpload({ conversationId, ...file })
 const upload =
-  begun.state === "stored"
-    ? begun.stored
-    : await attachments.upload(begun.ticket, { mimeType: text.type, bytes: text })
-await client.artifacts.addVersion(
+  begun.ticket === null
+    ? begun
+    : await files.upload({ ticket: begun.ticket, mimeType: text.type, bytes: text })
+if (upload.digest === null || upload.size === null) throw new Error("Nothing was kept")
+await artifacts.addVersion(
   {
     conversationId,
     artifactId,

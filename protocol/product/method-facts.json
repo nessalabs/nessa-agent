@@ -2,7 +2,30 @@
   "timeLimits": { "ordinarySeconds": 25, "travelSeconds": 5 },
   "sharedErrorDetails": { "revision_moved": "GroupRevisionConflictDetails" },
   "errorDetails": {
-    "enterprise_refused": { "shape": "EnterpriseRefusedDetails", "always": true }
+    "app_record_conflict": { "shape": "AppRecordConflict", "always": true },
+    "enterprise_refused": { "shape": "EnterpriseRefusedDetails", "always": true },
+    "mcp_servers_invalid": { "shape": "McpServersInvalidDetails", "always": true },
+    "mcp_servers_revision_conflict": {
+      "shape": "McpServersRevisionConflictDetails",
+      "always": true
+    },
+    "mcp_servers_config_too_large": {
+      "shape": "McpServersConfigTooLargeDetails",
+      "always": false
+    },
+    "mcp_servers_storage_unavailable": {
+      "shape": "McpServersStorageUnavailableDetails",
+      "always": true
+    },
+    "McpServersErrorCode.audit_unavailable": {
+      "shape": "McpServersAuditUnavailableDetails",
+      "always": true
+    },
+    "mcp_servers_authorization_held": {
+      "shape": "McpServersAuthorizationHeldDetails",
+      "always": true
+    },
+    "mcp_server_remote_error": { "shape": "McpRemoteErrorDetails", "always": false }
   },
   "methods": {
     "session.authenticate": { "changes": true, "repeat": "once" },
@@ -298,10 +321,36 @@
     "artifact.revise": { "changes": true, "repeat": "once" },
     "artifact.save": { "changes": true, "repeat": "once" },
     "tab.open": { "changes": true, "repeat": "once" },
-    "record.list": { "changes": false, "repeat": "safe" },
-    "record.read": { "changes": false, "repeat": "safe" },
-    "record.write": { "changes": true, "repeat": "once" },
-    "record.delete": { "changes": true, "repeat": "once" },
+    "record.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["app_not_installed", "apps_storage_unavailable"]
+    },
+    "record.read": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["apps_storage_unavailable"]
+    },
+    "record.write": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "app_not_installed",
+        "app_record_conflict",
+        "app_records_full",
+        "apps_storage_unavailable"
+      ]
+    },
+    "record.delete": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "app_not_installed",
+        "app_record_conflict",
+        "apps_audit_unavailable",
+        "apps_storage_unavailable"
+      ]
+    },
     "reference.open": { "changes": true, "repeat": "once" },
     "artifact.comments": { "changes": false, "repeat": "safe" },
     "artifact.replies": { "changes": false, "repeat": "safe" },
@@ -388,16 +437,111 @@
       "repeat": "once",
       "answeredWithin": "appCall"
     },
-    "mcpServers.list": { "changes": false, "repeat": "safe" },
-    "mcpServers.save": { "changes": true, "repeat": "once" },
-    "mcpServers.remove": { "changes": true, "repeat": "once" },
+    "mcpServers.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "mcp_servers_not_configured",
+        "mcp_servers_config_invalid",
+        "mcp_servers_config_too_large",
+        "mcp_servers_storage_unavailable"
+      ]
+    },
+    "mcpServers.save": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 70,
+      "errors": [
+        "mcp_servers_not_configured",
+        "mcp_servers_invalid",
+        "mcp_servers_reserved_name",
+        "mcp_servers_not_found",
+        "mcp_servers_revision_conflict",
+        "mcp_servers_busy",
+        "mcp_servers_config_invalid",
+        "mcp_servers_config_too_large",
+        "mcp_servers_storage_unavailable",
+        "audit_unavailable",
+        "mcp_servers_stopping",
+        "mcp_servers_authorization_held"
+      ]
+    },
+    "mcpServers.remove": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 70,
+      "errors": [
+        "mcp_servers_not_configured",
+        "mcp_servers_reserved_name",
+        "mcp_servers_not_found",
+        "mcp_servers_revision_conflict",
+        "mcp_servers_busy",
+        "mcp_servers_config_invalid",
+        "mcp_servers_config_too_large",
+        "mcp_servers_storage_unavailable",
+        "audit_unavailable",
+        "mcp_servers_stopping",
+        "mcp_servers_authorization_held"
+      ]
+    },
     "mcpServers.inspect": {
       "changes": true,
       "repeat": "once",
-      "answeredWithin": "serverInspection"
+      "answeredWithin": "serverInspection",
+      "errors": [
+        "mcp_servers_not_configured",
+        "mcp_servers_invalid",
+        "mcp_servers_reserved_name",
+        "mcp_servers_not_found",
+        "mcp_servers_busy",
+        "mcp_servers_config_invalid",
+        "mcp_servers_config_too_large",
+        "mcp_servers_storage_unavailable",
+        "audit_unavailable",
+        "mcp_servers_stopping",
+        "mcp_server_start_failed",
+        "mcp_server_timed_out",
+        "mcp_server_gone",
+        "mcp_server_malformed",
+        "mcp_server_remote_error",
+        "mcp_server_unreachable",
+        "mcp_server_unauthorized",
+        "mcp_server_insufficient_scope",
+        "mcp_server_session_collision"
+      ]
     },
-    "mcpServers.authorize": { "changes": true, "repeat": "once" },
-    "mcpServers.revoke": { "changes": true, "repeat": "once" },
+    "mcpServers.authorize": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 120,
+      "errors": [
+        "mcp_servers_not_configured",
+        "mcp_servers_not_found",
+        "mcp_servers_revision_conflict",
+        "mcp_servers_busy",
+        "mcp_servers_config_invalid",
+        "mcp_servers_config_too_large",
+        "mcp_servers_storage_unavailable",
+        "audit_unavailable",
+        "mcp_servers_store_unavailable",
+        "mcp_servers_registration_unsupported",
+        "mcp_servers_discovery_failed",
+        "mcp_servers_authorization_incomplete"
+      ]
+    },
+    "mcpServers.revoke": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 70,
+      "errors": [
+        "mcp_servers_not_configured",
+        "mcp_servers_not_found",
+        "mcp_servers_revision_conflict",
+        "mcp_servers_config_invalid",
+        "mcp_servers_config_too_large",
+        "mcp_servers_storage_unavailable"
+      ]
+    },
     "apps.trusted": { "changes": false, "repeat": "safe" },
     "apps.untrust": { "changes": true, "repeat": "once" },
     "apps.starter": { "changes": false, "repeat": "safe" },
@@ -432,18 +576,128 @@
     "pairing.setLinking": { "changes": true, "repeat": "once" },
     "pairing.setTunnel": { "changes": true, "repeat": "once" },
     "pairing.tunnel": { "changes": false, "repeat": "safe" },
-    "github.liveEvents": { "changes": true, "repeat": "once" },
-    "github.status": { "changes": false, "repeat": "safe" },
-    "github.connect": { "changes": true, "repeat": "once" },
+    "github.liveEvents": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150,
+      "errors": [
+        "github_not_configured",
+        "vault_locked",
+        "github_live_unavailable",
+        "github_live_capacity"
+      ]
+    },
+    "github.status": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 150,
+      "errors": ["github_not_configured", "vault_locked", "github_live_unavailable"]
+    },
+    "github.connect": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150,
+      "errors": [
+        "github_not_configured",
+        "vault_locked",
+        "github_unreachable",
+        "github_rejected",
+        "github_storage_unavailable",
+        "github_audit_unavailable",
+        "github_live_unavailable"
+      ]
+    },
     "devices.list": { "changes": false, "repeat": "safe" },
-    "github.cancel": { "changes": true, "repeat": "once" },
-    "github.disconnect": { "changes": true, "repeat": "once" },
-    "github.repositories": { "changes": false, "repeat": "safe" },
-    "github.feed": { "changes": false, "repeat": "safe" },
-    "github.comments": { "changes": false, "repeat": "safe" },
-    "github.addComment": { "changes": true, "repeat": "once" },
-    "github.reactComment": { "changes": true, "repeat": "once" },
-    "github.unreactComment": { "changes": true, "repeat": "once" },
+    "github.cancel": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150,
+      "errors": [
+        "github_not_configured",
+        "vault_locked",
+        "github_storage_unavailable",
+        "github_audit_unavailable",
+        "github_live_unavailable"
+      ]
+    },
+    "github.disconnect": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150,
+      "errors": [
+        "github_not_configured",
+        "vault_locked",
+        "github_storage_unavailable",
+        "github_audit_unavailable",
+        "github_live_unavailable"
+      ]
+    },
+    "github.repositories": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 120,
+      "errors": [
+        "github_not_configured",
+        "vault_locked",
+        "github_not_connected",
+        "github_unreachable"
+      ]
+    },
+    "github.feed": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 120,
+      "errors": [
+        "github_not_configured",
+        "vault_locked",
+        "github_not_connected",
+        "github_unreachable"
+      ]
+    },
+    "github.comments": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 120,
+      "errors": [
+        "github_not_configured",
+        "vault_locked",
+        "github_not_connected",
+        "github_unreachable"
+      ]
+    },
+    "github.addComment": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 120,
+      "errors": [
+        "github_not_configured",
+        "vault_locked",
+        "github_not_connected",
+        "github_unreachable"
+      ]
+    },
+    "github.reactComment": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 120,
+      "errors": [
+        "github_not_configured",
+        "vault_locked",
+        "github_not_connected",
+        "github_unreachable"
+      ]
+    },
+    "github.unreactComment": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 120,
+      "errors": [
+        "github_not_configured",
+        "vault_locked",
+        "github_not_connected",
+        "github_unreachable"
+      ]
+    },
     "peer.enroll": { "changes": true, "repeat": "once" },
     "peer.list": { "changes": false, "repeat": "safe" },
     "peer.forget": { "changes": true, "repeat": "once" },
@@ -586,7 +840,11 @@
     "terminal.detach": { "changes": true, "repeat": "once" },
     "terminal.input": { "changes": true, "repeat": "once" },
     "terminal.history": { "changes": false, "repeat": "safe" },
-    "terminal.read": { "changes": false, "repeat": "safe" },
+    "terminal.read": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["terminal_unavailable", "terminal_not_found", "terminal_limit"]
+    },
     "terminal.close": { "changes": true, "repeat": "safe", "ends": "terminalId" },
     "terminal.rename": { "changes": true, "repeat": "once" },
     "terminal.resumeSettings": { "changes": false, "repeat": "safe" },
@@ -1116,7 +1374,11 @@
     "nessaCloud.usage": { "changes": false, "repeat": "safe" },
     "workspace.read": { "changes": false, "repeat": "safe" },
     "compute.accounts": { "changes": false, "repeat": "safe", "answeredWithin": 150 },
-    "compute.prices": { "changes": false, "repeat": "safe" },
+    "compute.prices": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["compute_not_configured"]
+    },
     "compute.offers": { "changes": false, "repeat": "safe", "answeredWithin": 150 },
     "compute.groups": { "changes": false, "repeat": "safe", "answeredWithin": 150 },
     "compute.group": { "changes": false, "repeat": "safe", "answeredWithin": 150 },

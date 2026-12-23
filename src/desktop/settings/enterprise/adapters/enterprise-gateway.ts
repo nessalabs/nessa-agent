@@ -1,7 +1,7 @@
 import {
   enterpriseRefusal,
-  NessaRpcError,
-  type EnterpriseApi,
+  refusalCode,
+  type ClientGroups,
   type EnterpriseErrorCode,
   type EnterpriseLeaveErrorCode,
   type OrgPolicyErrorCode,
@@ -13,9 +13,7 @@ import type {
   EnterpriseStatus,
 } from "../model/enterprise-page"
 
-export interface EnterpriseClient {
-  readonly enterprise: EnterpriseApi
-}
+export type EnterpriseCalls = Pick<ClientGroups, "organization">
 
 export interface EnterpriseGateway {
   status(): Promise<EnterpriseStatus>
@@ -47,9 +45,8 @@ function coded<K extends string, T extends string>(
   table: Readonly<Record<K, T>>,
   error: unknown,
 ): T | undefined {
-  return error instanceof NessaRpcError && Object.hasOwn(table, error.code)
-    ? table[error.code as K]
-    : undefined
+  const code = refusalCode(error)
+  return code !== undefined && Object.hasOwn(table, code) ? table[code as K] : undefined
 }
 
 export const ruleFailure = (error: unknown): RuleRefusal =>
@@ -71,21 +68,21 @@ export function enterpriseFailure(error: unknown): EnterpriseReadFailure {
 export function enterpriseGateway({
   connected,
 }: {
-  connected: () => Promise<EnterpriseClient>
+  connected: () => Promise<EnterpriseCalls>
 }): EnterpriseGateway {
   return {
     async status() {
-      const { enterprise } = await connected()
-      const status = await enterprise.status()
+      const { organization } = await connected()
+      const status = await organization.getEnterprise()
       return {
         name: status.name,
         ofOne: status.ofOne,
         role: status.role,
-        organizations: status.organizations.map((organization) => ({
-          organizationId: organization.organizationId,
-          name: organization.name,
-          state: organization.state,
-          yours: organization.yours,
+        organizations: status.organizations.map((each) => ({
+          organizationId: each.organizationId,
+          name: each.name,
+          state: each.state,
+          yours: each.yours,
         })),
         complete: status.complete,
         view: {
@@ -96,8 +93,8 @@ export function enterpriseGateway({
       }
     },
     async rule() {
-      const { enterprise } = await connected()
-      const read = await enterprise.policy()
+      const { organization } = await connected()
+      const read = await organization.getPolicy()
       return {
         revision: read.revision,
         chosen: read.chosen,
@@ -109,8 +106,8 @@ export function enterpriseGateway({
       }
     },
     async setRule(revision, rule) {
-      const { enterprise } = await connected()
-      const saved = await enterprise.setPolicy({
+      const { organization } = await connected()
+      const saved = await organization.setPolicy({
         revision,
         rule: {
           directory: rule.listed ? "listed" : "hidden",
@@ -121,8 +118,8 @@ export function enterpriseGateway({
       return saved.revision
     },
     async leave() {
-      const { enterprise } = await connected()
-      await enterprise.leave()
+      const { organization } = await connected()
+      await organization.leaveEnterprise()
     },
   }
 }

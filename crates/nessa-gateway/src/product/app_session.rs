@@ -675,7 +675,7 @@ async fn dispatch(
             let person = session.binding().person();
             super::workspace::control(state, app, Some(person), frame).await
         }
-        AppRightGroup::Records => super::app_records::dispatch(state, session, frame).await,
+        AppRightGroup::Records => nothing_done(&frame.id, "forbidden"),
         AppRightGroup::Issues => match own_project {
             Some(project) => {
                 super::issues::dispatch_for_app(state, session, journal, project, frame).await

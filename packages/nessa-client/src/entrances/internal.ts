@@ -1,4 +1,6 @@
 export * from "../index.js"
+export { failedRun } from "../application/failed-run.js"
+export { mcpServersRefusal } from "../application/mcp-servers-error.js"
 export { guestReaches, guestReachPorts, type GuestReachOptions } from "./guest-reach.js"
 export {
   type GatewayClient,
@@ -110,10 +112,7 @@ export type {
   ConversationListOptions,
   ConversationPrepareOptions,
   ConversationSubmitOptions,
-  PreparedSubmission,
-  SubmissionInput,
   ConversationShareOptions,
-  ConversationSubmission,
 } from "../presentation/conversation-api.js"
 export type {
   AttachmentApi,
@@ -136,8 +135,13 @@ export {
   type AppUpdate,
   type AppUpdateApproval,
   type AppVersionApproval,
-  type CheckedAppPackage,
 } from "../presentation/apps-api.js"
+export {
+  openAppPackage,
+  sendAppPackage,
+  sendAppPage,
+  type CheckedAppPackage,
+} from "../presentation/app-packages.js"
 export { type ComputeApi } from "../presentation/compute-api.js"
 export { type VoiceApi } from "../presentation/voice-api.js"
 export { type VoiceMethod } from "../application/voice-error.js"
@@ -176,11 +180,20 @@ export {
 } from "../domain/conversation-lease.js"
 export type { CatalogueReadApi } from "../presentation/catalogue-read-api.js"
 export type { DecodedCatalogueResolve } from "../protocol/catalogue-read-validate.js"
+export { conversationTitle } from "../presentation/conversation-api.js"
 export {
-  conversationTitle,
   prepareSubmission,
   preparedSubmissionFields,
-} from "../presentation/conversation-api.js"
+  type ConversationSubmission,
+  type PreparedSubmission,
+  type SubmissionInput,
+} from "../application/prepared-submission.js"
+export type {
+  ChatReadOptions,
+  ChatSendOptions,
+  ClientChat,
+} from "../application/client-chat.js"
+export { reviewSelection } from "../application/review-selection.js"
 export type {
   SendMessageOptions,
   ThreadMessageMode,
@@ -254,11 +267,32 @@ export type { NessaCloudApi } from "../presentation/nessa-cloud-api.js"
 export type { NessaCloudHooksApi } from "../presentation/nessa-cloud-hooks-api.js"
 export { following } from "../application/following.js"
 export type {
+  AgentAccountSignInCommandResult,
+  BudgetSetParams,
   PairingApproveResult,
   PairingCreateParams,
   PairingCreateResult,
   PairingPendingResult,
+  PairingTunnelResult,
+  PersonInvitesResult,
   ShareOffersResult,
+  UsageSummaryParams,
+  UsageSummaryResult,
 } from "../generated/product.js"
 export { FOLLOW_STEADY_MS } from "../domain/model/follow.js"
+export { VoiceCallPlace } from "../generated/product.js"
+export type {
+  OrgAttestGatewayParams,
+  OrgGatewayProofParams,
+  OrgGatewayProofResult,
+  OrgKeysResult,
+  OrgLinkParams,
+  OrgLinkStatusResult,
+  OrgStatementResult,
+  OrgUnlinkResult,
+  ShareOfferParams,
+  ShareOfferResult,
+} from "../generated/product.js"
+export { docPieceBytes, fromBase64, toBase64 } from "../presentation/transfers.js"
+export type { DocKeepResult } from "../generated/product.js"
 export { storedAttachment } from "../protocol/attachment-validate.js"

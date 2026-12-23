@@ -167,8 +167,12 @@ async fn read_whole(
 }
 
 impl ConversationService {
+    pub(in crate::application::service) fn folder_files(&self) -> Option<Arc<dyn FolderFiles>> {
+        self.inner.publishing.folder_files.get().cloned()
+    }
+
     pub fn bind_folder_files(&self, files: Arc<dyn FolderFiles>) {
-        let _ = self.inner.folder_files.set(files);
+        let _ = self.inner.publishing.folder_files.set(files);
     }
 
     pub(in crate::application::service) fn agent_source(
@@ -308,12 +312,7 @@ impl ConversationService {
         path: &str,
         most: usize,
     ) -> Result<Vec<u8>, PublishFileError> {
-        let files = self
-            .inner
-            .folder_files
-            .get()
-            .cloned()
-            .ok_or(PublishFileError::Unavailable)?;
+        let files = self.folder_files().ok_or(PublishFileError::Unavailable)?;
         let folder = match self
             .conversation_folder(&source.source)
             .await
@@ -350,6 +349,7 @@ impl ConversationService {
     ) -> Result<PublishedFileAnswer, PublishFileError> {
         let files = self
             .inner
+            .publishing
             .folder_files
             .get()
             .cloned()
@@ -420,6 +420,7 @@ impl ConversationService {
         let _room = self
             .inner
             .publishing
+            .publishes
             .try_acquire()
             .map_err(|_| PublishFileError::Busy)?;
         let file = files

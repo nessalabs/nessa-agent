@@ -81,7 +81,7 @@ impl ConversationService {
         if self.inner.environment.elsewhere(id).await? {
             return Ok(ConversationFolder::Elsewhere);
         }
-        if let Some(TerminalPlace::Here { folder }) = self.inner.workplaces.get(id) {
+        if let Some(TerminalPlace::Here { folder }) = self.inner.tools.workplaces.get(id) {
             return Ok(ConversationFolder::Folder(folder));
         }
         let channel = self.channel_id_of(id).await?;
@@ -100,7 +100,7 @@ impl ConversationService {
         workspace: Option<&String>,
     ) {
         if let Some(place) = workplace_for(environment, workspace) {
-            self.inner.workplaces.note(id, place);
+            self.inner.tools.workplaces.note(id, place);
         }
     }
 
@@ -148,7 +148,7 @@ impl ConversationService {
                 if self.inner.environment.elsewhere(id).await? {
                     return Err(ConversationError::EnvironmentNotConfigured);
                 }
-                if let Some(place) = self.inner.workplaces.get(id) {
+                if let Some(place) = self.inner.tools.workplaces.get(id) {
                     return Ok(place);
                 }
                 // Not open now: where its agent would work, by its channel.
