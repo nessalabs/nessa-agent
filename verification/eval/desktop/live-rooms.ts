@@ -1,6 +1,6 @@
 import type { IncomingMessage } from "node:http"
 import type { Duplex } from "node:stream"
-import { WebSocketServer, type WebSocket } from "ws"
+import type { WebSocket } from "ws"
 import { cloudUser } from "./stand-in-cloud.ts"
 
 type Change = { readonly requestId: string; readonly data: string }
@@ -41,7 +41,8 @@ export type LiveRooms = {
   close(): void
 }
 
-export function startLiveRooms(now: () => number): LiveRooms {
+export async function startLiveRooms(now: () => number): Promise<LiveRooms> {
+  const { WebSocketServer } = await import("ws")
   const server = new WebSocketServer({ noServer: true })
   const rooms = new Map<string, Room>()
   const roomOf = (room: string): Room => {
