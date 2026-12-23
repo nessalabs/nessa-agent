@@ -23,15 +23,18 @@
 //! The name is derived, never copied from input: a submission identity is 256
 //! bytes of whatever a caller sent, and a path is what a person chose, so
 //! neither may reach the filesystem as a name.
-use super::evidence_record::{commit_evidence, digest_of};
+use super::evidence_record::{commit_telling, digest_of, told_id};
 #[cfg(feature = "own-tests")]
 #[cfg(test)]
 use super::evidence_record::{stored_evidence, Stored};
 use crate::application::{
     ConversationError, ConversationFileLinkAudit, ConversationFileLinkAuditRecord,
-    ConversationFileLinkCause, ConversationFileLinkState, ConversationFuture,
+    ConversationFileLinkCause, ConversationFileLinkState, ConversationFuture, InputFileAudit,
+    InputFileStage,
 };
 use nessa_local_storage::create_directory;
+use nessa_sdk::application::agent_execution::providers::UserFileError;
+use nessa_telemetry::Fact;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
@@ -81,12 +84,14 @@ impl ConversationFileLinkAudit for DurableConversationFileLinkAudit {
             },
             "observedAtMs": record.observed_at_ms,
         });
-        self.commit(id, value)
+        let fact = Fact::new("conversation.files_named")
+            .id("conversation", &record.conversation_id.to_string())
+            .id("turn", &told_id(&record.execution_id))
+            .number("files", record.paths.len() as u64);
+        self.commit(id, value, fact)
     }
-    fn record_input(
-        &self,
-        record: crate::application::InputFileAudit,
-    ) -> ConversationFuture<'_, ()> {
+    fn record_input(&self, record: InputFileAudit) -> ConversationFuture<'_, ()> {
+        let fact = input_fact(&record);
         let id = format!(
             "input-file-{}-{}-{:?}",
             record.conversation,
@@ -98,14 +103,53 @@ impl ConversationFileLinkAudit for DurableConversationFileLinkAudit {
             "file": { "digest": record.file.digest().to_string(), "mimeType": record.file.media_type().as_str(), "size": record.file.size(), "name": record.file.name() },
             "stage": format!("{:?}", record.stage), "destination": record.destination, "delivered": record.delivered, "failure": record.failure.map(|failure| format!("{failure:?}")),
             "initiator": record.initiator.map(|(principal, surface)| json!({ "principalId": principal.as_str(), "surfaceId": surface })),
-            "cause": if record.stage == crate::application::InputFileStage::Submitted { "caller_submitted" } else { "automatic_input_delivery" }, "observedAtMs": record.observed_at_ms,
+            "cause": if record.stage == InputFileStage::Submitted { "caller_submitted" } else { "automatic_input_delivery" }, "observedAtMs": record.observed_at_ms,
         });
-        self.commit(id, value)
+        self.commit(id, value, fact)
     }
 }
 impl DurableConversationFileLinkAudit {
-    fn commit(&self, id: String, value: Value) -> ConversationFuture<'_, ()> {
-        commit_evidence(self.directory.clone(), id, value, MAX_RECORD_BYTES)
+    fn commit(&self, id: String, value: Value, fact: Fact) -> ConversationFuture<'_, ()> {
+        commit_telling(self.directory.clone(), id, value, MAX_RECORD_BYTES, fact)
+    }
+}
+
+fn input_fact(record: &InputFileAudit) -> Fact {
+    let fact = match record.stage {
+        InputFileStage::Submitted => Fact::new("message_file.submitted"),
+        InputFileStage::Asked => Fact::new("message_file.delivery_requested"),
+        InputFileStage::Confirmed => Fact::new("message_file.delivered"),
+        InputFileStage::Failed => Fact::new("message_file.delivery_failed"),
+        InputFileStage::Cancelled => Fact::new("message_file.delivery_cancelled"),
+        InputFileStage::Uncertain => Fact::new("message_file.delivery_unconfirmed"),
+    };
+    let fact = fact
+        .id("conversation", &record.conversation.to_string())
+        .id("turn", &told_id(&record.execution));
+    let fact = match record.stage {
+        InputFileStage::Submitted => fact,
+        InputFileStage::Asked
+        | InputFileStage::Confirmed
+        | InputFileStage::Failed
+        | InputFileStage::Cancelled
+        | InputFileStage::Uncertain => fact.id("delivery", &told_id(&record.attempt)),
+    };
+    match record.failure {
+        Some(failure) => fact.word("failure", not_delivered(failure)),
+        None => fact,
+    }
+}
+
+fn not_delivered(failure: UserFileError) -> &'static str {
+    match failure {
+        UserFileError::NotOffered => "not_offered",
+        UserFileError::NotHeld => "not_held",
+        UserFileError::Unavailable => "unavailable",
+        UserFileError::Mismatch => "mismatch",
+        UserFileError::Occupied => "occupied",
+        UserFileError::Cancelled => "cancelled",
+        UserFileError::Audit => "audit",
+        UserFileError::Uncertain => "uncertain",
     }
 }
 

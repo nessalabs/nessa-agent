@@ -22,6 +22,7 @@ nessa-gateway-desk = { path = "../nessa-gateway-desk" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-github = { path = "../nessa-github" }
 nessa-gateway-follows = { path = "../nessa-gateway-follows" }
+nessa-gateway-machines = { path = "../nessa-gateway-machines" }
 nessa-login-shell = { path = "../nessa-login-shell" }
 # Sets the in-memory credential store in a saved Codex key's home config by
 # TOML key, wherever and however the existing file spells it.
@@ -136,7 +137,6 @@ tar = "0.4"
 ruzstd = "0.9"
 # Parsing a pinned archive URL, rather than matching on its spelling.
 url = "2"
-sysinfo = { version = "0.33", default-features = false, features = ["disk", "system"] }
 
 # Already built for cedar-policy. The example client refuses an acknowledged
 # watch identity outside the schema-published pattern; tests match minted
