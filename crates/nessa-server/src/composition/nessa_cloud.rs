@@ -197,6 +197,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
             verifier: Arc::new(CloudIntroductionVerifier::new(
                 config.issuer_public_key,
                 connections.clone(),
+                Arc::new(super::own_devices::OwnDevices(|| None)),
             )),
             audit: Arc::new(CloudIntroductionAudit::new(audit.clone())),
         });

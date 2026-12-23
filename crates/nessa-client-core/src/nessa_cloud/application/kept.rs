@@ -1,67 +1,108 @@
-use crate::nessa_cloud::domain::{CloudAccount, CloudFailure, PhoneKey};
-use nessa_protocol::nessa_cloud::{decode_hex_32, encode_hex};
+use crate::nessa_cloud::domain::{
+    CloudFailure, PhoneIdentity, PhoneRecord, SeenComputer, Standing,
+};
+use nessa_cloud_client::DeviceToken;
+use nessa_cloud_sealing::{from_text_32, to_text, SealingSecret, SigningSecret};
 use serde::{Deserialize, Serialize};
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::Zeroizing;
 
-/// The one keychain item: the account key and the account it signs for,
-/// kept together so neither outlives the other, with the sequence number of
-/// the phone's last directory record.
-pub(super) struct Kept {
-    pub(super) key: PhoneKey,
-    pub(super) account: CloudAccount,
-    pub(super) seq: u64,
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Item {
+    device: String,
+    signing: Zeroizing<String>,
+    sealing: Zeroizing<String>,
+    standing: KeptStanding,
+    leaving: Vec<Zeroizing<String>>,
+    seen: Vec<KeptComputer>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(
+    tag = "is",
+    deny_unknown_fields,
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+enum KeptStanding {
+    SignedOut {},
+    SignedIn { token: Zeroizing<String> },
+    EndedElsewhere { account: String },
 }
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct KeptItem {
-    seed: String,
-    user_id: String,
-    username: Option<String>,
-    email: Option<String>,
-    tier: String,
-    expires_at: u64,
-    phone_token: String,
-    seq: u64,
+struct KeptComputer {
+    device: String,
+    signing: String,
+    sequence: u64,
 }
 
-impl Drop for KeptItem {
-    fn drop(&mut self) {
-        self.seed.zeroize();
-    }
+fn text_of(token: &DeviceToken) -> Zeroizing<String> {
+    Zeroizing::new(token.as_str().to_owned())
 }
 
-impl Kept {
-    pub(super) fn encode(&self) -> Result<Zeroizing<Vec<u8>>, CloudFailure> {
-        let item = KeptItem {
-            seed: encode_hex(self.key.seed()),
-            user_id: self.account.user_id.clone(),
-            username: self.account.username.clone(),
-            email: self.account.email.clone(),
-            tier: self.account.tier.clone(),
-            expires_at: self.account.expires_at_s,
-            phone_token: self.account.phone_token.clone(),
-            seq: self.seq,
-        };
-        serde_json::to_vec(&item)
-            .map(Zeroizing::new)
-            .map_err(|_| CloudFailure::Store)
-    }
-
-    pub(super) fn decode(bytes: &[u8]) -> Result<Self, CloudFailure> {
-        let item: KeptItem = serde_json::from_slice(bytes).map_err(|_| CloudFailure::Store)?;
-        let seed = Zeroizing::new(decode_hex_32(&item.seed).ok_or(CloudFailure::Store)?);
-        Ok(Self {
-            key: PhoneKey::from_seed(seed)?,
-            account: CloudAccount {
-                user_id: item.user_id.clone(),
-                username: item.username.clone(),
-                email: item.email.clone(),
-                tier: item.tier.clone(),
-                expires_at_s: item.expires_at,
-                phone_token: item.phone_token.clone(),
+pub(super) fn encode(record: &PhoneRecord) -> Result<Zeroizing<Vec<u8>>, CloudFailure> {
+    let identity = &record.identity;
+    let item = Item {
+        device: identity.device.clone(),
+        signing: Zeroizing::new(to_text(identity.signing.expose())),
+        sealing: Zeroizing::new(to_text(identity.sealing.expose())),
+        standing: match &record.standing {
+            Standing::SignedOut => KeptStanding::SignedOut {},
+            Standing::SignedIn(token) => KeptStanding::SignedIn {
+                token: text_of(token),
             },
-            seq: item.seq,
-        })
-    }
+            Standing::EndedElsewhere { account } => KeptStanding::EndedElsewhere {
+                account: account.clone(),
+            },
+        },
+        leaving: record.leaving.iter().map(text_of).collect(),
+        seen: record
+            .seen
+            .iter()
+            .map(|seen| KeptComputer {
+                device: seen.device.clone(),
+                signing: to_text(&seen.signing),
+                sequence: seen.sequence,
+            })
+            .collect(),
+    };
+    serde_json::to_vec(&item)
+        .map(Zeroizing::new)
+        .map_err(|_| CloudFailure::Store)
+}
+
+pub(super) fn decode(bytes: &[u8]) -> Option<PhoneRecord> {
+    let item: Item = serde_json::from_slice(bytes).ok()?;
+    let secret = |text: &str| from_text_32(text).ok().map(Zeroizing::new);
+    let ours = |text: Zeroizing<String>| {
+        DeviceToken::read(text.as_str())
+            .ok()
+            .filter(|token| token.device() == item.device)
+    };
+    Some(PhoneRecord {
+        identity: PhoneIdentity {
+            device: item.device.clone(),
+            signing: SigningSecret::from_bytes(secret(&item.signing)?),
+            sealing: SealingSecret::from_bytes(secret(&item.sealing)?),
+        },
+        standing: match item.standing {
+            KeptStanding::SignedOut {} => Standing::SignedOut,
+            KeptStanding::SignedIn { token } => Standing::SignedIn(ours(token)?),
+            KeptStanding::EndedElsewhere { account } => Standing::EndedElsewhere { account },
+        },
+        leaving: item.leaving.into_iter().map(ours).collect::<Option<_>>()?,
+        seen: item
+            .seen
+            .into_iter()
+            .map(|seen| {
+                Some(SeenComputer {
+                    signing: from_text_32(&seen.signing).ok()?,
+                    device: seen.device,
+                    sequence: seen.sequence,
+                })
+            })
+            .collect::<Option<_>>()?,
+    })
 }

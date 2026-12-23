@@ -1,0 +1,160 @@
+use super::SeenComputer;
+use nessa_cloud_client::{contract::DeviceKind, DeviceCard, DeviceToken};
+use nessa_cloud_sealing::{
+    public_half, signing_half, Entropy, SealingProblem, SealingSecret, SigningSecret,
+};
+
+const MOST_LEAVING: usize = 8;
+
+/// Who this phone is signed in as.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CloudAccount {
+    /// Nobody.
+    SignedOut,
+    /// The account with this id.
+    SignedIn {
+        /// The account's id.
+        account: String,
+    },
+    /// Nobody any more: the service ended the sign-in, and the person has
+    /// not read that yet.
+    EndedElsewhere {
+        /// The id of the account it was for.
+        account: String,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct PhoneIdentity {
+    pub(crate) device: String,
+    pub(crate) signing: SigningSecret,
+    pub(crate) sealing: SealingSecret,
+}
+
+impl PhoneIdentity {
+    pub(crate) fn new(entropy: &dyn Entropy) -> Result<Self, SealingProblem> {
+        let mut id = [0; 16];
+        entropy.fill(&mut id)?;
+        Ok(Self {
+            device: format!("device_{:032x}", u128::from_be_bytes(id)),
+            signing: SigningSecret::random(entropy)?,
+            sealing: SealingSecret::random(entropy)?,
+        })
+    }
+
+    pub(crate) fn card(&self, name: String) -> Result<DeviceCard, SealingProblem> {
+        Ok(DeviceCard {
+            device: self.device.clone(),
+            kind: DeviceKind::Phone,
+            name,
+            signing: signing_half(&self.signing),
+            sealing: public_half(&self.sealing)?,
+        })
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Standing {
+    SignedOut,
+    SignedIn(DeviceToken),
+    EndedElsewhere { account: String },
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct PhoneRecord {
+    pub(crate) identity: PhoneIdentity,
+    pub(crate) standing: Standing,
+    pub(crate) leaving: Vec<DeviceToken>,
+    pub(crate) seen: Vec<SeenComputer>,
+}
+
+impl PhoneRecord {
+    pub(crate) fn new(identity: PhoneIdentity) -> Self {
+        Self {
+            identity,
+            standing: Standing::SignedOut,
+            leaving: Vec::new(),
+            seen: Vec::new(),
+        }
+    }
+
+    pub(crate) fn account(&self) -> CloudAccount {
+        match &self.standing {
+            Standing::SignedOut => CloudAccount::SignedOut,
+            Standing::SignedIn(token) => CloudAccount::SignedIn {
+                account: token.account().to_owned(),
+            },
+            Standing::EndedElsewhere { account } => CloudAccount::EndedElsewhere {
+                account: account.clone(),
+            },
+        }
+    }
+
+    pub(crate) fn token(&self) -> Option<&DeviceToken> {
+        match &self.standing {
+            Standing::SignedIn(token) => Some(token),
+            Standing::SignedOut | Standing::EndedElsewhere { .. } => None,
+        }
+    }
+
+    fn works_with(&self, sign_in: &str) -> bool {
+        self.token().is_some_and(|token| token.sign_in() == sign_in)
+    }
+
+    pub(crate) fn signed_in(mut self, token: DeviceToken) -> Self {
+        if let Standing::SignedIn(earlier) = &self.standing {
+            self.leaving.push(earlier.clone());
+        }
+        self.leaving
+            .retain(|leaving| leaving.account() != token.account());
+        self.standing = Standing::SignedIn(token);
+        self.bounded()
+    }
+
+    pub(crate) fn signed_out(mut self) -> Self {
+        if let Standing::SignedIn(token) = &self.standing {
+            self.leaving.push(token.clone());
+        }
+        self.standing = Standing::SignedOut;
+        self.bounded()
+    }
+
+    pub(crate) fn given_up(mut self, token: DeviceToken) -> Self {
+        self.leaving.push(token);
+        self.bounded()
+    }
+
+    pub(crate) fn left(mut self, sign_in: &str) -> Self {
+        self.leaving.retain(|leaving| leaving.sign_in() != sign_in);
+        self
+    }
+
+    pub(crate) fn refused(mut self, sign_in: &str) -> Self {
+        if let Standing::SignedIn(token) = &self.standing {
+            if token.sign_in() == sign_in {
+                self.standing = Standing::EndedElsewhere {
+                    account: token.account().to_owned(),
+                };
+            }
+        }
+        self
+    }
+
+    pub(crate) fn renewed(mut self, token: DeviceToken) -> Option<Self> {
+        self.works_with(token.sign_in()).then(|| {
+            self.standing = Standing::SignedIn(token);
+            self
+        })
+    }
+
+    pub(crate) fn has_seen(mut self, seen: Vec<SeenComputer>) -> Self {
+        self.seen = seen;
+        self
+    }
+
+    fn bounded(mut self) -> Self {
+        let too_many = self.leaving.len().saturating_sub(MOST_LEAVING);
+        self.leaving.drain(..too_many);
+        self
+    }
+}

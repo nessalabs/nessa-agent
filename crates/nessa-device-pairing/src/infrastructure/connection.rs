@@ -6,6 +6,7 @@ use super::{
     protected::{ProtectedConnection, ProtectedSessions},
     BeginPairing, GatewayPairing, PairingRuntimeError,
 };
+use crate::application::Introducing;
 use nessa_auth::{
     adapters::pairing::{CryptoRng, NativeTransport, PairingCryptoError, RngCore},
     application::pairing::{DeviceConnectionProof, PairingStoreError, PairingWorkerFault},
@@ -846,6 +847,23 @@ enum Exchanged {
 /// One enrollment exchange. Only a first envelope can select the product
 /// session, only when `product` admission is composed, and only with a free
 /// product session permit (design rows PR1, PR2, PR10, PR13).
+fn answer_introduction<R: RngCore + CryptoRng>(
+    gateway: &GatewayPairing,
+    handle: &Handle,
+    channel: &mut EnrollmentChannel<DeadlineStream>,
+    deadline: &NativeDeadline,
+    entropy: &mut R,
+    introducing: Introducing<'_>,
+) -> Result<(), NativeConnectionError> {
+    let answered = handle.block_on(gateway.introduce(channel.transport(), introducing, entropy));
+    let reply = match answered {
+        Ok((public, status)) => wire::encode_status(public, &status),
+        Err(cause) => wire::encode_introduction_refused(cause),
+    };
+    check_deadline(deadline)?;
+    write_reply(channel, reply)
+}
+
 fn exchange<R: RngCore + CryptoRng>(
     gateway: &GatewayPairing,
     handle: &Handle,
@@ -930,16 +948,14 @@ fn exchange<R: RngCore + CryptoRng>(
             return send_status(gateway, handle, channel, public).map(|()| Exchanged::Finished);
         }
         NativePairingRequest::Introduce(introduction) => {
-            let reply = match handle.block_on(gateway.introduce(
-                channel.transport(),
-                &introduction,
-                entropy,
-            )) {
-                Ok((public, status)) => wire::encode_status(public, &status),
-                Err(cause) => wire::encode_introduction_refused(cause),
-            };
-            check_deadline(deadline)?;
-            return write_reply(channel, reply).map(|()| Exchanged::Finished);
+            let introducing = Introducing::Account(&introduction);
+            return answer_introduction(gateway, handle, channel, deadline, entropy, introducing)
+                .map(|()| Exchanged::Finished);
+        }
+        NativePairingRequest::IntroduceDevice(introduction) => {
+            let introducing = Introducing::Device(&introduction);
+            return answer_introduction(gateway, handle, channel, deadline, entropy, introducing)
+                .map(|()| Exchanged::Finished);
         }
         NativePairingRequest::Hello(attempt) => {
             handle.block_on(gateway.hello(attempt)).map_err(|error| {

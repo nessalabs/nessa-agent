@@ -116,6 +116,7 @@ models link back to the source that owns those decisions.
 - [Whose key an artifact key is locked for](account-key-people.md) (proposed)
 - [When the gateway works on the account key](account-key-upkeep.md) (proposed)
 - [One call to Nessa Cloud](cloud-call.md) (implemented)
+- [A phone's sign-in to Nessa Cloud](phone-cloud-account.md) (implemented)
 - [Move an artifact with its chat to a new owner](artifact-owner.md) (proposed)
 - [Link and unlink by hand](artifact-link-requests.md) (proposed)
 - [Folders in the Library](library-folders.md)

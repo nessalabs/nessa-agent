@@ -1,8 +1,9 @@
-use std::sync::atomic::Ordering;
+use std::sync::{atomic::Ordering, Arc};
 
 use nessa_auth::domain::pairing::{AttemptId, DeviceKey, IntroductionRefusal, InvitationId};
 use nessa_device_pairing::application::{
-    IntroductionAudit, IntroductionAuditOutcome, IntroductionAuditRecord, IntroductionVerifier,
+    Introducing, IntroductionAudit, IntroductionAuditOutcome, IntroductionAuditRecord,
+    IntroductionVerifier,
 };
 use nessa_protocol::nessa_cloud::{
     devices::IntroductionMessage, fingerprint::short_fingerprint_of, tokens::sign_token,
@@ -12,9 +13,12 @@ use nessa_protocol::pairing::wire::AccountIntroduction;
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use serde_json::json;
 
-use super::directory_support::{cloud, issuer, Cloud, NOW_MS, USER};
+use super::{
+    device_introduction::Devices,
+    directory_support::{cloud, issuer, Cloud, NOW_MS, USER},
+};
 use crate::nessa_cloud::{
-    application::CloudAuditEvent,
+    application::{CloudAuditEvent, DevicesUnread},
     infrastructure::{CloudIntroductionAudit, CloudIntroductionVerifier},
 };
 
@@ -101,7 +105,11 @@ impl Introduction {
 }
 
 fn verifier(cloud: &Cloud) -> CloudIntroductionVerifier {
-    CloudIntroductionVerifier::new(issuer().1, cloud.connections.clone())
+    CloudIntroductionVerifier::new(
+        issuer().1,
+        cloud.connections.clone(),
+        Arc::new(Devices::unread(DevicesUnread::Unavailable)),
+    )
 }
 
 async fn verify(
@@ -111,7 +119,12 @@ async fn verify(
     device: [u8; 32],
 ) -> Result<nessa_auth::application::pairing::VerifiedIntroduction, IntroductionRefusal> {
     verifier(cloud)
-        .verify(wire, gateway, DeviceKey::new(device), NOW_MS)
+        .verify(
+            Introducing::Account(wire),
+            gateway,
+            DeviceKey::new(device),
+            NOW_MS,
+        )
         .await
 }
 

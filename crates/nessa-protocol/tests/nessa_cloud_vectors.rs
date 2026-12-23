@@ -4,8 +4,9 @@ use nessa_protocol::nessa_cloud::{
     decode_hex_32, decode_hex_64,
     defaults::{parse_service_base, DefaultsProblem, NessaCloudDefaults},
     devices::{
-        request_message, validate_name, validate_platform, validate_relay, DeviceKind,
-        DeviceRecord, DeviceRecordBody, IntroductionMessage, ListedDevice, RecordProblem,
+        request_message, validate_name, validate_platform, validate_relay,
+        DeviceIntroductionMessage, DeviceKind, DeviceRecord, DeviceRecordBody, IntroductionMessage,
+        ListedDevice, RecordProblem,
     },
     encode_hex,
     fingerprint::{short_fingerprint, short_fingerprint_of, spki_fingerprint},
@@ -466,4 +467,71 @@ fn spec_ndev_011_released_defaults_name_the_devices_service() {
         NessaCloudDefaults::parse(bad_key),
         Err(DefaultsProblem::IssuerKey)
     );
+}
+
+#[test]
+fn spec_ndev_064_the_statement_binds_each_of_its_parts() {
+    let message = DeviceIntroductionMessage {
+        native_key: [1; 32],
+        device_key: [2; 32],
+        attempt: [3; 16],
+        issued_at_ms: 4,
+        account: "ab",
+        device: "c",
+        sign_in: "d",
+        device_name: "iPhone",
+        platform: "ios",
+    };
+    let others = [
+        DeviceIntroductionMessage {
+            native_key: [9; 32],
+            ..message
+        },
+        DeviceIntroductionMessage {
+            device_key: [9; 32],
+            ..message
+        },
+        DeviceIntroductionMessage {
+            attempt: [9; 16],
+            ..message
+        },
+        DeviceIntroductionMessage {
+            issued_at_ms: 5,
+            ..message
+        },
+        DeviceIntroductionMessage {
+            account: "a",
+            device: "bc",
+            ..message
+        },
+        DeviceIntroductionMessage {
+            device: "cd",
+            sign_in: "",
+            ..message
+        },
+        DeviceIntroductionMessage {
+            sign_in: "e",
+            ..message
+        },
+        DeviceIntroductionMessage {
+            device_name: "iPhone 2",
+            ..message
+        },
+        DeviceIntroductionMessage {
+            platform: "ipados",
+            ..message
+        },
+    ];
+    let signer = Ed25519KeyPair::from_seed_unchecked(&[7; 32]).unwrap();
+    let signing: [u8; 32] = signer.public_key().as_ref().try_into().unwrap();
+    let signature: [u8; 64] = signer
+        .sign(&message.bytes().unwrap())
+        .as_ref()
+        .try_into()
+        .unwrap();
+    assert!(message.verify(&signing, &signature));
+    for other in others {
+        assert!(!other.verify(&signing, &signature), "{other:?}");
+        assert_ne!(other.digest(), message.digest());
+    }
 }

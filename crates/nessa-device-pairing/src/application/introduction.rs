@@ -11,12 +11,18 @@ use nessa_auth::{
         Resource,
     },
 };
-use nessa_protocol::pairing::wire::AccountIntroduction;
+use nessa_protocol::pairing::wire::{AccountIntroduction, DeviceIntroduction};
+
+#[derive(Clone, Copy, Debug)]
+pub enum Introducing<'a> {
+    Account(&'a AccountIntroduction),
+    Device(&'a DeviceIntroduction),
+}
 
 pub trait IntroductionVerifier: Send + Sync {
     fn verify<'a>(
         &'a self,
-        wire: &'a AccountIntroduction,
+        introducing: Introducing<'a>,
         gateway_key: [u8; 32],
         device_key: DeviceKey,
         now_ms: u64,
@@ -84,7 +90,7 @@ pub struct IntroducePhone<'a> {
 impl IntroducePhone<'_> {
     pub async fn execute(
         &self,
-        wire: &AccountIntroduction,
+        introducing: Introducing<'_>,
         gateway_key: [u8; 32],
         device: DeviceKey,
         ids: (InvitationId, ConsentIntentId),
@@ -92,7 +98,7 @@ impl IntroducePhone<'_> {
         let now_ms = self.clock.unix_milliseconds();
         let refusal = match self
             .verifier
-            .verify(wire, gateway_key, device, now_ms)
+            .verify(introducing, gateway_key, device, now_ms)
             .await
         {
             Ok(verified) => match (AccountIntroductions {
@@ -101,7 +107,7 @@ impl IntroducePhone<'_> {
                 evidence: &AuditedIntroduction {
                     audit: self.audit,
                     device,
-                    phone_key: wire.phone_key,
+                    phone_key: *verified.phone_key(),
                 },
                 gateway: self.gateway,
                 clock: self.clock,

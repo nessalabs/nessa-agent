@@ -42,6 +42,8 @@
             "copies": true,
             "webhooks": true
           },
+          "name": "Ana Silva",
+          "email": "ana@example.com",
           "readAtMs": 1798016400000
         }
       }

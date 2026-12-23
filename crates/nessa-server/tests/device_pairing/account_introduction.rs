@@ -17,11 +17,12 @@ use nessa_auth::{
     },
     domain::pairing::{AttemptId, PairingPhase},
 };
+use nessa_cloud_client::contract::DeviceList;
 use nessa_device_pairing::infrastructure::{IntroductionWiring, NativeEnrollmentConnections};
 use nessa_gateway::nessa_cloud::{
     application::{
-        CloudAccess, CloudCallbackListener, CloudConnectionStore, NessaCloudConnections,
-        PendingCloudCallback, StoreError,
+        AccountDevices, CloudAccess, CloudCallbackListener, CloudConnectionStore, DevicesUnread,
+        NessaCloudConnections, PendingCloudCallback, StoreError,
     },
     domain::{AdmissionToken, CloudAccount, CloudTier, VerifiedCloudConnection},
     infrastructure::{
@@ -78,6 +79,14 @@ impl CloudCallbackListener for NoCallbacks {
     }
 }
 
+struct NoDevices;
+#[async_trait]
+impl AccountDevices for NoDevices {
+    async fn read_now(&self) -> Result<DeviceList, DevicesUnread> {
+        Err(DevicesUnread::SignedOut)
+    }
+}
+
 fn issuer() -> CloudGatewayIdentity {
     CloudGatewayIdentity::from_seed(&[0x42; 32]).unwrap()
 }
@@ -87,6 +96,10 @@ fn account_phone() -> CloudGatewayIdentity {
 }
 
 fn sign_in(fixture: &Fixture) {
+    bind(fixture, Arc::new(NoDevices));
+}
+
+pub fn bind(fixture: &Fixture, devices: Arc<dyn AccountDevices>) {
     let config = NessaCloudConfig::parse(
         json!({
             "webUrl": "https://cloud.nessalabs.ai",
@@ -131,6 +144,7 @@ fn sign_in(fixture: &Fixture) {
         verifier: Arc::new(CloudIntroductionVerifier::new(
             config.issuer_public_key,
             connections,
+            devices,
         )),
         audit: Arc::new(CloudIntroductionAudit::new(audit)),
     });
@@ -232,7 +246,7 @@ fn reader(fixture: &Fixture) -> String {
     String::from_utf8(evidence.expose_bytes().to_vec()).unwrap()
 }
 
-fn audited(fixture: &Fixture) -> Vec<Value> {
+pub fn audited(fixture: &Fixture) -> Vec<Value> {
     let mut records: Vec<Value> =
         std::fs::read_dir(fixture.directory.path().join("nessa-cloud-audit"))
             .unwrap()
