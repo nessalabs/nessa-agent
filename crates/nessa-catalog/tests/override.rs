@@ -6,6 +6,7 @@ use nessa_catalog::domain::{BandAdapter, CliVersion, OverrideState};
 use nessa_catalog::infrastructure::{
     CompiledBaseline, DurableCatalogAudit, FileAcceptedOverride, FileOverride,
 };
+use nessa_telemetry::testing::Told;
 use nessa_types::agents::runtimes::SnapshotId;
 use nessa_types::agents::AgentId;
 use serde_json::{json, Value};
@@ -393,6 +394,37 @@ fn the_durable_audit_writes_one_record_per_change() {
     assert_eq!(records[0]["transition"]["outcome"], "applied");
     assert_eq!(records[0]["cause"], "override_file_changed");
     assert!(records[0]["transition"]["requested"].is_string());
+}
+
+#[test]
+fn spec_devrun_010_a_change_of_the_catalog_is_told_once_its_record_is_kept() {
+    let namespace = private_namespace();
+    let told = Told::new();
+    let run = told.begin();
+    run.within(|| {
+        write_override(namespace.path(), &adds("gpt-test-1"));
+        let service = service(
+            namespace.path(),
+            Arc::new(DurableCatalogAudit::in_namespace(namespace.path())),
+        );
+        service.refresh();
+        write_override(
+            namespace.path(),
+            &json!({"ana": "a word no fact may repeat"}),
+        );
+        service.refresh();
+        service.refresh();
+        std::fs::remove_file(namespace.path().join("catalog/override.json")).unwrap();
+        service.refresh();
+    });
+    assert_eq!(
+        told.in_run(&run),
+        [
+            "catalog.change_accepted cause=gateway_start",
+            "catalog.change_refused cause=override_file_changed",
+            "catalog.override_removal_accepted cause=override_file_changed",
+        ]
+    );
 }
 
 #[test]

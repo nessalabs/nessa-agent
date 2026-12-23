@@ -107,6 +107,21 @@ export default story(
       },
     })
 
+    const log = readFileSync(join(world.server.namespace, "logs", "runs.log"), "utf8")
+    const told = log
+      .trimEnd()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { by?: string; event: string })
+      .filter(({ event }) => event.startsWith("mcp_server."))
+    assert.deepEqual(
+      told.map(({ by, event }) => [by, event]),
+      [
+        ["mcpServers.save", "mcp_server.save_requested"],
+        ["mcpServers.save", "mcp_server.saved"],
+      ],
+    )
+    assert.doesNotMatch(log, /envprobe/)
+
     const answered = await timedRestart(world.server, () => place(shell, answeringShell))
     const captured = await mcpPath(
       await people.owner.connect({ app: true }),

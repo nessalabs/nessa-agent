@@ -1464,6 +1464,104 @@ async fn shutdown_cuts_an_inspection_blocked_mid_read_and_records_it_before_the_
     );
 }
 
+#[tokio::test]
+async fn spec_devrun_010_a_change_of_the_mcp_servers_is_told_in_the_run_of_its_request() {
+    use super::settings;
+    use crate::mcp_servers::domain::ServerEdit;
+    let (root, config_path, composed, config) = composed_in(b"{}").await;
+    let settings = settings(&composed, &config, config_path, root.path().join("audit"))
+        .unwrap()
+        .expect("UTF-8 paths compose settings");
+    let told = nessa_telemetry::testing::told_lines_in(async {
+        let first = settings.list().await.unwrap().revision;
+        let stored = settings
+            .edit(caller(), first.clone(), saved("ana", vec!["/s.mjs".into()]))
+            .await
+            .unwrap()
+            .revision;
+        settings
+            .edit(caller(), first, saved("ben", Vec::new()))
+            .await
+            .unwrap_err();
+        settings.inspect(caller(), "ana").await.unwrap_err();
+        let remove = ServerEdit::Remove { name: "ana".into() };
+        settings.edit(caller(), stored, remove).await.unwrap();
+    })
+    .await;
+    assert_eq!(
+        told,
+        [
+            "mcp_server.save_requested",
+            "mcp_server.saved live_set=replaced durable=yes",
+            "mcp_server.save_requested",
+            "mcp_server.save_refused failure=revision_conflict",
+            "mcp_server.inspect_requested",
+            "mcp_server.inspect_failed failure=gone started=yes",
+            "mcp_server.remove_requested",
+            "mcp_server.removed live_set=replaced durable=yes",
+        ]
+    );
+}
+
+#[test]
+fn spec_devrun_010_a_server_saved_but_held_back_is_not_told_as_in_use() {
+    use crate::mcp_servers::application::{
+        McpServerAction, McpServerAudit, McpServerAuditPhase, McpServerAuditRecord, McpServerCause,
+        McpServerChangeRequest, McpServerOutcome,
+    };
+    use crate::mcp_servers::infrastructure::DurableMcpServerAudit;
+    let root = tempfile::tempdir().unwrap();
+    let audit = DurableMcpServerAudit::new(
+        root.path().join("audit"),
+        Arc::new(super::super::local_auth::SystemClock),
+    )
+    .unwrap();
+    let ended = |operation: &str, action, outcome| McpServerAuditRecord {
+        operation_id: operation.into(),
+        cause: McpServerCause::GatewayStopping,
+        request: McpServerChangeRequest {
+            action,
+            target: "ana".into(),
+            previous_name: None,
+            revision: "revision".into(),
+            server: None,
+        },
+        phase: McpServerAuditPhase::Outcome(outcome),
+    };
+    let failed = |reason| McpServerOutcome::Failed {
+        reason,
+        before: None,
+    };
+    let inspected = McpServerOutcome::Inspected {
+        tools: 3,
+        cut: Some(crate::mcp_servers::application::InspectCut::Bytes),
+    };
+    let told = nessa_telemetry::testing::Told::new();
+    let run = told.begin();
+    run.within(|| {
+        for record in [
+            ended("1", McpServerAction::Save, failed("authorization_held")),
+            ended("2", McpServerAction::Remove, failed("authorization_held")),
+            ended("3", McpServerAction::Save, failed("busy")),
+            ended("4", McpServerAction::Inspect, inspected.clone()),
+        ] {
+            audit.record(&record).unwrap();
+        }
+        audit
+            .record(&ended("4", McpServerAction::Inspect, inspected.clone()))
+            .unwrap_err();
+    });
+    assert_eq!(
+        told.in_run(&run),
+        [
+            "mcp_server.saved_not_in_use failure=authorization_held",
+            "mcp_server.removed_still_in_use failure=authorization_held",
+            "mcp_server.save_failed failure=busy",
+            "mcp_server.inspected tools=3 cut=bytes",
+        ]
+    );
+}
+
 /// An inspection that was not started — shutdown before its launch, or the
 /// client refusing it — is recorded `failed`, `stopping`, with
 /// `started: false` in so many words.

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { gateway, mock, story } from "../../src/index.ts"
 import {
   addedModel,
@@ -6,6 +8,12 @@ import {
   listedWhen,
   writeOverride,
 } from "../pages/catalog-override.ts"
+
+type Line = {
+  readonly by?: string
+  readonly event: string
+  readonly details?: { readonly cause?: string }
+}
 
 export default story(
   {
@@ -35,6 +43,20 @@ export default story(
     )
     assert.match(refused.catalog.overrideProblem ?? "", /approvalModes/)
     assert.ok(addedModel(refused), "the last accepted override still holds")
+    const log = readFileSync(join(namespace, "logs", "runs.log"), "utf8")
+    const told = log
+      .trimEnd()
+      .split("\n")
+      .map((line) => JSON.parse(line) as Line)
+      .filter(({ details }) => details?.cause === "override_file_changed")
+    assert.deepEqual(
+      told.map(({ by, event }) => [by, event]),
+      [
+        ["catalog_check", "catalog.change_accepted"],
+        ["catalog_check", "catalog.change_refused"],
+      ],
+    )
+    assert.doesNotMatch(log, /approvalModes/)
 
     await world.server.restart()
     const restarted = await (await people.owner.connect({ app: true })).agents.list()
