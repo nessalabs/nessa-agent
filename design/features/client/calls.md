@@ -85,7 +85,7 @@ Sources:
   the generated `product-method-rules.ts`.
 - [ ] `groups` (piece K) The API objects use typed requests. With each group,
   update what says nothing is ever repeated: the commands state page, the client
-  README, `options.ts`, `nessa-client.ts`, and the state page on authenticating and
+  README, `options.ts`, `gateway-client.ts`, and the state page on authenticating and
   reconnecting a surface session.
 - [x] `entrances` `@nessa/client`, `/node` and `/page`, and the size check.
 - [ ] `internal` What only our own apps may use goes behind `/internal`, once the

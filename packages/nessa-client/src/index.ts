@@ -1,20 +1,9 @@
-/**
- * @nessa/client — typed WebSocket SDK for the Nessa Server Client API.
- *
- * ```text
- *                    connectClient (composition)
- *                           │
- *           ┌───────────────┼───────────────┐
- *           │               │               │
- *    presentation      application     transport
- *    (NessaClient)     (handshake)     (WireSession)
- *           │               │               │
- *           └───────────────┴───────────────┘
- *                           │
- *                      protocol (typed frames)
- * ```
- */
-export { NessaClient } from "./entrances/nessa-client.js"
+export {
+  NessaClient,
+  guestReaches,
+  guestReachPorts,
+  type GuestReachOptions,
+} from "./entrances/nessa-client.js"
 export {
   type GatewayClient,
   createSubscriptionGate,
@@ -853,11 +842,6 @@ export { type ShareApi, shareRefusal } from "./presentation/share-api.js"
 export { type OrgApi, orgRefusal, orgLinkRefusal } from "./presentation/org-api.js"
 export { type EnterpriseApi, enterpriseRefusal } from "./presentation/enterprise-api.js"
 export { type GuestApi, guestDialRefusal } from "./presentation/guest-api.js"
-export {
-  guestReaches,
-  guestReachPorts,
-  type GuestReachOptions,
-} from "./entrances/guest-reach.js"
 export {
   GuestReaches,
   guestReachOutcome,

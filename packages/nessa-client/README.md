@@ -122,7 +122,9 @@ Initialize local access and provision the surface using the repository's
 [local-auth guide](../../docs/guides/local-auth.md). In Node, import from
 `@nessa/client/node`: its `NessaClient` loads the assigned private
 `auth/surfaces/<client.id>.token` when `auth` is omitted, and finds the local
-gateway when `url` is. `@nessa/client` itself reads no files and runs in any host. The desktop
+gateway when `url` is. `@nessa/client` itself reads no files and runs in any host.
+A plugin's own server is already given the Node client under the name
+`@nessa/client`. The desktop
 panel uses injected native endpoint and credential sources. Before loading a
 credential, both hosts read the stage and instance's private
 `logs/gateway-endpoint.json` publication and require its process identity to agree
@@ -153,7 +155,7 @@ handle-relative storage adapter.
 import {
   NessaClient, NessaClientConfig, ConnectionProfile,
   ClientRole, SurfaceKind, ClientPlatform, Stage,
-} from "@nessa/client"
+} from "@nessa/client/node"
 
 async function run() {
   const client = await NessaClient.connect({

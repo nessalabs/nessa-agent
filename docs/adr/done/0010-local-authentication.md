@@ -101,7 +101,7 @@ of the classes, structs, and functions that do the work.
 
 ```mermaid
 sequenceDiagram
-    participant Client as NessaClient / establishSession
+    participant Client as NessaClient / establishManagedSession
     participant Handshake as Client handshake functions
     participant Gateway as Gateway handle_socket
     participant Auth as AuthenticateSession

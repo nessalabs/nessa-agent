@@ -223,6 +223,7 @@ export class GatewayClient {
    */
   readonly appRelay: AppRelayApi
 
+  /** Authenticated connection profile. */
   readonly profile = "product"
 
   protected constructor(

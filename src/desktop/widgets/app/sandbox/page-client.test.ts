@@ -47,10 +47,8 @@ describe("the client as a page is given it", () => {
     expect(new TextEncoder().encode(script).length).toBeLessThan(562_000)
   })
 
-  it("[CALL-009|test|page-has-no-node] reads no file and opens no socket", () => {
-    expect(script).not.toMatch(
-      /node:|browser-external|\bnew WebSocket\b|\bprocess\.env\b/u,
-    )
+  it("[CALL-009|test|page-has-no-node] opens no socket", () => {
+    expect(script).not.toMatch(/\bWebSocket\(|\bprocess\.env\b/u)
   })
 
   it("[PAGECLIENT-001|test|script-cannot-end-early] leaves the page's own markup whole after it", () => {

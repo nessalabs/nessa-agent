@@ -717,6 +717,8 @@ function rustModuleChain(normalized) {
 
 export const documentedByGate = [
   "packages/nessa-client/src/presentation/gateway-client.ts",
+  "packages/nessa-client/src/entrances/nessa-client.ts",
+  "packages/nessa-client/src/entrances/node.ts",
 ]
 
 export function keepsDocumentation(path, text, read = readCached) {

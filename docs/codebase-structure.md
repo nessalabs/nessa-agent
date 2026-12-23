@@ -2634,11 +2634,12 @@ port decides what either means. After an abort, the ticket may
 or may not be spent. A ticket is a secret and is never logged.
 
 The client has three entrances. `entrances/session.ts` puts a connected session
-together for the first two.
+together for the first two. Each has its own `NessaClient` and its own guest
+reach, so nothing in one connects through the other.
 
 | Import | File | For |
 | --- | --- | --- |
-| `@nessa/client` | `index.ts`, `entrances/nessa-client.ts` | Our windows and any other host. Needs a URL and a credential, or a source for each |
+| `@nessa/client` | `index.ts`, `entrances/nessa-client.ts` | Our windows and any other host. Reads no files. Needs a credential, or a source for one, and a URL outside `dev`. In `dev` the URL falls back to `defaultUrl` |
 | `@nessa/client/node` | `entrances/node.ts` | Node: the same, and it finds the local gateway and its credential file. A plugin's own server gets this one as `@nessa/client` (`scripts/desktop/app-client-bundle.mjs`) |
 | `@nessa/client/page` | `entrances/page.ts`, `entrances/page-client.ts` | A plugin's page. It speaks to its window only, has no socket, and stays under a size limit |
 

@@ -29,6 +29,8 @@ import { systemIds } from "../transport/system-ids.js"
 import { WebSocketWire } from "../transport/web-socket-wire.js"
 import { wait } from "../application/wait.js"
 
+export const defaultUrl = "ws://127.0.0.1:7421"
+
 type EstablishedSession = {
   wire: WireSession
   ready: ProductSessionReady
@@ -43,16 +45,12 @@ type PreparedAttempt = {
 
 async function establishPreparedAttempt(
   options: NessaClientConnectOptions,
-  defaultUrl: string,
   signal?: AbortSignal,
 ): Promise<PreparedAttempt> {
   signal?.throwIfAborted()
   const located = await locateEndpoint(options)
   signal?.throwIfAborted()
-  const resolved = resolveConnectOptions(
-    await loadCredential(located, defaultUrl),
-    defaultUrl,
-  )
+  const resolved = resolveConnectOptions(await loadCredential(located), defaultUrl)
   return { session: await establishAttempt(resolved, signal), resolved }
 }
 
@@ -100,13 +98,10 @@ async function establishAttempt(
   }
 }
 
-export async function establishManagedSession(
-  options: NessaClientConnectOptions,
-  defaultUrl: string,
-) {
+export async function establishManagedSession(options: NessaClientConnectOptions) {
   const config = options.config ?? new NessaClientConfig()
   const initial = await retryProductConnection(
-    () => establishPreparedAttempt(options, defaultUrl),
+    () => establishPreparedAttempt(options),
     {
       wait: (ms) => wait(systemClock, ms),
       random: Math.random,
@@ -116,8 +111,7 @@ export async function establishManagedSession(
   const managed = new ManagedSession(
     initial.session,
     config,
-    async (signal) =>
-      (await establishPreparedAttempt(options, defaultUrl, signal)).session,
+    async (signal) => (await establishPreparedAttempt(options, signal)).session,
     {
       random: Math.random,
       wait: (ms, signal) => wait(systemClock, ms, signal),
@@ -174,7 +168,6 @@ async function locateEndpoint(
 
 async function loadCredential(
   options: NessaClientConnectOptions,
-  defaultUrl: string,
 ): Promise<NessaClientConnectOptions> {
   if (options.auth !== undefined) return options
   const stage = options.stage ?? "dev"
