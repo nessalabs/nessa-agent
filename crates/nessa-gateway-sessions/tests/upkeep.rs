@@ -6,7 +6,7 @@ use nessa_conversation::application::{AccessAction, ConversationCaller};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_gateway_sessions::stand_ins::{Asked, Chat, Fault, KeptUpkeep, StandInDoor};
-use nessa_gateway_sessions::{Shut, UpkeepArea};
+use nessa_gateway_sessions::{NoConversations, Shut, UpkeepArea};
 use nessa_product_values::SharedRefusal;
 use nessa_protocol::product::generated::{
     ConversationArchiveParams, ConversationDeleteParams, ConversationMutationResult,
@@ -182,6 +182,12 @@ async fn spec_sessarea_001_asked_once() {
         assert_eq!(
             setup.door.asked(),
             [Asked {
+                method: match method {
+                    Method::Rename => "conversation.rename",
+                    Method::Archive => "conversation.archive",
+                    Method::Unarchive => "conversation.unarchive",
+                    Method::Delete => "conversation.delete",
+                },
                 principal: "person".to_owned(),
                 chat: chat(),
                 request_id: "request".to_owned(),
@@ -208,7 +214,10 @@ async fn spec_sessarea_001_shut() {
             Shut::Unavailable,
             Refused::Shared(SharedRefusal::Unavailable),
         ),
-        (Shut::Because(because), Refused::Because(code(because))),
+        (
+            Shut::Because(because.as_str()),
+            Refused::Because(code(because)),
+        ),
     ] {
         for method in ALL {
             let setup = setup(StandInDoor::shut(shut));
@@ -324,5 +333,35 @@ async fn spec_sessarea_001_works_as_the_person_the_door_names() {
         if let Some((by, _)) = setup.upkeep.chat(&chat()).unwrap().deleted {
             assert_eq!(by.principal_id.as_str(), "person");
         }
+    }
+}
+
+#[tokio::test]
+async fn spec_sessarea_012_no_chats() {
+    let area = UpkeepArea {
+        door: Arc::new(StandInDoor::default()),
+        upkeep: Arc::new(NoConversations),
+    };
+    for method in ALL {
+        assert_eq!(
+            call(&area, method, "person", CHAT).await.err().unwrap(),
+            Refused::Because(code(ConversationErrorCode::ConversationsNotConfigured)),
+            "{method:?}"
+        );
+    }
+}
+
+#[test]
+fn spec_sessarea_001_a_door_tells_why() {
+    for (told, shut) in [
+        ("forbidden", Shut::NotAllowed),
+        ("unauthorized", Shut::NotSignedIn),
+        ("temporarily_unavailable", Shut::Unavailable),
+        (
+            "conversation_not_found",
+            Shut::Because("conversation_not_found"),
+        ),
+    ] {
+        assert_eq!(Shut::told(told), shut);
     }
 }

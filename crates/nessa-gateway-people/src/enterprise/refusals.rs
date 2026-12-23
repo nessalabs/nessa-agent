@@ -1,4 +1,5 @@
 use nessa_enterprise::domain::Refusal;
+use nessa_protocol::product::generated::EnterpriseRefusedDetails;
 use nessa_protocol::product::methods::{
     DirectorySearchError, DirectoryTeamsError, EnterpriseAdminsSetError,
     EnterpriseInspectInviteError, EnterpriseInviteError, EnterpriseInvitesError,
@@ -36,7 +37,9 @@ macro_rules! refused_by_enterprise {
         of_enterprise! { $($error)* }
         $(impl RefusedByEnterprise for $error {
             fn because(refusal: Refusal) -> Self {
-                Self::EnterpriseRefused { refusal: refusal.as_str() }
+                Self::EnterpriseRefused(EnterpriseRefusedDetails {
+                    refusal: refusal.as_str().to_owned(),
+                })
             }
         })*
     };

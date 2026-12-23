@@ -21,7 +21,7 @@ sources:
   - src/desktop/org-link/ui/org-link-context.tsx
   - src/desktop/shares/adapters/shares-gateway.ts
   - crates/nessa-gateway/src/product/org_link.rs
-  - crates/nessa-gateway/src/product/share_offers.rs
+  - crates/nessa-gateway-people/src/attest/offers.rs
   - crates/nessa-gateway/src/product/socket.rs
 diagramLinks: {}
 model:

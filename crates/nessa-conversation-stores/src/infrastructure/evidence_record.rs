@@ -9,7 +9,7 @@
 use crate::application::{ConversationError, ConversationFuture};
 use nessa_local_storage::{open, sync_directory, OpenMode, PrivateTempFile};
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
-use nessa_telemetry::MOST_ID;
+use nessa_telemetry::{Fact, Run, MOST_ID};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
@@ -21,14 +21,20 @@ use std::{
 /// Commit `value` as the record `id` in `directory`, once: a record already
 /// there must say the same thing, except for when each writer saw it, or the
 /// commit fails. A stored record past `max_bytes` is treated as damaged.
-pub(super) fn commit_evidence(
+pub(super) fn commit_telling(
     directory: PathBuf,
     id: String,
     value: Value,
     max_bytes: usize,
+    fact: Fact,
 ) -> ConversationFuture<'static, ()> {
     let committed = commit_new_evidence(directory, id, value, max_bytes);
-    Box::pin(async move { committed.await.map(|_| ()) })
+    Box::pin(async move {
+        if committed.await? {
+            Run::here().raise(fact);
+        }
+        Ok(())
+    })
 }
 
 pub(super) fn commit_new_evidence(

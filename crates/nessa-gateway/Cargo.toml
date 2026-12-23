@@ -165,6 +165,7 @@ nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-gateway-follows = { path = "../nessa-gateway-follows", features = ["contract-tests"] }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-gateway-people = { path = "../nessa-gateway-people" }
+nessa-gateway-sessions = { path = "../nessa-gateway-sessions" }
 nessa-builders = { path = "../nessa-builders", features = ["stand-in"] }
 nessa-vault = { path = "../nessa-vault", features = ["test-support"] }
 nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }

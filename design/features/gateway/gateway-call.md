@@ -28,7 +28,7 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
   Required scenarios: lane-full, session-ended, a-role-taken-away-after-signing-in, denied, bad-params, not-set-up
 - **GWCALL-004** [model]: A handler starts only on a yes that Cedar gave to this request, for the session as it stood then.
   Model rules: gateway-call#EntersOnlyWhenAllowed
-- **GWCALL-005**: A handler gets a caller only the way in can make: who asks, in which organization, with which credential, and what they were admitted as. Nothing in the params changes it.
+- **GWCALL-005**: A handler gets a caller only the way in can make: who asks, in which organization, with which credential, what they were admitted as, and the id of their request. Nothing in the params changes it. The request id is the client's own text: it is for records and for fitting an answer, never for deciding who may do something.
   Required scenarios: facts-from-the-session
 - **GWCALL-006**: A handler that breaks is answered instead of closing the connection. For a method that changes something the answer is unknown.
   Required scenarios: change-panics, read-panics
@@ -44,7 +44,7 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
   Required scenarios: refused, answered, late, caller-left, app-call-stopped, the-gateway-writes-one-line-for-each-end, work-past-its-deadline-writes-a-late-line
 - **GWCALL-012**: An answer that doesn't fit the wire is refused as too large. For a method that changed something, it is unknown.
   Required scenarios: read-too-large, change-too-large
-- **GWCALL-013**: Every method the manifest declares is answered in exactly one place: by an area through the way in, or by the older function. A server that starts has set up every method it leaves to an area.
+- **GWCALL-013**: Every method the manifest declares is answered in exactly one place: by an area through the way in, or by the older function. A server that starts has set up every method it leaves to an area, or does not name that method when a session opens.
   Required scenarios: every-method, nothing-waits-in-a-composed-server
 
 ## Plan
@@ -131,7 +131,8 @@ file in `crates/nessa-gateway/src/product` at a time.
    old file with what only it used from `ProductRouteState`. Update what named
    the old file: `sources:` on the state pages, `docs/codebase-structure.md`, and
    the limit for the area in `scripts/architecture/rebuild-budgets.json`.
-8. **Put it together** in `crates/nessa-server/src/composition/areas.rs`.
+8. **Put it together** in a file of its area in
+   `crates/nessa-server/src/composition/`.
 9. **Test it.** Test each handler against stand-ins in its own crate: what
    reaches the ports, every refusal and whether it happened. Keep the old tests
    that go through the gateway, without changing what they expect. Their state
@@ -173,6 +174,14 @@ no area sets up fails the test that composes a real server.
   join, a leave or an admin's change whose answer was lost says that it may have
   happened. When it isn't known whether an organization rule was saved, open
   visits are checked again.
+- `org.keys`, `org.attestGateway`, `org.attestSession` and `share.offer*`: a paired
+  device is refused as `forbidden` instead of `not_a_member`, and when the check
+  can't be read the answer is `temporarily_unavailable` instead of
+  `org_unavailable`. Our window handles both. A gateway that pairs no
+  devices never offered these methods, and now refuses them as `unknown_method`. A
+  registration, a guest session, an offer or a withdrawal whose save failed says
+  that it may have happened. A refused guest session says that nothing happened,
+  which is said of the session: that it was asked is recorded.
 - Everything else answers as before, with the same codes.
 
 ## Adversarial review

@@ -1,5 +1,5 @@
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
@@ -237,4 +237,48 @@ async fn spec_sessarea_003_deletion_write_fails() {
         })
     );
     assert_eq!(real.listed(&owner, &chat).await, None);
+}
+
+#[derive(Clone, Default)]
+struct Lines(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Lines {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn keep_lines_of_every_thread() {
+    let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry());
+}
+
+#[tokio::test]
+async fn spec_sessarea_013_causes_are_logged() {
+    keep_lines_of_every_thread();
+    let lines = Lines::default();
+    let writer = lines.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    let _here = tracing::subscriber::set_default(subscriber);
+    let real = Real::new();
+    let chat = Opened {
+        chat: new_id(),
+        acting: person("person", "rename"),
+    };
+    let title = ConversationTitle::new("Named").unwrap();
+    assert!(real.upkeep.rename(chat, title).await.is_err());
+    let written = String::from_utf8(lines.0.lock().unwrap().clone()).unwrap();
+    assert!(
+        written.contains(
+            "method=\"conversation.rename\" code=\"conversation_not_found\" causes=not-found"
+        ),
+        "{written}"
+    );
 }
