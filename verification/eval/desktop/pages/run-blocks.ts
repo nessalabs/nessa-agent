@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import type { Locator, Page } from "playwright"
 import type { PersonClient, WindowEngine } from "../../src/api.ts"
 import { waitFor, type CheckContext } from "../../src/index.ts"
+import { isAtEnd } from "./transcript.ts"
 import { createChatInWindow } from "./workspace.ts"
 
 const LONGER_THAN_THE_WINDOW = Array.from(
@@ -17,7 +18,6 @@ const PRINTS_THEN_WAITS = [
 ].join("\n")
 const FRAMES_AFTER_END = 20
 const PLACE_TOLERANCE = 0.5
-const END_TOLERANCE = 2
 
 export async function replyWithRunBlocks(
   { world, abort }: Pick<CheckContext, "world" | "abort">,
@@ -76,28 +76,18 @@ async function centre(button: Locator): Promise<Place> {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
-async function centreAtEnd(button: Locator): Promise<{ place: Place; fromEnd: number }> {
-  return button.evaluate((element) => {
-    const chat = element.closest(".workspace-transcript")
-    if (!chat) throw new Error("Open Beside is not in a chat")
-    const box = element.getBoundingClientRect()
-    return {
-      place: { x: box.x + box.width / 2, y: box.y + box.height / 2 },
-      fromEnd: chat.scrollHeight - chat.scrollTop - chat.clientHeight,
-    }
-  })
-}
-
 async function settledCentre(button: Locator, abort: AbortSignal): Promise<Place> {
+  const transcript = button.page().locator(".workspace-transcript")
   let last: Place | null = null
   return waitFor(
     async () => {
-      const { place, fromEnd } = await centreAtEnd(button)
+      const atEnd = await isAtEnd(transcript)
+      const place = await centre(button)
       const still = last !== null && last.x === place.x && last.y === place.y
       last = place
-      return { place, fromEnd, still }
+      return { place, atEnd, still }
     },
-    ({ fromEnd, still }) => still && fromEnd < END_TOLERANCE,
+    ({ atEnd, still }) => atEnd && still,
     abort,
     "Open Beside to stand still with the chat at its end",
   ).then(({ place }) => place)
@@ -232,10 +222,11 @@ export async function runBlockButtonsStay(
     "the box to fit its printed rows once the pointer leaves",
   )
   await noticeLeaves()
-  const fitted = await settledCentre(beside, abort)
-  assert.ok(
-    fitted.y - first.place.y > PLACE_TOLERANCE,
-    `the box shrinking moves Open Beside down, moved ${fitted.y - first.place.y}px`,
+  await waitFor(
+    () => centre(beside),
+    (place) => place.y - first.place.y > PLACE_TOLERANCE,
+    abort,
+    "the box shrinking to move Open Beside down",
   )
 
   const leftRunning = await startRun()
