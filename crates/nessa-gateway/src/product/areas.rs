@@ -5,7 +5,8 @@ use futures_util::future::BoxFuture;
 use nessa_agent_domain::agent_execution::executions::{Initiation, Initiator};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_frame::{
-    AdmittedAs, Allowed, End, Ends, Gate, How, NotAdmitted, Refusal, Routes, WayIn, Wire,
+    AdmittedAs, Allowed, AskAgain, Connected, ConnectionIds, End, Ends, Gate, How, NotAdmitted,
+    Refusal, Routes, WayIn, Wire,
 };
 use nessa_product_values::{ErrorCode, SharedRefusal};
 
@@ -185,6 +186,26 @@ pub(super) fn set_up(areas: &Areas, routes: Routes) -> Areas {
     WayIn::new(areas.routes().clone().set_up(routes), SocketWire)
 }
 
+struct AsTheyStandNow(ProductRouteState);
+
+#[async_trait::async_trait]
+impl AskAgain for AsTheyStandNow {
+    async fn may_call(&self, session: &AuthenticatedSession, method: &'static str) -> bool {
+        super::socket::admit_now(&self.0, session, method)
+            .await
+            .is_ok()
+    }
+}
+
+fn on_no_connection(state: &ProductRouteState, session: AuthenticatedSession) -> Connected {
+    Connected {
+        session,
+        connection: ConnectionIds::default().next(),
+        client: None,
+        asks: Arc::new(AsTheyStandNow(state.clone())),
+    }
+}
+
 pub(super) async fn answer(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -206,7 +227,13 @@ pub(super) async fn answer(
         id, method, params, ..
     } = frame;
     let areas = &state.areas;
-    let Some(request) = areas.request(&method, id.clone(), params, session.clone(), ends) else {
+    let Some(request) = areas.request(
+        &method,
+        id.clone(),
+        params,
+        on_no_connection(state, session.clone()),
+        ends,
+    ) else {
         return nothing_done(&id, "unknown_method");
     };
     request_runs::carried(&run, areas.answer(request.holding(place), &gate)).await
@@ -228,7 +255,13 @@ pub(super) async fn answer_in_a_lane(
         id, method, params, ..
     } = frame;
     let areas = &state.areas;
-    let Some(request) = areas.request(&method, id.clone(), params, connected, ends) else {
+    let Some(request) = areas.request(
+        &method,
+        id.clone(),
+        params,
+        on_no_connection(state, connected),
+        ends,
+    ) else {
         return nothing_done(&id, "unknown_method");
     };
     match areas.admit(state.admission.lanes(), request) {
