@@ -175,7 +175,7 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   `docs/state/services/enterprise/authority-store-write.md`, controls in
   `scripts/state-docs/probes/authority-store-write.mjs`. The whole crate runs in
   the `conversation-checks` job of `local-auth.yml`, against its Postgres service.
-- ENTORG-009: `verification/eval/enterprise/stories/enterprise-of-one.ts` (status-of-one, a local gateway with native enrollment, capability `enterprise.status`); the gateway's `enterprise::tests` cover the cache, the maximum age and `status_of`.
+- ENTORG-009: `verification/eval/enterprise/stories/enterprise-of-one.ts` (status-of-one, a local gateway with native enrollment, capability `enterprise.status`); `link::tests` in `crates/nessa-enterprise` cover the cache, the maximum age and `status_of`.
 - ENTORG-015: `src/desktop/settings/enterprise/model/org-edit.test.ts` (every order of
   saves, leaves and their answers up to five steps), `src/desktop/settings/enterprise/model/enterprise-page.test.ts`
   (every order of asks, answers and failures for two gateways up to six
@@ -226,7 +226,7 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   holding the registry, not binding while Leaving, finishing the leave at
   once: each breaks a rule; five witnesses show the late and in-flight cases
   are reached).
-- ENTORG-017: `spec_entorg_017_*` in `crates/nessa-gateway/src/enterprise/link_tests.rs`,
+- ENTORG-017: `spec_entorg_017_*` in `crates/nessa-enterprise/src/link/link_tests.rs`,
   a link over the in-process authority on the memory store, joined to a
   served enterprise, recording every call it makes.
 - ENTORG-018: `verification/eval/enterprise/stories/enterprise-of-one-rule.ts`
@@ -306,7 +306,7 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   `adapters/org_statement_tests.rs`. The check itself runs from ENT-1c-iii.
 - ENTORG-028: `spec_entorg_028_*` in `crates/nessa-enterprise/tests/served.rs`
   (every row of contracts section 5's admin relay mapping table, plus mTLS
-  `ServedAuthority::relay_admin`), `crates/nessa-gateway/src/enterprise/link_tests.rs`
+  `ServedAuthority::relay_admin`), `crates/nessa-enterprise/src/link/link_tests.rs`
   (`inspect_invite` offline decode & fingerprint, `join` accept/repin/refresh,
   `repin` same-enterprise guard, `invites` from held view, `prepare_admin`
   nonce for served vs null for of-one, and `relay_admin`), and

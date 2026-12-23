@@ -4,22 +4,22 @@ use super::application::{
 };
 use super::infrastructure::{InProcessFeed, RandomIds};
 use super::publication::OwnFacts;
-use async_trait::async_trait;
-use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{pairing::DeviceKey, OrganizationId, PersonName};
-use nessa_enterprise::application::{
+use crate::application::{
     ApplyAnswer, AuthorityApply, AuthorityCalls, AuthorityFeed, EnterpriseStore, FeedAnswer,
     OrgBindAnswer, SignedView, StoreAnswer,
 };
-use nessa_enterprise::domain::{
+use crate::domain::{
     Actor, Binding, Change, ClientId, Dropped, EnterpriseId, EnterpriseName, EnterpriseOfOne,
     EnterpriseRecord, EnterpriseView, HeldMark, IdentitySource, Issuer, Membership,
     MembershipSource, OrgEntry, OrgKeys, OrgName, OrgPolicy, OrgState, PersonId, PinnedKeys,
     Revision, Standing, Subject, VerifiedEmail, ViewParts,
 };
-use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
-use nessa_enterprise::infrastructure::memory::MemoryAuthority;
-use nessa_enterprise::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
+use crate::infrastructure::cedar::CedarEnterprisePolicy;
+use crate::infrastructure::memory::MemoryAuthority;
+use crate::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
+use async_trait::async_trait;
+use nessa_auth::application::ports::Clock;
+use nessa_auth::domain::{pairing::DeviceKey, OrganizationId, PersonName};
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -100,8 +100,8 @@ fn entry(name: &str, seed: u8, state: OrgState) -> OrgEntry {
     }
 }
 
-fn record(seed: u8, standing: Standing) -> nessa_enterprise::domain::ViewPerson {
-    nessa_enterprise::domain::ViewPerson::from_parts(
+fn record(seed: u8, standing: Standing) -> crate::domain::ViewPerson {
+    crate::domain::ViewPerson::from_parts(
         person(seed),
         BTreeSet::from([Binding {
             issuer: Issuer::new("https://sign-in.example").unwrap(),
@@ -157,8 +157,8 @@ fn view(revision: u64, issued_at_ms: u64) -> EnterpriseView {
         team_members: Vec::new(),
         offers: BTreeSet::new(),
         recovery: None,
-        authority_tls_roots: nessa_enterprise::domain::AuthorityTlsRoots::single(
-            [0u8; nessa_enterprise::domain::DIGEST_BYTES],
+        authority_tls_roots: crate::domain::AuthorityTlsRoots::single(
+            [0u8; crate::domain::DIGEST_BYTES],
         ),
         invites: Vec::new(),
     })
