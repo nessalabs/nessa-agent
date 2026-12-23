@@ -688,7 +688,7 @@ impl ConversationService {
         {
             return Err(ConversationError::Unavailable);
         }
-        let mut preparations = self.inner.ownership_preparations.lock().await;
+        let mut preparations = self.inner.creating.ownership_preparations.lock().await;
         let preparation = preparations
             .get_mut(&session)
             .ok_or(ConversationError::Unavailable)?;
@@ -820,18 +820,25 @@ impl ChildFactory for Factory {
         let requested = preparation
             .requested(Some(approval_mode))
             .map_err(|_| refused())?;
-        service.inner.ownership_preparations.lock().await.insert(
-            request.session.clone(),
-            PendingPreparation {
-                gate: request.owned_lifetime,
-                resources: None,
-            },
-        );
+        service
+            .inner
+            .creating
+            .ownership_preparations
+            .lock()
+            .await
+            .insert(
+                request.session.clone(),
+                PendingPreparation {
+                    gate: request.owned_lifetime,
+                    resources: None,
+                },
+            );
         let result = service
             .create_child_command(storage, id.clone(), caller, requested, binding.task_digest)
             .await;
         let resources = service
             .inner
+            .creating
             .ownership_preparations
             .lock()
             .await
@@ -1056,7 +1063,7 @@ impl Resources {
             let manager = crate::application::callers_run::open_session(
                 conversation_session(&self.id),
                 service.inner.storage.clone(),
-                service.inner.message_commit_clock.clone(),
+                service.inner.creating.message_commit_clock.clone(),
             )
             .await?;
             // prepare restores evidence only; authorize/start_attachment are never called.

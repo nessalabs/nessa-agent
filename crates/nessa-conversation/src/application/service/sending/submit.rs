@@ -1021,6 +1021,7 @@ impl ConversationService {
                 };
                 service
                     .inner
+                    .sending
                     .turn_origin_audit
                     .record(ConversationTurnOriginAuditRecord {
                         conversation_id: id.clone(),

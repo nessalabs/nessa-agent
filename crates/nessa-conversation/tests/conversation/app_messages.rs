@@ -332,6 +332,7 @@ async fn m1_c1_messages_and_contexts_take_one_of_the_gateways_app_call_slots() {
     let taken = fixture
         .service
         .inner
+        .tools
         .app_calls
         .clone()
         .acquire_many_owned(all)

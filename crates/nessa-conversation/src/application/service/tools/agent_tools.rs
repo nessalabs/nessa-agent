@@ -3,6 +3,7 @@ use super::super::creating::owned_threads::CREATE_STEP;
 use super::super::reviewing::decision_helper::validate_project_id_opt;
 use super::super::sending::running::running_turn;
 use super::super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
+use crate::application::source_permits::SourcePermit;
 use crate::application::{
     is_record_tool, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
     AccessSubject, AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource,
@@ -95,8 +96,15 @@ fn app_needs(tool: &str) -> Option<AppRight> {
 }
 
 impl ConversationService {
+    pub(in crate::application::service) fn admit_agent_tool(
+        &self,
+        source: &ConversationId,
+    ) -> Option<SourcePermit> {
+        self.inner.tools.agent_tool_admissions.try_acquire(source)
+    }
+
     pub fn bind_app_holdings(&self, holdings: Arc<dyn AppHoldings>) {
-        let _ = self.inner.app_holdings.set(holdings);
+        let _ = self.inner.tools.app_holdings.set(holdings);
     }
 
     async fn app_holds(&self, source: &ConversationId) -> Result<Vec<AppRight>, ConversationError> {
@@ -107,6 +115,7 @@ impl ConversationService {
             return Ok(Vec::new());
         };
         self.inner
+            .tools
             .app_holdings
             .get()
             .ok_or(ConversationError::Unavailable)?
@@ -269,14 +278,13 @@ impl ConversationService {
             .await
             .ok();
         if let Some(replaced) = replaced {
-            self.inner
-                .decision_traces
+            self.decision_traces()
                 .settled(&self.telemetry(), conversation, &replaced);
             self.on_rule_question_settled(conversation, &project_id, &replaced, None)
                 .await;
             self.after_ask_settled(conversation, &replaced);
         }
-        self.inner.decision_traces.asked(
+        self.decision_traces().asked(
             &self.telemetry(),
             conversation,
             record.agent(),
@@ -292,7 +300,7 @@ impl ConversationService {
                 ask,
             );
         } else {
-            self.inner.auto_pick_wakeup.notify_one();
+            self.wake_auto_pick();
         }
         Ok(AccessRequestOutcome::Asked)
     }
@@ -425,8 +433,8 @@ impl ConversationService {
             .await?;
         if applied {
             self.inner.live_changes.publish(&conversation);
-            self.inner.auto_pick_wakeup.notify_one();
-            self.inner.decision_traces.event(
+            self.wake_auto_pick();
+            self.decision_traces().event(
                 &self.telemetry(),
                 ask_id,
                 if paused {
@@ -441,7 +449,7 @@ impl ConversationService {
     }
 
     pub fn bind_agent_tool_audit(&self, audit: Arc<dyn AgentToolAudit>) {
-        let _ = self.inner.agent_tool_audit.set(audit);
+        let _ = self.inner.tools.agent_tool_audit.set(audit);
     }
 
     /// The relay supplies the source identity; the saved running turn supplies
@@ -499,9 +507,7 @@ impl ConversationService {
         // task. Source cancellation may release an observation slot, but not a
         // physical source admission still waiting for metadata or audit I/O.
         let physical = self
-            .inner
-            .agent_tool_admissions
-            .try_acquire(&source)
+            .admit_agent_tool(&source)
             .ok_or(ConversationError::Unavailable)?;
         let service = self.clone();
         tokio::spawn(async move {
@@ -755,6 +761,7 @@ impl ConversationService {
         };
         let audit = self
             .inner
+            .tools
             .agent_tool_audit
             .get()
             .ok_or(ConversationError::Audit)?;

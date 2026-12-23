@@ -69,11 +69,11 @@ struct Named {
 
 impl ConversationService {
     pub fn bind_named_file_nudges(&self, audit: Arc<dyn NamedFileNudgeAudit>) {
-        let _ = self.inner.named_file_nudges.set(audit);
+        let _ = self.inner.sending.named_file_nudges.set(audit);
     }
 
     pub(in crate::application::service) fn named_file_nudges_bound(&self) -> bool {
-        self.inner.named_file_nudges.get().is_some()
+        self.inner.sending.named_file_nudges.get().is_some()
     }
 
     pub(in crate::application::service) async fn look_for_named_files(
@@ -82,7 +82,7 @@ impl ConversationService {
         execution: ExecutionId,
         lease: LeaseId,
     ) {
-        let Some(audit) = self.inner.named_file_nudges.get().cloned() else {
+        let Some(audit) = self.inner.sending.named_file_nudges.get().cloned() else {
             return;
         };
         for look in 0..=SETTLING_LOOKS {
@@ -182,7 +182,7 @@ impl ConversationService {
             Ok(summary) if summary.as_ref().and_then(|s| s.ask()).is_none() => {}
             _ => return,
         }
-        let Some(files) = self.inner.folder_files.get().cloned() else {
+        let Some(files) = self.folder_files() else {
             return;
         };
         let folder = match self.conversation_folder(conversation).await {

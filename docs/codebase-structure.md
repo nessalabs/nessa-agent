@@ -1331,6 +1331,10 @@ the `own-tests` feature, so they run in their crate only.
 The conversation service (`crates/nessa-conversation/src/application/service/`) has one
 folder per use case. A new method goes with the use case it serves. `service.rs` keeps
 what all of them share: the service's state, how it is built, and who may see a chat.
+State that one use case alone needs is in that folder's own struct, such as
+`SendingState` in `service/sending.rs`. Its fields are private to the folder, so another
+use case asks through a method and the compiler refuses anything else. `Inner` in
+`service.rs` holds only what two or more use cases need.
 
 | Folder | What it does |
 | --- | --- |

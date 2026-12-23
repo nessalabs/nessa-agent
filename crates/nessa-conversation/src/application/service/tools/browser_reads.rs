@@ -35,7 +35,7 @@ impl ConversationService {
         policy: Arc<dyn BrowserPolicyEvaluator>,
         gateway_local: bool,
     ) {
-        let _ = self.inner.browser_reads.set(BrowserReadBinding {
+        let _ = self.inner.tools.browser_reads.set(BrowserReadBinding {
             bridge,
             audit,
             policy,
@@ -51,7 +51,7 @@ impl ConversationService {
         arguments: Value,
         stop: watch::Receiver<bool>,
     ) -> Result<BrowserAnswer, BrowserFailed> {
-        let Some(binding) = self.inner.browser_reads.get() else {
+        let Some(binding) = self.inner.tools.browser_reads.get() else {
             return Err("browser_unavailable".into());
         };
         let caller = admitted.caller();
