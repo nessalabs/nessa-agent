@@ -1,4 +1,5 @@
 import type { ArtifactKind } from "../../model/artifacts"
+import { FileGlyph, look as lab } from "../../../icon-lab/icon-lab"
 
 export function ArtifactGlyph({
   kind,
@@ -7,6 +8,7 @@ export function ArtifactGlyph({
   kind: ArtifactKind
   className?: string
 }) {
+  if (lab) return <FileGlyph kind={kind} className={className} />
   return (
     <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className={className}>
       <path

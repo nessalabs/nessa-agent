@@ -1,3 +1,5 @@
+import { LabFolder } from "../../icon-lab/lab-folder"
+import { look as lab } from "../../icon-lab/icon-lab"
 import { artifactBounds } from "@nessa/client"
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { SearchField } from "@nessa-ui/react/search-field"
@@ -189,18 +191,24 @@ function ProjectFolders({
             data-library-folder={project.name}
             onClick={() => onOpen(project.id)}
           >
-            <span className="library-folder-thumb" aria-hidden="true">
-              <span className="library-folder-back" />
-              <span className="library-folder-front">
-                <span data-w="60" />
-                <span data-w="90" />
-                <span data-w="80" />
-                <span data-w="86" />
+            {lab ? (
+              <span className="library-folder-thumb" aria-hidden="true">
+                <LabFolder id={project.id} name={project.name} size={20} />
               </span>
-              <span className="library-folder-mark">
-                <DesktopIcon name="folder" size={18} />
+            ) : (
+              <span className="library-folder-thumb" aria-hidden="true">
+                <span className="library-folder-back" />
+                <span className="library-folder-front">
+                  <span data-w="60" />
+                  <span data-w="90" />
+                  <span data-w="80" />
+                  <span data-w="86" />
+                </span>
+                <span className="library-folder-mark">
+                  <DesktopIcon name="folder" size={18} />
+                </span>
               </span>
-            </span>
+            )}
             <span className="library-folder-name">{project.name}</span>
           </button>
         </li>

@@ -1,3 +1,5 @@
+import { LabFolder } from "../../icon-lab/lab-folder"
+import { look as lab } from "../../icon-lab/icon-lab"
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { useMemo, type CSSProperties } from "react"
@@ -83,12 +85,18 @@ function ProjectCard({
         style={{ "--folder-hue": hue ?? 0 } as CSSProperties}
       >
         <button type="button" className="projects-card-open" onClick={open}>
-          <span className="projects-folder" aria-hidden="true">
-            <span className="projects-folder-back" />
-            <span className="projects-folder-front">
-              <AppFace face={projectFace(id, name)} look="bare" />
+          {lab ? (
+            <span className="projects-folder" aria-hidden="true">
+              <LabFolder id={id} name={name} size={22} />
             </span>
-          </span>
+          ) : (
+            <span className="projects-folder" aria-hidden="true">
+              <span className="projects-folder-back" />
+              <span className="projects-folder-front">
+                <AppFace face={projectFace(id, name)} look="bare" />
+              </span>
+            </span>
+          )}
           <span className="projects-card-name">{name}</span>
         </button>
       </li>

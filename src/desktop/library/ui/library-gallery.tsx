@@ -1,3 +1,4 @@
+import { FileGlyph, look as lab } from "../../icon-lab/icon-lab"
 import { useEffect, useRef, type ReactNode } from "react"
 import { DropdownMenuItem, DropdownMenuSeparator } from "@nessa-ui/react/dropdown-menu"
 import {
@@ -481,6 +482,7 @@ const typeIcons: Readonly<Record<LibraryType, DesktopIconRole>> = {
 }
 
 function KindIcon({ kind, size = 15 }: { kind: LibraryKind; size?: number }) {
+  if (lab) return <FileGlyph kind={kind} size={size === 15 ? 30 : 56} />
   return <DesktopIcon name={kindIcons[kind]} size={size} aria-hidden="true" />
 }
 

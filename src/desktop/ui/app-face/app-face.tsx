@@ -3,6 +3,7 @@ import { agentMarkDrawing } from "../../../onboarding/ui/agent-mark"
 import type { AgentId } from "../../../onboarding/model/onboarding"
 import { DesktopIcon } from "../icons"
 import { useProjectIcon } from "./project-icons"
+import { AgentFace, look as lab } from "../../icon-lab/icon-lab"
 import "./app-face.css"
 
 export type FaceKind =
@@ -48,8 +49,8 @@ export const AppFace = memo(function AppFace({
   look?: "tile" | "bare"
 }) {
   const style = {
-    width: Math.round(size * 1.36),
-    height: size,
+    width: lab ? Math.round(size * 1.125) : Math.round(size * 1.36),
+    height: lab ? Math.round(size * 1.125) : size,
     borderRadius: Math.round(size * 0.3),
     fontSize: Math.round(size * 0.56),
   }
@@ -183,6 +184,7 @@ export const AppFace = memo(function AppFace({
         <DesktopIcon name="newSession" style={glyph} />
       </span>
     )
+  if (lab) return <AgentFace agent={face.agent} size={size} working={working} />
   const drawing = agentMarkDrawing(face.agent)
   const tinted = drawing !== undefined && drawing.fill !== "currentColor"
   return (
