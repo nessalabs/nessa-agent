@@ -1,8 +1,9 @@
 use super::guest_dial::bridge_admits;
 use super::org_link::ServiceLinks;
+use super::refusals::nothing_done;
 use super::socket::{
-    close_reason, close_session, current_identity, expired, failure, sign_in, BearerProof,
-    SignedIn, SignedInSession,
+    close_reason, close_session, current_identity, expired, sign_in, BearerProof, SignedIn,
+    SignedInSession,
 };
 use super::state::ProductRouteState;
 use crate::guest_bridge::application::{
@@ -155,7 +156,7 @@ where
                             }
                         }
                         Err(id) => {
-                            let refusal = failure(&id, "invalid_request");
+                            let refusal = nothing_done(&id, "invalid_request");
                             let Ok(text) = refusal.to_wire_text() else {
                                 return Some(SessionCloseReason::GuestRetry);
                             };

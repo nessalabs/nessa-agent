@@ -1,0 +1,66 @@
+use nessa_gateway_frame_core::{happened, Does, Failed, Happened, Said};
+use nessa_product_values::Applied;
+use nessa_protocol::product::generated::ProductMethod;
+use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame};
+
+pub(super) fn nothing_done(request_id: &str, code: &str) -> OutgoingMessage {
+    let applied = on_the_wire(happened(Does::Changes, Failed::BeforeTheHandler));
+    OutgoingMessage::Response(ResponseFrame::failure(request_id, code, code).applied(applied))
+}
+
+pub(super) fn from_handler(method: &str, response: OutgoingMessage) -> OutgoingMessage {
+    let OutgoingMessage::Response(frame) = response else {
+        return response;
+    };
+    let Some(said) = frame.error.as_ref().map(|error| match error.applied {
+        Applied::No => Said::NothingHappened,
+        Applied::Unknown => Said::CannotTell,
+    }) else {
+        return OutgoingMessage::Response(frame);
+    };
+    let does = match ProductMethod::parse(method) {
+        Some(method) if !method.changes() => Does::Reads,
+        _ => Does::Changes,
+    };
+    let applied = on_the_wire(happened(does, Failed::Refused(said)));
+    OutgoingMessage::Response(frame.applied(applied))
+}
+
+const fn on_the_wire(happened: Happened) -> Applied {
+    match happened {
+        Happened::No => Applied::No,
+        Happened::Unknown => Applied::Unknown,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::product::socket::failure;
+
+    fn applied(message: OutgoingMessage) -> Applied {
+        let OutgoingMessage::Response(frame) = message else {
+            panic!("response expected")
+        };
+        frame.error.unwrap().applied
+    }
+
+    #[test]
+    fn spec_contract_020_a_handler_that_cannot_tell_leaves_a_change_unknown() {
+        let refused = || failure("1", "group_store_unavailable");
+        let stopped = || nothing_done("1", "forbidden");
+        assert_eq!(
+            applied(from_handler("group.rename", refused())),
+            Applied::Unknown
+        );
+        assert_eq!(
+            applied(from_handler("group.rename", stopped())),
+            Applied::No
+        );
+        assert_eq!(applied(from_handler("group.list", refused())), Applied::No);
+        assert_eq!(
+            applied(from_handler("nobody.knows", refused())),
+            Applied::Unknown
+        );
+    }
+}

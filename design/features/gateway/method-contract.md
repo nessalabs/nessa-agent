@@ -103,8 +103,8 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: only-its-own-codes, both-sides-have-the-codes, no-codes-of-its-own, every-code-is-given, two-codes-one-name
 - **CONTRACT-019**: Every refusal on the wire says `applied`: `no` when nothing happened, `unknown` when it may have. One that nobody says it of is `unknown`.
   Required scenarios: a-refusal-says-whether-it-may-have-happened, the-schema-spells-the-same-two-answers
-- **CONTRACT-020**: A method that changes something is refused with `no` only before its handler is reached. A method that changes nothing is always refused with `no`.
-  Required scenarios: a-change-that-reached-its-handler-may-have-happened
+- **CONTRACT-020**: What a refusal says follows [GWCALL-002](gateway-call.md): `no` when the method changes nothing, when its handler was not reached, or when the handler knows; `unknown` otherwise. It holds the same for a person, for an installed app and for a visitor's bridge. A call made before signing in did nothing; a refused sign-in is `unknown`.
+  Required scenarios: a-change-that-reached-its-handler-may-have-happened, a-handler-that-cannot-tell-leaves-a-change-unknown, an-app-is-told-whether-a-refused-call-may-have-happened, a-call-before-sign-in-did-nothing-and-a-refused-sign-in-may-have
 
 ## Checks
 
@@ -114,6 +114,6 @@ of the wire, and the compiler should tell them when they disagree.
 | CONTRACT-001, 006, 007, 008, 010 | `scripts/product-protocol/method-types.test.mjs` |
 | CONTRACT-001, 002 | `crates/nessa-protocol/tests/product_methods.rs` |
 | CONTRACT-019 | `crates/nessa-protocol/src/protocol/frames.rs` |
-| CONTRACT-020 | `crates/nessa-gateway/src/product/socket.rs`, `tests/product/socket/writer.rs`, `tests/product/socket/subscriptions.rs` |
+| CONTRACT-020 | `crates/nessa-gateway/src/product/refusals.rs`, `socket.rs`, `tests/product/socket/installed_apps.rs`, `tests/product/socket/session_journal.rs`, `tests/product/socket/writer.rs`, `tests/product/socket/subscriptions.rs` |
 | CONTRACT-003, 004, 005, 017 | `crates/nessa-product-values/tests/values.rs` |
 | CONTRACT-004, 009 | `scripts/product-protocol/method-types.test.mjs`, `protocol-generation.test.mjs` |

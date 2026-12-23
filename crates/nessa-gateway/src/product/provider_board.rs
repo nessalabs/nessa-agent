@@ -1,6 +1,7 @@
 use super::issues::requested_owner;
 use super::provider_probe::{guarded, project_admission, Purpose};
-use super::socket::{admit_now, bounded_success, failure, read_only};
+use super::refusals::from_handler;
+use super::socket::{admit_now, bounded_success, failure};
 use super::state::ProductRouteState;
 use crate::providers::{
     board::{DiscussKey, Job, MirrorJob, Open, Scope, Withheld},
@@ -638,7 +639,7 @@ impl Ticket {
             Ok(Err(code)) => (failure(&id, code), None),
             Err(_) => (failure(&id, UNAVAILABLE), None),
         };
-        (read_only(method, message), guards)
+        (from_handler(method, message), guards)
     }
 }
 

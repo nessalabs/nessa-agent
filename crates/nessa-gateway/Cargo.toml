@@ -62,6 +62,7 @@ nessa-hpke = { path = "../nessa-hpke" }
 # (device_pairing::infrastructure::announcer), so a phone that scanned the
 # desktop's code finds the gateway. No async runtime of its own.
 mdns-sd = { version = "0.21", default-features = false }
+nessa-gateway-frame-core = { path = "../nessa-gateway-frame-core" }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-projection = { path = "../nessa-projection" }

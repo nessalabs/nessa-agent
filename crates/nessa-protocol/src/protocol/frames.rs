@@ -123,8 +123,6 @@ impl ResponseFrame {
         }
     }
 
-    /// The same frame, saying what a refused call may have done. A refusal
-    /// that nobody says this of answers [`Applied::Unknown`].
     #[must_use]
     pub fn applied(mut self, applied: Applied) -> Self {
         if let Some(error) = &mut self.error {

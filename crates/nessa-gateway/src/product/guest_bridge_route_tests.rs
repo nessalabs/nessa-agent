@@ -28,7 +28,7 @@ fn the_bridge_keeps_its_own_answers_and_tells_a_refused_refresh_apart() {
     assert!(matches!(from_personal_gateway(&kept), Passage::Kept));
     let refused = text(json!({
         "type": "res", "id": "nessa-l:4", "ok": false,
-        "error": {"code": "guest_session_ended", "message": ""}
+        "error": {"code": "guest_session_ended", "message": "", "applied": "unknown"}
     }));
     assert!(matches!(
         from_personal_gateway(&refused),

@@ -26,7 +26,8 @@ use crate::product::{
     conversation::{caller, read_view, trace_conversation_index},
     passive_read::deadlines::{PASSIVE_READ_TIMEOUT, RECORD_SEND_TIMEOUT},
     read_access,
-    socket::{admit_now, nothing_done, success},
+    refusals::nothing_done,
+    socket::{admit_now, success},
     state::{note_limit, ProductRouteState},
 };
 use crate::timer::clock;

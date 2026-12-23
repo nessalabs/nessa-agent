@@ -4785,6 +4785,7 @@ dependencies = [
  "nessa-enterprise",
  "nessa-gateway-endpoint",
  "nessa-gateway-frame",
+ "nessa-gateway-frame-core",
  "nessa-host-core",
  "nessa-hpke",
  "nessa-https-archives",

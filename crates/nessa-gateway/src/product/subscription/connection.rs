@@ -11,7 +11,8 @@ use crate::product::{
     conversation::conversation_id,
     event_sequence::EventSequence,
     passive_read::deadlines::RECORD_SEND_TIMEOUT,
-    socket::{nothing_done, success, valid_product_request},
+    refusals::nothing_done,
+    socket::{success, valid_product_request},
     state::{note_limit, ProductRouteState},
 };
 use nessa_auth::application::session::AuthenticatedSession;

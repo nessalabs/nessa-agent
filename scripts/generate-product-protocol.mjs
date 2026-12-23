@@ -1512,7 +1512,6 @@ pub fn action_for_method(method: &str) -> Option<&'static str> {
  * and [`ProductParams`] decodes each method's params into its declared type.
  *
  * @param {Record<string, { params: string | null, grant: string | null, lane: string, guest: boolean }>} methods
- * @param {Record<string, { changes: boolean }>} facts
  */
 function methodEnumRust(methods, facts) {
   const entries = Object.entries(methods)

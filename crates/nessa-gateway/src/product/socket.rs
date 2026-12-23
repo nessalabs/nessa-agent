@@ -4,6 +4,7 @@ use super::event_sequence::EventSequence;
 use super::passive_read::deadlines::{PASSIVE_READ_TIMEOUT, RECORD_SEND_TIMEOUT};
 use super::read_access::ReviewNoticeVisibility;
 use super::record_read::refusal_code;
+use super::refusals::{from_handler, nothing_done};
 use super::request_runs::refused;
 use super::session_journal::SocketJournal;
 use super::state::{note_limit, ProductRouteState};
@@ -43,7 +44,7 @@ use nessa_auth::application::session::{
 };
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{Action, AudienceId, CredentialId};
-use nessa_product_values::{Applied, ProductLane};
+use nessa_product_values::ProductLane;
 #[cfg(test)]
 use nessa_protocol::product::generated::wire_shape_product_session_ready;
 use nessa_protocol::product::generated::{
@@ -2762,7 +2763,7 @@ async fn dispatch_on(
     let journal = places.journal;
     let run = super::request_runs::begin(&state.runs, admitted.request().frame());
     let answering = answer_request(state, session, admitted, places);
-    let response = read_only(
+    let response = from_handler(
         &method,
         super::request_runs::answered(&run, &method, answering).await,
     );
@@ -2771,18 +2772,6 @@ async fn dispatch_on(
         journal.denied(session, &method);
     }
     response
-}
-
-/// What was refused by a method that changes nothing did nothing.
-pub(super) fn read_only(method: &str, response: OutgoingMessage) -> OutgoingMessage {
-    match response {
-        OutgoingMessage::Response(frame)
-            if ProductMethod::parse(method).is_some_and(|method| !method.changes()) =>
-        {
-            OutgoingMessage::Response(frame.applied(Applied::No))
-        }
-        response => response,
-    }
 }
 
 /// The authorize stage: the session as it stands now, then the method's
@@ -4536,11 +4525,6 @@ async fn current_session_error(
     current_identity(state, session).await.err()
 }
 
-/// A refusal of a request whose handler was not reached, or that only reads.
-pub(super) fn nothing_done(request_id: &str, code: &str) -> OutgoingMessage {
-    OutgoingMessage::Response(ResponseFrame::failure(request_id, code, code).applied(Applied::No))
-}
-
 pub(super) fn failure(request_id: &str, code: &str) -> OutgoingMessage {
     OutgoingMessage::Response(ResponseFrame::failure(request_id, code, code))
 }
@@ -4564,7 +4548,11 @@ async fn send_error<S: Sink<Message> + Unpin>(
     request_id: &str,
     code: &str,
 ) -> Result<(), ()> {
-    send(write_timeout, socket, failure(request_id, code)).await
+    let refusal = match code {
+        "authentication_required" => nothing_done(request_id, code),
+        _ => failure(request_id, code),
+    };
+    send(write_timeout, socket, refusal).await
 }
 
 pub(super) async fn send<S: Sink<Message> + Unpin>(
@@ -4787,6 +4775,7 @@ mod tests {
     use super::route_fixture::*;
     use super::*;
     use crate::conversation::domain::Creation;
+    use nessa_product_values::Applied;
 
     /// A writer's close slot whose owner ended without a reason.
     fn no_close() -> oneshot::Receiver<SessionCloseReason> {
@@ -7163,11 +7152,11 @@ mod tests {
             let Some((code, applied)) = refusal_of(&state, &session, method.as_str()).await else {
                 continue;
             };
-            let stopped_before = ["forbidden", "unknown_method", "already_authenticated"];
-            if !method.changes() {
+            let stopped_before = ["unknown_method", "already_authenticated"];
+            if !method.changes() || stopped_before.contains(&code.as_str()) {
                 reads += 1;
                 assert_eq!(applied, Applied::No, "{} {code}", method.as_str());
-            } else if !stopped_before.contains(&code.as_str()) {
+            } else if code != "forbidden" {
                 changes += 1;
                 assert_eq!(applied, Applied::Unknown, "{} {code}", method.as_str());
             }
