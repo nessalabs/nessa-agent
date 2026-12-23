@@ -10823,7 +10823,7 @@ export const DirectoryErrorCode = {
 } as const
 export type DirectoryErrorCode =
   (typeof DirectoryErrorCode)[keyof typeof DirectoryErrorCode]
-/** Why the gateway refused directory.share, directory.revoke or directory.grants. directory_unavailable: the grants or the pairing could not be read, or the decision could not be recorded. not_found: there is no such folder. not_a_file: the path is not a folder. unsupported: the folder's path is not text. request_conflict: the request id was used for something else. share_target_not_paired: no device is paired with that credential. */
+/** Why the gateway refused directory.share, directory.revoke or directory.grants. directory_unavailable: the grants or the pairing could not be read or saved, or the decision could not be recorded; when the answer says so, a change may have been saved. not_found: there is no such folder. not_a_file: the path is not a folder. unsupported: the folder's path is not text. request_conflict: the request id was used for something else. share_target_not_paired: no device is paired with that credential. */
 export const FolderGrantErrorCode = {
   DirectoryUnavailable: "directory_unavailable",
   NotAFile: "not_a_file",

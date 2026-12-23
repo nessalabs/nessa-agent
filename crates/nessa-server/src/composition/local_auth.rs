@@ -1283,6 +1283,11 @@ pub(super) async fn product_state(
     let visitor_policy: Arc<dyn nessa_enterprise::application::VisitorPolicyEvaluator> = Arc::new(
         nessa_enterprise::infrastructure::cedar::CedarVisitorPolicy::new().map_err(setup_error)?,
     );
+    let offers = Arc::new(nessa_gateway_people::EnterpriseOffers::new(
+        linked.clone(),
+        visitor_offers.clone(),
+        visitor_policy.clone(),
+    ));
     let visitor_roster = Arc::new(nessa_enterprise::link::visitor::VisitorRoster::new(
         nessa_enterprise::link::visitor::VisitorRosterConfig {
             view_cache: enterprise.link.cache().clone(),
@@ -1326,7 +1331,6 @@ pub(super) async fn product_state(
             org_registry.clone(),
         ),
     ));
-    let offers = super::areas::offers(&product);
     product = product.with_enterprise(linked);
     let mut attest = None;
     let prover = native
@@ -1544,9 +1548,11 @@ pub(super) async fn product_state(
         if let Some((tickets, audit)) = resource_route {
             product = product.with_resource_tickets(tickets, audit);
         }
-        if let Some((offers, service)) = offers.clone().zip(product.conversation.service.clone()) {
+        if let Some(service) = product.conversation.service.clone() {
             let clock = product.clock.clone();
-            let following = offers.restore_and_follow(service, organization.clone(), clock);
+            let following = offers
+                .clone()
+                .restore_and_follow(service, organization.clone(), clock);
             let following = Box::pin(following.await);
             leader
                 .scheduler()

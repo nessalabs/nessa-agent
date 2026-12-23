@@ -203,7 +203,7 @@ impl GroupAdmin for Teams {
             revision: 1,
             groups: vec![everyone],
         };
-        Box::pin(async move { self.reach.clone().map_or(Ok(reach), Err) })
+        Box::pin(async move { self.reach.map_or(Ok(reach), Err) })
     }
 
     fn groups<'a>(&'a self, _: &'a OrganizationId) -> PortFuture<'a, GroupsView, GroupAdminError> {
@@ -236,7 +236,7 @@ impl GroupAdmin for Teams {
                 member("m4", "grace", "design"),
             ],
         };
-        Box::pin(async move { self.groups.clone().map_or(Ok(view), Err) })
+        Box::pin(async move { self.groups.map_or(Ok(view), Err) })
     }
 
     fn change<'a>(
@@ -469,6 +469,14 @@ async fn spec_gwcall_002_a_share_refusal_says_whether_it_happened() {
 }
 
 #[tokio::test]
+async fn teams_that_cannot_be_read_stop_a_share_before_it_is_saved() {
+    let mut world = World::of(Shares::default());
+    world.teams.groups = Some(GroupAdminError::Unavailable);
+    let refused = ask::<ShareGrant>(&world.area(), &ada(), grant("group", "design")).await;
+    assert_eq!(refused, nothing("share_store_unavailable"));
+}
+
+#[tokio::test]
 async fn a_read_that_fails_says_the_shares_are_unavailable() {
     let unavailable = Err("share_store_unavailable");
     let code = |answer: Result<Value, Said>| answer.map(drop).map_err(|(_, code, _)| code);
@@ -588,7 +596,7 @@ async fn a_full_page_of_received_shares_names_where_to_go_on() {
     assert_eq!(next, json!({"resource": resource, "subject": subject}));
     let more = ask::<ShareReceived>(&area, &ada(), json!({ "cursor": next })).await;
     assert!(more.is_ok());
-    let after = shares.after.lock().unwrap();
+    let after = shares.after.lock().unwrap().clone();
     assert_eq!(after[0], None);
     let after = after[1].as_ref().unwrap();
     assert_eq!((after.kind, &after.id), (SharedKind::Conversation, &last));

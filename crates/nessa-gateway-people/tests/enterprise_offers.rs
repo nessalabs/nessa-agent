@@ -58,6 +58,7 @@ struct Authority {
     away: AtomicBool,
     offers: Mutex<Vec<u64>>,
     withdrawals: Mutex<Vec<u64>>,
+    slow: tokio::sync::Mutex<()>,
 }
 
 impl Authority {
@@ -87,6 +88,7 @@ impl AuthorityApply for Authority {
             other => panic!("only offers are told: {other:?}"),
         };
         told.lock().unwrap().push(revision.get());
+        let _ = self.slow.lock().await;
         if self.away.load(Ordering::SeqCst) {
             ApplyAnswer::Unreachable
         } else {
@@ -391,12 +393,61 @@ async fn the_offer_stays_while_another_chat_is_shared() {
 }
 
 #[tokio::test]
-async fn one_chat_unshared_as_another_is_shared_leaves_the_offer() {
+async fn a_share_waits_until_the_withdrawal_before_it_is_told() {
     let here = Organization::in_an_enterprise().await;
     let gateway = here.starts();
     gateway.shares("r1", 1).await;
-    tokio::join!(gateway.unshares("r2", 1), gateway.shares("r3", 2));
-    assert!(gateway.offered().live);
+    let slow = here.authority.slow.lock().await;
+    let withdrawn = async {
+        while here.authority.told().1.is_empty() {
+            tokio::task::yield_now().await;
+        }
+    };
+    let shares = async {
+        withdrawn.await;
+        let answered = async {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            assert_eq!(here.authority.told(), (vec![1], vec![1]));
+            drop(slow);
+        };
+        tokio::join!(gateway.shares("r2", 2), answered);
+    };
+    tokio::join!(gateway.unshares("r3", 1), shares);
+    let offer = gateway.offered();
+    assert!(offer.live, "{offer:?}");
+    assert_eq!(here.authority.told(), (vec![1, offer.revision], vec![1]));
+}
+
+#[tokio::test]
+async fn a_team_of_a_sibling_is_offered_what_a_person_is() {
+    let here = Organization::with_no_view().await;
+    here.hears(1, |parts| parts.teams.push(world::team("o2", "Design")));
+    let gateway = here.starts();
+    let by = owner(signed_in("owner", "o1"));
+    let with = |id: &str| {
+        let mut params = naming("r1", 1);
+        params["subject"] = json!({"kind": "group", "id": id, "organizationId": "o2"});
+        params
+    };
+    let mut unknown = with("group-Sales");
+    unknown["access"] = "read".into();
+    let refused = ask::<ShareGrant>(&gateway.sharing, &by, unknown).await;
+    let gone = (asking::Happened::Nothing, "share_subject_not_found", None);
+    assert_eq!(refused, Err(gone));
+    let mut design = with("group-Design");
+    design["access"] = "read".into();
+    let shared = ask::<ShareGrant>(&gateway.sharing, &by, design).await;
+    assert!(shared.is_ok(), "{shared:?}");
+    let team = ShareSubject::Team {
+        organization: org("o2"),
+        group: nessa_auth::domain::GroupId::new("group-Design").unwrap(),
+    };
+    assert!(gateway.ledger.get(&team).is_some_and(|offer| offer.live));
+    let mut design = with("group-Design");
+    design["requestId"] = "r2".into();
+    let revoked = ask::<ShareRevoke>(&gateway.sharing, &by, design).await;
+    assert!(revoked.is_ok(), "{revoked:?}");
+    assert!(gateway.ledger.get(&team).is_some_and(|offer| !offer.live));
 }
 
 #[tokio::test]

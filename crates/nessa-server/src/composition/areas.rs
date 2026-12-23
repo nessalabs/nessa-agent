@@ -16,11 +16,11 @@ use nessa_gateway::product::visitor::VisitorRuntime;
 use nessa_gateway::product::{bridge_path, wire_summary, ProductRouteState, ServiceLinks};
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_people::{
-    AttestArea, BrowserLoginCodes, CredentialsArea, EnterpriseArea, EnterpriseOffers, FoldersArea,
-    GatewayProver, GroupsArea, GuestVisits, LinkingArea, MintedCode, NotMinted, NotShared,
-    OrgAttest, OrgLinkKeeper, OrgPolicyArea, OwnersArea, PeopleArea, Roster, RuleFollower,
-    SharedChats, SharingArea, StillKept, ThisGateway, TunnelSecrets, VisitRefusal, WhoReaches,
-    Withdrawn,
+    AttestArea, BrowserLoginCodes, CredentialsArea, EnterpriseArea, EnterpriseOffers, FolderGrants,
+    FoldersArea, GatewayProver, GroupsArea, GuestVisits, LinkingArea, MintedCode, NotMinted,
+    NotShared, OrgAttest, OrgLinkKeeper, OrgPolicyArea, OwnersArea, PeopleArea, Roster,
+    RuleFollower, SharedChats, SharingArea, StillKept, ThisGateway, TunnelSecrets, VisitRefusal,
+    WhoReaches, Withdrawn,
 };
 use nessa_protocol::product::generated::ShareChatsResult;
 
@@ -31,7 +31,7 @@ pub(super) fn people(
     registry: Arc<dyn OrganizationRegistry>,
     attest: Option<OrgAttest>,
     prover: Option<Arc<dyn GatewayProver>>,
-    offers: Option<Arc<EnterpriseOffers>>,
+    offers: Arc<EnterpriseOffers>,
 ) -> Option<Routes> {
     let groups = product.accounts.groups.clone()?;
     let people = product.accounts.people.clone()?;
@@ -91,7 +91,7 @@ pub(super) fn people(
             .map(|service| Arc::new(ProjectChats(service)) as Arc<dyn SharedChats>),
         groups: groups.groups.clone(),
         admission: product.accounts.group_admission.clone(),
-        offers,
+        offers: Some(offers),
         clock: product.clock.clone(),
     };
     let read = product.reads.passive_read.as_ref();
@@ -124,13 +124,6 @@ pub(super) fn credentials(product: &ProductRouteState) -> Routes {
         clock: product.clock.clone(),
     };
     area.routes()
-}
-
-pub(super) fn offers(product: &ProductRouteState) -> Option<Arc<EnterpriseOffers>> {
-    let linked = product.accounts.enterprise.clone()?;
-    let visitors = product.accounts.visitor.as_ref()?;
-    let (ledger, policy) = (visitors.offers.clone(), visitors.policy.clone());
-    Some(Arc::new(EnterpriseOffers::new(linked, ledger, policy)))
 }
 
 struct ProjectChats(Arc<ConversationService>);

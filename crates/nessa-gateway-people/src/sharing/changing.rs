@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use async_trait::async_trait;
 use nessa_auth::domain::org_statement::org_of_qualified;
 use nessa_auth::domain::{GroupStatus, OrganizationId, OwnerRef};
@@ -114,10 +116,20 @@ impl SharingArea {
         };
 
         let reached = may_reach.is_some();
-        let eligible = Box::pin(self.is_eligible(shares, organization, &who, reached));
+        let judged = AtomicBool::new(true);
+        let eligible = Box::pin(async {
+            let eligible = self.is_eligible(shares, organization, &who, reached);
+            let eligible = eligible.await;
+            judged.store(eligible.is_ok(), Ordering::Relaxed);
+            eligible
+        });
         let request = request_id.clone();
         let changed = shares.change(caller, request, ask, self.now(), eligible);
-        let receipt = match changed.await.map_err(E::asked)? {
+        let changed = changed.await;
+        if changed.is_err() && !judged.load(Ordering::Relaxed) {
+            return Err(Refused::Because(E::UNAVAILABLE));
+        }
+        let receipt = match changed.map_err(E::asked)? {
             ShareAnswer::Done(receipt) => receipt,
             ShareAnswer::SubjectNotFound => return Ok(None),
         };
