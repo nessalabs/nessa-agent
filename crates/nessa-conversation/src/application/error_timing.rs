@@ -2,8 +2,12 @@ use super::{error_code, ConversationError};
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 
 impl ConversationError {
+    pub(crate) fn sounds_early(&self) -> bool {
+        !matches!(self, Self::AfterItBegan(_)) && comes_before_the_work(error_code(self))
+    }
+
     pub(crate) fn after_it_began(self) -> Self {
-        if comes_before_the_work(error_code(&self)) {
+        if self.sounds_early() {
             Self::AfterItBegan(Box::new(self))
         } else {
             self

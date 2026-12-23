@@ -432,7 +432,8 @@ async fn spec_model_033_s18_request_conflict() {
                 ConversationModelId::new("second-model").unwrap()
             )
             .await,
-        Err(ConversationError::RequestConflict)
+        Err(ConversationError::AfterItBegan(cause))
+            if matches!(*cause, ConversationError::RequestConflict)
     ));
     c.service.shutdown().await.unwrap();
 }

@@ -5,8 +5,10 @@ use super::{
     ConversationError, ConversationId, ConversationService, SubmissionMode, SubmissionReceipt,
     SubmitFailure, SubmittedMessage, Writer,
 };
+use crate::application::error_code;
 use crate::domain::ConversationRefusal;
 use crate::timer::clock;
+use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::agents::{
     AgentError, AttachmentPhase, Declined, QueueRemoval,
 };
@@ -182,8 +184,14 @@ impl ConversationService {
         mode: SubmissionMode,
         on_admission: Option<Arc<dyn AdmissionNotice>>,
     ) -> Result<SubmittedCommand, MutationFailure<ConversationError>> {
+        let asked = (
+            storage.clone(),
+            id.clone(),
+            command.clone(),
+            execution_id.clone(),
+        );
         let service = self.clone();
-        nessa_telemetry::spawn(async move {
+        let submitted = nessa_telemetry::spawn(async move {
             let _threads = service.inner.thread_admission.clone().lock_owned().await;
             service
                 .submit_command_origin(
@@ -202,7 +210,65 @@ impl ConversationService {
                 .await
         })
         .await
-        .map_err(|error| MutationFailure::TaskFault(CreationTaskFault::from_join_error(error)))?
+        .map_err(|error| MutationFailure::TaskFault(CreationTaskFault::from_join_error(error)))?;
+        match submitted {
+            Err(MutationFailure::Target(error)) if error.sounds_early() => {
+                let (storage, id, command, execution) = asked;
+                let taken = self
+                    .took_effect_before(storage, &command, is_gone(&error))
+                    .await
+                    || self.keeps_turn(&id, &execution).await;
+                Err(MutationFailure::Target(if taken {
+                    error.after_it_began()
+                } else {
+                    error
+                }))
+            }
+            done => done,
+        }
+    }
+
+    async fn took_effect_before(
+        &self,
+        storage: Arc<dyn CreationStorage>,
+        command: &ConversationCaller,
+        chat_is_gone: bool,
+    ) -> bool {
+        let request = command.action_id.clone();
+        let opened = storage
+            .open_creation(command.principal_id.as_str().into(), request.clone(), false)
+            .await;
+        let receipt = match opened {
+            Ok(Some(lease)) => lease.load_mutation(&request).await,
+            Ok(None) => return false,
+            Err(_) => return true,
+        };
+        match receipt {
+            Ok(Some(receipt)) => {
+                matches!(
+                    receipt.outcome(),
+                    Some(
+                        MutationOutcome::Dispatched
+                            | MutationOutcome::Withdrawn
+                            | MutationOutcome::Cancelled
+                            | MutationOutcome::RefusedAfterSave
+                            | MutationOutcome::UnavailableAfterSave
+                    )
+                ) || (chat_is_gone && receipt.stage() == MutationStage::Attempted)
+            }
+            Ok(None) => false,
+            Err(_) => true,
+        }
+    }
+
+    async fn keeps_turn(&self, id: &ConversationId, execution: &str) -> bool {
+        let Ok(execution) = ExecutionId::new(execution) else {
+            return false;
+        };
+        match self.has_submission(id, &execution).await {
+            Ok(kept) => kept,
+            Err(error) => error_code(&error) != ConversationErrorCode::ConversationStateUnreadable,
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -465,6 +531,35 @@ impl ConversationService {
     /// under (`command`). A granted peer's stop is that peer's request. Two
     /// peers that reuse one request id do not share a command stream.
     pub async fn stop_command_as(
+        &self,
+        storage: Arc<dyn CreationStorage>,
+        id: ConversationId,
+        access: ConversationCaller,
+        command: ConversationCaller,
+        execution_id: String,
+    ) -> Result<MutationReceipt, MutationFailure<ConversationError>> {
+        let asked = (storage.clone(), command.clone());
+        match self
+            .stop_turn(storage, id, access, command, execution_id)
+            .await
+        {
+            Err(MutationFailure::Target(error)) if error.sounds_early() => {
+                Err(MutationFailure::Target(
+                    if self
+                        .took_effect_before(asked.0, &asked.1, is_gone(&error))
+                        .await
+                    {
+                        error.after_it_began()
+                    } else {
+                        error
+                    },
+                ))
+            }
+            done => done,
+        }
+    }
+
+    async fn stop_turn(
         &self,
         storage: Arc<dyn CreationStorage>,
         id: ConversationId,
@@ -1218,3 +1313,10 @@ pub fn submit_lookup_binding(
 #[cfg(test)]
 #[path = "../../../tests/conversation/mutation_commands.rs"]
 mod tests;
+
+fn is_gone(error: &ConversationError) -> bool {
+    matches!(
+        error_code(error),
+        ConversationErrorCode::ConversationDeleted | ConversationErrorCode::ConversationNotFound
+    )
+}

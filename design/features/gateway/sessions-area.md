@@ -59,7 +59,7 @@ with it. Its tests need no gateway, disk or network.
 - **SESSAREA-005**: A deletion keeps the chat's files unless the request says to delete them.
   Required scenarios: not-said-or-said-no, said-yes
 - **SESSAREA-006**: The live gateway and this area give one answer to whether a refused chat command happened, from one place, for that command. It says that nothing happened only for a refusal that comes before that command's work, or that the work itself reports as not applied. A command that isn't listed there can't tell.
-  Required scenarios: refused-before-the-work, cannot-tell, same-words-after-the-work, said-by-the-work-itself, a-method-that-is-not-listed-cannot-tell, a-send-whose-chat-is-deleted-as-it-is-taken-may-have-happened, an-accepted-send-that-cannot-be-described-may-have-happened, the-live-gateway-says-what-the-service-knows
+  Required scenarios: refused-before-the-work, cannot-tell, same-words-after-the-work, said-by-the-work-itself, a-method-that-is-not-listed-cannot-tell, a-send-whose-chat-is-deleted-as-it-is-taken-may-have-happened, an-accepted-send-that-cannot-be-described-may-have-happened, a-repeated-command-to-a-chat-deleted-meanwhile-may-have-happened, a-steer-that-fails-after-it-was-saved-may-have-happened, the-live-gateway-says-what-the-service-knows
 
 ## Plan
 

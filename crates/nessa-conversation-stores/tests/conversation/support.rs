@@ -1953,6 +1953,7 @@ pub struct ProviderFactory {
     /// is refused as unsupported.
     pub inject_steers: AtomicBool,
     pub steers_wait_for_a_turn: AtomicBool,
+    pub steers_find_no_agent: AtomicBool,
     pub steer_gate: Mutex<Option<(oneshot::Sender<()>, Receiver<()>)>>,
     /// Set while the agent's answer is not known, as during a restoration.
     pub answer_unknown: AtomicBool,
@@ -2970,6 +2971,12 @@ impl ProviderSessionBackend for Backend {
             }
             if self.factory.steers_wait_for_a_turn.load(Ordering::SeqCst) {
                 return Ok(SteeringOutcome::PromptRequired);
+            }
+            if self.factory.steers_find_no_agent.load(Ordering::SeqCst) {
+                return Err(ProviderOperationFailure::new(
+                    AgentError::AgentUnavailable,
+                    ProviderSessionState::Usable,
+                ));
             }
             if self.factory.inject_steers.load(Ordering::SeqCst) {
                 return Ok(SteeringOutcome::Injected);
