@@ -6498,39 +6498,43 @@ mod tests {
     #[tokio::test]
     async fn spec_authz_009_made_again_is_listed_on_the_page_that_has_the_credential() {
         let (state, _) = fixture(MembershipRole::Admin);
-        let ids: Vec<_> = (0..MAX_LISTED_CREDENTIALS + 2)
+        let ids: Vec<_> = (0..MAX_LISTED_CREDENTIALS)
             .map(|index| format!("credential-{index:04}"))
             .collect();
-        let early = ids[1].clone();
-        let late = ids[MAX_LISTED_CREDENTIALS + 1].clone();
+        let outdated: std::collections::BTreeSet<_> =
+            [ids[1].clone(), ids.last().unwrap().clone()].into();
         let state = state.with_admin(Arc::new(ListingAdmin(CredentialListing {
             credentials: ids.iter().cloned().map(listed_credential).collect(),
-            outdated: [early.clone(), late.clone()].into(),
+            outdated: outdated.clone(),
         })));
         let session = authenticate(&state).await;
-        let page = async |params: Value| {
+        let mut listed = Vec::new();
+        let mut named = Vec::new();
+        let mut params = json!({});
+        loop {
             let mut frame = request("list", "credential.list");
             frame.params = params;
             let OutgoingMessage::Response(response) = dispatch(&state, &session, frame).await
             else {
                 panic!("response expected")
             };
-            response.payload.unwrap()
-        };
-
-        let first = page(json!({})).await;
-        assert_eq!(first["outdated"], json!([early]));
-        assert_eq!(
-            first["credentials"].as_array().unwrap().len(),
-            MAX_LISTED_CREDENTIALS
-        );
-        assert!(first["credentials"][1].get("listed_as_outdated").is_none());
-
-        let middle = page(json!({"after": ids[1]})).await;
-        assert_eq!(middle["outdated"], json!([late]));
-
-        let end = page(json!({"after": late})).await;
-        assert!(end.get("outdated").is_none());
+            let page: CredentialListResult =
+                serde_json::from_value(response.payload.unwrap()).unwrap();
+            let on_page: Vec<_> = page.credentials.into_iter().map(|row| row.id).collect();
+            let expected: Vec<_> = on_page
+                .iter()
+                .filter(|id| outdated.contains(*id))
+                .cloned()
+                .collect();
+            assert_eq!(page.outdated.clone().unwrap_or_default(), expected);
+            named.push(page.outdated);
+            listed.extend(on_page);
+            let Some(next) = page.next else { break };
+            params = json!({"after": next});
+        }
+        assert_eq!(listed, ids);
+        assert!(named.len() > 2 && named[0].is_some() && named[1].is_none());
+        assert!(named.last().unwrap().is_some());
     }
 
     fn issue_params() -> Value {
@@ -8911,7 +8915,7 @@ mod tests {
             "producer readiness must satisfy its published schema: {} methods",
             value["methods"].as_array().unwrap().len()
         );
-        assert_eq!(value["grants"].as_array().unwrap().len(), 2);
+        assert_eq!(value["grants"].as_array().unwrap().len(), 3);
         assert!(value["methods"]
             .as_array()
             .unwrap()

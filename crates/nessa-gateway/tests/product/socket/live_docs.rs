@@ -43,7 +43,7 @@ async fn spec_livedoc_014_over_the_socket() {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
-        &nessa_types::permissions::work_and(&["sessions.history", "artifacts.read"]),
+        &nessa_types::permissions::person_and(&[]),
     );
     let session = authenticate(&state).await;
     let doc = DocId::new(ARTIFACT);

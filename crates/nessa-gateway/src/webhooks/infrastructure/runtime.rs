@@ -488,6 +488,13 @@ impl WebhookRuntime {
                     .await
                     {
                         Ok(_) | Err(RegistrationFailure::Stopped) => {}
+                        Err(RegistrationFailure::Auth(CredentialAdminError::Conflict)) => {
+                            tracing::warn!(
+                                credential = credential.as_str(),
+                                "an unfinished webhook was refused and dropped"
+                            );
+                            continue;
+                        }
                         Err(error) => return Err(registration_error(error)),
                     }
                 }

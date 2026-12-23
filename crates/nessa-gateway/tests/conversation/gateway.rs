@@ -64,24 +64,16 @@ mod gateway {
     ) -> AccessSnapshot {
         let organization = OrganizationId::new(organization).unwrap();
         let principal = PrincipalId::new(principal).unwrap();
-        let mut grants = vec![Grant::new(
-            Action::new("machines.read").unwrap(),
-            Resource::new(
-                organization.clone(),
-                ResourceId::new("gateway-resource").unwrap(),
-            ),
-        )];
+        let mut actions = nessa_types::permissions::GATEWAY_READER.to_vec();
         if read {
-            grants.push(Grant::new(
-                Action::new("sessions.history").unwrap(),
-                Resource::new(
-                    organization.clone(),
-                    ResourceId::new("gateway-resource").unwrap(),
-                ),
-            ));
+            actions.extend(nessa_types::permissions::PAIRED_READER);
         }
         if chat {
-            grants.extend(nessa_types::permissions::WORK.map(|action| {
+            actions.extend(nessa_types::permissions::WORK);
+        }
+        let grants = actions
+            .into_iter()
+            .map(|action| {
                 Grant::new(
                     Action::new(action).unwrap(),
                     Resource::new(
@@ -89,8 +81,8 @@ mod gateway {
                         ResourceId::new("gateway-resource").unwrap(),
                     ),
                 )
-            }));
-        }
+            })
+            .collect();
         {
  let credential = Credential::new(
                 CredentialId::new(credential).unwrap(),

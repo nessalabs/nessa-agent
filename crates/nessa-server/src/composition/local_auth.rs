@@ -81,7 +81,7 @@ use nessa_auth::{
             IssueCredentialRequest, ListCredentialsRequest, RevokeCredentialOutcome,
             RevokeCredentialRequest,
         },
-        dto::{CredentialMetadataDto, OrganizationInputDto},
+        dto::OrganizationInputDto,
         group_admin::{OwnerWorkStores, WorkStore},
         pairing::PairingStore,
         ports::{AccessError, Clock, PortFuture},

@@ -20,7 +20,7 @@ const SCOPES: readonly { id: OutsideScope; label: string }[] = [
 const SCOPE_WORDS: Record<OutsideKey["scope"], string> = {
   health: "Checks Nessa is running",
   chats: "Starts and reads its own chats",
-  other: "Made elsewhere",
+  other: "Made elsewhere or by an older Nessa",
   outdated: "No longer works. Make a new key",
 }
 

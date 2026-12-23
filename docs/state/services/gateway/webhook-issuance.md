@@ -204,6 +204,10 @@ actual revoke/stop coordination, original pending-command startup recovery and
 the private product configuration entry point. The inner use case alone does
 not establish those properties.
 
+At startup, an unfinished command that the credential owner refuses with a conflict is
+already discarded by this use case. The runtime logs it and starts. That covers a command
+saved with a permission the gateway no longer knows (AUTHZ-009).
+
 ## Evidence and limits
 
 The earlier source `6cfb9673` passed 212 auth unit tests and116 canonical

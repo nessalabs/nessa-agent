@@ -476,7 +476,7 @@ async fn successful_read_during_held_authority(input: HeldAuthorityInput, stalle
         AudienceId::new("gateway").unwrap(),
         100,
         200,
-        ["conversation.read", "server.read"]
+        ["sessions.history", "machines.read"]
             .into_iter()
             .map(|action| {
                 Grant::new(

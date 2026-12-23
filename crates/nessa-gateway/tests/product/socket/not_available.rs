@@ -143,7 +143,7 @@ async fn answers(
 }
 
 fn conversations() -> Vec<&'static str> {
-    nessa_types::permissions::work_and(&["sessions.history", "artifacts.read"])
+    nessa_types::permissions::person_and(&[])
 }
 
 #[tokio::test]
@@ -170,7 +170,7 @@ async fn every_unbuilt_method_answers_not_available_yet() {
 async fn an_unbuilt_method_refuses_params_it_does_not_declare() {
     let (state, session) = signed_in(
         MembershipRole::Admin,
-        &nessa_types::permissions::work_and(&["sessions.history", "artifacts.read", "credential.manage"]),
+        &nessa_types::permissions::person_and(&["credential.manage"]),
     )
     .await;
     for (method, params) in library_and_docs().into_iter().chain(nessa_cloud()) {
