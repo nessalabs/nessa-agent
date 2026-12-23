@@ -19,6 +19,7 @@ use crate::{
 };
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 #[cfg(test)]
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -95,6 +96,7 @@ impl AttachmentAudit for DurableAttachmentAudit {
     fn record(&self, record: AttachmentAuditRecord) -> PortFuture<'_, (), AuditUnavailable> {
         let id = Uuid::new_v4().to_string();
         let mut value = record_value(&record);
+        let fact = fact(&record);
         value["recordId"] = json!(id);
         value["observedAtMs"] = json!(self.clock.unix_milliseconds());
         let directory = self.directory.clone();
@@ -110,7 +112,7 @@ impl AttachmentAudit for DurableAttachmentAudit {
             let Ok(permit) = write.acquire_owned().await else {
                 return Err(AuditUnavailable);
             };
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 // The place stays with this write. Dropping it before the
                 // pool runs lets the next record start another blocking write.
                 let _permit = permit;
@@ -130,7 +132,9 @@ impl AttachmentAudit for DurableAttachmentAudit {
                 file.as_file_mut().write_all(b"\n")?;
                 file.as_file().sync_all()?;
                 file.persist(&directory.join(format!("{id}.json")))?;
-                sync_directory(&directory)
+                sync_directory(&directory)?;
+                Run::here().raise(fact);
+                Ok::<_, std::io::Error>(())
             })
             .await
             .map_err(|_| AuditUnavailable)?
@@ -139,6 +143,62 @@ impl AttachmentAudit for DurableAttachmentAudit {
                 AuditUnavailable
             })
         })
+    }
+}
+
+fn fact(record: &AttachmentAuditRecord) -> Fact {
+    let of_ticket = |name, ticket: &UploadTicket| {
+        Fact::new(name).id("conversation", &ticket.conversation_id().to_string())
+    };
+    let of_hold =
+        |name, hold: &Hold| Fact::new(name).id("conversation", &hold.conversation_id().to_string());
+    match record {
+        AttachmentAuditRecord::TicketIssued { ticket } => {
+            of_ticket("attachment.upload_allowed", ticket)
+        }
+        AttachmentAuditRecord::TicketReplaced { ticket } => {
+            of_ticket("attachment.upload_asked_again", ticket)
+        }
+        AttachmentAuditRecord::TicketExpired { ticket } => {
+            of_ticket("attachment.upload_expired", ticket)
+        }
+        AttachmentAuditRecord::TicketWithdrawn { ticket, release } => {
+            of_ticket("attachment.upload_withdrawn", ticket)
+                .word("cause", release_word(release.cause))
+        }
+        AttachmentAuditRecord::UploadRejected { ticket, reason } => {
+            of_ticket("attachment.upload_refused", ticket).word("cause", rejection(*reason))
+        }
+        AttachmentAuditRecord::HoldCreated { hold } => of_hold("attachment.stored", hold),
+        AttachmentAuditRecord::AlreadyHeld { hold, .. } => {
+            of_hold("attachment.already_there", hold)
+        }
+        AttachmentAuditRecord::HoldReverted { hold, cause, .. } => {
+            of_hold("attachment.taken_back", hold).word("cause", revert_word(*cause))
+        }
+        AttachmentAuditRecord::HoldReleased { hold, release, .. } => {
+            of_hold("attachment.let_go", hold).word("cause", release_word(release.cause))
+        }
+        AttachmentAuditRecord::BlobRemoved { .. } => Fact::new("attachment.bytes_removed"),
+    }
+}
+
+const fn release_word(cause: ReleaseCause) -> &'static str {
+    match cause {
+        ReleaseCause::ConversationClosed => "conversation_closed",
+        ReleaseCause::ConversationDeleted => "conversation_deleted",
+        ReleaseCause::RevisionSettled => "revision_settled",
+    }
+}
+
+const fn revert_word(cause: RevertCause) -> &'static str {
+    match cause {
+        RevertCause::AuditUnconfirmed => "audit_unconfirmed",
+        RevertCause::ConfirmationFailed => "confirmation_failed",
+        RevertCause::RemovedBeforeUsable => "removed_before_usable",
+        RevertCause::UploadUnresolved => "upload_unresolved",
+        RevertCause::ConversationDeleted => "conversation_deleted",
+        RevertCause::ConversationNotFound => "conversation_not_found",
     }
 }
 

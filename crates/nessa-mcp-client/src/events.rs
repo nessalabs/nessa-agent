@@ -1,9 +1,10 @@
 //! Experimental direct client for one selected MCP Events Beta poll stream.
 //! No session, agent event, callback, runtime poll loop, or durable cursor.
 #![deny(missing_docs)]
-use super::servers::{EventsAdmission, McpOwner, McpServers};
+use super::servers::{EventsAdmission, McpServers};
 use super::sse::{is_event_stream, is_json, SseParser};
 use super::McpError;
+use super::McpOwner;
 use super::RemoteMcpServer;
 use super::{Bearer, RemoteAuthorization};
 use super::{HttpBody, HttpMethod, HttpRequest, HttpResponse};

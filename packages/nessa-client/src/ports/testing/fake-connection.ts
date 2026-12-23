@@ -60,6 +60,11 @@ export class FakeConnection implements Connection {
           forgotten: false,
           settled: false,
         }
+        if (this.peer === "closed") {
+          const error = new NessaConnectionClosedError(1000, "")
+          hear({ type: "not_sent", reason: "not_connected", error })
+          return { runId: send.runId, forget: () => {} }
+        }
         this.sends.push(send)
         this.during()
         if (instead) this.tell(send, instead)
@@ -101,6 +106,7 @@ export class FakeConnection implements Connection {
     if (this.peer === "closed") return
     this.peer = peer
     this.sender = this.senderOf(peer)
+    if (peer === "closed") for (const send of [...this.sends]) this.tellLost(send)
     for (const watcher of [...this.watchers]) watcher()
   }
 

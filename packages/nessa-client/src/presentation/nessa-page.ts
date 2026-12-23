@@ -8,6 +8,7 @@ import {
 } from "../protocol/page-messages.js"
 import { refusalCode } from "../application/refusal-code.js"
 import type { PageLink } from "../application/page-link.js"
+import type { PluginGroups } from "./client-groups.js"
 import type { GatewayClient } from "./gateway-client.js"
 
 export interface PageOpenOptions {
@@ -16,6 +17,7 @@ export interface PageOpenOptions {
 
 export interface NessaPage {
   readonly client: GatewayClient
+  readonly calls: PluginGroups
   refusal(error: unknown): string | undefined
   readonly context: PageContext | undefined
   readonly theme: PageTheme
@@ -52,7 +54,7 @@ function audience<T>() {
 
 export function createNessaPage(
   link: PageLink,
-  client: GatewayClient,
+  { client, calls }: Pick<NessaPage, "client" | "calls">,
   first: PageTheme,
   wear: (context: PageHostContext) => void,
 ): NessaPage {
@@ -88,6 +90,7 @@ export function createNessaPage(
 
   return {
     client,
+    calls,
     refusal: refusalCode,
     get context() {
       return context
