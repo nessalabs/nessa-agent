@@ -139,6 +139,7 @@ export const starredSamples: readonly SampleSession[] = [
       command:
         "security import build/certificates/nessa-developer-id-application-2026-10.p12 -k release.keychain",
       reason: "Imports a signing certificate into the release keychain.",
+      why: "Import the new signing certificate",
       origin: { kind: "agent" },
       options: sampleApprovalOptions,
       ask: "tool",
@@ -260,6 +261,7 @@ export const starredSamples: readonly SampleSession[] = [
         "xcrun notarytool submit Nessa_0.9.0_aarch64.dmg --keychain-profile nessa --wait",
       reason:
         "Uploads the signed build to Apple for notarization. This uses the release keychain profile.",
+      why: "Send the signed build to Apple",
       origin: { kind: "agent" },
       options: sampleApprovalOptions,
       ask: "tool",

@@ -49,7 +49,7 @@ Clean: nessa-agent-credentials, nessa-agent-launch, nessa-app-package, nessa-aws
 | Other `allow` escapes | `nessa-attachments/src/lib.rs:117`, `nessa-webhooks/src/infrastructure/mod.rs:23` (test doubles and a test certificate) | not needed | |
 | tokio `timeout`/`timeout_at`/`interval`/`interval_at`/`Instant` outside the clock | 152 sites, table above | no, until T0 moves them | T0 |
 | Postgres `clock_timestamp()` for leases and audit | `nessa-postgres/src/lease.rs:64-212`, `audit.rs:12` | no: the database keeps its own clock | the lease TTL is a setting (`lease.rs:131-175`, minimum 10 ms) |
-| Egress ledger time | `nessa-model-egress/src/infrastructure/ledger_sql.rs:74-88` (SQLite `unixepoch`, Postgres `clock_timestamp`) | no | `set_store_clock` under `contract-tests` (`ledger_sql.rs:66-72`), already in the stress build |
+| Egress ledger time | `SqlLedger::now` in `nessa-model-egress/src/infrastructure/ledger_sql.rs`: `nessa_timer::clock` on SQLite, `clock_timestamp()` on Postgres | the gateway's own reads on SQLite; not on Postgres, whose clock replicas share, and not in `nessa egress serve`, which reads no control folder, so a story that starts it must not warp the wall | `set_store_clock` under `contract-tests`, already in the stress build |
 | Sandbox certificate validity | `nessa-sandbox/src/infrastructure/secret_workload.rs:229-236` checks against the `now` it is given; `workload_signing.rs:23-24,60-61,90-91` dates certificates | wall warps only where no sandbox or egress runs | short TTLs |
 | Egress server certificate | `SERVER_CERTIFICATE_TTL`, `nessa-server/src/composition/egress.rs` (24 h default) | no | `NESSA_EGRESS_CERTIFICATE_TTL_SECS` (60 s to 7 days) |
 | Local namespace lease | `DEFAULT_LOCAL_LEASE_TTL`, `nessa-gateway/src/env/namespace_lock.rs` (1 h default) | no | `NESSA_LOCAL_LEASE_TTL_MS` (100 ms to 24 h) |
@@ -64,4 +64,4 @@ Clean: nessa-agent-credentials, nessa-agent-launch, nessa-app-package, nessa-aws
 
 - The module-wide escape is at line 217, not 216.
 - T0's size: 126 tokio timeout and interval sites plus 26 tokio `Instant` uses in 23 crates, not about 115 in about 62 files. `socket.rs` is part of nessa-gateway's 65.
-- The egress ledger reads its time from the database, not from `nessa_timer`. Budget day boundaries cannot be warped; stories that cross a day use `set_store_clock`, which the stress build already compiles.
+- On Postgres the egress ledger reads its time from the database, not from `nessa_timer`, so a warp cannot cross a budget day there; stories that cross a day use `set_store_clock`, which the stress build already compiles.

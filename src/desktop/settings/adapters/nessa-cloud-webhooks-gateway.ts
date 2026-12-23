@@ -121,7 +121,7 @@ const deadLetterReasons: Record<NessaCloudDeadLetterReason, string> = {
   [NessaCloudDeadLetterReason.UnauthorizedCreator]:
     "The credential that created this webhook is no longer authorized.",
   [NessaCloudDeadLetterReason.ConversationUnavailable]:
-    "Target conversation was deleted or is no longer writable.",
+    "Target chat was deleted or is no longer writable.",
 }
 
 const refusals: Record<NessaCloudHooksErrorCode, string> = {
@@ -134,7 +134,7 @@ const refusals: Record<NessaCloudHooksErrorCode, string> = {
   [NessaCloudHooksErrorCode.NessaCloudTokenExpired]:
     "Your Nessa Cloud session expired. Sign in again from Accounts.",
   [NessaCloudHooksErrorCode.InvalidRequest]:
-    "Check the webhook name and target conversation, then try again.",
+    "Check the webhook name and target chat, then try again.",
   [NessaCloudHooksErrorCode.HookLimitReached]:
     "This gateway has reached its local webhook limit (100).",
   [NessaCloudHooksErrorCode.HookNotFound]:
@@ -142,9 +142,9 @@ const refusals: Record<NessaCloudHooksErrorCode, string> = {
   [NessaCloudHooksErrorCode.DeadLetterNotFound]:
     "That rejected delivery notice was already dismissed.",
   [NessaCloudHooksErrorCode.ConversationNotFound]:
-    "The selected conversation could not be found.",
+    "The selected chat could not be found.",
   [NessaCloudHooksErrorCode.ConversationForbidden]:
-    "You do not have permission to deliver turns into that conversation.",
+    "You do not have permission to deliver turns into that chat.",
   [NessaCloudHooksErrorCode.NessaCloudQuotaExceeded]:
     "Your Nessa Cloud account has reached its webhook limit for this plan tier.",
   [NessaCloudHooksErrorCode.NessaCloudUpstreamUnavailable]:

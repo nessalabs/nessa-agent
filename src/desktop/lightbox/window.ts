@@ -54,7 +54,7 @@ export async function openSettings(
   category: string,
   tab?: string,
 ): Promise<void> {
-  await key("Mod+,")
+  if (!has("#settings-panel")) await key("Mod+,")
   const match = settingsCategories.find((each) => each.label === category)
   if (match && match.scope !== "general") {
     const scope = settingsScope(match.scope)

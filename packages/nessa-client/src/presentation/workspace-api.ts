@@ -1,6 +1,9 @@
 import { ProductMethod } from "../generated/product.js"
 import type {
   WorkspaceAnswerParams,
+  WorkspaceArrangeAction,
+  WorkspaceControlResult,
+  WorkspaceReadResult,
   WorkspaceAnswerResult,
   WorkspacePublishResult,
   WorkspaceWindow,
@@ -34,6 +37,12 @@ export type WorkspaceApi = {
    * its code. `settled` is false when nobody waits for it any more.
    */
   answer(answer: WorkspaceAnswerParams): Promise<WorkspaceAnswerResult>
+  read(): Promise<WorkspaceReadResult>
+  arrange(
+    action: WorkspaceArrangeAction,
+    windowId?: string,
+  ): Promise<WorkspaceControlResult>
+  closePane(conversationId: string, windowId?: string): Promise<WorkspaceControlResult>
 }
 
 export function createWorkspaceApi(port: RpcRequester): WorkspaceApi {
@@ -48,6 +57,18 @@ export function createWorkspaceApi(port: RpcRequester): WorkspaceApi {
       ),
     answer: async (answer) =>
       workspaceAnswerResult(await session.request(ProductMethod.WorkspaceAnswer, answer)),
+    read: async () =>
+      (await session.request(ProductMethod.WorkspaceRead, {})) as WorkspaceReadResult,
+    arrange: async (action, windowId) =>
+      (await session.request(
+        ProductMethod.WorkspaceArrange,
+        windowId === undefined ? { action } : { windowId, action },
+      )) as WorkspaceControlResult,
+    closePane: async (conversationId, windowId) =>
+      (await session.request(
+        ProductMethod.WorkspaceClosePane,
+        windowId === undefined ? { conversationId } : { windowId, conversationId },
+      )) as WorkspaceControlResult,
   }
 }
 

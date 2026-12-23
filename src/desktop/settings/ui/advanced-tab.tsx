@@ -42,7 +42,7 @@ function ModeSection() {
   const advanced = settings.mode === "advanced"
   return (
     <>
-      <Group title="Mode">
+      <Group>
         <Row id="advanced-mode">
           <Toggle
             checked={advanced}
@@ -79,7 +79,7 @@ function ModeSection() {
 function ExperimentalSection() {
   const [preview, setPreview] = useSubagentsPreview()
   return (
-    <Group title="Experimental">
+    <Group>
       <Row id="subagents-preview">
         <Toggle
           checked={preview === "on"}

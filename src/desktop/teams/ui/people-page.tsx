@@ -130,7 +130,6 @@ export function PeoplePage({
             ref={invites.inviteActionRef}
             variant="inverse"
             size="30"
-            shape="pill"
             disabled={invites.sending}
             onClick={() =>
               invites.openInvite(trimmed.includes("@") ? trimmed : undefined)
@@ -196,7 +195,6 @@ export function PeoplePage({
                   <Button
                     variant="tinted"
                     size="30"
-                    shape="pill"
                     disabled={invites.sending}
                     onClick={() =>
                       invites.openInvite(trimmed.includes("@") ? trimmed : undefined)

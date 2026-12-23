@@ -1,3 +1,4 @@
+import { ConnectNote } from "./connect-note"
 import { Input } from "@nessa-ui/react/input"
 import { useContext, useEffect, useId, useRef, useState } from "react"
 import type {
@@ -123,11 +124,7 @@ export function TerminalResumeRows() {
   const settings = state?.settings
   const on = settings?.enabled ?? false
   const rules = settings?.rules ?? []
-  const status = !gateway
-    ? "Connect a gateway"
-    : phase.kind === "reading"
-      ? "Loading…"
-      : undefined
+  const status = gateway && phase.kind === "reading" ? "Loading…" : undefined
   const toggle = setting("terminal-resume")
   const programs = setting("terminal-resume-programs")
   const kept = setting("terminal-resume-kept")
@@ -148,6 +145,7 @@ export function TerminalResumeRows() {
 
   return (
     <>
+      {gateway ? null : <ConnectNote />}
       <Group>
         <ItemRow
           label={toggle.label}

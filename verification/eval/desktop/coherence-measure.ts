@@ -420,7 +420,9 @@ export function collectRows({
         markIsTile:
           tile !== undefined &&
           (tile !== markish ||
-            (!markish.matches("svg, img, canvas, [role=img], [data-slot=avatar]") &&
+            (!markish.matches(
+              "svg:not([data-file-kind]), img, canvas, [role=img], [data-slot=avatar]",
+            ) &&
               mark !== undefined &&
               mark.width >= 24)),
         inDialog: row.closest("[role=dialog]") !== null,

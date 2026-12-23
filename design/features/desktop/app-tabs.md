@@ -92,7 +92,7 @@ stateDiagram-v2
 
 ## Requirements
 
-- **APPTAB-001**: `tab.open` runs only on an app's own session, and Cedar admits it only when the person left the app's `tabs` permission on. A web page needs nothing more. A chat must be in the app's own project; one elsewhere and one that doesn't exist are both refused `app_tab_not_its_own`. Without the permission every opening is refused `app_tabs_off`. A yes names every kind of tab the app may open at that moment, each decided by the same policy.
+- **APPTAB-001**: `tab.open` runs only on an app's own session, and Cedar admits it only when the app holds the right `workspace.change` ([what a plugin may do](../gateway/plugin-rights.md)). A web page needs nothing more. A chat must be in the app's own project; one elsewhere and one that doesn't exist are both refused `app_tab_not_its_own`. Without the right every opening is refused `app_tabs_off`. A yes names every kind of tab the app may open at that moment, each decided by the same policy.
   Required scenarios: tab-allowed, tab-permission-off, tab-not-its-own, person-session-refused
 - **APPTAB-002** [property]: In every state reached by presses, asks, answers in any order, the page being replaced and the session ending, a press going unused for its time, a tab opens only on the gateway's yes to that ask, at most once per ask, for the page that asked and is still there; there are never more asks than presses; and every refused ask of a page still there is answered to the page, with its reason.
   Required scenarios: opens-only-on-yes, one-ask-per-press, press-lapses, replaced-page-opens-nothing, refusal-names-why

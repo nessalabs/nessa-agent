@@ -311,9 +311,12 @@ fn an_ask_lifts_its_conversation_to_the_top_of_the_list() {
     let replied = ConversationSummary::after_reply(Some(&asking), "Done.", 50).unwrap();
     assert!(replied.ask().is_some());
     assert!(replied.after_archiving(true).ask().is_some());
-    assert!(ConversationSummary::after_forking(&asking, 60)
-        .ask()
-        .is_none());
+    assert!(
+        ConversationSummary::after_forking(Some(&asking), None, false, 60)
+            .unwrap()
+            .ask()
+            .is_none()
+    );
 }
 
 #[test]
@@ -639,4 +642,23 @@ fn an_access_ask_holds_only_the_words_nessa_writes_for_it() {
     assert_eq!(wire["access"], "full");
     let plain = serde_json::to_value(asked("c".repeat(32).as_str(), 1)).unwrap();
     assert!(plain.get("access").is_none());
+}
+
+#[test]
+fn a_fork_is_listed_from_its_source_or_the_title_it_was_given() {
+    let source = ConversationSummary::after_message(None, "Plan the trip", None, 10);
+    let title = || Some(ConversationTitle::new("Side chat: Plan the trip").unwrap());
+    let fork = ConversationSummary::after_forking(Some(&source), None, false, 60).unwrap();
+    assert_eq!(fork.title(), source.title());
+    assert_eq!(fork.preview(), source.preview());
+    let side = ConversationSummary::after_forking(Some(&source), title(), true, 60).unwrap();
+    assert_eq!(side.title(), title().as_ref());
+    assert_eq!(side.preview(), None);
+    let alone = ConversationSummary::after_forking(None, title(), true, 60).unwrap();
+    assert_eq!(alone.title(), title().as_ref());
+    assert_eq!(alone.updated_at_ms(), 60);
+    assert_eq!(
+        ConversationSummary::after_forking(None, None, true, 60),
+        None
+    );
 }

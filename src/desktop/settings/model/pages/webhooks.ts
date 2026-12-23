@@ -15,7 +15,7 @@ export const webhooksPage = {
         {
           id: "webhooks",
           label: "Webhooks",
-          detail: "Receive incoming webhook events in conversations.",
+          detail: "Receive incoming webhook events in chats.",
           keywords: "webhook incoming events github linear stripe sentry hmac encrypted",
         },
       ],

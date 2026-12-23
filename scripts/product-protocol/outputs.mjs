@@ -28,5 +28,6 @@ export const productOutputs = {
   typescript: "packages/nessa-client/src/generated/product.ts",
   answerShapes: "packages/nessa-client/src/generated/product-shapes.ts",
   rust: "crates/nessa-protocol/src/product/generated.rs",
+  appRights: "crates/nessa-types/src/app_rights.rs",
   rustContract: "crates/nessa-protocol/src/product_contract/generated.rs",
 }

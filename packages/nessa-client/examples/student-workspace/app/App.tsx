@@ -1,4 +1,5 @@
 import * as React from "react"
+import type { NessaPage } from "@nessa/client"
 import { Button } from "@nessa-ui/react/button"
 import {
   EventCalendar,
@@ -56,7 +57,7 @@ import {
   type FocusSession,
 } from "./focus"
 import { SubjectIcon } from "./subject"
-import { askForHelp, saveStudySheet, type HostBridge } from "./host"
+import { askForHelp, saveStudySheet, useHost, type Host } from "./host"
 import {
   calendarItems,
   countdowns,
@@ -119,7 +120,8 @@ function capitalise(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-export function App({ clock, host }: { clock: () => number; host?: HostBridge }) {
+export function App({ clock, nessa }: { clock: () => number; nessa?: NessaPage }) {
+  const host = useHost(nessa)
   return (
     <ClockContext.Provider value={clock}>
       <HostContext.Provider value={host}>
@@ -129,25 +131,14 @@ export function App({ clock, host }: { clock: () => number; host?: HostBridge })
   )
 }
 
-const HostContext = React.createContext<HostBridge | undefined>(undefined)
-
-function useHostProject(host: HostBridge | undefined): string | undefined {
-  const [project, setProject] = React.useState(() => host?.project())
-  React.useEffect(() => {
-    if (!host) return
-    setProject(host.project())
-    return host.onProject(setProject)
-  }, [host])
-  return project
-}
+const HostContext = React.createContext<Host | undefined>(undefined)
 
 function GetHelp({ course }: { course: Course }) {
   const host = React.useContext(HostContext)
-  const project = useHostProject(host)
   const [asked, setAsked] = React.useState<"idle" | "asking" | "asked" | "refused">(
     "idle",
   )
-  if (!host || project === undefined) return null
+  if (!host) return null
   const ask = () => {
     setAsked("asking")
     askForHelp(host, `Help with ${courseName(course)}`).then(
@@ -189,13 +180,12 @@ function SaveStudySheet({
   weakSpots: readonly WeakSpot[]
 }) {
   const host = React.useContext(HostContext)
-  const project = useHostProject(host)
   const clock = useClock()
   const [saved, setSaved] = React.useState<"idle" | "saving" | "saved" | "refused">(
     "idle",
   )
   const failed = React.useRef<SheetSave | undefined>(undefined)
-  if (!host || project === undefined) return null
+  if (!host) return null
   const save = () => {
     setSaved("saving")
     const attempt = sheetSave(failed.current, () => ({
