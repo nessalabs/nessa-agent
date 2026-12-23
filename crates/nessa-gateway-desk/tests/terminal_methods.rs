@@ -991,7 +991,6 @@ async fn a_caller_cedar_refuses_reaches_no_terminal() {
 #[tokio::test]
 async fn spec_appright_017_a_plugin_works_on_its_persons_terminals_under_its_own_name() {
     let setup = keeping(&[("t_kept", "ada")]);
-    assert_eq!(setup.hub.resume_saved(&Host), 1);
     let window = setup.window("ada");
     let app = |person: &str| {
         let session = nessa_gateway_frame::testing::person("app:notes", "acme");
@@ -1005,30 +1004,34 @@ async fn spec_appright_017_a_plugin_works_on_its_persons_terminals_under_its_own
         place
     };
     let (notes, strangers) = (app("ada"), app("bob"));
-    let listed = setup.call::<TerminalList>(&notes, json!({})).await.unwrap();
-    assert_eq!(listed["terminals"][0]["terminalId"], "t_kept");
-    let named = json!({ "terminalId": "t_kept", "title": "Notes" });
+    let id = setup.open(&notes, "r").await;
+    let listed = setup
+        .call::<TerminalList>(&window, json!({}))
+        .await
+        .unwrap();
+    assert_eq!(listed["terminals"][0]["terminalId"], id);
+    let named = json!({ "terminalId": id, "title": "Notes" });
     let not_found = ("terminal_not_found", NO);
     assert_eq!(
         refused::<TerminalRename>(&setup, &strangers, named.clone()).await,
         not_found
     );
-    let read = json!({ "terminalId": "t_kept", "count": 5 });
+    let read = json!({ "terminalId": id, "count": 5 });
     assert_eq!(
         refused::<TerminalRead>(&setup, &strangers, read).await,
         not_found
     );
     setup
-        .call::<TerminalAttach>(&window, view("t_kept", "pane"))
+        .call::<TerminalAttach>(&window, view(&id, "pane"))
         .await
         .unwrap();
     setup.engine.asked();
     setup.call::<TerminalRename>(&notes, named).await.unwrap();
-    let typed = json!({ "terminalId": "t_kept", "data": "bHM=" });
+    let typed = json!({ "terminalId": id, "data": "bHM=" });
     setup.call::<TerminalInput>(&notes, typed).await.unwrap();
     assert_eq!(setup.engine.asked(), ["input ls"]);
     setup
-        .call::<TerminalClose>(&notes, json!({ "terminalId": "t_kept" }))
+        .call::<TerminalClose>(&notes, json!({ "terminalId": id }))
         .await
         .unwrap();
     let audits = setup.store.kept.audits();

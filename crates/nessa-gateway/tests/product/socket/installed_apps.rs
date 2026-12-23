@@ -3587,14 +3587,7 @@ mod admission {
         methods.sort();
         assert_eq!(
             methods,
-            [
-                "terminal.close",
-                "terminal.input",
-                "terminal.list",
-                "terminal.open",
-                "terminal.read",
-                "terminal.rename",
-            ]
+            ["terminal.close", "terminal.input", "terminal.rename"]
         );
         let changes = |id: &str| {
             [
