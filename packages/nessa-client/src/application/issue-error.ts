@@ -1,4 +1,4 @@
-import { NessaRpcError } from "./rpc-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import { IssueErrorCode } from "../generated/product.js"
 
 const issueCodes = new Set<string>(Object.values(IssueErrorCode))

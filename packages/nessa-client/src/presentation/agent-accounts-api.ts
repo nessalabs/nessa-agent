@@ -5,7 +5,7 @@ import type {
   AgentAccountSignInCommandResult,
 } from "../generated/product.js"
 import { ProductMethod } from "../generated/product.js"
-import type { RpcRequester } from "../application/session-port.js"
+import type { RpcRequester } from "../ports/session-port.js"
 import { checkedRequests } from "./checked-requests.js"
 
 /**

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { bounds, passiveReadTiming } from "../generated/product.js"
-import { NessaRpcError } from "../application/rpc-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import { WireSession } from "../transport/wire-session.js"
 import { createRecordReadApi } from "./record-read-api.js"
 import { createCatalogueReadApi } from "./catalogue-read-api.js"

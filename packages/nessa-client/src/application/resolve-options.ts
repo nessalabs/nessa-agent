@@ -1,6 +1,7 @@
+import { isLoopbackWebSocketUrl } from "../domain/loopback-url.js"
 import { NessaClientConfig } from "./client-config.js"
 import type { NessaClientConnectOptions, ProductConnectOptions } from "./options.js"
-import { StageConfigError, stageAllowsDefaultUrl, type Stage } from "./stage.js"
+import { StageConfigError, stageAllowsDefaultUrl, type Stage } from "../domain/stage.js"
 
 export type ResolvedProductConnectOptions = ProductConnectOptions & {
   auth: { credential: string }
@@ -16,27 +17,6 @@ function productUrl(url: string): string {
   const path = parsed.pathname.replace(/\/$/, "")
   parsed.pathname = path.endsWith("/session") ? path : `${path}/session`
   return parsed.toString()
-}
-
-/**
- * True for ws/wss URLs whose host is a numeric loopback address.
- * Throws {@link StageConfigError} for non-WebSocket or unparseable URLs.
- */
-export function isLoopbackWebSocketUrl(url: string): boolean {
-  let parsed: URL
-  try {
-    parsed = new URL(url)
-  } catch {
-    throw new StageConfigError(`invalid WebSocket url: ${url}`)
-  }
-  if (parsed.protocol !== "ws:" && parsed.protocol !== "wss:") {
-    throw new StageConfigError(`url must use ws: or wss: (got ${parsed.protocol})`)
-  }
-  if (parsed.username || parsed.password) {
-    throw new StageConfigError("WebSocket urls must not contain user information")
-  }
-  const host = parsed.hostname.replace(/^\[|\]$/g, "")
-  return host === "127.0.0.1" || host === "::1"
 }
 
 /**

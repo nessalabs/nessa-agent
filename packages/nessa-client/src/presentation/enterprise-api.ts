@@ -1,4 +1,4 @@
-import type { RpcRequester } from "../application/session-port.js"
+import type { RpcRequester } from "../ports/session-port.js"
 import {
   EnterpriseErrorCode,
   ProductMethod,
@@ -15,7 +15,7 @@ import {
   type OrgPolicySetParams,
   type OrgPolicySetResult,
 } from "../generated/product.js"
-import { NessaRpcError } from "../application/rpc-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import { checkedRequests } from "./checked-requests.js"
 
 export type EnterpriseApi = {

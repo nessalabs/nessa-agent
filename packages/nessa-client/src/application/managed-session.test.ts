@@ -5,13 +5,13 @@ import {
   type ConnectedSession,
 } from "./managed-session.js"
 import { NessaClientConfig } from "./client-config.js"
-import { NessaConnectionClosedError } from "./connection-closed-error.js"
-import { NessaRpcError } from "./rpc-error.js"
-import { RetryableConnectError } from "./connect-retry.js"
-import type { SessionTransport } from "./session-port.js"
+import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
+import { RetryableConnectError } from "../ports/retryable-connect-error.js"
+import type { SessionTransport } from "../ports/session-port.js"
 import type { ProductSessionReady } from "../protocol/product-types.js"
 import { createConversationApi } from "../presentation/conversation-api.js"
-import { conversationDeleteTimeoutMs } from "./agent-budgets.js"
+import { conversationDeleteTimeoutMs } from "../domain/agent-budgets.js"
 import { WireSession } from "../transport/wire-session.js"
 
 class Transport implements SessionTransport {

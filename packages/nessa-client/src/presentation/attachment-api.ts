@@ -3,8 +3,8 @@ import {
   NessaAttachmentError,
   UPLOAD_DEADLINE_MS,
   uploadRefusal,
-  type AttachmentUploadTransport,
 } from "../application/attachment-upload.js"
+import { type AttachmentUploadTransport } from "../ports/attachment-upload.js"
 import { requestWithin, type RequestTimer } from "../application/gateway-http.js"
 import {
   HELD_FILE_BUSY_RETRY_DELAYS_MS,
@@ -12,8 +12,8 @@ import {
   heldFileRefusal,
   NessaHeldFileError,
 } from "../application/held-file-read.js"
-import { NessaRpcError } from "../application/rpc-error.js"
-import type { RpcRequester } from "../application/session-port.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
+import type { RpcRequester } from "../ports/session-port.js"
 import { ProductMethod } from "../generated/product.js"
 import {
   artifactReadRange,

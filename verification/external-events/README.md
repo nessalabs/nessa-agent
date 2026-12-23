@@ -146,6 +146,9 @@ command after reconnect succeeds. See [results](baseline-reconnect-probe.json),
 python3 verification/external-events/probes/reconnect-order.py <base-checkout> <head-checkout>
 ```
 
+The probe names the client files as they were then, so give it checkouts from before
+the client's files moved into layers (`nessa-agent` issue 2634).
+
 This is a candidate baseline ordering explanation, not reproduction or attribution
 of CI's exact browser failure. The copied send-error diagnostic or a controlled
 browser reproduction is still needed. No frontend/settings behavior or console

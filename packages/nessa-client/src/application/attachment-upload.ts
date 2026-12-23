@@ -1,36 +1,6 @@
 import { gatewayHttpOrigin } from "./gateway-http.js"
-import { NessaRpcError } from "./rpc-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import type { ConversationErrorCode } from "../generated/product.js"
-
-/** One upload, as the route needs it. The ticket is a secret: never log it. */
-export type AttachmentUploadRequest = {
-  /** Single-use ticket from `attachment.begin`. */
-  ticket: string
-  /** The media type declared when the ticket was issued. */
-  mimeType: string
-  /** Exactly the bytes whose digest and size the ticket was issued for. */
-  bytes: Blob
-  /** Abandons the request. The ticket may or may not have been spent. */
-  signal?: AbortSignal
-}
-
-/**
- * What the upload route answered: its status, and its body when that was JSON.
- * Unvalidated on purpose — what a body means is decided by the caller of this
- * port, in one place, not by whichever adapter happened to fetch it.
- */
-export type AttachmentUploadReply = { status: number; body: unknown }
-
-/**
- * The upload route, as this package needs it. HTTP is on the other side.
- *
- * The socket cannot carry bytes — one message is capped at 64 KiB — so they
- * travel on their own request, and this is the seam for it. An adapter rejects
- * only when no answer arrived at all.
- */
-export interface AttachmentUploadTransport {
-  put(upload: AttachmentUploadRequest): Promise<AttachmentUploadReply>
-}
 
 /**
  * How long one upload may go unanswered before this client gives up on it. The

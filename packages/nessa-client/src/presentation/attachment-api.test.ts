@@ -5,16 +5,18 @@ import { describe, expect, it, vi } from "vitest"
 import {
   NessaAttachmentError,
   UPLOAD_DEADLINE_MS,
+} from "../application/attachment-upload.js"
+import {
   type AttachmentUploadReply,
   type AttachmentUploadTransport,
-} from "../application/attachment-upload.js"
+} from "../ports/attachment-upload.js"
 import { type RequestTimer } from "../application/gateway-http.js"
 import {
   HELD_FILE_BUSY_RETRY_DELAYS_MS,
   HELD_FILE_RANGE_BYTES,
   NessaHeldFileError,
 } from "../application/held-file-read.js"
-import { NessaRpcError } from "../application/rpc-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import { asImageAttachment } from "../protocol/attachment-validate.js"
 import { createAttachmentApi } from "./attachment-api.js"
 

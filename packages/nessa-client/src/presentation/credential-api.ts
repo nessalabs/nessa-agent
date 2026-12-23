@@ -10,7 +10,7 @@ import type {
   ProductGrant,
   ProductPrincipal,
 } from "../protocol/product-types.js"
-import type { RpcRequester } from "../application/session-port.js"
+import type { RpcRequester } from "../ports/session-port.js"
 import { bounds } from "../generated/product.js"
 import { checkedRequests } from "./checked-requests.js"
 

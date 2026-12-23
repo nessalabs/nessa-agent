@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest"
 import { createCredentialApi, type IssueCredentialParams } from "./credential-api.js"
 import { NessaMutationError } from "../application/mutation-error.js"
-import { NessaConnectionClosedError } from "../application/connection-closed-error.js"
+import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 
 it("generates an ID once, exposes it on failure, and accepts it on explicit retry", async () => {
   const request = vi

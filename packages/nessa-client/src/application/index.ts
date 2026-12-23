@@ -17,26 +17,26 @@ export {
   NessaEndpointDiscoveryError,
   type GatewayEndpointContext,
   type GatewayEndpointSource,
-} from "./gateway-endpoint.js"
+} from "../ports/gateway-endpoint.js"
 export {
-  isLoopbackWebSocketUrl,
   resolveConnectOptions,
   type ResolvedProductConnectOptions,
   type ResolvedConnectOptions,
 } from "./resolve-options.js"
-export { NessaRpcError } from "./rpc-error.js"
-export { NessaConnectionClosedError } from "./connection-closed-error.js"
+export { isLoopbackWebSocketUrl } from "../domain/loopback-url.js"
+export { NessaRpcError } from "../ports/rpc-error.js"
+export { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 export {
   isStage,
   stageAllowsDefaultUrl,
   StageConfigError,
   STAGES,
   Stage,
-} from "./stage.js"
+} from "../domain/stage.js"
 
 export { NessaProtocolCompatibilityError } from "./protocol-compatibility-error.js"
 
 export type { ProductConnectRetryOptions } from "./connect-retry.js"
-export { RetryableConnectError } from "./connect-retry.js"
+export { RetryableConnectError } from "../ports/retryable-connect-error.js"
 
 export { NessaClientConfig, type NessaClientConfigOptions } from "./client-config.js"

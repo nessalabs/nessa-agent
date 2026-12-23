@@ -20,14 +20,7 @@ export const CLIENT_FOLDERS = {
 }
 
 export const NOT_YET = {
-  "application/product-connect-flow.ts": ["transport"],
   "presentation/nessa-client.ts": ["composition"],
-  "transport/attachment-upload.ts": ["application"],
-  "transport/local-credential-source.ts": ["application"],
-  "transport/local-gateway-endpoint.ts": ["application"],
-  "transport/mcp-resource-fetch.ts": ["application"],
-  "transport/socket.ts": ["application"],
-  "transport/wire-session.ts": ["application"],
 }
 
 const own = (table, key) => (Object.hasOwn(table, key) ? table[key] : undefined)

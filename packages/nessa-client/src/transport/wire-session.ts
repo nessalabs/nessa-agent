@@ -1,4 +1,4 @@
-import { RetryableConnectError } from "../application/connect-retry.js"
+import { RetryableConnectError } from "../ports/retryable-connect-error.js"
 import {
   encodeWireMessage,
   isEventFrame,
@@ -8,10 +8,10 @@ import {
 } from "../protocol/index.js"
 import { buildRequestFrame } from "../protocol/encode.js"
 import { newRunId } from "../protocol/run-id.js"
-import { NessaRequestTooLargeError } from "../application/request-too-large-error.js"
-import { NessaRpcError } from "../application/rpc-error.js"
-import { NessaConnectionClosedError } from "../application/connection-closed-error.js"
-import type { RequestDeadline } from "../application/session-port.js"
+import { NessaRequestTooLargeError } from "../ports/request-too-large-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
+import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
+import type { RequestDeadline } from "../ports/session-port.js"
 import { bounds, ProductEvent, ProductMethod } from "../generated/product.js"
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000

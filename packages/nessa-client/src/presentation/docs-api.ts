@@ -1,5 +1,5 @@
-import { NessaRpcError } from "../application/rpc-error.js"
-import type { SessionTransport } from "../application/session-port.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
+import type { SessionTransport } from "../ports/session-port.js"
 import {
   DocErrorCode,
   ProductEvent,

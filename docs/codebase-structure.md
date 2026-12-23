@@ -1109,7 +1109,7 @@ private-file adapter through physical-write observer loss, failure and recovery.
 | Membership disabled after publication | Existing invalid-session close | Typed authorization-lost close | `a_live_review_publisher_refilters_after_authority_refresh` |
 
 Client permission controls capture related IDs through
-`packages/nessa-client/src/application/permission-target.ts` and consume those
+`packages/nessa-client/src/domain/permission-target.ts` and consume those
 opaque targets in `presentation/conversation-api.ts`. Panel effects and control
 arguments carry the same target; the desktop gateway source captures it from its
 enclosing read. The factory's tests sit beside it, and panel routing/interleaving
@@ -1119,7 +1119,7 @@ the distinction between captured intent and server-owned authorization.
 [Permission answer receipts](design/permission-answer-receipts.md) distinguishes
 the person's logical remember choice from the mapped provider wire option and
 records the settled-answer publication contract.
-Question answers use the adjacent `application/question-target.ts`, including
+Question answers use the adjacent `domain/question-target.ts`, including
 the immutable published ask rendered by `src/conversation/ui/conversation-questions.tsx`.
 Client regressions sit beside the factory and panel routing tests live in
 `src/conversation/adapters/store/question-targets.test.ts`; see
@@ -1127,7 +1127,7 @@ Client regressions sit beside the factory and panel routing tests live in
 
 Client message preparation in `presentation/conversation-api.ts` issues copied
 `PreparedSubmission` values before effects and consumes them through `submit`.
-`application/execution-target.ts` captures read-only conversation/execution intent
+`domain/execution-target.ts` captures read-only conversation/execution intent
 for stop/remove from those values or an enclosing view.
 `adapters/store/prepared-operation-table.ts` owns the panel's internal prepared
 operation table and retention rule; composition's `createPreparedOperationTable`
@@ -1359,7 +1359,7 @@ retired tab name ([local tab lifetimes](design/local-tab-identities.md)).
 See [gateway chat](guides/gateway-chat.md).
 
 Image input follows the same split. `@nessa/client` owns the wire: the
-`AttachmentUploadTransport` port in `application/attachment-upload.ts`, its
+`AttachmentUploadTransport` port in `ports/attachment-upload.ts`, its
 `fetch` adapter in `transport/`, and `presentation/attachment-api.ts`. The
 conversation vertical owns a draft file's upload state and the
 `stageAttachment` effect, which answers with the reference the gateway stored;
@@ -1587,7 +1587,7 @@ one origin rule, CORS and preflight (`server/entrypoint/origin.rs`); in
 `@nessa/client` they share `application/gateway-http.ts` (the origin, the
 deadline clock, and how one request ends), and an app's calls are
 `presentation/mcp-apps-api.ts` over the `McpResourceTransport` port in
-`application/mcp-resource-fetch.ts` and its `fetch` adapter in `transport/`. The SDK's ACP binding reads a provider open's MCP servers
+`ports/mcp-resource-fetch.ts` and its `fetch` adapter in `transport/`. The SDK's ACP binding reads a provider open's MCP servers
 once (`McpServerList` in `acp/sessions/config.rs`, beside the one owner of
 the server rules, `StdioMcpServer::problem_in`), holds the open's grant
 (`acp/sessions/stand_ins.rs`), and puts its environment in every MCP server
@@ -2522,6 +2522,33 @@ and warm reads through `NessaRecordReadSource` after a storage restart, printing
 one JSON report. It is a measurement tool, not run in CI; the
 [steps per admitted read](design/bounded-terminal-discovery.md#steps-per-admitted-read)
 cite its numbers.
+
+### TypeScript client
+
+`packages/nessa-client/src` is split into layers. `CLIENT_FOLDERS` in
+`scripts/eslint/client-layers.mjs` says what each may import, and lint holds
+source files to it. Tests may cross layers.
+
+| Folder | Holds |
+| --- | --- |
+| `generated/`, `protocol/` | The wire types and their checks |
+| `domain/` | Rules and values that need no connection, such as targets, stages and the [step of one call](state/services/client/call.md) |
+| `ports/` | What the client needs from outside, and the errors an adapter may raise |
+| `application/` | Connecting, reconnecting, sign-in and what a refusal means |
+| `transport/` | The WebSocket, HTTP and private file adapters |
+| `presentation/` | The method groups and `NessaClient` |
+| `composition/` | Picks the real adapters |
+
+The two HTTP ports, `ports/attachment-upload.ts` and `ports/mcp-resource-fetch.ts`,
+share these terms. An adapter rejects only when no answer arrived. The status
+always comes back. An upload body comes back only when it was small JSON, and a
+resource body only for a `200`, cut off one byte past `maxBytes`. The caller of the
+port decides what either means. After an abort, the ticket may
+or may not be spent. A ticket is a secret and is never logged.
+
+One import still breaks the rule: `presentation/nessa-client.ts` calls
+`composition/root.ts`. It goes when the client gets separate entrances
+([plan](../design/features/client/calls.md#plan)).
 
 ### Device client core
 
