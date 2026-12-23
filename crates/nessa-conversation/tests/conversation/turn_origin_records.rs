@@ -179,10 +179,10 @@ fn attribute<'a>(event: &'a Event, key: &str) -> Option<&'a Value> {
 }
 
 #[tokio::test]
-async fn spec_devrun_010_the_start_of_an_agent_is_told_in_the_run_of_the_message_that_needed_it() {
-    let fixture = conversation().await;
+async fn spec_devrun_010_the_start_of_an_agent_is_told_in_the_run_of_the_request_that_needed_it() {
     let told = Told::new();
     let run = told.begin();
+    let fixture = run.carry(conversation()).await;
     run.carry(fixture.send("panel", "request-1", "e1", None))
         .await
         .unwrap();
