@@ -26,6 +26,7 @@ sources:
   - crates/nessa-session-view/src/nudge.rs
   - crates/nessa-conversation/src/application/service/sending/background_tasks.rs
   - crates/nessa-conversation/src/application/service.rs
+  - crates/nessa-conversation/src/application/service/sending/submit.rs
   - crates/nessa-conversation/src/application/service/sending/turn_origins.rs
   - crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/app_message.rs
   - crates/nessa-conversation/src/application/publish_file.rs
