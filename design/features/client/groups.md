@@ -25,8 +25,8 @@ Sources:
 - Groups and actions have their new names now. Parameters, answers and error
   codes keep the contract's names of today, because translating them at run time
   would be a second contract. The rename changes those for everyone at once.
-- `connect(options)` answers with the groups and the connection's own state, and
-  nothing else. New code uses only that.
+- `connect(options)` answers with the groups, `files` and the connection's own
+  state, and nothing else. New code uses only that.
 - `NessaClient.connect` answers with today's class, which carries the same groups
   at `calls`. They share one connection, so a screen can move by itself. The
   class goes when the last screen has moved. Nothing new may use it.
@@ -45,13 +45,24 @@ Sources:
   plugin may ask for. The page has no other client.
 - Four methods declare no result in the manifest, `server.health` among them, so
   their answers are `unknown` here. Naming the results is the contract's part.
-- How long a method may take is one table in `domain/method-waits.ts`. The class
-  of today and the groups both read it, and so does opening a subscription.
-- `conversation.send` is not in that table. Whether it has to start a workspace
-  is not in its parameters, so a caller who knows passes
-  `timeoutMs: conversationWorkspaceTimeoutMs`.
-- Sending a file's bytes and fetching an app's resource go over HTTP and are no
-  methods of the contract. They stay with today's class until its screens move.
+- How long a method may take comes from the contract's table
+  ([CONTRACT-022](../gateway/method-contract.md)), read in
+  `domain/method-waits.ts`. The class of today and the groups both read it, and so
+  does opening a subscription.
+- Whether `conversation.send` has to start a workspace first is not in its
+  parameters, so its wait is always the long one. A caller who knows that no
+  workspace has to start can pass a shorter `timeoutMs`; the class of today does.
+- What travels as bytes stands beside the groups at `client.files`. Sending a
+  file and fetching an app's page go over HTTP and are no methods of the contract.
+  Reading a held file is `artifacts.read` once per range, put together and checked
+  against its digest here, because every reader needs exactly that. They end with
+  the same two errors as a call. A feature takes only the ones it uses, as a port
+  of its own, and turns the errors into its own words.
+- The upload route does not say whether anything was stored, so a refused upload
+  says `applied: "unknown"` until it does. The one refusal that leaves the ticket
+  unspent is `temporarily_unavailable`.
+- A plugin's page keeps its own `attachments`, which sends a file in pieces
+  because it has no network.
 
 ## Observations and assumptions
 
@@ -70,7 +81,7 @@ Sources:
 - **GROUPS-003**: A wrong group, action or field does not compile, and neither does a request ID where the contract has none.
   Required scenarios: wrong-call
 - **GROUPS-004**: A call waits as long as its method may take, unless the caller names a time limit. The client's own configured time limit can raise that and never lower it.
-  Required scenarios: waits-for-the-method, caller-decides, configured-longer, same-as-before
+  Required scenarios: waits-for-the-method, caller-decides, configured-longer
 - **GROUPS-005**: `connect` and the class of today reach the gateway over one connection each, and closing ends the groups' calls too.
   Required scenarios: groups-over-the-connection, class-and-groups-share, a-program-runs-a-chat
 - **GROUPS-006**: A plugin's page has exactly the calls whose method a plugin may ask for, under the same names as everywhere. Another call does not compile there and is not there at run time.
@@ -79,6 +90,8 @@ Sources:
   Required scenarios: answer-as-sent, fields-that-disagree, another-request, every-rule-shown, as-it-was-sent, class-and-groups-share
 - **GROUPS-008**: A test's client sends, checks, reads and refuses as the real one does on a connection that comes back at once. It takes no answer the contract does not allow, and says which call it was not told to answer. Only tests import it (CALL-010).
   Required scenarios: as-the-real-one, answers-the-contract
+- **GROUPS-009**: `files` hands a file or an app's page over only when it is the one named, by size and SHA-256. An upload and a page are asked for once, on the gateway the client is connected to now, and end at their time limit or when the caller leaves. A range of a held file that is refused as busy is asked again after 250, 500 and 1000 ms, and any other end of a range ends the read. Every end is an answer, a `Refusal` or a `CallFailed`. Bad arguments are refused before anything is sent.
+  Required scenarios: upload-ends-once, refused-before-sending, app-page-as-described, held-file-as-named, busy-range-asked-again, on-the-gateway-of-now
 
 ## How a screen uses the calls
 
@@ -106,8 +119,9 @@ Sources:
 - [x] `switch` The groups become `nessa.client` and the plugins move to them. The
   Experiments app is built in another repository against today's page client, so
   it is rebuilt in the same step.
+- [x] `files` (piece D) What travels as bytes, at `client.files`.
 - [ ] `screens` (piece D) Our own screens move, and the class goes. Moved:
-  shares, devices.
+  shares, devices, and sending and reading back the files of a chat.
 
 ## Verification
 

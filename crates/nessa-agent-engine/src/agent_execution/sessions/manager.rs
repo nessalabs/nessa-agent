@@ -42,6 +42,7 @@ use nessa_agent_domain::agent_execution::{
 };
 use nessa_agent_ports::{
     agent_execution::agents::{saved_resumption::resumed_turn_id, saved_turns},
+    host_context::{carried, HostContext, NoHostContext},
     runner::checked_load,
 };
 use std::{
@@ -234,6 +235,7 @@ pub(crate) struct Held {
 pub struct SessionManager {
     id: SessionId,
     message_commit_clock: Arc<dyn MessageCommitClock>,
+    host: Arc<dyn HostContext>,
     // One exclusive lease; supervised admission writes retain this same handle
     // until they publish their result, even when the caller drops its future.
     storage_lease: Arc<dyn SessionStorageLease>,
@@ -417,6 +419,7 @@ impl SessionManager {
         Ok(Self {
             id,
             message_commit_clock,
+            host: Arc::new(NoHostContext),
             storage_lease: Arc::from(storage_lease),
             evidence: Arc::new(Mutex::new(Evidence::default())),
             dispatched: RwLock::new(HashMap::new()),
@@ -521,6 +524,25 @@ impl SessionManager {
         self.message_commit_clock.sleep_until(deadline).await;
     }
     /// Share the injected clock with Agent audit observation owners.
+    /// Take along what `host` attached to a caller wherever this session, or the
+    /// Agent it is given to, starts a task for that caller. The queue's runner
+    /// serves every waiting turn, so it takes nobody's.
+    #[must_use]
+    pub fn with_host_context(mut self, host: Arc<dyn HostContext>) -> Self {
+        self.host = host;
+        self
+    }
+    /// `work`, to be run in a task of its own, with what the caller holds now.
+    pub(crate) fn carried<Work: Future>(&self, work: Work) -> impl Future<Output = Work::Output> {
+        carried(self.host.current(), work)
+    }
+    /// Start `work` for the caller in a task of its own.
+    pub(crate) fn start<Work>(&self, work: Work) -> tokio::task::JoinHandle<Work::Output>
+    where
+        Work: Future<Output: Send + 'static> + Send + 'static,
+    {
+        tokio::spawn(self.carried(work))
+    }
     pub(crate) fn message_commit_clock(&self) -> Arc<dyn MessageCommitClock> {
         self.message_commit_clock.clone()
     }
@@ -1383,7 +1405,7 @@ impl SessionManager {
         if let Some(submitted) = scheduling.first_mut() {
             submitted.at_ms = Some(now_ms);
         }
-        tokio::spawn(async move {
+        self.start(async move {
             let snapshot = evidence.observed().expect("initialized agent session");
             if evidence.invocation(&request.execution_id).is_some() {
                 return Err(AgentError::InvalidInput(

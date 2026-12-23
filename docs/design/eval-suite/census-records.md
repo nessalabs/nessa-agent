@@ -32,7 +32,7 @@ Common stores (named once, then used by name below):
 | stop of a queued turn | `SessionChange::StopDecision` storage.rs:550 | REC | cursor position | save commit | `subscribeEvents` `state.changed:cancelled` |
 | stop of a dispatched turn | `ProviderReport` "plus first dispatched local stop" storage.rs:557 | REC | cursor position | save commit | `turn.ended` outcome |
 | stop command receipt (the swarm plan's "phase 0 names the exact record") | command mutation progress on the per-request **control stream** `nessa-session-store/src/creation.rs:65-67`; receipt type `commands/mutation.rs:124` | REC (separate stream per principal+request) | control-stream position; **not ordered against the conversation stream** | durably acknowledged progress | `conversation.receipt` (conversation.rs:709) |
-| parent stop (recursive) | root + child Stop bindings on the same command ledger, `nessa-conversation/src/application/service/parent_stop.rs:1-12` | control streams | per-stream | admission held | `conversation.receipt`; `lib/stress-parent-stop.mjs` |
+| parent stop (recursive) | root + child Stop bindings on the same command ledger, `nessa-conversation/src/application/service/ending/parent_stop.rs:1-12` | control streams | per-stream | admission held | `conversation.receipt`; `lib/stress-parent-stop.mjs` |
 | tool call sent / result (agent side) | acp-recorder frames `scripts/mcp-test-server/acp-recorder.mjs:39-41` | `acp.jsonl` / `mcp.jsonl` (`lib/gateway-stack.mjs:94,150`) | **line order only**: no time and no seq; per-launch file `${target}-${Date.now()}-${pid}.jsonl` (:83) | written by the wrapper | `parseRecording` (evidence.mjs:33) |
 | tool status | `SessionChange::ProviderObservation` storage.rs:539 | REC | cursor position | next save boundary (fragments stay live until then) | `subscribeEvents` `tool.updated`; `view.tools[]` |
 | open permission review | live aggregate only: `nessa-agent-domain/src/agent_execution/permissions/authority.rs:1` | **in memory** | none | while the turn lives; lost on restart | `view.permissions[]` (keys), then `conversation.permissionReview` (conversation.rs:981); `withReviews` `scripts/conversation-smoke/reviews.mjs:9` |
@@ -48,10 +48,10 @@ Common stores (named once, then used by name below):
 | fork / handoff | `SessionChange::Handoff` storage.rs:618 in the new conversation; creation audit `creation_audit.rs:52-53` | REC + FILE-AUDIT(creation) | REC position | creation commit | `conversation.fork` (conversation.rs:458); `view.handoffs[]` |
 | resume after restart | EXEC-AUDIT `TurnResumed` audit.rs:662 (stable id for Declined, audit.rs:200-210); `unfinished_turns` schema.sql:164 (work list only; "history, not this table, decides") | EXEC-AUDIT + META | — | startup sweep | no method; view status |
 | usage limit continuation | `message` table scheduled_messages.sql:52 (status scheduled … delivered); `audit` :125 (`id` INTEGER PK, `at_ms`); `history_fence` :102; `usage_limit_invalidation` :113 | `scheduled-chat-messages.sqlite3` | `audit.id` (rowid); fence `(incarnation, position, generation)` | transaction commit | `conversation.setUsageLimitAutoContinue`; `view.usageLimitAutoContinue` |
-| sign-in expired | `SignInEvidenceStore` `nessa-gateway/src/agents/application/sign_in_evidence.rs:8-22`, fed from the settled turn's `scheduling.at_ms` (`nessa-conversation/src/application/service/sign_in.rs:30-35`) | **memory**, "nothing kept across a restart" | **`settled_at_ms` (wall clock)** | after settle (spawn_blocking) | `/onboarding/agents` readiness (`stress-shared.mjs:1355`); `agents.describe` |
+| sign-in expired | `SignInEvidenceStore` `nessa-gateway-machines/src/agents/application/sign_in_evidence.rs:8-22`, fed from the settled turn's `scheduling.at_ms` (`nessa-conversation/src/application/service/sending/sign_in.rs:30-35`) | **memory**, "nothing kept across a restart" | **`settled_at_ms` (wall clock)** | after settle (spawn_blocking) | `/onboarding/agents` readiness (`stress-shared.mjs:1355`); `agents.describe` |
 | note (message to a running conversation) | `SessionChange::Note` storage.rs:608 | REC | position | save commit | `conversation.messageStatus` (conversation.rs:816) |
 | plan | `SessionChange::Plan` storage.rs:622 | REC | position | save commit | `view.plan` |
-| artifacts | `SessionChange::Artifact` storage.rs:589 | REC | position | save commit | `view.artifacts[]` + `attachments.fetch` (chaos check :675-688) |
+| artifacts | `SessionChange::Artifact` storage.rs:589 | REC | position | save commit | `view.artifacts[]` + `files.read` (chaos check :675-688) |
 
 ## Swarms / threads
 
@@ -91,7 +91,7 @@ Common stores (named once, then used by name below):
 | change requests for those | `requests` agent_profiles/mod.rs:36, keeps the last `KEPT_REQUESTS = 1024` (:71) | same | `revision` | commit | none |
 | profile bound to a chat | `bindings(conversation → profile)` agent_profiles/mod.rs:44 | same | **none** | commit | `profile.list` `conversationProfileId` |
 | connector credential | `credentials(revision)`; `revocations(version, due_ms)` `nessa-mcp-authorization/src/infrastructure/connector_credentials.rs:36,42` | sqlite / Postgres | `revision` | commit | `connector.list` |
-| agent accounts | `agent_accounts.revision`; `agent_account_changes.sequence` `nessa-gateway/src/agents/infrastructure/accounts/schema.sql:4,60`; `agent_account_processes.sequence` :92 | accounts sqlite | `sequence` | commit | `agentAccount.list` |
+| agent accounts | `agent_accounts.revision`; `agent_account_changes.sequence` `nessa-gateway-machines/src/agents/infrastructure/accounts/schema.sql:4,60`; `agent_account_processes.sequence` :92 | accounts sqlite | `sequence` | commit | `agentAccount.list` |
 | agent account folders | `accounts/<agent>/<id>/` under the gateway's `auth` folder (`DiskAccountFolders`), mode 0700 | disk | (agent, id) | made at add, deleted at removal or by the start sweep | `agentAccount.list` |
 | person links (paired credentials) | `person_link_changes.sequence` grants.sql:84 | GRANTS | `sequence` | commit | SQL |
 | org links | `org_link_changes.sequence` grants.sql:164 | GRANTS | `sequence` | commit | `org.linkStatus` |

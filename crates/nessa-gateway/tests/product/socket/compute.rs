@@ -7,7 +7,7 @@ use nessa_compute::{
 };
 use zeroize::Zeroizing;
 
-use crate::compute::application::{
+use nessa_gateway_machines::compute::application::{
     AccountAudit, AccountEvent, AccountMaker, ComputeAccount, ComputeDesk, OfferedKey,
 };
 use nessa_vault::application::{SecretStore, SecretUnavailable};

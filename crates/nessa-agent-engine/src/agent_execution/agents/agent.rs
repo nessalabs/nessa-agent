@@ -724,7 +724,9 @@ impl Agent {
         let waiter = CallerWaiter::ApprovalModeChange(self.inner.manager.id().clone());
         contain_caller_wake(
             waiter,
-            tokio::spawn(async move { agent.apply_approval_mode(mode, actor).await }),
+            self.inner
+                .manager
+                .start(async move { agent.apply_approval_mode(mode, actor).await }),
         )
         .await
         .unwrap_or_else(|_| {
@@ -942,7 +944,9 @@ impl Agent {
         let waiter = CallerWaiter::EffortLevelChange(self.inner.manager.id().clone());
         contain_caller_wake(
             waiter,
-            tokio::spawn(async move { agent.change_effort_level(level, actor).await }),
+            self.inner
+                .manager
+                .start(async move { agent.change_effort_level(level, actor).await }),
         )
         .await
         .unwrap_or_else(|_| {
@@ -1362,7 +1366,7 @@ impl Agent {
         })?;
         let (start, wait) = self.inner.lifecycle.start_attachment(authorization)?;
         let agent = self.clone();
-        runtime.spawn(async move {
+        let work = self.inner.manager.carried(async move {
             // Starting was selected synchronously. Close must join its actual
             // audit receipt even if it fences provider I/O before this task runs.
             let started = agent
@@ -1536,6 +1540,7 @@ impl Agent {
                 }
             });
         });
+        runtime.spawn(work);
         Ok(wait)
     }
 
@@ -1632,7 +1637,7 @@ impl Agent {
             let waiter = CallerWaiter::Invocation(input.execution_id.clone());
             contain_caller_wake(
                 waiter,
-                tokio::spawn(async move {
+                self.inner.manager.start(async move {
                     // The task, not its waiter, owns the slot and the attachment.
                     let _invocation = invocation;
                     let _work = work;
@@ -2944,7 +2949,7 @@ impl Agent {
             let waiter = CallerWaiter::QuestionAnswer(agent.inner.manager.id().clone());
             contain_caller_wake(
                 waiter,
-                tokio::spawn(async move {
+                self.inner.manager.start(async move {
                     agent
                         .run_control_observed(admission.clone(), async {
                             attached.session.answer_question(answer).await
@@ -3001,7 +3006,7 @@ impl Agent {
             let waiter = CallerWaiter::PermissionAnswer(agent.inner.manager.id().clone());
             contain_caller_wake(
                 waiter,
-                tokio::spawn(async move {
+                self.inner.manager.start(async move {
                     let resolution = agent
                         .run_control_observed(admission.clone(), async {
                             attached.session.answer_permission(answer).await
@@ -3074,7 +3079,7 @@ impl Agent {
             let waiter = CallerWaiter::PermissionCancellation(agent.inner.manager.id().clone());
             contain_caller_wake(
                 waiter,
-                tokio::spawn(async move {
+                self.inner.manager.start(async move {
                     let cancellation = agent
                         .run_control(admission.clone(), async {
                             attached.session.cancel_permission(request).await

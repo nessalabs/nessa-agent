@@ -12,9 +12,9 @@ summary: GET /onboarding/agents is unauthenticated, so it never asks the
   authenticated agents.runtimeStatus read, one at a time.
 sources:
   - docs/state/tla/services/gateway/AgentReadinessCache.tla
-  - crates/nessa-gateway/src/agents/application/readiness_cache.rs
-  - crates/nessa-gateway/src/agents/application/sign_in_evidence.rs
-  - crates/nessa-gateway/src/agents/entrypoint/http.rs
+  - crates/nessa-gateway-machines/src/agents/application/readiness_cache.rs
+  - crates/nessa-gateway-machines/src/agents/application/sign_in_evidence.rs
+  - crates/nessa-gateway/src/server/entrypoint/agents.rs
   - crates/nessa-gateway/src/product/agent_runtime.rs
   - crates/nessa-server/src/composition/local_auth.rs
   - src/onboarding/adapters/agents.ts

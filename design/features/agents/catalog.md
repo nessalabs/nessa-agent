@@ -114,7 +114,7 @@ Adversarial review. Recheck runtime identity after I/O, exclude registered accou
 
 ## Observations and assumptions
 
-- CATALOG-006 `publish-raises-minimum`: `spec_catalog_006_publish_raises_minimum` in `crates/nessa-gateway/tests/agents/local_host_runtimes.rs` (a ready status settled under the older snapshot is refused `agent_runtime_outdated` at the next admission and re-settles as outdated under the new minimum). CATALOG-033 waits on the remote signed catalog (P1-C2), which waits on a published release.
+- CATALOG-006 `publish-raises-minimum`: `spec_catalog_006_publish_raises_minimum` in `crates/nessa-gateway-machines/tests/agents/local_host_runtimes.rs` (a ready status settled under the older snapshot is refused `agent_runtime_outdated` at the next admission and re-settles as outdated under the new minimum). CATALOG-033 waits on the remote signed catalog (P1-C2), which waits on a published release.
 - Token limits have one owner, `models.json`; a price row repeats its model's limits and is refused unless they are equal.
 - Data never names something Nessa runs, except detection facts, display-only install and update command text (never executed) and, in Phase 2, a `standard-acp` program basename with bounded arguments behind per-host enablement.
 - Shared (enterprise) replicas each read their own accepted override and can differ for one poll interval.

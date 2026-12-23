@@ -610,7 +610,7 @@ impl Agent {
         let waiter = CallerWaiter::QueueReorder(self.inner.manager.id().clone());
         contain_caller_wake(
             waiter,
-            tokio::spawn(async move {
+            self.inner.manager.start(async move {
                 // Reorders serialize with each other while the scheduler remains
                 // available to dispatch, cancellation, and close during audit I/O.
                 let _reorder = agent.inner.reorder.lock().await;
@@ -810,7 +810,7 @@ impl Agent {
         let waiter = CallerWaiter::QueueRemoval(id.clone());
         contain_caller_wake(
             waiter,
-            tokio::spawn(async move {
+            self.inner.manager.start(async move {
                 let mut scheduler = agent.inner.scheduler.lock().await;
                 let Some(_) = scheduler.queue.remove(&id) else {
                     return Ok(QueueRemoval::NotPending);
@@ -893,7 +893,7 @@ impl Agent {
         let waiter = CallerWaiter::Admission(input.execution_id.clone());
         contain_caller_wake(
             waiter,
-            tokio::spawn(async move {
+            self.inner.manager.start(async move {
                 agent
                     .accept_work(input, submitter, kind, candidates, None)
                     .await?
@@ -1095,7 +1095,7 @@ impl Agent {
         }
         drop(scheduler);
         let agent = self.clone();
-        tokio::spawn(async move {
+        self.inner.manager.start(async move {
             let _ = agent.inner.lifecycle.complete_stop(&attempt).await;
         });
         Ok(Some(admission))
@@ -1598,7 +1598,7 @@ impl Agent {
         let waiter = CallerWaiter::Steering(input.execution_id.clone());
         contain_caller_wake(
             waiter,
-            tokio::spawn(async move {
+            self.inner.manager.start(async move {
                 let id = input.execution_id.clone();
                 let close_notice = agent.inner.lifecycle.close_notice();
                 let mut work_owner = None;
@@ -1832,7 +1832,7 @@ impl Agent {
                         )
                         .await;
                     let agent = self.clone();
-                    tokio::spawn(async move {
+                    self.inner.manager.start(async move {
                         let _ = agent.inner.lifecycle.complete_stop(&attempt).await;
                     });
                 }
@@ -1935,7 +1935,7 @@ impl Agent {
                         *retained = admission.evidence.clone();
                     }
                     let agent = self.clone();
-                    tokio::spawn(async move {
+                    self.inner.manager.start(async move {
                         let _ = agent.inner.lifecycle.complete_stop(&attempt).await;
                     });
                 }
@@ -2761,7 +2761,7 @@ impl Agent {
         let waiter = CallerWaiter::Close(self.inner.manager.id().clone());
         contain_caller_wake(
             waiter,
-            tokio::spawn(async move {
+            self.inner.manager.start(async move {
                 let (agent, closer, attempt) = match mode {
                     Close::WhenIdle => agent.stop_when_idle(actor).await?,
                     Close::Now | Close::ForRestart => {

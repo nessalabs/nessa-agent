@@ -52,14 +52,16 @@ async function holdImage(client: PersonClient, conversationId: string) {
     mimeType: "image/png",
     size: TINY_PNG.length,
   }
-  const began = await client.attachments.begin(conversationId, file)
-  const stored =
-    began.state === "stored"
-      ? began.stored
-      : await client.attachments.upload(began.ticket, {
-          mimeType: "image/png",
-          bytes: new Blob([TINY_PNG], { type: "image/png" }),
-        })
+  const { ticket } = await client.calls.sessions.beginAttachmentUpload({
+    conversationId,
+    ...file,
+  })
+  assert.ok(ticket, "a chat that holds nothing yet asks for the bytes")
+  const stored = await client.files.upload({
+    ticket,
+    mimeType: "image/png",
+    bytes: new Blob([TINY_PNG], { type: "image/png" }),
+  })
   const image = asImageAttachment(stored)
   assert.ok(image, `gateway stored image attachment as ${stored.mimeType}`)
   return image

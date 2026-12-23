@@ -261,7 +261,7 @@
             "app",
             "internal"
           ],
-          "description": "TurnOrigin::kind() of the turn (nessa-conversation application/service/turn_origins.rs). A successor turn (resumed) keeps its predecessor's payer, accounts and initiator."
+          "description": "TurnOrigin::kind() of the turn (nessa-conversation application/service/sending/turn_origins.rs). A successor turn (resumed) keeps its predecessor's payer, accounts and initiator."
         },
         "owningGroup": {
           "type": "string"

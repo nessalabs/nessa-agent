@@ -4,8 +4,7 @@
   "title": "NessaProductProtocol",
   "x-passiveReadTiming": {
     "readTimeoutMs": 10000,
-    "deliveryTimeoutMs": 30000,
-    "clientAllowanceMs": 5000
+    "deliveryTimeoutMs": 30000
   },
   "x-mcpAppCallTiming": {
     "reviewDeadlineMs": 300000,
@@ -3477,7 +3476,7 @@
           "type": "array",
           "maxItems": 64,
           "uniqueItems": true,
-          "x-whole": "crates/nessa-conversation/src/application/service/artifact_library.rs#LIBRARY_APPS",
+          "x-whole": "crates/nessa-conversation/src/application/service/publishing/artifact_library.rs#LIBRARY_APPS",
           "items": {
             "type": "string",
             "minLength": 1,
@@ -7778,7 +7777,7 @@
         "days": {
           "type": "array",
           "maxItems": 14,
-          "x-whole": "crates/nessa-conversation/src/application/service/decision_log.rs#OVERVIEW_DAYS",
+          "x-whole": "crates/nessa-conversation/src/application/service/reviewing/decision_log.rs#OVERVIEW_DAYS",
           "items": { "$ref": "#/$defs/DecisionDayBucket" },
           "description": "Daily decision counts across the overview window."
         },
@@ -14563,7 +14562,7 @@
       "description": "Every account the calling person may run chats on, per agent, in listing order: default first, then their own accounts in the order they were added.",
       "properties": {
         "accounts": {
-          "x-whole": "crates/nessa-gateway/src/agents/application/accounts.rs#MAX_OWN_ACCOUNTS+6",
+          "x-whole": "crates/nessa-gateway-machines/src/agents/application/accounts.rs#MAX_OWN_ACCOUNTS+6",
           "type": "array",
           "items": { "$ref": "#/$defs/AgentAccount" },
           "maxItems": 256,
@@ -14691,14 +14690,14 @@
             "description": "One argument."
           },
           "maxItems": 16,
-          "x-whole": "crates/nessa-gateway/src/agents/application/accounts/sign_in.rs#MAX_SIGN_IN_ARGS",
+          "x-whole": "crates/nessa-gateway-machines/src/agents/application/accounts/sign_in.rs#MAX_SIGN_IN_ARGS",
           "description": "Its arguments."
         },
         "environment": {
           "type": "array",
           "items": { "$ref": "#/$defs/AgentAccountVariable" },
           "maxItems": 8,
-          "x-whole": "crates/nessa-gateway/src/agents/application/accounts/sign_in.rs#SIGN_IN_VARIABLES",
+          "x-whole": "crates/nessa-gateway-machines/src/agents/application/accounts/sign_in.rs#SIGN_IN_VARIABLES",
           "description": "Variables to set for it."
         }
       },
@@ -16391,6 +16390,19 @@
         "activity": { "$ref": "#/$defs/ServerActivityResult" }
       },
       "required": ["drained", "activity"]
+    },
+    "CredentialErrorCode": {
+      "type": "string",
+      "enum": [
+        "audit_unavailable",
+        "browser_login_codes_full",
+        "credential_capacity",
+        "credential_conflict",
+        "credential_not_found",
+        "credential_store_unavailable",
+        "display_name_required"
+      ],
+      "description": "Why the gateway refused a credential method or browser.loginCode it dispatched. credential_conflict: the request id was used for something else, the principal may not hold what was asked, or an older credential of the same webhook must be revoked first. credential_capacity: the store keeps as many as it may. credential_not_found: no such credential, or a login code nobody claimed. display_name_required: a new person needs a name. credential_store_unavailable: the store could not be read or written. audit_unavailable: the credential is revoked, but the paired device's secret could not be recorded as revoked. browser_login_codes_full: too many login codes wait to be claimed."
     },
     "BrowserLoginCodeResult": {
       "type": "object",

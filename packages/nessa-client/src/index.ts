@@ -1,5 +1,13 @@
 export { NessaClient, connect } from "./entrances/nessa-client.js"
 export type { ConnectedClient } from "./entrances/connected-client.js"
+export { FileMismatch } from "./application/client-files.js"
+export type {
+  AppResourceParams,
+  ClientFiles,
+  FileOptions,
+  FileUpload,
+  HeldFileParams,
+} from "./application/client-files.js"
 export type { ClientGroups, PluginGroups } from "./presentation/client-groups.js"
 export {
   createConversationReadTools,
@@ -183,6 +191,7 @@ export {
   NessaAttachmentError,
   type AttachmentBeginRefusal,
   type AttachmentFailureCode,
+  type UploadRefusalCode,
 } from "./application/attachment-upload.js"
 export {
   GithubConnectEnd,
@@ -718,7 +727,7 @@ export {
   type NessaCloudSignInState,
   type NessaCloudStatus,
 } from "./generated/product.js"
-export { conversationWorkspaceTimeoutMs } from "./domain/agent-budgets.js"
+export { conversationWorkspaceTimeoutMs, ordinaryWaitMs } from "./domain/method-waits.js"
 export { NessaHeldFileError } from "./application/held-file-read.js"
 export { NessaMcpAppError } from "./application/mcp-app-call.js"
 export { NessaGithubError } from "./application/github-error.js"

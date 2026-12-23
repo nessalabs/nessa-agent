@@ -64,11 +64,15 @@ client.close()
 - When the connection is lost, a call that is safe to repeat is repeated by
   itself, with the same request ID. A change that is not fails with `"unknown"`.
 - A call waits for the connection's `requestTimeoutMs`, or longer when its method
-  needs it. `timeoutMs` replaces both. Pass
-  `timeoutMs: conversationWorkspaceTimeoutMs` to `sessions.send` when the session's
-  workspace may have to start first.
+  needs it. `timeoutMs` replaces both. `sessions.send` waits long enough for a
+  workspace to start first; pass a shorter `timeoutMs` when none has to.
 - `client.connectionState`, `onConnectionStateChange`, `onClose` and `close` are
   about the connection.
+- `client.files` has what travels as bytes. `upload` sends a file with the ticket
+  that `sessions.beginAttachmentUpload` gave. `read` reads back a file a session or
+  an artifact holds. `readAppResource` fetches the page of an MCP app that
+  `sessions.getMcpAppResource` described. The last two hand over only bytes that
+  match the named size and SHA-256.
 - The parameters and answers still have the gateway's names of today, such as
   `conversationId`.
 

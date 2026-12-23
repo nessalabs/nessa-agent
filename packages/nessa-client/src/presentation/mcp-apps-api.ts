@@ -2,11 +2,11 @@ import { NessaConversationControlError } from "../application/conversation-mutat
 import { requestWithin, type RequestTimer } from "../application/gateway-http.js"
 import { NessaMcpAppError } from "../application/mcp-app-call.js"
 import { NessaMcpResourceError } from "../application/mcp-resource-fetch.js"
+import { sha256Hex } from "../application/sha256-hex.js"
 import { type McpResourceTransport } from "../ports/mcp-resource-fetch.js"
 import type { RpcRequester } from "../ports/session-port.js"
 import {
   bounds,
-  mcpAppCallTiming,
   ProductMethod,
   type ConversationMutationResult,
   type McpAppReference,
@@ -14,6 +14,7 @@ import {
   type McpReadResourceResult,
   type McpSendMessageResult,
 } from "../generated/product.js"
+import { longestWait, ordinaryWaitMs } from "../domain/method-waits.js"
 import { conversationIdPattern } from "../protocol/conversation-validate.js"
 import { wellFormedText } from "../protocol/unicode.js"
 import {
@@ -29,24 +30,9 @@ import {
 import type { ConversationActionOptions } from "./conversation-api.js"
 import { checkedRequests } from "./checked-requests.js"
 
-/**
- * How long this client waits on each of {@link McpAppsApi}'s calls, in
- * milliseconds, as the protocol publishes it; nothing else spells them. What
- * the call deadlines cover, and what they do not, is the description of
- * {@link mcpAppCallTiming}, its one statement.
- */
 export const mcpAppDeadlines = Object.freeze({
-  /**
-   * `callTool`, `sendMessage` and `updateModelContext`: the published
-   * `callDeadlineMs`. The client waits at least this long, longer when it is
-   * configured for longer.
-   */
-  callToolMs: mcpAppCallTiming.callDeadlineMs,
-  /**
-   * `readResource`: the published `callDeadlineMs`, as for `callTool`. The
-   * client waits at least this long.
-   */
-  readResourceMs: mcpAppCallTiming.callDeadlineMs,
+  callToolMs: longestWait(ProductMethod.McpCallTool, {}) ?? ordinaryWaitMs,
+  readResourceMs: longestWait(ProductMethod.McpReadResource, {}) ?? ordinaryWaitMs,
   /**
    * `fetchResource`: the ticket's own lifetime. The client gives up on the
    * request after this long; checking the bytes' SHA-256 follows.
@@ -265,12 +251,6 @@ export type McpAppsApi = {
   ) => Promise<ConversationMutationResult>
 }
 
-function hex(digest: ArrayBuffer): string {
-  return Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("")
-}
-
 export function createMcpAppsApi(
   port: RpcRequester,
   transport: McpResourceTransport,
@@ -409,7 +389,7 @@ export function createMcpAppsApi(
       // socket described are no resource at all, however they arrived.
       if (reply.bytes.byteLength !== expected.size)
         throw new NessaMcpResourceError("integrity", 200)
-      const digest = hex(await crypto.subtle.digest("SHA-256", reply.bytes))
+      const digest = await sha256Hex(reply.bytes)
       if (digest !== expected.sha256) throw new NessaMcpResourceError("integrity", 200)
       return reply.bytes
     },

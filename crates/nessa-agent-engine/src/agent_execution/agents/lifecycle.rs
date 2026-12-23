@@ -879,7 +879,7 @@ impl SessionLifecycle {
             self.changed.send_replace(());
             return;
         };
-        runtime.spawn(async move {
+        let work = self.manager.carried(async move {
             let outcome = owner
                 .record_new_attachment_evidence(ExecutionAuditRecord::Attachment(record))
                 .await;
@@ -914,6 +914,7 @@ impl SessionLifecycle {
             }
             completion.send_replace(Some(outcome));
         });
+        runtime.spawn(work);
     }
     pub(super) async fn record_attachment_audit(
         &self,
@@ -2006,7 +2007,7 @@ impl SessionLifecycle {
                     result,
                 });
                 let owner = self.clone();
-                tokio::spawn(async move {
+                self.manager.start(async move {
                     let outcome = owner
                         .record_new_attachment_evidence(ExecutionAuditRecord::Attachment(record))
                         .await;
@@ -2087,7 +2088,7 @@ impl SessionLifecycle {
         });
         let owner = self.clone();
         let cleanup_request = ticket.request.clone();
-        tokio::spawn(async move {
+        self.manager.start(async move {
             #[cfg(test)]
             if let Some(entered) = owner.cleanup_started.lock().unwrap().take() {
                 let _ = entered.send(());
