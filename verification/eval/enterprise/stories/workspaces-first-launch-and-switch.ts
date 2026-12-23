@@ -180,9 +180,10 @@ export default story(
             "This device",
             "Settings nav labels This device section",
           )
-          assert.ok(
-            ((await workspaceGroup.textContent()) ?? "").includes(orgWorkspaceLabel),
-            "Settings nav labels Workspace section with active organization name",
+          assert.equal(
+            ((await workspaceGroup.textContent()) ?? "").trim(),
+            "Workspace",
+            "Settings nav labels Workspace section",
           )
 
           await openSettings(page, stepAbort(), "People")

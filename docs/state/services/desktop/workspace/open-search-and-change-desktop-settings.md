@@ -95,10 +95,10 @@ computer" as their author, as the Browser tab's helpers do.
 
 Every category in `settings-catalogue.ts` is classified as either `device`
 (**This device**) or `workspace` (**Workspace**). The Settings navigation
-groups **This device** categories separately from **Workspace** categories, and
-the top bar and page masthead display the active workspace name (for example,
-`Workspace · <name>` and `People in <name>`). **This device** settings stay
-unchanged when switching workspaces.
+groups **This device** categories separately from **Workspace** categories. A
+Workspace page shows the active workspace's name beside its title, and its
+status when it is not connected. **This device** settings stay unchanged when
+switching workspaces.
 
 Workspace-scoped Settings adapters (`teams`, `usage`, `agentRuntimes`,
 `mcpServers`, `nessaCloudWebhooks`, `decisionSettings`, `replyStyle`,

@@ -360,7 +360,7 @@ export default story(
             const dialog = page.locator(DIALOG)
             const asked = await dialog.innerText()
             assert.match(asked, /Delete Design\?/)
-            await dialog.getByRole("button", { name: "Delete" }).click()
+            await dialog.getByRole("button", { name: "Delete team" }).click()
             await waitFor(
               async () => (await page.getByText("Design still owns work").count()) > 0,
               (shown) => shown,

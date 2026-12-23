@@ -240,9 +240,14 @@ export default story(
             }
             await row.waitFor({ timeout: 30_000 })
             await row.click()
-            const composer = page
-              .locator("[data-pane-key][data-pane-focused] textarea")
-              .first()
+            const opened =
+              conversationId === teamChat
+                ? `tc-team-ready-${seed}`
+                : `tc-personal-ready-${seed}`
+            const pane = page
+              .locator("[data-pane-key][data-pane-focused]")
+              .filter({ has: page.getByText(opened, { exact: true }) })
+            const composer = pane.locator("textarea").first()
             await composer.waitFor({ timeout: 15_000 })
             await composer.fill(prompt)
             await composer.press("Enter")
