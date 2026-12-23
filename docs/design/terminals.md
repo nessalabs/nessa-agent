@@ -37,6 +37,10 @@ A fenced block in an agent reply whose language is `bash`, `sh`, `shell`,
   pane, where the person can type into it.
 - When it ends, the header shows the exit status and duration and offers
   **Run again**, which starts a new session.
+- The output box keeps its running height until the pointer leaves the block,
+  then stops at the last printed row. The stop icon sits before the terminal
+  icon, so the terminal icon keeps its place when stop goes. Neither change
+  moves a button under a click.
 - A `console` block runs only the lines that start with `$ `, without the
   prompt; other lines are output from the agent's example and are not run.
 

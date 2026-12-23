@@ -10,7 +10,8 @@
  * The fence, its bar and its output are one card. The output folds away
  * from the bar: a run that ended well before this block was drawn starts
  * folded, one that runs, fails, or ends while watched stays open. An
- * ended run's box stops at its last printed row. While a pane shows the
+ * ended run's box stops at its last printed row, once the pointer is off the
+ * block, so no button moves under a click. While a pane shows the
  * run, the output is read there and this one stays folded.
  */
 import type * as React from "react"
@@ -30,7 +31,14 @@ import {
 } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectTerminalShown } from "../../adapters/store/selectors"
-import { latestRun, runCommand, runEndWords, runRequestId } from "../../model/run-block"
+import {
+  latestRun,
+  nextRunBox,
+  runCommand,
+  runEndWords,
+  runRequestId,
+  type RunBox,
+} from "../../model/run-block"
 import { DesktopIcon } from "../../../ui/icons"
 import { IconButton } from "../../../ui/icon-button"
 import { TerminalView } from "../terminals/terminal-view"
@@ -97,12 +105,18 @@ export const RunBlock = memo(function RunBlock({
     (folded ?? (run?.state === "exited" && run.exitStatus === 0 && !seenRunning.current))
   useEffect(() => setFolded(null), [run?.id])
   const output = useRef<HTMLDivElement>(null)
-  const printed = usePrintedHeight(output, run?.id, running, shut)
+  const [pointerInside, setPointerInside] = useState(false)
+  const [box, setBox] = useState<RunBox>("printed")
+  const nextBox = nextRunBox(box, { running, shut, pointerInside })
+  if (nextBox !== box) setBox(nextBox)
+  const printed = usePrintedHeight(output, run?.id, nextBox === "whole", shut)
   return (
     <div
       className="workspace-run-block"
       data-run-block
       data-run-state={run ? run.state : "idle"}
+      onPointerEnter={() => setPointerInside(true)}
+      onPointerLeave={() => setPointerInside(false)}
     >
       <CodeBlock code={fence.code} language={fence.language} />
       <div className="workspace-run-bar">
@@ -146,18 +160,18 @@ export const RunBlock = memo(function RunBlock({
           </span>
         ) : null}
         <span className="workspace-run-spacer" />
-        {run ? (
-          <IconButton
-            icon="terminal"
-            label="Open Beside"
-            onClick={() => dispatch(openTerminalBeside({ terminalId: run.id }))}
-          />
-        ) : null}
         {running ? (
           <IconButton
             icon="stop"
             label="Stop"
             onClick={() => dispatch(interruptTerminal(run.id))}
+          />
+        ) : null}
+        {run ? (
+          <IconButton
+            icon="terminal"
+            label="Open Beside"
+            onClick={() => dispatch(openTerminalBeside({ terminalId: run.id }))}
           />
         ) : null}
       </div>
@@ -186,18 +200,18 @@ export const RunBlock = memo(function RunBlock({
 /**
  * How far down an ended run printed, in pixels from the top of its grid to
  * the bottom of its last row with anything on it, so its box stops there;
- * none while it runs, when the box keeps its full height. The terminal
+ * none while the box keeps its full height. The terminal
  * keeps its full grid inside: only the box is shorter, so nothing refits.
  */
 function usePrintedHeight(
   box: React.RefObject<HTMLDivElement | null>,
   runId: string | undefined,
-  running: boolean,
+  whole: boolean,
   shut: boolean,
 ): number | null {
   const [height, setHeight] = useState<number | null>(null)
   useLayoutEffect(() => {
-    if (running || shut || !runId) {
+    if (whole || shut || !runId) {
       setHeight(null)
       return
     }
@@ -217,6 +231,6 @@ function usePrintedHeight(
     }
     measure()
     return () => cancelAnimationFrame(frame)
-  }, [box, runId, running, shut])
+  }, [box, runId, whole, shut])
   return height
 }

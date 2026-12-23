@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import type { Locator } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { createChatInWindow } from "../pages/workspace.ts"
+import { replyWithRunBlocks } from "../pages/run-blocks.ts"
 
 const PANE = "[data-pane-key]"
 const RUN_COMMAND = "echo stress-run-$((6 * 7))"
@@ -33,49 +33,15 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const agent = world.agent("codex")
     const opened = await people.owner.window("chromium")
     const page = opened.page
 
-    const chatId = await createChatInWindow(
+    const { chatId, blocks } = await replyWithRunBlocks(
+      { world, abort },
       page,
       client,
-      agent,
-      "open chat for run blocks check",
-      "run blocks check ready",
-      abort,
-    )
-
-    const beforeView = await client.conversation.read(chatId)
-    const seen = new Set(beforeView.messages.map((message) => message.executionId))
-    const marker = "runnable shell and console blocks"
-    await agent.queueTurn({
-      steps: [
-        { do: "text", chunks: [`Runnable: ${marker}\n\n${RUN_FENCES}\n`] },
-        { do: "end" },
-      ],
-    })
-    await page.getByRole("textbox", { name: "Message" }).first().fill(marker)
-    await page.getByRole("button", { name: "Send" }).first().click()
-    await waitFor(
-      () => client.conversation.read(chatId),
-      (view) =>
-        view.messages.some(
-          (message) => !seen.has(message.executionId) && message.status === "completed",
-        ),
-      abort,
-      "run-block reply to settle",
-    )
-
-    const message = page
-      .locator('.workspace-message[data-role="agent"]')
-      .filter({ hasText: `Runnable: ${marker}` })
-    const blocks = message.locator("[data-run-block]")
-    await waitFor(
-      () => blocks.count(),
-      (count) => count === 2,
-      abort,
-      "reply to draw 2 Run blocks",
+      RUN_FENCES,
+      2,
     )
 
     const prints = blocks.nth(0)
@@ -145,6 +111,7 @@ export default story(
     const output = prints.locator("[data-run-output]")
     const fold = prints.locator("[data-run-fold]")
     assert.equal(await output.count(), 1, "watched Run stays open after exit")
+    await page.getByRole("textbox", { name: "Message" }).first().hover()
     await waitFor(
       async () => {
         if ((await output.count()) === 0 || (await grid.count()) === 0) return false
