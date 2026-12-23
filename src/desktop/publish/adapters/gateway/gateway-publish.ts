@@ -238,7 +238,10 @@ export function gatewayPublish({
 }
 
 function brought(pages: PagesApi, requestId: string, asked: BringFrom) {
-  if (asked.kind === "copy") return pages.copy({ requestId, url: asked.url, place: {} })
+  if (asked.kind === "copy") {
+    const { url, place } = asked
+    return pages.copy({ requestId, url, place })
+  }
   const { rawId: pageId } = parseQualifiedId(asked.pageId)
   return pages.checkOut({ requestId, pageId, access: asked.access })
 }

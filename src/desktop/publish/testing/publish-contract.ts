@@ -344,11 +344,11 @@ export function publishContract(
         })
       const before = await pageOf(world)
       const id = nextId()
-      const copy = await source.bring(id, { kind: "copy", url })
+      const copy = await source.bring(id, { kind: "copy", url, place: {} })
       expect(copy.artifact.artifactId).not.toBe(artifact.artifactId)
-      expect(await source.bring(id, { kind: "copy", url })).toEqual(copy)
+      expect(await source.bring(id, { kind: "copy", url, place: {} })).toEqual(copy)
       expect(await pageOf(world)).toEqual(before)
-      const second = await source.bring(nextId(), { kind: "copy", url })
+      const second = await source.bring(nextId(), { kind: "copy", url, place: {} })
       expect(second.artifact).not.toEqual(copy.artifact)
     })
 
@@ -357,11 +357,11 @@ export function publishContract(
       const { source } = world
       const { url, options } = await pageOf(world)
       await change(world, { kind: "set_options", options: { ...options, copies: false } })
-      const refused = source.bring(nextId(), { kind: "copy", url })
+      const refused = source.bring(nextId(), { kind: "copy", url, place: {} })
       expect(await refusalFrom(refused)).toEqual({ kind: "copies_off" })
       await change(world, { kind: "make_private" })
       const { url: privateUrl } = await pageOf(world)
-      const hidden = source.bring(nextId(), { kind: "copy", url: privateUrl })
+      const hidden = source.bring(nextId(), { kind: "copy", url: privateUrl, place: {} })
       expect(await refusalFrom(hidden)).toEqual({ kind: "gone" })
     })
 

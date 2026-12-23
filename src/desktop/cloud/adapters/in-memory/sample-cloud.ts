@@ -1,6 +1,7 @@
 import {
   dayAt,
   inMemoryPublish,
+  type PublishSeed,
 } from "../../../publish/adapters/in-memory/in-memory-publish"
 import type { HeldPage } from "../../../publish/adapters/in-memory/page-world"
 import type {
@@ -168,7 +169,7 @@ export function sampleCloud(
   { scene, weather, tripVersions }: SampleCloudScene,
   given: StandInPorts,
   vaultHasCode?: () => boolean,
-  keepCopy?: (from: ArtifactRef, to: ArtifactRef) => void,
+  keepCopy?: PublishSeed["keepCopy"],
 ): CloudSources {
   const ports: StandInPorts = { weather: () => weather, ...given }
   const now = ports.now()

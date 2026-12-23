@@ -24,6 +24,7 @@ export interface FoldersArtifacts {
 
 export interface InMemoryFolders extends FolderSource {
   readonly folderOf: (artifact: ArtifactRef) => string | undefined
+  readonly keep: (artifact: ArtifactRef, folderId: string) => LibraryFolder
 }
 
 export function inMemoryFolders(
@@ -74,6 +75,13 @@ export function inMemoryFolders(
   return {
     folders: () => part.answer(() => folders),
     folderOf: (artifact) => holds.get(artifactRefKey(artifact))?.folderId,
+    keep: (artifact, folderId) => {
+      const { gatewayId } = artifact
+      const inside = folders.find((each) => sameFolder(each, { gatewayId, folderId }))
+      if (!inside) throw new CloudRefused({ kind: "place_gone" })
+      holds.set(artifactRefKey(artifact), inside)
+      return inside
+    },
     move: (requestId, move: ArtifactMove) =>
       part.once(requestId, move, () => {
         const { artifact, to } = move

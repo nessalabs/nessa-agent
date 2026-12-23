@@ -197,7 +197,7 @@ export function LibraryPage() {
   const projectName = channels.find((channel) => channel.id === project)?.name
   const folderName = shelf.folders.nameOf(folder)
   const openCopy = useOpenCopy(useArtifactPorts().source)
-  const copying = useCopyFromLink(shelf, (copy) => {
+  const copying = useCopyFromLink(shelf, channels, (copy) => {
     clear()
     refresh()
     openCopy(copy)

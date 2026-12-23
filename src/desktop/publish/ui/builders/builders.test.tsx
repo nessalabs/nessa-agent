@@ -743,7 +743,7 @@ describe("bringing an app here", () => {
     expect(button("Make a copy")?.disabled).toBe(true)
     type("Link to the app", `${appUrl}#sprint-board`)
     await press("Make a copy")
-    expect(onOpen.mock.calls).toEqual([[answers[0]]])
+    expect(onOpen.mock.calls).toEqual([[answers[0], undefined]])
     const later = vi.fn()
     await show(<CopyPage onClose={() => {}} onOpen={later} />)
     expect(later).not.toHaveBeenCalled()
@@ -760,7 +760,7 @@ describe("bringing an app here", () => {
     await press("Try again")
     expect(new Set(ids).size).toBe(1)
     expect(answers[1]).toEqual(answers[0])
-    expect(onOpen.mock.calls).toEqual([[answers[0]]])
+    expect(onOpen.mock.calls).toEqual([[answers[0], undefined]])
   })
 
   it("[BUILDUI-005|test|copies-off] says that the owner does not allow copies", async () => {
@@ -857,6 +857,7 @@ describe("what a press says when it does not go through", () => {
       { kind: "locked" },
       { kind: "not_allowed" },
       { kind: "gone" },
+      { kind: "place_gone" },
       { kind: "already_invited" },
       { kind: "address_taken" },
       { kind: "address_not_allowed" },

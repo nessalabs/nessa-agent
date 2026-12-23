@@ -1,24 +1,33 @@
 import { useId, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
-import { copyFrom, type Brought } from "../../model/bring"
+import { ChoiceMenu } from "../../../ui/choice-menu"
+import { copyFrom, type Brought, type CopyChoice } from "../../model/bring"
+import { maySend } from "../../../cloud/model/held"
 import { ShareFrame } from "../share-frame"
 import { isBusy, PressNote } from "./press-note"
 import { useBroughtOnce } from "./use-building"
 import "./builders.css"
 
+const noPlaces: readonly CopyChoice[] = []
+
 export function CopyPage({
   url,
+  places = noPlaces,
+  startsAt,
   onClose,
   onOpen,
 }: {
   url?: string
+  places?: readonly CopyChoice[]
+  startsAt?: CopyChoice
   onClose: () => void
-  onOpen: (brought: Brought) => void
+  onOpen: (brought: Brought, chosen: CopyChoice | undefined) => void
 }) {
-  const { change, press, note } = useBroughtOnce(onOpen)
+  const [chosen, setChosen] = useState(startsAt)
+  const { change, press, note } = useBroughtOnce((brought) => onOpen(brought, chosen))
   const [typed, setTyped] = useState("")
   const form = useId()
-  const from = copyFrom(url ?? typed)
+  const from = copyFrom(url ?? typed, chosen?.place)
   return (
     <ShareFrame
       title="Make your own copy"
@@ -68,6 +77,23 @@ export function CopyPage({
           </div>
         ) : null}
       </form>
+      {chosen && places.length > 1 ? (
+        <div className="publish-row building-place">
+          <span className="publish-row-text">Put it in</span>
+          <ChoiceMenu
+            tone="quiet"
+            align="end"
+            className="publish-pick"
+            label="Put it in"
+            value={chosen.id}
+            options={
+              places.some(({ id }) => id === chosen.id) ? places : [chosen, ...places]
+            }
+            disabled={!maySend(change)}
+            onChange={(id) => setChosen(places.find((each) => each.id === id))}
+          />
+        </div>
+      ) : null}
       <PressNote note={note} isRetriedBelow />
     </ShareFrame>
   )
