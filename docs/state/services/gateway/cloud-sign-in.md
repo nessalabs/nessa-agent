@@ -17,10 +17,10 @@ model:
   config: tla/services/gateway/CloudSignIn.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T13:50:56.144Z
+  date: 2026-12-23T14:14:58.604Z
   config: tla/services/gateway/CloudSignIn.cfg
-  modelDigest: e636245a78fcb9cc123ff7d08e3a1c78d85c1d6404c8e1ff88634f1030e428c3
-  states: 295
+  modelDigest: 52bcf9d5bbed4683d76d7835a374423c9f48cebed8f866753f05404606001846
+  states: 637
   held:
     - TypeOK
     - NoneIsForgotten
@@ -65,9 +65,14 @@ stateDiagram-v2
 4. The gateway reads the account's name, and decides. A sign-in that is still
    wanted is recorded first. Then one write takes it into use and puts the old
    one on the list. Otherwise nothing changes, and the list ends it.
-5. Signing out moves the sign-in to that list too, after the features cleaned
+5. What the service did counts as soon as the gateway knows it, also while the
+   vault is locked or can't be written. The gateway works with that and saves it
+   with its next write. A decision, such as signing out, counts only once it is
+   saved. After a save that failed the gateway reads again, since it may have
+   been written all the same.
+6. Signing out moves the sign-in to that list too, after the features cleaned
    up. The last request with a token is the one that ends it.
-6. The list is worked through at once, and again after a while when Nessa Cloud
+7. The list is worked through at once, and again after a while when Nessa Cloud
    can't be reached, also after a restart.
 
 When Nessa Cloud refuses a token because its sign-in ended, the gateway compares
@@ -79,9 +84,9 @@ is signing in again.
 
 | Rule | Meaning |
 |---|---|
-| `NoneIsForgotten` | Each sign-in that lives at Nessa Cloud is in use or on the list, from the first step after the answer that made it. |
+| `NoneIsForgotten` | Each sign-in that lives at Nessa Cloud is in use or on the list, from the first step after the answer that made it, for as long as the gateway runs. |
 | `EndedIsNotUsed` | A sign-in on the list is never used for anything else. |
-| `UsedIsAlive` | The sign-in in use lives at Nessa Cloud, unless somebody removed it or its successor is on its way. |
+| `UsedIsAlive` | The sign-in in use lives at Nessa Cloud, unless somebody removed it, its successor is on its way, or the gateway stopped before it could save that. |
 | `NothingWrong` | A cancelled sign-in is never taken into use, none is ended while its attempt decides, and news about an earlier sign-in never drops a later one. |
 
 Each control in
@@ -94,14 +99,14 @@ and the one the person started next.
 ## Left out
 
 - The answer to the one call that makes a sign-in is lost, however often it is
-  asked for. The gateway then never learns which sign-in it was. It stays on the
-  person's list of devices, and the next sign-in of the same person on this
-  device ends it.
-- The gateway stops between the service's answer and the write that follows at
-  once, or while the vault is locked or can't be written and Nessa Cloud can't be
-  reached. Until then the gateway keeps trying both: to write the sign-in down,
-  and to end it. Afterwards it stays on the person's list of devices, until they
-  remove it or sign in again as the same person.
+  asked for. The gateway then never learns which sign-in it was, and the same
+  person's earlier one may have ended. If that one is refused later, the window
+  says that Nessa Cloud could not be reached and offers to sign in again, and
+  not that somebody removed this computer.
+- The gateway stops between the service's answer and a save, because the vault
+  was locked or couldn't be written until then. The new sign-in stays on the
+  person's list of devices, until they remove it or sign in again as the same
+  person. The model keeps such a sign-in apart, as `lost`.
 - Work under way when a sign-in ends. See [Sign out of Nessa Cloud while work is
   under way](sign-in-door.md).
 

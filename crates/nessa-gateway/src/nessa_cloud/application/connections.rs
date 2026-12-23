@@ -5,8 +5,8 @@ use base64::Engine as _;
 use futures_util::future::join_all;
 use nessa_account_key::domain::DeviceKeys;
 use nessa_cloud_client::{
-    CallProblem, CloudClient, DeviceCard, DeviceToken, FinishSignInError, PendingSignIn, SeedKey,
-    SignInCode, Target,
+    Applied, CallProblem, CloudClient, DeviceCard, DeviceToken, FinishSignInError, PendingSignIn,
+    SeedKey, SignInCode, Target,
 };
 use nessa_cloud_contract::{Account, DeviceKind};
 use nessa_device_pairing::application::MachineName;
@@ -23,7 +23,9 @@ use super::ports::{
     PendingCloudCallback, StoreError,
 };
 use super::records::SignInRecords;
-use crate::nessa_cloud::domain::{listed_name, CloudAccount, CloudSignIn, ConnectEnd};
+use crate::nessa_cloud::domain::{
+    listed_name, CloudAccount, CloudSignIn, ConnectEnd, KeptSignIns, News,
+};
 
 pub const SIGN_IN_DEADLINE: Duration = Duration::from_secs(10 * 60);
 const NAMED_WITHIN: Duration = Duration::from_secs(5);
@@ -215,45 +217,41 @@ impl NessaCloudConnections {
     }
 
     pub(super) async fn is_refused(&self, generation: u64, sign_in: &str) {
-        let mut is_recorded = false;
         while self.access.generation() == Some(generation) {
-            let heard = self.hears(generation, sign_in, &mut is_recorded).await;
-            let Err(problem) = heard else {
+            let Err(problem) = self.hears(generation, sign_in).await else {
                 return;
             };
             tracing::warn!(
                 ?problem,
-                "a sign-in Nessa Cloud ended is still to be dropped"
+                "a sign-in Nessa Cloud ended is still to be looked up"
             );
             nessa_timer::clock::sleep(HEARS_AGAIN_AFTER).await;
         }
     }
 
-    async fn hears(
-        &self,
-        generation: u64,
-        sign_in: &str,
-        is_recorded: &mut bool,
-    ) -> Result<(), StoreError> {
+    async fn hears(&self, generation: u64, sign_in: &str) -> Result<(), StoreError> {
         let _spent = self.one_code.lock().await;
         let _guard = self.changes.lock().await;
         let kept = self.records.read(generation).await?;
         let Some(current) = kept.current().filter(|_| kept.uses(sign_in)) else {
             return Ok(());
         };
-        if !*is_recorded {
-            *is_recorded = true;
-            self.records_the_end_of(&current.account).await;
-        }
+        self.records_the_end_of(&current.account).await;
         let told = TellsWatchers(&self.watchers);
         told.connection_ends().await;
-        let ended = sign_in.to_owned();
-        self.records
-            .change(generation, move |kept| kept.is_refused(&ended))
-            .await?;
+        self.records.learns(News::IsOver(sign_in.to_owned()));
         drop(told);
+        if self.records.writes_the_news(generation).await.is_err() {
+            tracing::warn!("the end of a sign-in at Nessa Cloud is still to be saved");
+        }
+        let was_replaced = self.hands.may_have_replaced(sign_in);
         if !is_waiting(&self.tracker) {
-            set_failed(&self.tracker, generation, ConnectEnd::SignedOutByCloud);
+            let end = if was_replaced {
+                ConnectEnd::CloudUnreachable
+            } else {
+                ConnectEnd::SignedOutByCloud
+            };
+            set_failed(&self.tracker, generation, end);
         }
         Ok(())
     }
@@ -294,6 +292,9 @@ impl NessaCloudConnections {
             let Some(generation) = self.access.generation() else {
                 return;
             };
+            if self.records.writes_the_news(generation).await.is_err() {
+                tracing::warn!("news about a sign-in to Nessa Cloud is still to be saved");
+            }
             let Ok(kept) = self.records.read(generation).await else {
                 return;
             };
@@ -438,7 +439,6 @@ impl NessaCloudConnections {
             watchers: self.watchers.clone(),
             one_code: self.one_code.clone(),
             hands: self.hands.clone(),
-            to_end: self.to_end.clone(),
         };
         let spawned = tokio::spawn(Run::here().carry(async move {
             attempt.waits(&mut *pending).await;
@@ -761,7 +761,6 @@ struct Attempt {
     watchers: Arc<Watchers>,
     one_code: Arc<tokio::sync::Mutex<()>>,
     hands: Hands,
-    to_end: Arc<Notify>,
 }
 
 impl Attempt {
@@ -825,19 +824,28 @@ impl Attempt {
             if !self.is_wanted() {
                 return Err(Unsettled);
             }
+            if self.access.generation() != Some(self.generation) {
+                return self.is_locked_out().await;
+            }
             match self.code_in(query) {
                 Ok(code) => code,
                 Err(end) => return self.fails(end, CloudEndCause::BrowserAnswered).await,
             }
         };
         let spent = self.one_code.lock().await;
-        if !self.is_wanted() {
+        if !self.is_wanted() || self.access.generation() != Some(self.generation) {
+            drop(spent);
+            self.stops(ConnectEnd::VaultLocked, CloudEndCause::VaultLocked)
+                .await;
             return Err(Unsettled);
         }
         let finished = self.cloud.finish_sign_in(&self.asked, &code, &*self.key);
         let token = match finished.await {
             Ok(finished) => finished.token,
             Err(problem) => {
+                if problem.applied() == Applied::Unknown {
+                    self.may_have_replaced_the_one_in_use().await;
+                }
                 drop(spent);
                 let (end, cause) = why_unfinished(&problem);
                 self.stops(end, cause).await;
@@ -845,22 +853,15 @@ impl Attempt {
             }
         };
         let _in_hands = self.hands.take(&token);
-        let written = self.writes_down(&token).await;
+        self.writes_down(&token).await;
         drop(spent);
-        let account = match written {
-            Ok(()) => self.account_of(&token).await,
-            Err(_) => CloudAccount::of(token.account(), None, None),
-        };
+        let account = self.account_of(&token).await;
         let _guard = self.changes.lock().await;
         if !self.is_wanted() {
             return Err(Unsettled);
         }
         if self.access.generation() != Some(self.generation) {
-            let cause = CloudEndCause::VaultLocked;
-            return self.fails(ConnectEnd::VaultLocked, cause).await;
-        }
-        if let Err(problem) = written {
-            return self.is_not_kept(problem).await;
+            return self.is_locked_out().await;
         }
         let signed_in_by = self.caller.principal_id.clone();
         self.is_used(CloudSignIn {
@@ -895,52 +896,34 @@ impl Attempt {
         CloudAccount::of(token.account(), name, email)
     }
 
-    async fn writes_down(&self, token: &DeviceToken) -> Result<(), StoreError> {
-        let written = self.arrives(token).await;
-        if written.is_err() {
-            self.ends_from_memory(token.clone());
-        }
-        written
+    async fn is_locked_out(&self) -> Result<(), Unsettled> {
+        self.fails(ConnectEnd::VaultLocked, CloudEndCause::VaultLocked)
+            .await
     }
 
-    async fn arrives(&self, token: &DeviceToken) -> Result<(), StoreError> {
+    async fn may_have_replaced_the_one_in_use(&self) {
+        let kept = self.records.read(self.generation).await;
+        if let Some(current) = kept.as_ref().ok().and_then(KeptSignIns::current) {
+            self.hands.maybe_replaced(current.token.sign_in());
+        }
+    }
+
+    async fn writes_down(&self, token: &DeviceToken) {
         let _guard = self.changes.lock().await;
-        let generation = self.access.generation().ok_or(StoreError::Locked)?;
-        let kept = self.records.read(generation).await?;
-        let told = kept
-            .is_of(token.account())
-            .then(|| TellsWatchers(&self.watchers));
+        let news = News::Arrived(token.clone());
+        let Some(generation) = self.access.generation() else {
+            return self.records.learns(news);
+        };
+        let kept = self.records.read(generation).await;
+        let is_of_another = kept.is_ok_and(|kept| !kept.is_of(token.account()));
+        let told = (!is_of_another).then(|| TellsWatchers(&self.watchers));
         if let Some(told) = &told {
             told.connection_ends().await;
         }
-        let arrived = token.clone();
-        let written = self
-            .records
-            .change(generation, move |kept| kept.arrives(arrived));
-        written.await.map(drop)
-    }
-
-    fn ends_from_memory(&self, token: DeviceToken) {
-        let (cloud, key) = (self.cloud.clone(), self.key.clone());
-        let (access, records) = (self.access.clone(), self.records.clone());
-        let to_end = self.to_end.clone();
-        tokio::spawn(Run::here().carry(async move {
-            loop {
-                if let Some(generation) = access.generation() {
-                    let left = token.clone();
-                    let kept = records.change(generation, move |kept| kept.gives_back(left));
-                    if kept.await.is_ok() {
-                        to_end.notify_one();
-                        return;
-                    }
-                }
-                let Err(problem) = cloud.sign_out(token.clone(), key.clone()).await else {
-                    return;
-                };
-                tracing::warn!(%problem, "a sign-in that could not be written down is still to be ended");
-                nessa_timer::clock::sleep(ENDS_AGAIN_AFTER).await;
-            }
-        }));
+        self.records.learns(news);
+        if self.records.writes_the_news(generation).await.is_err() {
+            tracing::warn!("a new sign-in to Nessa Cloud is still to be saved");
+        }
     }
 
     async fn is_not_kept(&self, problem: StoreError) -> Result<(), Unsettled> {

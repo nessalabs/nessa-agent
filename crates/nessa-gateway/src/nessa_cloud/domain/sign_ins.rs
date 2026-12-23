@@ -43,10 +43,17 @@ impl KeptSignIns {
             .is_some_and(|current| current.token.account() == account)
     }
 
+    fn keeps(&self, sign_in: &str) -> bool {
+        self.uses(sign_in) || self.to_end.iter().any(|one| one.sign_in() == sign_in)
+    }
+
     #[must_use]
     pub fn arrives(mut self, token: DeviceToken) -> Self {
+        if self.keeps(token.sign_in()) {
+            return self;
+        }
         if !self.is_of(token.account()) {
-            return self.gives_back(token);
+            return self.is_to_end(token);
         }
         if let Some(current) = self.current.as_mut() {
             current.token = token;
@@ -75,13 +82,12 @@ impl KeptSignIns {
     #[must_use]
     pub fn signs_out(mut self) -> Self {
         match self.current.take() {
-            Some(old) => self.gives_back(old.token),
+            Some(old) => self.is_to_end(old.token),
             None => self,
         }
     }
 
-    #[must_use]
-    pub fn gives_back(mut self, token: DeviceToken) -> Self {
+    fn is_to_end(mut self, token: DeviceToken) -> Self {
         self.to_end.retain(|one| one.sign_in() != token.sign_in());
         self.to_end.push(token);
         self
@@ -101,6 +107,14 @@ impl KeptSignIns {
     }
 
     #[must_use]
+    pub fn knows(self, news: &News) -> Self {
+        match news {
+            News::Arrived(token) => self.arrives(token.clone()),
+            News::IsOver(sign_in) => self.is_refused(sign_in),
+        }
+    }
+
+    #[must_use]
     pub fn is_refused(mut self, sign_in: &str) -> Self {
         if self.uses(sign_in) {
             self.current = None;
@@ -117,4 +131,10 @@ impl KeptSignIns {
         }
         self
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum News {
+    Arrived(DeviceToken),
+    IsOver(String),
 }

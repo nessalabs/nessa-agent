@@ -850,7 +850,7 @@ async fn spec_pagebuild_024_someone_else_signs_in_during_the_download() {
         .builders
         .take_in(&ana, "take-1", page, Mode::Public, None)
         .await;
-    assert_eq!(again.err(), lost);
+    assert_eq!(again.err(), Some(PagesProblem::NotConnected.into()));
     assert_eq!(together.filed_for("user_ravi").await, None);
     assert_eq!(together.filed_for("user_maya").await, None);
     let sent = together.seat.service.sent();

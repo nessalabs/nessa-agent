@@ -9,4 +9,4 @@ pub use account::{
 };
 pub use keys::{GatewayPublicKey, IssuerPublicKey, KeyProblem};
 pub use names::listed_name;
-pub use sign_ins::{CloudSignIn, KeptSignIns};
+pub use sign_ins::{CloudSignIn, KeptSignIns, News};

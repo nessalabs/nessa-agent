@@ -7,6 +7,7 @@ use tokio::sync::Notify;
 #[derive(Clone)]
 pub(super) struct Hands {
     sign_ins: Arc<Mutex<HashSet<String>>>,
+    maybe_replaced: Arc<Mutex<Option<String>>>,
     to_end: Arc<Notify>,
 }
 
@@ -19,6 +20,7 @@ impl Hands {
     pub fn new(to_end: Arc<Notify>) -> Self {
         Self {
             sign_ins: Arc::default(),
+            maybe_replaced: Arc::default(),
             to_end,
         }
     }
@@ -34,6 +36,20 @@ impl Hands {
             hands: self.clone(),
             sign_in,
         }
+    }
+
+    fn doubt(&self) -> MutexGuard<'_, Option<String>> {
+        self.maybe_replaced
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn maybe_replaced(&self, sign_in: &str) {
+        *self.doubt() = Some(sign_in.to_owned());
+    }
+
+    pub fn may_have_replaced(&self, sign_in: &str) -> bool {
+        self.doubt().as_deref() == Some(sign_in)
     }
 
     pub fn have(&self, sign_in: &str) -> bool {

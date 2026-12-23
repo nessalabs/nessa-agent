@@ -18,11 +18,11 @@ They can sign out here, or remove this computer from another device. Either way 
   Required scenarios: a-sign-in-survives-the-vault-and-stays-out-of-the-records
 - **NCLOUD-005**: The browser’s answer comes after the `#` of a local address, so no server sees it. The page at that address posts it back to this computer. A request that isn’t whole, is too large, or says a field twice is refused.
   Required scenarios: the-browsers-answer-is-read-whole-or-not-at-all
-- **NCLOUD-006**: No sign-in is left behind at Nessa Cloud. Each one the gateway was given is written down in the first step after the answer, before anything else is decided. The same person’s earlier sign-in on this computer ended as the new one was made, so the new one takes its place at once, and signing in again never leaves nobody signed in. Any other goes on the list of those to end, and leaves that list for use only when it is still wanted and was recorded. A sign-in that couldn’t be written down is ended from memory, for as long as the gateway runs. The list is worked through at once and then every ten minutes, also after a restart, and a sign-in leaves it only when Nessa Cloud says that it ended.
-  Required scenarios: a-sign-in-is-written-down-before-anything-else, signing-in-again-never-leaves-nobody, a-sign-in-nobody-wants-any-more-is-given-back, a-sign-in-that-could-not-be-recorded-changes-nobody, a-sign-in-met-by-a-locked-vault-is-ended-after-it-opens, signing-out-ends-the-sign-in-at-the-service, a-sign-out-without-network-is-finished-later, a-stopped-renewal-never-brings-a-sign-in-back, signing-in-as-somebody-else-ends-the-earlier-sign-in, no-order-of-changes-forgets-a-sign-in
+- **NCLOUD-006**: No sign-in is left behind at Nessa Cloud. Each one the gateway was given is written down in the first step after the answer, before anything else is decided. The same person’s earlier sign-in on this computer ended as the new one was made, so the new one takes its place at once, and signing in again never leaves nobody signed in. Any other goes on the list of those to end, and leaves that list for use only when it is still wanted and was recorded. What the gateway knows counts also while the vault is locked or can’t be written, and is saved with the next write. A save that failed is looked at again, since it may have been written. The list is worked through at once and then every ten minutes, also after a restart, and a sign-in leaves it only when Nessa Cloud says that it ended.
+  Required scenarios: a-sign-in-is-written-down-before-anything-else, signing-in-again-never-leaves-nobody, a-sign-in-nobody-wants-any-more-is-given-back, a-sign-in-that-could-not-be-recorded-changes-nobody, a-locked-vault-spends-no-code, a-save-that-says-no-is-looked-at-again, signing-out-ends-the-sign-in-at-the-service, a-sign-out-without-network-is-finished-later, a-stopped-renewal-never-brings-a-sign-in-back, signing-in-as-somebody-else-ends-the-earlier-sign-in, no-order-of-changes-forgets-a-sign-in
   Model rules: gateway-cloud-sign-in#NoneIsForgotten, gateway-cloud-sign-in#EndedIsNotUsed, gateway-cloud-sign-in#UsedIsAlive
-- **NCLOUD-007**: When Nessa Cloud says that a sign-in is over, because the person removed this computer on another device, the gateway signs out, takes its connections and keys with it, and says so. It tries again until that is saved. News about an earlier sign-in never ends a later one, and a refusal that comes while a code is being spent is judged after the answer.
-  Required scenarios: a-removed-device-is-signed-out-here-and-says-so, a-removal-that-could-not-be-saved-is-tried-again, a-late-no-never-ends-the-sign-in-that-came-after, a-no-heard-while-signing-in-again-removes-nobody
+- **NCLOUD-007**: When Nessa Cloud says that a sign-in is over, because the person removed this computer on another device, the gateway signs out, takes its connections and keys with it, and says so. That holds at once, also when it can’t be saved yet, and nobody asks with that sign-in again. When the answer to signing in again was lost, a refusal says that Nessa Cloud could not be reached, and not that the computer was removed. News about an earlier sign-in never ends a later one, and a refusal that comes while a code is being spent is judged after the answer.
+  Required scenarios: a-removed-device-is-signed-out-here-and-says-so, a-removal-that-could-not-be-saved-is-known-at-once, a-lost-answer-is-not-told-as-a-removal, a-late-no-never-ends-the-sign-in-that-came-after, a-no-heard-while-signing-in-again-removes-nobody
   Model rules: gateway-cloud-sign-in#NothingWrong
 
 ## Plan
@@ -31,6 +31,11 @@ They can sign out here, or remove this computer from another device. Either way 
 - [x] `gateway` Sign in and out with the device's token through [the one client](../gateway/cloud-client.md); the sign-ins, the device and its keys in the vault; the local address that takes the answer.
 - [x] `desktop` `NessaCloudRow` and `NessaCloudSignInDialog` in `src/desktop/settings`.
 - [ ] `paste` Paste the answer from another computer's browser, for a computer without one.
+
+## Left out
+
+- One code is spent at a time. On a bad network a sign-in that was cancelled late can use up the minute of the next one’s code, which then has to start again.
+- Somebody who knows the account’s id can keep the queue of [introductions](../gateway/nessa-cloud-devices.md) full, so that the person’s own phone hears `unavailable` for as long. The code on both screens still works.
 
 ## Verification
 

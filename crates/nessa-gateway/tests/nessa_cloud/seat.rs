@@ -77,6 +77,7 @@ impl CloudAccess for Access {
 pub struct Kept {
     pub entries: StdMutex<HashMap<u64, KeptSignIns>>,
     pub fails_to_save: StdMutex<Option<StoreError>>,
+    pub saves_and_says_no: AtomicBool,
     pub stops_at_load: AtomicBool,
     pub reached: Notify,
     pub goes_on: Notify,
@@ -116,6 +117,9 @@ impl CloudSignInStore for Kept {
         }
         let mut entries = self.entries.lock().unwrap();
         entries.insert(generation, kept.clone());
+        if self.saves_and_says_no.load(Ordering::SeqCst) {
+            return Err(StoreError::Unavailable);
+        }
         Ok(())
     }
 }
@@ -361,6 +365,11 @@ impl Seat {
 
     pub fn token(&self) -> Option<DeviceToken> {
         self.kept.now().current().map(|now| now.token.clone())
+    }
+
+    pub async fn works_with(&self) -> Option<DeviceToken> {
+        let holding = self.held().holds().await.unwrap()?;
+        Some(holding.pass().token())
     }
 
     pub fn people_at_the_service(&self, people: &[&str]) -> Vec<usize> {
