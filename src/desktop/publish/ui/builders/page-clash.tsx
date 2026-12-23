@@ -5,6 +5,7 @@ import { ReadFailure } from "../../../teams/ui/read-failure"
 import { ago } from "../../../workspace/model/decisions"
 import {
   isSamePress,
+  looksAfresh,
   stepAfter,
   watchMerge,
   type ClashStep,
@@ -53,7 +54,7 @@ export function PageClash({
   useEffect(() => {
     if (!page) return
     const next = watchMerge(watch, { page, clash, press: change, isOutdated })
-    if (next?.gone === "seen" && watch?.gone === "no") readAfresh()
+    if (looksAfresh(watch, next)) readAfresh()
     setWatch(next)
   }, [watch, page, clash, change, isOutdated, readAfresh])
   const step = page ? stepAfter(watch, { page, clash }) : undefined

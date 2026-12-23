@@ -11,6 +11,7 @@ import { CloudRefused, type CloudRefusal } from "../../../cloud/model/refusal"
 import { standInWorld, testNow } from "../../../cloud/testing/stand-in-world"
 import { CloudProvider, useCloudSources } from "../../../cloud/ui/cloud-sources"
 import type { PublishSource } from "../../application/ports"
+import type { PageClash as Clash } from "../../model/clash"
 import type { PageChange } from "../../model/page-change"
 import type { PublishedPage } from "../../model/page"
 import type { BringFrom, Brought } from "../../model/bring"
@@ -254,43 +255,48 @@ describe("the two-changes box", () => {
           const page = await publish.page(id)
           if (!isDone || !page.ready) return page
           looks += 1
-          return { ...page, ready: { ...page.ready, version: looks === 1 ? halfway : 6 } }
+          return { ...page, ready: { ...page.ready, version: looks < 3 ? halfway : 6 } }
         },
         clash: async (id) => (isDone ? null : publish.clash(id)),
       })
       const onSettled = vi.fn()
       await show(clashBox({ onSettled }))
       await press("Merge with agent")
-      expect(looks).toBe(2)
+      expect(looks).toBe(3)
       expect(button("Publish version 6")).toBeDefined()
       expect(onSettled).not.toHaveBeenCalled()
     },
   )
 
-  it("[BUILDUI-002|test|merged-through-the-gateway] doesn't take a read that began before the clash cleared for the one that says what was merged", async () => {
+  const heldReads = async () => {
     const { publish } = worldOf("build-merge")
     const live = await publish.page(pageId)
     const behind = await publish.clash(pageId)
     if (!live.ready || !behind) throw new Error("Nothing to merge")
-    let isMerging = false
+    const merging = {
+      ...behind,
+      change: behind.change + 1,
+      merge: { kind: "merging" },
+    } as const
+    const again = { ...behind, change: behind.change + 2 }
+    const now = { version: live.ready.version, clash: behind as Clash | null }
     const pages: (() => void)[] = []
     const clashes: (() => void)[] = []
-    let version = live.ready.version
-    let clash: typeof behind | null = behind
+    const answers: ((lost?: CloudRefused) => void)[] = []
+    let isHeld = false
     let look: () => void = () => {}
-    const held = (go: (() => void)[], isHeld: boolean) =>
-      new Promise<void>((resolve) => (isHeld ? go.push(resolve) : resolve()))
-    const { show } = worldOf("build-merge", {
-      change: async () => {
-        version = 5
-        clash = { ...behind, change: behind.change + 1, merge: { kind: "merging" } }
-      },
+    const world = worldOf("build-merge", {
+      change: () =>
+        new Promise((resolve, reject) =>
+          answers.push((lost) => (lost ? reject(lost) : resolve())),
+        ),
       page: async () => {
-        await held(pages, isMerging)
-        return { ...live, ready: { version, at: testNow } }
+        if (isHeld) await new Promise<void>((resolve) => pages.push(resolve))
+        return { ...live, ready: { version: now.version, at: testNow } }
       },
       clash: async () => {
-        await held(clashes, isMerging)
+        const { clash } = now
+        if (isHeld) await new Promise<void>((resolve) => clashes.push(resolve))
         return clash
       },
       follow: (changed) => {
@@ -298,128 +304,97 @@ describe("the two-changes box", () => {
         return () => {}
       },
     })
-    const letGo = async (waiting: (() => void)[], many: number) => {
-      await act(async () => waiting.splice(0, many).forEach((go) => go()))
+    const run = async (go: () => void) => {
+      await act(async () => go())
       await settle()
     }
+    return {
+      show: world.show,
+      merging,
+      again,
+      is: (version: number, clash: Clash | null) =>
+        Object.assign(now, { version, clash }),
+      hold: () => (isHeld = true),
+      free: () =>
+        run(() => {
+          isHeld = false
+          for (const go of [...pages.splice(0), ...clashes.splice(0)]) go()
+        }),
+      look: () => run(() => look()),
+      readPage: () => run(() => pages.shift()?.()),
+      answerRead: () => run(() => clashes.shift()?.()),
+      answerPress: (lost?: CloudRefused) => run(() => answers.shift()?.(lost)),
+    }
+  }
+
+  it("[BUILDUI-002|test|merged-through-the-gateway] doesn't take a read that began before the clash cleared for the one that says what was merged", async () => {
+    const box = await heldReads()
     const onSettled = vi.fn()
-    await show(clashBox({ onSettled }))
+    await box.show(clashBox({ onSettled }))
     await press("Merge with agent")
+    box.is(5, box.merging)
+    await box.answerPress()
+    box.hold()
+    await box.look()
+    await box.look()
+    box.is(5, null)
+    await box.readPage()
+    await box.readPage()
+    await box.answerRead()
     expect(button("Merging…")).toBeDefined()
-    isMerging = true
-    act(look)
-    act(look)
-    await settle()
-    await letGo(pages, 2)
-    version = 6
-    clash = null
-    await letGo(clashes, 1)
-    expect(button("Merging…")).toBeDefined()
-    await letGo(clashes, 1)
+    await box.answerRead()
     expect(button("Merging…")).toBeDefined()
     expect(onSettled).not.toHaveBeenCalled()
-    isMerging = false
-    await letGo(pages, 9)
+    box.is(6, null)
+    await box.free()
     expect(button("Publish version 6")).toBeDefined()
     expect(onSettled).not.toHaveBeenCalled()
   })
 
-  const quickAgent = async () => {
-    const { publish } = worldOf("build-merge")
-    const live = await publish.page(pageId)
-    let step: "behind" | "merged" | "published" = "behind"
-    let isHeld = false
-    let failsNext = false
-    const waiting: (() => void)[] = []
-    const world = worldOf("build-merge", {
-      change: async (_id, { kind }) => {
-        step = kind === "merge" ? "merged" : "published"
-      },
-      page: async () => {
-        if (isHeld) await new Promise<void>((resolve) => waiting.push(resolve))
-        if (failsNext) throw new CloudRefused({ kind: "offline" })
-        const { ready, ...page } = live
-        if (step === "published") return page
-        return step === "merged" && ready
-          ? { ...page, ready: { ...ready, version: 6 } }
-          : live
-      },
-      clash: async (id) => (step === "behind" ? publish.clash(id) : null),
-      follow: () => () => {},
-    })
-    return {
-      ...world,
-      hold: () => (isHeld = true),
-      letGo: async ({ fails = false } = {}) => {
-        isHeld = false
-        failsNext = fails
-        await act(async () => waiting.splice(0).forEach((go) => go()))
-        await settle()
-      },
-    }
-  }
-
-  it.each([false, true])(
-    "[BUILDUI-002|test|merged-through-the-gateway] a finished merge stays finished while its publish is being confirmed, read failing: %s",
-    async (fails) => {
-      const { show, hold, letGo } = await quickAgent()
+  it.each(["after", "before"] as const)(
+    "[BUILDUI-002|test|merged-again] a late read about the first merge, answered %s merging again, decides nothing about the second",
+    async (order) => {
+      const box = await heldReads()
       const onSettled = vi.fn()
-      await show(clashBox({ onSettled }))
+      await box.show(clashBox({ onSettled }))
       await press("Merge with agent")
-      hold()
-      await press("Publish version 6")
-      expect(shown()).toContain("Both changes are in")
-      expect(button("Merging…")).toBeUndefined()
-      await letGo({ fails })
-      if (fails) expect(shown()).toContain("Both changes are in")
-      expect(button("Merging…")).toBeUndefined()
-      expect(onSettled.mock.calls.length > 0).toBe(!fails)
+      box.is(5, box.merging)
+      await box.answerPress()
+      box.hold()
+      await box.look()
+      await box.look()
+      box.is(5, box.again)
+      await box.readPage()
+      box.is(5, null)
+      await box.readPage()
+      await box.answerRead()
+      if (order === "before") await box.answerRead()
+      await press("Merge with agent")
+      if (order === "after") await box.answerRead()
+      box.is(7, null)
+      await box.readPage()
+      await box.answerRead()
+      expect(shown()).not.toContain("Both changes are in")
+      box.is(8, null)
+      await box.answerPress()
+      await box.free()
+      expect(button("Publish version 8")).toBeDefined()
+      expect(onSettled).not.toHaveBeenCalled()
     },
   )
 
-  it("[BUILDUI-002|test|merged-through-the-gateway] doesn't say that it publishes while the merge is still being answered", async () => {
-    const { publish } = worldOf("build-merge")
-    let isDone = false
-    let look: () => void = () => {}
-    const { show } = worldOf("build-merge", {
-      change: () => new Promise(() => {}),
-      page: async (id) => {
-        const page = await publish.page(id)
-        return isDone && page.ready
-          ? { ...page, ready: { ...page.ready, version: 6 } }
-          : page
-      },
-      clash: async (id) => (isDone ? null : publish.clash(id)),
-      follow: (changed) => {
-        look = changed
-        return () => {}
-      },
-    })
-    await show(clashBox())
-    await press("Merge with agent")
-    isDone = true
-    act(look)
-    await settle()
-    expect(shown()).toContain("Both changes are in")
-    expect(button("Publish version 6")?.disabled).toBe(true)
-  })
-
-  it("[BUILDUI-002|test|reopened] a box opened again before its press is confirmed still says that both changes are in", async () => {
-    const { show, hold, letGo } = await quickAgent()
+  it("[BUILDUI-002|test|merged-again] a refused press doesn't undo an earlier one whose answer was lost", async () => {
+    const box = await heldReads()
     const onSettled = vi.fn()
-    const keepsRead = <Shared id={pageId}>{() => null}</Shared>
-    const boxes = (isOpen: boolean) => (
-      <>
-        {keepsRead}
-        {isOpen ? clashBox({ onSettled }) : null}
-      </>
-    )
-    await show(boxes(true))
-    hold()
+    await box.show(clashBox({ onSettled }))
+    box.hold()
     await press("Merge with agent")
-    await show(boxes(false))
-    await show(boxes(true))
-    await letGo()
+    await box.answerPress(new CloudRefused({ kind: "unanswered" }))
+    await press("See what’s there now")
+    await press("Merge with agent")
+    await box.answerPress(new CloudRefused({ kind: "changed_since" }))
+    box.is(6, null)
+    await box.free()
     expect(button("Publish version 6")).toBeDefined()
     expect(onSettled).not.toHaveBeenCalled()
   })

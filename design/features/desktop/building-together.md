@@ -130,8 +130,12 @@ the box also counts its own press as a merge running until a read says otherwise
 someone can publish, in between. So the first read without a clash only makes
 the box read afresh, which drops every read already begun, and that read
 decides. The decision is kept until someone publishes again (`MergeWatch.gone`).
-While a merge runs, the open box reads the page again every three seconds; the
-window's own reads are 30 seconds apart.
+
+What a box knows belongs to one merge. A new merge press starts over
+(`MergeWatch.press`): it drops the reads already begun, what is on the screen
+can't end it, and if it is refused, only what it added is taken back. While a
+merge runs, the open box reads the page again every three seconds; the window's
+own reads are 30 seconds apart.
 
 ## Verification
 
