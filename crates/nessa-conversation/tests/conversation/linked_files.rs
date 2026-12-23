@@ -14,16 +14,14 @@ use crate::{
     },
     infrastructure::DurableConversationFileLinkAudit,
 };
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::sessions::{
+    CommittedSession, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
+    SessionSaveUnit, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
+};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::{
-    application::agent_execution::sessions::{
-        CommittedSession, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
-        SessionSaveUnit, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
-    },
-    domain::agent_execution::sessions::SessionId,
-    infrastructure::session_storage::InMemoryStorage,
-};
+use nessa_session_store::InMemoryStorage;
 use nessa_session_view::view::ConversationMessageStatus;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -73,7 +71,7 @@ async fn conversation() -> (
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -511,7 +509,7 @@ async fn a_second_attempt_at_one_submission_is_not_evidence_against_the_first() 
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),

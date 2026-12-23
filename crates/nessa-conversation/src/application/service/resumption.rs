@@ -32,13 +32,12 @@ use super::{load_conversation, provider_approval_mode, ConversationService, Live
 use crate::application::{ConversationCaller, ConversationError, RevisionHold, UnfinishedTurns};
 use crate::timer::clock;
 use futures_util::{stream, StreamExt};
-use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::{
-    agents::{AttachmentPhase, OwedTurn, Resumed},
-    permissions::ActionContext,
-    providers::ApprovalMode,
+use nessa_agent_domain::agent_execution::executions::Initiator;
+use nessa_agent_engine::agent_execution::agents::{OwedTurn, Resumed};
+use nessa_agent_ports::agent_execution::{
+    agents::AttachmentPhase, permissions::ActionContext, providers::ApprovalMode,
 };
-use nessa_sdk::domain::agent_execution::executions::Initiator;
+use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::ConversationApprovalMode;
 use std::sync::Arc;
 use std::time::Duration;

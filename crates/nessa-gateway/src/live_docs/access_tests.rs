@@ -1,4 +1,7 @@
 use super::ArtifactAccess;
+use nessa_agent_domain::common::value_objects::MediaType;
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::sessions::{ArtifactId, ArtifactName, ArtifactSource};
 use nessa_artifacts::application::{
     ArtifactOwner, ArtifactStore, ArtifactWrite, VersionAsk, VersionDraft, WriteTarget,
 };
@@ -11,9 +14,6 @@ use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, OwnerRef,
 use nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy;
 use nessa_docs::application::{AccessAsk, DocAccess};
 use nessa_docs::domain::{Author, AuthorKind, Caller, DocId, PersonId};
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::application::agent_execution::sessions::{ArtifactId, ArtifactName, ArtifactSource};
-use nessa_sdk::domain::common::value_objects::MediaType;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 

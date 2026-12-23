@@ -1,6 +1,6 @@
 //! Local input placement capability; unsupported hosts refuse without I/O.
 use crate::application::{EnvironmentFuture, LocalInputFile, LocalInputFilePlacement};
-use nessa_sdk::application::agent_execution::providers::UserFileError;
+use nessa_agent_ports::agent_execution::providers::UserFileError;
 
 #[cfg(unix)]
 mod unix;

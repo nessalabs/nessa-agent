@@ -25,10 +25,10 @@ tokio-postgres = { version = "=0.7.19", default-features = false, features = ["r
 
 [dev-dependencies]
 async-trait = "0.1"
+nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports", features = ["contract-tests"] }
 nessa-deployment = { path = "../nessa-deployment", features = ["contract-tests"] }
 nessa-placement = { path = "../nessa-placement", features = ["contract-tests"] }
-nessa-sdk = { path = "../nessa-sdk", features = ["postgres"] }
 nessa-session-store = { path = "../nessa-session-store", features = ["postgres"] }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

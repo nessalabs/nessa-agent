@@ -517,6 +517,11 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
     if (message.retryOwed !== undefined && message.retryOwed !== true)
       throw new Error("Conversation retryOwed mark is not true")
     if (
+      message.notSent !== undefined &&
+      (message.notSent !== true || message.retryOwed !== undefined)
+    )
+      throw new Error("Conversation notSent mark is invalid")
+    if (
       message.retryAtMs !== undefined &&
       (message.retryOwed !== true ||
         typeof message.retryAtMs !== "number" ||

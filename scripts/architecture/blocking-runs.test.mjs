@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { blockingRunViolations } from "./blocking-runs.mjs"
 
-const file = "crates/nessa-gateway/src/github/infrastructure/token_vault.rs"
+const file = "crates/nessa-gateway-work/src/github/token_vault.rs"
 
 test("[DEVRUN-002|test|blocking-keeps-its-run] blocking work that would lose its run is refused", () => {
   for (const text of [

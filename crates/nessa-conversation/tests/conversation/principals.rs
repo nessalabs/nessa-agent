@@ -9,7 +9,7 @@ use crate::conversation_test_support::{
     TestClock, Unlisted, DELETION_BUDGETS,
 };
 use nessa_auth::application::ports::PortFuture;
-use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_session_store::InMemoryStorage;
 use std::sync::Mutex as StdMutex;
 use tokio::sync::oneshot;
 
@@ -74,7 +74,7 @@ fn fixture(kept: u64, busy: u64) -> Fixture {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),

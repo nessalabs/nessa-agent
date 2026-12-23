@@ -3,11 +3,11 @@ use super::evidence_record::told_id;
 use super::mode_audit::write_telling;
 use crate::application::ConversationError;
 use async_trait::async_trait;
-use nessa_auth::application::ports::Clock;
-use nessa_sdk::application::agent_execution::subagents::{OwnershipAudit, PortFailure};
-use nessa_sdk::domain::agent_execution::subagents::{
+use nessa_agent_domain::agent_execution::subagents::{
     Initiator, OwnershipEvidence, OwnershipMeaning,
 };
+use nessa_agent_ports::agent_execution::subagents::{OwnershipAudit, PortFailure};
+use nessa_auth::application::ports::Clock;
 use nessa_telemetry::Fact;
 use serde_json::json;
 use sha2::{Digest, Sha256};

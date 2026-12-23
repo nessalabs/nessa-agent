@@ -8,13 +8,13 @@ use crate::conversation::application::{
 use crate::conversation_test_support::{self, EveryConversationGranted};
 use crate::product::chat_access::tests::delete_chat;
 use crate::product::{dispatch_conversation, ProductDependencies, ProductRouteState};
+use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
 use nessa_gateway_frame::Refused;
 use nessa_protocol::product::methods::UnlistedCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
-use nessa_sdk::domain::agent_execution::executions::Initiation;
 use serde_json::{json, Value};
 use std::sync::{atomic::Ordering, Arc};
 
@@ -33,10 +33,8 @@ impl nessa_protocol::clock::Clock for FixedClock {
 fn bind_command_store(service: &crate::conversation::application::ConversationService) {
     let directory = tempfile::tempdir().expect("command store");
     let storage = Arc::new(
-        nessa_sdk::infrastructure::session_storage::RecordStorage::new(
-            directory.path().join("records"),
-        )
-        .expect("command store"),
+        nessa_session_store::RecordStorage::new(directory.path().join("records"))
+            .expect("command store"),
     );
     service.bind_commands(storage);
     std::mem::forget(directory);

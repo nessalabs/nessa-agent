@@ -1,6 +1,6 @@
 use crate::domain::Conversation;
+use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
 
 /// What a deleted conversation's saved history said about the provider's own
 /// session, read once, before that history was erased.

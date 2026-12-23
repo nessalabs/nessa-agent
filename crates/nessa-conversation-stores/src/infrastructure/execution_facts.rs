@@ -3,22 +3,19 @@ use super::audit_mapping::{
     review_decline,
 };
 use super::evidence_record::told_id;
-use nessa_sdk::{
-    application::agent_execution::{
-        executions::{
-            ConfigurationControlRecord, ConfigurationControlRequest, ConfigurationControlStage,
-            LateProviderResultRecord, NativeHooksLaunchRecord, QueueOrderRecord,
-            SessionClosureRecord, UntestedVersionLaunchRecord,
-        },
-        permissions::{
-            ApprovalBasis, PermissionAnswerDelivery, PermissionAnswerRecord,
-            PermissionCancellation, QuestionAnswerRecord, QuestionRefusalRecord,
-            ReviewDeclineRecord,
-        },
+use nessa_agent_domain::agent_execution::{
+    permissions::{PermissionEffect, PermissionStateView},
+    questions::QuestionResponse,
+};
+use nessa_agent_ports::agent_execution::{
+    executions::{
+        ConfigurationControlRecord, ConfigurationControlRequest, ConfigurationControlStage,
+        LateProviderResultRecord, NativeHooksLaunchRecord, QueueOrderRecord, SessionClosureRecord,
+        UntestedVersionLaunchRecord,
     },
-    domain::agent_execution::{
-        permissions::{PermissionEffect, PermissionStateView},
-        questions::QuestionResponse,
+    permissions::{
+        ApprovalBasis, PermissionAnswerDelivery, PermissionAnswerRecord, PermissionCancellation,
+        QuestionAnswerRecord, QuestionRefusalRecord, ReviewDeclineRecord,
     },
 };
 use nessa_telemetry::Fact;

@@ -16,7 +16,7 @@ sources:
   - crates/nessa-issues/src/application/mirrors.rs
   - crates/nessa-issues/src/application/sync.rs
   - crates/nessa-gateway/src/providers/github_host.rs
-  - crates/nessa-gateway/src/github/application/connections.rs
+  - crates/nessa-github-access/src/connections.rs
   - crates/nessa-github-provider/src/infrastructure/lineage_files.rs
 diagramLinks: {}
 model:

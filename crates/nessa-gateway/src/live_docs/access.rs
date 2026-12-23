@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::application::ArtifactStore;
 use nessa_auth::domain::PrincipalId;
 use nessa_conversation::application::{
@@ -7,7 +8,6 @@ use nessa_conversation::application::{
 };
 use nessa_docs::application::{self as docs, DocAccess};
 use nessa_docs::domain::{Caller, DocId};
-use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use std::sync::Arc;
 
 pub struct ArtifactAccess {

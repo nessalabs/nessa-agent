@@ -6,7 +6,7 @@
 //! diagnostics go to stderr.
 use super::relay::{read_line, write_line, Answer, Hello, Refusal, ANSWER_TIMEOUT};
 #[cfg(unix)]
-use nessa_sdk::application::agent_execution::mcp_servers::MCP_SESSION_VARIABLE;
+use nessa_agent_ports::agent_execution::mcp_servers::MCP_SESSION_VARIABLE;
 use std::fmt;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 

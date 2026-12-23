@@ -1,10 +1,8 @@
 //! Unix workspace placement retains the selected root and publishes no-replace.
 use crate::application::{EnvironmentFuture, HeldSourceFailure, LocalInputFile};
+use nessa_agent_domain::common::value_objects::Sha256Digest;
+use nessa_agent_ports::agent_execution::providers::UserFileError;
 use nessa_local_storage::{OpenMode, PrivateDirectory};
-use nessa_sdk::{
-    application::agent_execution::providers::UserFileError,
-    domain::common::value_objects::Sha256Digest,
-};
 use sha2::{Digest, Sha256};
 use std::{
     ffi::OsStr,
@@ -37,7 +35,7 @@ pub(super) fn place(
             )? {
                 return Ok(path);
             }
-            nessa_sdk::domain::agent_execution::prompts::LinkedFile::new(path.clone())
+            nessa_agent_domain::agent_execution::prompts::LinkedFile::new(path.clone())
                 .map_err(|_| UserFileError::Mismatch)?;
             let mut temporary = directory
                 .reserve_temp()

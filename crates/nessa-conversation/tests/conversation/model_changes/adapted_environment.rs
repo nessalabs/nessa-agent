@@ -4,16 +4,16 @@ use crate::application::{
     Environment, EnvironmentDeclaration, EnvironmentFuture, EnvironmentLease, GrantedTerms,
     LeaseHold, LeaseRelease, LeaseScope,
 };
-use nessa_sdk::application::agent_execution::providers::HarnessHostIdentity;
-use nessa_sdk::application::agent_execution::providers::{
-    AgentProvider, ApprovalMode, ProviderIdentity, ProviderOpenFuture, ProviderOpenRequest,
-};
-use nessa_sdk::application::agent_execution::traces::LocalTraceStore;
-use nessa_sdk::domain::agent_execution::leases::{
+use nessa_agent_domain::agent_execution::leases::{
     EnvironmentRef, LeaseCleanup, LeaseEndCause, LeaseId, LeaseRefusal, LeaseTerms, SandboxProfiles,
 };
-use nessa_sdk::domain::effective_capabilities::value_objects::EffectiveCapabilities;
-use nessa_sdk::domain::model_metadata::value_objects::EffortLevel;
+use nessa_agent_domain::effective_capabilities::value_objects::EffectiveCapabilities;
+use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
+use nessa_agent_ports::agent_execution::providers::HarnessHostIdentity;
+use nessa_agent_ports::agent_execution::providers::{
+    AgentProvider, ApprovalMode, ProviderIdentity, ProviderOpenFuture, ProviderOpenRequest,
+};
+use nessa_agent_ports::agent_execution::traces::LocalTraceStore;
 use std::sync::atomic::AtomicUsize;
 
 struct AdaptedProvider(Arc<dyn AgentProvider>);

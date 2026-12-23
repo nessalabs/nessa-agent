@@ -4,6 +4,7 @@ use std::sync::Arc;
 use base64::Engine as _;
 use nessa_account_key::application::{Holding, Over};
 use nessa_account_key::domain::{has_hex, DEVICE_PREFIX};
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_conversation::application::artifact_kind;
 use nessa_copies::application::{
@@ -18,7 +19,6 @@ use nessa_protocol::product::generated::{
     ProductMethod, ProductParams, MAX_RUNTIME_REQUEST_ID_BYTES,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
-use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use nessa_telemetry::Run;
 use serde::Serialize;
 
