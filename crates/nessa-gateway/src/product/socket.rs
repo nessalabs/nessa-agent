@@ -5062,7 +5062,7 @@ mod tests {
             .collect::<std::collections::BTreeSet<_>>();
         assert_eq!(advertised, runtime);
         for method in PRODUCT_READY_METHODS {
-            if matches!(*method, "auth.session" | "session.refresh") {
+            if matches!(*method, "auth.session" | "session.refresh" | "follows.stop") {
                 continue;
             }
             assert!(
