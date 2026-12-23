@@ -175,7 +175,7 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   `docs/state/services/enterprise/authority-store-write.md`, controls in
   `scripts/state-docs/probes/authority-store-write.mjs`. The whole crate runs in
   the `conversation-checks` job of `local-auth.yml`, against its Postgres service.
-- ENTORG-009: `verification/eval/enterprise/stories/enterprise-of-one.ts` (status-of-one, a local gateway with native enrollment, capability `enterprise.status`); the gateway's `enterprise::tests` cover the cache, the maximum age and `status_of`.
+- ENTORG-009: `verification/eval/enterprise/stories/enterprise-of-one.ts` (status-of-one, a local gateway with native enrollment, capability `enterprise.status`); `link::tests` in `crates/nessa-enterprise` cover the cache, the maximum age and `status_of`.
 - ENTORG-015: `src/desktop/settings/enterprise/model/org-edit.test.ts` (every order of
   saves, leaves and their answers up to five steps), `src/desktop/settings/enterprise/model/enterprise-page.test.ts`
   (every order of asks, answers and failures for two gateways up to six
