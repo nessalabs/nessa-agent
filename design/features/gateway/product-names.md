@@ -13,17 +13,16 @@ plugins see comes first, because that is the part we promise.
   code and permission.
 - Work: [nessa-agent#2634](https://github.com/nessalabs/nessa-agent/issues/2634).
 
-Nothing is renamed yet. One script renames everything at once, after Saurav has
-seen this page. Screens keep the word "chat".
+Nothing is renamed yet. One script renames everything at once, after the last parts of
+the client and the gateway are in place. Screens keep the word "chat".
 
-## Four choices, for Saurav
+## Four choices, made
 
-Everything else on this page follows from what you already chose (`session`,
-`project`, `turn`) or from one rule for all calls. These four could go either
-way. The rename runs with the pick. It is a script, so another answer is a
-second run, for as long as no plugin by others exists.
+Everything else on this page follows from `session`, `project` and `turn`, which Saurav
+chose first, or from one rule for all calls. These four could go either way. Saurav chose
+the first of each on 2026-12-23, so they are final and the rename runs once.
 
-| | Pick | Or | Why the pick |
+| | Final | Not | Why |
 | --- | --- | --- | --- |
 | 1 | A plugin asks for `sessions.read` | `chats.read`, as main has it now | One word in the code. The person still reads "chats" on the setup sheet |
 | 2 | `window` and `machines`, for the screen and the computers | `workspace` and `devices`, as main has them | `devices` will mean what is signed in to a Nessa Cloud account |
