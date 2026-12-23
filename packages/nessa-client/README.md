@@ -266,6 +266,11 @@ Set `retry.maxAttempts: 1` to disable initial retries and
 `reconnect.enabled: false` to disable established-session recovery. The config is
 validated and frozen; create a new config to change settings for a new client.
 
+A temporary connection failure is a `RetryableConnectError`. It never contains a
+credential. `isLoopbackWebSocketUrl(url)` is true only when the host is a numeric
+loopback address, and throws `StageConfigError` for an address that isn't a
+WebSocket URL.
+
 Both policies use capped exponential backoff, with jitter between half and all of
 each delay ceiling. Valid server `retryAfterMs` hints can extend that delay, up to
 60 seconds. Each retry discovers the endpoint again, reloads the assigned
