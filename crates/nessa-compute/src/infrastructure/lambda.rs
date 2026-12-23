@@ -170,19 +170,18 @@ impl ComputeProvider for LambdaProvider {
             .map_err(failed)?;
         Ok(types
             .into_values()
-            .map(|offered| Offer {
-                gpu: (offered.instance_type.specs.gpus > 0)
-                    .then_some(offered.instance_type.gpu_description),
-                shape: offered.instance_type.name,
-                gpus: offered.instance_type.specs.gpus,
-                cents_per_hour: offered.instance_type.price_cents_per_hour,
-                regions: Regions::WithRoom(
-                    offered
-                        .regions_with_capacity_available
-                        .into_iter()
-                        .map(|region| region.name)
-                        .collect(),
-                ),
+            .filter_map(|offered| {
+                let gpus = offered.instance_type.specs.gpus?;
+                let regions = offered.regions_with_capacity_available;
+                Some(Offer {
+                    gpu: (gpus > 0).then_some(offered.instance_type.gpu_description),
+                    shape: offered.instance_type.name,
+                    gpus,
+                    cents_per_hour: offered.instance_type.price_cents_per_hour,
+                    regions: Regions::WithRoom(
+                        regions.into_iter().map(|region| region.name).collect(),
+                    ),
+                })
             })
             .collect())
     }

@@ -71,7 +71,7 @@ pub struct Instance {
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq)]
 pub struct Specs {
     #[serde(default, deserialize_with = "known_or")]
-    pub gpus: u16,
+    pub gpus: Option<u16>,
     #[serde(default, deserialize_with = "known_or")]
     pub vcpus: u32,
     #[serde(default, deserialize_with = "known_or")]
@@ -181,7 +181,7 @@ pub struct Filesystem {
     pub mount_point: String,
     pub region: Region,
     #[serde(default, deserialize_with = "known_or")]
-    pub is_in_use: bool,
+    pub is_in_use: Option<bool>,
     #[serde(default, deserialize_with = "known_or")]
     pub bytes_used: Option<u64>,
 }

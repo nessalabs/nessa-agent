@@ -40,6 +40,8 @@ struct Cloud {
     refusals: VecDeque<(u16, Value)>,
 }
 
+const GOES_ON: u16 = 0;
+
 type Shared = Arc<Mutex<Cloud>>;
 
 fn instance(id: &str, status: &str, tags: &Value) -> Value {
@@ -80,7 +82,7 @@ async fn serve(
     cloud
         .keys
         .push(headers["authorization"].to_str().unwrap().to_owned());
-    if let Some((status, refusal)) = cloud.refusals.pop_front() {
+    if let Some((status, refusal)) = cloud.refusals.pop_front().filter(|held| held.0 != GOES_ON) {
         return (StatusCode::from_u16(status).unwrap(), Json(refusal));
     }
     let data = match call.as_str() {
@@ -389,6 +391,20 @@ async fn spec_compute_011_a_stop_ends_the_rest_when_one_is_already_gone() {
     world.provider.stop(&ids).await.unwrap();
     assert!(world.cloud.lock().unwrap().instances.is_empty());
     world.provider.stop(&ids).await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_compute_011_a_machine_that_goes_during_the_stop_is_not_found() {
+    let world = world(NO_PACE).await;
+    let machine = active(&world).await;
+    let gone = refusal("global/object-does-not-exist");
+    world.refuse(404, gone.clone());
+    world.refuse(GOES_ON, Value::Null);
+    world.refuse(404, gone);
+    assert_eq!(
+        world.provider.stop(&[machine.id]).await,
+        Err(ComputeError::NotFound)
+    );
 }
 
 #[tokio::test]

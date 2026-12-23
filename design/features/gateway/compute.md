@@ -106,7 +106,7 @@ Lambda the next start or a stop finds both.
 - **COMPUTE-010**: At Lambda a launch carries everything a listing reads back. The account's other machines and the ones that ended are not Nessa's. Offers say the price and where there is room.
   Required scenarios: a-launch-carries-what-a-listing-reads-back, only-live-machines-of-nessas-are-listed, offers-say-price-and-where-there-is-room
 - **COMPUTE-011**: A failed call to Lambda reads as what a retry may assume: refused, not sent, or perhaps done. A stop ends the rest when one machine is already gone. Calls keep the pace Lambda allows, and a launch that waits for its turn holds up no other call.
-  Required scenarios: every-refusal-reads-as-what-a-retry-may-assume, a-stop-ends-the-rest-when-one-is-already-gone, calls-keep-lambdas-pace
+  Required scenarios: every-refusal-reads-as-what-a-retry-may-assume, a-stop-ends-the-rest-when-one-is-already-gone, a-machine-that-goes-during-the-stop-is-not-found, calls-keep-lambdas-pace
 - **COMPUTE-012**: A command at Lambda runs over SSH as the account's user. The private key is only in a file of the owner's that goes with the call. A command that never ran is told from one that may have.
   Required scenarios: a-command-runs-over-ssh-with-the-key-only-in-a-private-file, a-command-that-never-ran-is-told-from-one-that-may-have, machines-tell-their-private-address
 - **COMPUTE-013**: Connecting an account makes an SSH key of Nessa's own there. The API key goes only to an `https` address, or to this computer.

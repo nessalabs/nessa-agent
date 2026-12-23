@@ -185,7 +185,7 @@ async fn spec_compute_016_every_call_is_the_one_lambda_documents() {
     });
     answer(json!([filesystem]));
     let held = lambda.filesystems("key").await.unwrap().remove(0);
-    assert_eq!((held.is_in_use, held.bytes_used), (true, Some(7)));
+    assert_eq!((held.is_in_use, held.bytes_used), (Some(true), Some(7)));
     asked("GET /filesystems", nothing.clone());
     answer(filesystem);
     lambda
