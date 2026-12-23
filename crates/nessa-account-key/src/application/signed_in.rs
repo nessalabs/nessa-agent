@@ -35,11 +35,18 @@ pub trait SignIns: Send + Sync {
     async fn read(&self) -> Result<Option<(u64, SignIn)>, StoreProblem>;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stage {
+    Here,
+    Leaving,
+    Over,
+}
+
 struct Opening {
     number: u64,
     generation: u64,
     sign_in: SignIn,
-    over: watch::Sender<bool>,
+    stage: watch::Sender<Stage>,
 }
 
 struct Held {
@@ -58,7 +65,7 @@ impl State {
     fn ends(&mut self) {
         self.door = self.door.forgets();
         if let Some(opening) = self.held.take().and_then(|held| held.opening) {
-            opening.over.send_replace(true);
+            opening.stage.send_replace(Stage::Over);
         }
     }
 }
@@ -119,6 +126,11 @@ impl Pass {
         }
     }
 
+    pub async fn leaves(&self) {
+        let mut stage = self.opening.stage.subscribe();
+        let _ = stage.wait_for(|stage| *stage != Stage::Here).await;
+    }
+
     pub fn holds(&self) -> Result<Arc<Holding>, Over> {
         self.entrance.has(&self.opening)?;
         let mut state = hold(&self.entrance.state);
@@ -158,7 +170,7 @@ impl Holding {
 
     pub fn still(&self) -> Result<(), Over> {
         self.0.entrance.has(&self.0.opening)?;
-        if *self.0.opening.over.borrow() {
+        if *self.0.opening.stage.borrow() == Stage::Over {
             Err(Over::SignedOut)
         } else {
             Ok(())
@@ -174,10 +186,10 @@ impl Holding {
         work: impl Future<Output = Value>,
     ) -> Result<Value, Over> {
         self.still()?;
-        let mut over = self.0.opening.over.subscribe();
+        let mut stage = self.0.opening.stage.subscribe();
         let done = tokio::select! {
             biased;
-            _ = over.wait_for(|over| *over) => return Err(Over::SignedOut),
+            _ = stage.wait_for(|stage| *stage == Stage::Over) => return Err(Over::SignedOut),
             done = work => done,
         };
         self.still()?;
@@ -235,11 +247,12 @@ impl SignedIn {
         let Some(opening) = over else {
             return;
         };
+        opening.stage.send_replace(Stage::Leaving);
         if clock::timeout(WORK_ENDS_WITHIN, self.nobody_holds())
             .await
             .is_err()
         {
-            opening.over.send_replace(true);
+            opening.stage.send_replace(Stage::Over);
             let _ = clock::timeout(CANCELLED_WORK_ENDS_WITHIN, self.nobody_holds()).await;
         }
     }
@@ -310,7 +323,7 @@ impl SignedIn {
                         number,
                         generation,
                         sign_in,
-                        over: watch::Sender::new(false),
+                        stage: watch::Sender::new(Stage::Here),
                     };
                     (generation, Some(Arc::new(opening)))
                 }

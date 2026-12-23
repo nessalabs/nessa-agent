@@ -12,39 +12,13 @@ use nessa_telemetry::{send_to, ServiceAnswer};
 use reqwest::{Method, StatusCode};
 use serde::{de::DeserializeOwned, Serialize};
 use url::Url;
-use zeroize::Zeroizing;
 
-use crate::application::{Holding, KeyDirectory, KeyServices, Session, SignedIn};
+use crate::application::{Holding, KeyDirectory, KeyServices};
 use crate::domain::KeyServiceProblem;
 
 const SERVICE: &str = "nessa-pages";
 const MOST_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
 const MOST_APPROVAL_PAGES: usize = 10;
-
-pub struct ServiceAccess {
-    pub base: Url,
-    pub token: Zeroizing<String>,
-}
-
-pub trait ServiceAccesses: Send + Sync {
-    fn access(&self, session: &Session) -> Option<ServiceAccess>;
-}
-
-pub struct SignedInAccess {
-    pub base: Url,
-    pub signed_in: Arc<SignedIn>,
-}
-
-impl ServiceAccesses for SignedInAccess {
-    fn access(&self, session: &Session) -> Option<ServiceAccess> {
-        let pass = self.signed_in.present()?;
-        let holding = pass.holds().ok()?;
-        (pass.session() == session).then(|| ServiceAccess {
-            base: self.base.clone(),
-            token: holding.token().clone(),
-        })
-    }
-}
 
 pub struct HttpKeyServices {
     http: reqwest::Client,

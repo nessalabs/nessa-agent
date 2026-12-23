@@ -3,10 +3,7 @@ use std::{path::Path, sync::Arc};
 use nessa_account_key::{
     application::{AccountKeeper, AccountKeys, LockedCopies, SignedIn, World},
     infrastructure::{
-        http::{HttpKeyServices, SignedInAccess},
-        os::OsEntropy,
-        sqlite::EncryptedStore,
-        vault_codes::VaultCodes,
+        http::HttpKeyServices, os::OsEntropy, sqlite::EncryptedStore, vault_codes::VaultCodes,
     },
 };
 use nessa_auth::application::ports::Clock;
@@ -24,6 +21,7 @@ use nessa_gateway::nessa_cloud::{
 };
 use nessa_gateway::product::AccountKeyRoutes;
 use nessa_vault::application::Vault;
+use url::Url;
 
 use super::local_auth::conversation_root;
 
@@ -42,7 +40,7 @@ pub(super) struct AccountKey {
     pub(super) keys: Arc<AccountKeys>,
     pub(super) readers: Arc<ReadersOnceKnown>,
     pub(super) signed_in: Arc<SignedIn>,
-    pub(super) access: Arc<SignedInAccess>,
+    pub(super) base: Url,
     pub(super) entropy: Arc<OsEntropy>,
 }
 
@@ -62,10 +60,6 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<AccountKey> {
     })));
     let watcher: Arc<dyn CloudConnectionWatcher> = signed_in.clone();
     connections.add_watcher(Arc::downgrade(&watcher));
-    let access = Arc::new(SignedInAccess {
-        base: config.pages_url.clone(),
-        signed_in: signed_in.clone(),
-    });
     let services = match HttpKeyServices::new(config.pages_url.clone()) {
         Ok(services) => Arc::new(services),
         Err(problem) => {
@@ -119,7 +113,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<AccountKey> {
         keys,
         readers,
         signed_in,
-        access,
+        base: config.pages_url.clone(),
         entropy,
     })
 }

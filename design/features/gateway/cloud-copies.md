@@ -150,6 +150,8 @@ and the database.
 - **COPY-025**: Only the person who signed in to Nessa Cloud here sees the copies or changes them, or changes the account key. Another admin of the same gateway is refused with `forbidden` for every call about the copies and every change of the account key. They can still see the state of the account key, its computers and who waits to be let in, but not act on it. Who that person is, is kept with the sign-in. The address of a sign-in that is still waiting is shown only to the person who started it, so nobody finishes it for another. When somebody else signs in while something is read, the answer is not given. A change is made only in the sign-in it was allowed for: when somebody else signs in just before it lands, it is refused. A refused change of copies is recorded as in COPY-014, and a change of the account key refused because of who is signed in is kept in the account key's history with who asked. Both name the account the change was asked for, not the one that signed in meanwhile. Any admin can still sign this computer out or sign in as themselves, which ends the copies as COPY-005 says. The owner's terminal counts as another person than their window, as it does for chats.
   Checked in Cedar's table of requests too: `nessa_account.its_person_only`.
   Required scenarios: another-admin, only-the-person, a-new-sign-in-in-between, a-new-sign-in-while-reading, a-refused-key-change-is-kept, another-admins-window, another-admins-window-in-webkit
+- **COPY-026**: Every call about copies holds the pass of the sign-in it is made for. Once somebody is signing out no new call is made for them, except the ones that end this computer's copies.
+  Required scenarios: leaving-at-any-step-of-sending-a-copy-sends-nothing-more
 
 ## Order
 

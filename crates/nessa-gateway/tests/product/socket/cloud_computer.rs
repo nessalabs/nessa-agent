@@ -34,7 +34,7 @@ use crate::nessa_cloud::application::{
 };
 use crate::nessa_cloud::copies::application::CopyKeeper;
 use crate::nessa_cloud::copies::infrastructure::{
-    AccountCopyKeys, CloudCopyLocks, CopySignIns, StoredArtifacts,
+    AccountCopyKeys, CloudCopyLocks, CopySignIns, StoredArtifacts, WhileSignedIn,
 };
 use crate::nessa_cloud::directory::application::DevicesError;
 use crate::nessa_cloud::directory_support::{
@@ -295,7 +295,10 @@ impl Computer {
                 signed_in: signed_in.clone(),
                 base: base.clone(),
             }),
-            service: cloud.copies.clone(),
+            service: Arc::new(WhileSignedIn {
+                service: cloud.copies.clone(),
+                signed_in: signed_in.clone(),
+            }),
             keys: Arc::new(AccountCopyKeys::new(keeper.clone())),
             source: copied.clone(),
             store: records.clone(),
