@@ -72,7 +72,7 @@ impl VendorWire for super::super::Claude {
         let input = Modalities::new(true, image_input, false).expect("text modality is nonempty");
         let restrictions = BindingRestrictions::new(
             ModelFeatures::new(input, text, tools_enabled, true, false),
-            super::super::super::binding_limits(),
+            super::super::super::bundled_limits(),
         );
         let capabilities = EffectiveCapabilities::new(model, restrictions, limits)
             .map_err(|e| AgentError::Configuration(e.to_string()))?;

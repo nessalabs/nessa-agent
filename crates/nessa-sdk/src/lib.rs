@@ -7,9 +7,13 @@
 //!                    nessa-mcp-client ──▶ nessa-mcp-protocol ──▶ nessa-agent-domain
 //! ```
 //!
-//! Arrows mean "depends on". This crate holds no code of its own. Each module is
-//! a topic: it joins what the crates below say about it, so a caller never needs
-//! to know which of them holds a name.
+//! Arrows mean "depends on". A program that runs an agent needs the names at the
+//! root: [`AgentBuilder`] puts one together, and [`Agent`], [`Turn`] and
+//! [`Reviews`] are what it holds.
+//!
+//! Each module is a topic for a host that brings parts of its own. It joins what
+//! the crates below say about the topic, so a caller never needs to know which of
+//! them holds a name. The builder is the only code this crate has.
 //!
 //! What only the engine may make, because it states that the engine did
 //! something, is not here:
@@ -23,7 +27,18 @@
 // started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
-pub use nessa_agent_engine::agent_execution::agents::Agent;
+#[cfg(all(feature = "acp", feature = "sessions"))]
+mod adapters;
+#[cfg(all(feature = "acp", feature = "sessions"))]
+mod builder;
+
+#[cfg(all(feature = "acp", feature = "sessions"))]
+pub use adapters::{vendors::*, AgentProgram};
+#[cfg(all(feature = "acp", feature = "sessions"))]
+pub use builder::AgentBuilder;
+pub use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
+pub use nessa_agent_engine::handles::*;
+pub use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 
 /// For a host: opening, attaching and closing an agent, and what its queue answers.
 pub mod agents {

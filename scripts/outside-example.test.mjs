@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {
+  conversationFailures,
   cratesBuilt,
   outsideReport,
   outsiderFailures,
@@ -129,4 +130,19 @@ test("the crates that are built are counted once, without the example and test c
     outsideReport(built, 69.4),
     /builds 5 crates in 69 s.*\nOurs: 3 \(event-stream, nessa-sdk, nessa-types\)\. From others: 2\./,
   )
+})
+
+test("a run that skips a part of the conversation fails", () => {
+  const whole = "Hello there.\n[allowed: Write hello.txt]\nAllowed.\nreleased: true\n"
+  assert.deepEqual(conversationFailures(whole), [])
+  for (const part of [
+    "Hello there.",
+    "[allowed: Write hello.txt]",
+    "Allowed.",
+    "released: true",
+  ]) {
+    const [failure, ...more] = conversationFailures(whole.replace(part, ""))
+    assert.match(failure, /the conversation has no/)
+    assert.deepEqual(more, [])
+  }
 })

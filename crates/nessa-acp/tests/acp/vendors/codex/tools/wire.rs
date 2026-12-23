@@ -436,7 +436,6 @@ fn a_kind_is_not_a_tool_a_project_rule_can_name() {
     )
     .unwrap();
     let ids: Vec<_> = offered
-        .options
         .choices()
         .iter()
         .map(|option| option.id().as_str())
@@ -458,7 +457,6 @@ fn a_kind_is_not_a_tool_a_project_rule_can_name() {
     )
     .unwrap();
     let named_ids: Vec<_> = named
-        .options
         .choices()
         .iter()
         .map(|option| option.id().as_str())
