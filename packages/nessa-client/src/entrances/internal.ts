@@ -296,6 +296,11 @@ export type {
 export { docPieceBytes, fromBase64, toBase64 } from "../presentation/transfers.js"
 export type { DocKeepResult } from "../generated/product.js"
 export { storedAttachment } from "../protocol/attachment-validate.js"
+export {
+  conversationCommandFailed,
+  conversationControlUnanswered,
+  conversationRefusalText,
+} from "../application/conversation-refusals.js"
+export { endedCall } from "../application/call-errors.js"
 export { openIssueSlot } from "../presentation/issue-slots.js"
 export { mcpRemoteErrorDetails } from "../protocol/mcp-app-validate.js"
-export { conversationRefusalText } from "../application/conversation-refusals.js"

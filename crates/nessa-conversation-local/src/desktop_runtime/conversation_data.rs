@@ -1,6 +1,6 @@
 //! Whether the gateway's conversation data is still on disk, for a refused
 //! retirement to say why (ADR 221).
-use crate::desktop_runtime::application::ConversationData;
+use nessa_conversation::desktop_runtime::application::ConversationData;
 use std::{io::ErrorKind, path::PathBuf};
 
 /// The conversation root this gateway opened at startup.

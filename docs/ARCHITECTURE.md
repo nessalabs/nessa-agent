@@ -625,7 +625,8 @@ Unknown launchctl output fails closed; legacy headerless health additionally
 requires a sole matching listening PID.
 For a managed update, `crates/nessa-conversation/src/desktop_runtime/` validates the
 correlated request, closes conversation admission, joins admitted commands,
-attempts owner cleanup, and persists upgrade audit evidence. Only a successful
+attempts owner cleanup, and persists upgrade audit evidence through
+`crates/nessa-conversation-local/src/desktop_runtime/`. Only a successful
 private result, correlated to that runtime instance and synced with its directory,
 authorizes the host to unload the old service. A failed result,
 an unavailable loaded service, or a foreign listener preserves the process.
@@ -1119,7 +1120,8 @@ configuration. The gateway holds the connection to each configured MCP server
 for each harness session (ADR 344): each provider open gets a stand-in in the
 place of each server configured then — `McpServers` owns that live set, which
 can be replaced while conversations run — (`nessa mcp-relay`,
-`crates/nessa-conversation/src/mcp_servers/`);
+`crates/nessa-conversation/src/mcp_servers/`, its socket in
+`crates/nessa-conversation-local/src/mcp_servers/relay_socket.rs`);
 when a harness starts it, the SDK's `nessa_sdk::mcp::McpServers` opens a
 session of its own — the server process and the one connection to it — lists
 its tools with their MCP Apps `_meta.ui`, reads `ui://` resources, and

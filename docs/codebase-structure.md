@@ -1330,6 +1330,16 @@ crate twice, with two sets of types. `scripts/architecture/crate-includes.json`
 counts those files and the number only falls. The stores' own tests are behind
 the `own-tests` feature, so they run in their crate only.
 
+`nessa-conversation-local` holds what those ports need from this computer apart from
+the stores: `mcp_servers/config_files.rs` (`config.json` and its lock, both opened
+without blocking and refused unless they are regular files),
+`mcp_servers/settings_audit.rs`, `mcp_servers/relay_socket.rs` (the relay's Unix socket,
+whose `<socket>.lock` decides which gateway holds it, and the `mcp-relay` command's end),
+`mcp_servers/http.rs` (HTTP to a remote MCP server) and `desktop_runtime/` (the retirement
+files). Only nessa-server names it. So nessa-conversation opens no socket, sends no
+request and keeps no file of its own, and a change here compiles only this crate and
+nessa-server again.
+
 The conversation service (`crates/nessa-conversation/src/application/service/`) has one
 folder per use case. A new method goes with the use case it serves. `service.rs` keeps
 what all of them share: the service's state, how it is built, and who may see a chat.
@@ -1694,8 +1704,8 @@ and their shared `post_body` test fixture, tested in
 `tests/infrastructure/mcp/` against in-process and process fixtures. The
 gateway's `src/mcp_servers/` owns the stand-in rules, the session token and
 the resource ticket, and a user's server as stored with the edits made to
-the stored list (`domain/configured_server.rs`), the relay socket, the
-`mcp-relay` command, the
+the stored list (`domain/configured_server.rs`), the relay and the `mcp-relay`
+command's own part (their socket is in `nessa-conversation-local`), the
 grants that tie each stand-in to its conversation (each the owner's own
 grant, carrying what its stand-ins forward), the store an MCP App's
 resources wait in behind their tickets, and the view's tool UI lookup
@@ -1705,13 +1715,13 @@ resources wait in behind their tickets, and the view's tool UI lookup
 (which fits an inspection to the frame's bound) — is `application/settings.rs` over its
 ports (`application/ports.rs`), with the adapters
 `infrastructure/stored_servers.rs` (the one reader and writer of
-`agents.mcpServers`), `infrastructure/config_store.rs` (`config.json`, its
-lock and the lock's bounded wait), `infrastructure/live_set.rs` (the live set
+`agents.mcpServers`), `infrastructure/config_store.rs` (`config.json`'s
+edits and the lock's bounded wait, over the `ConfigFiles` port), `infrastructure/live_set.rs` (the live set
 over the `McpServerSet` port, and `LaunchSettings`, the one place a stored server becomes
 a launch), `infrastructure/inspector.rs` (one server started once with
 `McpOnceOpener::open_once`, read within its bounds, then stopped; tested against
 real processes in `tests/mcp_servers/inspect.rs`) and
-`infrastructure/settings_audit.rs`
+`nessa-conversation-local/src/mcp_servers/settings_audit.rs`
 ([design](design/mcp-connections.md#managing-the-stored-servers)); in
 `@nessa/client` they are `presentation/mcp-servers-api.ts`
 (`client.mcpServers`), its refusals `NessaMcpServersError`
@@ -1866,7 +1876,7 @@ and reuses a generation only for the complete desired command ([ADR 689](adr/689
 - Readiness stops waiting once three consecutive half-second checks agree the process exited and was not replaced, well inside launchd's five-second restart throttle, so a crash loop reports in about a second and a half instead of at the seventy-five-second deadline. A live process may take sixty seconds to answer and still succeeds. The port, launchd and the clock reach it through `ServiceWatch`, so the timing is tested rather than asserted: a fake advances a virtual clock when the loop sleeps and records the instant of every `launchctl print`. That covers a slow-but-healthy start keeping its whole deadline, a crash loop giving up inside two seconds, a process returning between deaths restarting the count, and the subprocess staying spaced at the liveness interval rather than running every poll. Changing any of the three constants fails those tests. The panel gets one sentence, naming the cause when the server named one, and the exit status, log tail and readiness message go to the app's log. An exit line the host cannot read resolves to unknown, which never shortens the wait; the deadline is unchanged for a process that is alive.
 - `src-tauri/src/gateway/infrastructure/macos/staging.rs` copies the bundled runtime to private immutable per-label/fingerprint directories, removes removable bundle-supplied extended attributes, syncs both cloned and byte-copied files, and verifies full-tree parity with the packaging digest before the exclusive rename. A published generation is validated before any service change. An unpublished generation is launched from the bundle first; the server advertises that launch's fingerprint only when the tree digest matches it. Its copy is published after that service is up, once the empty-cleanup `stage-runtime` plan is accepted, and surface readiness does not wait for the copy to finish. The copy is one `clonefile` of the source tree, then one thread sealing each directory (mode `0700` and the same extended-attribute normalization as a file) and each file, then `sync_all`; a volume that cannot clone copies one file at a time. Progress counts files whose `sync_all` has returned and is a host event separate from gateway startup. The host retains the latest report, and a bundled window that subscribes afterwards reads that snapshot. The injected launchd adapter remembers a successful validation only for the exact path, fingerprint and private root directory filesystem identity, so later reconciliation does not hash the full tree again; a different or replaced generation is validated normally. Existing versions are retained. A published generation's launchd arguments name that directory; an unpublished generation launches from the bundle, and its copy starts only after the data directory is prepared and the empty-cleanup `stage-runtime` plan is accepted. No search path derives from it — the gateway addresses `nessa`, `node`, the ACP entry and `nessa-mcp` absolutely, so the staged directory is on neither the service's `PATH` nor the agent's. Tests cover cache identity, cross-language Unicode/framing parity, private permissions, symlinks, rejected special entries, normalized file and directory metadata, corrupt/existing versions and interrupted attempts.
 - `src-tauri/src/gateway/infrastructure/macos/pruning.rs` collects the staged versions nothing can be running, under the same per-label lock, once the service has advertised its identity. `removable` is the whole rule and is pure: a published fingerprint directory goes only when it is neither the registered nor the running version and neither an unanswered retirement request nor an unacknowledged fence names it. `RetirementEvidence` carries `retired` for exactly that distinction: admission fencing needs only a recorded cause, while collection needs to know whether the old gateway finished and was booted out. An interrupted `.staging-` attempt goes because holding the lock means nobody is staging; every other name is left alone. `RuntimeVersions` is the directory seam, so the rule is tested without a filesystem and the real `LabelDirectory` revalidates each entry as a directory this user owns before removing it. No single entry can stop the pass: a refused removal, an entry the directory will not yield, and an entry with no valid text name are each reported and stepped over while the recognised versions beside them are still collected. Only a directory that cannot be listed at all ends the pass. What is reported is typed rather than a message string, so each line says what actually happened: a path appears only for an entry a removal was really attempted on, and a lossy rendering of an unusable name is never presented as somewhere to look. Failures are reported with their path and never reach registration's result. Reconciliations that return an error collect nothing, because the version they were replacing may still be running.
-- `crates/nessa-conversation/src/desktop_runtime/` owns validated upgrade correlation, the admission-and-cleanup retirement use case, and private request/result/audit files. A managed old gateway stays alive until it has durably acknowledged retirement; launchd performs replacement only after that acknowledgement.
+- `crates/nessa-conversation/src/desktop_runtime/` owns validated upgrade correlation, the admission-and-cleanup retirement use case; its private request/result/audit files are in `crates/nessa-conversation-local/src/desktop_runtime/`. A managed old gateway stays alive until it has durably acknowledged retirement; launchd performs replacement only after that acknowledgement.
 - `crates/nessa-server/src/composition/desktop.rs` bootstraps private local access and injects bundled provider paths. Before desktop health is published, the configured fingerprint must be both the manifest field and the packaging digest of the tree being served. Managed OpenCode launch resolution remains live in `composition/current_agent.rs`.
 - `settings.stopAgentsOnQuit` controls agent cleanup on desktop exit; launchd owns gateway lifetime independently.
 - `settings.onboarding.completed` records that first-run setup finished. `src-tauri/src/lib.rs` opens the setup window only when it is false. `panel::finish_setup` owns the whole handoff and its order — summon Nessa Panel (`ToPanel::SetupFinished` on the link, which launches the panel app when it is not running and waits until the message is on the connection), record completion, close the setup window — in the Nessa process that outlives that window; a panel that cannot be reached abandons the handoff and writes nothing, while a refused write is logged and the close still happens. `src/host/window.ts`'s `finishSetupWindow` is a single invoke of it, carrying only whether setup was finished or left (`isOnboardingCompleted`), and maps the reported steps onto the `SetupHandoff` outcomes. `src/onboarding/application/setup-recovery.ts` decides what the setup window shows when it is still there afterwards: a panel that never came up offers the handoff again, a panel that came up over a window that would not close offers only that window's close. The `Destroyed` handler in `lib.rs` is a safety net for dismissal and crashes, not the handoff's cleanup path. The debug-only tray item, in Nessa Panel, asks Nessa (`ToNessa::RestartSetup`) to clear the flag through `panel::restart_onboarding`.

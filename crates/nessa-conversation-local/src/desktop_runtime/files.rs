@@ -1,11 +1,11 @@
-use crate::desktop_runtime::{
+use nessa_auth::application::ports::Clock;
+use nessa_conversation::desktop_runtime::{
     application::{RetirementAudit, RetirementRecord, RetirementResult},
     domain::{
         validate_retirement_evidence, RetirementCause, RetirementFence, RetirementRefusal,
         RetirementRequest, RunningRuntime,
     },
 };
-use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
 use serde::{Deserialize, Deserializer};
 use serde_json::{json, Value};
@@ -285,5 +285,5 @@ impl RetirementAudit for RetirementFiles {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/desktop_runtime/files.rs"]
+#[path = "../../tests/desktop_runtime/files.rs"]
 mod tests;

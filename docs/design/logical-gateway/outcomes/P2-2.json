@@ -282,7 +282,7 @@
   {
     "id": "N11",
     "item": "Desktop retirement request/result files",
-    "sites": ["crates/nessa-conversation/src/desktop_runtime/infrastructure/files.rs"],
+    "sites": ["crates/nessa-conversation-local/src/desktop_runtime/files.rs"],
     "parts": [
       {
         "outcome": "disabled"
