@@ -19911,7 +19911,6 @@ impl ProductMethod {
         }
     }
 
-    /// How long the gateway may work on a call.
     pub const fn answered_within(self) -> TimeLimit {
         match self {
             ProductMethod::ConversationCreate => {

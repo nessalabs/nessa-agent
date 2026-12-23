@@ -59,7 +59,7 @@ Sources:
 - The window holds 16 calls of a page at a time. A call that the page gave up on, by
   its time limit or a cancel, keeps its place until the gateway answers or the
   window's own limit passes, because the page has no way to call it back.
-- The client adds about 590 KB of script to each page, parsed as it opens. A test holds it
+- The client adds about 595 KB of script to each page, parsed as it opens. A test holds it
   under a limit ([CALL-009](../client/calls.md)).
 
 ## Requirements

@@ -4,9 +4,6 @@ use nessa_product_values::TimeLimit;
 use nessa_protocol::product::generated::ProductMethod;
 use serde_json::Value;
 
-/// How long `nessa call` and `nessa mcp` wait for one call. It is never less
-/// than the wait for an app's call: the gateway holds only the methods that
-/// come through its one way in to their own limit.
 pub fn surface_call_wait(method: &str, params: &Value) -> Duration {
     let own =
         ProductMethod::parse(method).map_or(TimeLimit::Ordinary, ProductMethod::answered_within);

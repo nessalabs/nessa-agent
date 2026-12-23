@@ -51,8 +51,7 @@ impl LocalGateway {
     ) -> Result<Self, CliError> {
         Self::open(address, credential_file.to_path_buf(), caller, None)
     }
-    /// `wait` replaces how long one surface call may run before its outcome is
-    /// unknown.
+    /// `wait` is how long one surface call may run before its outcome is unknown.
     pub fn open(
         address: SocketAddr,
         credential: PathBuf,
