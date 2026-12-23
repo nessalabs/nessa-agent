@@ -29,12 +29,12 @@ tempfile = "3"
 nessa-vault = { path = "../nessa-vault" }
 nessa-builders = { path = "../nessa-builders" }
 nessa-account-key = { path = "../nessa-account-key" }
+nessa-cloud-client = { path = "../nessa-cloud-client" }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
 nessa-docs = { path = "../nessa-docs" }
 nessa-shared-docs = { path = "../nessa-shared-docs" }
 nessa-publish = { path = "../nessa-publish" }
-nessa-publish-core = { path = "../nessa-publish-core" }
 time = "0.3"
 nessa-catalog = { path = "../nessa-catalog" }
 nessa-attachments = { path = "../nessa-attachments" }
@@ -151,6 +151,8 @@ nessa-gateway-follows = { path = "../nessa-gateway-follows", features = ["contra
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-gateway-people = { path = "../nessa-gateway-people" }
 nessa-gateway-sessions = { path = "../nessa-gateway-sessions" }
+nessa-cloud-client = { path = "../nessa-cloud-client", features = ["stand-in"] }
+nessa-publish-core = { path = "../nessa-publish-core" }
 nessa-builders = { path = "../nessa-builders", features = ["stand-in"] }
 nessa-vault = { path = "../nessa-vault", features = ["test-support"] }
 nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }

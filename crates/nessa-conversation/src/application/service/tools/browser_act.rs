@@ -1231,17 +1231,22 @@ impl ConversationService {
         audit: Arc<dyn BrowserAudit>,
         link: Arc<dyn EffectLink>,
     ) {
-        let _ = self.inner.browser_acts.set(Arc::new(BrowserActs::connected(
-            policy,
-            rules,
-            Arc::new(RuntimeActClock::new()),
-            audit,
-            link,
-        )));
+        let _ = self
+            .inner
+            .tools
+            .browser_acts
+            .set(Arc::new(BrowserActs::connected(
+                policy,
+                rules,
+                Arc::new(RuntimeActClock::new()),
+                audit,
+                link,
+            )));
     }
 
     pub fn subscribe_browser_agent(&self) -> Option<BrowserAgentFeed> {
         self.inner
+            .tools
             .browser_acts
             .get()
             .cloned()
@@ -1260,6 +1265,7 @@ impl ConversationService {
     ) -> Result<Value, BrowserFailed> {
         let acts = self
             .inner
+            .tools
             .browser_acts
             .get()
             .cloned()

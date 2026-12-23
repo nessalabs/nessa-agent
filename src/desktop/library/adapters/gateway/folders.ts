@@ -145,11 +145,12 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
           gatewayId,
           artifactId: made.artifactId,
         })
-        const { artifactId, version, digest, mimeType, size, recordedAt } = first
+        const { artifactId, title, version, digest, mimeType, size, recordedAt } = first
         return {
           gatewayId,
           artifactId,
           name: made.name,
+          ...(title === undefined ? {} : { title }),
           mimeType,
           kind: "document",
           size,

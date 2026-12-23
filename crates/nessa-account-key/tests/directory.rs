@@ -2,11 +2,12 @@ mod support;
 
 use std::sync::Arc;
 
-use axum::routing::any;
-use axum::Router;
 use nessa_account_key::application::{Initiator, KeyDirectory, Status, Upkept};
 use nessa_account_key::domain::{Kept, KeyServiceProblem, OwnKey};
-use nessa_account_key::infrastructure::stand_in::{Fault, StandInDirectory, SLOWED_SECONDS};
+use nessa_account_key::infrastructure::stand_in::{
+    signs_in_at, Fault, StandInDirectory, SLOWED_SECONDS,
+};
+use nessa_cloud_client::{stand_in::Fault as CloudFault, Arrival};
 use nessa_cloud_contract::{
     AccountKeyHalves, AnswerApprovalRequest, Approval, ApprovalAnswer, ApprovalShown,
     AskForApprovalRequest, ChangeArtifactKeyRequest, CloseApprovalRequest, KeyRef, KeyUse,
@@ -14,15 +15,15 @@ use nessa_cloud_contract::{
     ShowApprovalRequest,
 };
 use nessa_cloud_sealing::{approval_promise, to_text, AccountSecret, ApprovalNonce, Asking};
-use support::served::{over_http, serve, served, TOKEN};
+use support::served::{cloud, over, served};
 use support::{account, device, order, order_by, Cloud, OsEntropy};
 
 fn request(number: u8) -> String {
     format!("request_{number:032x}")
 }
 
-async fn both(stand_in: Arc<StandInDirectory>) -> [Arc<dyn KeyDirectory>; 2] {
-    [stand_in.clone(), served(stand_in).await]
+fn both(stand_in: Arc<StandInDirectory>) -> [Arc<dyn KeyDirectory>; 2] {
+    [stand_in.clone(), served(stand_in)]
 }
 
 #[tokio::test]
@@ -30,7 +31,7 @@ async fn an_account_key_is_stored_once_and_changed_by_revision() {
     for at in 0..2 {
         let cloud = Cloud::new();
         let laptop = cloud.device(1, 1, Some(1));
-        let to = &both(laptop.directory.clone()).await[at];
+        let to = &both(laptop.directory.clone())[at];
         assert_eq!(to.account_key().await, Ok(None));
         assert_eq!(to.account_public_key(&account(1), None).await, Ok(None));
         let keys = laptop.keys_over(to.clone());
@@ -66,7 +67,7 @@ async fn an_account_key_is_stored_once_and_changed_by_revision() {
 async fn an_approval_goes_asked_answered_shown_and_closed() {
     for at in 0..2 {
         let cloud = Cloud::new();
-        let to = &both(cloud.service.directory(&account(1))).await[at];
+        let to = &both(cloud.service.directory(&account(1)))[at];
         let nonce = ApprovalNonce::random(&OsEntropy).unwrap();
         let sealing = support::half(3);
         let ask = AskForApprovalRequest {
@@ -158,7 +159,7 @@ async fn artifact_keys_are_listed_in_pages_and_change_by_revision() {
     for at in 0..2 {
         let cloud = Cloud::new();
         let laptop = cloud.first_device(1, 1, 1).await;
-        let to = &both(laptop.directory.clone()).await[at];
+        let to = &both(laptop.directory.clone())[at];
         let mut made = Vec::new();
         for _ in 0..5 {
             made.push(
@@ -238,7 +239,7 @@ async fn artifact_keys_are_listed_in_pages_and_change_by_revision() {
 async fn every_failure_reads_the_same_over_the_network() {
     let cloud = Cloud::new();
     let stand_in = cloud.service.directory(&account(1));
-    for to in both(stand_in.clone()).await {
+    for to in both(stand_in.clone()) {
         for (fault, problem) in [
             (Fault::Offline, KeyServiceProblem::Unavailable),
             (Fault::AnswerLost, KeyServiceProblem::Unavailable),
@@ -258,47 +259,44 @@ async fn every_failure_reads_the_same_over_the_network() {
 }
 
 #[tokio::test]
-async fn an_answer_that_is_not_the_services_is_refused_and_bounded() {
-    let huge = serve(Router::new().fallback(any(|| async { vec![b' '; 3 * 1024 * 1024] }))).await;
-    let page = serve(Router::new().fallback(any(|| async { "<html></html>" }))).await;
-    let broken = serve(Router::new().fallback(any(|| async {
-        (axum::http::StatusCode::BAD_GATEWAY, "<html></html>")
-    })))
-    .await;
-    let moved = serve(Router::new().fallback(any(|| async {
-        axum::response::Redirect::temporary("http://127.0.0.1:1/")
-    })))
-    .await;
-    for (base, problem) in [
-        (huge, KeyServiceProblem::Malformed),
-        (page, KeyServiceProblem::Malformed),
-        (broken, KeyServiceProblem::Unavailable),
-        (moved, KeyServiceProblem::Malformed),
-        (
-            "http://127.0.0.1:1".to_owned(),
-            KeyServiceProblem::Unavailable,
-        ),
+async fn an_answer_that_is_not_the_services_is_refused() {
+    let laptop = Cloud::new().device(1, 1, Some(1));
+    let cloud = cloud(laptop.directory.clone());
+    let to = over(&cloud, signs_in_at(&cloud, &account(1), &device(1)));
+    let page = |status| {
+        CloudFault::Says(Arrival {
+            status,
+            body: b"<html></html>".to_vec(),
+        })
+    };
+    for (fault, problem) in [
+        (CloudFault::AnswerTooLarge, KeyServiceProblem::Malformed),
+        (page(200), KeyServiceProblem::Malformed),
+        (page(302), KeyServiceProblem::Malformed),
+        (page(502), KeyServiceProblem::Unavailable),
+        (CloudFault::NeverLeaves, KeyServiceProblem::Unavailable),
     ] {
-        let to = over_http(&base, TOKEN);
+        cloud.next([fault]);
         assert_eq!(to.account_key().await, Err(problem));
     }
 }
 
 #[tokio::test]
-async fn a_wrong_token_or_a_path_in_an_id_goes_nowhere() {
-    let cloud = Cloud::new();
-    let laptop = cloud.first_device(1, 1, 1).await;
-    let base = serve(support::served::router(laptop.directory.clone())).await;
-    assert_eq!(
-        over_http(&base, "another").account_key().await,
-        Err(KeyServiceProblem::SignInRequired)
-    );
-    let to = over_http(&base, TOKEN);
+async fn an_ended_sign_in_or_a_path_in_an_id_goes_nowhere() {
+    let laptop = Cloud::new().first_device(1, 1, 1).await;
+    let cloud = cloud(laptop.directory.clone());
+    let sign_in = signs_in_at(&cloud, &account(1), &device(1));
+    let to = over(&cloud, sign_in.clone());
     assert_eq!(
         to.account_public_key("..", None).await,
         Err(KeyServiceProblem::Refused)
     );
     assert_eq!(to.account_public_key("../account", None).await, Ok(None));
+    cloud.remove(sign_in.token.sign_in());
+    assert_eq!(
+        to.account_key().await,
+        Err(KeyServiceProblem::SignInRequired)
+    );
 }
 
 #[tokio::test]
@@ -306,8 +304,8 @@ async fn a_whole_life_runs_over_the_network() {
     let cloud = Cloud::new();
     let laptop = cloud.device(1, 1, Some(1));
     let desktop = cloud.device(1, 2, None);
-    let here = laptop.keys_over(served(laptop.directory.clone()).await);
-    let there = desktop.keys_over(served(desktop.directory.clone()).await);
+    let here = laptop.keys_over(served(laptop.directory.clone()));
+    let there = desktop.keys_over(served(desktop.directory.clone()));
     here.create(order(&here)).await.unwrap();
     let key = here
         .artifact_key_for(
@@ -352,7 +350,7 @@ async fn a_whole_life_runs_over_the_network() {
 
 #[test]
 fn no_secret_is_printed() {
-    let mut next = Kept::new(&OsEntropy).unwrap();
+    let mut next = Kept::default();
     let secret = AccountSecret::from_bytes(zeroize::Zeroizing::new([171; 32]));
     next.starts_with(OwnKey {
         version: 1,

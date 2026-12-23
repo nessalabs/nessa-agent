@@ -206,12 +206,29 @@ pub(in crate::application::service) async fn committed_mode(
 const RESUME_CONCURRENCY: usize = 32;
 
 impl ConversationService {
+    /// Whether the conversation has turns a restart or a failure left owed,
+    /// which the next opening resumes. Asked of the durable marks, not of
+    /// the copy resumption keeps, which is filled only after start.
+    pub(in crate::application::service) async fn owes_turns(
+        &self,
+        id: &ConversationId,
+    ) -> Result<bool, ConversationError> {
+        let Some(marks) = self.inner.sending.unfinished_turns.get() else {
+            return Ok(false);
+        };
+        Ok(marks
+            .marked()
+            .await?
+            .iter()
+            .any(|mark| mark.conversation_id == *id))
+    }
+
     /// Bind where conversations with unfinished turns are marked, and how
     /// long a failure's retry waits. A second bind is ignored. Unbound,
     /// nothing is marked and nothing is resumed.
     pub fn bind_unfinished_turns(&self, marks: Arc<dyn UnfinishedTurns>, backoff: FailureBackoff) {
-        if self.inner.unfinished_turns.set(marks).is_ok() {
-            let _ = self.inner.failure_backoff.set(backoff);
+        if self.inner.sending.unfinished_turns.set(marks).is_ok() {
+            let _ = self.inner.sending.failure_backoff.set(backoff);
         }
     }
 
@@ -226,12 +243,12 @@ impl ConversationService {
     /// # Errors
     /// The store's error when the marks cannot be read at all.
     pub async fn resume_unfinished(&self) -> Result<usize, ConversationError> {
-        if self.inner.unfinished_turns.get().is_none() {
+        if self.inner.sending.unfinished_turns.get().is_none() {
             return Ok(0);
         }
         let loaded = self.load_unfinished_marks().await?;
         let (due, count) = (loaded.due.clone(), loaded.count);
-        self.inner.retry_scheduled.notify_one();
+        self.inner.sending.retry_scheduled.notify_one();
         stream::iter(due)
             .for_each_concurrent(RESUME_CONCURRENCY, |id| async move {
                 if self.inner.retirement.get().is_some() {
@@ -254,9 +271,10 @@ impl ConversationService {
         &self,
     ) -> Result<&LoadedMarks, ConversationError> {
         self.inner
+            .sending
             .loaded_marks
             .get_or_try_init(|| async {
-                let Some(marks) = self.inner.unfinished_turns.get() else {
+                let Some(marks) = self.inner.sending.unfinished_turns.get() else {
                     return Ok(LoadedMarks::default());
                 };
                 let marked = marks.marked().await?;
@@ -295,10 +313,15 @@ impl ConversationService {
                 None
             }
         };
-        let spent = self.inner.failure_backoff.get().is_some_and(|backoff| {
-            self.marked(id)
-                .is_some_and(|retry| retry.failures >= backoff.attempts)
-        });
+        let spent = self
+            .inner
+            .sending
+            .failure_backoff
+            .get()
+            .is_some_and(|backoff| {
+                self.marked(id)
+                    .is_some_and(|retry| retry.failures >= backoff.attempts)
+            });
         if spent {
             tracing::warn!(conversation_id = %id, "a conversation that cannot take its retry is left to its next opening");
             self.inner.records.with(id, |kept| {
@@ -375,7 +398,7 @@ impl ConversationService {
         id: &ConversationId,
         live: Arc<LiveConversation>,
     ) -> bool {
-        if self.inner.unfinished_turns.get().is_none() || self.marked(id).is_none() {
+        if self.inner.sending.unfinished_turns.get().is_none() || self.marked(id).is_none() {
             return false;
         }
         let _ = live.join_attachment_owner().await;
@@ -689,7 +712,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
     ) -> Result<(), ConversationError> {
-        let Some(marks) = self.inner.unfinished_turns.get() else {
+        let Some(marks) = self.inner.sending.unfinished_turns.get() else {
             return Ok(());
         };
         if self.marked(id).is_some() {
@@ -725,7 +748,7 @@ impl ConversationService {
         let Some(live) = self.park_after_turn(id, live).await else {
             return;
         };
-        if self.inner.unfinished_turns.get().is_none()
+        if self.inner.sending.unfinished_turns.get().is_none()
             || self.inner.retirement.get().is_some()
             || self.marked(id).is_none()
         {
@@ -859,8 +882,8 @@ impl ConversationService {
         failed: bool,
     ) {
         let (Some(marks), Some(backoff)) = (
-            self.inner.unfinished_turns.get(),
-            self.inner.failure_backoff.get(),
+            self.inner.sending.unfinished_turns.get(),
+            self.inner.sending.failure_backoff.get(),
         ) else {
             return;
         };
@@ -884,7 +907,7 @@ impl ConversationService {
                 };
             }
         });
-        self.inner.retry_scheduled.notify_one();
+        self.inner.sending.retry_scheduled.notify_one();
         // A window already showing the failure learns when the try is due.
         self.inner.live_changes.publish(id);
     }
@@ -895,7 +918,7 @@ impl ConversationService {
     /// retries are taken a few at a time, as the startup sweep takes marks.
     pub async fn run_failure_retries(&self) {
         loop {
-            let scheduled = self.inner.retry_scheduled.notified();
+            let scheduled = self.inner.sending.retry_scheduled.notified();
             tokio::pin!(scheduled);
             scheduled.as_mut().enable();
             if self.inner.retirement.get().is_some() {
@@ -950,7 +973,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
     ) -> Result<(), ConversationError> {
-        if self.inner.unfinished_turns.get().is_none() {
+        if self.inner.sending.unfinished_turns.get().is_none() {
             return Ok(());
         }
         self.drop_mark(id).await
@@ -962,7 +985,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
     ) -> Result<(), ConversationError> {
-        let Some(marks) = self.inner.unfinished_turns.get() else {
+        let Some(marks) = self.inner.sending.unfinished_turns.get() else {
             return Ok(());
         };
         marks.clear(id).await?;
@@ -977,7 +1000,7 @@ impl ConversationService {
     /// follows. The history says which turn is owed; only this says a try
     /// will follow.
     pub fn failure_retry(&self, id: &ConversationId) -> Option<FailureRetry> {
-        self.inner.failure_backoff.get()?;
+        self.inner.sending.failure_backoff.get()?;
         if self.inner.retirement.get().is_some() {
             return None;
         }

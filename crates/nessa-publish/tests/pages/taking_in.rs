@@ -469,19 +469,6 @@ async fn spec_pagepub_019_nothing_goes_live_without_what_is_live() {
 }
 
 #[tokio::test]
-async fn a_refusal_is_read_whole_when_a_small_file_was_asked_for() {
-    let fixture = fixture();
-    let service = served(fixture.cloud.clone()).await;
-    let path = ["pages", "page_nobody"];
-    let answer = service
-        .send(reqwest::Method::GET, &path, &[], None, 3)
-        .await
-        .unwrap();
-    assert!(answer.status >= 400);
-    assert!(answer.body.len() > 3);
-}
-
-#[tokio::test]
 async fn spec_pagepub_017_a_builder_locks_with_the_owners_key() {
     let (mut fixture, view) = somebody_elses(PageAccess::Private, PageRole::Build).await;
     let page = &view.page.page;

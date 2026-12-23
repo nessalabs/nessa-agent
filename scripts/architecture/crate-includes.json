@@ -14,6 +14,10 @@
       "files": 63
     },
     {
+      "from": "crates/nessa-gateway/tests/product/socket/cloud_computer.rs",
+      "to": "crates/nessa-copies/tests/copies/served.rs"
+    },
+    {
       "from": "crates/nessa-mcp-authorization/src/infrastructure/mod.rs",
       "to": "crates/nessa-local-storage/tests/support/physical_operation.rs"
     },

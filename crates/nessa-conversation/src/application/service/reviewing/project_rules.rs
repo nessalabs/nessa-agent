@@ -323,25 +323,25 @@ pub fn format_stale_rule_basis(refusal: &RuleBasisRefusal) -> Value {
 
 impl ConversationService {
     pub fn subscribe_rule_changes(&self) -> tokio::sync::broadcast::Receiver<RuleChangeNotice> {
-        self.inner.rule_changes.subscribe()
+        self.inner.reviewing.rule_changes.subscribe()
     }
 
     pub fn bind_decision_helper_hook(&self, hook: Arc<dyn DecisionHelperHook>) {
-        let _ = self.inner.decision_helper_hook.set(hook);
+        let _ = self.inner.reviewing.decision_helper_hook.set(hook);
     }
 
     pub(in crate::application::service) fn notify_decision_explained(
         &self,
         event: DecisionExplainedEvent,
     ) {
-        if let Some(hook) = self.inner.decision_helper_hook.get() {
+        if let Some(hook) = self.inner.reviewing.decision_helper_hook.get() {
             hook.on_decision_explained(event);
         }
-        self.inner.owed_helper_turns_wakeup.notify_one();
+        self.inner.reviewing.owed_helper_turns_wakeup.notify_one();
     }
 
     fn notify_rule_confirmed(&self, event: RuleConfirmedEvent) {
-        if let Some(hook) = self.inner.decision_helper_hook.get() {
+        if let Some(hook) = self.inner.reviewing.decision_helper_hook.get() {
             hook.on_rule_confirmed(event.clone());
         }
         let service = self.clone();
@@ -370,7 +370,7 @@ impl ConversationService {
     ) -> Result<ResolvedProject, ConversationError> {
         if project_id == ChannelId::DEFAULT {
             let person = self.project_person(caller)?;
-            let coordinator_id = match self.inner.channels.store() {
+            let coordinator_id = match self.channel_store() {
                 Some(channels) => channels
                     .default_coordinator(&caller.organization_id, &person)
                     .await
@@ -387,7 +387,7 @@ impl ConversationService {
             });
         }
         let channel_id = ChannelId::new(project_id).map_err(|_| ConversationError::InvalidInput)?;
-        let Some(channels) = self.inner.channels.store() else {
+        let Some(channels) = self.channel_store() else {
             return Err(ConversationError::ChannelNotFound);
         };
         let Some(channel) = channels.get(&channel_id).await? else {
@@ -1242,7 +1242,7 @@ impl ConversationService {
             (None, record_owner.clone(), None)
         } else {
             let channel_id = ChannelId::new(project_id).ok()?;
-            let channels = self.inner.channels.store()?;
+            let channels = self.channel_store()?;
             let channel = channels.get(&channel_id).await.ok().flatten()?;
             if channel.owner().organization() != organization {
                 return None;
@@ -1675,7 +1675,7 @@ impl ConversationService {
                 base_rev,
             )
             .await?;
-        self.inner.screening_wakeup.notify_one();
+        self.inner.reviewing.screening_wakeup.notify_one();
         let notice_project = project_id.unwrap_or_else(|| ChannelId::DEFAULT.to_owned());
         self.broadcast_rule_change(
             &caller.organization_id,
@@ -1712,7 +1712,7 @@ impl ConversationService {
                 OwnerRef::Person(p) => p,
                 OwnerRef::Group(_) => &principal_id,
             };
-            let coordinator_id = match self.inner.channels.store() {
+            let coordinator_id = match self.channel_store() {
                 Some(channels) => channels
                     .default_coordinator(organization, person)
                     .await
@@ -1722,7 +1722,7 @@ impl ConversationService {
             };
             (coordinator_id, None)
         } else {
-            match (ChannelId::new(project_id).ok(), self.inner.channels.store()) {
+            match (ChannelId::new(project_id).ok(), self.channel_store()) {
                 (Some(channel_id), Some(channels)) => {
                     match channels.get(&channel_id).await.ok().flatten() {
                         Some(channel) => (
@@ -1792,14 +1792,14 @@ impl ConversationService {
         rule_id: Option<String>,
         rev: u64,
     ) {
-        let _ = self.inner.rule_changes.send(RuleChangeNotice {
+        let _ = self.inner.reviewing.rule_changes.send(RuleChangeNotice {
             organization_id: organization_id.clone(),
             project_id: project_id.to_owned(),
             owner_principal: owner_principal.clone(),
             rule_id,
             rev,
         });
-        self.inner.auto_pick_wakeup.notify_one();
+        self.wake_auto_pick();
         if let Ok(waiting) = self
             .inner
             .summaries

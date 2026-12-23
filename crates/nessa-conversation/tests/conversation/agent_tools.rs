@@ -1155,7 +1155,7 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     // The sends above report back into the source. Let those land, so the
     // refusal below meets no other command of the same person.
     tokio::time::timeout(TURN_HOLD_HANG, async {
-        while service.inner.thread_reports.waiting() > 0 {
+        while service.inner.sending.thread_reports.waiting() > 0 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
@@ -1406,7 +1406,7 @@ async fn reports_until(
                 .map(|record| record.request.user_message.text_str().to_owned())
                 .filter(|text| text.starts_with("[Thread report]"))
                 .collect();
-            if reports.len() >= count && service.inner.thread_reports.waiting() == 0 {
+            if reports.len() >= count && service.inner.sending.thread_reports.waiting() == 0 {
                 return reports;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -1554,7 +1554,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         .as_str()
         .unwrap()
         .to_owned();
-    assert_eq!(service.inner.thread_reports.waiting(), 1);
+    assert_eq!(service.inner.sending.thread_reports.waiting(), 1);
     drop(release_worker);
     let reports = reports_after(&service, &source, 1, 2).await;
     assert_eq!(reports.len(), 2, "{reports:?}");
@@ -1670,7 +1670,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         3
     );
     assert_eq!(
-        service.inner.thread_reports.waiting(),
+        service.inner.sending.thread_reports.waiting(),
         1,
         "the owed request has not been reported as cancelled"
     );
@@ -3655,7 +3655,7 @@ async fn a_start_reading_a_report_this_run_saved_leaves_it_to_its_send() {
     store.release.add_permits(1);
     assert_eq!(registering.await.unwrap(), ReportRegistration::Registered);
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(service.inner.thread_reports.waiting(), 1);
+    assert_eq!(service.inner.sending.thread_reports.waiting(), 1);
     assert_eq!(
         store.pending().await.unwrap().len(),
         1,
@@ -3715,7 +3715,7 @@ async fn a_second_registration_of_a_report_at_once_does_not_mark_it_restored() {
     service.turns_ended(&worker);
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(
-        service.inner.thread_reports.waiting(),
+        service.inner.sending.thread_reports.waiting(),
         1,
         "a turn not yet sent is not reported interrupted"
     );

@@ -99,6 +99,7 @@ export type Part =
       readonly artifactId: string
       readonly version: number
       readonly name: string
+      readonly title?: string
       readonly digest: string
       readonly mimeType: string
       readonly size: number

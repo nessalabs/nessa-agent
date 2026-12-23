@@ -334,7 +334,7 @@ pub(crate) const MAX_LIST_PAGES: usize = 64;
 /// rest of the protocol's bound, about 5,000 of those, is one busy person's
 /// store. 16 MiB is the ceiling `AcpConfig` allows any frame, about 78,000
 /// sessions, read once, only for a delete.
-pub(crate) const MAX_LISTING_FRAME_BYTES: usize = 16 * 1024 * 1024;
+pub(crate) const MAX_LISTING_FRAME_BYTES: usize = AcpConfig::MAX_FRAME_BYTES;
 
 /// The most values and keys one frame on this connection may hold. A Claude
 /// session is nine; this keeps pace with [`MAX_LISTING_FRAME_BYTES`] for such

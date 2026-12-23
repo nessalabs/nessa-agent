@@ -79,6 +79,11 @@
   color: var(--desktop-muted);
 }
 
+.artifact-tab-chat-about > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .artifact-tab-chat-about small {
   display: block;
   color: var(--desktop-muted);

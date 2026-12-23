@@ -422,7 +422,10 @@
   {
     "id": "A10",
     "item": "`admission` RwLock, `drain`, `stops`, `retired`",
-    "sites": ["crates/nessa-conversation/src/application/service.rs"],
+    "sites": [
+      "crates/nessa-conversation/src/application/service.rs",
+      "crates/nessa-conversation/src/application/service/reading.rs"
+    ],
     "parts": [
       {
         "outcome": "leader",

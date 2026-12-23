@@ -1,5 +1,3 @@
-mod http;
-mod vault;
+mod devices;
 
-pub use http::SignedDevicesHttpClient;
-pub use vault::VaultDirectoryStore;
+pub use devices::CloudDevices;

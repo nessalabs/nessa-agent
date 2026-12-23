@@ -58,7 +58,7 @@ const box = {
   createdAtMs: 1,
   updatedAtMs: 2,
 }
-const account = { userId: "u", tier: "free", expiresAt: 1 }
+const account = { account: "a" }
 const hook = {
   hookId: chat,
   label: "l",
