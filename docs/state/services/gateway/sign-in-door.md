@@ -11,6 +11,8 @@ sources:
   - crates/nessa-account-key-core/src/sign_in_door.rs
   - crates/nessa-account-key/src/application/signed_in.rs
   - crates/nessa-gateway/src/nessa_cloud/application/connections.rs
+  - crates/nessa-gateway/src/nessa_cloud/application/held.rs
+  - crates/nessa-gateway/src/nessa_cloud/application/sign_ins.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SignInDoor.tla
@@ -74,7 +76,9 @@ stateDiagram-v2
 When the vault can't forget it, the same person stays signed in, with a new pass.
 
 A read of the vault that began before the door was shut opens nothing, also when
-it ends after the sign-out.
+it ends after the sign-out. Whoever waits for such a read stops waiting when
+the door is shut, so work that keeps a lock while it reads can't hold up the
+sign-out that needs that lock.
 
 Who asks for something while the door is shut is told that nobody is signed in.
 A change is refused on record, with the account that is leaving.
@@ -102,8 +106,12 @@ takes one step away and breaks a rule.
 - Work that ignores being told to stop. `HeldSignInStays` doesn't hold for it. After 12 seconds the sign-out goes on
   without it. It can't write to the stores, and nobody gets its answer. What it
   already sent can still arrive.
-- Reading and sending copies, live documents, publishing, the device list, hooks and usage. They
-  don't hold a pass yet and keep their own checks.
+- A change that is refused while a sign-out is under way, before anything has read
+  that sign-in since the vault was opened. It isn't on record, because nobody has
+  asked who is leaving.
+- What each feature does with its pass. Reading and sending copies, live
+  documents, publishing, the device list, web hooks and usage all hold one. Their
+  own tests sign out while they work.
 
 ## Further reading
 

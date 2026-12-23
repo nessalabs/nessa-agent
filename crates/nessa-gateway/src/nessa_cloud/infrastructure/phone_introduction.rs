@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use nessa_account_key::application::SignedIn;
 use nessa_auth::application::{pairing::VerifiedIntroduction, ports::PortFuture};
 use nessa_auth::domain::pairing::{DeviceKey, IntroductionRefusal};
 use nessa_device_pairing::application::{
@@ -15,24 +16,19 @@ use nessa_protocol::nessa_cloud::{
 };
 use nessa_protocol::pairing::wire::AccountIntroduction;
 
-use crate::nessa_cloud::application::{
-    CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCaller, NessaCloudConnections,
-};
+use crate::nessa_cloud::application::{CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCaller};
 use crate::nessa_cloud::domain::IssuerPublicKey;
 
 pub const INTRODUCTION_CLOCK_SKEW_MS: u64 = 300_000;
 
 pub struct CloudIntroductionVerifier {
     issuer: IssuerPublicKey,
-    connections: Arc<NessaCloudConnections>,
+    signed_in: Arc<SignedIn>,
 }
 
 impl CloudIntroductionVerifier {
-    pub fn new(issuer: IssuerPublicKey, connections: Arc<NessaCloudConnections>) -> Self {
-        Self {
-            issuer,
-            connections,
-        }
+    pub fn new(issuer: IssuerPublicKey, signed_in: Arc<SignedIn>) -> Self {
+        Self { issuer, signed_in }
     }
 
     async fn check(
@@ -68,8 +64,9 @@ impl CloudIntroductionVerifier {
         validate_name(&wire.device_name).map_err(|_| IntroductionRefusal::Invalid)?;
         validate_platform(DeviceKind::Phone, &wire.platform)
             .map_err(|_| IntroductionRefusal::Invalid)?;
-        match self.connections.current_connection().await {
-            Ok(Some((_, connection))) if connection.account().user_id() == claims.user_id => {}
+        match self.signed_in.pass().await {
+            Ok(Some(pass)) if pass.session().account == claims.user_id => {}
+            Ok(None) if self.signed_in.is_ending() => return Err(IntroductionRefusal::Unavailable),
             Ok(_) => return Err(IntroductionRefusal::NotThisAccount),
             Err(_) => return Err(IntroductionRefusal::Unavailable),
         }

@@ -38,21 +38,14 @@ async fn leaves_at_every_step(
 
 #[tokio::test]
 async fn spec_keyrun_013_leaving_at_any_step_of_a_look_at_the_account_shows_nothing_later() {
-    let (_, first, _, plan) = a_computer_with_copies().await;
-    let device = first.device();
-    let looks = [
-        ("accountKey.status", json!({})),
-        ("accountKey.devices", json!({})),
-        ("accountKey.approvals", json!({})),
-        ("copies.status", json!({})),
-        ("copies.computers", json!({})),
-        ("copies.list", json!({"computerId": device})),
-        ("copies.find", json!({"artifactIds": [plan.to_string()]})),
-    ];
-    for (method, params) in looks {
-        let left = leaves_at_every_step(&first, method, |_| params.clone()).await;
-        let asks_the_slow_service = method.starts_with("accountKey.");
-        assert!(left > 0 || !asks_the_slow_service, "{method}");
+    let (_, first, _, _) = a_computer_with_copies().await;
+    for method in [
+        "accountKey.status",
+        "accountKey.devices",
+        "accountKey.approvals",
+    ] {
+        let left = leaves_at_every_step(&first, method, |_| json!({})).await;
+        assert!(left > 0, "{method}");
     }
 }
 
@@ -95,4 +88,30 @@ async fn spec_keyrun_013_leaving_at_any_step_of_a_change_ends_it_on_record() {
     assert!(left > 0);
     let on = |step: usize| json!({"requestId": format!("on-{step}"), "on": step.is_multiple_of(2)});
     assert!(leaves_at_every_step(&first, "copies.set", on).await > 0);
+}
+
+#[tokio::test]
+async fn spec_copy_026_leaving_at_any_step_of_sending_a_copy_sends_nothing_more() {
+    let (clouds, first, _, _) = a_computer_with_copies().await;
+    first.service.each_way_takes(ONE_WAY);
+    let mut left = 0;
+    for step in 0..MOST_STEPS {
+        first.signs_in().await;
+        first.turns_copies_on(&format!("on-{step}")).await;
+        first.writes(&format!("{step}.md"), "more").await;
+        first.copies.copies.look_now();
+        let sent = Cell::new(0);
+        let copies = first.copies.copies.clone();
+        let run = signs_out_at(step, async { copies.work().await }, async {
+            first.signs_out().await.unwrap();
+            sent.set(clouds.copies.faults.calls());
+        })
+        .await;
+        if run.signed_out == SignedOut::NotReached {
+            break;
+        }
+        left = step + 1;
+        assert_eq!(clouds.copies.faults.calls(), sent.get(), "step {step}");
+    }
+    assert!(left > 0);
 }

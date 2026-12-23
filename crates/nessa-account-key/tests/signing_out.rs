@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use nessa_account_key::application::{Over, Session, SignIn, SignIns, SignedIn, StoreProblem};
 use nessa_account_key::infrastructure::stand_in::{Pause, StandInSignIns};
 use support::{account, device, sign_in};
-use tokio::time::{sleep, Instant};
+use tokio::time::{sleep, timeout, Instant};
 
 fn session(person: u8) -> Session {
     Session {
@@ -142,8 +142,22 @@ async fn spec_keyrun_013_a_sign_in_read_before_signing_out_gives_no_pass_during_
     assert!(pass.unwrap().is_none());
 }
 
-#[tokio::test]
-async fn spec_keyrun_013_a_sign_in_read_before_signing_out_gives_no_pass_after_it() {
+#[tokio::test(start_paused = true)]
+async fn spec_keyrun_013_signing_out_frees_who_waits_to_read_the_sign_in() {
+    let slow = Arc::new(SlowSignIns {
+        pause: Pause::default(),
+        waits: AtomicBool::new(true),
+    });
+    let signed_in = SignedIn::new(slow.clone());
+    let (pass, ()) = tokio::join!(timeout(Duration::from_secs(1), signed_in.pass()), async {
+        slow.pause.reached.notified().await;
+        signed_in.ends().await;
+    });
+    assert!(pass.expect("still waits").unwrap().is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_keyrun_013_a_sign_in_read_before_signing_out_is_forgotten_after_it() {
     let slow = Arc::new(SlowSignIns {
         pause: Pause::default(),
         waits: AtomicBool::new(true),
@@ -153,7 +167,10 @@ async fn spec_keyrun_013_a_sign_in_read_before_signing_out_gives_no_pass_after_i
         slow.pause.reached.notified().await;
         signed_in.ends().await;
         signed_in.changes();
+        tokio::task::yield_now().await;
         slow.pause.go_on.notify_one();
     });
-    assert_eq!(pass.unwrap().unwrap().session(), &session(2));
+    assert!(pass.unwrap().is_none());
+    let now = signed_in.pass().await.unwrap().unwrap();
+    assert_eq!(now.session(), &session(2));
 }

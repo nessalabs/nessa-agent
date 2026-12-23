@@ -35,11 +35,18 @@ pub trait SignIns: Send + Sync {
     async fn read(&self) -> Result<Option<(u64, SignIn)>, StoreProblem>;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stage {
+    Here,
+    Leaving,
+    Over,
+}
+
 struct Opening {
     number: u64,
     generation: u64,
     sign_in: SignIn,
-    over: watch::Sender<bool>,
+    stage: watch::Sender<Stage>,
 }
 
 struct Held {
@@ -58,7 +65,7 @@ impl State {
     fn ends(&mut self) {
         self.door = self.door.forgets();
         if let Some(opening) = self.held.take().and_then(|held| held.opening) {
-            opening.over.send_replace(true);
+            opening.stage.send_replace(Stage::Over);
         }
     }
 }
@@ -67,6 +74,7 @@ struct Entrance {
     sign_ins: Arc<dyn SignIns>,
     state: Mutex<State>,
     left: Notify,
+    shuts: Notify,
 }
 
 pub struct SignedIn {
@@ -119,6 +127,11 @@ impl Pass {
         }
     }
 
+    pub async fn leaves(&self) {
+        let mut stage = self.opening.stage.subscribe();
+        let _ = stage.wait_for(|stage| *stage != Stage::Here).await;
+    }
+
     pub fn holds(&self) -> Result<Arc<Holding>, Over> {
         self.entrance.has(&self.opening)?;
         let mut state = hold(&self.entrance.state);
@@ -158,7 +171,7 @@ impl Holding {
 
     pub fn still(&self) -> Result<(), Over> {
         self.0.entrance.has(&self.0.opening)?;
-        if *self.0.opening.over.borrow() {
+        if *self.0.opening.stage.borrow() == Stage::Over {
             Err(Over::SignedOut)
         } else {
             Ok(())
@@ -174,10 +187,10 @@ impl Holding {
         work: impl Future<Output = Value>,
     ) -> Result<Value, Over> {
         self.still()?;
-        let mut over = self.0.opening.over.subscribe();
+        let mut stage = self.0.opening.stage.subscribe();
         let done = tokio::select! {
             biased;
-            _ = over.wait_for(|over| *over) => return Err(Over::SignedOut),
+            _ = stage.wait_for(|stage| *stage == Stage::Over) => return Err(Over::SignedOut),
             done = work => done,
         };
         self.still()?;
@@ -204,6 +217,7 @@ impl SignedIn {
                 sign_ins,
                 state: Mutex::default(),
                 left: Notify::new(),
+                shuts: Notify::new(),
             }),
             changed: Notify::new(),
             known: watch::Sender::default(),
@@ -232,14 +246,16 @@ impl SignedIn {
             let held = state.held.as_ref();
             held.and_then(|held| held.opening.clone())
         };
+        self.entrance.shuts.notify_waiters();
         let Some(opening) = over else {
             return;
         };
+        opening.stage.send_replace(Stage::Leaving);
         if clock::timeout(WORK_ENDS_WITHIN, self.nobody_holds())
             .await
             .is_err()
         {
-            opening.over.send_replace(true);
+            opening.stage.send_replace(Stage::Over);
             let _ = clock::timeout(CANCELLED_WORK_ENDS_WITHIN, self.nobody_holds()).await;
         }
     }
@@ -267,6 +283,9 @@ impl SignedIn {
     pub async fn pass(&self) -> Result<Option<Pass>, StoreProblem> {
         for _ in 0..MOST_READS {
             let generation = self.generation().ok_or(StoreProblem::Locked)?;
+            let shuts = self.entrance.shuts.notified();
+            tokio::pin!(shuts);
+            shuts.as_mut().enable();
             let changes = {
                 let state = hold(&self.entrance.state);
                 if state.door.is_shut() {
@@ -279,7 +298,11 @@ impl SignedIn {
                     _ => state.changes,
                 }
             };
-            let read = self.entrance.sign_ins.read().await?;
+            let read = tokio::select! {
+                biased;
+                () = shuts => return Ok(None),
+                read = self.entrance.sign_ins.read() => read?,
+            };
             self.knows(changes, generation, read)?;
         }
         Err(StoreProblem::Unavailable)
@@ -310,7 +333,7 @@ impl SignedIn {
                         number,
                         generation,
                         sign_in,
-                        over: watch::Sender::new(false),
+                        stage: watch::Sender::new(Stage::Here),
                     };
                     (generation, Some(Arc::new(opening)))
                 }

@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use base64::Engine as _;
+use nessa_account_key::application::SignIns;
 use nessa_auth::application::ports::Clock;
 use nessa_cloud_sealing::{from_text_32, lock_sign_in, SignInLock};
 use nessa_vault::{
@@ -25,8 +26,8 @@ use crate::nessa_cloud::{
         AuditUnavailable, BundleProblem, CloudAccess, CloudAudit, CloudAuditEvent,
         CloudAuditRecord, CloudCallbackListener, CloudCallbackPage, CloudCallbackQuery,
         CloudCaller, CloudConnectionStore, CloudConnectionWatcher, CloudDeparture, CloudEndCause,
-        CloudError, CloudSignInView, CloudStatusView, CloudTokenVerifier, NessaCloudConnections,
-        PendingCloudCallback, StoreError,
+        CloudError, CloudSignInView, CloudSignIns, CloudStatusView, CloudTokenVerifier,
+        NessaCloudConnections, PendingCloudCallback, StoreError,
     },
     domain::{
         AdmissionToken, CloudAccount, CloudProblem, CloudTier, ConnectEnd, GatewayPublicKey,
@@ -315,7 +316,7 @@ fn mint_signed_bundle(
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&payload_bytes),
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(signature.as_ref()),
     );
-    let outer = outer_override.unwrap_or_else(|| {
+    let mut outer = outer_override.unwrap_or_else(|| {
         json!({
             "userId": user_id,
             "username": "nessa-dev",
@@ -327,6 +328,18 @@ fn mint_signed_bundle(
             "hooksAdmissionToken": token,
         })
     });
+    if outer.get("accountToken").is_none() {
+        outer["accountToken"] = json!(account_token(
+            issuer,
+            json!({
+                "kind": "account",
+                "account": user_id,
+                "device": gateway.device_id(),
+                "issuedAtMs": 1_750_000_000_000u64,
+                "expiresAtMs": 1_750_086_400_000u64,
+            }),
+        ));
+    }
     let mut outer_obj = outer;
     if let Some(map) = outer_obj.as_object_mut() {
         map.entry("hooksAdmissionToken")
@@ -584,15 +597,29 @@ fn spec_ncloud_004_account_token_is_kept_for_its_account_and_device_only() {
 }
 
 #[test]
-fn spec_ncloud_004_sign_in_without_an_account_token_still_connects() {
+fn spec_ncloud_004_sign_in_without_an_account_token_is_refused() {
     let (issuer, issuer_pk) = issuer_pair();
     let verifier = Ed25519CloudTokenVerifier::from_config(&test_config(issuer_pk));
     let gateway = GatewayPublicKey::from_bytes([0x11; 32]);
-    let bundle = mint_signed_bundle(&issuer, gateway, "user_1", "free", 1_800_000_000, None);
-    let connection = verifier
-        .verify_callback_bundle(&bundle, gateway, 1_750_000_000)
-        .unwrap();
-    assert_eq!(connection.account_access(), None);
+    let outer = json!({
+        "userId": "user_1",
+        "tier": "free",
+        "expiresAt": 1_800_000_000u64,
+        "hooksUrl": "https://eu1.hooks.nessalabs.ai",
+        "accountToken": null,
+    });
+    let bundle = mint_signed_bundle(
+        &issuer,
+        gateway,
+        "user_1",
+        "free",
+        1_800_000_000,
+        Some(outer),
+    );
+    assert_eq!(
+        verifier.verify_callback_bundle(&bundle, gateway, 1_750_000_000),
+        Err(BundleProblem::MalformedJson)
+    );
 }
 
 #[test]
@@ -977,8 +1004,9 @@ async fn spec_ncloud_002_disconnect_audited() {
     let clock = Arc::new(FixedClock::new(1_750_000_000_000));
     let audit_dir = temp.path().join("audit");
 
+    let access = Arc::new(NessaCloudVaultAccess(vault.clone()));
     let connections = NessaCloudConnections::new(
-        Arc::new(NessaCloudVaultAccess(vault.clone())),
+        access.clone(),
         Arc::new(VaultCloudConnectionStore(vault.clone())),
         Arc::new(ConfiguredCloudEndpoint::new(
             config.clone(),
@@ -993,6 +1021,11 @@ async fn spec_ncloud_002_disconnect_audited() {
         clock,
     )
     .with_deadline(Duration::from_secs(30));
+    let connections = Arc::new(connections);
+    let sign_ins = CloudSignIns {
+        access,
+        connections: connections.clone(),
+    };
 
     let started = connections
         .start_sign_in(sample_caller("owner"), Some(SignInProvider::Email))
@@ -1052,11 +1085,9 @@ async fn spec_ncloud_002_disconnect_audited() {
     assert!(response.contains("Nessa is connected to Nessa Cloud"));
     assert!(response.contains(r#"<a href="nessa://open">Open Nessa</a>"#));
 
-    let current = connections.current_connection().await.unwrap();
-    assert!(current.is_some());
-    let (_, access) = connections.account_access().await.unwrap().unwrap();
-    assert_eq!(access.token.as_str(), token);
-    assert_eq!(access.person, "principal_owner");
+    let (_, signed_in) = sign_ins.read().await.unwrap().unwrap();
+    assert_eq!(signed_in.token.as_str(), token);
+    assert_eq!(signed_in.person, "principal_owner");
     for entry in std::fs::read_dir(&audit_dir).unwrap() {
         let record = std::fs::read_to_string(entry.unwrap().path()).unwrap();
         assert!(!record.contains(&token));
@@ -1070,7 +1101,7 @@ async fn spec_ncloud_002_disconnect_audited() {
         after_disconnect,
         CloudStatusView::Disconnected { sign_in: None }
     );
-    assert!(connections.current_connection().await.unwrap().is_none());
+    assert!(sign_ins.read().await.unwrap().is_none());
 
     let audit_files: Vec<_> = std::fs::read_dir(&audit_dir)
         .unwrap()
@@ -1266,10 +1297,6 @@ async fn spec_ncloud_002_resignin_audit_failure_preserves_prior_account_and_reti
 
     store.lock_loads.store(true, Ordering::SeqCst);
     assert_eq!(connections.status().await.unwrap(), CloudStatusView::Locked);
-    assert_eq!(
-        connections.current_connection().await,
-        Err(CloudError::VaultLocked)
-    );
     assert_eq!(
         connections.disconnect(sample_caller("alice")).await,
         Err(CloudError::VaultLocked)
