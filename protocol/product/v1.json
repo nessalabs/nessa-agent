@@ -3545,7 +3545,7 @@
           "type": "array",
           "maxItems": 200,
           "items": { "$ref": "#/$defs/ConversationArtifact" },
-          "description": "This page's versions, oldest first; versions are dense (1, 2, 3...). Empty only when after names the newest."
+          "description": "This page's versions, oldest first; versions are dense (1, 2, 3...). Empty only when no version is later than after."
         },
         "more": {
           "type": "boolean",

@@ -1421,7 +1421,7 @@ export interface ArtifactVersionsParams {
 export interface ArtifactVersionsResult {
   /** The artifact. */
   artifactId: ArtifactId
-  /** This page's versions, oldest first; versions are dense (1, 2, 3...). Empty only when after names the newest. */
+  /** This page's versions, oldest first; versions are dense (1, 2, 3...). Empty only when no version is later than after. */
   versions: ConversationArtifact[]
   /** Whether later versions remain: ask again with after set to the last version here. A page has the name and title of its own moment, so after a rename only the last page's are current. */
   more: boolean
