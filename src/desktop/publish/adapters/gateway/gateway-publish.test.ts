@@ -1,5 +1,6 @@
 import { PageErrorCode } from "@nessa/client"
 import { describe, expect, it, vi } from "vitest"
+import { clashIn } from "../../testing/clash-in"
 import {
   sampleCloud,
   sampleCloudScene,
@@ -125,7 +126,7 @@ describe("what only a gateway can answer", () => {
       refuse: { "chat.send": "internal" },
     })
     const { source, gateway, pageId } = world
-    const clash = await source.clash(pageId)
+    const clash = await clashIn(source, pageId)
     const merge = {
       kind: "merge",
       pageId,
@@ -209,7 +210,7 @@ describe("what only a gateway can answer", () => {
   it("[CLOUDUI-013|test|merge-asks-the-chat] a merge lays the live version over yours and asks the app's chat once", async () => {
     const world = gatewayWorld("build-merge")
     const { source, gateway, pageId } = world
-    const clash = await source.clash(pageId)
+    const clash = await clashIn(source, pageId)
     await source.change("press-1", {
       kind: "merge",
       pageId,
@@ -223,7 +224,7 @@ describe("what only a gateway can answer", () => {
     expect(gateway.said).toHaveLength(1)
     expect(gateway.said[0]?.messageId).toBe("press-1")
     expect(gateway.said[0]?.text).toContain("Don’t publish it")
-    expect((await source.clash(pageId))?.merge.kind).toBe("merging")
+    expect((await clashIn(source, pageId))?.merge.kind).toBe("merging")
   })
 
   it("[CLOUDUI-013|test|merge-stopped] a chat that stopped without a merged version can be asked again, without taking the live version twice", async () => {
@@ -232,7 +233,7 @@ describe("what only a gateway can answer", () => {
       chat: "idle",
     })
     const { source, gateway, pageId } = world
-    const clash = await source.clash(pageId)
+    const clash = await clashIn(source, pageId)
     expect(clash?.merge.kind).toBe("failed")
     const merge = {
       kind: "merge",
@@ -244,7 +245,7 @@ describe("what only a gateway can answer", () => {
     expect(methodsOf(world)).not.toContain("page.checkOut")
     expect(gateway.said[0]?.text).toContain("Version 6 is what people see now")
     expect(gateway.said[0]?.text).toContain("version 4 has my change")
-    expect((await source.clash(pageId))?.merge.kind).toBe("merging")
+    expect((await clashIn(source, pageId))?.merge.kind).toBe("merging")
     gateway.set({ chat: "needs-you" })
     expect((await refusedBy(source.change("press-3", merge)))?.kind).toBe("changed_since")
   })
@@ -253,9 +254,9 @@ describe("what only a gateway can answer", () => {
     const stopped = { hasLive: true, newest: 6, merging: 4 }
     const world = gatewayWorld("build-merge", { standing: stopped, chat: "idle" })
     const { source, gateway, pageId } = world
-    const stepNow = async () => (await source.clash(pageId))?.merge.kind
+    const stepNow = async () => (await clashIn(source, pageId))?.merge.kind
     const merge = async (press: string) => {
-      const clash = await source.clash(pageId)
+      const clash = await clashIn(source, pageId)
       const overClash = clash?.change ?? 0
       return source.change(press, { kind: "merge", pageId, overClash, access: "public" })
     }
@@ -292,7 +293,7 @@ describe("what only a gateway can answer", () => {
         .spyOn(gateway.client.pages, "checkOut")
         .mockImplementation(() => new Promise((_, reject) => refusals.push(reject)))
       const merge = async (press: string) => {
-        const overClash = (await source.clash(pageId))?.change ?? 0
+        const overClash = (await clashIn(source, pageId))?.change ?? 0
         return source.change(press, {
           kind: "merge",
           pageId,
@@ -310,7 +311,7 @@ describe("what only a gateway can answer", () => {
       expect((await first)?.kind).toBe("changed_since")
       await second
       gateway.set({ standing: stopped })
-      expect((await source.clash(pageId))?.merge.kind).toBe(
+      expect((await clashIn(source, pageId))?.merge.kind).toBe(
         isRefusedToo ? "failed" : "merging",
       )
     },
@@ -321,13 +322,13 @@ describe("what only a gateway can answer", () => {
       standing: { hasLive: true, newest: 6, merging: 4 },
       chat: "idle",
     })
-    expect((await source.clash(pageId))?.merge.kind).toBe("failed")
+    expect((await clashIn(source, pageId))?.merge.kind).toBe("failed")
     const index = gateway.chats.index
     vi.spyOn(gateway.chats, "index").mockImplementation(async () => {
       gateway.set({ standing: { hasLive: true, newest: 7, merging: undefined } })
       return index()
     })
-    expect(await source.clash(pageId)).toBeNull()
+    expect(await clashIn(source, pageId)).toBeNull()
   })
 
   it("[CLOUDUI-013|test|merge-just-asked] a merge that was refused is not starting", async () => {
@@ -337,11 +338,11 @@ describe("what only a gateway can answer", () => {
       chat: "idle",
       refuse: { "page.checkOut": PageErrorCode.AlreadyPublished },
     })
-    const overClash = (await source.clash(pageId))?.change ?? 0
+    const overClash = (await clashIn(source, pageId))?.change ?? 0
     const merge = { kind: "merge", pageId, overClash, access: "public" } as const
     expect((await refusedBy(source.change("press-1", merge)))?.kind).toBe("changed_since")
     gateway.set({ standing: stopped })
-    expect((await source.clash(pageId))?.merge.kind).toBe("failed")
+    expect((await clashIn(source, pageId))?.merge.kind).toBe("failed")
   })
 
   it.each(["put away", "deleted"] as const)(
@@ -349,7 +350,7 @@ describe("what only a gateway can answer", () => {
     async (chat) => {
       const world = gatewayWorld("build-merge", { chat })
       const { source, pageId } = world
-      const clash = await source.clash(pageId)
+      const clash = await clashIn(source, pageId)
       const merge = {
         kind: "merge",
         pageId,
@@ -368,7 +369,7 @@ describe("what only a gateway can answer", () => {
       standing: { hasLive: false, newest: 6, merging: 4 },
     })
     const { source, gateway, pageId } = world
-    const clash = await source.clash(pageId)
+    const clash = await clashIn(source, pageId)
     expect(clash?.merge.kind).toBe("not_started")
     await source.change("press-1", {
       kind: "merge",
@@ -380,11 +381,33 @@ describe("what only a gateway can answer", () => {
     expect(gateway.said[0]?.text).toContain("version 4 has my change")
   })
 
+  it("[CLOUDUI-013|test|one-answer] the version to publish is the one the clash was compared with, also when the agent saves in between", async () => {
+    const { source, gateway, pageId } = gatewayWorld("build-merge", {
+      standing: { hasLive: true, newest: 7, merging: 4, published: false },
+    })
+    const page = await source.page(pageId)
+    const merging = await source.building(page)
+    expect(merging.clash).not.toBeNull()
+    expect(merging.page.ready?.version).toBe(7)
+    gateway.set({
+      standing: { hasLive: true, newest: 8, merging: undefined, published: false },
+    })
+    const merged = await source.building(page)
+    expect(merged).toMatchObject({
+      page: { change: page.change, ready: { version: 8 } },
+      clash: null,
+    })
+    gateway.set({
+      standing: { hasLive: true, newest: 1, merging: undefined, published: true },
+    })
+    expect((await source.building(page)).page).not.toHaveProperty("ready")
+  })
+
   it("[CLOUDUI-012|test|not-yet] a page still opens where the gateway cannot compare versions yet", async () => {
     const { source, pageId } = gatewayWorld("publish-live", {
       refuse: { "page.standing": PageErrorCode.NotAvailableYet },
     })
-    expect(await source.clash(pageId)).toBeNull()
+    expect(await clashIn(source, pageId)).toBeNull()
     expect((await source.page(pageId)).name).toBeTruthy()
   })
 

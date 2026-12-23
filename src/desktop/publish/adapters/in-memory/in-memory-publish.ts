@@ -13,6 +13,7 @@ import {
   type PublishedPage,
   type PublishOffer,
   type PublishStop,
+  withReady,
 } from "../../model/page"
 import type { BringFrom, Brought } from "../../model/bring"
 import type { FirstPublish, PageChange } from "../../model/page-change"
@@ -265,7 +266,11 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
         const { items, next } = pageOf(held(pageId).people, atOnce, after)
         return { people: items, ...(next ? { next } : {}) }
       }),
-    clash: (pageId) => part.answer(() => held(pageId).clash),
+    building: (page) =>
+      part.answer(() => {
+        const now = held(page.pageId)
+        return { page: withReady(page, shown(now).ready), clash: now.clash }
+      }),
     visits: (pageId, span) =>
       part.answer(() => {
         const opens = new Map(held(pageId).visits.map((each) => [each.day, each.opens]))

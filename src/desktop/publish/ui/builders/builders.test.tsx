@@ -2,6 +2,7 @@
 import { act, StrictMode, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { clashIn } from "../../testing/clash-in"
 import { ClockProvider } from "../../../../clock"
 import {
   sampleCloud,
@@ -155,16 +156,13 @@ describe("the two-changes box", () => {
   })
 
   it("[BUILDUI-002|test|no-note] names the person when nobody wrote what changed", async () => {
-    const { clash } = worldOf("build-merge").source
+    const { source } = worldOf("build-merge")
     const quiet = worldOf("build-merge", {
-      clash: async (id) => {
-        const found = await clash(id)
-        return (
-          found && {
-            ...found,
-            theirs: { personId: "maya", by: "Maya", at: found.theirs.at },
-          }
-        )
+      building: async (page) => {
+        const { clash } = await source.building(page)
+        if (!clash) return { page, clash }
+        const theirs = { personId: "maya", by: "Maya", at: clash.theirs.at }
+        return { page, clash: { ...clash, theirs } }
       },
     })
     await quiet.show(clashBox())
@@ -206,7 +204,7 @@ describe("the two-changes box", () => {
     expect(button("Merging…")?.disabled).toBe(true)
     act(passTime)
     await settle()
-    expect(await source.clash(id)).toBeNull()
+    expect(await clashIn(source, id)).toBeNull()
     expect(shown()).toContain("Both changes are in")
     expect(onSettled).not.toHaveBeenCalled()
     await press("Publish version 5")
@@ -230,7 +228,8 @@ describe("the two-changes box", () => {
             ? { ...page, ready: { ...page.ready, version: 6 } }
             : page
         },
-        clash: async (id) => (isDone ? null : publish.clash(id)),
+        building: async (page) =>
+          isDone ? { page, clash: null } : publish.building(page),
       })
       const onSettled = vi.fn()
       await show(clashBox({ onSettled }))
@@ -241,37 +240,10 @@ describe("the two-changes box", () => {
     },
   )
 
-  it.each([4, 5])(
-    "[BUILDUI-002|test|merged-through-the-gateway] offers the version with both when the agent saves between reading the page at version %i and its clash",
-    async (halfway) => {
-      let looks = 0
-      let isDone = false
-      const { publish } = worldOf("build-merge")
-      const { show } = worldOf("build-merge", {
-        change: async () => {
-          isDone = true
-        },
-        page: async (id) => {
-          const page = await publish.page(id)
-          if (!isDone || !page.ready) return page
-          looks += 1
-          return { ...page, ready: { ...page.ready, version: looks < 3 ? halfway : 6 } }
-        },
-        clash: async (id) => (isDone ? null : publish.clash(id)),
-      })
-      const onSettled = vi.fn()
-      await show(clashBox({ onSettled }))
-      await press("Merge with agent")
-      expect(looks).toBe(3)
-      expect(button("Publish version 6")).toBeDefined()
-      expect(onSettled).not.toHaveBeenCalled()
-    },
-  )
-
   const heldReads = async () => {
     const { publish } = worldOf("build-merge")
     const live = await publish.page(pageId)
-    const behind = await publish.clash(pageId)
+    const behind = await clashIn(publish, pageId)
     if (!live.ready || !behind) throw new Error("Nothing to merge")
     const merging = {
       ...behind,
@@ -281,7 +253,7 @@ describe("the two-changes box", () => {
     const again = { ...behind, change: behind.change + 2 }
     const now = { version: live.ready.version, clash: behind as Clash | null }
     const pages: (() => void)[] = []
-    const clashes: (() => void)[] = []
+    const buildings: (() => void)[] = []
     const answers: ((lost?: CloudRefused) => void)[] = []
     let isHeld = false
     let look: () => void = () => {}
@@ -294,10 +266,10 @@ describe("the two-changes box", () => {
         if (isHeld) await new Promise<void>((resolve) => pages.push(resolve))
         return { ...live, ready: { version: now.version, at: testNow } }
       },
-      clash: async () => {
-        const { clash } = now
-        if (isHeld) await new Promise<void>((resolve) => clashes.push(resolve))
-        return clash
+      building: async (page) => {
+        const { version, clash } = now
+        if (isHeld) await new Promise<void>((resolve) => buildings.push(resolve))
+        return { page: { ...page, ready: { version, at: testNow } }, clash }
       },
       follow: (changed) => {
         look = changed
@@ -318,40 +290,41 @@ describe("the two-changes box", () => {
       free: () =>
         run(() => {
           isHeld = false
-          for (const go of [...pages.splice(0), ...clashes.splice(0)]) go()
+          for (const go of [...pages.splice(0), ...buildings.splice(0)]) go()
         }),
       look: () => run(() => look()),
       readPage: () => run(() => pages.shift()?.()),
-      answerRead: () => run(() => clashes.shift()?.()),
+      answerRead: (nth = 0) => run(() => buildings.splice(nth, 1)[0]?.()),
       answerPress: (lost?: CloudRefused) => run(() => answers.shift()?.(lost)),
     }
   }
 
-  it("[BUILDUI-002|test|merged-through-the-gateway] doesn't take a read that began before the clash cleared for the one that says what was merged", async () => {
-    const box = await heldReads()
-    const onSettled = vi.fn()
-    await box.show(clashBox({ onSettled }))
-    await press("Merge with agent")
-    box.is(5, box.merging)
-    await box.answerPress()
-    box.hold()
-    await box.look()
-    await box.look()
-    box.is(5, null)
-    await box.readPage()
-    await box.readPage()
-    await box.answerRead()
-    expect(button("Merging…")).toBeDefined()
-    await box.answerRead()
-    expect(button("Merging…")).toBeDefined()
-    expect(onSettled).not.toHaveBeenCalled()
-    box.is(6, null)
-    await box.free()
-    expect(button("Publish version 6")).toBeDefined()
-    expect(onSettled).not.toHaveBeenCalled()
-  })
+  it.each(["before", "after"] as const)(
+    "[BUILDUI-002|test|merged-in-another-window] offers only the version with both when the page is read %s the agent saves for another window",
+    async (when) => {
+      const box = await heldReads()
+      const onSettled = vi.fn()
+      await box.show(clashBox({ onSettled }))
+      await press("Merge with agent")
+      box.is(6, null)
+      await box.answerPress()
+      expect(button("Publish version 6")).toBeDefined()
+      box.hold()
+      await box.look()
+      box.is(7, box.merging)
+      if (when === "before") await box.readPage()
+      box.is(8, null)
+      if (when === "after") await box.readPage()
+      await box.answerRead()
+      expect(button("Publish version 7")).toBeUndefined()
+      await box.free()
+      await box.look()
+      expect(button("Publish version 8")).toBeDefined()
+      expect(onSettled).not.toHaveBeenCalled()
+    },
+  )
 
-  it.each(["after", "before"] as const)(
+  it.each(["before", "after"] as const)(
     "[BUILDUI-002|test|merged-again] a late read about the first merge, answered %s merging again, decides nothing about the second",
     async (order) => {
       const box = await heldReads()
@@ -363,17 +336,17 @@ describe("the two-changes box", () => {
       box.hold()
       await box.look()
       await box.look()
-      box.is(5, box.again)
+      box.is(6, null)
       await box.readPage()
-      box.is(5, null)
+      box.is(6, box.again)
       await box.readPage()
-      await box.answerRead()
-      if (order === "before") await box.answerRead()
+      if (order === "before") {
+        await box.answerRead()
+        expect(button("Publish version 6")).toBeDefined()
+        await box.answerRead()
+      } else await box.answerRead(1)
       await press("Merge with agent")
       if (order === "after") await box.answerRead()
-      box.is(7, null)
-      await box.readPage()
-      await box.answerRead()
       expect(shown()).not.toContain("Both changes are in")
       box.is(8, null)
       await box.answerPress()
@@ -433,9 +406,11 @@ describe("the two-changes box", () => {
           ? { ...page, ready: { ...page.ready, version: 9 } }
           : page
       },
-      clash: async (id) => {
-        const clash = await publish.clash(id)
-        return clash && seen !== "gone" ? { ...clash, merge: { kind: seen } } : null
+      building: async (page) => {
+        const { clash } = await publish.building(page)
+        return clash && seen !== "gone"
+          ? { page, clash: { ...clash, merge: { kind: seen } } }
+          : { page, clash: null }
       },
     })
     const onSettled = vi.fn()
@@ -475,7 +450,7 @@ describe("the two-changes box", () => {
     await show(clashBox())
     expect(shown()).toContain("couldn’t put the two changes together")
     await press("Merge again")
-    expect((await source.clash(pageId))?.merge.kind).toBe("merging")
+    expect((await clashIn(source, pageId))?.merge.kind).toBe("merging")
   })
 
   it("[BUILDUI-002|test|reopened] goes on merging while the box is closed", async () => {
@@ -497,9 +472,11 @@ describe("the two-changes box", () => {
         again = true
         throw new CloudRefused({ kind: "changed_since" })
       },
-      clash: async (id) => {
-        const found = await publish.clash(id)
-        return found && again ? { ...found, merge: { kind: "not_started" } } : found
+      building: async (page) => {
+        const { clash } = await publish.building(page)
+        return clash && again
+          ? { page, clash: { ...clash, merge: { kind: "not_started" } } }
+          : { page, clash }
       },
     })
     await show(clashBox())
@@ -979,11 +956,11 @@ describe("what a press says when it does not go through", () => {
         const page = await publish.page(id)
         return isLater ? { ...page, change: page.change + 1 } : page
       },
-      clash: async (id) => {
-        const clash = await publish.clash(id)
+      building: async (page) => {
+        const { clash } = await publish.building(page)
         return clash && isLater
-          ? { ...clash, change: 9, merge: { kind: "not_started" } }
-          : clash
+          ? { page, clash: { ...clash, change: 9, merge: { kind: "not_started" } } }
+          : { page, clash }
       },
       change: async (_id, { kind }) => {
         sent.push(kind)
@@ -1082,7 +1059,7 @@ describe("what a press says when it does not go through", () => {
     expect(shown()).toContain(refusalWords({ kind: "unanswered" }))
     await press("Try again")
     expect(sent[1]).toEqual(sent[0])
-    expect((await publish.clash(pageId))?.merge.kind).toBe("merging")
+    expect((await clashIn(publish, pageId))?.merge.kind).toBe("merging")
   })
 
   it("[BUILDUI-006|test|moved-on] an address being typed stays when something else is pressed", async () => {
@@ -1232,9 +1209,9 @@ describe("what a press says when it does not go through", () => {
         }
         return () => {}
       },
-      clash: async (id) => {
+      building: async (page) => {
         if (isOffline) throw new CloudRefused({ kind: "offline" })
-        return publish.clash(id)
+        return publish.building(page)
       },
     })
     await show(tab(await publish.page(pageId)))
@@ -1246,7 +1223,7 @@ describe("what a press says when it does not go through", () => {
   })
 
   it("[BUILDUI-006|test|not-read] a page whose people or versions cannot be read says so once", async () => {
-    for (const part of ["people", "clash"] as const) {
+    for (const part of ["people", "building"] as const) {
       const { source, show } = worldOf("build-draft", {
         [part]: async () => {
           throw new CloudRefused({ kind: "offline" })
