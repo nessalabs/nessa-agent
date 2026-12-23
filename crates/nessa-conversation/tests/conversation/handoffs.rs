@@ -2454,27 +2454,22 @@ async fn a_continuation_reads_back_to_the_persons_turn_and_its_device() {
     fixture.retire().await;
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_refused_resume_whose_new_session_fails_waits_for_start_fresh() {
-    use nessa_sdk::application::agent_execution::agents::{AttachmentFailureCode, AttachmentPhase};
+async fn resume_refused(fixture: &Fixture, id: &ConversationId) {
     use nessa_session_view::view::ConversationStartupFailureCode;
-    use std::sync::atomic::Ordering;
-    let fixture = Fixture::new();
-    let id = fixture.create().await;
-    fixture.turn(&id, "first").await;
+    fixture.turn(id, "first").await;
     let slot = fixture
         .service
         .inner
         .conversations
         .lock()
         .await
-        .get(&id)
+        .get(id)
         .cloned()
         .unwrap();
     fixture
         .service
         .stop_and_release(
-            &id,
+            id,
             slot,
             &caller("stop").actor().unwrap(),
             &McpAppInitiator::System,
@@ -2495,23 +2490,21 @@ async fn a_refused_resume_whose_new_session_fails_waits_for_start_fresh() {
         Some(AgentError::ContextNotRestored { diagnostic: None });
     *fixture.claude.then_open_failure.lock().unwrap() =
         Some(AgentError::Protocol("the new session did not open".into()));
-    let refused = AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
-        AttachmentFailureCode::ContextNotRestored,
-    ));
-    let submit = |action: &'static str| {
+    let _ = tokio::time::timeout(
+        BOUND,
         fixture.service.submit(
             id.clone(),
-            caller(action),
-            action.to_owned(),
+            caller("second"),
+            "second".into(),
             SubmittedMessage {
-                uploads: Vec::new(),
-                text: format!("said {action}"),
+                text: "said second".into(),
                 ..SubmittedMessage::default()
             },
             SubmissionMode::Queue,
-        )
-    };
-    let _ = tokio::time::timeout(BOUND, submit("second")).await.unwrap();
+        ),
+    )
+    .await
+    .unwrap();
     tokio::time::timeout(BOUND, async {
         loop {
             let view = fixture
@@ -2529,6 +2522,52 @@ async fn a_refused_resume_whose_new_session_fails_waits_for_start_fresh() {
     })
     .await
     .expect("the refused resume is shown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_sessarea_016_a_start_fresh_that_stopped_the_agent_and_opened_none_may_have_happened()
+{
+    let fixture = Fixture::new();
+    let id = fixture.create().await;
+    resume_refused(&fixture, &id).await;
+    *fixture.claude.prepare_failure.lock().unwrap() = Some(AgentError::AgentUnavailable);
+    let failed = fixture
+        .service
+        .start_fresh(id.clone(), caller("fresh"))
+        .await;
+    match failed {
+        Err(ConversationError::AfterItBegan(cause)) => assert!(matches!(
+            *cause,
+            ConversationError::Agent(AgentError::AgentUnavailable)
+        )),
+        other => panic!("{other:?}"),
+    }
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_refused_resume_whose_new_session_fails_waits_for_start_fresh() {
+    use nessa_sdk::application::agent_execution::agents::{AttachmentFailureCode, AttachmentPhase};
+    use std::sync::atomic::Ordering;
+    let fixture = Fixture::new();
+    let id = fixture.create().await;
+    resume_refused(&fixture, &id).await;
+    let refused = AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
+        AttachmentFailureCode::ContextNotRestored,
+    ));
+    let submit = |action: &'static str| {
+        fixture.service.submit(
+            id.clone(),
+            caller(action),
+            action.to_owned(),
+            SubmittedMessage {
+                uploads: Vec::new(),
+                text: format!("said {action}"),
+                ..SubmittedMessage::default()
+            },
+            SubmissionMode::Queue,
+        )
+    };
     let opens = fixture.claude.open_calls.load(Ordering::SeqCst);
     match tokio::time::timeout(BOUND, submit("third")).await.unwrap() {
         Err(ConversationError::Agent(error)) => assert_eq!(error, refused),

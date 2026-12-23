@@ -462,9 +462,12 @@ impl ConversationService {
         }
         let unused = self.inner.records.with(id, |kept| kept.restart.take());
         drop(unused);
-        let held = self.holds_handoff_of(id, caller).await?;
+        let held = self
+            .holds_handoff_of(id, caller)
+            .await
+            .map_err(ConversationError::after_it_began)?;
         if !held {
-            opened?;
+            opened.map_err(ConversationError::after_it_began)?;
         }
         tracing::info!(conversation_id = %id, applied = held, "a start fresh settled");
         Ok(held)

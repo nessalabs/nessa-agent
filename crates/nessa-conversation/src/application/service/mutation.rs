@@ -184,7 +184,8 @@ impl ConversationService {
         mode: SubmissionMode,
         on_admission: Option<Arc<dyn AdmissionNotice>>,
     ) -> Result<SubmittedCommand, MutationFailure<ConversationError>> {
-        let turn = (id.clone(), execution_id.clone());
+        let steered =
+            matches!(mode, SubmissionMode::Steer).then(|| (id.clone(), execution_id.clone()));
         let service = self.clone();
         let submitted = nessa_telemetry::spawn(async move {
             let _threads = service.inner.thread_admission.clone().lock_owned().await;
@@ -206,9 +207,10 @@ impl ConversationService {
         })
         .await
         .map_err(|error| MutationFailure::TaskFault(CreationTaskFault::from_join_error(error)))?;
-        match submitted {
-            Err(MutationFailure::Target(error)) if error.sounds_early() => {
-                let (id, execution) = turn;
+        match (submitted, steered) {
+            (Err(MutationFailure::Target(error)), Some((id, execution)))
+                if error.sounds_early() =>
+            {
                 Err(MutationFailure::Target(
                     if self.keeps_turn(&id, &execution).await {
                         error.after_it_began()
@@ -217,7 +219,7 @@ impl ConversationService {
                     },
                 ))
             }
-            done => done,
+            (done, _) => done,
         }
     }
 

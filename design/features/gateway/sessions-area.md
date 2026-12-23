@@ -41,6 +41,9 @@ use a temporary folder where the real store needs one.
   succeeds or the chat is read, it has to keep saying so.
 - A mode, model or agent choice that finds its request id on record for another
   choice counts as begun: the service can't tell there whose record it is.
+- Setting a chat's profile, resetting its sandbox, holding back an auto pick,
+  settling a decision and changing a project rule are not listed yet. Nobody
+  has read where each of them first writes, so they answer "unknown" as before.
 - Deleting writes a mark first and cleans up after. Not found
   comes before any write, and a reused request finds the mark already there and
   leaves it as it is. A bad request can also
@@ -85,7 +88,7 @@ use a temporary folder where the real store needs one.
 - **SESSAREA-015**: A deletion is answered with its own result for as long as one may take, which is longer than other methods get, because the chat's agent is stopped and asked to delete its session first. One that never ends is refused as unknown before the client stops waiting.
   Required scenarios: the-longest-deletion, a-deletion-without-end, before-the-client-gives-up
 - **SESSAREA-016**: The live gateway and this area give one answer to whether a refused chat command happened, from one place, for that command. It says that nothing happened only for a refusal that comes before that command's work, or that the work itself reports as not applied. A command that isn't listed there can't tell.
-  Required scenarios: refused-before-the-work, cannot-tell, same-words-after-the-work, said-by-the-work-itself, a-method-that-is-not-listed-cannot-tell, a-send-whose-chat-is-deleted-as-it-is-taken-may-have-happened, an-accepted-send-that-cannot-be-described-may-have-happened, a-repeat-refused-by-a-deleted-chat-speaks-of-itself-only, a-steer-that-fails-after-it-was-saved-may-have-happened, the-live-gateway-says-what-the-service-knows
+  Required scenarios: refused-before-the-work, cannot-tell, same-words-after-the-work, said-by-the-work-itself, a-method-that-is-not-listed-cannot-tell, a-send-whose-chat-is-deleted-as-it-is-taken-may-have-happened, an-accepted-send-that-cannot-be-described-may-have-happened, a-repeat-refused-by-a-deleted-chat-speaks-of-itself-only, a-steer-that-fails-after-it-was-saved-may-have-happened, a-start-fresh-that-stopped-the-agent-and-opened-none-may-have-happened, the-live-gateway-says-what-the-service-knows
 
 ## Plan
 
@@ -143,7 +146,7 @@ use a temporary folder where the real store needs one.
 | SESSAREA-013 | `tests/upkeep_contract.rs` |
 | SESSAREA-015 | `tests/deletion_deadline.rs`, against `protocol/defaults/agent-startup-budgets.json` |
 | SESSAREA-014 | `verification/eval/turns/stories/sessarea-a-chat-from-name-to-deletion.ts` |
-| SESSAREA-016 | `crates/nessa-conversation/tests/conversation/refused_command.rs`, `mutation_commands.rs`, `crates/nessa-gateway/tests/conversation/gateway_refusals.rs` |
+| SESSAREA-016 | `crates/nessa-conversation/tests/conversation/refused_command.rs`, `mutation_commands.rs`, `handoffs.rs`, `crates/nessa-gateway/tests/conversation/gateway_refusals.rs` |
 
 ## Adversarial review
 
