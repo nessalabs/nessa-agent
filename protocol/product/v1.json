@@ -1170,7 +1170,7 @@
         },
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Who owns it now, read at this answer: where the person it is shared with reaches it. For an issue, the board it is on: pass it as `owner` to issue.read, issue.readText, issue.comment, issue.list and issue.subscribe. Absent when it is gone, and in share.received when the share has ended."
+          "description": "Who owns it now, read at this answer: where the person it is shared with reaches it. For an issue, the board it is on: pass it as `owner` to issue.read, issue.readText, issue.comment, issue.list, issue.children and issue.follow. Absent when it is gone, and in share.received when the share has ended."
         },
         "title": {
           "type": "string",
@@ -22572,7 +22572,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
           "type": "string",
@@ -22670,7 +22670,7 @@
         },
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
           "type": "string",
@@ -22898,7 +22898,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -22946,7 +22946,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -23014,7 +23014,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -23053,7 +23053,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -23098,7 +23098,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -23148,7 +23148,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -23237,7 +23237,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "page": {
           "type": "string",
@@ -23257,7 +23257,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "page": {
           "type": "string",
@@ -23352,7 +23352,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -23410,7 +23410,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -23551,7 +23551,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
           "type": "string",
@@ -23570,7 +23570,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
           "type": "string",
@@ -23634,7 +23634,7 @@
         },
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
           "type": "string",
@@ -23953,7 +23953,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -24222,7 +24222,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",

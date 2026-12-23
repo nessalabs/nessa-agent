@@ -79,7 +79,7 @@ These checks establish adapter inputs for the host tests. The host must separate
 | Receiver | Valid local-only open with read | Missing classification or revoked grant |
 | --- | --- | --- |
 | Direct, forwarded, paired or relayed Product connection | Unavailable | No success |
-| Board subscription and issue page | No change | No change |
+| Board follow and issue children | No change | No change |
 | Same-process test consumer after current probe admission | Consume one synthetic readiness bit | Deny |
 
 The consumer is a test control with no socket, event queue or disk cache. Its
@@ -163,11 +163,10 @@ It does not attest executable bytes or the account behind provider-held auth.
 Pass `projectId` and `providerSourceVersion` to `issue.sync` or
 `issue.list`. The latter returns an additional `providerBoard` with
 `sourceVersion`, `more` and read-only cards. Call sync again for each
-paging outcome. Each committed page wakes the project feed. The feed
-compares checkpoint revisions so `issue.sourceChanged` fires even when the
-outcome repeats. Several commits can produce one event for the latest
-revision. No descriptor, cursor or revision enters the event. Mounted
-boards reload through a fresh authorized list request.
+paging outcome. Each committed page wakes the project's follows. The `source` they tell has a
+`boardRevision`, so it differs also when the outcome repeats. Several commits
+can produce one change for the latest revision. No descriptor or cursor enters
+it. Mounted boards reload through a fresh authorized list request.
 The operator needs the existing probe and selection permissions as well as
 the requested action and project access. The socket writer rechecks admission
 and the saved checkpoint and holds the registry, owner and project guards

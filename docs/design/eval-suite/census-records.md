@@ -116,7 +116,7 @@ All in `issues.sqlite3` (`nessa-server/src/composition/issues.rs:52`), schema `n
 
 | fact | owning record | ordering key | visible when | read today |
 |---|---|---|---|---|
-| issue state | `issues` :10, `version` (+1 per change), `change_seq` :33-34 | `version`; `change_seq` per owner (`issue_meta.change_seq` :57) | commit | `issue.read`, `issue.page`, `issue.subscribe` → `IssueChanged.cursor` (generated.rs:7400) |
+| issue state | `issues` :10, `version` (+1 per change), `change_seq` :33-34 | `version`; `change_seq` per owner (`issue_meta.change_seq` :57) | commit | `issue.read`, `issue.children`, `issue.follow` → `place` and `IssueFollowed.issue.changeSeq` |
 | store identity | `store_meta.incarnation` :63 | incarnation | creation / restore | — |
 | assignment (lead/helper) | `assignments.assignment_id` AUTOINCREMENT :72 | `assignment_id` | commit | `issue.read` |
 | timeline entry | `entries.seq` :88-89 | `seq` | commit | `issue.read` |
@@ -201,7 +201,7 @@ All in `issues.sqlite3` (`nessa-server/src/composition/issues.rs:52`), schema `n
 | conversation view | projection `nessa-projection/src/projection.rs`; `view.revision = "{epoch}:{counter}"` (`bump` :1407-1410; epoch is a transient UUID, :811-817) | `ConversationViewed.cursor {incarnation, position}` (generated.rs:4508, 4537) | subscription frame | `conversation.subscribe`; the window drops frames behind the applied cursor (`src/desktop/workspace/adapters/gateway/gateway-source.ts:30-35`) |
 | conversation list rows | `summaries` schema.sql:149 + live `running` | **none**: "its list rows carry none, so this adapter counts" (gateway-source.ts:30-33); rows carry `updated_at_ms` | `conversation.listed` frame | `conversation.subscribeList`; `conversation.list` |
 | waiting-review notices to host | `permission.reviewWaiting` event (generated.rs:4928) on the socket sequence | per-socket sequence (`event_sequence.rs`) | on write | `hostNotices` stress-shared.mjs:1712 |
-| grants / issues / agents | `GrantsChanged.cursor`, `IssueChanged.cursor`, `FollowsChanged` of the agents (no place) | as named | frame | subscriptions |
+| grants / issues / agents | `GrantsChanged.cursor`, `FollowsChanged.place` of the issues, `FollowsChanged` of the agents (no place) | as named | frame | subscriptions |
 
 ## Process / at-rest state (the checks that exist today)
 
