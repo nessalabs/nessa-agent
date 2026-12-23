@@ -127,7 +127,7 @@ export default story(
         "abandoned generation late runner credential refusal in gateway log",
       )
 
-      const after = await stack.client.conversation.read(conversationId)
+      const after = await stack.client.calls.sessions.get({ conversationId })
       assert.equal(after.sandbox?.state, "awake")
       assert.equal(after.sandbox?.generation, 2)
       const completedTurns = after.messages.filter((each) => each.status === "completed")

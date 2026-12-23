@@ -14,6 +14,7 @@ import {
   tabIds,
   waitForFront,
 } from "../window/projects.ts"
+import { everyProject, newChat } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -29,7 +30,7 @@ export default story(
       for (const word of ["Beta", "Alpha"]) {
         const chatId = randomUUID()
         const said = `Expand chat ${word}`
-        await client.conversation.create({
+        await newChat(client, {
           conversationId: chatId,
           agent: LEAD_AGENT,
           channelId: id,
@@ -40,7 +41,7 @@ export default story(
       return id
     })
     const name = await asApp(people, async (client) => {
-      const listed = await client.channels.list()
+      const listed = await everyProject(client)
       return listed.channels.find((each) => each.channelId === projectId)?.name ?? ""
     })
     const window = await ownerWindow(people)

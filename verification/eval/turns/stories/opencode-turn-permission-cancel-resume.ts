@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, nessaClient, story, waitFor } from "../../src/index.ts"
+import { newChat, sendText, stopTurnOf } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -16,7 +17,7 @@ export default story(
     const client = await people.owner.client()
     const agent = world.agent("opencode")
 
-    const created = await client.conversation.create({ agent: "opencode" })
+    const created = await newChat(client, { agent: "opencode" })
     const conversationId = created.conversationId
 
     await agent.queueTurn({
@@ -39,26 +40,24 @@ export default story(
         { do: "end" },
       ],
     })
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, "read and ask"),
-    )
+    await sendText(client, conversationId, "read and ask")
     const reviewView = await waitFor(
-      () => client.conversation.read(conversationId),
+      () => client.calls.sessions.get({ conversationId }),
       (view) => view.permissions.length > 0,
       abort,
       "opencode permission request to appear",
     )
-    const fullReview = await client.conversation.permissionReview(
+    const fullReview = await client.chat.readReview({
       conversationId,
-      reviewView.permissions[0].review,
-    )
+      review: reviewView.permissions[0].review,
+    })
     const [review] = sdk.permissionTargets({
       conversationId,
       permissions: [fullReview],
     })
-    await client.conversation.answer(review, "allow_once")
+    await client.chat.answerReview(review, "allow_once")
     const afterAllow = await waitFor(
-      () => client.conversation.read(conversationId),
+      () => client.calls.sessions.get({ conversationId }),
       (view) =>
         view.messages.at(-1)?.status === "completed" &&
         JSON.stringify(view.messages).includes("opencode allowed"),
@@ -69,7 +68,7 @@ export default story(
 
     const waitSettled = async (beforeCount: number, what: string) =>
       waitFor(
-        () => client.conversation.read(conversationId),
+        () => client.calls.sessions.get({ conversationId }),
         (view) => {
           const status = view.messages.at(-1)?.status
           return (
@@ -89,7 +88,7 @@ export default story(
       what: string,
     ) => {
       const runningView = await waitFor(
-        () => client.conversation.read(conversationId),
+        () => client.calls.sessions.get({ conversationId }),
         (view) => {
           const latestTurn = view.messages.at(-1)
           return (
@@ -114,15 +113,13 @@ export default story(
       steps: [{ do: "text", chunks: ["working"] }, { do: "wait-cancel" }],
     })
     const beforeCancel = afterAllow.messages.length
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, "cancel me"),
-    )
+    await sendText(client, conversationId, "cancel me")
     const running = await waitRunningTarget(
       beforeCancel,
       "working",
       "opencode turn 2 to be running",
     )
-    await client.conversation.stop(running)
+    await stopTurnOf(client, running)
     let latest = await waitSettled(beforeCancel, "opencode turn 2 to settle after cancel")
 
     const runCrash = async () => {
@@ -133,9 +130,7 @@ export default story(
           { do: "crash", code: 1 },
         ],
       })
-      await client.conversation.submit(
-        client.conversation.prepare(conversationId, "trigger crash"),
-      )
+      await sendText(client, conversationId, "trigger crash")
       latest = await waitSettled(before, "opencode crashed turn to settle")
     }
 
@@ -144,15 +139,13 @@ export default story(
       await agent.queueTurn({
         steps: [{ do: "text", chunks: ["before hang"] }, { do: "hang" }],
       })
-      await client.conversation.submit(
-        client.conversation.prepare(conversationId, "trigger hang"),
-      )
+      await sendText(client, conversationId, "trigger hang")
       const hung = await waitRunningTarget(
         before,
         "before hang",
         "opencode hung turn to be active",
       )
-      await client.conversation.stop(hung)
+      await stopTurnOf(client, hung)
       latest = await waitSettled(before, "opencode hung turn to settle after stop")
     }
 
@@ -162,11 +155,9 @@ export default story(
     await agent.queueTurn({
       steps: [{ do: "text", chunks: ["opencode resumed"] }, { do: "end" }],
     })
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, "resume now"),
-    )
+    await sendText(client, conversationId, "resume now")
     const resumed = await waitFor(
-      () => client.conversation.read(conversationId),
+      () => client.calls.sessions.get({ conversationId }),
       (view) =>
         view.messages.at(-1)?.status === "completed" &&
         JSON.stringify(view.messages).includes("opencode resumed"),

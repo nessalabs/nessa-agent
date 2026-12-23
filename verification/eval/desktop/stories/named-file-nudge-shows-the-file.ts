@@ -5,6 +5,7 @@ import { waitForTurn } from "../../turns/turns.ts"
 import { auditRecords, TURN_ORIGIN_AUDIT, type AuditRecord } from "../records/audit.ts"
 import { send, decisionFor, queueNext, roomToQueue } from "../nudge.ts"
 import { end, publish, say, writeFile } from "../steps/artifacts.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -20,7 +21,7 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const codex = world.agent("codex")
-    const { conversationId } = await client.conversation.create({ agent: "codex" })
+    const { conversationId } = await newChat(client, { agent: "codex" })
 
     await codex.queueTurn({
       steps: [
@@ -59,7 +60,7 @@ export default story(
 
     const nudgeId = `nudge-${turn.executionId}`
     const view = await waitFor(
-      () => client.conversation.read(conversationId),
+      () => client.calls.sessions.get({ conversationId }),
       (read) =>
         read.messages.some(
           (each) => each.executionId === nudgeId && each.status === "completed",

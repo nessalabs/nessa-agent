@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 
@@ -40,15 +41,15 @@ export default story(
     const page = opened.page
 
     const conversationId = randomUUID()
-    await client.conversation.create({ conversationId, agent: agent.kind })
+    await newChat(client, { conversationId, agent: agent.kind })
 
     await agent.queueTurn({
       steps: [{ do: "text", chunks: ["chat details ready"] }, { do: "end" }],
     })
     const naming = "prepare chat for details card"
-    await client.conversation.submit(client.conversation.prepare(conversationId, naming))
+    await sendText(client, conversationId, naming)
     const named = await waitFor(
-      () => client.conversation.read(conversationId),
+      () => client.calls.sessions.get({ conversationId }),
       (view) => view.messages.some((message) => message.status === "completed"),
       abort,
       "initial chat turn to settle",
@@ -68,9 +69,9 @@ export default story(
         { do: "end" },
       ],
     })
-    await client.conversation.submit(client.conversation.prepare(conversationId, asking))
+    await sendText(client, conversationId, asking)
     const asked = await waitFor(
-      () => client.conversation.read(conversationId),
+      () => client.calls.sessions.get({ conversationId }),
       (view) =>
         view.messages.some(
           (message) =>
@@ -81,7 +82,7 @@ export default story(
     )
 
     const readRowAsk = async () => {
-      const { conversations } = await client.conversation.list({})
+      const { conversations } = await client.calls.sessions.list()
       return conversations.find((each) => each.conversationId === conversationId)?.ask
     }
     const ask = await waitFor(
@@ -271,7 +272,7 @@ export default story(
     await view.locator("[data-decisions-send]").click()
 
     await waitFor(
-      () => client.conversation.read(conversationId),
+      () => client.calls.sessions.get({ conversationId }),
       (current) =>
         current.messages.some(
           (message) =>

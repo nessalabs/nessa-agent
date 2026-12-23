@@ -30,14 +30,16 @@ export default story(
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
     const comment = (quote: string) =>
-      owner.artifacts.comment({
-        conversationId: chat,
-        requestId: randomUUID(),
-        artifactId: plan.artifactId,
-        version: 1,
-        anchor: { quote, prefix: "", suffix: "" },
-        text: `about ${quote}`,
-      })
+      owner.calls.artifacts.addComment(
+        {
+          conversationId: chat,
+          artifactId: plan.artifactId,
+          version: 1,
+          anchor: { quote, prefix: "", suffix: "" },
+          text: `about ${quote}`,
+        },
+        { requestId: randomUUID() },
+      )
     assert.equal(
       await refusal(comment("Not in the plan.")),
       "invalid_request",
@@ -58,7 +60,7 @@ export default story(
       "published again",
       abort,
     )
-    const { comments } = await owner.artifacts.comments({
+    const { comments } = await owner.calls.artifacts.listComments({
       conversationId: chat,
       artifactId: plan.artifactId,
     })

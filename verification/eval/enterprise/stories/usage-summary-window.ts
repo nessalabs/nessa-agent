@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { gateway, mock, person, story, type PersonClient } from "../../src/index.ts"
 import { withOpenAiProbe } from "../fake-model-probe.ts"
 import { refusalCode, setupTeamWithMembers } from "../group-turns.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 const DAY_MS = 86_400_000
 const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10)
@@ -18,7 +19,7 @@ async function everyRow(
   let cursor: string | undefined
   let first: Awaited<ReturnType<PersonClient["usage"]["summary"]>> | undefined
   do {
-    const page = await admin.usage.summary({
+    const page = await admin.calls.account.getUsageSummary({
       ...params,
       ...(cursor ? { cursor } : {}),
     })
@@ -39,7 +40,11 @@ async function ledgerCost(admin: PersonClient, fromMs: number, toMs: number) {
   let cost = 0
   let cursor: string | undefined
   do {
-    const page = await admin.budgets.usage({ sinceMs: fromMs, limit: 500, cursor })
+    const page = await admin.calls.account.listUsageModelRequests({
+      sinceMs: fromMs,
+      limit: 500,
+      cursor,
+    })
     for (const row of page.rows) {
       if (row.admittedAtMs < toMs) cost += row.costMicros
     }
@@ -80,27 +85,36 @@ export default story(
       const range = { from: dayOf(now - DAY_MS), to: dayOf(now + 2 * DAY_MS) }
       const fromMs = Date.parse(`${range.from}T00:00:00Z`)
       const toMs = Date.parse(`${range.to}T00:00:00Z`)
-      const before = await admin.usage.summary({ ...range, by: "organization" })
-
-      const channel = await first.channels.create({
-        requestId: `usage-ch-${seed}`,
-        name: `usage-${seed}`,
-        agent: agents.codex.kind,
-        model: team.model,
-        coordinator: false,
-        owner: team.owner,
+      const before = await admin.calls.account.getUsageSummary({
+        ...range,
+        by: "organization",
       })
-      await first.conversation.create({
+
+      const channel = (
+        await first.calls.projects.create(
+          {
+            name: `usage-${seed}`,
+            agent: agents.codex.kind,
+            model: team.model,
+            coordinator: false,
+            owner: team.owner,
+          },
+          { requestId: `usage-ch-${seed}` },
+        )
+      ).channel
+      await newChat(first, {
         conversationId: randomUUID(),
         agent: agents.codex.kind,
         channelId: channel.channelId,
       })
-      const created = await first.issues.create({
-        projectId: channel.channelId,
-        title: `usage ${seed}`,
-        owner: team.owner,
-      })
-      await second.issues.setStatus({
+      const created = (
+        await first.calls.issues.create({
+          projectId: channel.channelId,
+          title: `usage ${seed}`,
+          owner: team.owner,
+        })
+      ).issue
+      await second.calls.issues.setStatus({
         owner: team.owner,
         issue: created.issueId,
         version: created.version,
@@ -161,24 +175,30 @@ export default story(
       }
 
       const ledger = await ledgerCost(admin, fromMs, toMs)
-      const latest = (await admin.usage.summary({ ...range, by: "organization" })).total
+      const latest = (
+        await admin.calls.account.getUsageSummary({ ...range, by: "organization" })
+      ).total
       assert.equal(latest.costMicros, ledger)
 
       assert.equal(
-        await refusalCode(first.usage.summary({ ...range, by: "team" })),
+        await refusalCode(first.calls.account.getUsageSummary({ ...range, by: "team" })),
         "forbidden",
         "a member reading usage.summary is refused forbidden",
       )
       assert.equal(
         await refusalCode(
-          admin.usage.summary({ from: "2025-01-01", to: "2026-01-03", by: "team" }),
+          admin.calls.account.getUsageSummary({
+            from: "2025-01-01",
+            to: "2026-01-03",
+            by: "team",
+          }),
         ),
         "usage_window_too_long",
         "a 367-day window is refused usage_window_too_long",
       )
       assert.equal(
         await refusalCode(
-          admin.usage.summary({
+          admin.calls.account.getUsageSummary({
             ...range,
             by: "person",
             teamId: `grp-${randomUUID()}`,
@@ -189,7 +209,11 @@ export default story(
       )
       assert.equal(
         await refusalCode(
-          admin.usage.summary({ ...range, by: "person", teamId: team.rootId }),
+          admin.calls.account.getUsageSummary({
+            ...range,
+            by: "person",
+            teamId: team.rootId,
+          }),
         ),
         "budget_subject_not_found",
         "the root group cannot be used as a team filter",

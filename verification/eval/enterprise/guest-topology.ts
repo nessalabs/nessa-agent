@@ -108,16 +108,17 @@ export async function linkGatewayToOrg(
   keys: OrgKeys,
   relay: string,
 ): Promise<{ readonly gatewayKey: string }> {
-  const { gatewayKey, proof, provedAtMs } = await gatewayClient.org.gatewayProof({
-    organizationId: keys.organizationId,
-    person: principalId,
-  })
-  const registration = await personClient.org.attestGateway({
+  const { gatewayKey, proof, provedAtMs } =
+    await gatewayClient.calls.organization.proveGateway({
+      organizationId: keys.organizationId,
+      person: principalId,
+    })
+  const registration = await personClient.calls.organization.attestGateway({
     gatewayKey,
     proof,
     provedAtMs,
   })
-  await gatewayClient.org.link({
+  await gatewayClient.calls.organization.link({
     organizationId: keys.organizationId,
     organizationName: keys.organizationName,
     keys: [...keys.keys],

@@ -15,10 +15,12 @@ export default story(
       const opened = []
       for (let index = 0; index < 3 + (seed % 3); index += 1)
         opened.push(
-          await client.issues.create({
-            projectId: "default",
-            title: `Read back ${index}`,
-          }),
+          (
+            await client.calls.issues.create({
+              projectId: "default",
+              title: `Read back ${index}`,
+            })
+          ).issue,
         )
       for (let index = 1; index < opened.length; index += 1)
         assert.ok(
@@ -26,7 +28,7 @@ export default story(
           `#${opened[index].number} opened after #${opened[index - 1].number}`,
         )
       for (const issue of opened) {
-        const read = await client.issues.read(String(issue.number))
+        const read = await client.calls.issues.get({ issue: String(issue.number) })
         assert.equal(read.issue.issueId, issue.issueId, `#${issue.number} reads back`)
         assert.equal(read.issue.title, issue.title)
       }

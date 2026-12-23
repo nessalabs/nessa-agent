@@ -53,7 +53,7 @@ export async function claudeWithNotes(
   const claudeOf = (answer: AgentsRuntimeStatusResult) =>
     answer.agents.find((each) => each.agent === "claude")
   const answer = await waitFor(
-    () => client.agents.runtimeStatus(),
+    () => client.calls.agents.listRuntimes(),
     (each) =>
       (claudeOf(each)?.notes?.length ?? 0) > 0 &&
       each.agents.every((status) => status.state !== "resolving" && !status.provisional),

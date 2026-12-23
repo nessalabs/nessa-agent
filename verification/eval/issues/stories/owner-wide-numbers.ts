@@ -17,7 +17,10 @@ export default story(
       const other = await secondProject(client)
       const made = []
       for (const projectId of ["default", other, "default", other])
-        made.push(await client.issues.create({ projectId, title: `In ${projectId}` }))
+        made.push(
+          (await client.calls.issues.create({ projectId, title: `In ${projectId}` }))
+            .issue,
+        )
       return made
     })
     const numbers = opened.map((issue) => issue.number)

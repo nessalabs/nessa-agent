@@ -4,6 +4,7 @@ import { runTurn } from "../artifacts.ts"
 import { waitForCards } from "../pages/library.ts"
 import { makeChannel } from "../stores.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -28,7 +29,7 @@ export default story(
       [inProject, "inside.md"],
       [elsewhere, "outside.md"],
     ] as const) {
-      const { conversationId } = await owner.conversation.create({
+      const { conversationId } = await newChat(owner, {
         conversationId: randomUUID(),
         requestId: randomUUID(),
         agent: "codex",

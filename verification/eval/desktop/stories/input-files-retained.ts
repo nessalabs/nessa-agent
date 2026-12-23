@@ -96,9 +96,11 @@ export default story(
     let chatId = ""
     await waitFor(
       async () => {
-        const listed = await client.conversation.list()
+        const listed = await client.calls.sessions.list()
         for (const item of listed.conversations) {
-          const view = await client.conversation.read(item.conversationId)
+          const view = await client.calls.sessions.get({
+            conversationId: item.conversationId,
+          })
           if (
             view.messages.at(-1)?.status === "completed" &&
             JSON.stringify(view.messages).includes("input files received")
@@ -114,7 +116,7 @@ export default story(
       "uploaded input files turn to complete on gateway",
     )
 
-    const saved = await client.conversation.read(chatId)
+    const saved = await client.calls.sessions.get({ conversationId: chatId })
     const savedJson = JSON.stringify(saved.messages)
     for (const file of files) {
       assert.ok(

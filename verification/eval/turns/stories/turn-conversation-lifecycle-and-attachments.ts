@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { replyText, waitForTurn } from "../turns.ts"
+import { newChat, preparedMessage } from "../../src/client-steps.ts"
 
 const TINY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -40,7 +41,7 @@ export default story(
     const { asImageAttachment, permissionTargets } =
       await import("@nessa/client/internal")
     const kiro = world.agent("kiro")
-    const { conversationId } = await client.conversation.create({
+    const { conversationId } = await newChat(client, {
       agent: "kiro",
       approvalMode: "ask",
     })
@@ -78,20 +79,22 @@ export default story(
     })
 
     const prompt = "describe the uploaded image after review"
-    const prepared = client.conversation.prepare(conversationId, prompt, [imageReference])
-    await client.conversation.submit(prepared)
+    const prepared = await preparedMessage(conversationId, prompt, {
+      attachments: [imageReference],
+    })
+    await client.chat.send(prepared)
 
     const reviewEntry = await waitFor(
-      async () => (await client.conversation.read(conversationId)).permissions[0],
+      async () => (await client.calls.sessions.get({ conversationId })).permissions[0],
       (entry) => entry !== undefined,
       abort,
       "permission review to open on attachment turn",
     )
     assert.ok(reviewEntry)
-    const detail = await client.conversation.permissionReview(
+    const detail = await client.chat.readReview({
       conversationId,
-      reviewEntry.review,
-    )
+      review: reviewEntry.review,
+    })
     const allow = detail.options.find((each) => each.effect === "allow")
     assert.ok(allow, "review must offer an allow option")
     const [target] = permissionTargets({
@@ -106,7 +109,7 @@ export default story(
       ],
     })
     assert.ok(target)
-    await client.conversation.answer(target, allow.id)
+    await client.chat.answerReview(target, allow.id)
 
     const { view, turn } = await waitForTurn(
       client,
@@ -164,8 +167,8 @@ export default story(
     const restarted = await people.owner.app()
     const reread = await waitFor(
       async () => {
-        const snapshot = await restarted.conversation
-          .read(conversationId)
+        const snapshot = await restarted.calls.sessions
+          .get({ conversationId })
           .catch(() => null)
         return snapshot?.messages.find((each) => each.executionId === turn.executionId)
       },

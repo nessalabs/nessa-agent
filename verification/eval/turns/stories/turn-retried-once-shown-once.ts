@@ -32,7 +32,7 @@ export default story(
 
     await waitFor(
       async () => {
-        const view = await client.conversation.read(conversationId)
+        const view = await client.calls.sessions.get({ conversationId })
         return view.messages.find(
           (each) =>
             !seen.has(each.executionId) &&
@@ -52,7 +52,7 @@ export default story(
 
     const tries = await waitFor(
       async () => {
-        const view = await client.conversation.read(conversationId)
+        const view = await client.calls.sessions.get({ conversationId })
         const matching = view.messages.filter(
           (each) => !seen.has(each.executionId) && each.userText === prompt,
         )

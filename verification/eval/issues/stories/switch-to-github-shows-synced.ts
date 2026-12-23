@@ -6,6 +6,7 @@ import { secondProject } from "../projects.ts"
 import { agentWorld } from "../world.ts"
 import { WITH_WINDOW, ownerWindow } from "../window/issues-view.ts"
 import { ISSUES_PROJECT_ROW, openProject, openProjectTab } from "../window/projects.ts"
+import { everyProject } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -18,7 +19,7 @@ export default story(
     await withFakeGithub(world, people, abort, async () => {
       const { projectId, name } = await asApp(people, async (client) => {
         const id = await secondProject(client)
-        const listed = await client.channels.list()
+        const listed = await everyProject(client)
         const channelName =
           listed.channels.find((each) => each.channelId === id)?.name ?? ""
         return { projectId: id, name: channelName }

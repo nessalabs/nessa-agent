@@ -65,5 +65,5 @@ export function listedWhen(
   abort: AbortSignal,
   what: string,
 ): Promise<Listed> {
-  return waitFor(() => client.agents.list(), holds, abort, what)
+  return waitFor(() => client.calls.agents.list(), holds, abort, what)
 }

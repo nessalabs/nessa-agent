@@ -501,7 +501,7 @@ export async function prepareSandboxGateway(options: {
 
   const startChat = async (text: string, signal: AbortSignal): Promise<string> => {
     const beforeIds = new Set(
-      (await currentClient.conversation.list()).conversations.map(
+      (await currentClient.calls.sessions.list()).conversations.map(
         (each) => each.conversationId,
       ),
     )
@@ -525,7 +525,7 @@ export async function prepareSandboxGateway(options: {
     const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
     const createdId = await waitFor(
       async () => {
-        const listed = await currentClient.conversation.list()
+        const listed = await currentClient.calls.sessions.list()
         const fromList = listed.conversations.find(
           (each) => !beforeIds.has(each.conversationId),
         )?.conversationId
@@ -622,8 +622,8 @@ export async function prepareSandboxGateway(options: {
   ) => {
     const settled = await waitFor(
       async () => {
-        const view = await currentClient.conversation
-          .read(conversationId)
+        const view = await currentClient.calls.sessions
+          .get({ conversationId })
           .catch((err) => {
             if (err instanceof Error && err.message.includes("request timeout"))
               return null
@@ -666,8 +666,8 @@ export async function prepareSandboxGateway(options: {
   ) => {
     return waitFor(
       async () => {
-        const view = await currentClient.conversation
-          .read(conversationId)
+        const view = await currentClient.calls.sessions
+          .get({ conversationId })
           .catch((err) => {
             if (err instanceof Error && err.message.includes("request timeout"))
               return null

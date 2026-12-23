@@ -4,6 +4,7 @@ import { gatewayHost } from "../../src/desktop-host.mjs"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 const MESSAGE = ".workspace-message[data-role]"
 
@@ -81,9 +82,7 @@ export default story(
         await agent.queueTurn({
           steps: [{ do: "text", chunks: [marker] }, { do: "end" }],
         })
-        await client.conversation.submit(
-          client.conversation.prepare(chatId, `external live prompt ${i}`),
-        )
+        await sendText(client, chatId, `external live prompt ${i}`)
         await waitFor(
           () =>
             page.evaluate(
@@ -99,7 +98,7 @@ export default story(
         )
         await waitFor(
           async () => {
-            const view = await client.conversation.read(chatId)
+            const view = await client.calls.sessions.get({ conversationId: chatId })
             return (
               view.messages.at(-1)?.status === "completed" &&
               JSON.stringify(view.messages).includes(marker)

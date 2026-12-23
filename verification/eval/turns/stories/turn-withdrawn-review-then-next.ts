@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openChat } from "../pages/chat.ts"
 import { STEP_MS, isEnded, sendFromDock, waitForTurn } from "../turns.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -13,16 +14,14 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const { permissionTargets } = await import("@nessa/client/internal")
-    const created = await client.conversation.create({ agent: "codex" })
+    const created = await newChat(client, { agent: "codex" })
     const conversationId = created.conversationId
 
     await world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: ["before withdrawal"] }, { do: "end" }],
     })
     const firstText = "first turn before withdrawn review"
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, firstText),
-    )
+    await sendText(client, conversationId, firstText)
     const first = await waitForTurn(
       client,
       conversationId,
@@ -51,23 +50,20 @@ export default story(
     const seenBeforeAsk = await sendFromDock(client, conversationId, dock, askPrompt)
 
     const asking = await waitFor(
-      () => client.conversation.read(conversationId),
+      () => client.calls.sessions.get({ conversationId }),
       (view) => (view.permissions?.length ?? 0) > 0,
       abort,
       "the agent to ask for a review",
     )
     const entry = asking.permissions?.[0]
     assert.ok(entry, "an open review entry must be present")
-    const detail = await client.conversation.permissionReview(
-      conversationId,
-      entry.review,
-    )
+    const detail = await client.chat.readReview({ conversationId, review: entry.review })
     const [target] = permissionTargets({ conversationId, permissions: [detail] })
     assert.ok(target, "an open review target must be present")
 
-    await client.conversation.cancel(target, "withdrawn by eval")
+    await client.chat.cancelReview(target, "withdrawn by eval")
     await waitFor(
-      () => client.conversation.read(conversationId),
+      () => client.calls.sessions.get({ conversationId }),
       (view) =>
         view.messages.some(
           (turn) =>

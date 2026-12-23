@@ -56,7 +56,7 @@ async function signedIn(
     const isBusy = (error: unknown) => String(error).includes("vault_busy")
     const made = await waitFor(
       () =>
-        owner.vault.makeRecoveryCode().catch((error: unknown) => {
+        owner.calls.account.createVaultRecoveryCode().catch((error: unknown) => {
           if (isBusy(error)) return undefined
           throw error
         }),
@@ -66,25 +66,25 @@ async function signedIn(
     )
     assert.ok(made)
     const { code } = made
-    await owner.vault.confirmRecoveryCode(code)
+    await owner.calls.account.confirmVaultRecoveryCode({ code })
     return code
   }
   const signsIn = async () => {
-    const { signIn } = await owner.nessaCloud.signIn()
+    const { signIn } = await owner.calls.cloud.signIn()
     assert.ok(signIn?.url !== undefined)
     await walkThroughSignIn(signIn.url)
     await waitFor(
-      () => owner.nessaCloud.status(),
+      () => owner.calls.cloud.getStatus(),
       (status) => status.state === "connected",
       abort,
       "the pretend Nessa Cloud to be connected",
     )
   }
   let owner = await restarted()
-  await owner.vault.setup(PASSPHRASE)
+  await owner.calls.account.createVault({ passphrase: PASSPHRASE })
   await signsIn()
   const code = await newCode()
-  await owner.accountKey.create({ requestId: "make" })
+  await owner.calls.cloud.createAccountKey({}, { requestId: "make" })
   return {
     code,
     devices,
@@ -92,22 +92,22 @@ async function signedIn(
     owner: () => owner,
     keeps: () => databases().map((path) => [path, readFileSync(path)] as const),
     forgets: async (all: readonly (readonly [string, Buffer])[] = []) => {
-      await owner.vault.lock()
+      await owner.calls.account.lockVault()
       assert.ok(databases().length > 0, "the gateway keeps a database")
       for (const path of databases()) rmSync(path, { force: true })
       for (const [path, kept] of all) writeFileSync(path, kept, { mode: 0o600 })
       owner = await restarted()
-      await owner.vault.unlock(PASSPHRASE)
+      await owner.calls.account.unlockVault({ passphrase: PASSPHRASE })
     },
     becomesAnotherComputer: async () => {
-      await owner.nessaCloud.disconnect()
-      await owner.vault.lock()
+      await owner.calls.cloud.disconnect()
+      await owner.calls.account.lockVault()
       const vaults = files((path) => basename(path) === "vault")
       assert.equal(vaults.length, 1, "the gateway keeps one vault")
       for (const path of [...vaults, ...databases()])
         rmSync(path, { force: true, recursive: true })
       owner = await restarted()
-      await owner.vault.setup(PASSPHRASE)
+      await owner.calls.account.createVault({ passphrase: PASSPHRASE })
       await signsIn()
     },
     inSettings: async (

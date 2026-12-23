@@ -5,6 +5,7 @@ import { asApp } from "../client.ts"
 import { waitForBrief } from "../turns.ts"
 import { LEAD_AGENT, agentWorld } from "../world.ts"
 import { WITH_WINDOW, openTasks, ownerWindow, row } from "../window/issues-view.ts"
+import { newChat, sendText, stopTurnOf } from "../../src/client-steps.ts"
 
 const RUN_TIME = /^(\d+m \d{2}s|\d+h \d{2}m)$/
 
@@ -21,12 +22,14 @@ export default story(
     const leadId = randomUUID()
     const title = "Lead run time counts up"
     await asApp(people, async (client) => {
-      await client.conversation.create({ conversationId: leadId, agent: LEAD_AGENT })
-      const created = await client.issues.create({
-        projectId: "default",
-        title,
-        leadThreadId: leadId,
-      })
+      await newChat(client, { conversationId: leadId, agent: LEAD_AGENT })
+      const created = (
+        await client.calls.issues.create({
+          projectId: "default",
+          title,
+          leadThreadId: leadId,
+        })
+      ).issue
       await waitForBrief(client, leadId, created, abort)
       await agent.queueTurn({
         steps: [
@@ -42,12 +45,10 @@ export default story(
           { do: "wait-cancel" },
         ],
       })
-      await client.conversation.submit(
-        client.conversation.prepare(leadId, "Run until stopped"),
-      )
+      await sendText(client, leadId, "Run until stopped")
       await waitFor(
         async () =>
-          (await client.conversation.list({})).conversations.find(
+          (await client.calls.sessions.list()).conversations.find(
             (each) => each.conversationId === leadId,
           ),
         (found) => found?.runningSinceMs !== undefined,
@@ -81,12 +82,12 @@ export default story(
       assert.deepEqual(window.errors(), [])
     } finally {
       await asApp(people, async (client) => {
-        const view = await client.conversation.read(leadId)
+        const view = await client.calls.sessions.get({ conversationId: leadId })
         const running = view.messages.find((turn) => turn.status === "running")
         const target = executionTargets(view).find(
           (candidate) => candidate.executionId === running?.executionId,
         )
-        if (target) await client.conversation.stop(target)
+        if (target) await stopTurnOf(client, target)
       })
     }
   },

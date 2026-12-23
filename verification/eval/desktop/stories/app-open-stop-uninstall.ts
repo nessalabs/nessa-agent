@@ -67,7 +67,7 @@ export default story(
     await settledApps(page, abort, "Stop")
     await uninstallApp(page, abort, appId)
     assert.deepEqual(
-      (await owner.apps.installed()).map((app) => app.appId),
+      (await owner.calls.plugins.list()).apps.map((app) => app.appId),
       [kept],
       "Uninstall removes that app only",
     )
@@ -84,7 +84,7 @@ export default story(
     )
 
     await closeSettings(page, abort)
-    await owner.apps.uninstall(kept, randomUUID())
+    await owner.calls.plugins.uninstall({ appId: kept }, { requestId: randomUUID() })
     await openAppsSettings(page, abort)
     await page.locator(appCard(kept)).waitFor({ state: "detached" })
     await waitFor(

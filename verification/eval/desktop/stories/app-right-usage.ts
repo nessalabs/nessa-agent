@@ -25,12 +25,14 @@ export default story(
       by: "organization" as const,
     }
     const set = async (by: PersonClient) =>
-      by.budgets.set(
-        randomUUID(),
-        (await by.budgets.list()).revision,
-        { kind: "organization" },
-        "month",
-        MONTHLY_MICROS,
+      by.calls.account.setBudget(
+        {
+          revision: (await by.calls.account.listBudgets()).revision,
+          scope: { kind: "organization" },
+          period: "month",
+          limitMicros: MONTHLY_MICROS,
+        },
+        { requestId: randomUUID() },
       )
     const { app: none } = await installedApp(world, owner, "none", ["chats.read"])
     const { app: reader } = await installedApp(world, owner, "reader", [
@@ -40,18 +42,18 @@ export default story(
       "usage.change.everywhere",
     ])
     try {
-      assert.equal(await refusal(none.usage.summary(window)), "forbidden")
+      assert.equal(await refusal(none.calls.account.getUsageSummary(window)), "forbidden")
       assert.deepEqual(
-        (await reader.usage.summary(window)).total,
-        (await owner.usage.summary(window)).total,
+        (await reader.calls.account.getUsageSummary(window)).total,
+        (await owner.calls.account.getUsageSummary(window)).total,
         "a plugin reads what the person reads",
       )
-      const before = await reader.budgets.list()
+      const before = await reader.calls.account.listBudgets()
       assert.equal(await refusal(set(reader)), "forbidden")
-      assert.deepEqual((await owner.budgets.list()).limits, before.limits)
+      assert.deepEqual((await owner.calls.account.listBudgets()).limits, before.limits)
 
       await set(writer)
-      const kept = (await owner.budgets.list()).limits
+      const kept = (await owner.calls.account.listBudgets()).limits
       assert.equal(kept.length, 1)
       assert.equal(kept[0]?.limitMicros, MONTHLY_MICROS)
       assert.match(

@@ -18,22 +18,30 @@ export default story(
       "agents.change.everywhere",
     ])
     try {
-      const seen = await reader.agents.list()
+      const seen = await reader.calls.agents.list()
       assert.deepEqual(
         seen.agents.map(({ agent }) => agent),
-        (await owner.agents.list()).agents.map(({ agent }) => agent),
+        (await owner.calls.agents.list()).agents.map(({ agent }) => agent),
       )
       const before = seen.nativeHooks[AGENT]
       const other = before !== "on"
       assert.equal(
-        await refusal(reader.agents.setNativeHooks(AGENT, other, randomUUID())),
+        await refusal(
+          reader.calls.agents.setNativeHooks(
+            { agent: AGENT, enabled: other },
+            { requestId: randomUUID() },
+          ),
+        ),
         "forbidden",
       )
-      assert.equal((await owner.agents.list()).nativeHooks[AGENT], before)
+      assert.equal((await owner.calls.agents.list()).nativeHooks[AGENT], before)
 
-      await changer.agents.setNativeHooks(AGENT, other, randomUUID())
-      assert.notEqual((await owner.agents.list()).nativeHooks[AGENT], before)
-      assert.equal(await refusal(changer.agentAccounts.list()), "forbidden")
+      await changer.calls.agents.setNativeHooks(
+        { agent: AGENT, enabled: other },
+        { requestId: randomUUID() },
+      )
+      assert.notEqual((await owner.calls.agents.list()).nativeHooks[AGENT], before)
+      assert.equal(await refusal(changer.calls.agents.listAccounts()), "forbidden")
     } finally {
       reader.close()
       changer.close()

@@ -12,17 +12,23 @@ export default story(
   async ({ people }) => {
     const owner = await people.owner.app()
     const requestId = randomUUID()
-    const cleared = await owner.agents.setExecutablePath("codex", null, requestId)
+    const cleared = await owner.calls.agents.setExecutablePath(
+      { agent: "codex", path: null },
+      { requestId },
+    )
     assert.equal(cleared.status.agent, "codex")
     assert.equal(cleared.status.pinned, false, "clearing a pin leaves the agent unpinned")
-    const again = await owner.agents.setExecutablePath("codex", null, requestId)
+    const again = await owner.calls.agents.setExecutablePath(
+      { agent: "codex", path: null },
+      { requestId },
+    )
     assert.equal(
       again.status.pinned,
       false,
       "a retry of the same command answers the same",
     )
-    const status = await owner.agents.runtimeStatus()
-    const listed = await owner.agents.list()
+    const status = await owner.calls.agents.listRuntimes()
+    const listed = await owner.calls.agents.list()
     assert.equal(listed.gatewayEpoch, status.gatewayEpoch)
     assert.deepEqual(
       listed.runtimes.map((each) => each.agent),

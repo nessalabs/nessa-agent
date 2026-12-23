@@ -12,6 +12,7 @@ import { answerReviewCard, openChat } from "../../turns/pages/chat.ts"
 import { sendFromDock } from "../../turns/turns.ts"
 import { withModelProvider } from "../fake-model-probe.ts"
 import { replyTurn, settleTurn, setupTeamWithMembers } from "../group-turns.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 const UI_TIMEOUT_MS = 30_000
 
@@ -50,35 +51,42 @@ export default story(
         name: `eval-prices-${seed}`,
         seed,
       })
-      const owned = await owner.modelAccounts.get(team.groupId)
-      await owner.modelAccounts.setKey(
-        `eval-prices-${seed}-key`,
-        owned.revision,
-        team.groupId,
-        "openai",
-        provider.key(`eval-prices-${seed}-team`),
+      const owned = await owner.calls.account.listModelKeys({ groupId: team.groupId })
+      await owner.calls.account.setModelKey(
+        {
+          revision: owned.revision,
+          groupId: team.groupId,
+          provider: "openai",
+          apiKey: provider.key(`eval-prices-${seed}-team`),
+        },
+        { requestId: `eval-prices-${seed}-key` },
       )
       const channelName = `eval prices ${seed}`
-      const channel = await owner.channels.create({
-        requestId: `eval-prices-${seed}-channel`,
-        name: channelName,
-        agent: agents.codex.kind,
-        model: team.model,
-        coordinator: false,
-      })
-      await owner.channels.transfer({
-        requestId: `eval-prices-${seed}-transfer`,
-        channelId: channel.channelId,
-        to: team.owner,
-        profileId: team.profileId,
-      })
+      const channel = (
+        await owner.calls.projects.create(
+          {
+            name: channelName,
+            agent: agents.codex.kind,
+            model: team.model,
+            coordinator: false,
+          },
+          { requestId: `eval-prices-${seed}-channel` },
+        )
+      ).channel
+      await owner.calls.organization.setOwner(
+        { channelId: channel.channelId, to: team.owner, profileId: team.profileId },
+        { requestId: `eval-prices-${seed}-transfer` },
+      )
       const chat = randomUUID()
-      await owner.conversation.create({
+      await newChat(owner, {
         conversationId: chat,
         agent: agents.codex.kind,
         channelId: channel.channelId,
       })
-      await owner.team.setProfile(chat, team.profileId)
+      await owner.calls.sessions.setProfile({
+        conversationId: chat,
+        profileId: team.profileId,
+      })
       await replyTurn({
         client: owner,
         agent: agents.codex,
@@ -104,7 +112,7 @@ export default story(
         }
         const settled = async (prompt: string) => {
           assert.equal(await settleTurn(owner, chat, prompt, abort), "completed")
-          const view = await owner.conversation.read(chat)
+          const view = await owner.calls.sessions.get({ conversationId: chat })
           return statuses(view.messages.find((each) => each.userText === prompt)?.parts)
         }
 
@@ -142,7 +150,7 @@ export default story(
         await waitFor(
           async () => {
             if (provider.seen().length <= calls) return undefined
-            const current = await owner.conversation.read(chat)
+            const current = await owner.calls.sessions.get({ conversationId: chat })
             return current.permissions[0]
           },
           (entry) => entry !== undefined,
@@ -157,7 +165,7 @@ export default story(
           `${ADDED_MODEL} removed while the turn runs`,
         )
         const atRemoval = provider.seen().length
-        const view = await owner.conversation.read(chat)
+        const view = await owner.calls.sessions.get({ conversationId: chat })
         assert.deepEqual(
           statuses(view.messages.find((each) => each.userText === across)?.parts),
           [200],

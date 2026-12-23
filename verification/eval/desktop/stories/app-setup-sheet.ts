@@ -60,7 +60,7 @@ export default story(
       "the computer is told only what was left on",
     )
     const installed = await waitFor(
-      () => owner.apps.installed(),
+      () => owner.calls.plugins.list().then(({ apps }) => apps),
       (apps) => apps.find((app) => app.appId === appId)?.setup?.step === "live",
       abort,
       "the app's setup to reach live",
@@ -68,7 +68,9 @@ export default story(
     const setup = installed.find((app) => app.appId === appId)?.setup
     assert.ok(setup?.projectId, "setup made the app's own project")
     assert.equal(
-      await refusal(owner.apps.issueCredential(appId, randomUUID())),
+      await refusal(
+        owner.calls.plugins.issueCredential({ appId }, { requestId: randomUUID() }),
+      ),
       "app_requests_nothing",
       "what was turned off on the sheet is not issued",
     )

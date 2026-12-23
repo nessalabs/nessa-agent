@@ -11,6 +11,7 @@ import {
   roomToQueue,
 } from "../nudge.ts"
 import { end, say, writeFile } from "../steps/artifacts.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -26,7 +27,7 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const codex = world.agent("codex")
-    const { conversationId } = await client.conversation.create({ agent: "codex" })
+    const { conversationId } = await newChat(client, { agent: "codex" })
 
     const failTurn = {
       steps: [

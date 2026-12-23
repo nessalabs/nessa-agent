@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { gateway, mock, person, story } from "../../src/index.ts"
 import { withOpenAiProbe } from "../fake-model-probe.ts"
 import { refusalCode, replyTurn, setupTeamWithMembers } from "../group-turns.ts"
+import { everyProject, newChat } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -33,23 +34,27 @@ export default story(
         seed,
       })
 
-      const channel = await bea.channels.create({
-        requestId: `shared-channel-${seed}`,
-        name: `shared-${seed}`,
-        agent: agents.codex.kind,
-        model: team.model,
-        coordinator: false,
-        owner: team.owner,
-      })
+      const channel = (
+        await bea.calls.projects.create(
+          {
+            name: `shared-${seed}`,
+            agent: agents.codex.kind,
+            model: team.model,
+            coordinator: false,
+            owner: team.owner,
+          },
+          { requestId: `shared-channel-${seed}` },
+        )
+      ).channel
       assert.deepEqual(channel.owner, team.owner)
 
       const conversationId = randomUUID()
-      await bea.conversation.create({
+      await newChat(bea, {
         conversationId,
         agent: agents.codex.kind,
         channelId: channel.channelId,
       })
-      await bea.team.setProfile(conversationId, team.profileId)
+      await bea.calls.sessions.setProfile({ conversationId, profileId: team.profileId })
 
       await replyTurn({
         client: bea,
@@ -60,12 +65,12 @@ export default story(
         abort,
       })
 
-      const carlChannels = await carl.channels.list()
+      const carlChannels = await everyProject(carl)
       assert.ok(
         carlChannels.channels.some((each) => each.channelId === channel.channelId),
         "the second person in the group lists the group's channel",
       )
-      const carlConversations = await carl.conversation.list({})
+      const carlConversations = await carl.calls.sessions.list()
       assert.ok(
         carlConversations.conversations.some(
           (each) => each.conversationId === conversationId,
@@ -83,10 +88,9 @@ export default story(
       })
 
       const onPersonalBoard = await refusalCode(
-        carl.issues.create({
-          projectId: channel.channelId,
-          title: `personal-board-${seed}`,
-        }),
+        carl.calls.issues
+          .create({ projectId: channel.channelId, title: `personal-board-${seed}` })
+          .then(({ issue }) => issue),
       )
       assert.equal(
         onPersonalBoard,
@@ -95,11 +99,13 @@ export default story(
       )
 
       const onGroupBoard = await refusalCode(
-        carl.issues.create({
-          projectId: channel.channelId,
-          title: `group-board-${seed}`,
-          owner: team.owner,
-        }),
+        carl.calls.issues
+          .create({
+            projectId: channel.channelId,
+            title: `group-board-${seed}`,
+            owner: team.owner,
+          })
+          .then(({ issue }) => issue),
       )
       assert.equal(
         onGroupBoard,
@@ -107,14 +113,14 @@ export default story(
         "filing a group channel's issue on the group's board succeeds",
       )
 
-      const adminConversations = await admin.conversation.list({})
+      const adminConversations = await admin.calls.sessions.list()
       assert.ok(
         !adminConversations.conversations.some(
           (each) => each.conversationId === conversationId,
         ),
         "an admin outside the group does not list the group's conversation",
       )
-      const adminChannels = await admin.channels.list()
+      const adminChannels = await everyProject(admin)
       assert.ok(
         !adminChannels.channels.some((each) => each.channelId === channel.channelId),
         "an admin outside the group does not list the group's channel",

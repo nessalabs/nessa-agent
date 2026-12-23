@@ -72,7 +72,7 @@ export async function everyIssue(
   const cards: IssueCard[] = []
   let before: IssueCursor | undefined
   for (;;) {
-    const page = await client.issues.list({
+    const page = await client.calls.issues.list({
       includeClosed: true,
       ...(projectId === undefined ? {} : { projectId }),
       ...(before === undefined ? {} : { before }),

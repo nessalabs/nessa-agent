@@ -63,7 +63,9 @@ export default story(
           await preview.evaluate((row) => row.scrollWidth - row.clientWidth),
           0,
         )
-        const before = await selection.client.conversation.read(selection.conversationId)
+        const before = await selection.client.calls.sessions.get({
+          conversationId: selection.conversationId,
+        })
         assert.equal(before.model, selection.current.modelId)
         assert.equal(before.handoffs.length, 0)
         assert.equal(releaseSwitch, undefined)

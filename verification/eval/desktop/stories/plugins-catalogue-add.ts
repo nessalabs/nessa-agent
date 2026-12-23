@@ -1,11 +1,11 @@
 import assert from "node:assert/strict"
-import { randomUUID } from "node:crypto"
 import type { Page } from "playwright"
 import type { DesktopHost, PersonClient } from "../../src/api.ts"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openSettings } from "../../src/window-settings.ts"
 import { activity, changedStarter } from "../apps.ts"
 import { answerSetup } from "../pages/apps.ts"
+import { approveVersion } from "../../src/client-steps.ts"
 
 const STUDENT = "student-workspace"
 const LAB = "lab-notes"
@@ -72,15 +72,12 @@ export default story(
       source: "labs.example.com",
     }))
     assert.ok(
-      await owner.apps.approveVersion(
-        LAB,
-        lab.review.digest,
-        { approved: true, package: lab.package },
-        randomUUID(),
-      ),
+      await approveVersion(owner, LAB, lab.review.digest, lab.package),
       "the team approves the version with its bytes",
     )
-    const shipped = (await owner.apps.catalogue()).find((each) => each.appId === STUDENT)
+    const shipped = (await owner.calls.plugins.listCatalog()).entries.find(
+      (each) => each.appId === STUDENT,
+    )
     assert.ok(shipped, "the gateway offers Student workspace")
     const student = `catalogue:${STUDENT}:${shipped.digest}`
     const labNotes = `catalogue:${LAB}:${lab.review.digest}`

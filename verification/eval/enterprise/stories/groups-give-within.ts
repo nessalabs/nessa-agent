@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, nessaClient, person, story } from "../../src/index.ts"
 import { refused } from "../refusal.ts"
 import { teamChannel, teamWith } from "../team-work.ts"
+import { everyProject } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -19,19 +20,18 @@ export default story(
     const owner = await people.owner.client()
     const ada = await people.ada.client()
     const { groupId, rootId } = await teamWith(owner, people.ada.membershipId)
-    const other = await owner.groups.create(
-      (await owner.groups.list()).revision,
-      rootId,
-      "other",
-    )
+    const other = await owner.calls.organization.createGroup({
+      revision: (await owner.calls.organization.listGroups()).revision,
+      parentId: rootId,
+      name: "other",
+    })
     const made = await teamChannel(ada, agents.codex, groupId, `within-${seed}`)
-    const { principalId: ownerId } = await owner.auth.session()
+    const { principalId: ownerId } = await owner.calls.connection.get()
     const moveTo = (to: { kind: "person" | "group"; id: string }, tag: string) =>
-      ada.channels.transfer({
-        requestId: `${tag}-${seed}`,
-        channelId: made.channelId,
-        to,
-      })
+      ada.calls.organization.setOwner(
+        { channelId: made.channelId, to },
+        { requestId: `${tag}-${seed}` },
+      )
     assert.equal(
       await refused(moveTo({ kind: "person", id: ownerId }, "person"), channelRefusal),
       "forbidden",
@@ -43,7 +43,7 @@ export default story(
       ),
       "forbidden",
     )
-    const still = (await ada.channels.list()).channels.find(
+    const still = (await everyProject(ada)).channels.find(
       (channel) => channel.channelId === made.channelId,
     )
     assert.deepEqual(still?.owner, { kind: "group", id: groupId })

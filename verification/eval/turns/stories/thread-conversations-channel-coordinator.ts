@@ -7,6 +7,7 @@ import {
   switchCoordinator,
 } from "../pages/channels.ts"
 import { STEP_MS, replyText, waitForTurn } from "../turns.ts"
+import { everyProject, newChat, sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -17,14 +18,12 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const ordinary = await client.conversation.create({ agent: "claude" })
+    const ordinary = await newChat(client, { agent: "claude" })
     await world.agent("claude").queueTurn({
       steps: [{ do: "text", chunks: ["ordinary seed"] }, { do: "end" }],
     })
     const seedPrompt = "ordinary chat in conversations"
-    await client.conversation.submit(
-      client.conversation.prepare(ordinary.conversationId, seedPrompt),
-    )
+    await sendText(client, ordinary.conversationId, seedPrompt)
     const seed = await waitForTurn(
       client,
       ordinary.conversationId,
@@ -35,7 +34,7 @@ export default story(
     )
     assert.equal(seed.turn.status, "completed")
 
-    const builtIn = (await client.channels.list()).channels.find(
+    const builtIn = (await everyProject(client)).channels.find(
       (each) => each.channelId === "default",
     )
     assert.ok(builtIn !== undefined)
@@ -72,7 +71,7 @@ export default story(
       "Conversations to list its coordinator first",
     )
 
-    const listedOwn = (await client.conversation.list({})).conversations.find(
+    const listedOwn = (await client.calls.sessions.list()).conversations.find(
       (each) => each.conversationId === ordinary.conversationId,
     )
     assert.equal(listedOwn?.channelId, undefined)

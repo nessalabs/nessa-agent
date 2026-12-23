@@ -34,7 +34,7 @@ export async function replyWithRunBlocks(
     "run blocks check ready",
     abort,
   )
-  const before = await client.conversation.read(chatId)
+  const before = await client.calls.sessions.get({ conversationId: chatId })
   const seen = new Set(before.messages.map((message) => message.executionId))
   const marker = "runnable shell and console blocks"
   await agent.queueTurn({
@@ -46,7 +46,7 @@ export async function replyWithRunBlocks(
   await page.getByRole("textbox", { name: "Message" }).first().fill(marker)
   await page.getByRole("button", { name: "Send" }).first().click()
   await waitFor(
-    () => client.conversation.read(chatId),
+    () => client.calls.sessions.get({ conversationId: chatId }),
     (view) =>
       view.messages.some(
         (message) => !seen.has(message.executionId) && message.status === "completed",

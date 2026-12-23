@@ -13,6 +13,7 @@ import {
   type SandboxEgressConnection,
 } from "../sandbox-gateway.ts"
 import { createTlsAuthority } from "../tls-ca.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 const ALLOWED_HOST = "registry.npmjs.org"
 const UNLISTED_HOST = "outside.example"
@@ -163,7 +164,7 @@ export default story(
             const waitSettled = async (conversationId: string, userText: string) => {
               const found = await waitFor(
                 async () => {
-                  const view = await client!.conversation.read(conversationId)
+                  const view = await client!.calls.sessions.get({ conversationId })
                   const turn = view.messages.find((each) => each.userText === userText)
                   return turn && ENDED_STATES.has(turn.status) ? turn : null
                 },
@@ -181,8 +182,7 @@ export default story(
               name: `eval-egress-${seed}`,
               model,
             })
-            const sendPrompt = (text: string) =>
-              client!.conversation.submit(client!.conversation.prepare(teamChat, text))
+            const sendPrompt = (text: string) => sendText(client!, teamChat, text)
 
             const allowedScript = [
               `code=$(curl -sS -m 20 --cacert ${CA_INSIDE} -o /dev/null -w "%{http_code}" https://${ALLOWED_HOST}/ 2>/dev/null || echo 0)`,

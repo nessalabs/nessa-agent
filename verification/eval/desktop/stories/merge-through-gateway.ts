@@ -120,7 +120,7 @@ export default story(
       await mergeAfterMaya("Maya's", "mine", 4_000)
       await mergeAfterMaya("Maya's second", "my second", 0)
 
-      const { messages } = await owner.conversation.read(chat)
+      const { messages } = await owner.calls.sessions.get({ conversationId: chat })
       const asked = messages.filter(({ userText }) =>
         userText?.includes("Please put both changes together"),
       )

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
 import {
   browserRuntimeDir,
   gateway,
@@ -64,7 +65,7 @@ function actStep(
 }
 
 async function openCards(client: PersonClient, conversationId: string): Promise<number> {
-  return (await client.conversation.read(conversationId)).permissions?.length ?? 0
+  return (await client.calls.sessions.get({ conversationId })).permissions?.length ?? 0
 }
 
 async function alwaysAllow(
@@ -74,13 +75,14 @@ async function alwaysAllow(
   abort: AbortSignal,
 ): Promise<void> {
   const review = await waitFor(
-    async () => (await client.conversation.read(conversationId)).permissions?.[0]?.review,
+    async () =>
+      (await client.calls.sessions.get({ conversationId })).permissions?.[0]?.review,
     (found) => found !== undefined,
     abort,
     "the click's review card to open",
   )
   assert.ok(review)
-  const permission = await client.conversation.permissionReview(conversationId, review)
+  const permission = await client.chat.readReview({ conversationId, review })
   assert.equal(permission.browser?.tool, "browser_act")
   assert.equal(permission.browser?.site, "wiki.test")
   assert.equal(permission.browser?.tab, "web:1")
@@ -209,7 +211,9 @@ export default story(
       )
       assert.equal(host.calls.filter((op) => op === "act").length, 2)
 
-      const rules = await client.conversation.permissionRules()
+      const rules = await client.calls.sessions.listPermissionRules({
+        requestId: randomUUID(),
+      })
       assert.ok(
         rules.rules.some(
           (rule) => rule.tool === "browser_act" && rule.site === "wiki.test",

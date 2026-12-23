@@ -59,7 +59,7 @@ export default story(
         abort,
         `${engine}: the answer to show in the chat beside the document`,
       )
-      const turns = (await owner.conversation.read(chat)).messages
+      const turns = (await owner.calls.sessions.get({ conversationId: chat })).messages
       assert.equal(
         turns.at(-1)?.userText,
         `${SENT} (${engine})`,

@@ -99,9 +99,10 @@ export async function listenAsLambda({ lingers = false } = {}) {
   }
 }
 
-export async function openVault(owner: Pick<NessaClient, "vault">) {
-  const vault = await owner.vault.status()
+export async function openVault(owner: Pick<NessaClient, "calls">) {
+  const vault = await owner.calls.account.getVaultStatus()
   const passphrase = "eval-compute-vault-passphrase"
-  if (vault.state === "unconfigured") await owner.vault.setup(passphrase)
-  else if (vault.state === "locked") await owner.vault.unlock(passphrase)
+  if (vault.state === "unconfigured")
+    await owner.calls.account.createVault({ passphrase })
+  else if (vault.state === "locked") await owner.calls.account.unlockVault({ passphrase })
 }
