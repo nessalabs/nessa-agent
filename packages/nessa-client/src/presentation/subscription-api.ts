@@ -129,16 +129,10 @@ export interface Subscription {
   close(): Promise<void>
 }
 
-/** How following one artifact ended. */
 export type ArtifactSubscriptionHandlers = {
-  /** Called once; no `artifact.changed` event of it follows. `refused` with
-   * `artifact_not_found` means it was deleted, or the caller may no longer read it. */
   ended(end: SubscriptionEnd): void
 }
 
-/** One followed artifact, with where it stood as the follow began. Its
- * changes come as `artifact.changed` events of the client: read it again when
- * a change number, this one included, is higher than the one shown. */
 export interface ArtifactSubscription extends Subscription {
   readonly change: number
 }
@@ -191,7 +185,6 @@ export interface SubscriptionApi {
     handlers: AgentsSubscriptionHandlers,
     options?: { signal?: AbortSignal },
   ): Promise<Subscription>
-  /** Follow one artifact by itself, without following a chat it is in. */
   artifact(
     artifactId: string,
     handlers: ArtifactSubscriptionHandlers,
