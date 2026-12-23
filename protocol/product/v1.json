@@ -33,7 +33,6 @@
     "conversationTargets": 8,
     "listTargets": 2,
     "grantTargets": 1,
-    "issueTargets": 4,
     "deliveryTimeoutMs": 10000
   },
   "x-followLimits": { "follows": 64, "readsAtOnce": 4, "askAgainMs": 60000 },
@@ -1185,7 +1184,7 @@
         },
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Who owns it now, read at this answer: where the person it is shared with reaches it. For an issue, the board it is on: pass it as `owner` to issue.read, issue.readText, issue.comment, issue.list and issue.subscribe. Absent when it is gone, and in share.received when the share has ended."
+          "description": "Who owns it now, read at this answer: where the person it is shared with reaches it. For an issue, the board it is on: pass it as `owner` to issue.read, issue.readText, issue.comment, issue.list, issue.children and issue.follow. Absent when it is gone, and in share.received when the share has ended."
         },
         "title": {
           "type": "string",
@@ -1612,7 +1611,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 457,
+          "maxItems": 456,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -14854,8 +14853,8 @@
     },
     "FollowErrorCode": {
       "type": "string",
-      "enum": ["follow_limit_reached", "artifact_not_found"],
-      "description": "What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read."
+      "enum": ["follow_limit_reached", "artifact_not_found", "issue_not_permitted"],
+      "description": "What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read. issue_not_permitted: these issues are not, or no longer, the caller's to read."
     },
     "ConversationSetApprovalModeParams": {
       "type": "object",
@@ -22594,7 +22593,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
           "type": "string",
@@ -22692,7 +22691,7 @@
         },
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
           "type": "string",
@@ -22920,7 +22919,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -22968,7 +22967,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -23036,7 +23035,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -23075,7 +23074,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -23120,7 +23119,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -23170,7 +23169,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -23259,7 +23258,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "page": {
           "type": "string",
@@ -23279,7 +23278,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "page": {
           "type": "string",
@@ -23374,7 +23373,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -23432,7 +23431,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -23573,7 +23572,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
           "type": "string",
@@ -23592,7 +23591,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
           "type": "string",
@@ -23656,7 +23655,7 @@
         },
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
           "type": "string",
@@ -23666,7 +23665,7 @@
           "description": "The project (channel): default for the default channel."
         }
       },
-      "description": "Ask for a sync of a project's GitHub source now (issue.sync). It answers at once; the sync's end comes as issue.sourceChanged. With providerSourceVersion, poll one shareable provider page and return its committed outcome."
+      "description": "Ask for a sync of a project's GitHub source now (issue.sync). It answers at once; whoever follows the project's issues is told when it ends. With providerSourceVersion, poll one shareable provider page and return its committed outcome."
     },
     "IssueSyncResult": {
       "type": "object",
@@ -23975,7 +23974,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -24020,47 +24019,136 @@
       },
       "description": "One whole text."
     },
-    "IssueSubscribeParams": {
+    "IssueFollowParams": {
       "type": "object",
       "additionalProperties": false,
-      "required": [],
+      "required": ["followId"],
       "properties": {
+        "followId": { "$ref": "#/$defs/FollowId" },
+        "after": {
+          "$ref": "#/$defs/FollowPlace",
+          "description": "The place of the last change taken. Without it, or when it no longer counts, the follow begins with a fresh start."
+        },
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only a project shared with them, named with projectId."
         },
         "projectId": {
           "type": "string",
           "minLength": 7,
           "maxLength": 13,
           "pattern": "^(default|ch_[a-z2-7]{10})$",
-          "description": "The project (channel): default for the default channel. Without it the feed follows every project the person may read, and also sends issue.counts."
+          "description": "The project (channel): default for the default channel. Without it, every project the person may read is followed, with their open counts."
         },
-        "after": {
-          "$ref": "#/$defs/IssueCursor",
-          "description": "The cursor of the last issue.changed (or of the head) this client applied. Without it, or when it no longer resumes, the reply says resumed false."
+        "closedSince": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "A fresh start also has the done and canceled issues changed at or after this time, in Unix milliseconds. Without it, only open ones. An issue that changes later is told whatever its status."
         }
       },
-      "description": "Follow one project's issues, or every project's (issue.subscribe). The reply comes after the first read, then issue.changed until issue.subscriptionEnded or issue.unsubscribe."
+      "description": "Follow the issues of one project, or of every project. A fresh start has each issue as it stands; then each issue that changed. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended."
     },
-    "IssueSubscribeResult": {
+    "IssueFollowed": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["subscriptionId", "head", "resumed"],
+      "required": [],
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
-        "head": {
-          "$ref": "#/$defs/IssueCursor",
-          "description": "Where frames start when resumed is false: the store's newest change when the subscription opened."
+        "issue": {
+          "$ref": "#/$defs/IssueCard",
+          "description": "One issue as it stands now, lowest changeSeq first."
         },
-        "resumed": {
+        "source": {
+          "$ref": "#/$defs/IssueSourceState",
+          "description": "Where the followed project takes its issues from, and how its syncs stand. Told only to its owner."
+        },
+        "sourceUnreadable": {
           "type": "boolean",
-          "description": "true: frames follow strictly after the after sent, and what the client holds stays valid. false: frames follow head; read a new copy with issue.page."
+          "const": true,
+          "description": "There instead of source when it can't be read now. What was told of it before no longer counts, and the gateway looks again within a minute."
+        },
+        "counts": {
+          "$ref": "#/$defs/IssueCounts",
+          "description": "The open count of every project, when every project is followed."
+        },
+        "github": {
+          "$ref": "#/$defs/IssueGithubReads",
+          "description": "Which issues had their linked GitHub work read again. Told only to the project's owner."
         }
       },
-      "description": "The subscription is live."
+      "description": "One thing a follow of issues tells. Exactly one field is there. An issue comes with its place. The others are facts: each is told whole, and replaces the last one of its kind."
     },
-    "IssuePageCursor": {
+    "IssueSourceState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "source", "sync"],
+      "properties": {
+        "availableProvider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Public identifier of the configured provider offered for this personal project, as issue.readSource answers it. It grants no access."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The project (channel): default for the default channel."
+        },
+        "source": {
+          "$ref": "#/$defs/IssueSourceView",
+          "description": "The project's issue source as it stands now."
+        },
+        "sync": {
+          "$ref": "#/$defs/IssueSyncStatus",
+          "description": "How the project's syncs stand now."
+        },
+        "boardRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Which reading of the provider's board stands now. It differs after each complete reading, so a caller that shows the board reads it again. Absent for a source without one."
+        }
+      },
+      "description": "Where a project takes its issues from, as it stands now."
+    },
+    "IssueGithubReads": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reads"],
+      "properties": {
+        "reads": {
+          "type": "array",
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/IssueGithubMark" },
+          "description": "Every issue of this project whose held GitHub read changed, newest first."
+        }
+      },
+      "description": "A sheet that shows one of these with another mark asks issue.readGithub again with cached. Nothing reads GitHub because of it."
+    },
+    "IssueGithubMark": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issueId", "mark"],
+      "properties": {
+        "issueId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^iss_[0-9a-f]{32}$",
+          "description": "The issue."
+        },
+        "mark": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Another number each time the read changed. It says nothing across gateway restarts."
+        }
+      },
+      "description": "One issue whose linked GitHub work was read again and changed."
+    },
+    "IssueChildrenCursor": {
       "type": "object",
       "additionalProperties": false,
       "required": ["number"],
@@ -24072,35 +24160,32 @@
           "description": "The highest issue number the page before held."
         }
       },
-      "description": "Where the next issue.page continues: above this number."
+      "description": "Where the next issue.children continues: above this number."
     },
-    "IssuePageParams": {
+    "IssueChildrenParams": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["subscriptionId"],
+      "required": ["issue"],
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
-        "cursor": {
-          "$ref": "#/$defs/IssuePageCursor",
-          "description": "The cursor of the page before; without it, the first page."
-        },
-        "closedSince": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "Also hold done and canceled issues changed at or after this time, in Unix milliseconds. Without it, only open issues."
-        },
-        "parent": {
+        "issue": {
           "type": "string",
-          "minLength": 36,
+          "minLength": 1,
           "maxLength": 36,
-          "pattern": "^iss_[0-9a-f]{32}$",
-          "description": "Read the issues directly under this one instead, closed ones included, by number. Not with closedSince. An issue that is not in the subscription's project, or on a feed of every project not in one the person may read, is issue_not_found, and the subscription stays open."
+          "pattern": "^(iss_[0-9a-f]{32}|[1-9][0-9]{0,8})$",
+          "description": "The issue: its identity, or its number as digits (12 for #12)."
+        },
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Whose issue. Omitted is the caller; a guest from another gateway must name it."
+        },
+        "cursor": {
+          "$ref": "#/$defs/IssueChildrenCursor",
+          "description": "The cursor of the page before; without it, the first page."
         }
       },
-      "description": "Read one page of the subscription's project, or of every project it follows, as it stands now (issue.page): issues by number, or one issue's sub-issues. Changes while paging arrive as issue.changed."
+      "description": "Read the issues directly under one issue, closed ones included, by number (issue.children). It takes the whole project: someone an issue alone is shared with is refused."
     },
-    "IssuePageResult": {
+    "IssueChildrenResult": {
       "type": "object",
       "additionalProperties": false,
       "required": ["issues", "complete"],
@@ -24116,35 +24201,11 @@
           "description": "No issue above cursor is left."
         },
         "cursor": {
-          "$ref": "#/$defs/IssuePageCursor",
+          "$ref": "#/$defs/IssueChildrenCursor",
           "description": "Pass it to read the next page. Absent when complete."
         }
       },
-      "description": "One page of a project's issues."
-    },
-    "IssueChanged": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["subscriptionId", "after", "cursor", "issues"],
-      "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
-        "after": {
-          "$ref": "#/$defs/IssueCursor",
-          "description": "The cursor of the frame before, or the subscribe's after or head."
-        },
-        "cursor": {
-          "$ref": "#/$defs/IssueCursor",
-          "description": "The highest changeSeq in this frame. Resume from it."
-        },
-        "issues": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 64,
-          "items": { "$ref": "#/$defs/IssueCard" },
-          "description": "The followed issues changed since after, lowest changeSeq first, each as it stands now."
-        }
-      },
-      "description": "Issues in the followed projects changed. Apply each card whose changeSeq is above the one held."
+      "description": "One page of the issues under an issue."
     },
     "IssueProjectCount": {
       "type": "object",
@@ -24170,12 +24231,8 @@
     "IssueCounts": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["subscriptionId", "projects"],
+      "required": ["projects"],
       "properties": {
-        "subscriptionId": {
-          "$ref": "#/$defs/ConversationSubscriptionId",
-          "description": "The owner-wide issue.subscribe feed this list belongs to."
-        },
         "projects": {
           "type": "array",
           "maxItems": 1024,
@@ -24183,34 +24240,7 @@
           "description": "Every project the person may read that has issues, by projectId (an owner has at most x-channelRules.maxChannels projects). A project not named is not shown."
         }
       },
-      "description": "The open count of every project, on a feed without a project: after it opens, then whenever a pass finds the list changed. Replace the list held with it."
-    },
-    "IssueSourceChanged": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["subscriptionId", "projectId", "source", "sync"],
-      "properties": {
-        "subscriptionId": {
-          "$ref": "#/$defs/ConversationSubscriptionId",
-          "description": "The issue.subscribe feed this frame belongs to."
-        },
-        "projectId": {
-          "type": "string",
-          "minLength": 7,
-          "maxLength": 13,
-          "pattern": "^(default|ch_[a-z2-7]{10})$",
-          "description": "The project (channel): default for the default channel."
-        },
-        "source": {
-          "$ref": "#/$defs/IssueSourceView",
-          "description": "The project's issue source as it stands now."
-        },
-        "sync": {
-          "$ref": "#/$defs/IssueSyncStatus",
-          "description": "How the project's syncs stand now."
-        }
-      },
-      "description": "The followed project's source as it stands when the feed opens, after its first frames; then each time it changes, or a sync of it starts, reads a page or ends."
+      "description": "The open count of every project the person may read, as a whole list that replaces the last one."
     },
     "IssueGithubRefresh": {
       "type": "string",
@@ -24224,7 +24254,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -24432,34 +24462,6 @@
         }
       },
       "description": "What GitHub says about an issue's links, as the gateway last read it."
-    },
-    "IssueGithubChanged": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["subscriptionId", "issueId"],
-      "properties": {
-        "subscriptionId": {
-          "$ref": "#/$defs/ConversationSubscriptionId",
-          "description": "The issue.subscribe feed this frame belongs to."
-        },
-        "issueId": {
-          "type": "string",
-          "minLength": 36,
-          "maxLength": 36,
-          "pattern": "^iss_[0-9a-f]{32}$",
-          "description": "The issue whose GitHub read changed."
-        }
-      },
-      "description": "The gateway read an issue's linked GitHub work again and it changed. A sheet showing it asks issue.readGithub again with cached; nothing reads GitHub because of this frame."
-    },
-    "IssueUnsubscribeParams": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["subscriptionId"],
-      "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" }
-      },
-      "description": "Stop following a project's issues (issue.unsubscribe)."
     },
     "IssueStartLead": {
       "type": "object",

@@ -38,7 +38,7 @@ of the wire, and the compiler should tell them when they disagree.
   method gives exactly these is checked by the compiler only once its handler
   answers with the type. The group,
   person, owner, enterprise and organization rule methods have theirs, and so do
-  `directory.search` and `directory.teams`. A method without that list has the enum
+  `directory.search`, `directory.teams`, `org.keys`, `org.attest*` and `share.offer*`. A method without that list has the enum
   that `scripts/product-protocol/method-errors.mjs` names for its handler, or
   `UnlistedCode`. Such an enum can name codes the method never gives, and a
   handler can still give a code outside it, such as a shared one or
