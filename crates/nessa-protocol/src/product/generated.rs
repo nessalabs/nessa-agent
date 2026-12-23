@@ -4381,6 +4381,10 @@ pub enum AppRight {
     DevicesReadEverywhere,
     #[serde(rename = "devices.change.everywhere")]
     DevicesChangeEverywhere,
+    #[serde(rename = "terminals.read.everywhere")]
+    TerminalsReadEverywhere,
+    #[serde(rename = "terminals.change.everywhere")]
+    TerminalsChangeEverywhere,
     #[serde(rename = "sharing.read")]
     SharingRead,
     #[serde(rename = "sharing.change")]
@@ -4430,6 +4434,8 @@ impl AppRight {
             Self::WorkspaceChangeEverywhere => "workspace.change.everywhere",
             Self::DevicesReadEverywhere => "devices.read.everywhere",
             Self::DevicesChangeEverywhere => "devices.change.everywhere",
+            Self::TerminalsReadEverywhere => "terminals.read.everywhere",
+            Self::TerminalsChangeEverywhere => "terminals.change.everywhere",
             Self::SharingRead => "sharing.read",
             Self::SharingChange => "sharing.change",
             Self::SharingReadEverywhere => "sharing.read.everywhere",
@@ -9337,6 +9343,21 @@ pub struct TerminalHistoryParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalReadParams {
+    pub terminal_id: TerminalId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<u64>,
+    pub count: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalReadResult {
+    pub start: u64,
+    pub lines: Vec<String>,
+    pub total: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TerminalCloseParams {
     pub terminal_id: TerminalId,
 }
@@ -12667,6 +12688,7 @@ pub mod product_method {
     pub const TERMINAL_DETACH: &str = "terminal.detach";
     pub const TERMINAL_INPUT: &str = "terminal.input";
     pub const TERMINAL_HISTORY: &str = "terminal.history";
+    pub const TERMINAL_READ: &str = "terminal.read";
     pub const TERMINAL_CLOSE: &str = "terminal.close";
     pub const TERMINAL_RENAME: &str = "terminal.rename";
     pub const TERMINAL_RESUME_SETTINGS: &str = "terminal.resumeSettings";
@@ -12994,7 +13016,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 386
+                items.len() <= 387
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -13291,6 +13313,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "terminal.detach",
     "terminal.input",
     "terminal.history",
+    "terminal.read",
     "terminal.close",
     "terminal.rename",
     "terminal.resumeSettings",
@@ -13745,6 +13768,7 @@ pub enum ProductMethod {
     TerminalDetach,
     TerminalInput,
     TerminalHistory,
+    TerminalRead,
     TerminalClose,
     TerminalRename,
     TerminalResumeSettings,
@@ -14137,6 +14161,7 @@ impl ProductMethod {
         ProductMethod::TerminalDetach,
         ProductMethod::TerminalInput,
         ProductMethod::TerminalHistory,
+        ProductMethod::TerminalRead,
         ProductMethod::TerminalClose,
         ProductMethod::TerminalRename,
         ProductMethod::TerminalResumeSettings,
@@ -14534,6 +14559,7 @@ impl ProductMethod {
             "terminal.detach" => Some(ProductMethod::TerminalDetach),
             "terminal.input" => Some(ProductMethod::TerminalInput),
             "terminal.history" => Some(ProductMethod::TerminalHistory),
+            "terminal.read" => Some(ProductMethod::TerminalRead),
             "terminal.close" => Some(ProductMethod::TerminalClose),
             "terminal.rename" => Some(ProductMethod::TerminalRename),
             "terminal.resumeSettings" => Some(ProductMethod::TerminalResumeSettings),
@@ -14932,6 +14958,7 @@ impl ProductMethod {
             ProductMethod::TerminalDetach => "terminal.detach",
             ProductMethod::TerminalInput => "terminal.input",
             ProductMethod::TerminalHistory => "terminal.history",
+            ProductMethod::TerminalRead => "terminal.read",
             ProductMethod::TerminalClose => "terminal.close",
             ProductMethod::TerminalRename => "terminal.rename",
             ProductMethod::TerminalResumeSettings => "terminal.resumeSettings",
@@ -15326,6 +15353,7 @@ impl ProductMethod {
             ProductMethod::TerminalDetach => Some("credential.manage"),
             ProductMethod::TerminalInput => Some("credential.manage"),
             ProductMethod::TerminalHistory => Some("credential.manage"),
+            ProductMethod::TerminalRead => Some("credential.manage"),
             ProductMethod::TerminalClose => Some("credential.manage"),
             ProductMethod::TerminalRename => Some("credential.manage"),
             ProductMethod::TerminalResumeSettings => Some("credential.manage"),
@@ -15970,16 +15998,41 @@ impl ProductMethod {
             ProductMethod::VoiceRead => None,
             ProductMethod::VoiceRenewCall => None,
             ProductMethod::VoiceEndCall => None,
-            ProductMethod::TerminalOpen => None,
-            ProductMethod::TerminalList => None,
+            ProductMethod::TerminalOpen => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Terminals,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::TerminalList => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Terminals,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::TerminalAttach => None,
             ProductMethod::TerminalFocus => None,
             ProductMethod::TerminalFit => None,
             ProductMethod::TerminalDetach => None,
-            ProductMethod::TerminalInput => None,
+            ProductMethod::TerminalInput => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Terminals,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::TerminalHistory => None,
-            ProductMethod::TerminalClose => None,
-            ProductMethod::TerminalRename => None,
+            ProductMethod::TerminalRead => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Terminals,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::TerminalClose => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Terminals,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::TerminalRename => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Terminals,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::TerminalResumeSettings => None,
             ProductMethod::TerminalSetResumeSettings => None,
             ProductMethod::TerminalForgetSaved => None,
@@ -16441,6 +16494,7 @@ impl ProductMethod {
             ProductMethod::TerminalDetach => false,
             ProductMethod::TerminalInput => false,
             ProductMethod::TerminalHistory => false,
+            ProductMethod::TerminalRead => false,
             ProductMethod::TerminalClose => false,
             ProductMethod::TerminalRename => false,
             ProductMethod::TerminalResumeSettings => false,
@@ -16834,6 +16888,7 @@ impl ProductMethod {
             ProductMethod::TerminalDetach => ProductLane::Requests,
             ProductMethod::TerminalInput => ProductLane::Requests,
             ProductMethod::TerminalHistory => ProductLane::Requests,
+            ProductMethod::TerminalRead => ProductLane::Requests,
             ProductMethod::TerminalClose => ProductLane::Requests,
             ProductMethod::TerminalRename => ProductLane::Requests,
             ProductMethod::TerminalResumeSettings => ProductLane::Requests,
@@ -17246,6 +17301,7 @@ impl ProductMethod {
             ProductMethod::TerminalDetach => Some(&["EmptyResult"]),
             ProductMethod::TerminalInput => Some(&["EmptyResult"]),
             ProductMethod::TerminalHistory => Some(&["EmptyResult"]),
+            ProductMethod::TerminalRead => Some(&["TerminalReadResult"]),
             ProductMethod::TerminalClose => Some(&["EmptyResult"]),
             ProductMethod::TerminalRename => Some(&["EmptyResult"]),
             ProductMethod::TerminalResumeSettings => Some(&["TerminalResumeState"]),
@@ -18247,6 +18303,9 @@ impl ProductMethod {
             ProductMethod::TerminalHistory => ProductParams::TerminalHistory(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::TerminalRead => ProductParams::TerminalRead(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::TerminalClose => ProductParams::TerminalClose(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -18897,6 +18956,7 @@ pub enum ProductParams {
     TerminalDetach(TerminalDetachParams),
     TerminalInput(TerminalInputParams),
     TerminalHistory(TerminalHistoryParams),
+    TerminalRead(TerminalReadParams),
     TerminalClose(TerminalCloseParams),
     TerminalRename(TerminalRenameParams),
     TerminalResumeSettings,
@@ -19316,6 +19376,7 @@ impl ProductParams {
             ProductParams::TerminalDetach(_) => ProductMethod::TerminalDetach,
             ProductParams::TerminalInput(_) => ProductMethod::TerminalInput,
             ProductParams::TerminalHistory(_) => ProductMethod::TerminalHistory,
+            ProductParams::TerminalRead(_) => ProductMethod::TerminalRead,
             ProductParams::TerminalClose(_) => ProductMethod::TerminalClose,
             ProductParams::TerminalRename(_) => ProductMethod::TerminalRename,
             ProductParams::TerminalResumeSettings => ProductMethod::TerminalResumeSettings,
@@ -19471,6 +19532,12 @@ impl From<nessa_types::app_rights::AppRight> for AppRight {
             nessa_types::app_rights::AppRight::DevicesChangeEverywhere => {
                 Self::DevicesChangeEverywhere
             }
+            nessa_types::app_rights::AppRight::TerminalsReadEverywhere => {
+                Self::TerminalsReadEverywhere
+            }
+            nessa_types::app_rights::AppRight::TerminalsChangeEverywhere => {
+                Self::TerminalsChangeEverywhere
+            }
             nessa_types::app_rights::AppRight::SharingRead => Self::SharingRead,
             nessa_types::app_rights::AppRight::SharingChange => Self::SharingChange,
             nessa_types::app_rights::AppRight::SharingReadEverywhere => Self::SharingReadEverywhere,
@@ -19517,6 +19584,8 @@ impl From<AppRight> for nessa_types::app_rights::AppRight {
             AppRight::WorkspaceChangeEverywhere => Self::WorkspaceChangeEverywhere,
             AppRight::DevicesReadEverywhere => Self::DevicesReadEverywhere,
             AppRight::DevicesChangeEverywhere => Self::DevicesChangeEverywhere,
+            AppRight::TerminalsReadEverywhere => Self::TerminalsReadEverywhere,
+            AppRight::TerminalsChangeEverywhere => Self::TerminalsChangeEverywhere,
             AppRight::SharingRead => Self::SharingRead,
             AppRight::SharingChange => Self::SharingChange,
             AppRight::SharingReadEverywhere => Self::SharingReadEverywhere,

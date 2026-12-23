@@ -1,0 +1,81 @@
+import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
+import { story, waitFor } from "../../src/index.ts"
+import { appWorld, installedApp, journaled } from "../apps.ts"
+import { refusal } from "../conversations.ts"
+
+export default story(
+  {
+    rule: "APPRIGHT-017",
+    scenario: "plugin-runs-command",
+    needs: ["world.local", "agent.mock"],
+    world: appWorld(),
+  },
+  async ({ world, people, abort }) => {
+    const owner = await people.owner.app()
+    const { app: none } = await installedApp(world, owner, "none", ["chats.change"])
+    const { app: reader } = await installedApp(world, owner, "reader", [
+      "terminals.read.everywhere",
+    ])
+    const { app: runner, principal } = await installedApp(world, owner, "runner", [
+      "terminals.change.everywhere",
+    ])
+    const open = () => ({ requestId: randomUUID(), cols: 80, rows: 24 })
+    const type = (text: string) => new TextEncoder().encode(text)
+    try {
+      assert.equal(await refusal(none.terminals.list()), "forbidden")
+      assert.equal(await refusal(reader.terminals.open(open())), "forbidden")
+
+      const { terminalId } = await runner.terminals.open(open())
+      await runner.terminals.input(
+        terminalId,
+        type("seq 1 700; echo plugin-$((6 * 7))\r"),
+      )
+      const read = await waitFor(
+        () => reader.terminals.read({ terminalId, count: 20 }),
+        ({ lines }) => lines.includes("plugin-42"),
+        abort,
+        "the command's output as text",
+      )
+      const again = await reader.terminals.read({
+        terminalId,
+        start: read.start + read.lines.indexOf("plugin-42"),
+        count: 1,
+      })
+      assert.deepEqual(again.lines, ["plugin-42"])
+      const long = await reader.terminals.read({ terminalId, count: 500 })
+      assert.ok(long.lines.includes("300") && long.lines.includes("700"))
+      assert.equal(
+        await refusal(reader.terminals.input(terminalId, type("typed-by-reader\r"))),
+        "forbidden",
+      )
+      const after = await reader.terminals.read({ terminalId, count: 100 })
+      assert.ok(!after.lines.some((line) => line.includes("typed-by-reader")))
+
+      const seen = await owner.terminals.list()
+      assert.deepEqual(
+        seen.map((each) => each.terminalId),
+        [terminalId],
+        "the person sees the plugin's terminal",
+      )
+      await runner.terminals.close(terminalId)
+      assert.deepEqual(await owner.terminals.list(), [])
+      assert.equal(
+        await refusal(reader.terminals.read({ terminalId, count: 1 })),
+        "terminal_not_found",
+      )
+
+      const kept = await journaled(world, principal, "allowed")
+      assert.deepEqual(
+        kept.map((record) => record.method),
+        ["terminal.open", "terminal.open", "terminal.input", "terminal.close"],
+      )
+      assert.equal(kept[1].app.target, terminalId)
+      assert.ok(!JSON.stringify(kept).includes("echo"), "what was typed is not kept")
+    } finally {
+      none.close()
+      reader.close()
+      runner.close()
+    }
+  },
+)

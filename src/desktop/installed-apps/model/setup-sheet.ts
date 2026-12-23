@@ -20,6 +20,8 @@ export type GatewayAsk =
   | "workspace.change.everywhere"
   | "devices.read.everywhere"
   | "devices.change.everywhere"
+  | "terminals.read.everywhere"
+  | "terminals.change.everywhere"
   | "sharing.read"
   | "sharing.change"
   | "sharing.read.everywhere"
@@ -108,7 +110,7 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
   },
   everything: everywhere(
     "Allow everything",
-    "It can use every permission, now and later, run any program on this computer and start agents that act without asking you. Nessa’s passwords, keys, sign-in, other plugins and its own permissions stay closed",
+    "It can use every permission, now and later, run any program on this computer, share your chats and projects with others, and start agents that act without asking you. Nessa’s passwords, keys, sign-in, other plugins and its own permissions stay closed",
   ),
   "projects.read": {
     label: "See its project’s rules and what changed in its files",
@@ -166,6 +168,14 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
   "devices.change.everywhere": everywhere(
     "Manage your computers and cloud boxes",
     "It can see all of them, wake, stop, rename or delete a cloud box for good, choose the cloud new work runs on, and forget a computer you added",
+  ),
+  "terminals.read.everywhere": everywhere(
+    "Read all your terminals",
+    "It can read everything typed and printed in each terminal you have open, passwords and keys shown there included",
+  ),
+  "terminals.change.everywhere": everywhere(
+    "Run commands on this computer",
+    "It can open a terminal, read and type into any of yours, and close them. A command can do anything you can do on this computer, and Nessa asks no more",
   ),
   "sharing.read.everywhere": everywhere(
     "See who you share with",
@@ -266,6 +276,11 @@ const GIVEN_IN_PART: Readonly<
   ],
   "devices.read.everywhere": ["devices.read.everywhere"],
   "devices.change.everywhere": ["devices.read.everywhere", "devices.change.everywhere"],
+  "terminals.read.everywhere": ["terminals.read.everywhere"],
+  "terminals.change.everywhere": [
+    "terminals.read.everywhere",
+    "terminals.change.everywhere",
+  ],
   "sharing.read": ["sharing.read"],
   "sharing.change": ["sharing.read", "sharing.change"],
   "sharing.read.everywhere": ["sharing.read", "sharing.read.everywhere"],

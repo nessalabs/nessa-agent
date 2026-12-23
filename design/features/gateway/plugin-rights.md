@@ -21,7 +21,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 
 | Part | Values | Means |
 | --- | --- | --- |
-| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `devices`, `sharing`, `usage`, `agents`, `projects` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it, what is on screen, and how it is arranged. `devices` is the computers and cloud boxes Nessa runs on. `sharing` is who else may see or use the person's work. `usage` is tokens, spend and cost limits. `agents` is which agents and models there are, and how each one runs. `projects` is a project's folder, notes, rules and settings, and what changed in its files. |
+| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `devices`, `terminals`, `sharing`, `usage`, `agents`, `projects` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it, what is on screen, and how it is arranged. `devices` is the computers and cloud boxes Nessa runs on. `terminals` is the shells open on this computer. `sharing` is who else may see or use the person's work. `usage` is tokens, spend and cost limits. `agents` is which agents and models there are, and how each one runs. `projects` is a project's folder, notes, rules and settings, and what changed in its files. |
 | Access | `read`, `change` | To change includes to read. |
 | Reach | none, or `everywhere` | None is the plugin's own: its project, its chats, its records. `everywhere` is everything of the person's, and includes its own. |
 
@@ -109,6 +109,17 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   making a cloud box or asking for one again, adding a computer, reading its
   credential, pairing a phone and setting up a cloud account. Draining the server
   stays closed too, since a plugin that left it drained would stop all work.
+- `terminals` is a person's terminals, everywhere only: a shell runs as the person and
+  can go to any folder, so one that starts in the plugin's own project is no smaller
+  a thing to allow. The plugin works in the person's own list, where the person sees
+  each terminal it opens and what it types. Nothing is pushed to a plugin, so
+  `terminal.read` answers a terminal's lines as text, and showing one in a view
+  (`terminal.attach` and what goes with it) has no right. Reading is through a view
+  that never takes the size, so a terminal the person looks at does not change.
+  Which programs come back after a restart has none either: it decides what runs
+  when nobody is there. Each call that changes a terminal is written down before it
+  is made, by method and terminal, and never what was typed. Rejected: refusing a
+  plugin a terminal the person opened, which a shell of its own gets around.
 - `sharing` is the shares of chats and projects with people and teams. Its own reach
   is the plugin's project and the chats made for it. It decides who reaches work,
   not what the plugin reaches: sharing a chat does not let the plugin read it, and
@@ -326,6 +337,21 @@ authorizes by, so it is never handed to that one.
   names the plugin as who made it, and a refused one is journaled with the work it
   named. A deleted chat takes no new share.
   Required scenarios: every-right-on-every-owner, plugin-shares-persons-chat
+- **APPRIGHT-017**: A plugin with `terminals.read.everywhere` lists its person's
+  terminals and reads the lines of each as text, the newest or from a line on, and
+  the terminal keeps its size. One with `terminals.change.everywhere` also opens a
+  shell in a project of its person's or runs a command where one of that person's
+  chats works, types into a terminal, renames it and closes it. No right reaches
+  another person's terminals, chats or projects, a deleted chat, or a chat of the
+  decision helper's. Each such change is journaled under the plugin's principal and
+  its person before it is made, without what was typed, and one that cannot be
+  journaled is not made. One that is then refused is journaled as refused; one the
+  terminal did not confirm is left to the terminal's own record, which names the
+  plugin. A terminal it opened is journaled again by its id, and if only that second
+  entry cannot be kept, the terminal stays open. A permission taken away while a
+  change is being journaled holds from the next call, except for opening one. More
+  lines than fit one message are cut to those that do.
+  Required scenarios: plugin-runs-command, read-types-nothing, only-its-persons-place, read-cut-short, long-output-read, unrecorded-change-not-made, record-names-plugin
 
 ## Verification
 
@@ -409,3 +435,11 @@ authorizes by, so it is never handed to that one.
   (every-right-on-every-owner), and eval story
   `verification/eval/desktop/stories/app-right-sharing.ts`
   (plugin-shares-persons-chat).
+- APPRIGHT-017: `spec_appright_017_*` in
+  `crates/nessa-gateway/src/terminal/tests.rs` (read-cut-short, record-names-plugin),
+  `crates/nessa-gateway/src/terminal/engine.rs` over the real screen (long-output-read),
+  `crates/nessa-conversation/tests/conversation/app_chats.rs`
+  (only-its-persons-place) and `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
+  (unrecorded-change-not-made), and eval story
+  `verification/eval/desktop/stories/app-right-terminals.ts` over a running gateway
+  (plugin-runs-command, read-types-nothing).

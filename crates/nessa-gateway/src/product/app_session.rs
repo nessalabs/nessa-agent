@@ -366,11 +366,51 @@ pub(super) async fn answer(
 ) -> OutgoingMessage {
     let method = frame.method.clone();
     let target = target(&frame);
+    let kept = keeps_each_call(&method);
+    if kept
+        && journal
+            .allowed_to_app(session, &method, target.clone())
+            .await
+            .is_err()
+    {
+        return failure(&frame.id, "audit_unavailable");
+    }
     let response = dispatch(state, session, journal, frame, client, own_project).await;
-    if refused_with(&response, "forbidden") || refused_a_change(&method, &response) {
+    let not_made = if kept {
+        !answered(&response) && !refused_with(&response, "terminal_unavailable")
+    } else {
+        refused_with(&response, "forbidden") || refused_a_change(&method, &response)
+    };
+    if not_made {
         journal.denied_to_app(session, &method, target);
+    } else if let Some(opened) = opened_terminal(&method, &response) {
+        if let Err(error) = journal.allowed_to_app(session, &method, Some(opened)).await {
+            tracing::warn!(target: "nessa::terminal", ?error, "the opened terminal was not kept");
+        }
     }
     response
+}
+
+fn answered(response: &OutgoingMessage) -> bool {
+    matches!(response, OutgoingMessage::Response(frame) if frame.ok)
+}
+
+fn opened_terminal(method: &str, response: &OutgoingMessage) -> Option<String> {
+    match response {
+        OutgoingMessage::Response(frame) if method == "terminal.open" => frame
+            .payload
+            .as_ref()?
+            .pointer("/terminal/terminalId")?
+            .as_str()
+            .map(str::to_owned),
+        _ => None,
+    }
+}
+
+fn keeps_each_call(method: &str) -> bool {
+    right_of(method).is_some_and(|right| {
+        right.group == AppRightGroup::Terminals && right.access == AppRightAccess::Change
+    })
 }
 
 const MAX_TARGET_BYTES: usize = 128;
@@ -396,6 +436,11 @@ fn target(frame: &RequestFrame) -> Option<String> {
             frame.params.get("boxId")
         }
         "share.grant" | "share.revoke" | "share.list" => frame.params.pointer("/resource/id"),
+        "terminal.open" => frame
+            .params
+            .get("conversationId")
+            .or_else(|| frame.params.get("channelId")),
+        method if method.starts_with("terminal.") => frame.params.get("terminalId"),
         "workspace.arrange" => frame.params.pointer("/action/conversationId"),
         method if method.starts_with("agents.") => frame.params.get("agent"),
         "channel.create" => frame
@@ -524,6 +569,18 @@ async fn dispatch(
         AppRightGroup::Sharing => {
             let person = session.binding().person();
             super::shares::dispatch(state, app, Some(person), frame).await
+        }
+        AppRightGroup::Terminals => {
+            let link = state.terminals.hub.as_ref().map(|hub| {
+                let as_principal = |principal: &str| crate::terminal::TerminalOwner {
+                    organization: app.context().organization_id().as_str().to_owned(),
+                    principal: principal.to_owned(),
+                };
+                let owner = as_principal(session.binding().person().as_str());
+                hub.connect_as(owner, as_principal(app.context().principal_id().as_str()))
+                    .0
+            });
+            super::terminal::dispatch(state, app, frame, link.as_ref()).await
         }
         AppRightGroup::Workspace if method == ProductMethod::ReferenceOpen => {
             super::app_references::open(state, session, frame).await

@@ -1597,7 +1597,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 386,
+          "maxItems": 387,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -11166,7 +11166,7 @@
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
           "items": { "$ref": "#/$defs/AppRight" },
-          "maxItems": 32,
+          "maxItems": 34,
           "uniqueItems": true,
           "description": "What the app asks to do in Nessa, in a fixed order. Empty for an app that asks for nothing. Installing the app approves exactly these: apps.issueCredential issues a credential that holds them and nothing else."
         },
@@ -11266,6 +11266,8 @@
         "workspace.change.everywhere",
         "devices.read.everywhere",
         "devices.change.everywhere",
+        "terminals.read.everywhere",
+        "terminals.change.everywhere",
         "sharing.read",
         "sharing.change",
         "sharing.read.everywhere",
@@ -11643,7 +11645,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 32,
+          "maxItems": 34,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts. Absent turns nothing off."
@@ -11793,7 +11795,7 @@
         "requested": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 32,
+          "maxItems": 34,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "What the installed package asks for, in a fixed order. Empty for an app that asks for nothing."
@@ -11801,7 +11803,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 32,
+          "maxItems": 34,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "Which of those the person turned off."
@@ -11855,7 +11857,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 32,
+          "maxItems": 34,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "Every permission now turned off."
         }
@@ -11924,7 +11926,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 32,
+          "maxItems": 34,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts. Absent turns nothing off. Without reviewedDigest it is refused as invalid_request: what was off stays off."
@@ -11949,7 +11951,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 32,
+          "maxItems": 34,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "When the version asks again, what the person has turned off now that it still requests."
@@ -11957,7 +11959,7 @@
         "added": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 32,
+          "maxItems": 34,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "When the version asks again, what it requests that the installed version did not."
@@ -12042,7 +12044,7 @@
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
           "items": { "$ref": "#/$defs/AppRight" },
-          "maxItems": 32,
+          "maxItems": 34,
           "uniqueItems": true,
           "description": "What the version asks to do in Nessa, in a fixed order."
         },
@@ -12352,7 +12354,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AppRight" },
           "minItems": 1,
-          "maxItems": 32,
+          "maxItems": 34,
           "uniqueItems": true,
           "description": "What the credential lets the app do, in a fixed order."
         }
@@ -21709,6 +21711,54 @@
         }
       },
       "required": ["terminalId", "viewId", "start", "count"]
+    },
+    "TerminalReadParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read a terminal's lines as text (terminal.read), without showing it anywhere. Nothing about the terminal changes.",
+      "properties": {
+        "terminalId": { "$ref": "#/$defs/TerminalId", "description": "The terminal." },
+        "start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The first line to read, counted from the oldest kept. Omitted, the newest lines are read, ending at the last one with text."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "How many lines to read."
+        }
+      },
+      "required": ["terminalId", "count"]
+    },
+    "TerminalReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A terminal's lines as text, without colours or trailing spaces. Fewer lines than asked for come back when they do not fit one message: read on from start plus the lines received. A terminal printing fast may drop its oldest lines while it is read.",
+      "properties": {
+        "start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The first line answered, counted from the oldest kept."
+        },
+        "lines": {
+          "x-whole": "crates/nessa-gateway/src/terminal/read.rs#MAX_READ_LINES",
+          "type": "array",
+          "maxItems": 500,
+          "items": { "type": "string" },
+          "description": "The lines, oldest first, one per row of the terminal: a long line wraps into several."
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many lines the terminal keeps now, its screen included."
+        }
+      },
+      "required": ["start", "lines", "total"]
     },
     "TerminalCloseParams": {
       "type": "object",

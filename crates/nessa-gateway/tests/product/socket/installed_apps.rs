@@ -2238,7 +2238,7 @@ mod catalogue {
             assert!(approved < nessa_app_package::MAX_APPROVED_VERSIONS, "never refused");
             let version = format!("{approved:0>128}");
             let (package, digest) = shaped(&state, &session, &app, &version, |manifest| {
-                manifest["requestedCapabilities"] = json!(nessa_types::app_rights::AppRight::ALL.map(|right| right.as_str()));
+                manifest["requestedCapabilities"] = json!(nessa_types::app_rights::AppRight::ALL.map(|right| right.as_str()).to_vec());
                 manifest["desktop"] = json!(["notifications", "tray"]);
             })
             .await;
@@ -3388,6 +3388,122 @@ mod admission {
         assert_eq!(records.len(), 1);
         assert_eq!(records[0].action, "delete_refused");
         assert!(records[0].initiator.starts_with("app:"), "{records:?}");
+    }
+
+    struct CountingTerminals(Arc<std::sync::atomic::AtomicUsize>);
+
+    impl crate::terminal::TerminalEngine for CountingTerminals {
+        fn start(
+            &self,
+            _: &str,
+            _: &crate::terminal::StartSpec,
+            _: Arc<dyn crate::terminal::EngineEvents>,
+        ) -> Result<Box<dyn crate::terminal::RunningTerminal>, crate::terminal::TerminalError>
+        {
+            Ok(Box::new(CountingTerminals(self.0.clone())))
+        }
+    }
+
+    impl crate::terminal::RunningTerminal for CountingTerminals {
+        fn send(
+            &self,
+            _: crate::terminal::EngineCommand,
+        ) -> Result<(), crate::terminal::TerminalError> {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_appright_017_a_terminal_change_is_journaled_first_or_not_made() {
+        use crate::terminal::{
+            GridSize, OpenRequest, SystemTerminalClock, SystemTerminalHost, TerminalHub,
+            TerminalKind, TerminalOwner,
+        };
+
+        let gateway = with_an_app_that(AppRight::TerminalsChangeEverywhere).await;
+        let told = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let hub = TerminalHub::new(
+            Some(Arc::new(CountingTerminals(told.clone()))),
+            Arc::new(SystemTerminalClock),
+        );
+        let person = TerminalOwner {
+            organization: "organization".into(),
+            principal: "owner".into(),
+        };
+        let (window, _shown) = hub.connect(person.clone());
+        let live = window
+            .open(
+                OpenRequest {
+                    owner: person,
+                    request_id: "r1".into(),
+                    channel_id: None,
+                    conversation_id: None,
+                    folder: "/tmp".into(),
+                    runs_on: "here".into(),
+                    kind: TerminalKind::Shell,
+                    size: GridSize { cols: 80, rows: 24 },
+                    reopen: None,
+                },
+                "/bin/sh".into(),
+            )
+            .unwrap();
+        let state = gateway
+            .started_unchecked()
+            .with_terminals(hub, Arc::new(SystemTerminalHost));
+        let (mut peer, ready) = gateway.sign_in_to(state).await;
+        let mut methods: Vec<String> =
+            serde_json::from_value(ready["payload"]["methods"].clone()).unwrap();
+        methods.sort();
+        assert_eq!(
+            methods,
+            [
+                "terminal.close",
+                "terminal.input",
+                "terminal.list",
+                "terminal.open",
+                "terminal.read",
+                "terminal.rename",
+            ]
+        );
+        let named = json!({ "terminalId": format!("t_{}", "a".repeat(32)) });
+        let typed = json!({ "terminalId": named["terminalId"], "data": "c2VjcmV0" });
+        assert_eq!(
+            code_asked(&mut peer, "list", "terminal.list", json!({})).await,
+            "answered"
+        );
+        assert_eq!(
+            code_asked(&mut peer, "type", "terminal.input", typed).await,
+            "terminal_not_found"
+        );
+        let records = gateway.journal.settled(3).await;
+        let kept = &records[1];
+        assert_eq!(kept.event, SessionEvent::Allowed);
+        assert_eq!(kept.method.as_deref(), Some("terminal.input"));
+        let app = kept.app.as_ref().unwrap();
+        assert_eq!(app.acts_for.as_str(), "owner");
+        assert_eq!(app.target.as_deref(), named["terminalId"].as_str());
+        assert!(!format!("{records:?}").contains("c2VjcmV0"));
+        assert_eq!(denials(&records), ["terminal.input"]);
+
+        gateway
+            .journal
+            .broken
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let before = told.load(std::sync::atomic::Ordering::SeqCst);
+        let id = &live.id;
+        for (method, params) in [
+            ("terminal.input", json!({ "terminalId": id, "data": "bHM=" })),
+            ("terminal.rename", json!({ "terminalId": id, "title": "x" })),
+            ("terminal.close", json!({ "terminalId": id })),
+        ] {
+            assert_eq!(
+                code_asked(&mut peer, method, method, params).await,
+                "audit_unavailable"
+            );
+        }
+        assert_eq!(told.load(std::sync::atomic::Ordering::SeqCst), before);
+        assert_eq!(window.list().unwrap(), [live]);
     }
 
     #[tokio::test]

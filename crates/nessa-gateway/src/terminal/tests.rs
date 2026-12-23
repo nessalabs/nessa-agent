@@ -3855,3 +3855,185 @@ fn two_views_that_overflow_each_get_a_redraw() {
     views.sort();
     assert_eq!(views, vec![(1, "main".to_owned()), (1, "side".to_owned())]);
 }
+
+struct Printed {
+    lines: Vec<String>,
+    screen: Mutex<Option<(String, tokio::sync::mpsc::Sender<TerminalSignal>)>>,
+    asked: Mutex<Vec<String>>,
+    lose: std::sync::atomic::AtomicBool,
+}
+
+struct PrintedRunning(Arc<Printed>);
+
+impl PrintedRunning {
+    fn say(&self, message: serde_json::Value) {
+        if let Some((view, out)) = &*self.0.screen.lock().unwrap() {
+            out.try_send(TerminalSignal::Output {
+                terminal_id: "t".into(),
+                view_id: view.clone(),
+                message: message.to_string(),
+            })
+            .unwrap();
+        }
+    }
+}
+
+impl RunningTerminal for PrintedRunning {
+    fn send(&self, command: EngineCommand) -> Result<(), TerminalError> {
+        let total = self.0.lines.len();
+        let asked = match command {
+            EngineCommand::Attach { key, out } => {
+                *self.0.screen.lock().unwrap() = Some((key.view, out));
+                self.say(serde_json::json!({ "type": "ready", "v": 1, "cols": 4, "rows": 24 }));
+                self.say(serde_json::json!({ "type": "frame", "rows": [], "total": total }));
+                "attach"
+            }
+            EngineCommand::History { .. }
+                if self.0.lose.swap(false, std::sync::atomic::Ordering::SeqCst) =>
+            {
+                "lost"
+            }
+            EngineCommand::History { start, count, .. } => {
+                let from = (start as usize).min(total);
+                let rows: Vec<_> = self.0.lines[from..]
+                    .iter()
+                    .take(usize::from(count).min(55))
+                    .map(|line| {
+                        let mut cells: Vec<_> = line
+                            .chars()
+                            .map(|each| match each {
+                                ' ' => serde_json::json!(["", 1, 0]),
+                                each => serde_json::json!([each, 1, 0]),
+                            })
+                            .collect();
+                        cells.push(serde_json::json!(["", 0, 0]));
+                        cells.push(serde_json::json!([" ", 1, 0]));
+                        serde_json::json!({ "y": 0, "cells": cells })
+                    })
+                    .collect();
+                self.say(
+                    serde_json::json!({ "type": "history", "start": from, "rows": rows, "total": total }),
+                );
+                "history"
+            }
+            EngineCommand::Detach { .. } => "detach",
+            EngineCommand::Resize(_) => "resize",
+            _ => "other",
+        };
+        self.0.asked.lock().unwrap().push(asked.into());
+        Ok(())
+    }
+}
+
+struct PrintedEngine(Arc<Printed>);
+
+impl TerminalEngine for PrintedEngine {
+    fn start(
+        &self,
+        _: &str,
+        _: &StartSpec,
+        _: Arc<dyn EngineEvents>,
+    ) -> Result<Box<dyn RunningTerminal>, TerminalError> {
+        Ok(Box::new(PrintedRunning(self.0.clone())))
+    }
+}
+
+fn printed(lines: Vec<String>) -> (Arc<TerminalHub>, Arc<Printed>, String) {
+    let printed = Arc::new(Printed {
+        lines,
+        screen: Mutex::default(),
+        asked: Mutex::default(),
+        lose: std::sync::atomic::AtomicBool::new(false),
+    });
+    let engine = Arc::new(PrintedEngine(printed.clone()));
+    let hub = TerminalHub::new(Some(engine), Arc::new(Fixed));
+    let (link, _out) = hub.connect(owner("p"));
+    let id = link
+        .open(request(&owner("p"), "r1"), "/bin/sh".into())
+        .unwrap()
+        .id;
+    (hub, printed, id)
+}
+
+#[tokio::test]
+async fn spec_appright_017_the_newest_lines_are_read_as_text() {
+    let mut lines: Vec<String> = (0..700).map(|n| format!("line {n}")).collect();
+    lines.extend(std::iter::repeat_n(String::new(), 600));
+    let (hub, printed, id) = printed(lines);
+
+    let newest = read(&hub, owner("p"), &id, None, 3).await.unwrap();
+    assert_eq!(newest.lines, ["line 697", "line 698", "line 699"]);
+    assert_eq!((newest.start, newest.total), (697, 1300));
+    let from = read(&hub, owner("p"), &id, Some(698), 4).await.unwrap();
+    assert_eq!(from.lines, ["line 698", "line 699", "", ""]);
+    assert_eq!(from.start, 698);
+    let past = read(&hub, owner("p"), &id, Some(5000), 4).await.unwrap();
+    assert_eq!((past.start, past.lines.len()), (1300, 0));
+
+    assert_eq!(
+        read(&hub, owner("q"), &id, None, 3).await,
+        Err(TerminalError::NotFound)
+    );
+    let asked = printed.asked.lock().unwrap().clone();
+    assert!(!asked.contains(&"resize".to_owned()), "{asked:?}");
+    let count = |what: &str| asked.iter().filter(|each| *each == what).count();
+    assert_eq!(count("attach"), 3);
+    assert_eq!(count("detach"), 3);
+    assert_eq!(hub.size_of(&owner("p"), &id), Some((None, size(80, 24))));
+}
+
+#[tokio::test]
+async fn spec_appright_017_a_lost_answer_is_asked_for_again() {
+    let (hub, printed, id) = printed((0..100).map(|n| format!("line {n}")).collect());
+    printed
+        .lose
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let newest = read(&hub, owner("p"), &id, None, 2).await.unwrap();
+    assert_eq!(newest.lines, ["line 98", "line 99"]);
+    assert!(printed.asked.lock().unwrap().contains(&"lost".to_owned()));
+}
+
+#[tokio::test]
+async fn spec_appright_017_a_line_past_one_message_is_cut_and_not_left_out() {
+    let (hub, _printed, id) = printed(vec!["é".repeat(40_000), "next".into()]);
+    let read = read(&hub, owner("p"), &id, Some(0), 1).await.unwrap();
+    assert_eq!(read.lines.len(), 1);
+    assert!(read.lines[0].len() > 20_000 && read.lines[0].len() <= 48 * 1024);
+}
+
+#[test]
+fn spec_appright_017_a_change_is_recorded_as_the_plugins() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, _engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let (link, _out) = hub.connect_as(owner("ana"), owner("app:notes"));
+    link.rename("t_kept", "Plugin's name".into()).unwrap();
+    link.close("t_kept").unwrap();
+    let audits = store.audits();
+    for fact in [ResumeFact::Title, ResumeFact::Forget] {
+        let audit = audits.iter().find(|audit| audit.fact == fact).unwrap();
+        assert_eq!(audit.initiator, "org:app:notes", "{fact:?}");
+    }
+}
+
+#[tokio::test]
+async fn spec_appright_017_an_empty_terminal_reads_as_no_lines() {
+    let (hub, _printed, id) = printed(vec![String::new(); 24]);
+    let read = read(&hub, owner("p"), &id, None, 10).await.unwrap();
+    assert_eq!((read.lines.len(), read.total), (0, 24));
+}
+
+#[tokio::test]
+async fn spec_appright_017_lines_past_one_message_are_left_out() {
+    let wide = |n: usize| format!("{n:03}{}", "\u{1}".repeat(200));
+    let (hub, _printed, id) = printed((0..500).map(wide).collect());
+    let newest = read(&hub, owner("p"), &id, None, 500).await.unwrap();
+    let kept = newest.lines.len();
+    assert!((30..60).contains(&kept), "{kept}");
+    assert_eq!(newest.lines[kept - 1], wide(499));
+    assert_eq!(newest.start, 500 - kept as u64);
+    let oldest = read(&hub, owner("p"), &id, Some(0), 500).await.unwrap();
+    assert_eq!(oldest.lines.len(), kept);
+    assert_eq!((oldest.start, &oldest.lines[0]), (0, &wide(0)));
+    assert!(serde_json::to_string(&oldest.lines).unwrap().len() < 50 * 1024);
+}
