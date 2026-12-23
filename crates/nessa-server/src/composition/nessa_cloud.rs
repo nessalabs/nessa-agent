@@ -173,7 +173,6 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
     if let Some(native) = native {
         native.bind_introductions(IntroductionWiring {
             verifier: Arc::new(CloudIntroductionVerifier::new(
-                config.issuer_public_key,
                 held.signed_in.clone(),
                 devices.clone(),
             )),

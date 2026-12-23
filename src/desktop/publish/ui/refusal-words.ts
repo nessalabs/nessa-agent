@@ -14,6 +14,9 @@ const limits: Readonly<Record<CloudLimit, string>> = {
   artifact_storage: "Your artifacts have no more room.",
 }
 
+export const pageStopped =
+  "Nessa stopped this page, so nobody can open it. A person at Nessa looked at it and decided this."
+
 export function refusalWords(refusal: CloudRefusal): string {
   switch (refusal.kind) {
     case "offline":
@@ -31,7 +34,7 @@ export function refusalWords(refusal: CloudRefusal): string {
     case "paused":
       return "Publishing is paused for your account."
     case "page_stopped":
-      return "This page was stopped by Nessa."
+      return pageStopped
     case "locked":
       return "Unlock your Nessa vault first."
     case "account_key_missing":

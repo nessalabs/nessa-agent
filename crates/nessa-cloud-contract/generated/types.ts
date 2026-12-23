@@ -65,15 +65,6 @@ export type AccountKeyReplaced = {
 
 export type AccountKeyVersion = number
 
-export type AccountLimits = {
-  readonly account: AccountId
-  readonly plan: Plan
-  readonly limits: LimitValues
-  readonly features: FeatureStates
-  readonly overall: OverallCaps
-  readonly lifetimes: LimitLifetimes
-}
-
 export type AccountPerson = {
   readonly kind: "account"
   readonly account: AccountId
@@ -105,30 +96,7 @@ export type AccountSettingChange = {
   readonly after: OwnSettingsRecord
 }
 
-export type AccountSettings = {
-  readonly plan: Plan
-  readonly personal: PersonalLimits
-  readonly switches: FeatureSwitches
-}
-
 export type AccountStanding = "by_age" | "new" | "trusted"
-
-export type AccountTokenClaims = {
-  readonly kind: "account"
-  readonly account: AccountId
-  readonly device?: DeviceId
-  readonly issuedAtMs: TimeMs
-  readonly expiresAtMs: TimeMs
-}
-
-export type AccountUsage = {
-  readonly account: AccountId
-  readonly plan: Plan
-  readonly limits: LimitValues
-  readonly features: FeatureStates
-  readonly used: UsedAmounts
-  readonly readAtMs: TimeMs
-}
 
 export type AccountUse = {
   readonly storedBytes: number
@@ -352,13 +320,6 @@ export type ChangePageReachRequest = {
 
 export type ChangePart = "content" | "action" | "comment"
 
-export type ChangePersonalLimitsRequest = {
-  readonly requestId: RequestId
-  readonly revision: Revision
-  readonly reason: ChangeReason
-  readonly settings: AccountSettings
-}
-
 export type ChangeReason = string
 
 export type ChangeServiceSettingsRequest = {
@@ -366,13 +327,6 @@ export type ChangeServiceSettingsRequest = {
   readonly revision: Revision
   readonly reason: ChangeReason
   readonly settings: ServiceSettings
-}
-
-export type ChangeSharedLimitsRequest = {
-  readonly requestId: RequestId
-  readonly revision: Revision
-  readonly reason: ChangeReason
-  readonly settings: SharedSettings
 }
 
 export type Changed = {
@@ -519,8 +473,6 @@ export type CopyShelfPage = {
   readonly items: readonly (CopyShelf)[]
   readonly next: Cursor | null
 }
-
-export type CountedLimit = "published_pages" | "publishes_per_day" | "live_seconds_per_month" | "copy_bytes"
 
 export type CreatePageRequest = {
   readonly requestId: RequestId
@@ -680,27 +632,11 @@ export type EveryoneLimits = {
   readonly pageOpensPerDay: Allowed
 }
 
-export type Feature = "publishing" | "live" | "copies"
-
 export type FeaturePaused = {
   readonly code: "feature_paused"
   readonly message: string
   readonly feature: ServiceFeature
   readonly forEveryone: boolean
-}
-
-export type FeatureState = "on" | "paused_for_account" | "paused_for_everyone"
-
-export type FeatureStates = {
-  readonly publishing: FeatureState
-  readonly live: FeatureState
-  readonly copies: FeatureState
-}
-
-export type FeatureSwitches = {
-  readonly publishing: boolean
-  readonly live: boolean
-  readonly copies: boolean
 }
 
 export type FilePath = string
@@ -893,41 +829,6 @@ export type KeyUse = "copy" | "page"
 
 export type KeyVersion = number
 
-export type LimitChange = SharedLimitChange | PersonalLimitChange
-
-export type LimitChangePage = {
-  readonly items: readonly (LimitChange)[]
-  readonly next: Cursor | null
-}
-
-export type LimitLifetimes = {
-  readonly freshForSeconds: number
-  readonly usableForSeconds: number
-}
-
-export type LimitName = "published_pages" | "publishes_per_day" | "people_at_once" | "live_seconds_per_month" | "live_bytes" | "copy_bytes"
-
-export type LimitReached = {
-  readonly code: "limit_reached"
-  readonly message: string
-  readonly limit: LimitName
-  readonly allowed: Allowed
-  readonly used: number
-  readonly asked: number
-  readonly resetsAtMs?: TimeMs
-}
-
-export type LimitValues = {
-  readonly publishedPages: Allowed
-  readonly pageBytes: Allowed
-  readonly publishesPerDay: Allowed
-  readonly peopleAtOnce: Allowed
-  readonly liveSecondsPerMonth: Allowed
-  readonly liveBytes: Allowed
-  readonly copyBytes: Allowed
-  readonly requestsPerMinute: Allowed
-}
-
 export type LimitedUse = "stored_bytes" | "pages" | "live_bytes" | "people_at_once" | "publishes_per_day" | "page_opens_per_day" | "live_seconds_per_month" | "devices" | "webhook_addresses"
 
 export type LinkSecret = string
@@ -985,7 +886,7 @@ export type LivePerson = {
   readonly role: PageRole
 }
 
-export type LiveRefusal = InvalidRequest | SignInRequired | Forbidden | NotFound | RequestReused | TooLarge | LimitReached | SlowDown | TemporarilyUnavailable | AlreadySaved | KeyReplaced | HostChanged | ContentMissing | TooManyOpen | Paused
+export type LiveRefusal = InvalidRequest | SignInRequired | Forbidden | NotFound | RequestReused | TooLarge | OverLimit | SlowDown | TemporarilyUnavailable | AlreadySaved | KeyReplaced | HostChanged | ContentMissing | TooManyOpen | FeaturePaused
 
 export type LiveSettingsRequest = {
   readonly requestId: RequestId
@@ -1147,12 +1048,6 @@ export type OverLimit = {
   readonly tierHelps: boolean
   readonly whileNew: boolean
   readonly resetsAtMs?: TimeMs
-}
-
-export type OverallCaps = {
-  readonly storedBytes: Allowed
-  readonly writesPerMonth: Allowed
-  readonly liveSecondsPerMonth: Allowed
 }
 
 export type OwnChange = {
@@ -1392,13 +1287,6 @@ export type PasswordHolder = {
   readonly lanes: number
 }
 
-export type Paused = {
-  readonly code: "paused"
-  readonly message: string
-  readonly feature: Feature
-  readonly forEveryone: boolean
-}
-
 export type Person = AccountPerson | GuestPerson
 
 export type PersonGoneMessage = {
@@ -1417,33 +1305,6 @@ export type PersonIsGoneRequest = {
   readonly goneAtMs: TimeMs
 }
 
-export type PersonalLimitChange = {
-  readonly kind: "personal"
-  readonly requestId: RequestId
-  readonly by: AccountId
-  readonly atMs: TimeMs
-  readonly reason: ChangeReason
-  readonly before: AccountSettings
-  readonly after: PersonalSettings
-}
-
-export type PersonalLimits = {
-  readonly publishedPages?: Allowed
-  readonly pageBytes?: Allowed
-  readonly publishesPerDay?: Allowed
-  readonly peopleAtOnce?: Allowed
-  readonly liveSecondsPerMonth?: Allowed
-  readonly liveBytes?: Allowed
-  readonly copyBytes?: Allowed
-  readonly requestsPerMinute?: Allowed
-}
-
-export type PersonalSettings = {
-  readonly account: AccountId
-  readonly revision: Revision
-  readonly settings: AccountSettings
-}
-
 export type PlacedMessage = {
   readonly kind: "placed"
   readonly requestId: RequestId
@@ -1452,13 +1313,6 @@ export type PlacedMessage = {
 }
 
 export type Plan = "free" | "pro" | "max" | "custom"
-
-export type PlanLimits = {
-  readonly free: LimitValues
-  readonly pro: LimitValues
-  readonly max: LimitValues
-  readonly custom: LimitValues
-}
 
 export type PrivateAccess = {
   readonly mode: "private"
@@ -1837,28 +1691,6 @@ export type SettingChangePage = {
   readonly next: Cursor | null
 }
 
-export type SharedLimitChange = {
-  readonly kind: "shared"
-  readonly requestId: RequestId
-  readonly by: AccountId
-  readonly atMs: TimeMs
-  readonly reason: ChangeReason
-  readonly before: SharedSettings
-  readonly after: SharedLimits
-}
-
-export type SharedLimits = {
-  readonly revision: Revision
-  readonly settings: SharedSettings
-}
-
-export type SharedSettings = {
-  readonly plans: PlanLimits
-  readonly overall: OverallCaps
-  readonly switches: FeatureSwitches
-  readonly lifetimes: LimitLifetimes
-}
-
 export type ShowApprovalRequest = {
   readonly requestId: RequestId
   readonly revision: Revision
@@ -2036,8 +1868,6 @@ export type ToListedPeople = {
   readonly reach: "private"
 }
 
-export type TokenClaims = AccountTokenClaims | VisitorTokenClaims | ServiceTokenClaims
-
 export type TooLarge = {
   readonly code: "too_large"
   readonly message: string
@@ -2080,30 +1910,6 @@ export type UploadedContent = {
   readonly bytes: ByteCount
 }
 
-export type UsageReportRequest = {
-  readonly sequence: Revision
-  readonly used: number
-  readonly periodStartMs?: TimeMs
-}
-
-export type UsageReported = {
-  readonly sequence: Revision
-  readonly used: number
-  readonly periodStartMs?: TimeMs
-}
-
-export type UsedAmount = {
-  readonly used: number
-  readonly heardAtMs: TimeMs | null
-}
-
-export type UsedAmounts = {
-  readonly publishedPages: UsedAmount
-  readonly publishesPerDay: UsedAmount
-  readonly liveSecondsPerMonth: UsedAmount
-  readonly copyBytes: UsedAmount
-}
-
 export type Username = string
 
 export type UsernameNeeded = {
@@ -2121,15 +1927,6 @@ export type VisitSources = {
 
 export type VisitorSignedIn = {
   readonly token: SignedToken
-  readonly expiresAtMs: TimeMs
-}
-
-export type VisitorTokenClaims = {
-  readonly kind: "visitor"
-  readonly account: AccountId
-  readonly origin: PageOrigin
-  readonly signedInAtMs: TimeMs
-  readonly issuedAtMs: TimeMs
   readonly expiresAtMs: TimeMs
 }
 
@@ -2185,10 +1982,6 @@ export type ListCopiesQuery = {
   readonly gateway?: DeviceId
   readonly after?: Cursor
   readonly limit?: number
-}
-
-export type ForgetAccountPath = {
-  readonly account: AccountId
 }
 
 export type ListCopyShelvesQuery = {
@@ -2329,28 +2122,6 @@ export type GetAccountPublicKeyQuery = {
   readonly version?: AccountKeyVersion
 }
 
-export type ReadAccountLimitsPath = {
-  readonly account: AccountId
-}
-
-export type ReadPersonalLimitsPath = {
-  readonly account: AccountId
-}
-
-export type ChangePersonalLimitsPath = {
-  readonly account: AccountId
-}
-
-export type ReportUsagePath = {
-  readonly account: AccountId
-  readonly limit: CountedLimit
-}
-
-export type ListLimitChangesQuery = {
-  readonly after?: Cursor
-  readonly limit?: number
-}
-
 export type LivePageAtPath = {
   readonly address: PageAddress
 }
@@ -2440,10 +2211,6 @@ export type DownloadFileToCopyPath = {
   readonly address: PageAddress
   readonly release: ReleaseId
   readonly digest: Digest
-}
-
-export type ForgetPagesPath = {
-  readonly account: AccountId
 }
 
 export type ReadPagePath = {
@@ -2677,13 +2444,6 @@ export type Operations = {
     readonly answer: CopyPage
     readonly refusal: InvalidRequest | SignInRequired | CursorExpired | SlowDown | TemporarilyUnavailable
   }
-  forgetAccount: {
-    readonly path: ForgetAccountPath
-    readonly query: null
-    readonly body: null
-    readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | SlowDown | TemporarilyUnavailable
-  }
   listCopyShelves: {
     readonly path: null
     readonly query: ListCopyShelvesQuery
@@ -2717,14 +2477,14 @@ export type Operations = {
     readonly query: null
     readonly body: SaveCopyRequest
     readonly answer: Copy
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | ProofRefused | LimitReached | Paused | NotFound | Changed | RequestReused | CopiesStopped | AttemptReplaced | KeyReplaced | AccountKeyReplaced | PartsMissing | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | ProofRefused | OverLimit | FeaturePaused | NotFound | Changed | RequestReused | CopiesStopped | AttemptReplaced | KeyReplaced | AccountKeyReplaced | PartsMissing | SlowDown | TemporarilyUnavailable
   }
   putCopyPart: {
     readonly path: PutCopyPartPath
     readonly query: PutCopyPartQuery
     readonly body: Bytes
     readonly answer: CopyPart
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | LimitReached | Paused | NotFound | CopiesStopped | AttemptReplaced | TooLarge | WrongDigest | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | OverLimit | FeaturePaused | NotFound | CopiesStopped | AttemptReplaced | TooLarge | WrongDigest | SlowDown | TemporarilyUnavailable
   }
   getCopyPart: {
     readonly path: GetCopyPartPath
@@ -2950,62 +2710,6 @@ export type Operations = {
     readonly answer: ServerLock
     readonly refusal: InvalidRequest | SignInRequired | ClockOff | SlowDown | TemporarilyUnavailable
   }
-  readAccountLimits: {
-    readonly path: ReadAccountLimitsPath
-    readonly query: null
-    readonly body: null
-    readonly answer: AccountLimits
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
-  }
-  readPersonalLimits: {
-    readonly path: ReadPersonalLimitsPath
-    readonly query: null
-    readonly body: null
-    readonly answer: PersonalSettings
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
-  }
-  changePersonalLimits: {
-    readonly path: ChangePersonalLimitsPath
-    readonly query: null
-    readonly body: ChangePersonalLimitsRequest
-    readonly answer: PersonalSettings
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
-  }
-  reportUsage: {
-    readonly path: ReportUsagePath
-    readonly query: null
-    readonly body: UsageReportRequest
-    readonly answer: UsageReported
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
-  }
-  listLimitChanges: {
-    readonly path: null
-    readonly query: ListLimitChangesQuery
-    readonly body: null
-    readonly answer: LimitChangePage
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | CursorExpired | SlowDown | TemporarilyUnavailable
-  }
-  readSharedLimits: {
-    readonly path: null
-    readonly query: null
-    readonly body: null
-    readonly answer: SharedLimits
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | SlowDown | TemporarilyUnavailable
-  }
-  changeSharedLimits: {
-    readonly path: null
-    readonly query: null
-    readonly body: ChangeSharedLimitsRequest
-    readonly answer: SharedLimits
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | Changed | RequestReused | SlowDown | TemporarilyUnavailable
-  }
-  readUsage: {
-    readonly path: null
-    readonly query: null
-    readonly body: null
-    readonly answer: AccountUsage
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
-  }
   livePageAt: {
     readonly path: LivePageAtPath
     readonly query: null
@@ -3067,7 +2771,7 @@ export type Operations = {
     readonly query: null
     readonly body: Bytes
     readonly answer: UploadedContent
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | LimitReached | Paused | NotFound | TooLarge | WrongDigest | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | OverLimit | FeaturePaused | NotFound | TooLarge | WrongDigest | SlowDown | TemporarilyUnavailable
   }
   readContent: {
     readonly path: ReadContentPath
@@ -3088,7 +2792,7 @@ export type Operations = {
     readonly query: null
     readonly body: ReplaceContentRequest
     readonly answer: ReplacedContent
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | LimitReached | Paused | NotFound | Changed | RequestReused | ContentMissing | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | OverLimit | FeaturePaused | NotFound | Changed | RequestReused | ContentMissing | SlowDown | TemporarilyUnavailable
   }
   listSaves: {
     readonly path: ListSavesPath
@@ -3109,7 +2813,7 @@ export type Operations = {
     readonly query: null
     readonly body: RestoreSaveRequest
     readonly answer: ReplacedContent
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | LimitReached | Paused | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | OverLimit | FeaturePaused | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
   }
   openSocket: {
     readonly path: OpenSocketPath
@@ -3123,7 +2827,7 @@ export type Operations = {
     readonly query: null
     readonly body: CreatePageRequest
     readonly answer: Page
-    readonly refusal: InvalidRequest | SignInRequired | LimitReached | OverLimit | Paused | FeaturePaused | RequestReused | UsernameNeeded | AddressTaken | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | OverLimit | FeaturePaused | RequestReused | UsernameNeeded | AddressTaken | SlowDown | TemporarilyUnavailable
   }
   listPages: {
     readonly path: null
@@ -3146,13 +2850,6 @@ export type Operations = {
     readonly answer: Bytes
     readonly refusal: InvalidRequest | SignInRequired | CopiesOff | NotFound | ReleaseGone | SlowDown | TemporarilyUnavailable
   }
-  forgetPages: {
-    readonly path: ForgetPagesPath
-    readonly query: null
-    readonly body: null
-    readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | SlowDown | TemporarilyUnavailable
-  }
   readPage: {
     readonly path: ReadPagePath
     readonly query: null
@@ -3172,7 +2869,7 @@ export type Operations = {
     readonly query: null
     readonly body: SetDraftRequest
     readonly answer: Page
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | Paused | FeaturePaused | PageStopped | NotFound | RequestReused | DraftChanged | ReleaseIncomplete | ReleaseGone | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | FeaturePaused | PageStopped | NotFound | RequestReused | DraftChanged | ReleaseIncomplete | ReleaseGone | SlowDown | TemporarilyUnavailable
   }
   closeDraft: {
     readonly path: CloseDraftPath
@@ -3228,7 +2925,7 @@ export type Operations = {
     readonly query: null
     readonly body: StartReleaseRequest
     readonly answer: Release
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | LimitReached | OverLimit | Paused | FeaturePaused | PageStopped | NotFound | RequestReused | WrongMode | TooLarge | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | OverLimit | FeaturePaused | PageStopped | NotFound | RequestReused | WrongMode | TooLarge | SlowDown | TemporarilyUnavailable
   }
   listReleases: {
     readonly path: ListReleasesPath
@@ -3249,7 +2946,7 @@ export type Operations = {
     readonly query: null
     readonly body: Bytes
     readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | Paused | FeaturePaused | PageStopped | NotFound | ReleaseGone | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | FeaturePaused | PageStopped | NotFound | ReleaseGone | SlowDown | TemporarilyUnavailable
   }
   downloadFile: {
     readonly path: DownloadFilePath
@@ -3263,7 +2960,7 @@ export type Operations = {
     readonly query: null
     readonly body: SwitchPageRequest
     readonly answer: Page
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | Paused | FeaturePaused | PageStopped | NotFound | Changed | RequestReused | ReleaseIncomplete | DraftChanged | ReleaseGone | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | FeaturePaused | PageStopped | NotFound | Changed | RequestReused | ReleaseIncomplete | DraftChanged | ReleaseGone | SlowDown | TemporarilyUnavailable
   }
   takeDownPage: {
     readonly path: TakeDownPagePath
@@ -3486,11 +3183,6 @@ export const routes = {
     "path": "/_api/v1/copies",
     "status": 200
   },
-  "forgetAccount": {
-    "method": "POST",
-    "path": "/_api/v1/copies/accounts/{account}/forget",
-    "status": 204
-  },
   "listCopyShelves": {
     "method": "GET",
     "path": "/_api/v1/copies/shelves",
@@ -3681,46 +3373,6 @@ export const routes = {
     "path": "/_api/v1/keys/server-locks",
     "status": 200
   },
-  "readAccountLimits": {
-    "method": "GET",
-    "path": "/_api/v1/limits/accounts/{account}",
-    "status": 200
-  },
-  "readPersonalLimits": {
-    "method": "GET",
-    "path": "/_api/v1/limits/accounts/{account}/settings",
-    "status": 200
-  },
-  "changePersonalLimits": {
-    "method": "PUT",
-    "path": "/_api/v1/limits/accounts/{account}/settings",
-    "status": 200
-  },
-  "reportUsage": {
-    "method": "PUT",
-    "path": "/_api/v1/limits/accounts/{account}/usage/{limit}",
-    "status": 200
-  },
-  "listLimitChanges": {
-    "method": "GET",
-    "path": "/_api/v1/limits/changes",
-    "status": 200
-  },
-  "readSharedLimits": {
-    "method": "GET",
-    "path": "/_api/v1/limits/shared",
-    "status": 200
-  },
-  "changeSharedLimits": {
-    "method": "PUT",
-    "path": "/_api/v1/limits/shared",
-    "status": 200
-  },
-  "readUsage": {
-    "method": "GET",
-    "path": "/_api/v1/limits/usage",
-    "status": 200
-  },
   "livePageAt": {
     "method": "GET",
     "path": "/_api/v1/live/at/{address}",
@@ -3820,11 +3472,6 @@ export const routes = {
     "method": "GET",
     "path": "/_api/v1/pages-to-copy/{address}/releases/{release}/files/{digest}",
     "status": 200
-  },
-  "forgetPages": {
-    "method": "POST",
-    "path": "/_api/v1/pages/accounts/{account}/forget",
-    "status": 204
   },
   "readPage": {
     "method": "GET",
@@ -4041,8 +3688,8 @@ export const refusalStatus = {
   "request_reused": 409,
   "not_found": 404,
   "proof_refused": 403,
-  "limit_reached": 403,
-  "paused": 403,
+  "over_limit": 403,
+  "feature_paused": 403,
   "copies_stopped": 409,
   "attempt_replaced": 409,
   "key_replaced": 409,
@@ -4050,7 +3697,6 @@ export const refusalStatus = {
   "parts_missing": 409,
   "too_large": 413,
   "wrong_digest": 422,
-  "over_limit": 403,
   "device_has_other_keys": 409,
   "being_deleted": 403,
   "not_let_in": 403,
@@ -4058,7 +3704,6 @@ export const refusalStatus = {
   "key_in_use": 409,
   "already_invited": 409,
   "content_missing": 409,
-  "feature_paused": 403,
   "username_needed": 409,
   "address_taken": 409,
   "copies_off": 403,

@@ -10,7 +10,7 @@ import type { PageClash } from "../model/clash"
 import { openChange } from "../model/share"
 import type { PageSummary, PublishedPage, PublishStop } from "../model/page"
 import { SharingNote, isBusy } from "./change-note"
-import { refusalWords } from "./refusal-words"
+import { pageStopped, refusalWords } from "./refusal-words"
 import { ReadShown } from "./read-shown"
 import { FrameCancel, ShareFrame } from "./share-frame"
 import type { Sharing } from "./use-sharing"
@@ -269,7 +269,7 @@ export function PageStopped({
       footer={<FrameCancel label="Close" onClick={onClose} />}
     >
       <p className="publish-lead">
-        Nessa stopped this page, so nobody can open it.
+        {pageStopped}
         {page.artifact ? " Your own copy is still here." : ""}
       </p>
       <a className="publish-text" href={support}>

@@ -18,7 +18,7 @@ use nessa_auth::{
 };
 use nessa_cloud_sealing::{introduction_statement, IntroductionStatement};
 use nessa_protocol::clock::Clock;
-use nessa_protocol::nessa_cloud::devices::{validate_name, PHONE_PLATFORM};
+use nessa_protocol::nessa_cloud::device_name::{validate_name, PHONE_PLATFORM};
 use nessa_protocol::pairing::{
     socket::{
         begin_enrollment_phase, check_deadline, worker_fault, DeadlineError, DeadlineStream,
@@ -103,7 +103,7 @@ pub struct PhoneIntroduction {
     /// The phone's sign-in in that list.
     pub sign_in: String,
     /// The phone's name, already accepted by
-    /// [`nessa_protocol::nessa_cloud::devices::validate_name`].
+    /// [`nessa_protocol::nessa_cloud::device_name::validate_name`].
     pub device_name: String,
     /// When the introduction is signed, in Unix milliseconds.
     pub issued_at_ms: u64,

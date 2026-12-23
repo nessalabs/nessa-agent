@@ -3,16 +3,17 @@
 ## User intent
 
 A person signed in to Nessa Cloud on a Mac and on an iPhone pairs them without
-reading a code off one and typing it on the other (`#2111`). The Mac lists
-itself in the account device directory while it is signed in, native linking is
-on and a relay is served. The phone finds the Mac there, dials it over the relay
+reading a code off one and typing it on the other (`#2111`). The Mac says
+on the account’s device list where it is reached while it is signed in, native
+linking is on and a relay is served. The phone finds the Mac there, dials it over the relay
 and introduces itself, signed with its own key. The Mac checks on the account's
 device list that the phone belongs to the account it is signed in to and records a Claimed pairing
 for the exact key the phone proved over TLS. The Mac then shows the request in
 Devices, and the phone is paired only after the person at the Mac approves it
 with the existing `pairing.approve`.
 
-The contract is `nessa-cloud/docs/device-directory-spec.md` (v1). The decisions
+The shapes are the devices part of the copied contract,
+`crates/nessa-cloud-contract`. The decisions
 are in [ADR 2111](../../../docs/adr/todo/2111-account-introduced-phone-pairing.md),
 the ownership and state tables are in
 [Nessa Cloud](../../../docs/design/nessa-cloud.md), and the
@@ -22,35 +23,15 @@ owns the chart. The desktop approval is
 
 ## Requirements
 
-- **NDEV-001**: The vector seeds in `protocol/fixtures/nessa-cloud-devices-vectors.json` derive exactly the published Ed25519 public keys.
-  Required scenarios: public-keys-match-seeds
-- **NDEV-002**: The gateway directory record serializes to the frozen canonical bytes, and both its account signature (`A_m`) and its native cross-signature (`K`) verify over them.
-  Required scenarios: gateway-record-bytes-and-signatures
-- **NDEV-003**: The phone directory record serializes to the frozen canonical bytes, and its account signature verifies.
-  Required scenarios: phone-record-bytes-and-signature
-- **NDEV-004**: Issuer tokens reproduce byte for byte from the vectors and verify under the pinned issuer key.
-  Required scenarios: tokens-reproduce-and-verify
-- **NDEV-005**: Tokens that are forged, expired, signed by another issuer or for another key are refused.
-  Required scenarios: forged-tokens-are-refused
-- **NDEV-006**: A signed directory request's message has the frozen bytes, and its signature verifies under the device key.
-  Required scenarios: request-message-and-signature
-- **NDEV-007**: The introduction message binds the token digest, `K` and `D` in the frozen bytes, and its `A_p` signature verifies.
-  Required scenarios: introduce-message-and-signature
 - **NDEV-008**: The short fingerprint of a device key matches the vectors.
   Required scenarios: fingerprint-of-device-key
-- **NDEV-009**: Record validation follows the directory rules for names, platforms, addresses, relays and sequence numbers.
-  Required scenarios: record-validation-follows-the-directory-rules
-- **NDEV-010**: The directory's PUT, list and DELETE bodies match the Worker's wire shapes.
-  Required scenarios: wire-bodies-match-the-directory-shapes
-- **NDEV-011**: The released defaults name the devices service `devicesUrl`, parsed only by `nessa_protocol::nessa_cloud::defaults`.
-  Required scenarios: released-defaults-name-the-devices-service
-- **NDEV-012**: The native `Introduce` envelope round-trips every field.
-  Required scenarios: introduce-round-trips-every-field
-- **NDEV-013**: The native `Introduce` envelope refuses wrong key, signature and token lengths and unknown fields.
-  Required scenarios: introduce-refuses-wrong-lengths-and-unknown-fields
+- **NDEV-009**: A device’s name is at most as long as its row allows and holds only what a person can see: no control or hidden characters, and it is never empty.
+  Required scenarios: a-device-name-is-short-and-says-what-it-shows
+- **NDEV-011**: The released defaults name each Nessa Cloud address once. They name no list of devices and no webhook service, because both answer at the service’s own address.
+  Required scenarios: the-defaults-name-each-address-once
 - **NDEV-014**: Every introduction refusal cause round-trips and the answer carries nothing else.
   Required scenarios: every-refusal-cause-round-trips-and-says-nothing-else
-- **NDEV-015**: `PairingRecord::new_account_introduced` with the `Introduce` event moves from Available straight to Claimed for the TLS-proved key `D`, with one attempt whose input is the SHA-256 of the phone token and whose actor is `Device(D)`.
+- **NDEV-015**: `PairingRecord::new_account_introduced` with the `Introduce` event moves from Available straight to Claimed for the TLS-proved key `D`, with one attempt whose input is the SHA-256 of the signed statement and whose actor is `Device(D)`.
   Required scenarios: an-introduction-claims-its-record-for-the-proved-key
 - **NDEV-016**: Only an `OwnerPhoneReadWrite` intent can be introduced.
   Required scenarios: only-an-owner-phone-intent-is-introduced
@@ -98,12 +79,6 @@ owns the chart. The desktop approval is
   Required scenarios: an-introduction-is-served-over-the-relay-but-not-the-tunnel
 - **NDEV-038**: A denied introduction is announced on the introductions-changed signal and starts the cool-down.
   Required scenarios: a-denied-introduction-is-announced-and-cools-down
-- **NDEV-039**: The Cloud verifier accepts a token for the signed-in account whose phone key, signature, clock skew (300 s), name and platform check.
-  Required scenarios: a-token-for-the-signed-in-account-is-verified
-- **NDEV-040**: A forged or expired token, a token for another account, or a signed-out Mac is refused `notThisAccount`.
-  Required scenarios: forged-or-other-account-tokens-are-not-this-account
-- **NDEV-041**: An introduction replayed to another `K` or `D`, signed by another key, skewed past 300 s, or with an invalid name or platform is refused `invalid`.
-  Required scenarios: a-replay-to-another-key-or-a-malformed-introduction-is-invalid
 - **NDEV-042**: Introductions are audited `phone-introduced` or `phone-introduction-refused` with the cause, with the device `D` as initiator.
   Required scenarios: introductions-are-audited-with-the-device-as-initiator
 - **NDEV-043**: When to say again where this computer is reached is a pure decision: for another sign-in, another name or another address at once, after a failure ten minutes later, and otherwise once a day. The number of what it says is always higher than the last one.
@@ -145,8 +120,8 @@ owns the chart. The desktop approval is
 - **NDEV-063**: One classifier, `AccessError::refusal`, splits every access error into one that passes (the authority could not answer now) and one that stands; every admission code and connection close reason follows it.
   Required scenarios: the-classifier-splits-every-access-error, every-admission-code-comes-from-the-one-classifier
 
-- **NDEV-064**: A phone signed in to Nessa Cloud introduces itself with its account, device and sign-in, signed with its device key over the computer's native key, the key its TLS proved, the attempt, the time, its name and its platform. It sends no token.
-  Required scenarios: the-statement-binds-each-of-its-parts, the-statements-bytes-stay-the-same, a-phone-introduces-itself-without-its-token
+- **NDEV-064**: A phone signed in to Nessa Cloud introduces itself with its account, device and sign-in, signed with its device key over the computer's native key, the key its TLS proved, the attempt, the time, its name and its platform. It sends no token, and no other introduction is a request.
+  Required scenarios: the-statement-binds-each-of-its-parts, the-statements-bytes-stay-the-same, a-phone-introduces-itself-without-its-token, an-introduction-longer-than-an-envelope-is-not-sent, an-introduction-by-token-is-not-a-request
 
 - **NDEV-065**: The computer checks such an introduction against the device list of its own sign-in, read from Nessa Cloud for each introduction and never from a kept copy. A phone that names another account is refused before anything is read, and the list is read once at a time with two seconds between reads, so that strangers can't use up the person's own limit. It accepts a phone that is on that list now, with that sign-in, whose listed key signed the statement within 300 s of the computer's time. The record names the phone by that key.
   Required scenarios: a-phone-on-the-list-is-verified, the-list-is-read-for-each-introduction, strangers-cannot-cause-many-reads
@@ -159,23 +134,23 @@ owns the chart. The desktop approval is
 
 ## Plan
 
-- [x] `protocol` Freeze the directory contract, vectors, `Introduce` envelope, `pairing.waiting` and the directory status (NDEV-001 to NDEV-014).
+- [x] `protocol` Freeze the introduction envelope, `pairing.waiting` and the directory status (NDEV-008 to NDEV-014).
 - [x] `auth` Add the account-introduced record kind, `admit_introduction` and the registry's `IntroductionStore` (NDEV-015 to NDEV-031).
-- [x] `device-pairing` Admit `Introduce` as a first envelope on native TLS, audit it and announce introductions changed (NDEV-032 to NDEV-038).
-- [x] `gateway` Add the Cloud phone verifier and audit, `NessaCloudDirectory` over [the one client](cloud-client.md), `pairing.waiting` and the directory status (NDEV-039 to NDEV-052, NDEV-055).
+- [x] `device-pairing` Admit an introduction as a first envelope on native TLS, audit it and announce introductions changed (NDEV-032 to NDEV-038).
+- [x] `gateway` Add the Cloud phone verifier and audit, `NessaCloudDirectory` over [the one client](cloud-client.md), `pairing.waiting` and the directory status (NDEV-042 to NDEV-051, NDEV-055).
 - [x] `server` Compose the directory and bind introductions when native pairing is composed (NDEV-053, NDEV-054).
 - [x] `model` Model racing introductions and the `pairing.waiting` forwarder, with negative controls (`AccountIntroducedPhone.tla`, `PairingWaiting.tla`; #2159).
 - [x] `follow-ups` Answer a racing identical ask with its record, retry policy errors in `pairing.waiting` with a growing wait (NDEV-059 to NDEV-061; #2159).
 - [x] `admission` Answer a store or Cedar outage `temporarily_unavailable` at every admission, through one classifier of access errors (NDEV-062, NDEV-063; `AdmissionAnswers.tla`; #2295).
 - [x] `sign-in` Check a phone's introduction against the device list in place of its token (NDEV-064 to NDEV-067).
 - [x] `own-list` The check uses the computer's own sign-in, by [the one client](cloud-client.md).
-- [ ] `one-introduction` Remove the introduction by token once no released phone sends it: `IntroductionMessage`, `AccountIntroduction`, `check_token` and the phone token. Phones from before PHONECLOUD-008 are its last callers.
+- [x] `one-introduction` Remove the introduction by token, its token and signature code, and the signed gateway and phone records of the older device directory.
 
 ## Verification
 
-- Protocol: `crates/nessa-protocol/tests/nessa_cloud_vectors.rs` and `tests/pairing/wire/introduction.rs`.
+- Protocol: `crates/nessa-protocol/tests/nessa_cloud.rs` and `tests/pairing/wire/introduction.rs`.
 - Auth: `crates/nessa-auth/tests/domain/pairing/introduction.rs` and `src/adapters/local/registry/pairing/introductions_tests.rs`.
 - Native connection: `crates/nessa-server/tests/device_pairing/infrastructure/{introduction,listener}.rs`.
-- Gateway: `crates/nessa-gateway/tests/nessa_cloud/{phone_introduction,device_introduction,directory}.rs`, `tests/product/socket/vault.rs`, `src/product/pairing_waiting.rs` (NDEV-057, NDEV-061) and `src/product/pairing.rs` (NDEV-060), `src/product/socket.rs` (NDEV-062, NDEV-063); auth: `src/application/ports.rs` (NDEV-063).
+- Gateway: `crates/nessa-gateway/tests/nessa_cloud/{device_introduction,directory}.rs`, `tests/product/socket/vault.rs`, `src/product/pairing_waiting.rs` (NDEV-057, NDEV-061) and `src/product/pairing.rs` (NDEV-060), `src/product/socket.rs` (NDEV-062, NDEV-063); auth: `src/application/ports.rs` (NDEV-063).
 - Models: [`AccountIntroducedPhone.tla`](../../../docs/state/tla/services/gateway/AccountIntroducedPhone.tla) and [`PairingWaiting.tla`](../../../docs/state/tla/services/gateway/PairingWaiting.tla) and [`AdmissionAnswers.tla`](../../../docs/state/tla/services/gateway/AdmissionAnswers.tla), with their negative controls in `scripts/state-docs/probes/account-introduced-phone.mjs` and `admission-answers.mjs`.
 - End to end: `crates/nessa-server/tests/device_pairing/{account_introduction,device_introduction}.rs`.

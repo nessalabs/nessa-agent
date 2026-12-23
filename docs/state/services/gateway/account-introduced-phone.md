@@ -53,25 +53,19 @@ modelCheck:
 ---
 # Pair a phone introduced by its Nessa Cloud account
 
-The Mac lists itself in the account device directory while it is signed in to
-Nessa Cloud, native linking is on and a relay is served. A phone of the same
-account finds it there, dials it over the relay and sends `Introduce` as the
-first envelope on native TLS. The Mac checks the phone's issuer token, that the
-token's account is the one it is signed in to, and the phone's signature over
-the Mac's native key and the key the TLS handshake proved. Only then does the
-registry commit a record, and that record is Claimed for the proved key. The
-existing owner commands approve or deny it; approval names that exact key and
-the existing activation makes the phone Active
-([device pairing](device-pairing.md)).
+A computer that is signed in to Nessa Cloud says on the account's device list
+where it is reached, while native linking is on and a relay is served. A phone of
+the same account finds it there, dials it over the relay and sends
+`IntroduceDevice` as the first envelope on native TLS. It names its account, its
+device and its sign-in, signs that with its own key over the computer's native key
+and the key the TLS handshake proved, and sends no token.
 
-A phone that is signed in with its own device token
-([a phone's sign-in](phone-cloud-account.md)) sends `IntroduceDevice` instead. It
-names its account, device and sign-in, and holds no token. The computer reads the
-account's device list from Nessa Cloud for each such introduction, and never uses
-a kept copy. The phone must be on that list, as a phone, and the signature must be
-by the key the list names. What happens after that is the same for both.
-The app doesn't give this check its own sign-in yet, so today it answers each one
-`unavailable`.
+The computer reads the account's device list from Nessa Cloud with its own sign-in
+for each introduction, and never uses a kept copy. The phone must be on that list,
+as a phone, and the signature must be by the key the list names. Only then does the
+registry commit a record, and that record is Claimed for the proved key. The
+existing owner commands approve or deny it; approval names that exact key and the
+existing activation makes the phone Active ([device pairing](device-pairing.md)).
 
 | The computer finds | Answer |
 |---|---|
@@ -134,26 +128,23 @@ registry marks an introduced enrollment with a stored `introduced` marker whose
 first history step must be its `Introduce`; enrollments made before
 introductions carry no marker and are code or signed-original pairings.
 
-## Directory listing
+## Where this computer is reached
 
 ```mermaid
 stateDiagram-v2
     [*] --> Pending
-    Pending --> Listed: signed PUT accepted, audited, saved
+    Pending --> Listed: the row is written, signed and audited
     Pending --> LinkingOff: native linking not composed
     Pending --> NoRelay: no relay served
-    Pending --> Failed: PUT refused or offline, or audit or save failed
+    Pending --> Failed: refused or offline, or the audit failed
     Failed --> Listed: retry after 10 minutes succeeds
-    Listed --> Listed: unchanged and younger than 24 hours
-    Listed --> Pending: sign-out removes the record
-    Failed --> Pending: sign-out removes the record
+    Listed --> Listed: the list still says the same
+    Listed --> Pending: the sign-in ends
+    Failed --> Pending: the sign-in ends
 ```
 
-Signed out, the directory sends nothing. Sign-out removes the listing (three
-tries within 10 seconds) before the vault forgets the connection; a failed
-removal is audited `directory-remove-failed` and sign-out completes. The
-[Nessa Cloud design](../../../design/nessa-cloud.md) has the full ordering
-tables.
+The list is the list of sign-ins, so ending the sign-in ends the listing too, and
+nothing has to be removed. Signed out, nothing is sent.
 
 ## Rollback
 
@@ -189,8 +180,8 @@ tested there. The exact-key approval stays `DevicePairing.tla`'s.
 The `spec_ndev_015` to `spec_ndev_059` tests listed in
 [the feature file](../../../../design/features/gateway/nessa-cloud-devices.md)
 enforce each transition above, including the real native TLS end-to-end tests
-`spec_ndev_053` and `spec_ndev_054`, and `spec_ndev_064` to `spec_ndev_067` for a
-phone that signs with its own key. For two identical asks at once the
+`spec_ndev_053`, `spec_ndev_054` and `spec_ndev_067`; `spec_ndev_064` to
+`spec_ndev_066` cover the statement and its check. For two identical asks at once the
 registry test `spec_ndev_059` makes the race happen on purpose; the end-to-end
 `spec_ndev_059` sends both asks at once over native TLS and checks the end
 state (one record, both answered with it, no refusal) whether or not the two

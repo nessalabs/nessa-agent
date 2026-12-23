@@ -22,6 +22,7 @@ import { AppPeople, PeopleList } from "./page-people"
 import { PageVisits } from "./page-visits"
 import { Pick as Choose } from "./pick"
 import { ReadShown } from "./read-shown"
+import { pageStopped } from "./refusal-words"
 import { dropRefusal, useSharing } from "./use-sharing"
 import "../../library/ui/library.css"
 import "./publish.css"
@@ -191,7 +192,7 @@ function Settings({
 }
 
 const offlineWords = {
-  stopped: "Nessa stopped this page, so nobody can open it.",
+  stopped: pageStopped,
   down: "This page is taken down, so nobody can open it.",
   unpublished: "This page has no version online yet, so nobody can open it.",
 } as const
