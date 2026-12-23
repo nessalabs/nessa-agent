@@ -16,9 +16,9 @@ sources:
   - crates/nessa-conversation/src/application/service/settle.rs
   - crates/nessa-conversation/src/application/service/agent_tools.rs
   - crates/nessa-conversation/src/application/access_policy.rs
-  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/decisions.cedar
-  - crates/nessa-conversation/src/infrastructure/schema.sql
-  - crates/nessa-conversation/src/infrastructure/store.rs
+  - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/decisions.cedar
+  - crates/nessa-conversation-stores/src/infrastructure/schema.sql
+  - crates/nessa-conversation-stores/src/infrastructure/store.rs
   - design/features/agents/project-rules.md
 sourceRevision: "c895d1dd52a5385dbc31e6fd4858906a6745e854"
 diagramLinks: {}
@@ -65,13 +65,13 @@ stateDiagram-v2
 
 - **Rule records, history, proposals, and rule-question rows**: `project_rules`,
   `project_rule_history`, `project_rule_proposals`, and `project_rule_questions`
-  in `crates/nessa-conversation/src/infrastructure/schema.sql` (`metadata.sqlite3`),
+  in `crates/nessa-conversation-stores/src/infrastructure/schema.sql` (`metadata.sqlite3`),
   never copying a person's private `owner_decisions.reason` into shared rule
   tables.
 - **Pure transitions, basis staleness, and rule-question eligibility**:
   `crates/nessa-conversation-core/src/project_rules.rs` (checked with Kani).
 - **Authorization for `rule.change` and `decision.settle`**: Cedar policies in
-  `crates/nessa-conversation/src/infrastructure/access_policy/cedar/decisions.cedar`.
+  `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/decisions.cedar`.
 
 ## Rules the model checks
 

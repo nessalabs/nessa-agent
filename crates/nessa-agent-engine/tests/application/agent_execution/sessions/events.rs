@@ -11,7 +11,7 @@ fn cursor(
 ) -> CommittedEventCursor {
     CommittedEventCursor::new(
         SessionId::new(session).unwrap(),
-        Id::new(incarnation).unwrap(),
+        StreamIncarnation::new(incarnation).unwrap(),
         position,
         index,
     )

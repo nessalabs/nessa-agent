@@ -84,28 +84,30 @@ export const TENANT_GLOBALS = {
   "crates/nessa-conversation/src/domain/background_task/values.rs": {
     PATTERN: fixed("OnceLock<Regex>", "the background task id pattern, compiled in"),
   },
-  "crates/nessa-conversation/src/infrastructure/directory_policy/cedar/mod.rs": {
+  "crates/nessa-conversation-stores/src/infrastructure/directory_policy/cedar/mod.rs": {
     BASE: cache(
       "LazyLock<Result<DirectoryBundle, ()>>",
       "the directory policy and schema, compiled in, with the last validated rule set, handed back only for rules equal to the ones it was built from; deployments with different rules rebuild it in turn",
     ),
   },
-  "crates/nessa-conversation/src/infrastructure/browser_policy/cedar/evaluator.rs": {
-    SHIPPED: cache(
-      "LazyLock<Result<Arc<Bundle>, BrowserPolicyUnavailable>>",
-      "the browser policy bundle, compiled in, shared across deployments",
-    ),
-  },
-  "crates/nessa-conversation/src/infrastructure/permission_rules/cedar/evaluator.rs": {
-    SHIPPED: cache(
-      "LazyLock<Result<Arc<Loaded>, PermissionRuleUnavailable>>",
-      "the permission policy bundle, compiled in, with the last validated rule set, handed back only for rules equal to the ones it was built from; deployments with different rules rebuild it in turn",
-    ),
-  },
-  "crates/nessa-conversation/src/infrastructure/store/grant_database.rs": {
+  "crates/nessa-conversation-stores/src/infrastructure/browser_policy/cedar/evaluator.rs":
+    {
+      SHIPPED: cache(
+        "LazyLock<Result<Arc<Bundle>, BrowserPolicyUnavailable>>",
+        "the browser policy bundle, compiled in, shared across deployments",
+      ),
+    },
+  "crates/nessa-conversation-stores/src/infrastructure/permission_rules/cedar/evaluator.rs":
+    {
+      SHIPPED: cache(
+        "LazyLock<Result<Arc<Loaded>, PermissionRuleUnavailable>>",
+        "the permission policy bundle, compiled in, with the last validated rule set, handed back only for rules equal to the ones it was built from; deployments with different rules rebuild it in turn",
+      ),
+    },
+  "crates/nessa-conversation-stores/src/infrastructure/store/grant_database.rs": {
     UPGRADES: fixed("[Upgrade; 3]", "the grant file's upgrade steps, compiled in"),
   },
-  "crates/nessa-conversation/src/infrastructure/store/share_grants.rs": {
+  "crates/nessa-conversation-stores/src/infrastructure/store/share_grants.rs": {
     RELEASE_PAUSE: fixed(
       "std::cell::Cell<Option<Arc<std::sync::Barrier>>>",
       "built only with the test-support feature: per thread, where a test pauses a release",
@@ -222,13 +224,13 @@ export const TENANT_GLOBALS = {
       "a constant of the macOS Security framework",
     ),
   },
-  "crates/nessa-gateway/src/bin/terminal-helper-stub.rs": {
+  "crates/nessa-gateway-desk/src/bin/terminal-helper-stub.rs": {
     ONCE: fixed(
       "std::sync::atomic::AtomicBool",
       "the helper stub drops one socket once per process; the stub is a test double and holds no deployment",
     ),
   },
-  "crates/nessa-gateway/src/terminal/lane.rs": {
+  "crates/nessa-gateway-desk/src/terminal/lane.rs": {
     ON_LANE: fixed(
       "Cell<bool>",
       "per thread, whether this thread is the one terminal lane",
@@ -332,9 +334,19 @@ export const TENANT_GLOBALS = {
       "Run",
       "per task, the run of the work under way; set by whoever carries it and gone with it",
     ),
+    BACKGROUND: fixed(
+      "&'static str",
+      "per task, the name of the background work under way; a word of the program",
+    ),
     PROCESS: fixed(
       "OnceLock<Runs>",
       "who hears error lines, panics and work without a run; the same dispatcher as STARTED, set once and never read for what a deployment did",
+    ),
+  },
+  "crates/nessa-telemetry/src/testing.rs": {
+    PROCESS: fixed(
+      "OnceLock<Told>",
+      "built only with the test-support feature: what a test's own work told",
     ),
   },
   "crates/nessa-telemetry/src/infrastructure/otel.rs": {

@@ -13,8 +13,8 @@ sources:
   - crates/nessa-conversation-core/src/selection.rs
   - crates/nessa-conversation/src/application/service/handoffs.rs
   - crates/nessa-conversation/src/application/agent_switches.rs
-  - crates/nessa-conversation/src/infrastructure/schema.sql
-  - crates/nessa-conversation/src/infrastructure/store/agent_switches.rs
+  - crates/nessa-conversation-stores/src/infrastructure/schema.sql
+  - crates/nessa-conversation-stores/src/infrastructure/store/agent_switches.rs
   - crates/nessa-conversation/src/application/service/model_changes.rs
   - crates/nessa-conversation/src/application/service/scheduled_messages.rs
   - crates/nessa-conversation/src/application/service.rs
@@ -23,7 +23,7 @@ sources:
   - crates/nessa-conversation/src/application/service/mutation.rs
   - crates/nessa-conversation/src/application/service/turn_origins.rs
   - crates/nessa-conversation/src/application/service/agent_tools.rs
-  - crates/nessa-conversation/src/infrastructure/store.rs
+  - crates/nessa-conversation-stores/src/infrastructure/store.rs
   - crates/nessa-conversation/tests/conversation/mutation_commands.rs
   - crates/nessa-agent-engine/src/agent_execution/commands/mutation.rs
   - crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs

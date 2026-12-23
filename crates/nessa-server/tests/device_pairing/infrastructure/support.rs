@@ -23,6 +23,7 @@ use nessa_auth::{
         AudienceId, CredentialId, OrganizationId, Resource, ResourceId,
     },
 };
+use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
 use nessa_device_pairing::{
     application::PairingReceivers,
     infrastructure::{
@@ -31,10 +32,8 @@ use nessa_device_pairing::{
         TcpEnrollmentAccept,
     },
 };
+use nessa_server::app::dependencies::RuntimeDependencies;
 use nessa_server::composition::conversation_receivers::ConversationReceivers;
-use nessa_server::{
-    app::dependencies::RuntimeDependencies, conversation::infrastructure::LocalReceiverAuthority,
-};
 use std::{
     io::Result as IoResult,
     net::{SocketAddr, TcpListener, TcpStream},

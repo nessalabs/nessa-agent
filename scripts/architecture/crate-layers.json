@@ -169,7 +169,7 @@
     },
     "nessa-session-records": {
       "layer": "ports",
-      "only": ["nessa-agent-domain", "nessa-agent-ports"]
+      "only": ["nessa-agent-domain", "nessa-agent-ports", "nessa-types"]
     },
     "nessa-timer": {
       "layer": "ports"
@@ -399,6 +399,9 @@
     "nessa-postgres": {
       "layer": "I/O tools"
     },
+    "nessa-processes": {
+      "layer": "I/O tools"
+    },
     "nessa-sql": {
       "layer": "I/O tools",
       "beside": [
@@ -504,10 +507,12 @@
     "nessa-session-store": {
       "layer": "adapters",
       "only": [
+        "nessa-agent-domain",
         "nessa-agent-ports",
         "nessa-local-database",
         "nessa-local-storage",
-        "nessa-session-records"
+        "nessa-session-records",
+        "nessa-timer"
       ]
     },
     "nessa-sdk": {
@@ -550,7 +555,6 @@
     "nessa-contract-people": "C",
     "nessa-contract-sessions": "C",
     "nessa-contract-work": "C",
-    "nessa-conversation-stores": "V",
     "nessa-gateway-cloud": "cloud"
   },
   "toRemove": [
@@ -586,11 +590,6 @@
     },
     {
       "from": "nessa-conversation",
-      "to": "nessa-local-database",
-      "piece": "V"
-    },
-    {
-      "from": "nessa-conversation",
       "to": "nessa-local-storage",
       "piece": "V"
     },
@@ -600,9 +599,10 @@
       "piece": "S"
     },
     {
-      "from": "nessa-conversation",
-      "to": "nessa-sql",
-      "piece": "V"
+      "from": "nessa-conversation-stores",
+      "to": "nessa-sdk",
+      "piece": "S",
+      "movedFrom": "nessa-conversation"
     },
     {
       "from": "nessa-conversation",
@@ -722,6 +722,11 @@
     {
       "from": "nessa-gateway",
       "to": "nessa-enterprise",
+      "piece": "P"
+    },
+    {
+      "from": "nessa-gateway",
+      "to": "nessa-gateway-desk",
       "piece": "P"
     },
     {
@@ -871,30 +876,9 @@
       "movedFrom": "nessa-session-store"
     },
     {
-      "from": "nessa-session-records",
-      "to": "nessa-types",
-      "piece": "R",
-      "movedFrom": "nessa-session-store"
-    },
-    {
-      "from": "nessa-session-store",
-      "to": "nessa-agent-domain",
-      "piece": "R"
-    },
-    {
       "from": "nessa-session-store",
       "to": "nessa-agent-engine",
       "piece": "S"
-    },
-    {
-      "from": "nessa-session-store",
-      "to": "nessa-timer",
-      "piece": "R"
-    },
-    {
-      "from": "nessa-terminal-helper",
-      "to": "nessa-gateway",
-      "piece": "P"
     }
   ]
 }

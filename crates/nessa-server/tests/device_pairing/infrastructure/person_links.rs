@@ -15,6 +15,9 @@ use nessa_auth::{
     },
 };
 use nessa_client_core::pairing::NativeEnrollmentClient;
+use nessa_conversation_stores::infrastructure::{
+    CedarConversationAccessPolicy, LocalConversationStore,
+};
 use nessa_local_database::rusqlite::Connection;
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_server::conversation::domain::Creation;
@@ -26,7 +29,6 @@ use nessa_server::{
             PairedRefusal, RequestShape, ShareGrantChange, ShareGrantTransition, ShareGrants,
         },
         domain::{Conversation, ShareAccess},
-        infrastructure::{CedarConversationAccessPolicy, LocalConversationStore},
     },
 };
 use nessa_session_view::domain::ConversationId;
@@ -742,7 +744,7 @@ async fn a_gateway_with_no_agent_or_conversation_store_can_commit_the_link() {
     let root = private_root(fixture.directory.path(), "grant-only");
     let path = root.join("metadata.grants.sqlite3");
     let metadata = root.join("metadata.sqlite3");
-    let links = nessa_server::conversation::infrastructure::LocalPersonLinks::open(
+    let links = nessa_conversation_stores::infrastructure::LocalPersonLinks::open(
         &path,
         fixture.registry.clone(),
         fixture.time.clone(),
@@ -940,7 +942,7 @@ async fn expiry_before_the_first_link_consumes_the_choice_without_replay() {
     use nessa_auth::application::pairing::{
         PairingLinkSource, PairingPersonLinks, PersonLinkError,
     };
-    use nessa_server::conversation::infrastructure::LocalPersonLinks;
+    use nessa_conversation_stores::infrastructure::LocalPersonLinks;
     let fixture = Fixture::new().await;
     let (_metadata, _) = grant_store(&fixture);
     let (id, key) = claim(&fixture, "expired-before-link", true, 52).await;
@@ -1051,7 +1053,7 @@ async fn custom_terminal_evidence_is_correlated_before_any_link_or_audit_effect(
         PairingLinkSource, PairingPersonLinks, PersonLinkError,
     };
     use nessa_auth::domain::pairing::{PairingEvent, PairingInitiator, TerminalCause};
-    use nessa_server::conversation::infrastructure::LocalPersonLinks;
+    use nessa_conversation_stores::infrastructure::LocalPersonLinks;
     let fixture = Fixture::new().await;
     let (_metadata, _) = grant_store(&fixture);
     for (name, seed) in [("first", 53), ("second", 54)] {

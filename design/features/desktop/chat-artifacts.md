@@ -88,8 +88,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: rail-closes-before-the-view, unsent-comment-keeps-trace-closed
 - **ARTIFACT-022**: A single line break inside a document's paragraph or list item is a Markdown soft break and shows as a space, so text an agent wrapped flows to the page width; hard breaks (two trailing spaces or a backslash), code blocks and inline code keep their line breaks. Opening, editing nothing and pressing Done leaves the stored bytes as they were, with no new version.
   Required scenarios: soft-breaks-flow-to-the-page-width
-- **ARTIFACT-023**: An open artifact follows what other windows and agents do to it, also when it is in no chat or its chat is not shown. Whatever kind of change it hears of, it reads again what it shows from before that change. It is followed once however many places show it, and let go with the last. After a lost connection it is followed again, waiting longer each time up to a minute, and read again when it changed meanwhile. Once it is gone it is not followed again. A guest may not follow an artifact and is not asked to again; they hear of its changes through the shared chat. What changed while their connection was lost they see at the next change, or when they open it again.
-  Required scenarios: one-follow-for-all-who-look, made-in-a-chat, followed-again, gone, heard-through-its-chat, renamed, renamed-while-open
+- **ARTIFACT-023**: An open artifact follows what other windows and agents do to it, also when it is in no chat or its chat is not shown. Whatever kind of change it hears of, it reads again what it shows from before that change. It is followed once however many places show it, and let go with the last. After a lost connection it is followed again ([FOLLOW-011](../gateway/following.md)), and read again when it changed meanwhile. A window that was refused, or whose connection was closed, asks again, waiting longer each time up to a minute, so that it hears again after signing in or once the gateway allows it. Once it is gone it is not followed again. A guest may not follow an artifact; they hear of its changes through the shared chat. What changed while their connection was lost they see at the next change, or when they open it again.
+  Required scenarios: one-follow-for-all-who-look, made-in-a-chat, followed-again, refused-and-asked-again, left-while-it-connects, gone, heard-through-its-chat, renamed, renamed-while-open
 
 ## Plan
 
@@ -100,7 +100,7 @@ Sources, each quoted where a rule below rests on it:
   refusal and owed comments in
   `crates/nessa-artifacts/tests/artifacts/`.
 - [x] `policy-table` ARTIFACT-010 rows and a `share.comment` mutant in
-  `crates/nessa-conversation/tests/conversation/shares_policy.rs`.
+  `crates/nessa-conversation-stores/tests/conversation/shares_policy.rs`.
 - [x] `eval` ARTIFACT-001 and ARTIFACT-008 (unpublish-takes-only-its-artifact)
   run now; the other stories in `verification/eval/desktop/stories/` report
   "not reached" until their phase.
@@ -161,8 +161,8 @@ Sources, each quoted where a rule below rests on it:
   `crates/nessa-agent-engine/tests/application/agent_execution/sessions/manager.rs`,
   `crates/nessa-conversation/tests/conversation/publish_file.rs`,
   `crates/nessa-acp/tests/acp/executions/prompt_content.rs`,
-  `crates/nessa-conversation/tests/conversation/shares_policy.rs`,
-  `crates/nessa-conversation/tests/conversation/owner_phone_policy.rs`,
+  `crates/nessa-conversation-stores/tests/conversation/shares_policy.rs`,
+  `crates/nessa-conversation-stores/tests/conversation/owner_phone_policy.rs`,
   `packages/nessa-client/src/protocol/conversation-validate.test.ts`,
   `src/desktop/workspace/adapters/gateway/outputs-gateway.test.ts`.
 - A comment share holder's reach (ARTIFACT-009, ARTIFACT-010) is the policy

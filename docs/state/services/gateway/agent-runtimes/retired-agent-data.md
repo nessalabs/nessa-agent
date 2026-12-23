@@ -14,7 +14,7 @@ sources:
   - crates/nessa-gateway/src/agents/application/accounts.rs
   - crates/nessa-gateway/src/agents/infrastructure/accounts/registry.rs
   - crates/nessa-server/src/composition/local_auth.rs
-  - crates/nessa-conversation/src/infrastructure/store/acquisition.rs
+  - crates/nessa-conversation-stores/src/infrastructure/store/acquisition.rs
   - crates/nessa-conversation/src/application/provider_sessions.rs
   - crates/nessa-server/src/composition/current_agent.rs
   - crates/nessa-conversation/src/domain/value_objects/conversation_deletion.rs

@@ -5,10 +5,10 @@ use crate::conversation::application::{
     ConversationError, GrantedShare, RecordReadOperation, RecordReadValue, ShareGrantReceipt,
 };
 use crate::conversation::domain::{Capabilities, ToolPolicy, ToolPreset};
-use crate::conversation::infrastructure::{GrantWritePause, NessaRecordReadSource};
 use crate::webhooks::application::{ReadWebhookRecords, ShareWebhookConversation};
 use nessa_auth::application::credential_admin::CredentialAdmin;
 use nessa_auth::application::ports::AccessAdmission;
+use nessa_conversation_stores::infrastructure::{GrantWritePause, NessaRecordReadSource};
 use nessa_local_database::rusqlite::Connection;
 use nessa_sync::replication::domain::Id;
 use nessa_webhooks::application::{OutboxError, Registration, RegistrationLookup};

@@ -140,7 +140,8 @@ fn product(registry: Arc<LocalCredentialStore>) -> ProductRouteState {
         ProductDependencies {
             owner_phone_purpose: registry.clone(),
             owner_phone_policy: Arc::new(
-                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                    .unwrap(),
             ),
             owner_phone_receivers: None,
             verifier: registry.clone(),

@@ -6,7 +6,6 @@ use crate::conversation::{
         RequestShape, ShareGrantChange, ShareGrantTransition, ShareGrants, ShareTarget,
     },
     domain::{Conversation, ShareAccess},
-    infrastructure::{CedarConversationAccessPolicy, LocalConversationStore},
 };
 use crate::webhooks::application::{AdmissionFailure, AdmitDelivery};
 use nessa_auth::{
@@ -26,8 +25,10 @@ use nessa_auth::{
     },
     domain::{CredentialId, OrganizationId, PrincipalId, Resource, ResourceId},
 };
-use nessa_session_view::domain::ConversationId;
-use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_conversation_stores::infrastructure::{
+    CedarConversationAccessPolicy, LocalConversationStore,
+};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
 use nessa_types::agents::AgentId;
 use nessa_webhooks::application::Target;
 use std::sync::atomic::{AtomicU64, Ordering};

@@ -2,7 +2,7 @@
 // shape-checked before anything is kept, `voice_not_configured` without
 // voice, and no answer ever holding the key (`docs/design/voice-chat.md`).
 use super::*;
-use crate::secrets::{SecretStore, SecretUnavailable};
+use nessa_vault::application::{SecretStore, SecretUnavailable};
 use crate::voice::application::{
     AuditUnavailable, MintFailure, ReadOutcome, RealtimeProvider, VoiceAudit,
     VoiceCaller, VoiceCalls, VoiceEvent, VoiceRecord,

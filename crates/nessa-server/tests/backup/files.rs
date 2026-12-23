@@ -13,7 +13,6 @@ use crate::conversation::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
     ChannelPath, ChannelResources,
 };
-use crate::conversation::infrastructure::LocalChannelStore;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_backup::application::{
     accepted_tree_matches, QuarantineLayout, RestoreAudit, RestoreEvidence,
@@ -32,8 +31,8 @@ use nessa_backup::infrastructure::{
     jsonl_cut, path_sensitivity, DirectoryPublisher, DirectoryQuarantine,
     DirectoryVerificationSource, FileDeletionLog, FileRestoreAudit,
 };
-use nessa_session_view::domain::ConversationId;
-use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_conversation_stores::infrastructure::LocalChannelStore;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
 use nessa_types::agents::AgentId;
 
 #[test]

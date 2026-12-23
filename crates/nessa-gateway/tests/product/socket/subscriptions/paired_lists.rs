@@ -149,7 +149,7 @@ async fn paired_lists_keep_channel_ids_without_widening_their_scope() {
         Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes,
         ChannelParts, ChannelPath, ChannelResources,
     };
-    use crate::conversation::infrastructure::{LocalChannelFolders, LocalChannelStore};
+    use nessa_conversation_stores::infrastructure::{LocalChannelFolders, LocalChannelStore};
 
     let fixture = SubscriptionFixture::new()
         .await

@@ -22,9 +22,9 @@ sources:
   - crates/nessa-conversation/src/application/service/shared_use.rs
   - crates/nessa-conversation/src/application/service.rs
   - crates/nessa-conversation/src/application/access_policy.rs
-  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/ownership.cedar
-  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/decisions.cedar
-  - crates/nessa-conversation/src/infrastructure/store.rs
+  - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/ownership.cedar
+  - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/decisions.cedar
+  - crates/nessa-conversation-stores/src/infrastructure/store.rs
   - crates/nessa-session-view/src/domain/conversation_summary.rs
   - crates/nessa-session-view/src/view.rs
   - design/features/agents/decision-settlement.md

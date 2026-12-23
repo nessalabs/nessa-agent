@@ -3,10 +3,7 @@ use super::agent::AgentsConfig;
 use crate::timer::clock;
 #[cfg(unix)]
 use crate::{
-    conversation::{
-        application::ChannelStore,
-        infrastructure::{LocalChannelStore, ShepherdBackgroundTasks},
-    },
+    conversation::application::ChannelStore,
     workspaces::{
         application::{
             BoatAuthorization, BoatSignIn, CloudBoxBackend, CloudBoxes, Provider,
@@ -21,6 +18,8 @@ use crate::{
         },
     },
 };
+#[cfg(unix)]
+use nessa_conversation_stores::infrastructure::{LocalChannelStore, ShepherdBackgroundTasks};
 use nessa_gateway::providers::Probe;
 
 #[cfg(unix)]
@@ -33,8 +32,6 @@ use super::warm_up::{CurrentKeyedWarmUp, PreparedRuntime};
 use crate::agents::application::{RefusedSignIns, SignInEvidenceStore, SignInObserver};
 use crate::conversation::application::{ChannelWorkStore, ChannelWorkStores};
 #[cfg(unix)]
-use crate::conversation::infrastructure::NessaRecordWatches;
-#[cfg(unix)]
 use crate::mcp_servers::application::BuiltInServer;
 #[cfg(unix)]
 use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigJson, OsConfigFiles};
@@ -46,18 +43,9 @@ use crate::{
         infrastructure::{DurableWarmUpAudit, FileWarmUpRecords},
     },
     agents::infrastructure::AgentLaunchFiles,
-    conversation::{
-        application::{
-            ConversationAgents, ConversationDependencies, ConversationLimits, DriveTools,
-            Environments, McpAppPorts,
-        },
-        infrastructure::{
-            CedarBrowserPolicyEvaluator, CedarToolPolicyEvaluator, DurableAgentToolAudit,
-            DurableChangesAudit, DurableConnectorUseAudit, DurableConversationCreationAudit,
-            DurableConversationDeletionAudit, DurableConversationFileLinkAudit,
-            DurableConversationModeAudit, DurableConversationTurnOriginAudit,
-            DurableDriveToolAudit, DurableMcpAppAudit, DurableOwnershipAudit, DurableTrustedApps,
-        },
+    conversation::application::{
+        ConversationAgents, ConversationDependencies, ConversationLimits, DriveTools, Environments,
+        McpAppPorts,
     },
 };
 use crate::{
@@ -67,17 +55,10 @@ use crate::{
     },
     browser_session::adapters::PersistentSessions,
     composition::backup::CommittedInventory,
-    conversation::{
-        application::{
-            AgentBilling, AgentBillings, ConversationAccessPolicyEvaluator, ConversationService,
-            McpAppAudit, ReceiverAuthority, ReviewNoticeAuditor, ShareGrants, WatchCatalogue,
-            WatchRecords,
-        },
-        infrastructure::{
-            CedarConversationAccessPolicy, DurableReviewNoticeAudit, LocalConversationStore,
-            LocalReceiverAuthority, MonotonicReviewNoticeClock, NessaCatalogueReadSource,
-            NessaRecordReadSource,
-        },
+    conversation::application::{
+        AgentBilling, AgentBillings, ConversationAccessPolicyEvaluator, ConversationService,
+        McpAppAudit, ReceiverAuthority, ReviewNoticeAuditor, ShareGrants, WatchCatalogue,
+        WatchRecords,
     },
     core::RunError,
     env::Environment,
@@ -105,6 +86,21 @@ use nessa_auth::{
         ports::{AccessError, Clock, PortFuture},
     },
     domain::{AudienceId, OrganizationId, Owner, OwnerRef, Resource, ResourceId},
+};
+#[cfg(unix)]
+use nessa_conversation_stores::infrastructure::NessaRecordWatches;
+#[cfg(unix)]
+use nessa_conversation_stores::infrastructure::{
+    CedarBrowserPolicyEvaluator, CedarToolPolicyEvaluator, DurableAgentToolAudit,
+    DurableChangesAudit, DurableConnectorUseAudit, DurableConversationCreationAudit,
+    DurableConversationDeletionAudit, DurableConversationFileLinkAudit,
+    DurableConversationModeAudit, DurableConversationTurnOriginAudit, DurableDriveToolAudit,
+    DurableMcpAppAudit, DurableOwnershipAudit, DurableTrustedApps,
+};
+use nessa_conversation_stores::infrastructure::{
+    CedarConversationAccessPolicy, DurableReviewNoticeAudit, LocalConversationStore,
+    LocalReceiverAuthority, MonotonicReviewNoticeClock, NessaCatalogueReadSource,
+    NessaRecordReadSource,
 };
 use nessa_gateway::nessa_cloud::{builders::PageKeysNotReady, publish::Approvers};
 use nessa_local_database::OpenError;
@@ -262,7 +258,7 @@ pub(super) async fn product_state(
         super::host_adapter::HostLaunch::start(&gateway_catalog, host_environment.clone());
     let policy = Arc::new(CedarPolicyEvaluator::new().map_err(setup_error)?);
     let owner_phone_policy = Arc::new(
-        crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+        nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
             .map_err(setup_error)?,
     );
     let store = Arc::new(super::credential_registry::open(
@@ -442,7 +438,7 @@ pub(super) async fn product_state(
         Some(receiver_access(
             namespace,
             &store,
-            &crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::receiver_profile_digest(
+            &nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::receiver_profile_digest(
                 &CedarPolicyEvaluator::profile_digest(),
                 &CedarConversationAccessPolicy::profile_sources(),
             ),
@@ -454,7 +450,7 @@ pub(super) async fn product_state(
     // dataset stays open even with no agents and native linking switched off.
     if settings.agents.is_none() {
         let path = prepare_access_grants_path(namespace)?;
-        let links = crate::conversation::infrastructure::LocalPersonLinks::open(
+        let links = nessa_conversation_stores::infrastructure::LocalPersonLinks::open(
             &path,
             store.clone(),
             Arc::new(SystemClock),
@@ -467,7 +463,7 @@ pub(super) async fn product_state(
     // Before any socket is bound: the key is restored or first published,
     // this gateway's unfinished enrollments are settled, and ended ones have
     // their receivers settled (design rows S3–S8).
-    let org_relay = crate::conversation::infrastructure::OrgRelayWatch::new();
+    let org_relay = nessa_conversation_stores::infrastructure::OrgRelayWatch::new();
     let native = match (&settings.native, &receivers) {
         (Some(native), Some(receivers)) => {
             let (prepared, commands, peers) = super::native_pairing::prepare(
@@ -510,7 +506,7 @@ pub(super) async fn product_state(
             .map_err(|_| RunError::Agent("the link use policy did not load".into()))?,
     );
     let session_journal: Arc<dyn nessa_auth::application::session::SessionJournal> = Arc::new(
-        crate::conversation::infrastructure::DurableSessionJournal::new(
+        nessa_conversation_stores::infrastructure::DurableSessionJournal::new(
             conversation_root(namespace).join("audit").join("sessions"),
             Arc::new(SystemClock),
         )
@@ -579,7 +575,7 @@ pub(super) async fn product_state(
     // for every command, passive read and share change (ADR 803 step 3).
     // Work a group owns is reached through the registry's closure, read for
     // every question about it.
-    let share_rows = Arc::new(crate::conversation::infrastructure::LateShareRows::default());
+    let share_rows = Arc::new(nessa_conversation_stores::infrastructure::LateShareRows::default());
     let deployment_secrets =
         super::stores::secrets::DeploymentSecrets::compose(config, leader).await?;
     let ledger = super::egress::ledger_routes(config);
@@ -1777,7 +1773,7 @@ fn launch_files(
 struct BuiltConversations {
     service: ConversationService,
     /// The channel store, which can own work: asked before a group is deleted.
-    channels: Arc<crate::conversation::infrastructure::LocalChannelStore>,
+    channels: Arc<nessa_conversation_stores::infrastructure::LocalChannelStore>,
     record_reader: Arc<NessaRecordReadSource>,
     catalogue_reader: Arc<NessaCatalogueReadSource>,
     record_watches: Arc<dyn WatchRecords>,
@@ -1810,7 +1806,7 @@ struct BuiltConversations {
     /// records an app's calls in. `None` without MCP servers.
     resource_route: Option<(Arc<ResourceTicketStore>, Arc<dyn McpAppAudit>)>,
     /// The rules Claude and Codex remember, and the notices a waiting review raises.
-    permission_memory: Arc<crate::conversation::infrastructure::PermissionMemory>,
+    permission_memory: Arc<nessa_conversation_stores::infrastructure::PermissionMemory>,
 }
 
 /// What `config.json` says about conversations besides their agents.
@@ -1832,14 +1828,14 @@ struct ConversationSettings {
     agent_idle: Option<std::time::Duration>,
     /// Who may locate, act on, read and share a conversation.
     access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
-    share_rows: Arc<crate::conversation::infrastructure::LateShareRows>,
+    share_rows: Arc<nessa_conversation_stores::infrastructure::LateShareRows>,
     /// The registry a shared turn's checks hold still, and whose changes
     /// wake the turns a member change can end.
     registry: Arc<LocalCredentialStore>,
     /// What a shared turn's checks hold still: the guest roster, then the registry.
     fence: Arc<dyn nessa_auth::application::ports::RegistryFence>,
     /// Where the stored organization link's relay is published for native serving.
-    org_relay: Arc<crate::conversation::infrastructure::OrgRelayWatch>,
+    org_relay: Arc<nessa_conversation_stores::infrastructure::OrgRelayWatch>,
     /// The gateway-owned GitHub sign-in used only by source-authorized reads.
     #[cfg(unix)]
     github: Option<Arc<crate::github::application::GithubConnections>>,
@@ -2159,7 +2155,7 @@ pub(super) fn receiver_journal(namespace: &Path) -> std::path::PathBuf {
 
 /// Prepare the access dataset independently of conversation and listener state.
 fn prepare_access_grants_path(namespace: &Path) -> Result<std::path::PathBuf, RunError> {
-    let path = crate::conversation::infrastructure::access_grants_path(namespace);
+    let path = nessa_conversation_stores::infrastructure::access_grants_path(namespace);
     let parent = path
         .parent()
         .ok_or_else(|| setup_error("invalid grant root"))?;
@@ -2347,14 +2343,14 @@ async fn conversations(
     let metadata = Arc::new(
         LocalConversationStore::open_with_grants(&metadata_path, &grants_path)
             .map_err(|cause| match cause {
-                crate::conversation::infrastructure::ConversationStoreOpenError::Metadata(
+                nessa_conversation_stores::infrastructure::ConversationStoreOpenError::Metadata(
                     cause,
                 ) => RunError::opening(
                     crate::core::Dataset::ConversationMetadata,
                     &metadata_path,
                     cause,
                 ),
-                crate::conversation::infrastructure::ConversationStoreOpenError::Grants {
+                nessa_conversation_stores::infrastructure::ConversationStoreOpenError::Grants {
                     path,
                     cause,
                 } => RunError::opening(crate::core::Dataset::AccessGrants, &path, cause),
@@ -2362,7 +2358,10 @@ async fn conversations(
             .with_access_policy(access_policy.clone()),
     );
     share_rows.bind(Arc::new(
-        crate::conversation::infrastructure::LocalShareRows::new(&grants_path, &channels_path),
+        nessa_conversation_stores::infrastructure::LocalShareRows::new(
+            &grants_path,
+            &channels_path,
+        ),
     ));
     let receivers: Arc<dyn ReceiverAuthority> = receivers;
     let attachments = super::attachments::attachments(
@@ -2628,7 +2627,7 @@ async fn conversations(
     let dependencies = ConversationDependencies {
         input_files: Some(Arc::new(
             crate::conversation::application::InputFileDelivery {
-                local: Arc::new(crate::conversation::infrastructure::LocalInputFiles),
+                local: Arc::new(nessa_conversation_stores::infrastructure::LocalInputFiles),
                 timer: Arc::new(crate::timer::TokioTimer::new()),
             },
         )),
@@ -2689,9 +2688,12 @@ async fn conversations(
     service.bind_telemetry(telemetry);
     service.bind_resource_shares(metadata.clone());
     service.bind_org_links(Arc::new(
-        crate::conversation::infrastructure::PublishedOrgLinks::open(metadata.clone(), org_relay)
-            .await
-            .map_err(|error| RunError::Agent(error.to_string()))?,
+        nessa_conversation_stores::infrastructure::PublishedOrgLinks::open(
+            metadata.clone(),
+            org_relay,
+        )
+        .await
+        .map_err(|error| RunError::Agent(error.to_string()))?,
     ));
     service.bind_shared_use(
         fence,
@@ -2714,24 +2716,24 @@ async fn conversations(
     // Every change an agent or a CLI asks a desktop window to make is
     // recorded before the window is asked, and what came of it after.
     service.bind_window_control_audit(Arc::new(
-        crate::conversation::infrastructure::DurableWindowControlAudit::new(
+        nessa_conversation_stores::infrastructure::DurableWindowControlAudit::new(
             root.join("audit").join("window-control"),
             clock.clone(),
         )
         .map_err(|error| RunError::Agent(error.to_string()))?,
     ));
     let browser_audit = Arc::new(
-        crate::conversation::infrastructure::DurableBrowserAudit::new(
+        nessa_conversation_stores::infrastructure::DurableBrowserAudit::new(
             root.join("audit").join("browser"),
             clock.clone(),
         )
         .map_err(|error| RunError::Agent(error.to_string()))?,
     );
     service.bind_browser_reads(
-        Arc::new(crate::conversation::infrastructure::BrowserBridgeClient::open()),
+        Arc::new(nessa_conversation_stores::infrastructure::BrowserBridgeClient::open()),
         browser_audit.clone(),
         Arc::new(
-            crate::conversation::infrastructure::CedarBrowserPolicyEvaluator::validated()
+            nessa_conversation_stores::infrastructure::CedarBrowserPolicyEvaluator::validated()
                 .map_err(|_| RunError::Agent("browser policy did not load".to_owned()))?,
         ),
         true,
@@ -2739,7 +2741,7 @@ async fn conversations(
     // Changes made from Settings (an app no longer always allowed, a
     // channel moved) are recorded before they are reported.
     service.bind_settings_audit(Arc::new(
-        crate::conversation::infrastructure::DurableSettingsAudit::new(
+        nessa_conversation_stores::infrastructure::DurableSettingsAudit::new(
             root.join("audit").join("settings"),
             clock.clone(),
         )
@@ -2748,14 +2750,14 @@ async fn conversations(
     // Reports an agent's sent turn owes back are kept across a restart.
     let thread_reports_path = root.join("thread-reports.sqlite3");
     service.bind_thread_reports(Arc::new(
-        crate::conversation::infrastructure::LocalThreadReports::open(&thread_reports_path)
+        nessa_conversation_stores::infrastructure::LocalThreadReports::open(&thread_reports_path)
             .map_err(|cause| {
-                RunError::opening(
-                    crate::core::Dataset::ThreadReports,
-                    &thread_reports_path,
-                    cause,
-                )
-            })?,
+            RunError::opening(
+                crate::core::Dataset::ThreadReports,
+                &thread_reports_path,
+                cause,
+            )
+        })?,
     ));
     service.bind_changes(Arc::new(nessa_changes::application::ChangesService::new(
         Arc::new(nessa_changes::infrastructure::GitRepositoryReader::new(
@@ -2770,7 +2772,7 @@ async fn conversations(
     service.bind_channels(
         channel_store,
         Arc::new(
-            crate::conversation::infrastructure::LocalChannelFolders::new(
+            nessa_conversation_stores::infrastructure::LocalChannelFolders::new(
                 directory
                     .parent()
                     .expect("conversation root already validated"),
@@ -2781,14 +2783,16 @@ async fn conversations(
     );
     let scheduled_messages_path = root.join("scheduled-chat-messages.sqlite3");
     service.bind_scheduled_messages(Arc::new(
-        crate::conversation::infrastructure::LocalScheduledMessages::open(&scheduled_messages_path)
-            .map_err(|cause| {
-                RunError::opening(
-                    crate::core::Dataset::ScheduledMessages,
-                    &scheduled_messages_path,
-                    cause,
-                )
-            })?,
+        nessa_conversation_stores::infrastructure::LocalScheduledMessages::open(
+            &scheduled_messages_path,
+        )
+        .map_err(|cause| {
+            RunError::opening(
+                crate::core::Dataset::ScheduledMessages,
+                &scheduled_messages_path,
+                cause,
+            )
+        })?,
     ));
     if let Some(store) = super::artifacts::open(leader, directory)? {
         if let Some(docs) = super::live_docs::open(leader, &store, access_policy.clone()) {
@@ -2802,7 +2806,7 @@ async fn conversations(
         service.bind_artifacts(store, *leader.store_incarnation().as_bytes());
     }
     service.bind_usage_limit_preference_policy(Arc::new(
-        crate::conversation::infrastructure::CedarUsageLimitPreferencePolicy::new().map_err(
+        nessa_conversation_stores::infrastructure::CedarUsageLimitPreferencePolicy::new().map_err(
             |_| {
                 RunError::Agent("the usage-limit preference policy bundle does not validate".into())
             },
@@ -2844,7 +2848,7 @@ async fn conversations(
     background_tools.attach(service.clone());
     let background_path = root.join("background-tasks.sqlite3");
     let background_store =
-        crate::conversation::infrastructure::LocalBackgroundTasks::open(&background_path)
+        nessa_conversation_stores::infrastructure::LocalBackgroundTasks::open(&background_path)
             .map_err(|error| RunError::Agent(format!("background task store: {error}")))?;
     let background_environment =
         super::mcp_servers::server_environment(&startup_capture, |key| std::env::var_os(key))
@@ -2915,21 +2919,22 @@ async fn conversations(
         Arc::new(browser_policy),
         permission_memory.clone(),
         browser_audit,
-        Arc::new(crate::conversation::infrastructure::BrowserBridgeClient::open()),
+        Arc::new(nessa_conversation_stores::infrastructure::BrowserBridgeClient::open()),
     );
     service.bind_folder_files(Arc::new(
-        nessa_conversation::infrastructure::LocalFolderFiles,
+        nessa_conversation_stores::infrastructure::LocalFolderFiles,
     ));
     service.bind_named_file_nudges(Arc::new(
-        nessa_conversation::infrastructure::DurableNamedFileNudgeAudit::new(
+        nessa_conversation_stores::infrastructure::DurableNamedFileNudgeAudit::new(
             root.join("audit").join("named-file-nudges"),
         )
         .map_err(|error| RunError::Agent(error.to_string()))?,
     ));
     // This computer's folder grants: one store, decided by Cedar
     // (docs/state/services/gateway/directory-grants.md).
-    let directory_path = nessa_conversation::infrastructure::directory_grants_path(namespace);
-    let directory_grants = nessa_conversation::infrastructure::SqliteDirectoryGrants::open(
+    let directory_path =
+        nessa_conversation_stores::infrastructure::directory_grants_path(namespace);
+    let directory_grants = nessa_conversation_stores::infrastructure::SqliteDirectoryGrants::open(
         &directory_path,
         clock.clone(),
     )
@@ -2939,9 +2944,9 @@ async fn conversations(
     service.bind_directory_access(
         Arc::new(nessa_conversation::application::DirectoryAccess::new(
             Arc::new(directory_grants),
-            Arc::new(nessa_conversation::infrastructure::CedarDirectoryPolicyEvaluator),
+            Arc::new(nessa_conversation_stores::infrastructure::CedarDirectoryPolicyEvaluator),
         )),
-        Arc::new(nessa_conversation::infrastructure::LocalDirectoryFiles),
+        Arc::new(nessa_conversation_stores::infrastructure::LocalDirectoryFiles),
     );
     service.bind_setup_steps(setup_steps);
     let sign_in_evidence = Arc::new(SignInEvidenceStore::default());
@@ -2996,8 +3001,10 @@ fn setup_error(error: impl std::fmt::Display) -> RunError {
 #[cfg(unix)]
 fn environments(root: &Path) -> Environments {
     Environments::new(
-        crate::conversation::infrastructure::in_process_environment(),
-        Arc::new(crate::conversation::infrastructure::FilePlaces::new(root)),
+        nessa_conversation_stores::infrastructure::in_process_environment(),
+        Arc::new(nessa_conversation_stores::infrastructure::FilePlaces::new(
+            root,
+        )),
     )
 }
 

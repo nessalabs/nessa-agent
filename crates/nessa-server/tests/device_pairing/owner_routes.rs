@@ -152,7 +152,7 @@ async fn serve_relaying(
         ProductDependencies {
             owner_phone_purpose: fixture.registry.clone(),
             owner_phone_policy: Arc::new(
-                nessa_server::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
                     .unwrap(),
             ),
             owner_phone_receivers: None,

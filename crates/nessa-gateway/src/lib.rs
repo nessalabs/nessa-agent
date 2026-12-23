@@ -21,7 +21,7 @@ pub mod github;
 pub mod github_relay;
 pub mod guest_bridge;
 pub mod health;
-pub mod host_client;
+use nessa_gateway_desk::host_client;
 pub mod host_install;
 pub mod leader_relay;
 pub mod limits;
@@ -37,8 +37,8 @@ pub mod remote_gateways;
 pub mod sandbox_runner;
 pub mod secrets;
 pub mod server;
-pub mod terminal;
 pub use nessa_conversation::timer;
+use nessa_gateway_desk::terminal;
 pub mod voice;
 pub mod web_app;
 pub mod webhooks;
@@ -48,7 +48,7 @@ pub mod webhooks;
 pub mod agents_test_support;
 
 #[cfg(any(test, feature = "test-support"))]
-pub use nessa_conversation::conversation_test_support;
+pub use nessa_conversation_stores::conversation_test_support;
 
 #[cfg(test)]
 #[path = "../tests/installed_apps/mod.rs"]
@@ -58,10 +58,10 @@ mod installed_apps_tests;
 pub(crate) mod told_facts;
 
 #[cfg(test)]
-pub(crate) use nessa_conversation::app_call_test_support;
+pub(crate) use nessa_conversation_stores::app_call_test_support;
 
 #[cfg(test)]
-pub(crate) use nessa_conversation::catalogue_receiver_store;
+pub(crate) use nessa_conversation_stores::catalogue_receiver_store;
 
 pub mod vault;
 

@@ -110,7 +110,7 @@ async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
     nessa_local_storage::create_directory(&root).unwrap();
     service.bind_channels(
         Arc::new(
-            crate::conversation::infrastructure::LocalChannelStore::open(
+            nessa_conversation_stores::infrastructure::LocalChannelStore::open(
                 &root.join("channels.sqlite3"),
             )
             .unwrap(),
@@ -161,7 +161,8 @@ async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             owner_phone_purpose: phone.registry.clone(),
             owner_phone_policy: Arc::new(
-                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                    .unwrap(),
             ),
             owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
             uptime_clock: clock,

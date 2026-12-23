@@ -16,7 +16,6 @@ use crate::conversation::application::{
     ShareGrantChange, ShareGrantTransition, ShareGrants,
 };
 use crate::conversation::domain::{Capabilities, Conversation, ReceiverBinding, ShareAccess};
-use crate::conversation::infrastructure::LocalConversationStore;
 use nessa_auth::application::dto::{CredentialGrantDto, CredentialMetadataDto, ResourceDto};
 use nessa_auth::application::ports::{AccessReader, AccessSnapshot, Clock, PortFuture};
 use nessa_auth::domain::{
@@ -30,8 +29,8 @@ use nessa_backup::application::{
 };
 use nessa_backup::domain::{DeletionFence, DeletionLog};
 use nessa_backup::infrastructure::CedarInventoryPolicy;
-use nessa_session_view::domain::ConversationId;
-use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_conversation_stores::infrastructure::LocalConversationStore;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
 use nessa_session_view::fence_capture::{FenceCapture, FenceCaptureError};
 use nessa_session_view::read_scope::ReadRefusal;
 use nessa_types::agents::AgentId;
@@ -934,7 +933,7 @@ impl nessa_backup::application::InventoryReconciliationLease for UncontendedReco
 
 /// The same independent grant dataset production backup reads.
 fn namespace_grants(root: &std::path::Path) -> std::path::PathBuf {
-    let path = crate::conversation::infrastructure::access_grants_path(root);
+    let path = nessa_conversation_stores::infrastructure::access_grants_path(root);
     nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
     path
 }

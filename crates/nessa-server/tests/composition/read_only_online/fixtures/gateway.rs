@@ -11,10 +11,6 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::Conversation;
 use crate::conversation::domain::Creation;
-use crate::conversation::infrastructure::{
-    LocalConversationStore, LocalReceiverAuthority, NessaCatalogueReadSource,
-    NessaRecordReadSource, NessaRecordWatches,
-};
 use crate::product::{ProductDependencies, ProductRouteState};
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
@@ -25,6 +21,10 @@ use nessa_auth::application::dto::{
     OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
 };
 use nessa_auth::application::pairing::OwnerPhoneReservation;
+use nessa_conversation_stores::infrastructure::{
+    LocalConversationStore, LocalReceiverAuthority, NessaCatalogueReadSource,
+    NessaRecordReadSource, NessaRecordWatches,
+};
 
 use nessa_auth::application::ports::Clock;
 use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
@@ -446,7 +446,8 @@ async fn gateway_child() {
         ProductDependencies {
             owner_phone_purpose: auth.clone(),
             owner_phone_policy: Arc::new(
-                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                    .unwrap(),
             ),
             owner_phone_receivers: if issued_owner {
                 Some(receivers.clone())

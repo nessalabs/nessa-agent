@@ -17,7 +17,7 @@ use nessa_auth::application::ports::{CredentialVerifier, PortFuture, VerifiedCre
 use nessa_auth::application::ports::CredentialEvidence;
 use nessa_auth::domain::AudienceId;
 use nessa_auth::application::ports::Clock;
-use crate::conversation::infrastructure::{
+use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, DurableSessionJournal, LocalChannelStore, LocalShareRows,
 };
 use zeroize::Zeroizing;
@@ -1036,7 +1036,7 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
         Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes,
         ChannelParts, ChannelPath, ChannelResources,
     };
-    use crate::conversation::infrastructure::LocalChannelFolders;
+    use nessa_conversation_stores::infrastructure::LocalChannelFolders;
     let Linked {
         fixture,
         state,

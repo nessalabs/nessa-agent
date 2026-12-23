@@ -29,6 +29,9 @@
 //! `conversation.act`. The report is plain text on stdout; diagnostics go
 //! to stderr.
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
+use nessa_conversation_stores::infrastructure::{
+    CedarConversationAccessPolicy, LocalConversationStore, NessaCatalogueSource,
+};
 use nessa_server::conversation::application::{
     AccessAction, AccessAsk, AccessDecision, AccessResource, AccessSubject, CatalogueEntryAccess,
     ConversationAccessPolicyEvaluator, ConversationCaller, ConversationCatalogue,
@@ -39,13 +42,9 @@ use nessa_server::conversation::domain::Creation;
 use nessa_server::conversation::domain::{
     Capabilities, Conversation, ConversationDeletion, ShareAccess,
 };
-use nessa_server::conversation::infrastructure::{
-    CedarConversationAccessPolicy, LocalConversationStore, NessaCatalogueSource,
-};
-use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{
     conversation_catalogue_schema, conversation_catalogue_stream, ConversationApprovalMode,
-    ConversationModelId, ConversationSummary,
+    ConversationId, ConversationModelId, ConversationSummary,
 };
 use nessa_sync::replication::catalogue::{
     CataloguePass, CatalogueSource, ManifestRequest, MAX_CATALOGUE_ENTRIES,

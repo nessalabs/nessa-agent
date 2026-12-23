@@ -851,7 +851,7 @@ pub struct SystemProcessGroups;
 
 impl ProcessGroups for SystemProcessGroups {
     fn started(&self, group: u32) -> Option<u64> {
-        use crate::terminal::processes::{Processes, SystemProcesses};
+        use crate::terminal::{Processes, SystemProcesses};
         SystemProcesses.facts(group).map(|facts| facts.started)
     }
 
@@ -860,7 +860,7 @@ impl ProcessGroups for SystemProcessGroups {
     }
 
     fn still_runs(&self, group: u32, started: u64) -> bool {
-        use crate::terminal::processes::{Processes, SystemProcesses};
+        use crate::terminal::{Processes, SystemProcesses};
         if started == 0 {
             return false;
         }

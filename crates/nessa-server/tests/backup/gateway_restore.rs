@@ -26,7 +26,6 @@ use crate::conversation::application::{
     Reader, RequestedConversation,
 };
 use crate::conversation::domain::Conversation;
-use crate::conversation::infrastructure::LocalConversationStore;
 use crate::core::RunError;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_backup::application::{
@@ -36,8 +35,8 @@ use nessa_backup::application::{
 use nessa_backup::domain::{credentials_imported_on_restore, IDENTITY_BODY, REPLAY_BODY};
 use nessa_backup::infrastructure::snapshot::SESSION_EXPORT_LIMIT;
 use nessa_backup::infrastructure::{CedarInventoryPolicy, DirectoryPublisher, FileDeletionLog};
-use nessa_session_view::domain::ConversationId;
-use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_conversation_stores::infrastructure::LocalConversationStore;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
 use nessa_types::agents::AgentId;
 
 struct Clock(u64);
@@ -1736,7 +1735,7 @@ async fn spec_artstore_014_a_restored_gateway_starts_with_the_backups_artifacts(
         OrganizationId::new("org-old").unwrap(),
         PrincipalId::new("person-old").unwrap(),
     );
-    let grants = crate::conversation::infrastructure::access_grants_path(root);
+    let grants = nessa_conversation_stores::infrastructure::access_grants_path(root);
     nessa_local_storage::create_directory(grants.parent().unwrap()).unwrap();
     let chats =
         LocalConversationStore::open_with_grants(&conversations.join("metadata.sqlite3"), &grants)

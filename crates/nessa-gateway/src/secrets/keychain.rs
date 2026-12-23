@@ -1,6 +1,6 @@
 #[cfg(not(target_os = "linux"))]
-use super::SecretStore;
-use super::SecretUnavailable;
+use nessa_vault::application::SecretStore;
+use nessa_vault::application::SecretUnavailable;
 use sha2::{Digest, Sha256};
 use std::path::Path;
 #[cfg(not(target_os = "linux"))]
@@ -84,7 +84,7 @@ impl SecretStore for KeychainSecret {
 mod tests {
     use super::*;
     #[cfg(target_os = "linux")]
-    use crate::secrets::SecretStore;
+    use nessa_vault::application::SecretStore;
     #[test]
     #[cfg(unix)]
     fn aliases_share_an_identity_and_missing_namespaces_refuse() {

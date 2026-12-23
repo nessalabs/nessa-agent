@@ -20,7 +20,7 @@ use crate::conversation::application::{
 use crate::conversation::domain::{
     ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
 };
-use crate::conversation::infrastructure::{LocalChannelFolders, LocalChannelStore};
+use nessa_conversation_stores::infrastructure::{LocalChannelFolders, LocalChannelStore};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use crate::conversation_test_support::{bind_artifact_store, fixture as chats};
 use crate::nessa_cloud::builders::ArtifactShelf;

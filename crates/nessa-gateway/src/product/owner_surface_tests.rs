@@ -170,7 +170,8 @@ fn route_state(
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             owner_phone_purpose: Arc::new(NoopPhonePurpose),
             owner_phone_policy: Arc::new(
-                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                    .unwrap(),
             ),
             owner_phone_receivers: None,
             uptime_clock: crate::app::dependencies::RuntimeDependencies::default().clock,
@@ -377,5 +378,5 @@ async fn spec_artstore_029_a_guest_follows_nothing() {
     let state = route_state(HashMap::new());
     let own = super::artifacts::own_session(&state, &guest).await;
     assert_eq!(own, Err("invalid_request"));
-    assert!(!ProductMethod::ArtifactSubscribe.guest());
+    assert!(!ProductMethod::ArtifactFollow.guest());
 }

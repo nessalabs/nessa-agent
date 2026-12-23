@@ -3064,7 +3064,10 @@ mod tests {
         let mut control = SubscriptionControl::new(stop, 1_000, Some("run".into()));
         control.idle(CommittedEventCursor::new(
             SessionId::new(target.to_string()).unwrap(),
-            nessa_sync::replication::domain::Id::new("incarnation").unwrap(),
+            nessa_sdk::application::agent_execution::sessions::StreamIncarnation::new(
+                "incarnation",
+            )
+            .unwrap(),
             0,
             None,
         ));

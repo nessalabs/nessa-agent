@@ -631,9 +631,9 @@ impl NessaCloudWebhooks {
         guard.active_id = Some(worker_id);
         guard.stream_state = HooksStreamState::Connecting;
         let this = Arc::clone(self);
-        let joined = tokio::spawn(async move {
+        let joined = tokio::spawn(nessa_telemetry::background("webhooks", async move {
             this.run_stream_supervisor(worker_id).await;
-        });
+        }));
         guard.task = Some(joined.abort_handle());
     }
 

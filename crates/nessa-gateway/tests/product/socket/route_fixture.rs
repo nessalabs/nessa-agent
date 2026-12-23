@@ -9,7 +9,7 @@ use crate::conversation::application::{
     ReviewNoticeAuditor,
 };
 use crate::conversation::domain::Conversation;
-use crate::conversation::infrastructure::{
+use nessa_conversation_stores::infrastructure::{
     LocalConversationStore, MonotonicReviewNoticeClock,
 };
 use crate::product::ProductDependencies;
@@ -249,7 +249,7 @@ pub fn fixture(role: MembershipRole) -> (ProductRouteState, Arc<Authority>) {
             verifier: authority.clone(),
             owner_phone_purpose: authority.clone(),
             owner_phone_policy: Arc::new(
-                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
                     .unwrap(),
             ),
             owner_phone_receivers: None,

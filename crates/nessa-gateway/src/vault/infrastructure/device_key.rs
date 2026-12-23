@@ -1,4 +1,4 @@
-use crate::secrets::SecretStore;
+use nessa_vault::application::SecretStore;
 use nessa_vault::{
     application::DeviceKeyStore,
     domain::{DeviceKey, Failure},

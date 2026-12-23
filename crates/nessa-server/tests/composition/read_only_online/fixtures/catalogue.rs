@@ -6,11 +6,10 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::Creation;
 use crate::conversation::domain::{Conversation, ShareAccess};
-use crate::conversation::infrastructure::LocalConversationStore;
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
-use nessa_session_view::domain::ConversationId;
+use nessa_conversation_stores::infrastructure::LocalConversationStore;
 use nessa_session_view::domain::{
-    ConversationApprovalMode, ConversationModelId, ConversationSummary,
+    ConversationApprovalMode, ConversationId, ConversationModelId, ConversationSummary,
 };
 use nessa_types::agents::AgentId;
 use std::io::{self, Write};

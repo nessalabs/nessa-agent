@@ -11,11 +11,10 @@ use nessa_conversation::{
     application::{
         background_tasks::BackgroundRunner, ConversationService, Environments, OrgSandboxes,
     },
-    infrastructure::{
-        background_tasks::RoutedBackgroundTasks, CedarConversationAccessPolicy,
-        OrgSandboxEnvironments,
-    },
     mcp_servers::infrastructure::{Relay, StandInOrigin},
+};
+use nessa_conversation_stores::infrastructure::{
+    background_tasks::RoutedBackgroundTasks, CedarConversationAccessPolicy, OrgSandboxEnvironments,
 };
 use nessa_deployment::application::{Scheduler, DEFAULT_LEASE_TTL};
 use nessa_deployment::{CellId, DeploymentId};

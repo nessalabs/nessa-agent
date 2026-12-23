@@ -20,7 +20,6 @@ use nessa_session_records::{
     snapshot,
     stream_fact::{frame_fact, FramedFact},
 };
-use nessa_sync::replication::domain::Id;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
 
@@ -531,7 +530,7 @@ fn binding(
     generation: u64,
 ) -> Result<SessionSaveGeneration, StorageError> {
     Ok(SessionSaveGeneration::record(
-        Id::new(stream.id.as_str()).map_err(|_| StorageError::IdentityMismatch)?,
+        SessionId::new(stream.id.as_str()).map_err(|_| StorageError::IdentityMismatch)?,
         stream.incarnation.0,
         base,
         generation,

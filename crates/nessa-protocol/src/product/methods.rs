@@ -388,6 +388,20 @@ impl ErrorCode for FollowsStopError {
         match *self {}
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactFollowError {
+    FollowLimitReached,
+    ArtifactNotFound,
+}
+impl ErrorCode for ArtifactFollowError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
+            Self::ArtifactNotFound => "artifact_not_found",
+        }
+    }
+}
 pub struct SessionAuthenticate;
 impl Method for SessionAuthenticate {
     const NAME: &'static str = "session.authenticate";
@@ -4228,25 +4242,15 @@ impl Method for ArtifactUnlink {
     type Answer = dto::LibraryChangeResult;
     type Error = dto::LibraryErrorCode;
 }
-pub struct ArtifactSubscribe;
-impl Method for ArtifactSubscribe {
-    const NAME: &'static str = "artifact.subscribe";
+pub struct ArtifactFollow;
+impl Method for ArtifactFollow {
+    const NAME: &'static str = "artifact.follow";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.read");
-    type Params = dto::ArtifactSubscribeParams;
-    type Answer = dto::ArtifactSubscribeResult;
-    type Error = UnlistedCode;
-}
-pub struct ArtifactUnsubscribe;
-impl Method for ArtifactUnsubscribe {
-    const NAME: &'static str = "artifact.unsubscribe";
-    const CHANGES: bool = false;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
-    type Params = dto::ArtifactUnsubscribeParams;
-    type Answer = dto::ConversationSubscribeResult;
-    type Error = UnlistedCode;
+    type Params = dto::ArtifactFollowParams;
+    type Answer = dto::EmptyResult;
+    type Error = ArtifactFollowError;
 }
 pub struct FolderList;
 impl Method for FolderList {

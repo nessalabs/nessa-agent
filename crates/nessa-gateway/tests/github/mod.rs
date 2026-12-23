@@ -1577,7 +1577,7 @@ async fn a_locked_startup_removes_a_plaintext_sign_in() {
     assert!(vault.unlocked_generation().is_none());
     let store = Arc::new(crate::github::infrastructure::GithubTokenVault::new(
         directory,
-        Arc::new(crate::secrets::VaultSecret::new(
+        Arc::new(nessa_vault::application::VaultSecret::new(
             vault,
             nessa_vault::domain::EntryName::new("github-sign-in").unwrap(),
         )),
@@ -1646,7 +1646,7 @@ async fn a_plaintext_sign_in_that_cannot_be_removed_fails_startup() {
     ));
     let store = Arc::new(crate::github::infrastructure::GithubTokenVault::new(
         directory.clone(),
-        Arc::new(crate::secrets::VaultSecret::new(
+        Arc::new(nessa_vault::application::VaultSecret::new(
             vault,
             nessa_vault::domain::EntryName::new("github-sign-in").unwrap(),
         )),

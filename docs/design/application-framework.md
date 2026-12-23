@@ -68,15 +68,15 @@ binding, so every session reads as the owner.
 A paired device is the other path. It has a receiver. Its credential holds
 `conversation.read`. Comment and drive are the share row. Cedar's
 `grant.comment` and `grant.drive` permit the capability
-(`crates/nessa-conversation/src/infrastructure/access_policy/cedar/readers.cedar`).
+(`crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/readers.cedar`).
 A device signs in as the owner. A peer gateway signs in as itself. Either
 is admitted when the grant names the capability. The grant lookup is
 `receiver_id`. A row with no receiver is not that lookup
-(`crates/nessa-conversation/src/infrastructure/store/share_grants.rs`).
+(`crates/nessa-conversation-stores/src/infrastructure/store/share_grants.rs`).
 
 `owner.read` and `owner.act` permit the principal whose id is the
 conversation's owner
-(`crates/nessa-conversation/src/infrastructure/access_policy/cedar/ownership.cedar`).
+(`crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/ownership.cedar`).
 The no-binding success returns before that question is asked.
 
 `mcp.callTool`, `mcp.readResource`, `mcp.sendMessage`, and

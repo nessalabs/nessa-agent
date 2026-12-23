@@ -11,7 +11,7 @@ sources:
   - "crates/nessa-conversation/src/application/service/mutation.rs"
   - "crates/nessa-conversation/tests/conversation/mutation_commands.rs"
   - "crates/nessa-conversation/src/application/provider_sessions.rs"
-  - "crates/nessa-conversation/src/infrastructure/provider_sessions.rs"
+  - "crates/nessa-conversation-stores/src/infrastructure/provider_sessions.rs"
   - "docs/adr/done/182-conversation-deletion.md"
   - "crates/nessa-agent-engine/src/agent_execution/agents/lifecycle.rs"
   - "crates/nessa-acp/src/executions/worker.rs"

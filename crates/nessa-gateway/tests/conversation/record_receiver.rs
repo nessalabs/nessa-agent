@@ -6,7 +6,7 @@ use crate::conversation::application::{
     ConversationRepository, ReceiverAuthority, ReceiverBinding,
 };
 use crate::conversation::domain::Conversation;
-use crate::conversation::infrastructure::{LocalConversationStore, NessaRecordReadSource};
+use nessa_conversation_stores::infrastructure::{LocalConversationStore, NessaRecordReadSource};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use nessa_local_database::rusqlite::{params, Connection};

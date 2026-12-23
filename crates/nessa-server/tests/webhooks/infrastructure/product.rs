@@ -7,10 +7,6 @@ use crate::conversation::{
         ReceiverAuthority, ReceiverBinding, ShareGrantChange, ShareGrantTransition, ShareGrants,
     },
     domain::{Conversation, ConversationDeletion, ShareAccess},
-    infrastructure::{
-        CedarConversationAccessPolicy, CedarOwnerPhonePolicyEvaluator, GrantWritePause,
-        LocalConversationStore,
-    },
 };
 use crate::core::{Outcome, ShutdownReport};
 use crate::product::{ProductDependencies, ProductRouteState};
@@ -36,6 +32,10 @@ use nessa_auth::{
         ports::{AccessReader, Clock, PortFuture},
     },
     domain::{AudienceId, CredentialId, IssuanceCause, OrganizationId, PrincipalId, ResourceId},
+};
+use nessa_conversation_stores::infrastructure::{
+    CedarConversationAccessPolicy, CedarOwnerPhonePolicyEvaluator, GrantWritePause,
+    LocalConversationStore,
 };
 use nessa_local_database::rusqlite::{Connection, OpenFlags};
 use nessa_session_view::domain::ConversationId;
