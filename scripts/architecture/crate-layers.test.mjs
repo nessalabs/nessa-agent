@@ -1,7 +1,12 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
-import { CRATE_LAYERS, crateLayerBase, crateLayerFailures } from "./crate-layers.mjs"
+import {
+  CRATE_LAYERS,
+  crateLayerBase,
+  crateLayerFailures,
+  withEmptyAreas,
+} from "./crate-layers.mjs"
 
 const layers = [
   "domain",
@@ -387,6 +392,106 @@ test("[BORDER-005] one entry that goes pays for one that comes", () => {
     ),
     /chats -> store was added/,
   )
+})
+
+test("[BORDER-005] the gateway may name an area's crate from the change that first fills it", () => {
+  const withGateway = {
+    ...crates,
+    "nessa-gateway": { layer: "adapters" },
+    "gate-work": { layer: "adapters", area: "work" },
+  }
+  const filled = { "gate-people": ["words"], "gate-work": ["words"] }
+  const failures = (entries, empty, areas = filled) => {
+    const needs = { ...areas }
+    for (const { from, to } of entries) (needs[from] ??= []).push(to)
+    return crateLayerFailures(
+      workspace(needs, Object.keys(withGateway)),
+      tableWith({ crates: withGateway, toRemove: entries }),
+      { ref: "origin/build/sdk", table: tableWith({ crates: withGateway }), empty },
+    )
+  }
+  const names = (to, extra) => ({ from: "nessa-gateway", to, piece: "P", ...extra })
+  const people = names("gate-people")
+  assert.deepEqual(failures([people], ["gate-people"]), [])
+  assert.deepEqual(
+    failures([people, names("gate-work")], ["gate-people", "gate-work"]),
+    [],
+  )
+  only(failures([people], []), /which only shrinks/)
+  only(failures([people], ["gate-people"], {}), /which only shrinks/)
+  only(failures([people], ["gate-work"]), /which only shrinks/)
+  only(failures([names("gate-people", { piece: "S" })], ["gate-people"]), /only shrinks/)
+  only(failures([{ ...people, from: "program" }], ["gate-people"]), /which only shrinks/)
+  const twice = failures([people, people], ["gate-people"])
+  assert.match(twice.join("\n"), /is in "toRemove" twice/)
+  assert.match(twice.join("\n"), /gate-people was added/)
+  only(
+    failures([people, names("store")], ["gate-people"]),
+    /nessa-gateway -> store was added/,
+  )
+})
+
+test("[BORDER-005] a new name for an area's crate buys the gateway no second entry", () => {
+  const { "gate-people": people, ...others } = crates
+  const withGateway = { ...others, "nessa-gateway": { layer: "adapters" } }
+  const renamed = {
+    ...withGateway,
+    "gate-persons": { ...people, movedFrom: "gate-people" },
+  }
+  const entry = {
+    from: "nessa-gateway",
+    to: "gate-persons",
+    piece: "P",
+    movedFrom: "gate-people",
+  }
+  only(
+    crateLayerFailures(
+      workspace(
+        { "nessa-gateway": ["gate-persons"], "gate-persons": ["words"] },
+        Object.keys(renamed),
+      ),
+      tableWith({ crates: renamed, toRemove: [entry] }),
+      {
+        ref: "origin/build/sdk",
+        table: tableWith({ crates: { ...withGateway, "gate-people": people } }),
+        empty: ["gate-people"],
+      },
+    ),
+    /nessa-gateway -> gate-persons was added/,
+  )
+})
+
+test("[BORDER-005] an area's crate is empty while its manifest depends on nothing", () => {
+  const table = tableWith({ crates })
+  const base = (manifest) => {
+    const show = ([command, path]) => {
+      if (command === "rev-parse") return "abc"
+      return path === `fork:${CRATE_LAYERS}` ? JSON.stringify(table) : manifest
+    }
+    return withEmptyAreas(
+      crateLayerBase({}, show, () => "fork"),
+      show,
+    )
+  }
+  for (const manifest of [
+    "[dependencies]\n",
+    "[package]\nname = 'a'\n\n[dependencies]\n# { path = '../b' }\n\n[lints]\nworkspace = true\n",
+  ])
+    assert.deepEqual(base(manifest).empty, ["gate-people"], manifest)
+  for (const manifest of [
+    undefined,
+    '[dependencies]\nwords = { path = "../words" }\n',
+    '[dependencies]\nwords.path = "../words"\n',
+    "[dependencies]\nwords.workspace = true\n",
+    '[dependencies]\nserde = "1"\n',
+    "[dependencies.words]\npath = '../words'\n",
+    "[dependencies]\n[target.'cfg(unix)'.dependencies]\nlibc = '1'\n",
+    "[dependencies]\n\n[dev-dependencies]\nwords.workspace = true\n",
+  ])
+    assert.deepEqual(base(manifest).empty, [], manifest)
+  assert.equal(withEmptyAreas(null), null)
+  const missing = { ref: "fork", missing: true }
+  assert.deepEqual(withEmptyAreas(missing), missing)
 })
 
 test("[BORDER-006] a whole crate keeps its mark under a new name, once", () => {

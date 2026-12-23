@@ -15,6 +15,10 @@ use super::audit_mapping::{
     cancellation_reason, execution_outcome, invocation_stage, scheduling_cause, submission_mode,
 };
 use super::evidence_record::told_id;
+use super::execution_facts::{
+    agent_closed, ask_answered, ask_not_shown, ask_withdrawn, configuration_changed, late_result,
+    launched, question_answered, question_not_shown, queue_reordered, untested_version,
+};
 use crate::for_stores::{turn_ended, turn_point, turn_resumed};
 use nessa_auth::application::ports::Clock;
 use nessa_sdk::{
@@ -26,7 +30,7 @@ use nessa_sdk::{
         },
     },
     domain::agent_execution::{
-        executions::{ExecutionOutcome, InvocationStage},
+        executions::{ExecutionId, ExecutionOutcome, InvocationStage},
         permissions::PermissionCancellationReasonView,
         sessions::AttachmentCause,
     },
@@ -37,6 +41,8 @@ use std::sync::{Arc, Mutex};
 
 /// Most turns whose conversation is remembered at once, for their ends.
 const MOST_REMEMBERED: usize = 4096;
+
+const MOST_ENDED: usize = 256;
 
 /// An execution audit whose written records are also emitted as telemetry.
 pub struct ObservedExecutionAudit {
@@ -58,6 +64,7 @@ struct Admitted {
     by_execution: HashMap<String, Vec<(String, u64, Run)>>,
     order: VecDeque<(String, String, u64)>,
     next: u64,
+    ended: VecDeque<(String, String, Run)>,
 }
 
 impl Admitted {
@@ -99,13 +106,36 @@ impl Admitted {
     /// conversations running the same id cannot be told apart, so neither is
     /// ended rather than the wrong one.
     fn finished(&mut self, execution: &str) -> Option<(String, Run)> {
+        let turn = self.running(execution)?;
+        self.by_execution.remove(execution);
+        if self.ended.len() >= MOST_ENDED {
+            self.ended.pop_front();
+        }
+        let (conversation, run) = turn.clone();
+        self.ended
+            .push_back((execution.to_owned(), conversation, run));
+        Some(turn)
+    }
+
+    fn running_or_ended(&self, execution: &str) -> Option<(String, Run)> {
+        let running = self.by_execution.get(execution).into_iter().flatten();
+        let ended = self.ended.iter().rev();
+        let ended = ended.filter(|(ended, ..)| ended == execution);
+        let mut turns = running
+            .map(|(conversation, _, run)| (conversation, run))
+            .chain(ended.map(|(_, conversation, run)| (conversation, run)));
+        let (conversation, run) = turns.next()?;
+        turns
+            .all(|(other, _)| other == conversation)
+            .then(|| (conversation.clone(), run.clone()))
+    }
+
+    fn running(&self, execution: &str) -> Option<(String, Run)> {
         let held = self.by_execution.get(execution)?;
         let [(conversation, _, run)] = held.as_slice() else {
             return None;
         };
-        let turn = (conversation.clone(), run.clone());
-        self.by_execution.remove(execution);
-        Some(turn)
+        Some((conversation.clone(), run.clone()))
     }
 }
 
@@ -180,6 +210,12 @@ impl ObservedExecutionAudit {
                 let run = admitted.run_of(&conversation, &execution);
                 (event, fact, run)
             }
+            Told::During { execution } => match admitted.running_or_ended(&execution) {
+                Some((conversation, run)) => {
+                    (None, fact.id("conversation", &conversation), Some(run))
+                }
+                None => (None, fact, None),
+            },
             Told::OfNoTurn => (None, fact, None),
         };
         drop(admitted);
@@ -226,6 +262,9 @@ enum Told {
         execution: String,
         event: Option<Event>,
     },
+    During {
+        execution: String,
+    },
     OfNoTurn,
 }
 
@@ -234,6 +273,11 @@ fn told(record: &ExecutionAuditRecord, unix_ms: u64) -> Option<(Told, Fact)> {
         Fact::new(name)
             .id("conversation", conversation)
             .id("turn", &told_id(execution))
+    };
+    let during = |execution: &ExecutionId, fact: Fact| {
+        let execution = execution.as_str().to_owned();
+        let fact = fact.id("turn", &told_id(&execution));
+        Some((Told::During { execution }, fact))
     };
     match record {
         ExecutionAuditRecord::QueueAdmitted(record) => {
@@ -395,7 +439,40 @@ fn told(record: &ExecutionAuditRecord, unix_ms: u64) -> Option<(Told, Fact)> {
                 fact.word("cause", start_cause(record.cause())),
             ))
         }
-        _ => None,
+        ExecutionAuditRecord::Answered(record) => during(
+            record.resolution().request().execution_id(),
+            ask_answered(record),
+        ),
+        ExecutionAuditRecord::Cancelled(record) => {
+            during(record.request().execution_id(), ask_withdrawn(record))
+        }
+        ExecutionAuditRecord::ReviewDeclined(record) => {
+            during(record.execution_id(), ask_not_shown(record))
+        }
+        ExecutionAuditRecord::QuestionAnswered(record) => {
+            during(record.execution_id(), question_answered(record))
+        }
+        ExecutionAuditRecord::QuestionRefused(record) => {
+            during(record.execution_id(), question_not_shown(record))
+        }
+        ExecutionAuditRecord::LateProviderResult(record) => {
+            during(record.execution_id(), late_result(record))
+        }
+        ExecutionAuditRecord::SessionClosed(record) => match record.closure().execution_id() {
+            Some(execution) => during(execution, agent_closed(record)),
+            None => Some((Told::OfNoTurn, agent_closed(record))),
+        },
+        ExecutionAuditRecord::QueueReordered(record) => {
+            Some((Told::OfNoTurn, queue_reordered(record)))
+        }
+        ExecutionAuditRecord::EffortLevelChanged(_) => None,
+        ExecutionAuditRecord::ConfigurationControlled(record) => {
+            configuration_changed(record).map(|fact| (Told::OfNoTurn, fact))
+        }
+        ExecutionAuditRecord::NativeHooksLaunch(record) => Some((Told::OfNoTurn, launched(record))),
+        ExecutionAuditRecord::UntestedVersionLaunch(record) => {
+            Some((Told::OfNoTurn, untested_version(record)))
+        }
     }
 }
 
