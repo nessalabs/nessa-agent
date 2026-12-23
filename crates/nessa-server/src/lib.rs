@@ -11,13 +11,13 @@ pub mod composition;
 pub use nessa_conversation as conversation;
 #[cfg(unix)]
 pub use nessa_gateway::workspaces;
-use nessa_gateway_desk::{host_client, terminal};
 pub use nessa_gateway::{
     agent_warm_up, agents, app, attachments, browser_session, cli, core, desktop_runtime, devices,
-    env, external_events, github, github_relay, guest_bridge, health, host_install,
-    installed_apps, limits, mcp_servers, product, relay, remote_gateways, secrets, server,
-    timer, vault, voice, web_app, webhooks,
+    env, external_events, github, github_relay, guest_bridge, health, host_install, installed_apps,
+    limits, mcp_servers, product, relay, remote_gateways, secrets, server, timer, vault, voice,
+    web_app, webhooks,
 };
+use nessa_gateway_desk::{host_client, terminal};
 
 pub use bootstrap::run;
 

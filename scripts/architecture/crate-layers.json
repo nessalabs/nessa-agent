@@ -384,6 +384,9 @@
     "nessa-postgres": {
       "layer": "I/O tools"
     },
+    "nessa-processes": {
+      "layer": "I/O tools"
+    },
     "nessa-sql": {
       "layer": "I/O tools",
       "beside": [
@@ -718,6 +721,11 @@
     },
     {
       "from": "nessa-gateway",
+      "to": "nessa-gateway-desk",
+      "piece": "P"
+    },
+    {
+      "from": "nessa-gateway",
       "to": "nessa-gateway-endpoint",
       "piece": "F"
     },
@@ -885,11 +893,6 @@
       "from": "nessa-session-store",
       "to": "nessa-types",
       "piece": "R"
-    },
-    {
-      "from": "nessa-terminal-helper",
-      "to": "nessa-gateway",
-      "piece": "P"
     },
     {
       "from": "nessa-webhooks",

@@ -5,6 +5,7 @@ use std::io::Write;
 
 #[cfg(unix)]
 mod compose {
+    use super::super::host_registry::{LaptopRegistry, UnreachableRegistry};
     use super::*;
     use crate::cli::application::Gateway;
     use crate::host_client::application::{
@@ -12,10 +13,9 @@ mod compose {
     };
     use crate::host_client::entrypoint::arguments::{BundleSource, HostAction};
     use crate::host_client::infrastructure::{
-        ClockWaits, ConfigSshHosts, FileBundle, GatewayClaims, HostRunLock,
-        ProductReady, ReleaseBundle, ShippedBundles, SshHostLink, SystemBrowser,
+        ClockWaits, ConfigSshHosts, FileBundle, GatewayClaims, HostRunLock, ProductReady,
+        ReleaseBundle, ShippedBundles, SshHostLink, SystemBrowser,
     };
-    use super::super::host_registry::{LaptopRegistry, UnreachableRegistry};
     use nessa_client_core::local_product::ProductCaller;
     use nessa_host_core::client::Cause;
     use nessa_ssh_forward::domain::SshAlias;

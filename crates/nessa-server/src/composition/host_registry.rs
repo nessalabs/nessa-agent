@@ -1,5 +1,7 @@
 use crate::cli::application::{Gateway, GatewayCallError};
-use nessa_gateway_desk::host_client::application::{NewRemote, Registry, RegistryFailure, RemoteRow};
+use nessa_gateway_desk::host_client::application::{
+    NewRemote, Registry, RegistryFailure, RemoteRow,
+};
 use serde_json::{json, Value};
 
 pub struct LaptopRegistry<'a> {
@@ -35,7 +37,7 @@ fn malformed() -> RegistryFailure {
     RegistryFailure::Unavailable("the laptop gateway answered an unknown shape".into())
 }
 
-pub fn client_key(gateway_id: &str) -> String {
+fn client_key(gateway_id: &str) -> String {
     nessa_host_core::client::client_key_for_gateway(gateway_id)
 }
 

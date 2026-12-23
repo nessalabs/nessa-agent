@@ -29,11 +29,13 @@ fs2 = "0.4"
 hex = "0.4"
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls-no-provider", "http2", "stream", "json"] }
 ruzstd = "0.9"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 subtle = "2.6"
 tar = "0.4"
+tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
@@ -47,7 +49,6 @@ shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf
 
 [dev-dependencies]
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
-tempfile = "3"
 tokio = { version = "1", features = ["test-util"] }
 
 [lints]
