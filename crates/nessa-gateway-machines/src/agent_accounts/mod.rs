@@ -4,20 +4,22 @@ use async_trait::async_trait;
 use nessa_auth::application::ports::{AccessReader, Clock};
 use nessa_auth::application::session::ReadCurrentSession;
 use nessa_auth::domain::MembershipRole;
-use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
-use nessa_product_values::{NoParams, SharedRefusal};
-use nessa_protocol::product::generated::{
+use nessa_contract_machines::methods::{
+    AgentAccountAdd, AgentAccountList, AgentAccountRemove, AgentAccountRename,
+    AgentAccountSetDefault, AgentAccountSetKey, AgentAccountSignInCommand,
+};
+use nessa_contract_machines::methods::{
+    AgentAccountAddError, AgentAccountListError, AgentAccountRemoveError, AgentAccountRenameError,
+    AgentAccountSetDefaultError, AgentAccountSetKeyError, AgentAccountSignInCommandError,
+};
+use nessa_contract_machines::shapes::{
     AgentAccount as Told, AgentAccountAddParams, AgentAccountListResult, AgentAccountRemoveParams,
     AgentAccountRenameParams, AgentAccountSetDefaultParams, AgentAccountSetKeyParams,
     AgentAccountSignInCommandParams, AgentAccountSignInCommandResult, AgentAccountVariable,
-    EmptyResult,
 };
-use nessa_protocol::product::methods::{
-    AgentAccountAdd, AgentAccountAddError, AgentAccountList, AgentAccountListError,
-    AgentAccountRemove, AgentAccountRemoveError, AgentAccountRename, AgentAccountRenameError,
-    AgentAccountSetDefault, AgentAccountSetDefaultError, AgentAccountSetKey,
-    AgentAccountSetKeyError, AgentAccountSignInCommand, AgentAccountSignInCommandError,
-};
+use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
+use nessa_product_values::shapes::EmptyResult;
+use nessa_product_values::{NoParams, SharedRefusal};
 use nessa_types::agents::accounts::AgentAccountId;
 use nessa_types::agents::AgentId;
 use zeroize::Zeroizing;

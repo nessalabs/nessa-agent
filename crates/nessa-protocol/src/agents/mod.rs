@@ -1,4 +1,4 @@
-pub use crate::product::generated::{
+pub use nessa_product_values::limits::{
     MAX_EXECUTABLE_PATH_BYTES, MAX_RUNTIME_NOTES, MAX_RUNTIME_NOTE_NAMES, RECHECKS_PER_WINDOW,
     RECHECK_WINDOW_MS, REMEMBERED_RECHECKS,
 };

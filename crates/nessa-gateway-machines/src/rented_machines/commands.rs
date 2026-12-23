@@ -3,15 +3,18 @@ use std::time::Duration;
 use async_trait::async_trait;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_compute::domain::{Command, JobName, JobState};
-use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_protocol::product::generated::{
+use nessa_contract_machines::methods::{
+    ComputeReadJob, ComputeRun, ComputeStartJob, ComputeStopJob,
+};
+use nessa_contract_machines::methods::{
+    ComputeReadJobError, ComputeRunError, ComputeStartJobError, ComputeStopJobError,
+};
+use nessa_contract_machines::shapes::{
     ComputeJobParams, ComputeJobRead, ComputeJobState, ComputeReadJobParams, ComputeRunParams,
-    ComputeRunResult, ComputeStartJobParams, EmptyResult,
+    ComputeRunResult, ComputeStartJobParams,
 };
-use nessa_protocol::product::methods::{
-    ComputeReadJob, ComputeReadJobError, ComputeRun, ComputeRunError, ComputeStartJob,
-    ComputeStartJobError, ComputeStopJob, ComputeStopJobError,
-};
+use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::shapes::EmptyResult;
 
 use crate::compute::application::DeskError;
 

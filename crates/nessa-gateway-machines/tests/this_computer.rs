@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
+use nessa_contract_machines::methods::DevicesList;
 use nessa_gateway_frame::testing::{ask, owner, person};
 use nessa_gateway_machines::devices::application::{Devices, MachineProbe};
 use nessa_gateway_machines::ThisComputerArea;
 use nessa_protocol::lease::{MachineDisk, MachineReport};
-use nessa_protocol::product::methods::DevicesList;
 use serde_json::json;
 
 struct Hub;

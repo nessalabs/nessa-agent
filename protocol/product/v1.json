@@ -1603,10 +1603,10 @@
           "maxItems": 65536
         },
         "methods": {
-          "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
+          "x-whole": "protocol/product/manifest.json#methods",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 455,
+          "maxItems": 1024,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -1647,7 +1647,6 @@
         }
       },
       "required": ["id", "kind"],
-      "x-rust-type": "nessa_auth::application::dto::PrincipalInputDto",
       "description": "Identity that acts in the product: a human, integration, agent, or paired peer gateway. A principal needs an active organization membership and an appropriate credential to access the gateway."
     },
     "PersonName": {
@@ -1688,7 +1687,6 @@
         }
       },
       "required": ["id", "principalId", "organizationId", "role", "state"],
-      "x-rust-type": "nessa_auth::application::dto::MembershipInputDto",
       "description": "Relationship between a principal and an organization. The role participates in authorization and disabled membership prevents access."
     },
     "ProductResource": {
@@ -1709,7 +1707,6 @@
         }
       },
       "required": ["organizationId", "id"],
-      "x-rust-type": "nessa_auth::application::dto::ResourceDto",
       "description": "Organization-scoped authorization target used by ProductGrant. The gateway resolves the actual resource for each operation before checking policy."
     },
     "ProductGrant": {
@@ -1728,7 +1725,6 @@
         }
       },
       "required": ["action", "resource"],
-      "x-rust-type": "nessa_auth::application::dto::CredentialGrantDto",
       "description": "One action/resource restriction on a credential. Used in credential issuance, credential metadata, and authenticated session snapshots. A grant is not a standalone permission: current membership and server policy must also allow the operation.\n\nFor example, { action: \"machines.read\", resource: { organizationId: \"personal\", id: \"gateway\" } } scopes that read to that gateway; use the actual organization and gateway identifiers from your installation."
     },
     "ProductCredentialMetadata": {
@@ -1792,7 +1788,6 @@
         "revokedAt",
         "grants"
       ],
-      "x-rust-type": "nessa_auth::application::dto::CredentialMetadataDto",
       "description": "Non-secret description of a credential returned by issue and list operations. Describes who it authenticates, its gateway audience, lifetime, and grant restrictions; it cannot itself authenticate a connection."
     },
     "CredentialIssueParams": {
@@ -6091,7 +6086,7 @@
           "description": "Current removable queue entries."
         },
         "permissions": {
-          "x-whole": "crates/nessa-protocol/src/product/generated.rs#MAX_LISTED_REVIEWS",
+          "x-whole": "crates/nessa-contract-sessions/src/limits.rs#MAX_LISTED_REVIEWS",
           "type": "array",
           "items": { "$ref": "#/$defs/ConversationReviewEntry" },
           "maxItems": 144,
@@ -15166,7 +15161,7 @@
           "type": "array",
           "minItems": 1,
           "maxItems": 16,
-          "x-whole": "crates/nessa-protocol/src/product/generated.rs#MAX_RECORD_PAGE_RECORDS",
+          "x-whole": "crates/nessa-contract-sessions/src/limits.rs#MAX_RECORD_PAGE_RECORDS",
           "items": { "$ref": "#/$defs/RecordWireRecord" },
           "description": "One through sixteen contiguous physical records, validated before encoding."
         }
@@ -17488,7 +17483,7 @@
       "additionalProperties": false,
       "properties": {
         "items": {
-          "x-whole": "crates/nessa-protocol/src/product/generated.rs#MAX_PEERS",
+          "x-whole": "crates/nessa-contract-machines/src/limits.rs#MAX_PEERS",
           "type": "array",
           "items": { "$ref": "#/$defs/PeerGateway" },
           "maxItems": 64,
@@ -31147,7 +31142,7 @@
           "type": "array",
           "minItems": 1,
           "maxItems": 2,
-          "x-whole": "crates/nessa-protocol/src/product/generated.rs#TabKind",
+          "x-whole": "crates/nessa-contract-desk/src/shapes.rs#TabKind",
           "items": { "$ref": "#/$defs/TabKind" },
           "description": "Every kind of tab the app may open now, each decided by the same policy as the one asked for."
         }

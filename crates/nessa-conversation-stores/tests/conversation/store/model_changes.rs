@@ -12,7 +12,7 @@ use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::selection::Cause;
 use nessa_conversation_core::ConversationId;
 use nessa_local_database::OpenError;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::view::ConversationModelChangeEffect;
 use nessa_types::agents::AgentId;

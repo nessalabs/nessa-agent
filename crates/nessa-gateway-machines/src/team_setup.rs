@@ -5,20 +5,23 @@ use nessa_aws_setup::application::{
     Change, ChangeAction, Desk, DeskError, DeskView, Form, Press, StackError,
 };
 use nessa_aws_setup::domain::{Failure, Offer, Profile, ProfileKind, Step};
-use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
-use nessa_product_values::{NoParams, SharedRefusal};
-use nessa_protocol::product::generated::{
+use nessa_contract_machines::methods::{
+    CloudAwsAgain, CloudAwsApprove, CloudAwsBack, CloudAwsBegin, CloudAwsClose, CloudAwsGateway,
+    CloudAwsPlan, CloudAwsProfiles, CloudAwsRead, CloudAwsRemove,
+};
+use nessa_contract_machines::methods::{
+    CloudAwsAgainError, CloudAwsApproveError, CloudAwsBackError, CloudAwsBeginError,
+    CloudAwsCloseError, CloudAwsGatewayError, CloudAwsPlanError, CloudAwsProfilesError,
+    CloudAwsReadError, CloudAwsRemoveError,
+};
+use nessa_contract_machines::shapes::{
     AwsChange, AwsChangeAction, AwsProfile, AwsProfileKind, AwsProfilesResult, AwsSetupBeginParams,
     AwsSetupCloseParams, AwsSetupErrorCode, AwsSetupGatewayParams, AwsSetupGatewayResult,
     AwsSetupOffer, AwsSetupPlanParams, AwsSetupPressParams, AwsSetupReadResult, AwsSetupResult,
     AwsSetupStep, AwsSetupTrouble, AwsSetupView,
 };
-use nessa_protocol::product::methods::{
-    CloudAwsAgain, CloudAwsAgainError, CloudAwsApprove, CloudAwsApproveError, CloudAwsBack,
-    CloudAwsBackError, CloudAwsBegin, CloudAwsBeginError, CloudAwsClose, CloudAwsCloseError,
-    CloudAwsGateway, CloudAwsGatewayError, CloudAwsPlan, CloudAwsPlanError, CloudAwsProfiles,
-    CloudAwsProfilesError, CloudAwsRead, CloudAwsReadError, CloudAwsRemove, CloudAwsRemoveError,
-};
+use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
+use nessa_product_values::{NoParams, SharedRefusal};
 use serde_json::Value;
 
 const LISTED_PROFILES: usize = 64;

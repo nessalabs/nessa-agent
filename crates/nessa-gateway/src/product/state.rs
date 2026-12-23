@@ -31,6 +31,7 @@ use nessa_auth::{
     },
     domain::{AudienceId, OrganizationId, Owner, Resource, ResourceId},
 };
+use nessa_contract_machines::shapes::AgentsListResult;
 use nessa_device_pairing::application::NativeLinking;
 use nessa_device_pairing::infrastructure::PairingOwnerCommands;
 use nessa_gateway_machines::agents::application::{AgentProbe, AgentReadinessCache};
@@ -39,7 +40,6 @@ use nessa_mcp_authorization::application::team_owner::TeamConnectorOwner;
 use nessa_mcp_authorization::infrastructure::central_callback::ConsentCallbackHost;
 use nessa_peer_gateways::infrastructure::PeerCommands;
 use nessa_protocol::clock::Clock as UptimeClock;
-use nessa_protocol::product::generated::AgentsListResult;
 use nessa_session_view::fence_capture::FenceCapture;
 use nessa_telemetry::Runs;
 use std::{sync::Arc, time::Duration};

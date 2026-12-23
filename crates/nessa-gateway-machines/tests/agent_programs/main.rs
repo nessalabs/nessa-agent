@@ -1,6 +1,12 @@
 use std::sync::{Arc, Mutex};
 
 use nessa_catalog::application::CatalogSnapshot;
+use nessa_contract_machines::methods::{
+    AgentsApplyLaunchSources, AgentsDescribe, AgentsList, AgentsRecheckRuntimes,
+    AgentsRuntimeStatus, AgentsSetEnabled, AgentsSetExecutablePath, AgentsSetLaunchSource,
+    AgentsSetNativeHooks,
+};
+use nessa_contract_machines::shapes::AgentsListResult;
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_gateway_frame::Handle;
 use nessa_gateway_machines::agent_programs::{AgentsListing, ShownAgents};
@@ -10,12 +16,6 @@ use nessa_gateway_machines::agents::application::{
 use nessa_gateway_machines::agents::infrastructure::LaunchSourcePreferences;
 use nessa_gateway_machines::{AgentProgramsArea, AgentProgramsParts};
 use nessa_product_values::Method;
-use nessa_protocol::product::generated::AgentsListResult;
-use nessa_protocol::product::methods::{
-    AgentsApplyLaunchSources, AgentsDescribe, AgentsList, AgentsRecheckRuntimes,
-    AgentsRuntimeStatus, AgentsSetEnabled, AgentsSetExecutablePath, AgentsSetLaunchSource,
-    AgentsSetNativeHooks,
-};
 use nessa_types::agents::AgentId;
 use serde_json::{json, Value};
 

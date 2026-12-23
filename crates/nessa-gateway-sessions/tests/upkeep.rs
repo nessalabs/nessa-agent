@@ -2,21 +2,21 @@ use std::sync::Arc;
 
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_contract_sessions::methods::{
+    ConversationArchive, ConversationDelete, ConversationRename, ConversationUnarchive,
+};
+use nessa_contract_sessions::shapes::{
+    ConversationArchiveParams, ConversationDeleteParams, ConversationRenameParams,
+};
 use nessa_conversation::application::{AccessAction, ConversationCaller};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_gateway_sessions::stand_ins::{Asked, Chat, Fault, KeptUpkeep, StandInDoor};
 use nessa_gateway_sessions::{NoConversations, Shut, UpkeepArea};
+use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationMutationResult;
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
-    ConversationArchiveParams, ConversationDeleteParams, ConversationMutationResult,
-    ConversationRenameParams,
-};
-use nessa_protocol::product::methods::{
-    ConversationArchive, ConversationDelete, ConversationRename, ConversationUnarchive,
-    UnlistedCode,
-};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::UnlistedCode;
 use nessa_session_view::domain::ConversationId;
 
 const CHAT: &str = "6ba7b810-9dad-41d1-80b4-00c04fd430c8";

@@ -5,19 +5,22 @@ use super::socket::{bounded_success, success};
 use super::{socket::failure, state::ProductRouteState};
 use nessa_auth::application::session::AuthenticatedSession;
 #[cfg(unix)]
+use nessa_contract_machines::shapes::{
+    Cloud as WireCloud, CloudBoxCreateParams, CloudBoxCreateResult, CloudBoxDeleteResult,
+    CloudBoxEnsureParams, CloudBoxIdParams, CloudBoxRenameParams, CloudBoxResult,
+    CloudBoxState as WireCloudBoxState, CloudBoxSummary as WireCloudBoxSummary, CloudBoxWakeResult,
+    CloudBoxesListResult,
+};
+use nessa_contract_machines::shapes::{
+    CloudBoxRefusedFor, CloudBoxRemoveParams, CloudBoxRemoveResult, CloudMachine,
+};
+#[cfg(unix)]
 use nessa_gateway_machines::workspaces::domain::{
     Cloud, CloudBoxEnrollment, CloudBoxError, CloudBoxId, CloudBoxList, CloudBoxName,
     CloudBoxState, CloudBoxSummary, RefusedFor,
 };
 #[cfg(unix)]
 use nessa_product_values::Applied;
-#[cfg(unix)]
-use nessa_protocol::product::generated::{
-    Cloud as WireCloud, CloudBoxCreateParams, CloudBoxCreateResult, CloudBoxDeleteResult,
-    CloudBoxEnsureParams, CloudBoxIdParams, CloudBoxRefusedFor, CloudBoxRemoveParams,
-    CloudBoxRemoveResult, CloudBoxRenameParams, CloudBoxResult, CloudBoxState as WireCloudBoxState,
-    CloudBoxSummary as WireCloudBoxSummary, CloudBoxWakeResult, CloudBoxesListResult, CloudMachine,
-};
 #[cfg(unix)]
 use nessa_protocol::protocol::ResponseFrame;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
@@ -325,7 +328,7 @@ fn machine_code(error: &MachineError) -> &'static str {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use nessa_protocol::product::generated::CloudBoxErrorCode;
+    use nessa_contract_machines::shapes::CloudBoxErrorCode;
     use workspace_sdk::domain::machines::{Need, Refused};
 
     fn rejected(cause: RefusalCause) -> CloudBoxError {

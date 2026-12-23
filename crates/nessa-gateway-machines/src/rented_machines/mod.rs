@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use nessa_gateway_frame::{Caller, Routes};
-use nessa_protocol::product::methods::{
+use nessa_contract_machines::methods::{
     ComputeAccounts, ComputeAddresses, ComputeConnect, ComputeDisconnect, ComputeGroup,
     ComputeGroups, ComputeOffers, ComputeReadJob, ComputeRun, ComputeStart, ComputeStartJob,
     ComputeStop, ComputeStopJob,
 };
+use nessa_gateway_frame::{Caller, Routes};
 
 use crate::compute::application::{ComputeDesk, Initiator};
 

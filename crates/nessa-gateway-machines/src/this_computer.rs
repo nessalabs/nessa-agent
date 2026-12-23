@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_contract_machines::methods::DevicesList;
+use nessa_contract_machines::methods::DevicesListError;
+use nessa_contract_machines::shapes::{DeviceDisk, DeviceMachine, DevicesListResult};
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::NoParams;
 use nessa_protocol::lease::MachineReport;
-use nessa_protocol::product::generated::{DeviceDisk, DeviceMachine, DevicesListResult};
-use nessa_protocol::product::methods::{DevicesList, DevicesListError};
 
 use crate::devices::application::Devices;
 

@@ -1,10 +1,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use nessa_contract_machines::methods::AgentsApplyLaunchSourcesError as Error;
+use nessa_contract_machines::shapes::AgentStartedSource;
 use nessa_gateway_frame::{Caller, Refused};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::AgentStartedSource;
-use nessa_protocol::product::methods::AgentsApplyLaunchSourcesError as Error;
 use nessa_telemetry::Run;
 use nessa_types::agents::AgentId;
 

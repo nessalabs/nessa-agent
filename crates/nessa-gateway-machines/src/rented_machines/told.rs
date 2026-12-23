@@ -2,10 +2,11 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_compute::domain::{
     ComputeCloud as Cloud, Group, Kept, Machine, MachineState, Offer, Regions,
 };
-use nessa_protocol::product::generated::{
+use nessa_contract_machines::shapes::{
     ComputeAccount, ComputeCloud, ComputeGroup, ComputeGroupSummary, ComputeMachine,
-    ComputeMachineState, ComputeOffer, MAX_PAYLOAD_BYTES,
+    ComputeMachineState, ComputeOffer,
 };
+use nessa_product_values::limits::MAX_PAYLOAD_BYTES;
 
 use crate::compute::application::AccountStatus;
 

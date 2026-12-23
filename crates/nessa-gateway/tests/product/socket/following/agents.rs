@@ -10,9 +10,9 @@ use nessa_catalog::application::CatalogSnapshot;
 use nessa_gateway_follows::{Followed, Limits, Place};
 use std::sync::atomic::AtomicUsize;
 use nessa_gateway_follows::contract_tests::{whole_contract, SourceHarness};
-use nessa_protocol::product::generated::{
-    AgentsListResult, FollowsChanged, MAX_CONNECTION_FOLLOWS,
-};
+use nessa_contract_desk::shapes::FollowsChanged;
+use nessa_contract_machines::shapes::AgentsListResult;
+use nessa_product_values::limits::MAX_CONNECTION_FOLLOWS;
 
 struct AgentsFixture {
     inner: SubscriptionFixture,
@@ -124,7 +124,7 @@ async fn spec_follow_023_review_notices_and_follows_share_one_numbering() {
     let state = fixture.state.clone().with_permission_rules(board.clone());
     let mut client = connect(state, &fixture.session);
     let snapshot = client.next().await;
-    assert_eq!(snapshot["event"], product_event::PERMISSION_REVIEW_WAITING);
+    assert_eq!(snapshot["event"], nessa_contract_sessions::events::PERMISSION_REVIEW_WAITING);
     assert_eq!(snapshot["seq"], CHALLENGE_EVENT_SEQUENCE + 1);
     client.send("follow", "agents.follow", json!({"followId": "agents"}));
     let told = client.told("agents").await;
@@ -141,7 +141,7 @@ async fn spec_follow_023_review_notices_and_follows_share_one_numbering() {
             break message;
         }
     };
-    assert_eq!(changed["event"], product_event::PERMISSION_REVIEW_WAITING);
+    assert_eq!(changed["event"], nessa_contract_sessions::events::PERMISSION_REVIEW_WAITING);
     assert_eq!(changed["seq"], CHALLENGE_EVENT_SEQUENCE + 3, "{changed}");
     client.close().await;
 }

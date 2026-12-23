@@ -7,10 +7,9 @@ use std::sync::Arc;
 use nessa_auth::application::org_publication::{OrganizationSnapshot, RuleChangeError};
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::domain::{DirectoryListing, OrganizationRule};
+use nessa_contract_people::methods::{OrgPolicyGet, OrgPolicySet};
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_people::{OrgPolicyArea, RuleFollower};
-use nessa_protocol::product::generated::ProductMethod;
-use nessa_protocol::product::methods::{OrgPolicyGet, OrgPolicySet};
 use serde_json::{json, Value};
 use world::{caller, view, At, Registry, World, NOW_MS};
 
@@ -44,8 +43,7 @@ fn area(registry: Registry, world: Option<World>) -> (OrgPolicyArea, Arc<Registr
 #[test]
 fn both_rule_methods_have_their_handler() {
     let routes = area(Registry::default(), None).0.routes();
-    for method in ProductMethod::ALL {
-        let name = method.as_str();
+    for name in nessa_contract_people::methods::names::ALL {
         assert_eq!(
             routes.answers(name),
             name.starts_with("org.policy."),

@@ -1,10 +1,10 @@
-use nessa_gateway_frame::Refused;
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::methods::{
+use nessa_contract_machines::methods::{
     Agent37DisconnectError, Agent37SaveError, Agent37StatusError, BoatCancelSignInError,
     BoatDisconnectError, BoatSaveError, BoatSignInError, BoatStatusError, CloudChooseError,
     CloudReadError,
 };
+use nessa_gateway_frame::Refused;
+use nessa_product_values::SharedRefusal;
 
 use crate::workspaces::domain::Failure;
 

@@ -1,7 +1,7 @@
-use nessa_conversation::application::agent_profiles::team_agent;
-use nessa_protocol::product::generated::{
+use nessa_contract_machines::shapes::{
     AgentAccountKind, AgentDescription, AgentLaunch, AgentsDescribeResult,
 };
+use nessa_conversation::application::agent_profiles::team_agent;
 use nessa_types::agents::{AccountKind, Credential, RegistryEntry};
 
 use crate::agents::application::GatewayCatalog;

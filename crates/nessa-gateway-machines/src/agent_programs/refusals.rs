@@ -1,13 +1,13 @@
-use nessa_gateway_frame::Refused;
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
-    AgentExecutableInvalidDetails, AgentRuntimeRateLimitedDetails,
-};
-use nessa_protocol::product::methods::{
+use nessa_contract_machines::methods::{
     AgentsApplyLaunchSourcesError, AgentsListError, AgentsRecheckRuntimesError,
     AgentsSetEnabledError, AgentsSetExecutablePathError, AgentsSetLaunchSourceError,
     AgentsSetNativeHooksError,
 };
+use nessa_contract_machines::shapes::{
+    AgentExecutableInvalidDetails, AgentRuntimeRateLimitedDetails,
+};
+use nessa_gateway_frame::Refused;
+use nessa_product_values::SharedRefusal;
 
 use super::shown::NotListed;
 use super::told;

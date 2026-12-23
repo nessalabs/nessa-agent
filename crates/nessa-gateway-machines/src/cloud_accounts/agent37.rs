@@ -1,11 +1,11 @@
 use async_trait::async_trait;
+use nessa_contract_machines::methods::{Agent37Disconnect, Agent37Save, Agent37Status};
+use nessa_contract_machines::methods::{
+    Agent37DisconnectError, Agent37SaveError, Agent37StatusError,
+};
+use nessa_contract_machines::shapes::{Agent37SaveParams, Agent37Status as Status};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::NoParams;
-use nessa_protocol::product::generated::{Agent37SaveParams, Agent37Status as Status};
-use nessa_protocol::product::methods::{
-    Agent37Disconnect, Agent37DisconnectError, Agent37Save, Agent37SaveError, Agent37Status,
-    Agent37StatusError,
-};
 use zeroize::Zeroizing;
 
 use super::CloudAccountsArea;

@@ -1,13 +1,14 @@
 use nessa_compute::domain::{ComputeError, Refusal};
-use nessa_gateway_frame::Refused;
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{ComputeErrorCode, ComputeReasonDetails};
-use nessa_protocol::product::methods::{
+use nessa_contract_machines::methods::{
     ComputeAccountsError, ComputeAddressesError, ComputeConnectError, ComputeDisconnectError,
     ComputeGroupError, ComputeGroupsError, ComputeOffersError, ComputeReadJobError,
     ComputeRunError, ComputeStartError, ComputeStartJobError, ComputeStopError,
     ComputeStopJobError,
 };
+use nessa_contract_machines::shapes::ComputeErrorCode;
+use nessa_contract_machines::shapes::ComputeReasonDetails;
+use nessa_gateway_frame::Refused;
+use nessa_product_values::SharedRefusal;
 
 use crate::compute::application::DeskError;
 

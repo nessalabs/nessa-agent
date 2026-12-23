@@ -1,9 +1,9 @@
-use nessa_gateway_frame::Refused;
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::methods::{
+use nessa_contract_machines::methods::{
     AgentAccountAddError, AgentAccountListError, AgentAccountRemoveError, AgentAccountRenameError,
     AgentAccountSetDefaultError, AgentAccountSetKeyError, AgentAccountSignInCommandError,
 };
+use nessa_gateway_frame::Refused;
+use nessa_product_values::SharedRefusal;
 
 use crate::agents::application::AccountCommandError;
 

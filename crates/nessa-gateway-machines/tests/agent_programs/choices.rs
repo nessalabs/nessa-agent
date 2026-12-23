@@ -8,9 +8,9 @@ use nessa_gateway_machines::agents::application::{
 };
 use nessa_gateway_machines::agents::infrastructure::NativeHooksPreferences;
 
+use nessa_contract_machines::methods::AgentsSetNativeHooksError;
 use nessa_gateway_frame::Refused;
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::methods::AgentsSetNativeHooksError;
 
 use super::*;
 

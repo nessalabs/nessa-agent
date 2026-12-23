@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
 use nessa_catalog::application::CatalogSnapshot;
-use nessa_protocol::product::generated::{
+use nessa_contract_machines::shapes::{
     AgentCatalogStatus, AgentLaunchSource, AgentLaunchSourceChoice, AgentsListResult,
-    AgentsNativeHooks, NativeHooksChoice,
+    AgentsNativeHooks,
 };
+use nessa_product_values::shapes::NativeHooksChoice;
 use tokio::sync::watch;
 
 use super::told;

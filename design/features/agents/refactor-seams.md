@@ -90,7 +90,7 @@ The plan's `schema` commit.
 
 **Owns:**
 
-- `protocol/**` and the generated `crates/nessa-protocol/src/product/**`
+- `protocol/**` and the generated `crates/nessa-contract-*/src/**`
 - in `crates/nessa-gateway/src/product/`: the `agents.describe` handler and its manifest entry only
 - `src/desktop/**` and `packages/client/**`
 - `scripts/dev-agent-config.mjs`

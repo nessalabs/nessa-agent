@@ -8,15 +8,14 @@ use nessa_aws_setup::application::{
 };
 use nessa_aws_setup::domain::{Lifetime, Profile, ProfileKind};
 use nessa_aws_setup::infrastructure::MemoryCloud;
+use nessa_contract_machines::methods::{
+    CloudAwsAgain, CloudAwsApprove, CloudAwsBack, CloudAwsBegin, CloudAwsClose, CloudAwsGateway,
+    CloudAwsPlan, CloudAwsProfiles, CloudAwsRead, CloudAwsRemove,
+};
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_machines::TeamSetupArea;
-use nessa_protocol::product::generated::ProductMethod;
-use nessa_protocol::product::methods::{
-    CloudAwsAgain, CloudAwsApprove, CloudAwsBack, CloudAwsBegin, CloudAwsClose, CloudAwsGateway,
-    CloudAwsPlan, CloudAwsProfiles, CloudAwsRead, CloudAwsRemove,
-};
 use serde_json::{json, Value};
 
 #[derive(Clone)]
@@ -145,8 +144,9 @@ fn names(setup: &Value) -> Value {
 #[test]
 fn every_method_of_the_aws_setup_has_its_handler() {
     let routes = World::new().area().routes();
-    for method in ProductMethod::ALL {
-        let name = method.as_str();
+    let manifest = include_str!("../../../protocol/product/manifest.json");
+    let manifest: Value = serde_json::from_str(manifest).unwrap();
+    for name in manifest["methods"].as_object().unwrap().keys() {
         assert_eq!(
             routes.answers(name),
             name.starts_with("cloud.aws."),

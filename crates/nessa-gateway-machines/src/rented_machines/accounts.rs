@@ -1,14 +1,14 @@
 use async_trait::async_trait;
 use nessa_compute::domain::ComputeCloud as Cloud;
-use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::NoParams;
-use nessa_protocol::product::generated::{
+use nessa_contract_machines::methods::{ComputeAccounts, ComputeConnect, ComputeDisconnect};
+use nessa_contract_machines::methods::{
+    ComputeAccountsError, ComputeConnectError, ComputeDisconnectError,
+};
+use nessa_contract_machines::shapes::{
     ComputeAccounts as Accounts, ComputeConnectParams, ComputeDisconnectParams,
 };
-use nessa_protocol::product::methods::{
-    ComputeAccounts, ComputeAccountsError, ComputeConnect, ComputeConnectError, ComputeDisconnect,
-    ComputeDisconnectError,
-};
+use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::NoParams;
 
 use crate::compute::application::{DeskError, OfferedKey};
 use crate::refusing::already_changed;

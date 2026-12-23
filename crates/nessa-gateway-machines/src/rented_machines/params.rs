@@ -1,5 +1,5 @@
 use nessa_compute::domain::{ComputeCloud as Cloud, GroupName, NameError, LARGEST_GROUP};
-use nessa_protocol::product::generated::{ComputeCloud, ComputeGroupParams};
+use nessa_contract_machines::shapes::{ComputeCloud, ComputeGroupParams};
 use zeroize::Zeroizing;
 
 use crate::compute::application::Place;

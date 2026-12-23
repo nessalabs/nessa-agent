@@ -1,8 +1,9 @@
 use async_trait::async_trait;
+use nessa_contract_machines::methods::{CloudChoose, CloudRead};
+use nessa_contract_machines::methods::{CloudChooseError, CloudReadError};
+use nessa_contract_machines::shapes::{Cloud as WireCloud, CloudChoice, CloudChooseParams};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::NoParams;
-use nessa_protocol::product::generated::{Cloud as WireCloud, CloudChoice, CloudChooseParams};
-use nessa_protocol::product::methods::{CloudChoose, CloudChooseError, CloudRead, CloudReadError};
 
 use super::CloudAccountsArea;
 use crate::refusing::already_changed;

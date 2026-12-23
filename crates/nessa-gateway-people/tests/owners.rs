@@ -6,12 +6,11 @@ use nessa_auth::application::group_admin::{
 };
 use nessa_auth::application::ports::{AccessError, PortFuture};
 use nessa_auth::domain::{GroupId, GroupName, OrganizationId, PersonName, PrincipalId};
+use nessa_contract_people::methods::{OwnerChoices, OwnerPeople};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::{Handle, Refused};
 use nessa_gateway_people::OwnersArea;
 use nessa_product_values::{Method, SharedRefusal};
-use nessa_protocol::product::generated::ProductMethod;
-use nessa_protocol::product::methods::{OwnerChoices, OwnerPeople};
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 use serde_json::{json, Value};
 
@@ -96,12 +95,12 @@ fn both_owner_reads_have_their_handler() {
         groups: Arc::new(Reach(Err(AccessError::Unavailable))),
     };
     let routes = area.routes();
-    for method in ProductMethod::ALL {
-        let expected = matches!(
-            method,
-            ProductMethod::OwnerChoices | ProductMethod::OwnerPeople
+    for name in nessa_contract_people::methods::names::ALL {
+        assert_eq!(
+            routes.answers(name),
+            ["owner.choices", "owner.people"].contains(name),
+            "{name}"
         );
-        assert_eq!(routes.answers(method.as_str()), expected);
     }
 }
 

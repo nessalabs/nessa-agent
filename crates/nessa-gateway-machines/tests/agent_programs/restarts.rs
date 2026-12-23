@@ -1,11 +1,11 @@
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+use nessa_contract_machines::limits::MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES;
 use nessa_gateway_machines::agent_programs::{GatewayRestart, RestartEnded, RestartHold};
 use nessa_gateway_machines::agents::application::{
     LaunchSourceAudit, LaunchSourceAuditFailed, LaunchSourceChange, LaunchSourceChoice,
     LaunchSourceEvidence, LaunchSourceRestart, LaunchSourceRestartPhase,
 };
-use nessa_protocol::product::generated::MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES;
 use nessa_telemetry::RunId;
 
 use super::*;

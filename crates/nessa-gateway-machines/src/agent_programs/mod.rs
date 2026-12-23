@@ -2,24 +2,32 @@ use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_contract_machines::methods::{
+    AgentsApplyLaunchSources, AgentsDescribe, AgentsList, AgentsRecheckRuntimes,
+    AgentsRuntimeStatus, AgentsSetEnabled, AgentsSetExecutablePath, AgentsSetLaunchSource,
+    AgentsSetNativeHooks,
+};
+use nessa_contract_machines::methods::{
+    AgentsApplyLaunchSourcesError, AgentsDescribeError, AgentsListError,
+    AgentsRecheckRuntimesError, AgentsRuntimeStatusError, AgentsSetEnabledError,
+    AgentsSetExecutablePathError, AgentsSetLaunchSourceError, AgentsSetNativeHooksError,
+};
+use nessa_contract_machines::{
+    limits::{
+        MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES, MAX_NATIVE_HOOKS_REQUEST_ID_BYTES,
+        MAX_RUNTIME_REQUEST_ID_BYTES,
+    },
+    shapes::{
+        AgentLaunchSource, AgentRuntimeGeneration, AgentsApplyLaunchSourcesParams,
+        AgentsApplyLaunchSourcesResult, AgentsDescribeResult, AgentsListResult,
+        AgentsRecheckRuntimesParams, AgentsRecheckRuntimesResult, AgentsRuntimeStatusResult,
+        AgentsSetEnabledParams, AgentsSetEnabledResult, AgentsSetExecutablePathParams,
+        AgentsSetExecutablePathResult, AgentsSetLaunchSourceParams, AgentsSetLaunchSourceResult,
+        AgentsSetNativeHooksParams, AgentsSetNativeHooksResult,
+    },
+};
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::{NoParams, SharedRefusal};
-use nessa_protocol::product::generated::{
-    AgentLaunchSource, AgentRuntimeGeneration, AgentsApplyLaunchSourcesParams,
-    AgentsApplyLaunchSourcesResult, AgentsDescribeResult, AgentsListResult,
-    AgentsRecheckRuntimesParams, AgentsRecheckRuntimesResult, AgentsRuntimeStatusResult,
-    AgentsSetEnabledParams, AgentsSetEnabledResult, AgentsSetExecutablePathParams,
-    AgentsSetExecutablePathResult, AgentsSetLaunchSourceParams, AgentsSetLaunchSourceResult,
-    AgentsSetNativeHooksParams, AgentsSetNativeHooksResult, MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES,
-    MAX_NATIVE_HOOKS_REQUEST_ID_BYTES, MAX_RUNTIME_REQUEST_ID_BYTES,
-};
-use nessa_protocol::product::methods::{
-    AgentsApplyLaunchSources, AgentsApplyLaunchSourcesError, AgentsDescribe, AgentsDescribeError,
-    AgentsList, AgentsListError, AgentsRecheckRuntimes, AgentsRecheckRuntimesError,
-    AgentsRuntimeStatus, AgentsRuntimeStatusError, AgentsSetEnabled, AgentsSetEnabledError,
-    AgentsSetExecutablePath, AgentsSetExecutablePathError, AgentsSetLaunchSource,
-    AgentsSetLaunchSourceError, AgentsSetNativeHooks, AgentsSetNativeHooksError,
-};
 use nessa_types::agents::runtimes::RuntimeState;
 use nessa_types::agents::AgentId;
 use tokio::sync::Mutex;

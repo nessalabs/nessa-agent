@@ -2,17 +2,19 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_compute::domain::{GroupName, GroupRequest};
-use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_protocol::product::generated::{
+use nessa_contract_machines::methods::{
+    ComputeAddresses, ComputeGroup, ComputeGroups, ComputeOffers, ComputeStart, ComputeStop,
+};
+use nessa_contract_machines::methods::{
+    ComputeAddressesError, ComputeGroupError, ComputeGroupsError, ComputeOffersError,
+    ComputeStartError, ComputeStopError,
+};
+use nessa_contract_machines::shapes::{
     ComputeAddress, ComputeAddresses as Addresses, ComputeCloudParams, ComputeGroup as Group,
     ComputeGroupParams, ComputeGroups as Groups, ComputeOffers as Offers, ComputeStartParams,
     ComputeStopResult,
 };
-use nessa_protocol::product::methods::{
-    ComputeAddresses, ComputeAddressesError, ComputeGroup, ComputeGroupError, ComputeGroups,
-    ComputeGroupsError, ComputeOffers, ComputeOffersError, ComputeStart, ComputeStartError,
-    ComputeStop, ComputeStopError,
-};
+use nessa_gateway_frame::{Caller, Handle, Refused};
 
 use super::params::{
     cloud_of, group_of, named, small, within, LONGEST_IMAGE, LONGEST_REGION, LONGEST_SHAPE,

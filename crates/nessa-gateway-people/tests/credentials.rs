@@ -19,15 +19,15 @@ use nessa_auth::application::dto::{
 };
 use nessa_auth::application::ports::{Clock, PortFuture};
 use nessa_auth::domain::{AudienceId, CredentialId};
+use nessa_contract_people::methods::{
+    BrowserLoginCode, CredentialIssue, CredentialIssueWindow, CredentialList, CredentialRevoke,
+};
+use nessa_contract_people::{limits::MAX_LISTED_CREDENTIALS, shapes::CredentialListResult};
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_people::{
     BrowserLoginCodes, CredentialsArea, MintedCode, NotMinted, StillKept, TunnelSecrets, Withdrawn,
-};
-use nessa_protocol::product::generated::{CredentialListResult, MAX_LISTED_CREDENTIALS};
-use nessa_protocol::product::methods::{
-    BrowserLoginCode, CredentialIssue, CredentialIssueWindow, CredentialList, CredentialRevoke,
 };
 use serde_json::{json, Value};
 

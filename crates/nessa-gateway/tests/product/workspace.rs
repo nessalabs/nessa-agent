@@ -14,7 +14,7 @@ fn frame(params: Value) -> RequestFrame {
     RequestFrame {
         kind: "req".into(),
         id: "r1".into(),
-        method: nessa_protocol::product::generated::ProductMethod::WorkspacePublish
+        method: crate::product::method_list::ProductMethod::WorkspacePublish
             .as_str()
             .into(),
         params,
@@ -349,7 +349,7 @@ fn a_window_answers_only_the_commands_sent_to_it_in_their_own_shape() {
 
 #[test]
 fn an_arrangement_names_exactly_the_fields_its_kind_takes() {
-    use nessa_protocol::product::generated::WorkspaceArrangeAction;
+    use nessa_contract_desk::shapes::WorkspaceArrangeAction;
     let decode = |value: Value| {
         serde_json::from_value::<WorkspaceArrangeAction>(value)
             .ok()

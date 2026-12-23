@@ -1,11 +1,13 @@
 use async_trait::async_trait;
+use nessa_contract_machines::methods::{
+    BoatCancelSignIn, BoatDisconnect, BoatSave, BoatSignIn, BoatStatus,
+};
+use nessa_contract_machines::methods::{
+    BoatCancelSignInError, BoatDisconnectError, BoatSaveError, BoatSignInError, BoatStatusError,
+};
+use nessa_contract_machines::shapes::{BoatSaveParams, BoatSignInState, BoatStatus as Status};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::{ErrorCode, NoParams};
-use nessa_protocol::product::generated::{BoatSaveParams, BoatSignInState, BoatStatus as Status};
-use nessa_protocol::product::methods::{
-    BoatCancelSignIn, BoatCancelSignInError, BoatDisconnect, BoatDisconnectError, BoatSave,
-    BoatSaveError, BoatSignIn, BoatSignInError, BoatStatus, BoatStatusError,
-};
 
 use super::CloudAccountsArea;
 use crate::refusing::already_changed;

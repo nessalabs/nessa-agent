@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use nessa_gateway_frame::Routes;
-use nessa_protocol::product::methods::{
+use nessa_contract_machines::methods::{
     Agent37Disconnect, Agent37Save, Agent37Status, BoatCancelSignIn, BoatDisconnect, BoatSave,
     BoatSignIn, BoatStatus, CloudChoose, CloudRead,
 };
+use nessa_gateway_frame::Routes;
 
 use crate::workspaces::application::Workspaces;
 

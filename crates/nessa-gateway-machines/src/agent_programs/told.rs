@@ -1,4 +1,4 @@
-use nessa_protocol::product::generated::{
+use nessa_contract_machines::shapes::{
     AgentRuntimeInvalidReason, AgentRuntimeNote, AgentRuntimeNoteKind, AgentRuntimeState,
     AgentRuntimeStatus,
 };

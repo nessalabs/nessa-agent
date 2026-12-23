@@ -4,6 +4,10 @@ use std::sync::{Arc, Mutex};
 
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::domain::MembershipRole;
+use nessa_contract_machines::methods::{
+    AgentAccountAdd, AgentAccountList, AgentAccountRemove, AgentAccountRename,
+    AgentAccountSetDefault, AgentAccountSetKey, AgentAccountSignInCommand,
+};
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said, SignedIn};
 use nessa_gateway_frame::Handle;
 use nessa_gateway_machines::agents::application::{
@@ -16,10 +20,6 @@ use nessa_gateway_machines::agents::infrastructure::accounts::{
 };
 use nessa_gateway_machines::AgentAccountsArea;
 use nessa_product_values::Method;
-use nessa_protocol::product::methods::{
-    AgentAccountAdd, AgentAccountList, AgentAccountRemove, AgentAccountRename,
-    AgentAccountSetDefault, AgentAccountSetKey, AgentAccountSignInCommand,
-};
 use nessa_types::agents::accounts::AgentAccountId;
 use nessa_types::agents::{AgentId, AgentRegistry};
 use serde_json::{json, Value};

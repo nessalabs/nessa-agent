@@ -7,6 +7,11 @@ use nessa_compute::{
     domain::{ComputeCloud, ComputeError, Refusal},
     infrastructure::memory::{Fault, MemoryAudit, MemoryProvider, SHAPE},
 };
+use nessa_contract_machines::methods::{
+    ComputeAccounts, ComputeAddresses, ComputeConnect, ComputeDisconnect, ComputeGroup,
+    ComputeGroups, ComputeOffers, ComputeReadJob, ComputeRun, ComputeStart, ComputeStartJob,
+    ComputeStop, ComputeStopJob,
+};
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_gateway_frame::{Caller, Handle};
 use nessa_gateway_machines::compute::application::{
@@ -14,11 +19,6 @@ use nessa_gateway_machines::compute::application::{
 };
 use nessa_gateway_machines::RentedMachinesArea;
 use nessa_product_values::Method;
-use nessa_protocol::product::methods::{
-    ComputeAccounts, ComputeAddresses, ComputeConnect, ComputeDisconnect, ComputeGroup,
-    ComputeGroups, ComputeOffers, ComputeReadJob, ComputeRun, ComputeStart, ComputeStartJob,
-    ComputeStop, ComputeStopJob,
-};
 use nessa_vault::application::{SecretStore, SecretUnavailable};
 use serde_json::{json, Value};
 use zeroize::Zeroizing;

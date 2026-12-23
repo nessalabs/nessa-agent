@@ -17,13 +17,13 @@ use nessa_auth::domain::org_statement::{
 };
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{GroupId, OrganizationId, OwnerRef, PrincipalId};
+use nessa_contract_people::methods::{
+    OrgAttestGateway, OrgAttestSession, OrgKeys, ShareOffer, ShareOfferRevoke, ShareOffers,
+};
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_people::{AttestArea, OrgAttest, SignerSeal};
-use nessa_protocol::product::methods::{
-    OrgAttestGateway, OrgAttestSession, OrgKeys, ShareOffer, ShareOfferRevoke, ShareOffers,
-};
 use nessa_protocol::relay::Credential;
 use serde_json::{json, Value};
 use zeroize::Zeroizing;

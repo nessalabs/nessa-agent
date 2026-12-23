@@ -1,4 +1,4 @@
-use nessa_protocol::product::generated::{
+use nessa_contract_machines::shapes::{
     AgentAccount as Told, AgentAccountKind, AgentAccountSignIn, AgentAccountState,
 };
 use nessa_types::agents::AccountKind;

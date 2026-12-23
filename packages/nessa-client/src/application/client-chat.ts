@@ -23,7 +23,7 @@ import type {
   ResultOf,
 } from "../ports/requester.js"
 import { fitsProductShape } from "../protocol/product-shape.js"
-import { CallFailed, Refusal } from "./call-errors.js"
+import { CallFailed, endedCall, Refusal } from "./call-errors.js"
 import { validConversationId } from "./command-arguments.js"
 import {
   submissionCall,
@@ -35,7 +35,10 @@ import { RequestsInDoubt } from "./requests-in-doubt.js"
 import { shownQuestion, shownReview, validShownKey } from "./shown-in-ranges.js"
 
 export type ChatReadOptions = { readonly signal?: AbortSignal }
-export type ChatSendOptions = { readonly waitsOnWorkspace?: boolean }
+export type ChatSendOptions = {
+  readonly waitsOnWorkspace?: boolean
+  readonly signal?: AbortSignal
+}
 
 type RememberedMethod =
   | "conversation.send"
@@ -48,7 +51,7 @@ type SameRequest = { readonly requestId: string }
 
 type RememberedCall<M extends RememberedMethod> = (
   params: ParamsOf<ProductMethods, M>,
-  options: SameRequest,
+  options: SameRequest & Pick<CallOptions, "signal">,
 ) => Promise<ResultOf<ProductMethods, M>>
 
 export interface ClientChat {
@@ -86,6 +89,7 @@ function mayHaveHappened(method: string, error: unknown): Refusal | CallFailed {
     return new Refusal(error.method, error.code, "unknown", {
       message: error.message,
       listed: error.listed,
+      repeated: error.repeated,
       details: error.details,
       runId: error.runId,
       cause: error.cause,
@@ -97,9 +101,6 @@ function mayHaveHappened(method: string, error: unknown): Refusal | CallFailed {
   return new CallFailed(method, reason, "unknown", { runId, cause })
 }
 
-const ended = (error: unknown): error is Refusal | CallFailed =>
-  error instanceof Refusal || error instanceof CallFailed
-
 const settlesTheChoice = (method: RememberedMethod, error: unknown): boolean =>
   (method === "conversation.setModel" || method === "conversation.switchAgent") &&
   error instanceof Refusal &&
@@ -109,7 +110,7 @@ async function readable<Shown>(method: string, read: Promise<Shown>): Promise<Sh
   try {
     return await read
   } catch (cause) {
-    throw ended(cause) ? cause : new CallFailed(method, "unreadable", "no", { cause })
+    throw endedCall(cause) ? cause : new CallFailed(method, "unreadable", "no", { cause })
   }
 }
 
@@ -132,7 +133,7 @@ export function clientChat(
       },
       () => requester.request(method, params, options as OptionsOf<ProductMethods, M>),
       (error, inDoubt) =>
-        ended(error) && (!inDoubt || settlesTheChoice(method, error))
+        endedCall(error) && (!inDoubt || settlesTheChoice(method, error))
           ? error
           : mayHaveHappened(method, error),
     )
@@ -145,18 +146,19 @@ export function clientChat(
         sent as unknown as Omit<ConversationSendParams, "requestId">,
         {
           requestId,
+          signal: options.signal,
           ...(options.waitsOnWorkspace === true ? {} : { timeoutMs: ordinaryMs }),
         },
         message.executionId,
       )
       return submissionReceipt(message, receipt)
     },
-    setModel: async (params, { requestId }) =>
-      remembered("conversation.setModel", params, { requestId }),
-    setAgent: async (params, { requestId }) =>
-      remembered("conversation.switchAgent", params, { requestId }),
-    addNote: async (params, { requestId }) =>
-      remembered("conversation.message", params, { requestId }),
+    setModel: async (params, { requestId, signal }) =>
+      remembered("conversation.setModel", params, { requestId, signal }),
+    setAgent: async (params, { requestId, signal }) =>
+      remembered("conversation.switchAgent", params, { requestId, signal }),
+    addNote: async (params, { requestId, signal }) =>
+      remembered("conversation.message", params, { requestId, signal }),
     async readReview(
       {
         conversationId: id,

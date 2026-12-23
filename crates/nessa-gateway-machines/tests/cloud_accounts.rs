@@ -3,6 +3,10 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use nessa_contract_machines::methods::{
+    Agent37Disconnect, Agent37Save, Agent37Status, BoatCancelSignIn, BoatDisconnect, BoatSave,
+    BoatSignIn as SignIn, BoatStatus, CloudChoose, CloudRead,
+};
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::Caller;
@@ -16,11 +20,6 @@ use nessa_gateway_machines::workspaces::domain::{
     PublicOrigin,
 };
 use nessa_gateway_machines::CloudAccountsArea;
-use nessa_protocol::product::generated::ProductMethod;
-use nessa_protocol::product::methods::{
-    Agent37Disconnect, Agent37Save, Agent37Status, BoatCancelSignIn, BoatDisconnect, BoatSave,
-    BoatSignIn as SignIn, BoatStatus, CloudChoose, CloudRead,
-};
 use serde_json::{json, Value};
 use workspace_sdk::{domain::machines::MachineError, ports::IMachines};
 use zeroize::Zeroizing;
@@ -304,11 +303,12 @@ fn fails(of: &Mutex<Option<Failure>>, failure: Failure) {
 #[test]
 fn every_method_of_the_cloud_accounts_has_its_handler() {
     let routes = world(None, None, ALL).area.routes();
-    for method in ProductMethod::ALL {
-        let name = method.as_str();
+    let manifest = include_str!("../../../protocol/product/manifest.json");
+    let manifest: Value = serde_json::from_str(manifest).unwrap();
+    for name in manifest["methods"].as_object().unwrap().keys() {
         let own = name.starts_with("boat.")
             || name.starts_with("agent37.")
-            || ["cloud.read", "cloud.choose"].contains(&name);
+            || ["cloud.read", "cloud.choose"].contains(&name.as_str());
         assert_eq!(routes.answers(name), own, "{name}");
     }
 }

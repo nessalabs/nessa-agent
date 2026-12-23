@@ -81,6 +81,7 @@ mod chat_access;
 mod cloud_account;
 mod cloud_boxes;
 mod conversation;
+mod credential_shapes;
 mod directory;
 #[cfg(test)]
 #[path = "../../tests/product/groups.rs"]
@@ -113,6 +114,10 @@ pub use team_profiles::RegistryPresence;
 mod guest;
 mod guest_bridge_route;
 mod mcp_apps;
+pub(crate) mod method_list;
+#[cfg(test)]
+#[path = "../../tests/product/method_list.rs"]
+mod method_list_tests;
 mod native;
 mod nessa_cloud;
 mod nessa_cloud_hooks;
@@ -140,6 +145,7 @@ pub use usage::UsageRoutes;
 mod account_key;
 pub use account_key::AccountKeyRoutes;
 mod artifacts;
+mod cloud_params;
 mod cloud_usage;
 pub mod copied_chats;
 mod copies;

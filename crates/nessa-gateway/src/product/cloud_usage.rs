@@ -5,7 +5,7 @@ use super::{
 };
 use crate::nessa_cloud::usage::UsageRefusal;
 use nessa_cloud_contract::{Account, Plan};
-use nessa_protocol::product::generated::{
+use nessa_contract_cloud::shapes::{
     CloudUsage, CloudUsageAmount, CloudUsageErrorCode, NessaCloudTier,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};

@@ -10,6 +10,8 @@ description = "The gateway's handlers for the machines and agent programs a gate
 test-support = []
 
 [dependencies]
+nessa-contract-machines = { path = "../nessa-contract-machines" }
+nessa-product-values = { path = "../nessa-product-values" }
 nessa-agent-credentials = { path = "../nessa-agent-credentials" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
@@ -18,7 +20,6 @@ nessa-aws-setup = { path = "../nessa-aws-setup" }
 nessa-catalog = { path = "../nessa-catalog" }
 nessa-compute = { path = "../nessa-compute" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
-nessa-product-values = { path = "../nessa-product-values" }
 nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
 nessa-login-shell = { path = "../nessa-login-shell" }
 nessa-processes = { path = "../nessa-processes" }

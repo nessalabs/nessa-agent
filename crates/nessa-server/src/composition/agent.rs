@@ -1309,7 +1309,7 @@ pub(super) mod build {
     use nessa_conversation_stores::infrastructure::{
         BindingSessionEraser, DurableExecutionAudit, GenAiTelemetry, ObservedExecutionAudit,
     };
-    use nessa_protocol::product_contract::generated::MAX_MCP_MESSAGE_BYTES;
+    use nessa_product_values::limits::MAX_MCP_MESSAGE_BYTES;
     use nessa_sdk::leases::SandboxProfiles;
     use nessa_sdk::{
         acp::{

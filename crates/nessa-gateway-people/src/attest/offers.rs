@@ -1,16 +1,17 @@
 use async_trait::async_trait;
 use nessa_auth::application::org_offers::{OfferRequest, ShareOffer as Offer};
 use nessa_auth::domain::OwnerRef;
-use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
-    EmptyResult, OfferSubject, ShareOfferParams, ShareOfferResult, ShareOfferRevokeParams,
-    ShareOfferView, ShareOffersParams, ShareOffersResult,
-};
-use nessa_protocol::product::methods::{
+use nessa_contract_people::methods::{
     ShareOffer, ShareOfferError, ShareOfferRevoke, ShareOfferRevokeError, ShareOffers,
     ShareOffersError,
 };
+use nessa_contract_people::shapes::{
+    OfferSubject, ShareOfferParams, ShareOfferResult, ShareOfferRevokeParams, ShareOfferView,
+    ShareOffersParams, ShareOffersResult,
+};
+use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::shapes::EmptyResult;
+use nessa_product_values::SharedRefusal;
 
 use super::{key, AttestArea};
 

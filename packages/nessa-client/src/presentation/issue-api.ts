@@ -28,7 +28,6 @@ import {
   type IssueSlotCallResult,
   type IssueSlotCloseParams,
   type IssueSlotParams,
-  type IssueSlotPage,
   type IssueSlotResult,
   type IssueSourceResult,
   type IssueSyncResult,
@@ -43,20 +42,9 @@ import {
   issueReadGithub,
   issueReadText,
 } from "../protocol/issue-validate.js"
-import { checkedShape } from "../protocol/product-shape.js"
 import { checkedRequests } from "./checked-requests.js"
-import { readTransfer, transferCalls } from "./transfers.js"
-
-export interface IssueSlotRead {
-  readonly issueVersion: number
-  readonly sourceVersion: number
-  readonly opened?: IssueSlotOpened
-}
-
-export interface IssueSlotOpened {
-  readonly pageId: string
-  readonly page: IssueSlotPage
-}
+import { openIssueSlot, type IssueSlotRead } from "./issue-slots.js"
+import { transferCalls } from "./transfers.js"
 
 export const issueBounds = {
   titleBytes: bounds.maxIssueTitleBytes,
@@ -142,41 +130,16 @@ export function createIssueApi(port: RpcRequester, follower: Follower): IssueApi
       issueReadGithub(
         await session.request(ProductMethod.IssueReadGithub, { issue, refresh }),
       ),
-    slot: async (params) => {
-      const answer = (await session.request(
-        ProductMethod.IssueSlot,
+    slot: (params) =>
+      openIssueSlot(
+        {
+          openSlot: async (asked) =>
+            (await session.request(ProductMethod.IssueSlot, asked)) as IssueSlotResult,
+          closeSlot: (closed) => session.request(ProductMethod.IssueSlotClose, closed),
+          readTransfer: transferCalls(session).readTransfer,
+        },
         params,
-      )) as IssueSlotResult
-      const { issueVersion, sourceVersion, pageId, page, transfer } = answer
-      if (pageId !== undefined && page)
-        return { issueVersion, sourceVersion, opened: { pageId, page } }
-      if (pageId === undefined || !transfer) return { issueVersion, sourceVersion }
-      try {
-        const bytes = await readTransfer(transferCalls(session), transfer)
-        const parsed: unknown = JSON.parse(
-          new TextDecoder("utf-8", { fatal: true }).decode(bytes),
-        )
-        return {
-          issueVersion,
-          sourceVersion,
-          opened: {
-            pageId,
-            page: checkedShape(
-              ProductMethod.IssueSlot,
-              parsed,
-              "IssueSlotPage",
-            ) as IssueSlotPage,
-          },
-        }
-      } catch (error) {
-        await session
-          .request(ProductMethod.IssueSlotClose, { page: pageId })
-          .catch(() => undefined)
-        throw error instanceof SyntaxError || error instanceof TypeError
-          ? new Error("Invalid issue slot response")
-          : error
-      }
-    },
+      ),
     slotCall: async (params) =>
       (await session.request(ProductMethod.IssueSlotCall, params)) as IssueSlotCallResult,
     slotClose: async (params) => {

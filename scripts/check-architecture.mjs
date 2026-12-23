@@ -487,14 +487,14 @@ for (const file of [
 const desktopRetirementBoundaries = [
   {
     path: "crates/nessa-server/src/composition/root.rs",
-    declaration: "use crate::desktop_runtime::{",
+    declaration: "use crate::desktop_runtime::application::{",
   },
   {
     path: "crates/nessa-conversation/src/desktop_runtime/application/mod.rs",
     declaration: "mod retirement;",
   },
   {
-    path: "crates/nessa-conversation/src/desktop_runtime/infrastructure/mod.rs",
+    path: "crates/nessa-conversation-local/src/desktop_runtime/mod.rs",
     declaration: "mod files;",
   },
   {
