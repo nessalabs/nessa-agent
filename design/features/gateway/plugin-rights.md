@@ -241,5 +241,6 @@ authorizes by, so it is never handed to that one.
   in the window); and eval story `verification/eval/desktop/stories/app-artifacts.ts`,
   a plugin's page that reads, rewrites and comments on the person's artifact, and
   is refused once the person turns its right off.
-- APPRIGHT-010: `spec_appright_010_*` in the policy table, and in
+- APPRIGHT-010: `spec_appright_010_*` in the policy table, and
+  `spec_plugin_003_a_save_asks_for_the_project_it_names` in
   `crates/nessa-gateway/tests/product/app_session.rs`.
