@@ -19,6 +19,7 @@ use nessa_sdk::application::agent_execution::providers::ProviderSessionState;
 use nessa_sdk::domain::agent_execution::executions::{
     AgentSource, ExecutionId, Initiation, Initiator, InvocationStage,
 };
+use nessa_telemetry::Run;
 use nessa_types::app_identity::ExtensionAppId;
 use sha2::{Digest, Sha256};
 use std::sync::{Arc, Mutex};
@@ -317,6 +318,7 @@ impl ConversationService {
                 .sending_plugin(&access)
                 .map_err(MutationFailure::Target)?;
             let mut target = SubmitTarget {
+                run: Run::here(),
                 plugin,
                 service: service.clone(),
                 id,
@@ -554,6 +556,7 @@ pub(super) struct SubmissionPermit {
 }
 
 struct SubmitTarget {
+    run: Run,
     plugin: Option<ExtensionAppId>,
     service: ConversationService,
     id: ConversationId,
@@ -700,7 +703,7 @@ impl MutationTarget for SubmitTarget {
         let delivery = self.delivery.clone();
         let selection = self.selection.clone();
         let on_admission = self.on_admission.clone();
-        Box::pin(async move {
+        Box::pin(self.run.carry(async move {
             // `submit_command` holds admission through this effect.
             let submitted = service
                 .submit_admitted_as_permitted(
@@ -741,7 +744,7 @@ impl MutationTarget for SubmitTarget {
                 .map_err(CreationInitializationFailure::Target)?
                 .replace(receipt);
             Ok(MutationOutcome::Dispatched)
-        })
+        }))
     }
 }
 

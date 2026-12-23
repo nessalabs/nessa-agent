@@ -134,7 +134,7 @@ impl ObservedExecutionAudit {
                 execution,
                 event,
             } => {
-                let run = Run::here();
+                let run = Run::current().unwrap_or_else(|| Run::of_work("turn"));
                 admitted.remember(&conversation, &execution, run.clone());
                 (Some(event), fact, Some(run))
             }
@@ -393,7 +393,7 @@ fn told(record: &ExecutionAuditRecord, unix_ms: u64) -> Option<(Told, Fact)> {
     }
 }
 
-fn turn_id(execution: &str) -> &str {
+pub(super) fn turn_id(execution: &str) -> &str {
     let made_here = ["resume-", "screen-"];
     if made_here.iter().any(|start| execution.starts_with(start)) {
         execution.get(..MOST_ID).unwrap_or(execution)

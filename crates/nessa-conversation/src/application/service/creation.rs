@@ -11,6 +11,7 @@ use nessa_sdk::application::agent_execution::commands::{
     CreationStorageError, CreationStorageLease, CreationTarget, CreationTaskFault,
 };
 use nessa_sdk::domain::agent_execution::subagents::{SpawnBinding, TaskDigest};
+use nessa_telemetry::Run;
 use sha2::{Digest, Sha256};
 use std::sync::{Arc, Mutex};
 
@@ -103,6 +104,7 @@ impl ConversationService {
                 .map_err(ConversationError::from)
                 .map_err(CreationFailure::Target)?;
             let target = Arc::new(Target {
+                run: Run::here(),
                 service: service.clone(),
                 id,
                 caller,
@@ -129,6 +131,7 @@ impl ConversationService {
     ) -> Result<Option<CreationReceipt>, CreationFailure<ConversationError>> {
         let binding = binding(&id, &caller, &requested).map_err(CreationFailure::Target)?;
         let target = Target {
+            run: Run::here(),
             service: self.clone(),
             id,
             caller,
@@ -150,6 +153,7 @@ impl ConversationService {
     ) -> Result<Option<CreationReceipt>, CreationFailure<ConversationError>> {
         let binding = child_binding(&id, &caller, &preparation).map_err(CreationFailure::Target)?;
         let target = Target {
+            run: Run::here(),
             service: self.clone(),
             id,
             caller,
@@ -340,6 +344,7 @@ impl ConversationService {
     }
 }
 struct Target {
+    run: Run,
     service: ConversationService,
     id: ConversationId,
     caller: ConversationCaller,
@@ -395,7 +400,7 @@ impl CreationTarget for Target {
             .lock()
             .map_err(|_| ConversationError::Unavailable)
             .and_then(|mut requested| requested.take().ok_or(ConversationError::RequestConflict));
-        Box::pin(async move {
+        Box::pin(self.run.carry(async move {
             let live = self
                 .service
                 .create_admitted(
@@ -421,7 +426,7 @@ impl CreationTarget for Target {
                 ));
             }
             Ok(())
-        })
+        }))
     }
 }
 fn binding(

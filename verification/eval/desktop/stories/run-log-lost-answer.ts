@@ -24,7 +24,7 @@ type Line = {
   readonly event: string
   readonly part?: string
   readonly step?: string
-  readonly conversation?: string
+  readonly details?: { readonly conversation?: string }
   readonly before?: readonly (readonly [number, string])[]
 }
 
@@ -108,14 +108,14 @@ export default story(
       const before = failed?.before?.map(([, step]) => step) ?? []
       assert.ok(before.includes("nessa-pages POST /pages"), before.join())
 
-      await owner.conversation.delete(chat)
+      await client.conversation.delete(chat)
       const told = await waitFor(
         () =>
           readFileSync(path, "utf8")
             .trimEnd()
             .split("\n")
             .map((line) => JSON.parse(line) as Line)
-            .filter(({ conversation }) => conversation === chat),
+            .filter(({ details }) => details?.conversation === chat),
         (found) => found.some(({ event }) => event === "conversation.deleted"),
         abort,
         "the end of the chat to be in the records",
@@ -126,7 +126,8 @@ export default story(
         told.filter((line) => line.event === event).map((line) => line.by)
       assert.deepEqual(by("conversation.created"), ["conversation.create"])
       assert.deepEqual(by("conversation.deleted"), ["conversation.delete"])
-      assert.deepEqual(by("turn.admitted"), [
+      assert.deepEqual(by("turn.admitted"), ["turn", "turn"])
+      assert.deepEqual(by("turn.requested"), [
         "conversation.submit",
         "conversation.submit",
       ])

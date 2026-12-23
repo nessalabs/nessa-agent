@@ -100,8 +100,12 @@ impl Run {
 
     /// The run this work is part of, or one of its own.
     pub fn here() -> Self {
-        Self::current()
-            .unwrap_or_else(|| Runs::of_process().begin(None, StartedBy::Work("background")))
+        Self::current().unwrap_or_else(|| Self::of_work("background"))
+    }
+
+    /// A new run of work that nobody waits for: `name` says which.
+    pub fn of_work(name: &'static str) -> Self {
+        Runs::of_process().begin(None, StartedBy::Work(name))
     }
 
     /// Do `work` as part of this run.
