@@ -7,6 +7,9 @@
 }
 
 .cloud-usage-unread {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
   font-size: var(--desktop-text-footnote, 12px);
 }
 
