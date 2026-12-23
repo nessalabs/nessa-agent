@@ -2511,19 +2511,19 @@ cite its numbers.
 
 ### TypeScript client
 
-`packages/nessa-client/src` is split into layers. A file imports only its own
-layer and the ones listed for it. Every layer may import `generated/` and
-`protocol/`, which hold the wire types and their checks. The rule is for source
-files. A test may cross layers.
+`packages/nessa-client/src` is split into layers. `CLIENT_FOLDERS` in
+`scripts/eslint/client-layers.mjs` says what each may import, and lint holds
+source files to it. Tests may cross layers.
 
-| Folder | Holds | May import |
-| --- | --- | --- |
-| `domain/` | Rules and values that need no connection, such as targets, stages and the [step of one call](state/services/client/call.md) | |
-| `ports/` | What the client needs from outside, and the errors an adapter may raise | `domain/` |
-| `application/` | Connecting, reconnecting, sign-in and what a refusal means | `domain/`, `ports/` |
-| `transport/` | The WebSocket, HTTP and private file adapters | `domain/`, `ports/` |
-| `presentation/` | The method groups and `NessaClient` | `domain/`, `ports/`, `application/` |
-| `composition/` | Picks the real adapters | all |
+| Folder | Holds |
+| --- | --- |
+| `generated/`, `protocol/` | The wire types and their checks |
+| `domain/` | Rules and values that need no connection, such as targets, stages and the [step of one call](state/services/client/call.md) |
+| `ports/` | What the client needs from outside, and the errors an adapter may raise |
+| `application/` | Connecting, reconnecting, sign-in and what a refusal means |
+| `transport/` | The WebSocket, HTTP and private file adapters |
+| `presentation/` | The method groups and `NessaClient` |
+| `composition/` | Picks the real adapters |
 
 The two HTTP ports, `ports/attachment-upload.ts` and `ports/mcp-resource-fetch.ts`,
 share these terms. An adapter rejects only when no answer arrived. The status
@@ -2532,7 +2532,7 @@ resource body only for a `200`, cut off one byte past `maxBytes`. The caller of 
 port decides what either means. After an abort, the ticket may
 or may not be spent. A ticket is a secret and is never logged.
 
-One import still breaks this: `presentation/nessa-client.ts` calls
+One import still breaks the rule: `presentation/nessa-client.ts` calls
 `composition/root.ts`. It goes when the client gets separate entrances
 ([plan](../design/features/client/calls.md#plan)).
 
