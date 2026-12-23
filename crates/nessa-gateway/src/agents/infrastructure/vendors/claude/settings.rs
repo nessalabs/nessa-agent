@@ -58,7 +58,7 @@ pub(crate) fn from_value(value: &Value) -> UserSettings {
         .flatten()
         .filter_map(|(name, value)| Some((name.clone(), text(value)?)))
         .collect();
-    let session = nessa_types::agents::vendors::claude::FORWARDED_SETTINGS
+    let session = nessa_agent_launch::vendors::claude::FORWARDED_SETTINGS
         .iter()
         .filter_map(|key| {
             let value = settings.get(*key)?;

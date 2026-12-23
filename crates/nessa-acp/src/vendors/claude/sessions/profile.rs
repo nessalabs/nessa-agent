@@ -141,7 +141,7 @@ pub(crate) fn forwarded_session_settings(
     config: &AcpConfig,
 ) -> impl Iterator<Item = (&String, &Value)> {
     config.provider_settings.session.iter().filter(|(key, _)| {
-        nessa_types::agents::vendors::claude::FORWARDED_SETTINGS.contains(&key.as_str())
+        nessa_agent_launch::vendors::claude::FORWARDED_SETTINGS.contains(&key.as_str())
     })
 }
 

@@ -39,7 +39,7 @@ flowchart LR
 - Where an agent keeps its own login is the agent program's knowledge. nessa-server
   looks it up and gives the gateway an environment that is ready to ask in.
 - Which of Claude's own settings a launch passes on is a value both sides read,
-  so it is in the shared agent facts.
+  so it is with the launch facts in `nessa-agent-launch`.
 
 ## Observations and assumptions
 
