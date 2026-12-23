@@ -121,7 +121,8 @@ impl Call<'_> {
                 &project,
                 &view,
             )
-            .await;
+            .await
+            .unwrap_or_default();
         }
         json(&result)
     }

@@ -1,6 +1,8 @@
 {
   "sharedErrorDetails": { "revision_moved": "GroupRevisionConflictDetails" },
-  "errorDetails": { "enterprise_refused": ["refusal"] },
+  "errorDetails": {
+    "enterprise_refused": { "shape": "EnterpriseRefusedDetails", "always": true }
+  },
   "methods": {
     "session.authenticate": { "changes": true, "repeat": "once" },
     "auth.session": { "changes": false, "repeat": "safe" },
@@ -506,21 +508,56 @@
     "issue.setSource": { "changes": true, "repeat": "once" },
     "issue.sync": { "changes": true, "repeat": "once" },
     "issue.readGithub": { "changes": false, "repeat": "safe" },
-    "issue.subscribe": { "changes": false, "repeat": "safe" },
-    "issue.page": { "changes": false, "repeat": "safe" },
-    "issue.unsubscribe": { "changes": false, "repeat": "safe" },
+    "issue.follow": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["follow_limit_reached", "issue_not_permitted"]
+    },
+    "issue.children": { "changes": false, "repeat": "safe" },
     "share.grant": { "changes": true, "repeat": "once" },
     "share.revoke": { "changes": true, "repeat": "once" },
     "share.list": { "changes": false, "repeat": "safe" },
     "share.received": { "changes": false, "repeat": "safe" },
     "share.chats": { "changes": false, "repeat": "safe" },
     "share.candidates": { "changes": false, "repeat": "safe" },
-    "org.keys": { "changes": false, "repeat": "safe" },
-    "org.attestGateway": { "changes": true, "repeat": "once" },
-    "org.attestSession": { "changes": true, "repeat": "once" },
-    "share.offer": { "changes": true, "repeat": "once" },
-    "share.offerRevoke": { "changes": true, "repeat": "safe", "ends": "offerId" },
-    "share.offers": { "changes": false, "repeat": "safe" },
+    "org.keys": { "changes": false, "repeat": "safe", "errors": [] },
+    "org.attestGateway": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "gateway_proof_invalid",
+        "not_a_member",
+        "offer_capacity",
+        "org_unavailable"
+      ]
+    },
+    "org.attestSession": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["no_offer", "not_a_member", "offer_capacity", "org_unavailable"]
+    },
+    "share.offer": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "not_a_member",
+        "not_registered",
+        "offer_capacity",
+        "org_unavailable",
+        "subject_not_found"
+      ]
+    },
+    "share.offerRevoke": {
+      "changes": true,
+      "repeat": "safe",
+      "ends": "offerId",
+      "errors": ["not_a_member", "offer_capacity", "offer_not_found", "org_unavailable"]
+    },
+    "share.offers": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["not_a_member", "org_unavailable"]
+    },
     "org.link": { "changes": true, "repeat": "once" },
     "org.gatewayProof": { "changes": true, "repeat": "once" },
     "org.unlink": { "changes": true, "repeat": "once" },

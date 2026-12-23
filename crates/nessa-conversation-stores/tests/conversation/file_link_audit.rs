@@ -3,6 +3,10 @@ use super::*;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_local_storage::{open, OpenMode};
+use nessa_sdk::domain::{
+    agent_execution::prompts::UploadedFileReference,
+    common::value_objects::{MediaType, Sha256Digest},
+};
 use serde_json::Value;
 use std::{io::Write, path::Path};
 
@@ -348,4 +352,75 @@ async fn a_directory_that_cannot_be_written_is_a_visible_audit_failure() {
         audit.record(linked(&["/tmp/a.pdf"], 110)).await,
         Err(ConversationError::Audit)
     ));
+}
+
+#[tokio::test]
+async fn spec_devrun_010_files_of_a_message_are_told_once_without_their_names() {
+    let root = tempfile::tempdir().unwrap();
+    let audit = DurableConversationFileLinkAudit::new(root.path().join("file-links")).unwrap();
+    let file = UploadedFileReference::new(
+        Sha256Digest::from_bytes([7; 32]),
+        MediaType::parse("text/plain").unwrap(),
+        5,
+        "salaries.txt".into(),
+    )
+    .unwrap();
+    let step = |stage, failure| InputFileAudit {
+        conversation: ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
+        organization: OrganizationId::new("org").unwrap(),
+        execution: "execution-1".into(),
+        lease: None,
+        attempt: "attempt-1".into(),
+        file: file.clone(),
+        stage,
+        destination: Some("/work/salaries.txt".into()),
+        delivered: false,
+        failure,
+        initiator: None,
+        observed_at_ms: 110,
+    };
+    let steps = [
+        (InputFileStage::Submitted, None, "submitted"),
+        (InputFileStage::Asked, None, "delivery_requested"),
+        (InputFileStage::Confirmed, None, "delivered"),
+        (
+            InputFileStage::Failed,
+            Some(UserFileError::Occupied),
+            "delivery_failed",
+        ),
+        (
+            InputFileStage::Cancelled,
+            Some(UserFileError::Cancelled),
+            "delivery_cancelled",
+        ),
+        (
+            InputFileStage::Uncertain,
+            Some(UserFileError::Uncertain),
+            "delivery_unconfirmed",
+        ),
+    ];
+    let told = nessa_telemetry::testing::told_lines_in(async {
+        for _ in 0..2 {
+            let named = linked(&["/Users/ada/report.pdf", "/tmp/plan.md"], 110);
+            audit.record(named).await.unwrap();
+        }
+        for (stage, failure, _) in steps {
+            audit.record_input(step(stage, failure)).await.unwrap();
+            audit.record_input(step(stage, failure)).await.unwrap();
+        }
+    })
+    .await;
+    let of = "conversation=00000000-0000-4000-8000-000000000001 turn=execution-1";
+    let mut expected = vec![format!("conversation.files_named {of} files=2")];
+    expected.extend(steps.map(|(_, failure, name)| {
+        let failure = failure.map_or(String::new(), |failure| {
+            format!(" failure={}", not_delivered(failure))
+        });
+        let delivery = match name {
+            "submitted" => "",
+            _ => " delivery=attempt-1",
+        };
+        format!("message_file.{name} {of}{delivery}{failure}")
+    }));
+    assert_eq!(told, expected);
 }

@@ -49,7 +49,7 @@ import {
   projectRules,
 } from "./conversation-validate.js"
 import { githubConnection } from "./github-validate.js"
-import { issueList, issuePage, issueSourceChangedFrame } from "./issue-validate.js"
+import { checkIssueSource, issueChildren, issueList } from "./issue-validate.js"
 import { mcpCallToolResult, mcpReadResourceResult } from "./mcp-app-validate.js"
 import { mcpServersInspectResult, mcpServersListResult } from "./mcp-servers-validate.js"
 import {
@@ -195,10 +195,10 @@ export const answerRules: AnswerRules = {
   "github.cancel": githubConnection,
   "github.disconnect": githubConnection,
   "github.liveEvents": githubConnection,
+  "issue.children": issueChildren,
   "issue.list": issueList,
-  "issue.page": issuePage,
-  "issue.readSource": issueSourceChangedFrame,
-  "issue.setSource": issueSourceChangedFrame,
+  "issue.readSource": checkIssueSource,
+  "issue.setSource": checkIssueSource,
   "issue.slot": issueSlot,
   "mcpServers.list": mcpServersListResult,
   "mcpServers.inspect": mcpServersInspectResult,

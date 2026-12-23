@@ -100,7 +100,7 @@ test("the panel has its own owner, and the window's owner is not it", () => {
 })
 
 test("the issue feed and the agent catalogue have one owner per window", () => {
-  const issues = "c.subscriptions.issues(null)"
+  const issues = "c.issues.follow({}, { signal })"
   assert.match(
     streamOwnerViolations("src/desktop/home/adapters/feed.ts", issues).join("\n"),
     /issue feed, which src\/desktop\/issues\/adapters\/gateway\/issue-gateway\.ts already owns/,

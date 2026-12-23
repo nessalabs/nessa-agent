@@ -4897,6 +4897,7 @@ dependencies = [
  "nessa-gateway-frame",
  "nessa-gateway-machines",
  "nessa-gateway-people",
+ "nessa-gateway-sessions",
  "nessa-gateway-work",
  "nessa-github",
  "nessa-github-https",
@@ -4934,7 +4935,6 @@ dependencies = [
  "nessa-vault",
  "nessa-webhooks",
  "rcgen",
- "regex",
  "reqwest 0.13.4",
  "ring",
  "rustls",
@@ -5118,6 +5118,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]
@@ -5130,12 +5131,19 @@ dependencies = [
  "nessa-conversation",
  "nessa-conversation-stores",
  "nessa-gateway-frame",
+ "nessa-gateway-frame-core",
  "nessa-gateway-sessions",
+ "nessa-local-storage",
  "nessa-product-values",
  "nessa-protocol",
  "nessa-session-view",
  "nessa-types",
+ "serde",
+ "serde_json",
+ "tempfile",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
  "uuid",
 ]
 

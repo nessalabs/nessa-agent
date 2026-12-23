@@ -1196,9 +1196,10 @@ mod tests {
 
     use super::{OpenedReplica, SharedChats};
     use crate::app::dependencies::RuntimeDependencies;
-    use crate::conversation::application::ConversationLimits;
+    use crate::conversation::application::{AccessAction, ConversationLimits};
     use crate::product::conversation::dispatch;
-    use crate::product::{ProductDependencies, ProductRouteState};
+    use crate::product::{ChatAccess, ProductDependencies, ProductRouteState};
+    use nessa_gateway_frame::{testing::admitted, AdmittedAs};
 
     fn summary(id: &str) -> ConversationSummary {
         ConversationSummary {
@@ -1679,6 +1680,39 @@ mod tests {
         .await;
         assert!(!created.ok);
         assert_eq!(created.error.unwrap().code, "capabilities_refused");
+
+        let door = ChatAccess::over(state.clone());
+        let chat = ConversationId::new(&id).unwrap();
+        for when_deleted in [AccessAction::Act, AccessAction::Erase] {
+            for (admitted_as, code) in [
+                (AdmittedAs::Owner, "capabilities_refused"),
+                (
+                    AdmittedAs::Grant {
+                        receiver: "phone".to_owned(),
+                        policy_revision: 1,
+                    },
+                    "forbidden",
+                ),
+                (
+                    AdmittedAs::Share {
+                        person: "ada".to_owned(),
+                    },
+                    "forbidden",
+                ),
+            ] {
+                let caller = admitted(session.clone(), admitted_as);
+                let opened = door
+                    .open(
+                        "conversation.rename",
+                        &caller,
+                        &chat,
+                        "change-1".to_owned(),
+                        when_deleted,
+                    )
+                    .await;
+                assert_eq!(opened, Err(code));
+            }
+        }
 
         let earlier = ask(
             &state,

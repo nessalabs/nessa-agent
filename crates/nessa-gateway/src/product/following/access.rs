@@ -1,3 +1,4 @@
+use super::issues::Board;
 use crate::product::{artifacts::own_session, socket::admit_now, state::ProductRouteState};
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
@@ -5,11 +6,17 @@ use nessa_gateway_follows::{Access, NotRead, Refusal};
 use nessa_product_values::{ErrorCode, SharedRefusal};
 use tokio::sync::SemaphorePermit;
 
+pub(super) enum Also {
+    Nothing,
+    OwnSession,
+    Board(Box<Board>),
+}
+
 pub(super) struct SessionAccess {
     pub state: ProductRouteState,
     pub session: AuthenticatedSession,
     pub method: &'static str,
-    pub own: bool,
+    pub also: Also,
 }
 
 #[async_trait]
@@ -21,10 +28,14 @@ impl Access for SessionAccess {
         let session = admit_now(&self.state, &self.session, self.method)
             .await
             .map_err(not_admitted)?;
-        if self.own {
-            own_session(&self.state, &session)
+        match &self.also {
+            Also::Nothing => {}
+            Also::OwnSession => own_session(&self.state, &session)
                 .await
-                .map_err(not_admitted)?;
+                .map_err(not_admitted)?,
+            Also::Board(board) => {
+                board.access(&session).await?;
+            }
         }
         Ok(session)
     }

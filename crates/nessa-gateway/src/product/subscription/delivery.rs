@@ -20,7 +20,7 @@ use nessa_protocol::product::generated::{
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use nessa_timer::clock::Instant;
 use serde_json::Value;
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::{oneshot, Notify, OwnedSemaphorePermit};
 
 /// The deadline the writer keeps for a frame, and whether it is the last.
@@ -63,58 +63,6 @@ struct Offered {
     written: oneshot::Sender<()>,
     // The subscribe request's socket slot, held until its reply is written.
     slot: Option<Arc<OwnedSemaphorePermit>>,
-    owed: Option<Owed>,
-}
-
-/// One admitted request that a subscription's task answers, owed exactly one
-/// answer. Whatever ends it unanswered (its subscription retired or ended,
-/// its task gone, its answer withdrawn before the writer took it) drops it,
-/// and a dropped `Owed` answers with its refusal through a place of its own.
-/// The writer taking the answer pays it. So no admitted request is left
-/// without an answer while the socket stays open.
-pub(in crate::product) struct Owed {
-    deliveries: Weak<SubscriptionDeliveries>,
-    unanswered: Option<OutgoingMessage>,
-    reply_by: Instant,
-    slot: Option<Arc<OwnedSemaphorePermit>>,
-}
-
-impl Owed {
-    /// `unanswered` is sent, by `reply_by`, if nothing else answers.
-    pub fn new(
-        deliveries: &Arc<SubscriptionDeliveries>,
-        unanswered: OutgoingMessage,
-        reply_by: Instant,
-        slot: Arc<OwnedSemaphorePermit>,
-    ) -> Self {
-        Self {
-            deliveries: Arc::downgrade(deliveries),
-            unanswered: Some(unanswered),
-            reply_by,
-            slot: Some(slot),
-        }
-    }
-
-    pub fn reply_by(&self) -> Instant {
-        self.reply_by
-    }
-
-    /// The writer took its answer: nothing more is owed.
-    fn paid(mut self) -> Option<Arc<OwnedSemaphorePermit>> {
-        self.unanswered = None;
-        self.slot.take()
-    }
-}
-
-impl Drop for Owed {
-    fn drop(&mut self) {
-        let Some(unanswered) = self.unanswered.take() else {
-            return;
-        };
-        if let Some(deliveries) = self.deliveries.upgrade() {
-            deliveries.answer(unanswered, self.reply_by, self.slot.take());
-        }
-    }
 }
 
 const ANSWER: &str = "answer-";
@@ -204,29 +152,6 @@ impl SubscriptionDeliveries {
         deadline: Deadline,
         slot: Option<Arc<OwnedSemaphorePermit>>,
     ) -> oneshot::Receiver<()> {
-        self.offered(id, outgoing, deadline, slot, None)
-    }
-
-    /// Offer `id`'s answer to the request `owed` stands for. Never written,
-    /// `owed` answers it instead.
-    pub fn offer_owed(
-        &self,
-        id: &str,
-        outgoing: Outgoing,
-        deadline: Deadline,
-        owed: Owed,
-    ) -> oneshot::Receiver<()> {
-        self.offered(id, outgoing, deadline, None, Some(owed))
-    }
-
-    fn offered(
-        &self,
-        id: &str,
-        outgoing: Outgoing,
-        deadline: Deadline,
-        slot: Option<Arc<OwnedSemaphorePermit>>,
-        owed: Option<Owed>,
-    ) -> oneshot::Receiver<()> {
         let (written, receiver) = oneshot::channel();
         let offered = Offered {
             outgoing,
@@ -234,7 +159,6 @@ impl SubscriptionDeliveries {
             deadline,
             written,
             slot,
-            owed,
         };
         let mut state = self.lock();
         let order = state.order.wrapping_add(1);
@@ -270,7 +194,6 @@ impl SubscriptionDeliveries {
                 deadline: Deadline::Last(reply_by),
                 written,
                 slot,
-                owed: None,
             }),
             in_flight: None,
         });
@@ -334,7 +257,7 @@ impl SubscriptionDeliveries {
             deadline: offered.deadline,
             written: Written {
                 sender: offered.written,
-                _slot: offered.slot.or_else(|| offered.owed.and_then(Owed::paid)),
+                _slot: offered.slot,
             },
         })
     }
@@ -514,76 +437,6 @@ mod tests {
         deliveries.sent(&terminal.id, terminal.deadline.last());
         assert_eq!(deliveries.deadline(), None);
         assert_eq!(deliveries.places(), 0);
-    }
-
-    async fn owed(deliveries: &Arc<SubscriptionDeliveries>, request: &str) -> Owed {
-        let permit = Arc::new(tokio::sync::Semaphore::new(1))
-            .acquire_owned()
-            .await
-            .unwrap();
-        Owed::new(
-            deliveries,
-            OutgoingMessage::Response(ResponseFrame::failure(request, "unknown", "unknown")),
-            Instant::now() + std::time::Duration::from_secs(1),
-            Arc::new(permit),
-        )
-    }
-
-    fn answered(frame: &SubscriptionFrame) -> &str {
-        let OutgoingMessage::Response(response) = &frame.message else {
-            panic!("a response")
-        };
-        &response.id
-    }
-
-    #[tokio::test]
-    async fn an_owed_answer_its_subscription_ended_before_the_writer_took_answers_itself() {
-        let deliveries = Arc::new(deliveries());
-        assert!(deliveries.reserve("1"));
-        let reply = OutgoingMessage::Response(ResponseFrame::failure("page", "x", "x"));
-        let owed_reply = owed(&deliveries, "page").await;
-        let _offer = deliveries.offer_owed(
-            "1",
-            Outgoing::Reply(reply),
-            Deadline::Reply(owed_reply.reply_by()),
-            owed_reply,
-        );
-        deliveries.retire("1");
-        let frame = deliveries.take().expect("the owed answer");
-        assert_eq!(answered(&frame), "page");
-        assert!(frame.deadline.last(), "its place ends once written");
-        deliveries.sent(&frame.id, frame.deadline.last());
-        assert!(deliveries.take().is_none());
-        assert_eq!(deliveries.places(), 0);
-        drop(owed(&deliveries, "held").await);
-        assert_eq!(answered(&deliveries.take().unwrap()), "held");
-        let gone = owed(&deliveries, "late").await;
-        let _late = deliveries.offer_owed(
-            "9",
-            Outgoing::Reply(OutgoingMessage::Response(ResponseFrame::failure(
-                "late", "x", "x",
-            ))),
-            Deadline::None,
-            gone,
-        );
-        assert_eq!(answered(&deliveries.take().unwrap()), "late");
-    }
-
-    #[tokio::test]
-    async fn an_owed_answer_the_writer_took_is_paid_and_a_closed_socket_owes_nothing() {
-        let deliveries = Arc::new(deliveries());
-        assert!(deliveries.reserve("1"));
-        let reply = OutgoingMessage::Response(ResponseFrame::failure("page", "x", "x"));
-        let owed_reply = owed(&deliveries, "page").await;
-        let _offer = deliveries.offer_owed("1", Outgoing::Reply(reply), Deadline::None, owed_reply);
-        let frame = deliveries.take().unwrap();
-        deliveries.retire("1");
-        drop(frame);
-        assert!(deliveries.take().is_none(), "answered once");
-        let held = owed(&deliveries, "held").await;
-        deliveries.close();
-        drop(held);
-        assert!(deliveries.take().is_none());
     }
 
     #[test]

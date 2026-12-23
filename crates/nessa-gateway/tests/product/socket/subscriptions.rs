@@ -1397,7 +1397,6 @@ async fn each_unsubscribe_stops_only_its_own_kind() {
     let id = client.subscribe("subscribe", &fixture.id).await;
     client.next().await;
     for (method, stops) in [
-        ("issue.unsubscribe", false),
         ("conversation.unsubscribe", true),
     ] {
         client.send(method, method, json!({"subscriptionId": id}));

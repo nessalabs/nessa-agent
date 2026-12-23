@@ -7,26 +7,35 @@ publish = false
 description = "The gateway's handlers for sessions and the projects they are in"
 
 [features]
-contract-tests = ["dep:nessa-auth"]
+contract-tests = []
 
 [dependencies]
 nessa-session-view = { path = "../nessa-session-view" }
 nessa-artifacts = { path = "../nessa-artifacts" }
-nessa-auth = { path = "../nessa-auth", optional = true }
+nessa-auth = { path = "../nessa-auth" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-protocol = { path = "../nessa-protocol" }
 async-trait = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
 
 [dev-dependencies]
-nessa-auth = { path = "../nessa-auth" }
-nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
+nessa-conversation = { path = "../nessa-conversation", features = [
+    "contract-tests",
+    "test-support",
+] }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
+nessa-gateway-frame-core = { path = "../nessa-gateway-frame-core" }
 nessa-gateway-sessions = { path = ".", features = ["contract-tests"] }
 nessa-types = { path = "../nessa-types" }
-tokio = { version = "1", features = ["macros", "rt"] }
+nessa-local-storage = { path = "../nessa-local-storage" }
+tempfile = "3"
+tracing-subscriber = { version = "0.3", features = ["fmt"] }
+tokio = { version = "1", features = ["macros", "rt", "test-util", "time"] }
 uuid = { version = "1", features = ["v4"] }
 
 [lints]

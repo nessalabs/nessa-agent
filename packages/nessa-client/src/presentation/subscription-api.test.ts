@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest"
 import {
   createSubscriptionApi,
   orderedEvents,
-  sideEvents,
   type SubscriptionPort,
 } from "./subscription-api.js"
 import type { ConnectionState } from "../application/managed-session.js"
@@ -222,11 +221,7 @@ describe("subscription API", () => {
     await bothAdmitted
     for (
       let count = 0;
-      count <
-      subscriptionLimits.conversationTargets +
-        subscriptionLimits.listTargets +
-        subscriptionLimits.issueTargets +
-        2;
+      count < subscriptionLimits.conversationTargets + subscriptionLimits.listTargets + 2;
       count++
     ) {
       // Empty filtered batches still introduce identities and must be bounded.
@@ -732,13 +727,8 @@ describe("subscription API", () => {
   })
 
   it("keeps every change frame of an opening subscription and only the latest of a whole-state one", () => {
-    const changes = [
-      ProductEvent.ConversationEvents,
-      ProductEvent.IssueChanged,
-      ProductEvent.ConversationListed,
-    ]
+    const changes = [ProductEvent.ConversationEvents, ProductEvent.ConversationListed]
     for (const event of changes) expect(orderedEvents.has(event)).toBe(true)
-    for (const event of sideEvents) expect(orderedEvents.has(event)).toBe(false)
     expect(orderedEvents.has(ProductEvent.ConversationView)).toBe(false)
   })
 

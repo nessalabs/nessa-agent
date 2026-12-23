@@ -2,12 +2,6 @@ import type { RpcRequester } from "../ports/session-port.js"
 import type { ConnectionState } from "../application/managed-session.js"
 import { ProductEvent, ProductMethod, subscriptionLimits } from "../generated/product.js"
 import type {
-  IssueChanged,
-  IssueSourceChanged,
-  IssueCounts,
-  IssueGithubChanged,
-  IssueCursor,
-  WorkOwner,
   ConversationListResult,
   ConversationSubscriptionEnded,
   ConversationView,
@@ -27,13 +21,6 @@ import {
   eventsFrame,
   eventSubscribeOptions,
 } from "../protocol/subscription-validate.js"
-import {
-  issueChangedFrame,
-  issueCountsFrame,
-  issueGithubChangedFrame,
-  issueSourceChangedFrame,
-  issueSubscribeResult,
-} from "../protocol/issue-validate.js"
 import { createSubscriptionGate } from "./subscription-gate.js"
 import { checkedRequests } from "./checked-requests.js"
 import { checkedEvent } from "../protocol/product-shape.js"
@@ -77,50 +64,11 @@ export type EventSubscriptionHandlers = {
   ended(end: SubscriptionEnd): void
 }
 
-/** One `issue.changed` frame: the project's issues past `after`, lowest change number first. */
-export type IssueChangesFrame = Omit<IssueChanged, "subscriptionId">
-
-/** Ordered change frames of one project's issues, and how the feed ended. */
-export type IssueFeedHandlers = {
-  /** Apply each frame in order; a frame whose `after` is not the cursor held means one is missing. */
-  changes(frame: IssueChangesFrame): void
-  /** Called once; nothing of the subscription follows. `refused` with
-   * `issue_not_permitted` means the project is no longer the caller's: let
-   * go of what is held and do not follow it again. */
-  ended(end: SubscriptionEnd): void
-  /** Where the project takes its issues from changed, or a sync of it
-   * started or ended. Each frame is the latest state, not every step. */
-  sourceChanged?(frame: IssueSourceFrame): void
-  /** On a feed of every project: each project's open count, as a whole list
-   * that replaces the last one. */
-  counts?(frame: IssueCountsFrame): void
-  /** The gateway read an issue's linked GitHub work again and it changed:
-   * a sheet showing it reads it again with `issues.readGithub`. */
-  githubChanged?(frame: IssueGithubFrame): void
-}
-
-/** One `issue.sourceChanged` frame. */
-export type IssueSourceFrame = Omit<IssueSourceChanged, "subscriptionId">
-
-/** One `issue.counts` frame. */
-export type IssueCountsFrame = Omit<IssueCounts, "subscriptionId">
-/** One `issue.githubChanged` frame. */
-export type IssueGithubFrame = Omit<IssueGithubChanged, "subscriptionId">
-
 /** A live subscription on this connection. */
 export interface Subscription {
   readonly id: string
   /** Stop it. Nothing of it is delivered once this is called. */
   close(): Promise<void>
-}
-
-/** An issue feed, with where it opened: frames follow `head`, or the
- * `after` it was opened with when `resumed`. */
-export interface IssueFeedSubscription extends Subscription {
-  readonly head: IssueCursor
-  /** true: what the caller held from this project stays valid and frames
-   * follow its `after`. false: page a new copy with `issues.page`. */
-  readonly resumed: boolean
 }
 
 export interface SubscriptionApi {
@@ -146,15 +94,6 @@ export interface SubscriptionApi {
     handlers: ListSubscriptionHandlers,
     options?: { archived?: boolean; signal?: AbortSignal },
   ): Promise<Subscription>
-  /** Follow one project's issues, or every project's when `projectId` is
-   * null: the change feed from its head, or from `after` when that still
-   * resumes. Page the snapshot with `issues.page` on the subscription this
-   * answers. */
-  issues(
-    projectId: string | null,
-    handlers: IssueFeedHandlers,
-    options?: { after?: IssueCursor; owner?: WorkOwner; signal?: AbortSignal },
-  ): Promise<IssueFeedSubscription>
 }
 
 /** What the API needs of the managed session: requests, events, and its state. */
@@ -165,8 +104,6 @@ export interface SubscriptionPort extends RpcRequester {
 
 type Live = {
   event: string
-  /** Other events of the same subscription, each frame the latest state. */
-  sides?: readonly { event: string; check(payload: unknown): () => void }[]
   /** The method that stops it: the one beside the method that made it. */
   stop: string
   /** Check a frame; the returned delivery hands it to the caller. */
@@ -177,8 +114,6 @@ type Live = {
 /** What arrived for an identity before its open registered it. */
 type Unclaimed = {
   frame?: { event: string; payload: unknown }
-  /** The latest frame of each side event, kept apart so it never replaces the main one. */
-  sides?: Map<string, unknown>
   batches?: { event: string; payload: unknown }[]
   end?: SubscriptionEnd
 }
@@ -186,15 +121,7 @@ type Unclaimed = {
 /** Events whose frames are changes: each one is kept, in order. */
 export const orderedEvents: ReadonlySet<string> = new Set([
   ProductEvent.ConversationEvents,
-  ProductEvent.IssueChanged,
   ProductEvent.ConversationListed,
-])
-
-/** Events that are a subscription's second, latest-state stream. */
-export const sideEvents: ReadonlySet<string> = new Set([
-  ProductEvent.IssueSourceChanged,
-  ProductEvent.IssueCounts,
-  ProductEvent.IssueGithubChanged,
 ])
 
 export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
@@ -221,9 +148,7 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
   let opening = 0
   const unclaimed = new Map<string, Unclaimed>()
   const maxUnclaimedIdentities =
-    subscriptionLimits.conversationTargets +
-    subscriptionLimits.listTargets +
-    subscriptionLimits.issueTargets
+    subscriptionLimits.conversationTargets + subscriptionLimits.listTargets
   let unclaimedBatches = 0
   let openingFailure: SubscriptionEnd | undefined
   const failOpening = (reason: "lagging" | "invalid_frame") => {
@@ -278,14 +203,12 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
           // validate a frame later, and malformed payloads cannot consume its budget.
           const checked = checkedEvent(event, payload)
           batch =
-            event === ProductEvent.IssueChanged
-              ? issueChangedFrame(payload)
-              : event === ProductEvent.ConversationEvents
-                ? (eventsFrame(payload) satisfies Omit<
-                    ConversationEvents,
-                    "subscriptionId"
-                  >)
-                : (checked as object)
+            event === ProductEvent.ConversationEvents
+              ? (eventsFrame(payload) satisfies Omit<
+                  ConversationEvents,
+                  "subscriptionId"
+                >)
+              : (checked as object)
         } catch {
           failOpening("invalid_frame")
           return
@@ -302,20 +225,13 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
         return
       }
       const held = hold(id)
-      if (held && held.end === undefined) {
-        if (sideEvents.has(event)) (held.sides ??= new Map()).set(event, payload)
-        else held.frame = { event, payload }
-      }
+      if (held && held.end === undefined) held.frame = { event, payload }
       return
     }
-    const check =
-      entry.event === event
-        ? entry.check
-        : entry.sides?.find((side) => side.event === event)?.check
-    if (!check) return
+    if (entry.event !== event) return
     let deliver: () => void
     try {
-      deliver = check(checkedEvent(event, payload))
+      deliver = entry.check(checkedEvent(event, payload))
     } catch {
       live.delete(id)
       void unsubscribe(id, entry.stop)
@@ -333,18 +249,6 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
   session.onEvent(ProductEvent.ConversationListed, (payload) =>
     route(ProductEvent.ConversationListed, payload),
   )
-  session.onEvent(ProductEvent.IssueChanged, (payload) =>
-    route(ProductEvent.IssueChanged, payload),
-  )
-  session.onEvent(ProductEvent.IssueSourceChanged, (payload) =>
-    route(ProductEvent.IssueSourceChanged, payload),
-  )
-  session.onEvent(ProductEvent.IssueCounts, (payload) =>
-    route(ProductEvent.IssueCounts, payload),
-  )
-  session.onEvent(ProductEvent.IssueGithubChanged, (payload) =>
-    route(ProductEvent.IssueGithubChanged, payload),
-  )
   const onEnded = (payload: unknown) => {
     let ended: ConversationSubscriptionEnded
     try {
@@ -360,7 +264,6 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
     finish(subscriptionId, end)
   }
   session.onEvent(ProductEvent.ConversationSubscriptionEnded, onEnded)
-  session.onEvent(ProductEvent.IssueSubscriptionEnded, onEnded)
   session.onState((state) => {
     if (state.status === "connected") return
     connection += 1
@@ -370,22 +273,19 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
     for (const id of [...live.keys()]) finish(id, { reason: "disconnected" })
   })
 
-  async function open<A extends { subscriptionId: string } = { subscriptionId: string }>(
+  async function open(
     method: string,
     params: unknown,
     entry: Live,
     signal: AbortSignal | undefined,
-    answered: (value: unknown) => A = subscribeResult as unknown as (value: unknown) => A,
-  ): Promise<Subscription & Omit<A, "subscriptionId">> {
+  ): Promise<Subscription> {
     const on = connection
     let subscriptionId: string
-    let answer: A
     let held: Unclaimed | undefined
     let failed: SubscriptionEnd | undefined
     opening += 1
     try {
-      answer = answered(await session.request(method, params))
-      subscriptionId = answer.subscriptionId
+      ;({ subscriptionId } = subscribeResult(await session.request(method, params)))
       held = unclaimed.get(subscriptionId)
       unclaimed.delete(subscriptionId)
       unclaimedBatches -= held?.batches?.length ?? 0
@@ -398,18 +298,17 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
         openingFailure = undefined
       }
     }
-    const { subscriptionId: _id, ...opened } = answer
     if (on !== connection) {
       // Answered just before that connection was lost.
       queueMicrotask(() => entry.ended({ reason: "disconnected" }))
-      return { ...opened, id: subscriptionId, close: async () => undefined }
+      return { id: subscriptionId, close: async () => undefined }
     }
     if (failed) {
       // An early frame cannot yet be attributed to its unanswered open. End
       // every affected open honestly and release the actual identity it returns.
       entry.ended(failed)
       await unsubscribe(subscriptionId, entry.stop)
-      return { ...opened, id: subscriptionId, close: async () => undefined }
+      return { id: subscriptionId, close: async () => undefined }
     }
     live.set(subscriptionId, entry)
     // What arrived with the answer, in the order it came; nothing of an open
@@ -421,12 +320,9 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
     }
     if (held?.frame) route(held.frame.event, held.frame.payload)
     for (const batch of held?.batches ?? []) route(batch.event, batch.payload)
-    for (const [event, payload] of held?.sides ?? [])
-      if (live.has(subscriptionId)) route(event, payload)
     // A held frame that failed its checks has ended it already.
     if (held?.end && live.has(subscriptionId)) finish(subscriptionId, held.end)
     return {
-      ...opened,
       id: subscriptionId,
       close: async () => {
         if (live.get(subscriptionId) !== entry) return
@@ -503,55 +399,6 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
             ended: (end) => handlers.ended(end),
           },
           options.signal,
-        ),
-      )
-    },
-    issues: (projectId, handlers, options = {}) => {
-      if (projectId !== null && projectId.length === 0)
-        return Promise.reject(new TypeError("Invalid project ID"))
-      const whose = options.owner ? `${options.owner.kind}:${options.owner.id}@` : ""
-      return gated(`issues:${whose}${projectId ?? "*"}`, options.signal, () =>
-        open(
-          ProductMethod.IssueSubscribe,
-          {
-            ...(options.owner === undefined ? {} : { owner: options.owner }),
-            ...(projectId === null ? {} : { projectId }),
-            ...(options.after === undefined ? {} : { after: options.after }),
-          },
-          {
-            event: ProductEvent.IssueChanged,
-            stop: ProductMethod.IssueUnsubscribe,
-            check: (payload) => {
-              const frame = issueChangedFrame(payload)
-              return () => handlers.changes(frame)
-            },
-            sides: [
-              {
-                event: ProductEvent.IssueSourceChanged,
-                check: (payload) => {
-                  const frame = issueSourceChangedFrame(payload)
-                  return () => handlers.sourceChanged?.(frame)
-                },
-              },
-              {
-                event: ProductEvent.IssueCounts,
-                check: (payload) => {
-                  const frame = issueCountsFrame(payload)
-                  return () => handlers.counts?.(frame)
-                },
-              },
-              {
-                event: ProductEvent.IssueGithubChanged,
-                check: (payload) => {
-                  const frame = issueGithubChangedFrame(payload)
-                  return () => handlers.githubChanged?.(frame)
-                },
-              },
-            ],
-            ended: (end) => handlers.ended(end),
-          },
-          options.signal,
-          issueSubscribeResult,
         ),
       )
     },
