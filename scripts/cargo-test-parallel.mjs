@@ -161,9 +161,11 @@ export function partitionExecutables(executables, metadata) {
     )
   // The conversation crate's own library tests run beside the server's
   // conversation cases: they were those cases before the crate was split out.
-  const conversation = ["nessa-conversation", "nessa-conversation-stores"].flatMap(
-    (name) => libraryExecutables(executables, metadata, name),
-  )
+  const conversation = [
+    "nessa-conversation",
+    "nessa-conversation-local",
+    "nessa-conversation-stores",
+  ].flatMap((name) => libraryExecutables(executables, metadata, name))
   // nessa-server's library is composition only now; its tests were ordinary
   // server cases before the gateway was split out, so they run with the others.
   const composition = libraryExecutables(executables, metadata, "nessa-server")

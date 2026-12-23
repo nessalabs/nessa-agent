@@ -421,7 +421,7 @@ async fn a_relay_that_cannot_be_bound_leaves_mcp_servers_off() {
     nessa_local_storage::create_directory(socket.parent().unwrap()).unwrap();
     std::fs::write(&socket, b"not a socket").unwrap();
     assert_eq!(
-        crate::mcp_servers::infrastructure::bind(&socket)
+        nessa_conversation_local::mcp_servers::relay_socket::bind(&socket)
             .await
             .unwrap_err()
             .kind(),
@@ -751,7 +751,8 @@ async fn composed_settings_publish_privately_under_the_lock_and_audit_without_va
     use super::settings;
     use crate::mcp_servers::application::{McpServerInitiator, McpServerSettingsError};
     use crate::mcp_servers::domain::{ServerEdit, ServerSave, MANAGED_SERVER_NAME};
-    use crate::mcp_servers::infrastructure::{ConfigFiles, OsConfigFiles};
+    use crate::mcp_servers::infrastructure::ConfigFiles;
+    use nessa_conversation_local::mcp_servers::OsConfigFiles;
     use std::io::Write;
     use std::os::unix::fs::PermissionsExt;
     let root = tempfile::tempdir().unwrap();
@@ -993,7 +994,7 @@ fn saved(name: &str, args: Vec<String>) -> crate::mcp_servers::domain::ServerEdi
 /// The real file and its lock, with each read counted and the next publish
 /// held until it is let go.
 struct Held {
-    files: crate::mcp_servers::infrastructure::OsConfigFiles,
+    files: nessa_conversation_local::mcp_servers::OsConfigFiles,
     reads: std::sync::atomic::AtomicUsize,
     publishing: std::sync::atomic::AtomicBool,
     gate: std::sync::Mutex<Option<std::sync::mpsc::Receiver<()>>>,
@@ -1001,7 +1002,7 @@ struct Held {
 impl Held {
     fn new(path: PathBuf) -> Arc<Self> {
         Arc::new(Self {
-            files: crate::mcp_servers::infrastructure::OsConfigFiles::new(path),
+            files: nessa_conversation_local::mcp_servers::OsConfigFiles::new(path),
             reads: Default::default(),
             publishing: Default::default(),
             gate: Default::default(),
@@ -1509,7 +1510,7 @@ fn spec_devrun_010_a_server_saved_but_held_back_is_not_told_as_in_use() {
         McpServerAction, McpServerAudit, McpServerAuditPhase, McpServerAuditRecord, McpServerCause,
         McpServerChangeRequest, McpServerOutcome,
     };
-    use crate::mcp_servers::infrastructure::DurableMcpServerAudit;
+    use nessa_conversation_local::mcp_servers::DurableMcpServerAudit;
     let root = tempfile::tempdir().unwrap();
     let audit = DurableMcpServerAudit::new(
         root.path().join("audit"),
@@ -1571,7 +1572,7 @@ fn a_stopping_record_says_the_server_was_not_started() {
         McpServerAction, McpServerAudit, McpServerAuditPhase, McpServerAuditRecord, McpServerCause,
         McpServerChangeRequest, McpServerOutcome,
     };
-    use crate::mcp_servers::infrastructure::DurableMcpServerAudit;
+    use nessa_conversation_local::mcp_servers::DurableMcpServerAudit;
     let root = tempfile::tempdir().unwrap();
     let audit = root.path().join("audit");
     DurableMcpServerAudit::new(
@@ -1723,7 +1724,8 @@ async fn a_fallback_path_that_is_not_utf8_composes_no_settings() {
 /// end, and refused as not a regular file when one is there.
 #[test]
 fn a_lock_that_is_not_a_regular_file_is_refused_without_blocking() {
-    use crate::mcp_servers::infrastructure::{ConfigFiles, OsConfigFiles};
+    use crate::mcp_servers::infrastructure::ConfigFiles;
+    use nessa_conversation_local::mcp_servers::OsConfigFiles;
     use std::os::unix::{ffi::OsStrExt, fs::OpenOptionsExt};
     let root = tempfile::tempdir().unwrap();
     let config_path = root.path().join("config.json");

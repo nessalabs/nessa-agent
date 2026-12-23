@@ -19,7 +19,8 @@ target name and kind, and require exactly one library executable. The four seede
 cases run together in the existing `remaining` job, alongside the other
 executables and all doctests. The two server jobs run complementary cases
 on separate Windows runners: names containing `conversation::`, and all other
-ordinary names. The `nessa-conversation` and `nessa-conversation-stores` libraries'
+ordinary names. The `nessa-conversation`, `nessa-conversation-local` and
+`nessa-conversation-stores` libraries'
 tests, once those conversation cases, run in `server-conversation` too, matched
 by package ID and kind. The `nessa-server` library's tests, now composition only, run in
 `server-other` the same way. All three jobs discover the complete server registry and validate all three actual
