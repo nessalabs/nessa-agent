@@ -177,6 +177,39 @@ describe("a call from a plugin's page", () => {
     await expect(upload).rejects.toMatchObject({ applied: "unknown" })
   })
 
+  it("[PAGECLIENT-007|test|upload-refusal-named] says of a refused last piece only what the gateway said", async () => {
+    const { nessa, said, answer, refuse } = page()
+    const upload = nessa.client.files.upload({
+      ticket,
+      mimeType: held.mimeType,
+      bytes: new Blob([new Uint8Array(40_000)]),
+    })
+    await vi.waitFor(() => expect(said).toHaveLength(1))
+    answer(0, { received: 32_768, digest: null, mimeType: null, size: null })
+    await vi.waitFor(() => expect(said).toHaveLength(2))
+    refuse(1, { code: "upload_failed", applied: "unknown" })
+    await expect(upload).rejects.toMatchObject({
+      code: "upload_unresolved",
+      applied: "unknown",
+    })
+  })
+
+  it("[PAGECLIENT-007|test|uploads-in-pieces] lets the window forget the piece when the upload is given up", async () => {
+    const { nessa, said } = page()
+    const giveUp = new AbortController()
+    const upload = nessa.client.files.upload(
+      { ticket, mimeType: held.mimeType, bytes: new Blob(["x"]) },
+      { signal: giveUp.signal },
+    )
+    await vi.waitFor(() => expect(said).toHaveLength(1))
+    giveUp.abort()
+    await expect(upload).rejects.toMatchObject({
+      reason: "cancelled",
+      applied: "unknown",
+    })
+    expect(said[1]?.method).toBe("nessa/forget")
+  })
+
   it("[PAGECLIENT-007|test|reads-back-checked] reads a file in ranges, and hands over only the one named", async () => {
     const bytes = new Uint8Array(32_768 + 3).fill(7)
     const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))
@@ -212,8 +245,9 @@ describe("a call from a plugin's page", () => {
         bytes: new Blob(["x"]),
       })
       await vi.waitFor(() => expect(said).toHaveLength(1))
-      refuse(0, { code })
+      refuse(0, { code, applied: "no" })
       const cause = await upload.catch((error: unknown) => error)
+      expect(cause).toMatchObject({ method: "attachment.write", applied: "no" })
       expect(nessa.refusal(cause)).toBe(code)
     },
   )
