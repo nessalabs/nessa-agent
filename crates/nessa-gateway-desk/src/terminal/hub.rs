@@ -1474,11 +1474,15 @@ impl TerminalHub {
             if !live.views.contains_key(&key) && live.views.len() >= MAX_VIEWS_PER_TERMINAL {
                 return Err(TerminalError::Limit);
             }
-            link.out.shows_again(id, view);
-            live.running.send(EngineCommand::Attach {
+            let unheard = link.out.shows_again(id, view);
+            let attached = live.running.send(EngineCommand::Attach {
                 key: key.clone(),
                 out: link.out.clone(),
-            })?;
+            });
+            if let Err(refused) = attached {
+                link.out.end(unheard);
+                return Err(refused);
+            }
             live.views.insert(key.clone(), fit);
             // Nobody sizes it (its owner closed, or it was never focused):
             // this view does, so a pane that comes back after its old view

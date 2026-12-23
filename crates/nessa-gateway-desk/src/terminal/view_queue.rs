@@ -47,15 +47,19 @@ impl ViewSender {
         }
     }
 
-    pub(super) fn shows_again(&self, terminal: &str, view: &str) {
-        self.endings.held().retain(|signal| match signal {
-            TerminalSignal::Output {
-                terminal_id,
-                view_id,
-                ..
-            } => terminal_id != terminal || view_id != view,
-            TerminalSignal::Listed => true,
-        });
+    pub(super) fn shows_again(&self, terminal: &str, view: &str) -> Vec<TerminalSignal> {
+        let mut held = self.endings.held();
+        let (its_own, others): (VecDeque<_>, VecDeque<_>) =
+            held.drain(..).partition(|signal| match signal {
+                TerminalSignal::Output {
+                    terminal_id,
+                    view_id,
+                    ..
+                } => terminal_id == terminal && view_id == view,
+                TerminalSignal::Listed => false,
+            });
+        *held = others;
+        Vec::from(its_own)
     }
 
     pub(super) fn same_channel(&self, other: &Self) -> bool {
@@ -164,7 +168,8 @@ mod tests {
         sender.try_send(said("a", "one")).unwrap();
         sender.end(vec![said("a", "exit")]);
         sender.end(vec![said("b", "exit")]);
-        sender.shows_again("t", "a");
+        let unheard = sender.shows_again("t", "a");
+        assert_eq!(unheard, [said("a", "exit")]);
         assert_eq!(receiver.try_recv(), Some(said("a", "one")));
         assert_eq!(receiver.try_recv(), Some(said("b", "exit")));
         assert_eq!(receiver.try_recv(), None);

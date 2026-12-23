@@ -5,6 +5,7 @@ use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
 use nessa_types::app_identity::ExtensionAppId;
 
 use crate::connection::ConnectionId;
+use crate::standing::{AskAgain, Standing};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AdmittedAs {
@@ -26,14 +27,15 @@ pub enum AdmittedAs {
     },
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Connected {
     pub session: AuthenticatedSession,
     pub connection: ConnectionId,
     pub client: Option<Arc<str>>,
+    pub asks: Arc<dyn AskAgain>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Caller {
     connected: Connected,
     admitted_as: AdmittedAs,
@@ -51,6 +53,10 @@ impl Caller {
 
     pub fn session(&self) -> &AuthenticatedSession {
         &self.connected.session
+    }
+
+    pub fn standing(&self) -> Standing {
+        Standing::new(self.session().clone(), self.connected.asks.clone())
     }
 
     pub fn connection(&self) -> ConnectionId {

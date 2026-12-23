@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_frame::testing::{
-    connected, person, KeptEnds, Question, StandInGate, StandInWire, Told,
+    connected, person, KeptEnds, Question, StandInGate, StandInStanding, StandInWire, Told,
 };
 use nessa_gateway_frame::{
     Admitted, AdmittedAs, Caller, Connected, ConnectionId, ConnectionIds, End, Ends, Handle, How,
@@ -774,6 +774,7 @@ async fn a_handler_knows_the_connection_and_the_client_a_request_came_by() {
             session: world.session.clone(),
             connection,
             client: client.map(Into::into),
+            asks: Arc::new(StandInStanding::default()),
         };
         let ends = Arc::new(world.ends.clone());
         let request = world

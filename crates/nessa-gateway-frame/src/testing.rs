@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
@@ -22,6 +23,7 @@ use crate::caller::{AdmittedAs, Caller, Connected};
 use crate::connection::{ConnectionGone, ConnectionId, ConnectionIds, Event, Opened, Tell};
 use crate::end::End;
 use crate::ports::{Allowed, Ends, Gate, NotAdmitted, Refusal, Wire};
+use crate::standing::AskAgain;
 
 const NOW: u64 = 100;
 const GATEWAY: &str = "gateway";
@@ -64,6 +66,31 @@ pub fn connected(session: AuthenticatedSession) -> Connected {
         session,
         connection: ConnectionIds::default().next(),
         client: Some("stand-in".into()),
+        asks: Arc::new(StandInStanding::default()),
+    }
+}
+
+#[derive(Default)]
+pub struct StandInStanding {
+    asked: Mutex<Vec<&'static str>>,
+    lost: AtomicBool,
+}
+
+impl StandInStanding {
+    pub fn is_lost(&self) {
+        self.lost.store(true, Ordering::SeqCst);
+    }
+
+    pub fn asked(&self) -> Vec<&'static str> {
+        read(&self.asked)
+    }
+}
+
+#[async_trait]
+impl AskAgain for StandInStanding {
+    async fn may_call(&self, _: &AuthenticatedSession, method: &'static str) -> bool {
+        keep(&self.asked, &method);
+        !self.lost.load(Ordering::SeqCst)
     }
 }
 

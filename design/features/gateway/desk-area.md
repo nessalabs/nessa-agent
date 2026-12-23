@@ -45,9 +45,9 @@ answers both. The switch is asked of the port `AutoContinue`, which
 `nessa-server/src/composition/auto_continue.rs` answers with the person's standing
 of that moment; Cedar's own rule for it stays with the chats.
 
-`previews/tickets.rs` owns the tickets and when one ends. It asks the ports
-`MayPreview` for the person's permission of that moment, `AttachedWorkers` for the
-chat's worker, and `PreviewConnections` for a connection and whose process holds its
+`previews/tickets.rs` owns the tickets and when one ends. It asks the
+caller's `Standing`, which the gateway answers with every check a call goes through at
+that moment, the browser sign-in included, and the ports `AttachedWorkers` for the chat's worker and `PreviewConnections` for a connection and whose process holds its
 other end. The WebSocket that carries a preview stays in
 `crates/nessa-gateway/src/product/preview.rs` and decides nothing.
 

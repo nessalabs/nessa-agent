@@ -37,7 +37,7 @@ impl Handle<PreviewOpen> for PreviewArea {
         };
         let ticket = self
             .0
-            .open(caller.session(), conversation, port)
+            .open(caller.standing(), conversation, port)
             .await
             .map_err(|why| {
                 Refused::Because(match why {

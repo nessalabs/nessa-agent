@@ -6,6 +6,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_gateway_frame::Standing;
+use nessa_protocol::product::methods::PreviewOpen;
 use nessa_session_view::domain::ConversationId;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::{watch, OwnedSemaphorePermit, Semaphore};
@@ -20,11 +22,6 @@ const STREAMS_OF_ONE_PREVIEW: usize = 16;
 const SERVICE_MAY_TAKE: Duration = Duration::from_secs(5);
 const HELD_WITHIN: Duration = Duration::from_secs(15);
 const ASKED_AGAIN_EVERY: Duration = Duration::from_secs(1);
-
-#[async_trait]
-pub trait MayPreview: Send + Sync {
-    async fn still(&self, session: &AuthenticatedSession) -> bool;
-}
 
 #[async_trait]
 pub trait AttachedWorkers: Send + Sync {
@@ -51,7 +48,7 @@ pub enum NotShown {
 }
 
 struct Preview {
-    session: AuthenticatedSession,
+    standing: Standing,
     conversation: ConversationId,
     port: u16,
     worker: watch::Receiver<u32>,
@@ -90,7 +87,6 @@ async fn is_set(signal: &mut watch::Receiver<bool>) {
 }
 
 pub struct Previews {
-    may: Arc<dyn MayPreview>,
     workers: Arc<dyn AttachedWorkers>,
     connections: Arc<dyn PreviewConnections>,
     gateway_closes: watch::Receiver<bool>,
@@ -99,13 +95,11 @@ pub struct Previews {
 
 impl Previews {
     pub fn new(
-        may: Arc<dyn MayPreview>,
         workers: Arc<dyn AttachedWorkers>,
         connections: Arc<dyn PreviewConnections>,
         gateway_closes: watch::Receiver<bool>,
     ) -> Arc<Self> {
         Arc::new(Self {
-            may,
             workers,
             connections,
             gateway_closes,
@@ -115,13 +109,13 @@ impl Previews {
 
     pub async fn open(
         self: &Arc<Self>,
-        session: &AuthenticatedSession,
+        standing: Standing,
         conversation: ConversationId,
         port: NonZeroU16,
     ) -> Result<Uuid, NoPreview> {
-        let worker = self.workers.of(session, &conversation).await;
+        let worker = self.workers.of(standing.session(), &conversation).await;
         let preview = Arc::new(Preview {
-            session: session.clone(),
+            standing,
             conversation,
             port: port.get(),
             worker: worker.ok_or(NoPreview::NoWorker)?,
@@ -139,7 +133,7 @@ impl Previews {
         tracing::info!(
             conversation = %preview.conversation,
             port = preview.port,
-            principal = %preview.session.context().principal_id().as_str(),
+            principal = %preview.standing.session().context().principal_id().as_str(),
             "preview admitted"
         );
         Ok(ticket)
@@ -198,12 +192,12 @@ impl Previews {
     }
 
     async fn still_allowed(&self, preview: &Preview) -> bool {
-        if !self.may.still(&preview.session).await {
+        if !preview.standing.may_still::<PreviewOpen>().await {
             return false;
         }
         let worker = self
             .workers
-            .of(&preview.session, &preview.conversation)
+            .of(preview.standing.session(), &preview.conversation)
             .await;
         worker.is_some_and(|worker| {
             worker.same_channel(&preview.worker) && matches!(worker.has_changed(), Ok(false))
@@ -237,7 +231,7 @@ impl Previews {
         tracing::info!(
             conversation = %preview.conversation,
             port = preview.port,
-            principal = %preview.session.context().principal_id().as_str(),
+            principal = %preview.standing.session().context().principal_id().as_str(),
             cause,
             "preview closed"
         );

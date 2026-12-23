@@ -939,9 +939,12 @@ async fn dispatch_on(
     let journal = places.journal;
     let run = super::request_runs::begin(&state.runs, admitted.request().frame());
     if state.areas.routes().answers(&method) {
-        let connected = state
-            .connection_work
-            .connected(session, places.connection, places.client);
+        let connected = state.connection_work.connected(
+            session,
+            places.connection,
+            places.client,
+            super::areas::standing_of(state),
+        );
         return super::areas::answer(state, connected, admitted, journal.cloned(), run).await;
     }
     let answering = answer_request(state, session, admitted, places);
@@ -7993,6 +7996,30 @@ mod tests {
             panic!("response expected")
         };
         assert_eq!(response.error.unwrap().code, "unauthorized");
+    }
+
+    #[tokio::test]
+    async fn spec_deskarea_008_a_person_who_signed_out_in_the_browser_stands_no_more() {
+        let (mut state, _) = fixture(MembershipRole::Admin);
+        let session = authenticate(&state).await;
+        let present = Arc::new(AtomicBool::new(true));
+        let origin = "https://127.0.0.1:1443".to_owned();
+        let store = Arc::new(PresenceStore {
+            present: present.clone(),
+            session: BrowserSessionState::new(
+                session.context().credential_id().clone(),
+                BrowserSessionOrigin::new(origin.clone()).unwrap(),
+                100,
+            )
+            .unwrap(),
+        });
+        state = state.with_browser_sessions(store);
+        state.browser.session_id = Some("a".repeat(64));
+        state.browser.session_origin = Some(origin);
+        let standing = crate::product::areas::standing_of(&state);
+        assert!(standing.may_call(&session, "server.drain").await);
+        present.store(false, Ordering::SeqCst);
+        assert!(!standing.may_call(&session, "server.drain").await);
     }
 
     #[tokio::test]

@@ -1,18 +1,19 @@
 use std::io;
 use std::net::SocketAddr;
 use std::num::NonZeroU16;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_desk::previews::{
-    AttachedWorkers, ConnectedPeer, Held, MayPreview, NoPreview, NotShown, PreviewArea,
-    PreviewConnections, PreviewStream, Previews, StreamPlace,
+    AttachedWorkers, ConnectedPeer, Held, NoPreview, NotShown, PreviewArea, PreviewConnections,
+    PreviewStream, Previews, StreamPlace,
 };
-use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, StandInWire, Told};
-use nessa_gateway_frame::{Happened, LaneSizes, Lanes, NotAdmitted, WayIn};
+use nessa_gateway_frame::testing::{
+    connected, person, KeptEnds, StandInGate, StandInStanding, StandInWire, Told,
+};
+use nessa_gateway_frame::{Happened, LaneSizes, Lanes, NotAdmitted, Standing, WayIn};
 use nessa_session_view::domain::ConversationId;
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -20,15 +21,6 @@ use tokio::sync::watch;
 use uuid::Uuid;
 
 const CHAT: &str = "0b8f0a1e-6f0f-4c59-9d3a-1f2e3d4c5b6a";
-
-struct Standing(AtomicBool);
-
-#[async_trait]
-impl MayPreview for Standing {
-    async fn still(&self, _: &AuthenticatedSession) -> bool {
-        self.0.load(Ordering::SeqCst)
-    }
-}
 
 struct Workers(Mutex<Option<watch::Sender<u32>>>);
 
@@ -79,7 +71,7 @@ impl PreviewConnections for Service {
 
 struct Setup {
     previews: Arc<Previews>,
-    standing: Arc<Standing>,
+    standing: Arc<StandInStanding>,
     workers: Arc<Workers>,
     gateway_closes: watch::Sender<bool>,
 }
@@ -92,12 +84,11 @@ fn setup() -> Setup {
 }
 
 fn with(service: Service) -> Setup {
-    let standing = Arc::new(Standing(AtomicBool::new(true)));
+    let standing = Arc::new(StandInStanding::default());
     let workers = Arc::new(Workers(Mutex::new(Some(watch::Sender::new(33)))));
     let gateway_closes = watch::Sender::new(false);
     Setup {
         previews: Previews::new(
-            standing.clone(),
             workers.clone(),
             Arc::new(service),
             gateway_closes.subscribe(),
@@ -110,10 +101,10 @@ fn with(service: Service) -> Setup {
 
 impl Setup {
     async fn open(&self) -> Result<Uuid, NoPreview> {
-        let session = connected(person("ada", "acme")).session;
+        let standing = Standing::new(person("ada", "acme"), self.standing.clone());
         let chat = ConversationId::new(CHAT).unwrap();
         let port = NonZeroU16::new(3000).unwrap();
-        self.previews.open(&session, chat, port).await
+        self.previews.open(standing, chat, port).await
     }
 
     async fn held(&self) -> (Uuid, Held) {
@@ -299,7 +290,7 @@ async fn whatever_ends_a_preview_ends_its_streams() {
             Some(held)
         }),
         ("the person may not any more", |setup, held| {
-            setup.standing.0.store(false, Ordering::SeqCst);
+            setup.standing.is_lost();
             Some(held)
         }),
         ("the gateway closes", |setup, held| {
@@ -329,6 +320,8 @@ async fn a_person_who_may_not_any_more_is_refused_at_once() {
     let setup = setup();
     let (ticket, _held) = setup.held().await;
     settle().await;
-    setup.standing.0.store(false, Ordering::SeqCst);
+    setup.standing.is_lost();
     assert_eq!(setup.refused(ticket).await, NotShown::NotAllowed);
+    let asked = setup.standing.asked();
+    assert!(asked.iter().all(|method| *method == "preview.open"));
 }

@@ -154,3 +154,37 @@ impl TerminalPlaces for ChatFolders {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nessa_device_pairing::tunnel::application::{TunnelFailure, TunnelStatus};
+    use nessa_protocol::tunnel::TunnelAddress;
+    use tokio::sync::watch;
+
+    struct JustStarted;
+
+    impl Clock for JustStarted {
+        fn elapsed_ms(&self) -> u64 {
+            0
+        }
+    }
+
+    #[test]
+    fn the_tunnel_is_named_only_while_it_is_ready() {
+        let (status, watching) = watch::channel(TunnelStatus::Starting);
+        let about = ThisGateway {
+            clock: Arc::new(JustStarted),
+            webhooks: None,
+            tunnel: Some(TunnelView { status: watching }),
+            relay: None,
+        };
+        assert_eq!(about.tunnel(), None);
+        let address = "https://a-b.trycloudflare.com";
+        let ready = TunnelAddress::try_from(address.to_owned()).unwrap();
+        status.send_replace(TunnelStatus::Ready(ready));
+        assert_eq!(about.tunnel().as_deref(), Some(address));
+        status.send_replace(TunnelStatus::Failed(TunnelFailure::NotReady));
+        assert_eq!(about.tunnel(), None);
+    }
+}

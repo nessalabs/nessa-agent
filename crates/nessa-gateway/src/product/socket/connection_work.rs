@@ -3,8 +3,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_frame::{
-    Connected, ConnectionGone, ConnectionId, ConnectionIds, Event, OnConnection, OnConnections,
-    Opened, Tell, UntilItEnds,
+    AskAgain, Connected, ConnectionGone, ConnectionId, ConnectionIds, Event, OnConnection,
+    OnConnections, Opened, Tell, UntilItEnds,
 };
 use tokio::sync::{mpsc, watch, Semaphore};
 
@@ -46,11 +46,13 @@ impl ConnectionWork {
         session: &AuthenticatedSession,
         connection: Option<ConnectionId>,
         client: Option<&str>,
+        asks: Arc<dyn AskAgain>,
     ) -> Connected {
         Connected {
             session: session.clone(),
             connection: connection.unwrap_or_else(|| self.ids.next()),
             client: client.map(Arc::from),
+            asks,
         }
     }
 }
