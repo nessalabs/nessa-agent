@@ -3483,7 +3483,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ShareReceived
         | ProductMethod::ShareCandidates
         | ProductMethod::ShareChats => {
-            Box::pin(async move { super::shares::dispatch(state, session, frame).await })
+            Box::pin(async move { super::shares::dispatch(state, session, None, frame).await })
         }
         ProductMethod::OrgKeys
         | ProductMethod::OrgAttestGateway

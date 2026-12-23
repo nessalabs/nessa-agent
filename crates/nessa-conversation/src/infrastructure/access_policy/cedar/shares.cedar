@@ -110,7 +110,10 @@ when {
 @id("owner.share_manage")
 permit (
     principal is NessaConversation::Person,
-    action == NessaConversation::Action::"share.manage",
+    action in [
+        NessaConversation::Action::"share.manage",
+        NessaConversation::Action::"share.list"
+    ],
     resource is NessaConversation::Conversation
 )
 when {
@@ -122,7 +125,10 @@ when {
 @id("owner.share_manage_channel")
 permit (
     principal is NessaConversation::Person,
-    action == NessaConversation::Action::"share.manage",
+    action in [
+        NessaConversation::Action::"share.manage",
+        NessaConversation::Action::"share.list"
+    ],
     resource is NessaConversation::Channel
 )
 when {

@@ -8,6 +8,7 @@
     "records": { "read": ["own"], "change": ["own"] },
     "workspace": { "read": ["everywhere"], "change": ["own", "everywhere"] },
     "devices": { "read": ["everywhere"], "change": ["everywhere"] },
+    "sharing": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] },
     "usage": { "read": ["everywhere"], "change": ["everywhere"] },
     "agents": { "read": ["own"], "change": ["everywhere"] },
     "projects": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] }
@@ -1919,18 +1920,21 @@
     "share.grant": {
       "params": "ShareGrantParams",
       "grant": "conversation.write",
+      "right": "sharing.change",
       "lane": "requests",
       "result": "ShareChangeResult"
     },
     "share.revoke": {
       "params": "ShareRevokeParams",
       "grant": "conversation.write",
+      "right": "sharing.change",
       "lane": "requests",
       "result": "ShareChangeResult"
     },
     "share.list": {
       "params": "ShareListParams",
       "grant": "conversation.write",
+      "right": "sharing.read",
       "lane": "requests",
       "result": "ShareListResult"
     },
@@ -1938,6 +1942,7 @@
       "guest": true,
       "params": "ShareReceivedParams",
       "grant": "conversation.write",
+      "right": "sharing.read.everywhere",
       "lane": "requests",
       "result": "ShareReceivedResult"
     },
@@ -1951,6 +1956,7 @@
     "share.candidates": {
       "params": "ShareCandidatesParams",
       "grant": "conversation.write",
+      "right": "sharing.read.everywhere",
       "lane": "requests",
       "result": "ShareCandidatesResult"
     },

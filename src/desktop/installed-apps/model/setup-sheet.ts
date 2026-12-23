@@ -20,6 +20,10 @@ export type GatewayAsk =
   | "workspace.change.everywhere"
   | "devices.read.everywhere"
   | "devices.change.everywhere"
+  | "sharing.read"
+  | "sharing.change"
+  | "sharing.read.everywhere"
+  | "sharing.change.everywhere"
   | "usage.read.everywhere"
   | "usage.change.everywhere"
   | "agents.read"
@@ -86,6 +90,16 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     group: "Its project",
     critical: false,
   },
+  "sharing.read": {
+    label: "See who its project and chats are shared with",
+    group: "Its project",
+    critical: false,
+  },
+  "sharing.change": {
+    label: "Share its project and chats with people and teams",
+    group: "Its project",
+    critical: false,
+  },
   "workspace.change": {
     label: "Open chats in Nessa’s window",
     group: "Nessa’s window",
@@ -147,6 +161,14 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
   "devices.change.everywhere": everywhere(
     "Manage your computers and cloud boxes",
     "It can see all of them, wake, stop, rename or delete a cloud box for good, choose the cloud new work runs on, and forget a computer you added",
+  ),
+  "sharing.read.everywhere": everywhere(
+    "See who you share with",
+    "It can see who each of your chats and projects is shared with, the titles of what others share with you, and the people and teams you could share with",
+  ),
+  "sharing.change.everywhere": everywhere(
+    "Share your chats and projects",
+    "It can see everything the permission to see who you share with shows, give anyone in your organization access to any of your chats or projects, and take it away",
   ),
   "usage.read.everywhere": everywhere(
     "See all tokens and spend",
@@ -237,6 +259,15 @@ export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {
   ],
   "devices.read.everywhere": ["devices.read.everywhere"],
   "devices.change.everywhere": ["devices.read.everywhere", "devices.change.everywhere"],
+  "sharing.read": ["sharing.read"],
+  "sharing.change": ["sharing.read", "sharing.change"],
+  "sharing.read.everywhere": ["sharing.read", "sharing.read.everywhere"],
+  "sharing.change.everywhere": [
+    "sharing.read",
+    "sharing.change",
+    "sharing.read.everywhere",
+    "sharing.change.everywhere",
+  ],
   "usage.read.everywhere": ["usage.read.everywhere"],
   "usage.change.everywhere": ["usage.read.everywhere", "usage.change.everywhere"],
   "agents.read": ["agents.read"],

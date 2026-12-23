@@ -21,7 +21,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 
 | Part | Values | Means |
 | --- | --- | --- |
-| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `devices`, `usage`, `agents`, `projects` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it, what is on screen, and how it is arranged. `devices` is the computers and cloud boxes Nessa runs on. `usage` is tokens, spend and cost limits. `agents` is which agents and models there are, and how each one runs. `projects` is a project's folder, notes, rules and settings, and what changed in its files. |
+| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `devices`, `sharing`, `usage`, `agents`, `projects` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it, what is on screen, and how it is arranged. `devices` is the computers and cloud boxes Nessa runs on. `sharing` is who else may see or use the person's work. `usage` is tokens, spend and cost limits. `agents` is which agents and models there are, and how each one runs. `projects` is a project's folder, notes, rules and settings, and what changed in its files. |
 | Access | `read`, `change` | To change includes to read. |
 | Reach | none, or `everywhere` | None is the plugin's own: its project, its chats, its records. `everywhere` is everything of the person's, and includes its own. |
 
@@ -109,6 +109,16 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   making a cloud box or asking for one again, adding a computer, reading its
   credential, pairing a phone and setting up a cloud account. Draining the server
   stays closed too, since a plugin that left it drained would stop all work.
+- `sharing` is the shares of chats and projects with people and teams. Its own reach
+  is the plugin's project and the chats made for it. It decides who reaches work,
+  not what the plugin reaches: sharing a chat does not let the plugin read it, and
+  a plugin is nobody to share with. A list of shares names each piece of work by
+  its title, so that a person can be shown what is shared. Left closed for now:
+  sharing with someone outside the organization, though a plugin can take such a
+  share away; sharing an issue, whose
+  policy does not know a plugin's rights; reading the chats of a project others
+  shared (`share.chats`), which is reading chats; shares with a paired device,
+  which name its credential; and offers to other gateways.
 - Setting a cost limit is `usage.change`, not organization policy: it is part of
   the same page in Settings, and the person who may allow it is an admin. The
   limit is kept as set by the plugin's own principal.
@@ -288,6 +298,16 @@ authorizes by, so it is never handed to that one.
   the computer or box it named. No method that takes or answers a
   credential has a right.
   Required scenarios: devices-read-changes-nothing, computer-forgotten-by-plugin, no-credential-method-open
+- **APPRIGHT-016**: With `sharing.read` a plugin sees who its own project and the
+  chats made for it are shared with, and with `sharing.change` it also shares them,
+  changes a share and takes it away. The everywhere reaches do the same for every
+  chat and project its person owns, and read what others share with that person and
+  whom they could share with. No right reaches another person's or a team's work,
+  shares work with its own owner, with a plugin or outside the organization, or
+  shares an issue. The decision helper's chats are not there for it. Each share
+  names the plugin as who made it, and a refused one is journaled with the work it
+  named. A deleted chat takes no new share.
+  Required scenarios: every-right-on-every-owner, plugin-shares-persons-chat
 
 ## Verification
 
@@ -358,3 +378,8 @@ authorizes by, so it is never handed to that one.
   (devices-read-changes-nothing, computer-forgotten-by-plugin), and eval story
   `verification/eval/desktop/stories/app-right-devices.ts` over a running gateway
   (devices-read-changes-nothing).
+- APPRIGHT-016: `spec_appright_016_*` in
+  `crates/nessa-conversation/tests/conversation/app_chats.rs`
+  (every-right-on-every-owner), and eval story
+  `verification/eval/desktop/stories/app-right-sharing.ts`
+  (plugin-shares-persons-chat).
