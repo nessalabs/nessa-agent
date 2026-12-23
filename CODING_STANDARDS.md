@@ -687,6 +687,9 @@ likely to be exercised any other way, so a double that can only succeed leaves
 them as unverified as no seam at all. Write the double; do not add a dependency
 for something that is a few lines of code.
 
+For a new port, the fake and every real adapter pass one shared set of tests
+([shared port tests](docs/design/port-tests.md)).
+
 `crates/nessa-gateway/src/agents/application/ports.rs` is the precedent to copy.
 `AgentProbe` asks two narrow questions, answers with a typed `ProbeFailure`, and
 is injected from composition; the tests supply `StubAgentProbe`, `CountingProbe`,

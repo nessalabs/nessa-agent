@@ -3,6 +3,7 @@ import reactHooks from "eslint-plugin-react-hooks"
 import globals from "globals"
 import tseslint from "typescript-eslint"
 
+import { clientLayers } from "./scripts/eslint/client-layers.mjs"
 import { composerNotices } from "./scripts/eslint/composer-notices.mjs"
 import { inheritedLookups } from "./scripts/eslint/inherited-lookups.mjs"
 import { noProseComments } from "./scripts/eslint/no-prose-comments.mjs"
@@ -13,6 +14,7 @@ import { oneSurface } from "./scripts/eslint/one-surface.mjs"
 /** This repository's own rules. Each one is documented where it is written. */
 const nessa = {
   rules: {
+    "client-layers": clientLayers,
     "composer-notices": composerNotices,
     "inherited-lookups": inheritedLookups,
     "one-clock": oneClock,
@@ -314,6 +316,14 @@ export default tseslint.config(
         },
       ],
     },
+  },
+  {
+    files: ["packages/nessa-client/src/**/*.{ts,tsx,mts,cts}"],
+    ignores: ["**/*.test.*", "packages/nessa-client/src/generated/**"],
+    linterOptions: { noInlineConfig: true },
+    languageOptions: { parser: tseslint.parser },
+    plugins: { nessa },
+    rules: { "nessa/client-layers": "error" },
   },
   {
     // An answer's keys are the product schema's (#1559): the generated shapes

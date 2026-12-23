@@ -57,12 +57,60 @@ gives every crate its layer:
 `node scripts/check-architecture.mjs` runs them, which `just test ci` and the
 `gateway-contract` job in CI both do.
 
+## The client's folders
+
+`packages/nessa-client/src` has layers too. A folder imports what is to its
+left, and only entrances wire a transport in:
+
+```text
+generated <- domain, protocol <- ports <- application <- presentation
+                                    ^
+                                    +---- transport
+
+entrances, composition and index.ts import anything
+```
+
+`protocol` and `composition` are today's folders. The piece that builds the
+client's inside moves them away.
+
+| ID | Rule | Check |
+| --- | --- | --- |
+| BORDER-007 | A folder imports only its allowed folders, types included, and only a transport or an entrance imports a Node module or a name worked out while running. A new folder needs a place first. Today's 8 exceptions are in `NOT_YET`, and one that is gone must leave it. That none joins, and that a listed file imports no more from its listed folder, is for the reviewer. Generated files are left to their generator. | the ESLint rule `nessa/client-layers`, `[BORDER-007]` in `client-layers.test.mjs` |
+
+## What an edit costs
+
+A crate that is edited is compiled again, and so is every crate that depends on
+it, directly or through others. `just rebuild-cost [crate...]` counts those
+lines. [`rebuild-budgets.json`](../../../scripts/architecture/rebuild-budgets.json)
+holds the limit for each kind of edit, and the goal with the piece that reaches
+it. The limits began 3% over the count of 2026-12-23, so ordinary work fits.
+Each piece lowers its own when it merges. The reviewer checks that, and any
+limit that is raised or taken off. A crate
+without a limit there has none.
+
+`just rebuild-time <crate or file>...` makes one real edit, times `cargo check`
+and `cargo build` of nessa-server and takes the edit back. It is for people. CI
+doesn't run it, because times on shared machines differ too much. If the command is
+killed outright, the edit stays: look for `REBUILD_TIME_EDIT`. Choose a crate
+that nessa-server uses, or there is nothing to compile.
+
+| ID | Rule | Check |
+| --- | --- | --- |
+| REBUILD-001 | An edit costs the lines under `src` of the crate and of every crate that reaches it, each once. Test dependencies don't count, but test code under `src` does. | `[REBUILD-001]` in `rebuild-cost.test.mjs` |
+| REBUILD-002 | A crate over its limit fails the architecture check, and so does a limit that isn't a number or an empty list. | `[REBUILD-002]` |
+| REBUILD-003 | When the crate that an edit moves to holds code, more than 100 lines, the limit has to move there. | `[REBUILD-003]` |
+| REBUILD-004 | The report shows each crate asked for, with its limit and goal. | `[REBUILD-004]` |
+| REBUILD-005 | Only the compiles after the edit are timed. The edit is taken back, also when a compile fails, and work saved in the file meanwhile is kept. When it can't be taken back, the command fails and says so. | `[REBUILD-005]` in `rebuild-time.test.mjs` |
+
 ## When it fails
 
 - **Must not depend on.** Write what the crate needs as a trait it owns, let an
   adapter answer it, and wire the two in nessa-server.
 - **Has no layer.** Add the crate to `crates` with the lowest layer that fits.
 - **Take it off.** The change removed a violation. Delete its line.
+- **Over its limit.** Look at what `just rebuild-cost <crate>` says. If a new
+  crate depends on this one, give it a port in a smaller crate. If the code only
+  grew, raise the limit in the same change and say so.
 - **The border itself is wrong.** The lead of issue 2634 changes the table.
 
 ## Not covered
