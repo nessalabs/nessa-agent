@@ -1920,21 +1920,12 @@ fn dispatch_authorized<'a>(
         ProductMethod::IssueCreate
         | ProductMethod::IssueList
         | ProductMethod::IssueRead
-        | ProductMethod::IssueReadText
-        | ProductMethod::IssueChildren
         | ProductMethod::IssueSlot
         | ProductMethod::IssueSlotCall
         | ProductMethod::IssueSlotClose
-        | ProductMethod::IssueUpdate
-        | ProductMethod::IssueSetStatus
-        | ProductMethod::IssueHandOff
-        | ProductMethod::IssueSetHelper
-        | ProductMethod::IssueComment
-        | ProductMethod::IssueLinkExternal
         | ProductMethod::IssueReadSource
         | ProductMethod::IssueSetSource
-        | ProductMethod::IssueSync
-        | ProductMethod::IssueReadGithub => {
+        | ProductMethod::IssueSync => {
             Box::pin(async move { super::issues::dispatch(state, session, frame).await })
         }
         ProductMethod::SessionAuthenticate

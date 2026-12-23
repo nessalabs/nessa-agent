@@ -65,6 +65,7 @@ pub use chat_access::ChatAccess;
 pub(crate) use following::MOST_ANSWERS_WAITING;
 pub use guest::follow_guests;
 pub use guest_bridge_route::{bridge_path, serve_bridge};
+pub use issue_access::{IssueAccess, IssueBoard};
 pub use operational_limits::ConfiguredLimits;
 pub use operational_limits::{InvalidOperationalLimits, OperationalLimits};
 pub use org_link::ServiceLinks;
@@ -101,7 +102,7 @@ mod owners;
 #[path = "../../tests/product/people.rs"]
 mod people;
 pub use installed_apps::{catalogue_fits, listing_fits};
-mod issue_github;
+mod issue_access;
 mod issue_source;
 mod issues;
 mod model_accounts;
@@ -112,10 +113,6 @@ mod provider_probe;
 mod provider_slots;
 mod remote;
 mod team_profiles;
-pub use issues::{
-    entry_preview as issue_entry_preview, error_code as issue_error_code,
-    wire_entry as issue_entry_wire, wire_issue as issue_wire,
-};
 pub use team_profiles::RegistryPresence;
 mod guest;
 mod guest_bridge_route;

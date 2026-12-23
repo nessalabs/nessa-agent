@@ -69,6 +69,14 @@ owns which crate may name which.
   Required scenarios: every-rule-on-every-method, a-lost-change, saved-but-not-read-back, a-bad-request
 - **WORKAREA-026**: A closed door lets nothing be asked of the port, and a gateway without chats has none of these methods.
   Required scenarios: a-closed-door, no-chats, a-door-told-by-its-code
+- **WORKAREA-027**: What a person does with one issue is the area's: editing it, moving its status, giving its lead and helpers, commenting, linking, and reading its long text, its sub-issues and its linked GitHub work. An edit changes only what it names. `null` takes the parent or the lead away, and is refused for everything else that can be left out here.
+  Required scenarios: an-edit, null-where-it-takes-away, every-status, threads-and-links, reads, the-lead
+- **WORKAREA-028**: The gateway says whose issues a caller reaches, through the port `IssueDoor`, before anything is read or changed, and what it holds lasts until the answer. A share comments as a share, so the lead isn't sent it. A plugin or a visitor reaches none of these methods.
+  Required scenarios: a-share-and-the-owner, plugins-and-visitors, a-closed-door
+- **WORKAREA-029**: Each of these methods says why it was refused in its own codes. A save whose end the store didn't tell may have happened. A change waits while its project moves to another owner.
+  Required scenarios: every-method, a-lost-save, a-moving-project
+- **WORKAREA-030**: Handing an issue to a new thread starts one only when the issue can still take it, and takes the thread away when the hand-off is refused.
+  Required scenarios: stale-and-closed, refused-after-the-start
 
 ## Plan
 
@@ -80,6 +88,8 @@ owns which crate may name which.
 | The sign-in in the vault, its audit, the app's RSA signature and background work | `nessa-gateway-work/src/github` | adapters |
 | Handlers of the Library's nine `artifact.*` methods, and their port `Artifacts` | `nessa-gateway-work/src/artifacts` | adapters |
 | Handlers of an artifact's versions, comments and revisions, and their ports `Contents` and `ArtifactDoor` | `nessa-gateway-work/src/artifacts/contents` | adapters |
+| Handlers of what a person does with one issue, and their port `IssueDoor` | `nessa-gateway-work/src/issues` | adapters |
+| How issues are sent | `nessa-issues-wire` | use cases |
 | Handlers of `record.*` | `nessa-gateway-work/src/records.rs` | adapters |
 | Handlers of `github.*`, and their port `LiveEvents` | `nessa-gateway-work/src/github` | adapters |
 | Handlers of `folder.*`, and their port `Library` | `nessa-gateway-work/src/folders` | adapters |
@@ -97,7 +107,11 @@ transaction or rolls it back. Any other error counts as lost. The wire's form of
 place is in `nessa-conversation/src/library_wire.rs`, because the methods of
 artifacts, still in the gateway, need it too.
 
-The door is a port of its own, because the way in admits a paired device to a
+`issues` calls `IssuesService` itself: it is a use case already, and its tests run
+over a store in a temporary folder. `IssueDoor` is the area's only port. The gateway
+answers it with `IssueAccess`, the same check its own issue methods ask.
+
+The Library's door is a port of its own, because the way in admits a paired device to a
 read as its owner. That it is paired is known to the gateway's receiver bindings.
 `WhoseLibrary` in `nessa-gateway/src/product/library_door.rs` asks them, with the
 same check the methods of artifacts use, and `nessa-server` hands it to the area.
@@ -124,8 +138,11 @@ What still sits in `nessa-gateway`, and why:
   switch rewrites that relay, so its files stay as they are until then.
 - The handlers of `apps.*`. They read and end transfers that belong to one
   connection, and the way in doesn't know the connection yet.
-- Issues, and an artifact's file, what a plugin saves and following an artifact, which a plugin and a visitor call as well. They move next,
-  with the refusals each of them gives.
+- Making, listing and reading issues, which a plugin calls as well: each issue it
+  is shown is asked of its rights again. The pages of a tracker, which end with the
+  connection, and choosing a project's tracker, which its provider checks.
+- An artifact's file, what a plugin saves and following an artifact, which a plugin
+  and a visitor call as well.
 - The words of `nessa-apps-core` in the `apps.*` handlers. The gateway reads them
   through `nessa-installed-apps`, and stops when the handlers move.
 - The tests of the use cases in `crates/nessa-gateway/tests/installed_apps`.
@@ -143,6 +160,11 @@ What still sits in `nessa-gateway`, and why:
   `spec_devrun_010_a_sign_in_is_saved_in_the_run_that_asked_for_it`,
   `unauthorized_read_refreshes_once_persists_and_retries` and
   `spec_workarea_012_a_registration_is_finished_in_the_run_that_asked`.
+- WORKAREA-027 to 030: tests named `spec_workarea_<number>_…` in
+  `crates/nessa-gateway-work/tests/issues.rs`, over the real issues service and its
+  store, and in `src/issues/refusals.rs`. That the gateway's own door lets the right
+  callers in: `crates/nessa-gateway/tests/conversation/owner_phone_tasks.rs`,
+  `tests/product/issue_access.rs` and the guest and follow tests of its socket.
 - WORKAREA-024 to 026: tests named `spec_workarea_<number>_…` in
   `crates/nessa-gateway-work/tests/artifact_contents.rs`.
 - WORKAREA-021 to 023: tests named `spec_workarea_<number>_…` in

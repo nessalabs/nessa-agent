@@ -438,6 +438,10 @@ validateRefusedNulls(schema.$defs)
 const externalRustTypes = new Set()
 const sharedRustReferences = new Set()
 const rustTypeName = (value) => value.split("::").at(-1)
+function optionalRust(node) {
+  const rust = type(node, true)
+  return `Option<${node["x-keeps-null"] ? rust : rust.replace(/^Option<(.*)>$/, "$1")}>`
+}
 function type(node, rust) {
   // A pairing byte array is the owner's fixed width, so serde refuses any other length.
   const pairingOwner = pairingArrayOwner(node)
@@ -578,7 +582,7 @@ for (const [name, def] of Object.entries(schema.$defs)) {
     if (!externalRust)
       // A required field that may be null must still be present: serde reads
       // a missing `Option` as `None` unless told otherwise.
-      rs += `${optional ? `#[serde(default, ${node["x-refuses-null"] ? 'deserialize_with = "super::present", ' : ""}skip_serializing_if = "Option::is_none")]\n` : Array.isArray(node.type) || nullableReference(node) ? '#[serde(deserialize_with = "Option::deserialize")]\n' : ""}pub ${rustField(field)}: ${optional ? `Option<${type(node, true).replace(/^Option<(.*)>$/, "$1")}>` : type(node, true)},\n`
+      rs += `${optional ? `#[serde(default, ${node["x-refuses-null"] || node["x-keeps-null"] ? 'deserialize_with = "super::present", ' : ""}skip_serializing_if = "Option::is_none")]\n` : Array.isArray(node.type) || nullableReference(node) ? '#[serde(deserialize_with = "Option::deserialize")]\n' : ""}pub ${rustField(field)}: ${optional ? optionalRust(node) : type(node, true)},\n`
   }
   ts += "}\n"
   if (!externalRust) rs += "}\n"

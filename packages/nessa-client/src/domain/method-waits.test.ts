@@ -96,6 +96,8 @@ it("reads the parameters where they decide the wait", () => {
     conversationWorkspaceTimeoutMs,
   )
   expect(wait("conversation.create", { conversationId: "c" })).toBeUndefined()
+  expect(wait("issue.handOff", { startLead: {} })).toBe(conversationWorkspaceTimeoutMs)
+  expect(wait("issue.handOff", { threadId: null })).toBeUndefined()
   expect(wait("conversation.webhook.cursor", { includeSourceHead: true })).toBe(45_000)
   expect(wait("conversation.webhook.cursor")).toBeUndefined()
   expect(

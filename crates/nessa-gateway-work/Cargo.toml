@@ -14,6 +14,8 @@ nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
+nessa-issues = { path = "../nessa-issues" }
+nessa-issues-wire = { path = "../nessa-issues-wire" }
 nessa-github = { path = "../nessa-github" }
 nessa-github-access = { path = "../nessa-github-access" }
 nessa-installed-apps = { path = "../nessa-installed-apps" }

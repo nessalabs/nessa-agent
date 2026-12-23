@@ -22985,6 +22985,7 @@
       "required": ["issue", "version"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -23002,6 +23003,7 @@
           "description": "The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since."
         },
         "title": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
@@ -23009,14 +23011,20 @@
           "description": "A new title."
         },
         "description": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 0,
           "maxLength": 16384,
           "x-utf8MaxBytes": 16384,
           "description": "A new description."
         },
-        "priority": { "$ref": "#/$defs/IssuePriority", "description": "A new priority." },
+        "priority": {
+          "x-refuses-null": true,
+          "$ref": "#/$defs/IssuePriority",
+          "description": "A new priority."
+        },
         "labels": {
+          "x-refuses-null": true,
           "type": "array",
           "maxItems": 16,
           "items": {
@@ -23029,6 +23037,7 @@
           "description": "The labels, replacing the old ones."
         },
         "parent": {
+          "x-keeps-null": true,
           "type": ["string", "null"],
           "minLength": 1,
           "maxLength": 36,
@@ -23053,6 +23062,7 @@
       "required": ["issue", "version", "action"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -23092,6 +23102,7 @@
       "required": ["issue", "version"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -23109,6 +23120,7 @@
           "description": "The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since."
         },
         "threadId": {
+          "x-keeps-null": true,
           "type": ["string", "null"],
           "minLength": 1,
           "maxLength": 256,
@@ -23116,6 +23128,7 @@
           "description": "The existing conversation to lead the issue (it is sent the issue), or null to take the lead back (work in progress then waits in todo). Exactly one of threadId and startLead."
         },
         "startLead": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/IssueStartLead",
           "description": "Start a new thread to lead the issue. Exactly one of threadId and startLead."
         }
@@ -23137,6 +23150,7 @@
       "required": ["issue", "version", "threadId", "helping"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -23391,6 +23405,7 @@
       "required": ["issue", "body"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -23409,6 +23424,7 @@
           "description": "What the comment says, in Markdown."
         },
         "intent": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/IssueIntent",
           "description": "What it is for; note when absent."
         }
@@ -23449,6 +23465,7 @@
       "required": ["issue", "version", "external", "linked"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -23992,6 +24009,7 @@
       "required": ["issue"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -24194,6 +24212,7 @@
           "description": "The issue: its identity, or its number as digits (12 for #12)."
         },
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issue. Omitted is the caller; a guest from another gateway must name it."
         },
@@ -24272,6 +24291,7 @@
       "required": ["issue", "refresh"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },

@@ -10049,20 +10049,44 @@ pub struct IssueReadResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueUpdateParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     pub version: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub title: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub description: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub priority: Option<IssuePriority>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub labels: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub parent: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub parent: Option<Option<String>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -10072,7 +10096,11 @@ pub struct IssueUpdateResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSetStatusParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     pub version: u64,
@@ -10086,13 +10114,25 @@ pub struct IssueSetStatusResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueHandOffParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     pub version: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub thread_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub thread_id: Option<Option<String>>,
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub start_lead: Option<IssueStartLead>,
 }
 #[derive(Deserialize, Serialize)]
@@ -10103,7 +10143,11 @@ pub struct IssueHandOffResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSetHelperParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     pub version: u64,
@@ -10201,11 +10245,19 @@ pub struct IssueSlotCallResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueCommentParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     pub body: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub intent: Option<IssueIntent>,
 }
 #[derive(Deserialize, Serialize)]
@@ -10218,7 +10270,11 @@ pub struct IssueCommentResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueLinkExternalParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     pub version: u64,
@@ -10364,7 +10420,11 @@ pub struct IssueEntryAck {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueReadTextParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10436,7 +10496,11 @@ pub struct IssueChildrenCursor {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueChildrenParams {
     pub issue: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<IssueChildrenCursor>,
@@ -10478,7 +10542,11 @@ impl IssueGithubRefresh {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueReadGithubParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     pub refresh: IssueGithubRefresh,
@@ -20038,6 +20106,9 @@ impl ProductMethod {
             ProductMethod::CloudBoxesDelete => TimeLimit::Always(Duration::from_millis(60000)),
             ProductMethod::ConversationWebhookCursor => {
                 TimeLimit::With(&["includeSourceHead"], Duration::from_millis(40000))
+            }
+            ProductMethod::IssueHandOff => {
+                TimeLimit::With(&["startLead"], Duration::from_millis(363000))
             }
             ProductMethod::EnterpriseJoin => TimeLimit::Always(Duration::from_millis(120000)),
             ProductMethod::EnterpriseRepin => TimeLimit::Always(Duration::from_millis(120000)),

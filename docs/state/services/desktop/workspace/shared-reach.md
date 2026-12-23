@@ -24,7 +24,7 @@ sources:
   - src/desktop/shares/ui/shared-issue.tsx
   - src/desktop/dependencies.ts
   - crates/nessa-auth/src/adapters/cedar/guest_call/policies.cedar
-  - crates/nessa-gateway/src/product/issues.rs
+  - crates/nessa-gateway/src/product/issue_access.rs
   - crates/nessa-gateway/src/product/state.rs
 diagramLinks: {}
 model:

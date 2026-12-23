@@ -91,7 +91,7 @@ pub(super) fn result(issue: &IssueId, read: &LinkedRead) -> wire::IssueReadGithu
             truncated: read.work.truncated,
         },
         read.work.pulls.iter().map(pull).collect(),
-        super::issues::BUDGET,
+        nessa_issues_wire::BUDGET,
     )
 }
 
@@ -174,9 +174,9 @@ mod tests {
         let out = fitted(
             empty(),
             (0..10).map(wide_pull).collect(),
-            super::super::issues::BUDGET,
+            nessa_issues_wire::BUDGET,
         );
-        assert!(json_len(&out) <= super::super::issues::BUDGET);
+        assert!(json_len(&out) <= nessa_issues_wire::BUDGET);
         let checks: usize = out.pull_requests.iter().map(|pull| pull.checks.len()).sum();
         assert!(checks < 500);
         assert!(out.pull_requests.iter().any(|pull| pull.checks_truncated));
@@ -185,7 +185,7 @@ mod tests {
 
     #[test]
     fn a_small_read_is_sent_whole() {
-        let out = fitted(empty(), vec![wide_pull(1)], super::super::issues::BUDGET);
+        let out = fitted(empty(), vec![wide_pull(1)], nessa_issues_wire::BUDGET);
         assert_eq!(out.pull_requests[0].checks.len(), 50);
         assert!(!out.pull_requests[0].checks_truncated);
         assert!(!out.truncated);

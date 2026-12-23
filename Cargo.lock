@@ -4948,6 +4948,7 @@ dependencies = [
  "nessa-images",
  "nessa-installed-apps",
  "nessa-issues",
+ "nessa-issues-wire",
  "nessa-keychain",
  "nessa-local-database",
  "nessa-local-storage",
@@ -5215,6 +5216,8 @@ dependencies = [
  "nessa-github",
  "nessa-github-access",
  "nessa-installed-apps",
+ "nessa-issues",
+ "nessa-issues-wire",
  "nessa-local-storage",
  "nessa-mcp-authorization",
  "nessa-product-values",
@@ -5395,6 +5398,18 @@ dependencies = [
 [[package]]
 name = "nessa-issues-core"
 version = "0.1.0"
+
+[[package]]
+name = "nessa-issues-wire"
+version = "0.1.0"
+dependencies = [
+ "nessa-auth",
+ "nessa-issues",
+ "nessa-protocol",
+ "nessa-types",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "nessa-keychain"
@@ -5934,6 +5949,7 @@ dependencies = [
  "nessa-images",
  "nessa-installed-apps",
  "nessa-issues",
+ "nessa-issues-wire",
  "nessa-keychain",
  "nessa-kms-aws",
  "nessa-lambda-client",

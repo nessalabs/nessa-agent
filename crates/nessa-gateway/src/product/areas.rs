@@ -149,6 +149,15 @@ answered_by_areas! {
     ArtifactDelete
     ArtifactLink
     ArtifactUnlink
+    IssueReadText
+    IssueChildren
+    IssueReadGithub
+    IssueUpdate
+    IssueSetStatus
+    IssueHandOff
+    IssueSetHelper
+    IssueComment
+    IssueLinkExternal
 }
 
 pub(super) use answered_by_an_area;

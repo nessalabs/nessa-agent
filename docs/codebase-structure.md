@@ -3580,9 +3580,14 @@ based on and the store refuses it, in the same transaction, when the issue
 moved on; a thread's post is written only while it still holds an open
 assignment.
 
-The rest of the gateway reaches issues in two places only:
-`nessa-gateway`'s `product/issues.rs` (the `issue.*` methods, which the CLI's
-`nessa call` and `nessa mcp` get from the manifest) and `nessa-server`'s
+`crates/nessa-issues-wire/` turns issues into what a caller is sent and back; the
+issue tools of an agent use it too.
+
+The rest of the gateway reaches issues in a few places:
+`crates/nessa-gateway-work/src/issues` (what a person does with one issue),
+`nessa-gateway`'s `product/issues.rs` (making, listing and reading, which a plugin
+does as well, and a tracker's own pages), `product/issue_access.rs` (whose issues a
+caller reaches) and `nessa-server`'s
 `composition/issues.rs`, which opens the store and leaves the methods
 answering `issues_unavailable` when it cannot. Removing the feature is removing
 those, the crate, and the `issue.*` entries in `protocol/product/`.

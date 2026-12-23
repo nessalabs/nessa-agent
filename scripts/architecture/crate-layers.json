@@ -334,6 +334,10 @@
       "beside": ["nessa-auth"],
       "whole": true
     },
+    "nessa-issues-wire": {
+      "layer": "use cases",
+      "only": ["nessa-issues", "nessa-protocol"]
+    },
     "nessa-mcp-authorization": {
       "layer": "use cases",
       "whole": true

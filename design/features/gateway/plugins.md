@@ -777,8 +777,10 @@ Checks that have landed:
   `issue.create` parent ask Cedar again, with the reach that project is at,
   once the issue's or the list's project is known.
   `spec_plugin_009_an_app_learns_nothing_of_issues_outside_what_it_is_shown`
-  in `tests/product/issues.rs` (one refusal for missing and elsewhere, a
-  list head from the shown issues only), and
+  in `tests/product/issues.rs` (a
+  list head from the shown issues only),
+  `spec_plugin_009_an_app_is_not_told_that_a_task_is_missing` in
+  `tests/product/issue_access.rs`, and
   `spec_plugin_009_an_issue_call_naming_another_project_asks_for_it` in
   `tests/product/app_session.rs` (the session's first ask is for everywhere). For an app,
   that Cedar answer is the one reach decision: the project check after it
@@ -872,7 +874,7 @@ Checks that have landed:
   store (an app's issue and its opening entry read back as the app and the
   person; a version 8 store keeps its issues and takes an app's; an app is
   stored only beside a person), `spec_plugin_010_an_apps_issue_reads_as_the_app_for_the_person`
-  in `tests/product/issues.rs`, and `app-actor.test.ts` (the desktop names
+  in `crates/nessa-issues-wire/tests/issues.rs`, and `app-actor.test.ts` (the desktop names
   the app and the person).
 - PLUGIN-003, 010: eval story `verification/eval/desktop/stories/app-get-help.ts`
   (an app with `issues.change` and `chats.change` opens an issue with an agent

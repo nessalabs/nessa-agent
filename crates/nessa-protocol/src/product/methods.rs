@@ -1298,6 +1298,196 @@ impl ErrorCode for OwnerPeopleError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueReadTextError {
+    IssueNotFound,
+    IssueNotPermitted,
+    IssuesUnavailable,
+}
+impl ErrorCode for IssueReadTextError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotFound => "issue_not_found",
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueUpdateError {
+    IssueNotFound,
+    IssueNotPermitted,
+    IssuesUnavailable,
+    IssueStale,
+    IssueUnchanged,
+    IssueMirrorField,
+    IssueOwnParent,
+    IssueParentCycle,
+    IssueParentTooDeep,
+    IssueParentOtherProject,
+    IssueProjectExternal,
+}
+impl ErrorCode for IssueUpdateError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotFound => "issue_not_found",
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+            Self::IssueStale => "issue_stale",
+            Self::IssueUnchanged => "issue_unchanged",
+            Self::IssueMirrorField => "issue_mirror_field",
+            Self::IssueOwnParent => "issue_own_parent",
+            Self::IssueParentCycle => "issue_parent_cycle",
+            Self::IssueParentTooDeep => "issue_parent_too_deep",
+            Self::IssueParentOtherProject => "issue_parent_other_project",
+            Self::IssueProjectExternal => "issue_project_external",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueSetStatusError {
+    IssueNotFound,
+    IssueNotPermitted,
+    IssuesUnavailable,
+    IssueStale,
+    IssueStatusMove,
+}
+impl ErrorCode for IssueSetStatusError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotFound => "issue_not_found",
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+            Self::IssueStale => "issue_stale",
+            Self::IssueStatusMove => "issue_status_move",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueHandOffError {
+    IssueNotFound,
+    IssueNotPermitted,
+    IssuesUnavailable,
+    IssueStale,
+    IssueClosed,
+    IssueAlreadyThere,
+    IssueNotThere,
+    IssueThreadNotFound,
+    IssueThreadNotStarted,
+}
+impl ErrorCode for IssueHandOffError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotFound => "issue_not_found",
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+            Self::IssueStale => "issue_stale",
+            Self::IssueClosed => "issue_closed",
+            Self::IssueAlreadyThere => "issue_already_there",
+            Self::IssueNotThere => "issue_not_there",
+            Self::IssueThreadNotFound => "issue_thread_not_found",
+            Self::IssueThreadNotStarted => "issue_thread_not_started",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueSetHelperError {
+    IssueNotFound,
+    IssueNotPermitted,
+    IssuesUnavailable,
+    IssueStale,
+    IssueClosed,
+    IssueAlreadyThere,
+    IssueNotThere,
+    IssueTooManyHelpers,
+    IssueThreadNotFound,
+}
+impl ErrorCode for IssueSetHelperError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotFound => "issue_not_found",
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+            Self::IssueStale => "issue_stale",
+            Self::IssueClosed => "issue_closed",
+            Self::IssueAlreadyThere => "issue_already_there",
+            Self::IssueNotThere => "issue_not_there",
+            Self::IssueTooManyHelpers => "issue_too_many_helpers",
+            Self::IssueThreadNotFound => "issue_thread_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueCommentError {
+    IssueNotFound,
+    IssueNotPermitted,
+    IssuesUnavailable,
+}
+impl ErrorCode for IssueCommentError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotFound => "issue_not_found",
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueLinkExternalError {
+    IssueNotFound,
+    IssueNotPermitted,
+    IssuesUnavailable,
+    IssueStale,
+    IssueAlreadyThere,
+    IssueNotThere,
+    IssueTooManyLinks,
+    IssueMirrorField,
+}
+impl ErrorCode for IssueLinkExternalError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotFound => "issue_not_found",
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+            Self::IssueStale => "issue_stale",
+            Self::IssueAlreadyThere => "issue_already_there",
+            Self::IssueNotThere => "issue_not_there",
+            Self::IssueTooManyLinks => "issue_too_many_links",
+            Self::IssueMirrorField => "issue_mirror_field",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueReadGithubError {
+    IssueNotFound,
+    IssueNotPermitted,
+    IssuesUnavailable,
+    IssueSourceNotConnected,
+    IssueSourceUnauthorized,
+    IssueSourceUnreachable,
+    IssueSourceRateLimited,
+}
+impl ErrorCode for IssueReadGithubError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotFound => "issue_not_found",
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+            Self::IssueSourceNotConnected => "issue_source_not_connected",
+            Self::IssueSourceUnauthorized => "issue_source_unauthorized",
+            Self::IssueSourceUnreachable => "issue_source_unreachable",
+            Self::IssueSourceRateLimited => "issue_source_rate_limited",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IssueFollowError {
     FollowLimitReached,
     IssueNotPermitted,
@@ -1307,6 +1497,22 @@ impl ErrorCode for IssueFollowError {
         match *self {
             Self::FollowLimitReached => "follow_limit_reached",
             Self::IssueNotPermitted => "issue_not_permitted",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueChildrenError {
+    IssueNotFound,
+    IssueNotPermitted,
+    IssuesUnavailable,
+}
+impl ErrorCode for IssueChildrenError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotFound => "issue_not_found",
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
         }
     }
 }
@@ -5380,7 +5586,7 @@ impl Method for IssueReadText {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::IssueReadTextParams;
     type Answer = dto::IssueReadTextResult;
-    type Error = dto::IssueErrorCode;
+    type Error = IssueReadTextError;
 }
 pub struct IssueUpdate;
 impl Method for IssueUpdate {
@@ -5391,7 +5597,7 @@ impl Method for IssueUpdate {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::IssueUpdateParams;
     type Answer = dto::IssueUpdateResult;
-    type Error = dto::IssueErrorCode;
+    type Error = IssueUpdateError;
 }
 pub struct IssueSetStatus;
 impl Method for IssueSetStatus {
@@ -5402,7 +5608,7 @@ impl Method for IssueSetStatus {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::IssueSetStatusParams;
     type Answer = dto::IssueSetStatusResult;
-    type Error = dto::IssueErrorCode;
+    type Error = IssueSetStatusError;
 }
 pub struct IssueHandOff;
 impl Method for IssueHandOff {
@@ -5410,10 +5616,11 @@ impl Method for IssueHandOff {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit =
+        TimeLimit::With(&["startLead"], Duration::from_millis(363000));
     type Params = dto::IssueHandOffParams;
     type Answer = dto::IssueHandOffResult;
-    type Error = dto::IssueErrorCode;
+    type Error = IssueHandOffError;
 }
 pub struct IssueSetHelper;
 impl Method for IssueSetHelper {
@@ -5424,7 +5631,7 @@ impl Method for IssueSetHelper {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::IssueSetHelperParams;
     type Answer = dto::IssueSetHelperResult;
-    type Error = dto::IssueErrorCode;
+    type Error = IssueSetHelperError;
 }
 pub struct IssueComment;
 impl Method for IssueComment {
@@ -5435,7 +5642,7 @@ impl Method for IssueComment {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::IssueCommentParams;
     type Answer = dto::IssueCommentResult;
-    type Error = dto::IssueErrorCode;
+    type Error = IssueCommentError;
 }
 pub struct IssueLinkExternal;
 impl Method for IssueLinkExternal {
@@ -5446,7 +5653,7 @@ impl Method for IssueLinkExternal {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::IssueLinkExternalParams;
     type Answer = dto::IssueLinkExternalResult;
-    type Error = dto::IssueErrorCode;
+    type Error = IssueLinkExternalError;
 }
 pub struct ChangesRead;
 impl Method for ChangesRead {
@@ -5534,7 +5741,7 @@ impl Method for IssueReadGithub {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::IssueReadGithubParams;
     type Answer = dto::IssueReadGithubResult;
-    type Error = dto::IssueErrorCode;
+    type Error = IssueReadGithubError;
 }
 pub struct IssueFollow;
 impl Method for IssueFollow {
@@ -5556,7 +5763,7 @@ impl Method for IssueChildren {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::IssueChildrenParams;
     type Answer = dto::IssueChildrenResult;
-    type Error = dto::IssueErrorCode;
+    type Error = IssueChildrenError;
 }
 pub struct ShareGrant;
 impl Method for ShareGrant {

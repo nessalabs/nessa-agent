@@ -1,0 +1,20 @@
+[package]
+name = "nessa-issues-wire"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "What the gateway's messages say of an issue, and how an issue is asked for in them"
+
+[dependencies]
+nessa-issues = { path = "../nessa-issues" }
+nessa-protocol = { path = "../nessa-protocol" }
+serde = "1"
+serde_json = "1"
+
+[dev-dependencies]
+nessa-auth = { path = "../nessa-auth" }
+nessa-types = { path = "../nessa-types" }
+
+[lints]
+workspace = true

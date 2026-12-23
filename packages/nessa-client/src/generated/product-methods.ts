@@ -1771,15 +1771,82 @@ export interface ProductMethods {
   "issue.slot": { params: IssueSlotParams; result: IssueSlotResult }
   "issue.slotCall": { params: IssueSlotCallParams; result: IssueSlotCallResult }
   "issue.slotClose": { params: IssueSlotCloseParams; result: EmptyResult }
-  "issue.readText": { params: IssueReadTextParams; result: IssueReadTextResult }
-  "issue.update": { params: IssueUpdateParams; result: IssueUpdateResult }
-  "issue.setStatus": { params: IssueSetStatusParams; result: IssueSetStatusResult }
-  "issue.handOff": { params: IssueHandOffParams; result: IssueHandOffResult }
-  "issue.setHelper": { params: IssueSetHelperParams; result: IssueSetHelperResult }
-  "issue.comment": { params: IssueCommentParams; result: IssueCommentResult }
+  "issue.readText": {
+    params: IssueReadTextParams
+    result: IssueReadTextResult
+    errors: "issue_not_found" | "issue_not_permitted" | "issues_unavailable"
+  }
+  "issue.update": {
+    params: IssueUpdateParams
+    result: IssueUpdateResult
+    errors:
+      | "issue_not_found"
+      | "issue_not_permitted"
+      | "issues_unavailable"
+      | "issue_stale"
+      | "issue_unchanged"
+      | "issue_mirror_field"
+      | "issue_own_parent"
+      | "issue_parent_cycle"
+      | "issue_parent_too_deep"
+      | "issue_parent_other_project"
+      | "issue_project_external"
+  }
+  "issue.setStatus": {
+    params: IssueSetStatusParams
+    result: IssueSetStatusResult
+    errors:
+      | "issue_not_found"
+      | "issue_not_permitted"
+      | "issues_unavailable"
+      | "issue_stale"
+      | "issue_status_move"
+  }
+  "issue.handOff": {
+    params: IssueHandOffParams
+    result: IssueHandOffResult
+    errors:
+      | "issue_not_found"
+      | "issue_not_permitted"
+      | "issues_unavailable"
+      | "issue_stale"
+      | "issue_closed"
+      | "issue_already_there"
+      | "issue_not_there"
+      | "issue_thread_not_found"
+      | "issue_thread_not_started"
+  }
+  "issue.setHelper": {
+    params: IssueSetHelperParams
+    result: IssueSetHelperResult
+    errors:
+      | "issue_not_found"
+      | "issue_not_permitted"
+      | "issues_unavailable"
+      | "issue_stale"
+      | "issue_closed"
+      | "issue_already_there"
+      | "issue_not_there"
+      | "issue_too_many_helpers"
+      | "issue_thread_not_found"
+  }
+  "issue.comment": {
+    params: IssueCommentParams
+    result: IssueCommentResult
+    errors: "issue_not_found" | "issue_not_permitted" | "issues_unavailable"
+  }
   "issue.linkExternal": {
     params: IssueLinkExternalParams
     result: IssueLinkExternalResult
+    errors:
+      | "issue_not_found"
+      | "issue_not_permitted"
+      | "issues_unavailable"
+      | "issue_stale"
+      | "issue_already_there"
+      | "issue_not_there"
+      | "issue_too_many_links"
+      | "issue_mirror_field"
   }
   "changes.read": { params: ChangesReadParams; result: ChangesReadResult }
   "changes.file": { params: ChangesFileParams; result: ChangesFileResult }
@@ -1788,14 +1855,29 @@ export interface ProductMethods {
   "issue.readSource": { params: IssueReadSourceParams; result: IssueSourceResult }
   "issue.setSource": { params: IssueSetSourceParams; result: IssueSourceResult }
   "issue.sync": { params: IssueSyncParams; result: IssueSyncResult }
-  "issue.readGithub": { params: IssueReadGithubParams; result: IssueReadGithubResult }
+  "issue.readGithub": {
+    params: IssueReadGithubParams
+    result: IssueReadGithubResult
+    errors:
+      | "issue_not_found"
+      | "issue_not_permitted"
+      | "issues_unavailable"
+      | "issue_source_not_connected"
+      | "issue_source_unauthorized"
+      | "issue_source_unreachable"
+      | "issue_source_rate_limited"
+  }
   "issue.follow": {
     params: IssueFollowParams
     result: EmptyResult
     change: IssueFollowed
     errors: "follow_limit_reached" | "issue_not_permitted"
   }
-  "issue.children": { params: IssueChildrenParams; result: IssueChildrenResult }
+  "issue.children": {
+    params: IssueChildrenParams
+    result: IssueChildrenResult
+    errors: "issue_not_found" | "issue_not_permitted" | "issues_unavailable"
+  }
   "share.grant": {
     params: Omit<ShareGrantParams, "requestId">
     result: ShareChangeResult

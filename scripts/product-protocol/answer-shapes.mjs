@@ -48,6 +48,7 @@ const annotations = new Set([
   "x-pairing-manual-code",
   "x-close-policy",
   "x-refuses-null",
+  "x-keeps-null",
   "x-core-utf8-bound",
   "x-core-max-items-bound",
   "x-core-maximum-bound",

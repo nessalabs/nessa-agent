@@ -922,13 +922,93 @@
     "issue.slot": { "changes": true, "repeat": "once" },
     "issue.slotCall": { "changes": true, "repeat": "once" },
     "issue.slotClose": { "changes": true, "repeat": "safe", "ends": "page" },
-    "issue.readText": { "changes": false, "repeat": "safe" },
-    "issue.update": { "changes": true, "repeat": "safe", "guard": "version" },
-    "issue.setStatus": { "changes": true, "repeat": "safe", "guard": "version" },
-    "issue.handOff": { "changes": true, "repeat": "once" },
-    "issue.setHelper": { "changes": true, "repeat": "safe", "guard": "version" },
-    "issue.comment": { "changes": true, "repeat": "once" },
-    "issue.linkExternal": { "changes": true, "repeat": "safe", "guard": "version" },
+    "issue.readText": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["issue_not_found", "issue_not_permitted", "issues_unavailable"]
+    },
+    "issue.update": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "version",
+      "errors": [
+        "issue_not_found",
+        "issue_not_permitted",
+        "issues_unavailable",
+        "issue_stale",
+        "issue_unchanged",
+        "issue_mirror_field",
+        "issue_own_parent",
+        "issue_parent_cycle",
+        "issue_parent_too_deep",
+        "issue_parent_other_project",
+        "issue_project_external"
+      ]
+    },
+    "issue.setStatus": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "version",
+      "errors": [
+        "issue_not_found",
+        "issue_not_permitted",
+        "issues_unavailable",
+        "issue_stale",
+        "issue_status_move"
+      ]
+    },
+    "issue.handOff": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": { "limit": "workspaceStart", "with": ["startLead"] },
+      "errors": [
+        "issue_not_found",
+        "issue_not_permitted",
+        "issues_unavailable",
+        "issue_stale",
+        "issue_closed",
+        "issue_already_there",
+        "issue_not_there",
+        "issue_thread_not_found",
+        "issue_thread_not_started"
+      ]
+    },
+    "issue.setHelper": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "version",
+      "errors": [
+        "issue_not_found",
+        "issue_not_permitted",
+        "issues_unavailable",
+        "issue_stale",
+        "issue_closed",
+        "issue_already_there",
+        "issue_not_there",
+        "issue_too_many_helpers",
+        "issue_thread_not_found"
+      ]
+    },
+    "issue.comment": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["issue_not_found", "issue_not_permitted", "issues_unavailable"]
+    },
+    "issue.linkExternal": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "version",
+      "errors": [
+        "issue_not_found",
+        "issue_not_permitted",
+        "issues_unavailable",
+        "issue_stale",
+        "issue_already_there",
+        "issue_not_there",
+        "issue_too_many_links",
+        "issue_mirror_field"
+      ]
+    },
     "changes.read": { "changes": false, "repeat": "safe" },
     "changes.file": { "changes": false, "repeat": "safe" },
     "changes.guide.read": { "changes": false, "repeat": "safe" },
@@ -936,13 +1016,29 @@
     "issue.readSource": { "changes": false, "repeat": "safe" },
     "issue.setSource": { "changes": true, "repeat": "once" },
     "issue.sync": { "changes": true, "repeat": "once" },
-    "issue.readGithub": { "changes": false, "repeat": "safe" },
+    "issue.readGithub": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "issue_not_found",
+        "issue_not_permitted",
+        "issues_unavailable",
+        "issue_source_not_connected",
+        "issue_source_unauthorized",
+        "issue_source_unreachable",
+        "issue_source_rate_limited"
+      ]
+    },
     "issue.follow": {
       "changes": false,
       "repeat": "safe",
       "errors": ["follow_limit_reached", "issue_not_permitted"]
     },
-    "issue.children": { "changes": false, "repeat": "safe" },
+    "issue.children": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["issue_not_found", "issue_not_permitted", "issues_unavailable"]
+    },
     "share.grant": { "changes": true, "repeat": "once" },
     "share.revoke": { "changes": true, "repeat": "once" },
     "share.list": { "changes": false, "repeat": "safe" },
