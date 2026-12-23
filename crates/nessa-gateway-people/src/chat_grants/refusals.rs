@@ -55,6 +55,7 @@ impl FromGrants for ConversationUnshareError {
     fn told(error: ConversationError) -> Option<Self> {
         match error {
             ConversationError::NotFound => Some(Self::ConversationNotFound),
+            ConversationError::Deleted => Some(Self::ConversationDeleted),
             ConversationError::ShareGrantChanged => Some(Self::ShareGrantChanged),
             _ => None,
         }
@@ -68,6 +69,7 @@ impl FromGrants for ConversationSharesError {
     fn told(error: ConversationError) -> Option<Self> {
         match error {
             ConversationError::NotFound => Some(Self::ConversationNotFound),
+            ConversationError::Deleted => Some(Self::ConversationDeleted),
             _ => None,
         }
     }

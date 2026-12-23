@@ -35,9 +35,9 @@ independent choices from the original string:
    before these pools; and
 4. `product/read_access.rs` selects Drive and Comment paired access from exact
    names, gives every other method of a person's own work the Write default, and separately
-   lists methods whose own read/list/follow admission is authoritative. Its share
-   handler also applies paired Share/Unshare/Shares checks after manifest-grant
-   admission.
+   lists methods whose own read/list/follow admission is authoritative. For
+   Share/Unshare/Shares, `ChatGrantsArea` in `nessa-gateway-people` asks the paired
+   check after manifest-grant admission.
 
 Handler modules make further exact-name choices. Subscriptions have
 connection-owned dispatch before the ordinary handler; the handshake and
@@ -64,7 +64,7 @@ The extension path therefore crosses these owners:
 | Handler route | product socket and handler module | Add a top-level route and the handler's exact method case |
 | Response capacity | product socket | Add a lane case only when the Ordinary default is wrong |
 | Execution capacity | product socket | Select a server pool; otherwise the ordinary-request pool is inherited |
-| Paired admission shape | `product/read_access.rs` | Update the own-check list, Drive/Comment choice, or compound paired share action |
+| Paired admission shape | `product/read_access.rs`; `chat_grants/changing.rs` and `listing.rs` in `nessa-gateway-people` | Update the own-check list or Drive/Comment choice; the compound paired share action |
 | Policy verdict | Cedar behind the access ports | Keep deciding whether the admitted principal may act |
 | Client presentation | generated client plus the consuming feature | Add the typed call and its product behavior |
 

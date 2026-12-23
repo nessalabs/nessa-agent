@@ -19,14 +19,15 @@ use nessa_auth::domain::{
 };
 use nessa_conversation::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, ConversationAccessPolicyEvaluator,
-    ConversationError, ConversationFuture, ConversationRepository, GrantedShare, HeldGrant,
-    PublishedReview, ReceiverAuthority, ReviewBoard, RevisionHold, ShareGrant, ShareGrantChange,
-    ShareGrantList, ShareGrantReceipt, ShareGrants, MAX_DRIVE_GRANTS_PER_CONVERSATION,
-    MAX_POLICY_REVISION, MAX_SHARE_GRANTS_PER_CONVERSATION,
+    ConversationCaller, ConversationError, ConversationFuture, ConversationRepository,
+    GrantedShare, HeldGrant, PublishedReview, ReceiverAuthority, ReviewBoard, RevisionHold,
+    ShareGrant, ShareGrantChange, ShareGrantList, ShareGrantReceipt, ShareGrantTransition,
+    ShareGrants, MAX_DRIVE_GRANTS_PER_CONVERSATION, MAX_POLICY_REVISION,
+    MAX_SHARE_GRANTS_PER_CONVERSATION,
 };
 use nessa_conversation::domain::{
     Capabilities, Conversation, ConversationDeletion, Creation, ReceiverBinding, ShareAccess,
-    ToolPolicy, ToolRules,
+    ToolPolicy, ToolPreset, ToolRules,
 };
 use nessa_conversation_stores::conversation_test_support::{access_policy, access_policy_ref};
 use nessa_conversation_stores::infrastructure::LocalConversationStore;
@@ -39,6 +40,7 @@ use nessa_protocol::product::methods::{
 };
 use nessa_protocol::protocol::ResponseFrame;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
+use nessa_session_view::fence_capture::{FenceCapture, FenceCaptureError};
 use nessa_session_view::read_scope::ReadRefusal;
 use nessa_types::agents::AgentId;
 use serde_json::{json, Value};
@@ -181,6 +183,17 @@ impl ReviewBoard for Reviews {
     async fn wait_for_visibility(&self, _: u64) {}
 }
 
+#[derive(Default)]
+struct Inventory(AtomicU64);
+
+#[async_trait]
+impl FenceCapture for Inventory {
+    async fn capture(&self) -> Result<(), FenceCaptureError> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+}
+
 struct Now;
 
 impl Clock for Now {
@@ -203,6 +216,7 @@ struct Asked {
     area: ChatGrantsArea,
     store: Arc<LocalConversationStore>,
     reviews: Arc<Reviews>,
+    inventory: Arc<Inventory>,
     _folder: tempfile::TempDir,
 }
 
@@ -227,6 +241,7 @@ impl World {
 
     fn asks(self) -> Asked {
         let reviews = Arc::new(Reviews::default());
+        let inventory = Arc::new(Inventory::default());
         let grants = self.grants.unwrap_or_else(|| self.store.clone());
         let webhooks = self.webhooks;
         let area = ChatGrantsArea {
@@ -241,7 +256,7 @@ impl World {
                 ))),
                 gateway: gateway(),
                 policy: self.policy,
-                inventory: None,
+                inventory: Some(inventory.clone()),
             })),
             webhooks: webhooks.map(|webhooks| webhooks as Arc<dyn WebhookGrants>),
             reviews: Some(reviews.clone()),
@@ -251,6 +266,7 @@ impl World {
             area,
             store: self.store,
             reviews,
+            inventory,
             _folder: self._folder,
         }
     }
@@ -342,6 +358,7 @@ async fn a_chat_is_shared_listed_changed_and_unshared() {
     let again = here.unshare(naming("five", CHAT, "phone")).await.unwrap();
     assert_eq!(again["applied"], false);
     assert_eq!(here.listed().await.len(), 1);
+    assert_eq!(here.inventory.0.load(Ordering::SeqCst), 9);
 }
 
 #[tokio::test]
@@ -491,6 +508,19 @@ async fn ids_and_cursors_that_are_none_are_refused() {
 async fn a_paired_device_shares_nothing_whatever_it_names() {
     let mut world = World::new().await;
     world.devices.asking = Mutex::new(Some(paired("credential-ada", "ada", true)));
+    let policy = Some(ToolPolicy::preset(ToolPreset::All));
+    let drive = ShareAccess::new(Capabilities::drive(), policy).unwrap();
+    let held = world.store.change(ShareGrantChange {
+        transition: ShareGrantTransition::Grant(drive),
+        conversation_id: chat(CHAT),
+        principal_id: Some(principal("ada")),
+        receiver_id: Some("credential-ada-device".into()),
+        credential_id: CredentialId::new("credential-ada").unwrap(),
+        expected_policy_revision: None,
+        initiator: ConversationCaller::signed_in(ada().session(), "held".into()),
+        at_ms: 1,
+    });
+    assert!(held.await.unwrap().applied);
     let here = world.asks();
     for id in [CHAT, KAIS, NOBODYS] {
         let shared = here.share(reading("one", id, "phone")).await;

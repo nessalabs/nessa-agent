@@ -494,6 +494,7 @@
         "crates/nessa-conversation-stores/tests/conversation/store.rs::a_retried_unshare_replays_its_answer_and_never_undoes_a_later_share"
       ],
       "errors": [
+        "conversation_deleted",
         "conversation_not_found",
         "conversation_storage_unavailable",
         "conversations_not_configured",
@@ -504,6 +505,7 @@
       "changes": false,
       "repeat": "safe",
       "errors": [
+        "conversation_deleted",
         "conversation_not_found",
         "conversation_storage_unavailable",
         "conversations_not_configured"

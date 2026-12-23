@@ -608,6 +608,7 @@ impl ErrorCode for ConversationShareError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConversationUnshareError {
+    ConversationDeleted,
     ConversationNotFound,
     ConversationStorageUnavailable,
     ConversationsNotConfigured,
@@ -616,6 +617,7 @@ pub enum ConversationUnshareError {
 impl ErrorCode for ConversationUnshareError {
     fn code(&self) -> &'static str {
         match *self {
+            Self::ConversationDeleted => "conversation_deleted",
             Self::ConversationNotFound => "conversation_not_found",
             Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
             Self::ConversationsNotConfigured => "conversations_not_configured",
@@ -626,6 +628,7 @@ impl ErrorCode for ConversationUnshareError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConversationSharesError {
+    ConversationDeleted,
     ConversationNotFound,
     ConversationStorageUnavailable,
     ConversationsNotConfigured,
@@ -633,6 +636,7 @@ pub enum ConversationSharesError {
 impl ErrorCode for ConversationSharesError {
     fn code(&self) -> &'static str {
         match *self {
+            Self::ConversationDeleted => "conversation_deleted",
             Self::ConversationNotFound => "conversation_not_found",
             Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
             Self::ConversationsNotConfigured => "conversations_not_configured",

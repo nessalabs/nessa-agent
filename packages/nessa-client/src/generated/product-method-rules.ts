@@ -461,6 +461,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     repeat: "remembered",
     requestId: true,
     errors: [
+      "conversation_deleted",
       "conversation_not_found",
       "conversation_storage_unavailable",
       "conversations_not_configured",
@@ -472,6 +473,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     repeat: "safe",
     requestId: false,
     errors: [
+      "conversation_deleted",
       "conversation_not_found",
       "conversation_storage_unavailable",
       "conversations_not_configured",

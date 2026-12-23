@@ -1321,6 +1321,7 @@ export interface ProductMethods {
     result: ConversationMutationResult
     requestId: true
     errors:
+      | "conversation_deleted"
       | "conversation_not_found"
       | "conversation_storage_unavailable"
       | "conversations_not_configured"
@@ -1330,6 +1331,7 @@ export interface ProductMethods {
     params: ConversationSharesParams
     result: ConversationSharesResult
     errors:
+      | "conversation_deleted"
       | "conversation_not_found"
       | "conversation_storage_unavailable"
       | "conversations_not_configured"
