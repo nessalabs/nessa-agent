@@ -90,6 +90,10 @@ say so first. Each default has a builder method. A host such as nessa-server set
   Model rules: sdk-agent-send#GivenOnce, sdk-agent-send#NoMeansNever, sdk-agent-send#OkMeansKept, sdk-agent-send#TakenIsSaved
 - **EMBED-004** [model]: In the model of a slow, late or repeated reader, a turn's events never miss one silently, never end early, and never hide the result.
   Model rules: sdk-turn-events#GapIsTold, sdk-turn-events#GivenInOrder, sdk-turn-events#EndsOnlySettled, sdk-turn-events#LastIsGiven, sdk-turn-events#ResultNeedsSettlement, sdk-turn-events#ReaderCanFinish, sdk-turn-events#ResultCanBeRead
+- **EMBED-017**: A steered message the agent did not take waits like a queued one. If the host stops or its process dies while it waits, recovery sends it after the restart, once. If a person closes the conversation, it is not sent.
+  Required scenarios: a-steer-the-agent-did-not-take-is-owed-when-the-host-stops, a-steer-waiting-when-the-host-stops-is-sent-after-the-restart, a-steer-waiting-when-the-process-dies-is-sent-after-the-restart, a-steer-waiting-when-a-person-closes-is-not-sent-again
+- **EMBED-018**: A turn the agent finished is never run again, also when the process died after the agent's report was saved and before the turn's result was.
+  Required scenarios: a-turn-the-agent-finished-before-the-process-died-is-not-run-again
 
 ### Rules that arrive with the code
 
@@ -241,21 +245,26 @@ step at a time through the crate, and compares the answers after every step, wit
   The caller of `release` keeps such a message until that step is saved.
 - **Liveness and an unsaved decline** cannot be given to `owed_turn_ids`, so the test
   hands production the record it reads the same way. The test file says which.
-- **The old code's answers** are in `fates.fixture.txt`, written before it went. The
+- **The old code's answers** are in `fates.fixture.txt`, written before it went, and
+  changed since only for EMBED-017 and for records production cannot write. The
   two wide runs take minutes and are run by hand when either side changes.
 - **Named cases** are tests in
   [`tests/messages.rs`](../../../crates/nessa-agent-core/tests/messages.rs).
 
-Two of today's answers look wrong. They are kept, and changing one is its own
-pull request:
+Two of the old answers were wrong and have changed since:
 
 - A steered message that the agent did not take, and that waited in the queue when
-  the host stopped, is not owed. It is never sent. The new `applied()` answers `No`
-  for it once its ending is saved, so a caller can send it again. If the process was
-  killed, no ending is saved and the answer stays `Unknown`.
-- A turn whose result is known, but whose later save or audit failed, is owed if
-  its ending is then written as the host's own stop. It runs a second time. The
-  domain accepts that record; whether the scheduler can write it is not shown.
+  the host stopped, was never sent. It is owed now ([EMBED-017](#requirements)). Its
+  saved receipt says so: an acknowledged receipt without the edge that says it joined
+  is written only when the message was queued. If its receipt was not saved, or says
+  that the audit or a save failed, nobody can tell, and it is not sent again.
+- A turn that had finished could run a second time. The case suspected first, the
+  host's own stop written over a known result, cannot be saved: production keeps the
+  first outcome and the domain refuses that ending beside it. The comparison keeps
+  the outcome too now. A real case was found beside it: the agent's report is saved
+  before the turn's result, and a process that died between the two left a turn that
+  looked cut off. Recovery now writes the result and ending down and does not run it
+  ([EMBED-018](#requirements)). It is listed as owed until then.
 
 Ports get their own answers and never see an operation's error. An audit sink
 answers `EvidenceFault::Audit`. The store answers `StorageError`, and its save

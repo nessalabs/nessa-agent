@@ -408,6 +408,7 @@ impl Session {
                     return None;
                 }
                 turn.fell_back = true;
+                turn.record.acknowledgement = SubmissionAcknowledgement::Acknowledged;
                 Some(Some(Step::NotTaken))
             }
             Event::StoppedBeforeItRan => {

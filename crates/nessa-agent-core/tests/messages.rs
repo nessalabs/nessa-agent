@@ -107,8 +107,16 @@ fn spec_embed_014_a_cut_steer_cannot_be_declined() {
 }
 
 #[test]
-fn spec_embed_006_a_steer_the_agent_did_not_take_was_not_applied() {
+fn spec_embed_017_a_steer_the_agent_did_not_take_is_owed_when_the_host_stops() {
     let steps = [Step::NotTaken, Step::Ended(Cause::Restart)];
+    let messages = session(&[("a", Sent::IntoRunningTurn, &steps)]);
+    assert_eq!(owed(&messages, &[]), ["a"]);
+    assert_eq!(messages.fate(&"a").unwrap().applied(), Applied::Unknown);
+}
+
+#[test]
+fn spec_embed_006_a_steer_the_agent_did_not_take_and_a_person_stopped_was_not_applied() {
+    let steps = [Step::NotTaken, Step::Ended(Cause::Stopped)];
     let messages = session(&[("a", Sent::IntoRunningTurn, &steps)]);
     assert!(owed(&messages, &[]).is_empty());
     assert_eq!(messages.fate(&"a").unwrap().applied(), Applied::No);

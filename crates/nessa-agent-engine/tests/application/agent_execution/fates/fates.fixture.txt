@@ -197,8 +197,9 @@ BeforeInvocationHook(HookFailure { index: 0, error: Failed("why") }) owed=false 
 0Queued#1:Suspended>NotResumed owed=[] not=64
 0Queued#1:TurnStopped owed=[] not=32
 0Queued#1:Withdrawn owed=[] not=32
-0SteeredIntoATurn#1: owed=[] not=52
-0SteeredIntoATurn#1:DispatchFailed owed=[] not=52
+0SteeredIntoATurn#1: owed=[nothing+fell-back] not=51
+0SteeredIntoATurn#1:DispatchFailed owed=[limit-and-retryable+fell-back limit-and-retryable+fell-back+live limit-and-retryable-unaudited+fell-back limit-and-retryable-unaudited+fell-back+live limit-and-retryable-unsaved+fell-back limit-and-retryable-unsaved+fell-back+live nothing+fell-back nothing+fell-back+live retryable+fell-back retryable+fell-back+live retryable-unaudited+fell-back retryable-unaudited+fell-back+live retryable-unsaved+fell-back retryable-unsaved+fell-back+live] not=64
+0SteeredIntoATurn#1:DispatchFailed>NotResumed owed=[] not=64
 0SteeredIntoATurn#1:Dispatched owed=[nothing+fell-back] not=37
 0SteeredIntoATurn#1:Dispatched!RunnerStopped owed=[nothing+fell-back] not=31
 0SteeredIntoATurn#1:Dispatched!SessionClosed owed=[nothing+fell-back] not=31
@@ -250,10 +251,15 @@ BeforeInvocationHook(HookFailure { index: 0, error: Failed("why") }) owed=false 
 0SteeredIntoATurn#1:Dispatched>Suspended>NotResumed!TurnStopped owed=[] not=64
 0SteeredIntoATurn#1:Dispatched>TurnStopped owed=[] not=32
 0SteeredIntoATurn#1:Dispatched>TurnStopped!TurnStopped owed=[] not=32
-0SteeredIntoATurn#1:RunnerStopped owed=[] not=64
+0SteeredIntoATurn#1:Interrupted owed=[nothing+fell-back] not=1
+0SteeredIntoATurn#1:Interrupted>NotResumed owed=[] not=2
+0SteeredIntoATurn#1:NotResumed owed=[] not=1
+0SteeredIntoATurn#1:RunnerStopped owed=[cancelled+fell-back cancelled+fell-back+live limit-and-retryable+fell-back limit-and-retryable+fell-back+live limit-and-retryable-unaudited+fell-back limit-and-retryable-unaudited+fell-back+live limit-and-retryable-unsaved+fell-back limit-and-retryable-unsaved+fell-back+live nothing+fell-back nothing+fell-back+live retryable+fell-back retryable+fell-back+live retryable-unaudited+fell-back retryable-unaudited+fell-back+live retryable-unsaved+fell-back retryable-unsaved+fell-back+live] not=80
+0SteeredIntoATurn#1:RunnerStopped>NotResumed owed=[] not=64
 0SteeredIntoATurn#1:SessionClosed owed=[] not=64
 0SteeredIntoATurn#1:SteeringInjected owed=[] not=26
-0SteeredIntoATurn#1:Suspended owed=[] not=64
+0SteeredIntoATurn#1:Suspended owed=[cancelled+fell-back cancelled+fell-back+live cancelled-unaudited+fell-back cancelled-unaudited+fell-back+live cancelled-unsaved+fell-back cancelled-unsaved+fell-back+live limit+fell-back limit+fell-back+live limit-and-retryable+fell-back limit-and-retryable+fell-back+live limit-and-retryable-unaudited+fell-back limit-and-retryable-unaudited+fell-back+live limit-and-retryable-unsaved+fell-back limit-and-retryable-unsaved+fell-back+live limit-unaudited+fell-back limit-unaudited+fell-back+live limit-unsaved+fell-back limit-unsaved+fell-back+live nothing+fell-back nothing+fell-back+live refused+fell-back refused+fell-back+live refused-unaudited+fell-back refused-unaudited+fell-back+live refused-unsaved+fell-back refused-unsaved+fell-back+live retryable+fell-back retryable+fell-back+live retryable-unaudited+fell-back retryable-unaudited+fell-back+live retryable-unsaved+fell-back retryable-unsaved+fell-back+live] not=64
+0SteeredIntoATurn#1:Suspended>NotResumed owed=[] not=64
 0SteeredIntoATurn#1:TurnStopped owed=[] not=64
 0SteeredIntoATurn#1:Withdrawn owed=[] not=64
 0SteeredWhileIdle#1: owed=[nothing] not=25
@@ -727,59 +733,62 @@ BeforeInvocationHook(HookFailure { index: 0, error: Failed("why") }) owed=false 
 0resumed0 dc978ed5383a96af
 0resumed1 b78151b8886653d8
 ## two messages
-0Immediate#1:!TurnStopped=nothing c36440ad5dc8a4c3
-0Immediate#1:=nothing a0b259d9e75f66a7
-0Immediate#1:=nothing+live 4dada51f3eddaf1e
-0Queued#1:=nothing ffc8352e43f16b7d
-0Queued#1:=nothing+live 1fe97937eac77e4a
-0Queued#1:Dispatched!RunnerStopped=nothing 4a01b043d1748846
-0Queued#1:Dispatched!TurnStopped=nothing 060c042b9d89fcda
-0Queued#1:Dispatched=nothing 3c4fbef09a36b5af
-0Queued#1:Dispatched=nothing+live 56c898341132ceb7
-0Queued#1:Dispatched>ExecutionFailed=limit b615fdcd5c9f3d0a
-0Queued#1:Dispatched>ExecutionFailed=limit-and-retryable 62c2706d0097a5dd
-0Queued#1:Dispatched>ExecutionFailed=refused 45a2d9b9df5f9fe7
-0Queued#1:Dispatched>ExecutionFailed=retryable ab1bb406367d8ba0
-0Queued#1:Dispatched>ExecutionFailed>NotResumed=limit-and-retryable+declined f30d55bb6886d2fc
-0Queued#1:Dispatched>ExecutionFailed>NotResumed=retryable+declined bf432fec82f922a4
-0Queued#1:Dispatched>ExecutionSettled=cancelled 98c0ae73070c9026
-0Queued#1:Dispatched>ExecutionSettled=done 36247978ba29e95f
-0Queued#1:Dispatched>Interrupted=nothing a53fbbcee8708e5c
-0Queued#1:Dispatched>Interrupted>NotResumed=nothing+declined 4fd0a5a369cfd6cb
-0Queued#1:Dispatched>RunnerStopped=nothing 8fdce8c3cd86748e
-0Queued#1:Dispatched>RunnerStopped>NotResumed=nothing+declined 27681eaaf0df69aa
-0Queued#1:Interrupted=nothing 257cb2b0ec548a70
-0Queued#1:Interrupted>NotResumed=nothing+declined 17970a050730e75e
-0Queued#1:RunnerStopped=nothing f2612ad0dc81cb5b
-0Queued#1:RunnerStopped>NotResumed=nothing+declined f34c8f60e7950e7a
-0Queued#1:Withdrawn=nothing 67f6fb07674db18e
-0SteeredIntoATurn#1:=nothing e9373a04b37277c3
-0SteeredIntoATurn#1:=nothing+fell-back 3ae8bca4f24e9761
-0SteeredIntoATurn#1:=nothing+fell-back+live 943e8a190f74bffc
-0SteeredIntoATurn#1:=nothing+live ddfcd69ba498d435
-0SteeredIntoATurn#1:Dispatched!RunnerStopped=nothing+fell-back cbd8a31ea1f6570c
-0SteeredIntoATurn#1:Dispatched!TurnStopped=nothing+fell-back 75c55f4b754e0d49
-0SteeredIntoATurn#1:Dispatched=nothing+fell-back af58c65a9222976c
-0SteeredIntoATurn#1:Dispatched=nothing+fell-back+live 08c0439a6c25fff6
-0SteeredIntoATurn#1:Dispatched>ExecutionFailed=limit+fell-back 3c46311338bb52d3
-0SteeredIntoATurn#1:Dispatched>ExecutionFailed=limit-and-retryable+fell-back 383339bfdd008fa9
-0SteeredIntoATurn#1:Dispatched>ExecutionFailed=refused+fell-back 3b6268e278b000d4
-0SteeredIntoATurn#1:Dispatched>ExecutionFailed=retryable+fell-back c06c3b3fb53f1087
-0SteeredIntoATurn#1:Dispatched>ExecutionFailed>NotResumed=limit-and-retryable+fell-back+declined 86092dda4ec165f1
-0SteeredIntoATurn#1:Dispatched>ExecutionFailed>NotResumed=retryable+fell-back+declined 7b03dff0fb16365f
-0SteeredIntoATurn#1:Dispatched>ExecutionSettled=cancelled+fell-back bde5d6a4ce422ae8
-0SteeredIntoATurn#1:Dispatched>ExecutionSettled=done+fell-back 6de62d96d93cb8fa
-0SteeredIntoATurn#1:Dispatched>Interrupted=nothing+fell-back 9bb5229db93ffc56
-0SteeredIntoATurn#1:Dispatched>Interrupted>NotResumed=nothing+fell-back+declined 84ceefd3dba27ec9
-0SteeredIntoATurn#1:Dispatched>RunnerStopped=nothing+fell-back 98a1abb98b76c48b
-0SteeredIntoATurn#1:Dispatched>RunnerStopped>NotResumed=nothing+fell-back+declined 5bf10ccf20f042fd
-0SteeredIntoATurn#1:RunnerStopped=nothing 7addae84edd520dc
-0SteeredIntoATurn#1:RunnerStopped=nothing+fell-back bc5b65400d92fc2d
-0SteeredIntoATurn#1:SteeringInjected=nothing 813dfeb18284f4c0
-0SteeredIntoATurn#1:Withdrawn=nothing 64f9eec1463c5b89
-0SteeredIntoATurn#1:Withdrawn=nothing+fell-back 6bb45ef528331d42
-0resumed0 56990d632b4871d3
-0resumed1 88e1425287871869
+0Immediate#1:!TurnStopped=nothing 7d7c45a74e9a0a92
+0Immediate#1:=nothing 0d8e712fe64fe4d9
+0Immediate#1:=nothing+live 3bdb3c3654f1ed69
+0Queued#1:=nothing d43a593358f85718
+0Queued#1:=nothing+live ce09c8ef225fd18f
+0Queued#1:Dispatched!RunnerStopped=nothing 96f819f5ff8d04f0
+0Queued#1:Dispatched!TurnStopped=nothing 7e633b156a03de7d
+0Queued#1:Dispatched=nothing b9f7eb9d7c0ff094
+0Queued#1:Dispatched=nothing+live b27666c68617d480
+0Queued#1:Dispatched>ExecutionFailed=limit fbd11c6f9a2aee5e
+0Queued#1:Dispatched>ExecutionFailed=limit-and-retryable 02ede077fb981fe1
+0Queued#1:Dispatched>ExecutionFailed=refused ebaf2b038ddd1b21
+0Queued#1:Dispatched>ExecutionFailed=retryable edd49f8ea30b8272
+0Queued#1:Dispatched>ExecutionFailed>NotResumed=limit-and-retryable+declined a83538c4a3c0316e
+0Queued#1:Dispatched>ExecutionFailed>NotResumed=retryable+declined d8750a82f00218e5
+0Queued#1:Dispatched>ExecutionSettled=cancelled 6158d45f2d3978a9
+0Queued#1:Dispatched>ExecutionSettled=done ce1ae59335c6705c
+0Queued#1:Dispatched>Interrupted=nothing 0c0a13eef8cc3af2
+0Queued#1:Dispatched>Interrupted>NotResumed=nothing+declined 35f4ee6016067ce1
+0Queued#1:Dispatched>RunnerStopped=nothing f8b583f4ee7d78e9
+0Queued#1:Dispatched>RunnerStopped>NotResumed=nothing+declined 65ef9eb89656eb80
+0Queued#1:Interrupted=nothing d857ae84b3143faa
+0Queued#1:Interrupted>NotResumed=nothing+declined 44f55478833901a3
+0Queued#1:RunnerStopped=nothing 1be471f25351e99c
+0Queued#1:RunnerStopped>NotResumed=nothing+declined 9e1269c15849864f
+0Queued#1:Withdrawn=nothing 691ae6b85104fb5d
+0SteeredIntoATurn#1:=nothing 0ee460362d6e70e4
+0SteeredIntoATurn#1:=nothing+fell-back a6c951875707e15f
+0SteeredIntoATurn#1:=nothing+fell-back+live ff16055a6d611ff2
+0SteeredIntoATurn#1:=nothing+live c008cb62396c804d
+0SteeredIntoATurn#1:Dispatched!RunnerStopped=nothing+fell-back 8b7cdda2780874de
+0SteeredIntoATurn#1:Dispatched!TurnStopped=nothing+fell-back 451fe2c553df2f8d
+0SteeredIntoATurn#1:Dispatched=nothing+fell-back 1ad77219120d9248
+0SteeredIntoATurn#1:Dispatched=nothing+fell-back+live 9fd42a02fb5191f7
+0SteeredIntoATurn#1:Dispatched>ExecutionFailed=limit+fell-back 852350e921eebbfb
+0SteeredIntoATurn#1:Dispatched>ExecutionFailed=limit-and-retryable+fell-back d242310d46da6642
+0SteeredIntoATurn#1:Dispatched>ExecutionFailed=refused+fell-back ccf314c1f972e039
+0SteeredIntoATurn#1:Dispatched>ExecutionFailed=retryable+fell-back 12f5016e6856a2f9
+0SteeredIntoATurn#1:Dispatched>ExecutionFailed>NotResumed=limit-and-retryable+fell-back+declined 77ba2c001deca4c9
+0SteeredIntoATurn#1:Dispatched>ExecutionFailed>NotResumed=retryable+fell-back+declined 40d1a5fad8e7ab56
+0SteeredIntoATurn#1:Dispatched>ExecutionSettled=cancelled+fell-back 363fa5722d3c6f0f
+0SteeredIntoATurn#1:Dispatched>ExecutionSettled=done+fell-back 85f02243a7cffa28
+0SteeredIntoATurn#1:Dispatched>Interrupted=nothing+fell-back 72038c22b5164a8f
+0SteeredIntoATurn#1:Dispatched>Interrupted>NotResumed=nothing+fell-back+declined 89b73c2287984a5f
+0SteeredIntoATurn#1:Dispatched>RunnerStopped=nothing+fell-back b469c74313eef0f1
+0SteeredIntoATurn#1:Dispatched>RunnerStopped>NotResumed=nothing+fell-back+declined 1b2d6f7d8f798b40
+0SteeredIntoATurn#1:Interrupted=nothing+fell-back 4bbd10ef451db6cf
+0SteeredIntoATurn#1:Interrupted>NotResumed=nothing+fell-back+declined 0f329bbedd7a61d9
+0SteeredIntoATurn#1:RunnerStopped=nothing d9aa42558481ec5d
+0SteeredIntoATurn#1:RunnerStopped=nothing+fell-back 79f3e0787bc2acd8
+0SteeredIntoATurn#1:RunnerStopped>NotResumed=nothing+fell-back+declined 5499709cc9a94343
+0SteeredIntoATurn#1:SteeringInjected=nothing c81b51c1a9d2ab5a
+0SteeredIntoATurn#1:Withdrawn=nothing 3e3e398fe7d15cb5
+0SteeredIntoATurn#1:Withdrawn=nothing+fell-back 227745d5221ad7b6
+0resumed0 0b8528fc2c6a3c1e
+0resumed1 f0768f2a015e98dd
 ## two messages resumed twice
 0Immediate#1:!TurnStopped=nothing 42a25026ff7c3cc6
 0Immediate#1:=nothing 736f43c51cd5d5be

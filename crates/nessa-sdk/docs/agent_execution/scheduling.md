@@ -360,6 +360,12 @@ The SDK never replays a turn by itself; the host decides what to continue.
   failed turn is not sent again. A successor and a steering message do not
   count as moving past it.
 
+A steered message counts here once it was put in the queue because the agent did
+not take it. One the agent may hold is never sent again. A turn that the agent
+reported finished before the process died is listed, but `resume_turn` and
+`decline_turn` only write its result and ending down and answer that it is not
+owed.
+
 `suspend(actor)` is the host's own shutdown: it stops the Agent like `close`,
 but records the stopped turns as `Cancelled(Suspended)` instead of
 `SessionClosed`, so they are owed. A person's close and a withdrawal stay final;

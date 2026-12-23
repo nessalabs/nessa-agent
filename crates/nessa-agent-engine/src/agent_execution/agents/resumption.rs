@@ -27,14 +27,14 @@ use crate::agent_execution::{
         ExecutionAuditRecord, ExecutionRequest, Submitter, TurnResumption, TurnResumptionRecord,
     },
     permissions::ActionContext,
-    providers::ApprovalMode,
+    providers::{ApprovalMode, ExecutionReport},
     sessions::{InvocationRecord, InvocationSchedulingEvent, NoteCandidates, StorageError},
 };
 use nessa_agent_core::fate::Owing;
 use nessa_agent_domain::agent_execution::{
     executions::{
-        ExecutionId, Initiation, InvocationKind, InvocationStage, Resumption, SchedulingCause,
-        SchedulingInitiator, SchedulingTransition, SubmissionMode,
+        ExecutionId, ExecutionOutcome, Initiation, InvocationKind, InvocationStage, Resumption,
+        SchedulingCause, SchedulingInitiator, SchedulingTransition, SubmissionMode,
     },
     prompts::{PromptText, UserMessage},
 };
@@ -292,6 +292,16 @@ fn owed_edge(record: &InvocationRecord) -> Result<(InvocationSchedulingEvent, bo
     )
     .map_err(|error| AgentError::InvalidInput(error.to_string()))?;
     Ok((saved_edge(&transition, actor), true))
+}
+
+/// The agent's report that it finished `record`, when nothing after that
+/// report was saved.
+fn reported_finish(record: &InvocationRecord) -> Option<&ExecutionReport> {
+    let running = record.scheduling.last()?.stage == InvocationStage::Running;
+    let report = record.provider_report.as_ref()?;
+    let finished = matches!(report.provider_result(),
+        Some(Ok(outcome)) if *outcome != ExecutionOutcome::Cancelled);
+    (running && record.result.is_none() && finished).then_some(report)
 }
 
 fn saved_edge(
@@ -832,8 +842,40 @@ impl Agent {
         failure.map_or(Ok(()), Err)
     }
 
+    /// Write down the result and the ending of a turn whose process ended
+    /// after the agent's report was saved and before they were.
+    async fn settle_reported(
+        &self,
+        index: usize,
+        record: &InvocationRecord,
+        report: &ExecutionReport,
+    ) -> Result<(), AgentError> {
+        let last = record
+            .scheduling
+            .last()
+            .ok_or(AgentError::SubmissionConflict)?;
+        let manager = &self.inner.manager;
+        let settled = async {
+            manager.finish(index, report.clone().into_result()).await?;
+            let transition = SchedulingTransition::new(
+                last.kind,
+                last.target.clone(),
+                Some(last.stage),
+                InvocationStage::Settled,
+                manager.scheduling_settlement_cause(index).await?,
+                SchedulingInitiator::Automatic,
+            )
+            .map_err(|error| StorageError::Corrupt(error.to_string()))?;
+            manager
+                .record_scheduling(index, saved_edge(&transition, None))
+                .await
+        };
+        settled.await.map_err(AgentError::Storage)
+    }
+
     /// Find `turn` if it is still owed and record its owed stop if it was
     /// cut off; with `end`, also record that `end` decided not to resume it.
+    /// A turn the agent had finished is settled instead, and is not owed.
     /// All under the scheduler lock, so two callers never both decide one
     /// turn. Answers the turn's record and why its work was owed.
     async fn settle_owed(
@@ -883,6 +925,10 @@ impl Agent {
         let Some((record, owing)) = found else {
             return Ok(None);
         };
+        if let Some(report) = reported_finish(&record) {
+            self.settle_reported(turn.index, &record, report).await?;
+            return Ok(None);
+        }
         let (owed_edge, unrecorded) = owed_edge(&record)?;
         if unrecorded {
             self.inner

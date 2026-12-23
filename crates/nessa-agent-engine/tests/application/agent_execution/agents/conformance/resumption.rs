@@ -13,6 +13,7 @@ use nessa_agent_engine::agent_execution::{
 
 mod canonical_admission;
 mod cleanup_proof_panics;
+mod corrected_answers;
 mod refused_lease_cleanup;
 
 fn resumer() -> ActionContext {

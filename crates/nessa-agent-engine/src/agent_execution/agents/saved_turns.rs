@@ -11,7 +11,9 @@
 
 use super::faults::outcome;
 use super::resumption::canonical_successors;
-use crate::agent_execution::sessions::{InvocationRecord, InvocationSchedulingEvent};
+use crate::agent_execution::sessions::{
+    InvocationRecord, InvocationSchedulingEvent, SubmissionAcknowledgement,
+};
 use nessa_agent_core::{
     fate::{Cause, Contradiction, Fate, Owing, Sent, Step},
     messages::Messages,
@@ -62,12 +64,22 @@ fn sent(record: &InvocationRecord) -> Sent {
     }
 }
 
+/// Whether a steered message was put in the queue instead, so the agent did not
+/// take it: its receipt was acknowledged without the edge that says it joined.
+fn queued_instead(record: &InvocationRecord) -> bool {
+    record.acknowledgement == SubmissionAcknowledgement::Acknowledged
+        && record
+            .scheduling
+            .iter()
+            .all(|edge| edge.stage != InvocationStage::Injected)
+}
+
 /// The steps of `record` as a turn that was `sent` so, with its first `edges`
 /// scheduling edges read for endings.
 fn steps(sent: Sent, record: &InvocationRecord, edges: usize) -> impl Iterator<Item = Step> + '_ {
     let ran = dispatched(record);
-    let fell_back = ran && sent == Sent::IntoRunningTurn;
-    let not_taken = fell_back || record.cancellation.is_some();
+    let steered = sent == Sent::IntoRunningTurn;
+    let not_taken = record.cancellation.is_some() || (steered && (ran || queued_instead(record)));
     let joined = record
         .scheduling
         .iter()
@@ -191,10 +203,7 @@ fn fold(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent_execution::{
-        executions::ExecutionRequest, permissions::ActionContext,
-        sessions::SubmissionAcknowledgement,
-    };
+    use crate::agent_execution::{executions::ExecutionRequest, permissions::ActionContext};
     use nessa_agent_domain::agent_execution::{
         executions::{Initiation, InvocationKind},
         prompts::{PromptText, UserMessage},

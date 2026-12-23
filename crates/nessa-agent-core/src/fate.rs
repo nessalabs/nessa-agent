@@ -26,7 +26,8 @@ pub enum Sent {
     Immediate,
     /// Queued, or steered while no turn was running.
     Queued,
-    /// Steered into a running turn.
+    /// Steered into a running turn. Once the agent did not take it, it waits
+    /// as [`Self::Queued`] does.
     IntoRunningTurn,
 }
 
@@ -304,7 +305,7 @@ impl Fate {
         let never_a_turn = match self.sent {
             Sent::Immediate => true,
             Sent::Queued => false,
-            Sent::IntoRunningTurn => !turn.dispatched,
+            Sent::IntoRunningTurn => !turn.not_taken,
         };
         if turn.declined || turn.joined || never_a_turn {
             return None;
