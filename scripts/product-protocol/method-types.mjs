@@ -92,6 +92,11 @@ export function ownErrorDetails(details, defs, enums) {
       throw new Error(`Details of ${code}: ${shape} is not a shape of the schema`)
     if (defs[shape]["x-rust-type"])
       throw new Error(`Details of ${code}: ${shape} is written by hand in Rust`)
+    for (const [, inner] of JSON.stringify(defs[shape].properties).matchAll(
+      /"#\/\$defs\/([^"]+)"/g,
+    ))
+      if (defs[inner].properties)
+        throw new Error(`Details of ${code}: ${shape} holds ${inner}, so it is not flat`)
   }
   return details
 }
@@ -103,9 +108,12 @@ export function errorDetailShapes(details) {
 function detailsOf(codes, enums, details) {
   return new Map(
     codes.flatMap((code) => {
-      const keys = [...enums.map((name) => `${name}.${code}`), code]
-      const key = keys.find((name) => Object.hasOwn(details, name))
-      return key === undefined ? [] : [[code, details[key]]]
+      const named = enums
+        .map((name) => `${name}.${code}`)
+        .filter((key) => Object.hasOwn(details, key))
+      if (named.length > 1) throw new Error(`${named.join(" and ")} are for one method`)
+      const key = named[0] ?? code
+      return Object.hasOwn(details, key) ? [[code, details[key]]] : []
     }),
   )
 }

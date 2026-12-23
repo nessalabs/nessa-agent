@@ -543,7 +543,7 @@ for (const [name, def] of Object.entries(schema.$defs)) {
   }
   ts += `export interface ${name} {\n`
   const externalRust = Boolean(def["x-rust-type"])
-  // No Debug or Clone: some payloads contain one-time credentials.
+  // No Debug or Clone, except on refusal details: some payloads contain one-time credentials.
   if (!externalRust)
     rs += `#[derive(${detailShapes.has(name) ? "Debug, Clone, PartialEq, Eq, " : ""}Deserialize, Serialize)]\n#[serde(rename_all = "camelCase", deny_unknown_fields)]\npub struct ${name} {\n`
   for (const [field, node] of Object.entries(def.properties)) {

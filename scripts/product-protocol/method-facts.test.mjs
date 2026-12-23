@@ -401,7 +401,9 @@ test("[CONTRACT-021|test|what-a-code-says-is-in-its-type] a method's own refusal
     const giving = Object.keys(facts).filter(
       (method) =>
         facts[method].errors?.includes(code) &&
-        (of === undefined || real.errorEnums[method].includes(of)),
+        (of === undefined
+          ? !real.errorEnums[method].some((name) => errorDetails[`${name}.${code}`])
+          : real.errorEnums[method].includes(of)),
     )
     assert.ok(giving.length > 0, key)
     for (const method of giving)
@@ -414,7 +416,7 @@ test("[CONTRACT-021|test|what-a-code-says-is-in-its-type] a method's own refusal
   }
 })
 
-const typesOf = (errorDetails) =>
+const typesOf = (errorDetails, errorTable = { AErrorCode: ["a."], BErrorCode: ["b."] }) =>
   rustMethodTypes({
     methods: Object.fromEntries(
       ["a.x", "b.x"].map((name) => [
@@ -429,7 +431,7 @@ const typesOf = (errorDetails) =>
     defs: { AErrorCode: { enum: ["held", "gone"] }, BErrorCode: { enum: ["held"] } },
     sharedEnums: new Set(),
     externalTypes: {},
-    errorTable: { AErrorCode: ["a."], BErrorCode: ["b."] },
+    errorTable,
     errorDetails,
   })
 
@@ -450,8 +452,42 @@ test("[CONTRACT-021|test|one-code-of-two-enums] an entry that names its enum is 
   assert.match(types, /pub enum AXError \{ Held\(dto::OfA\),Gone \}/)
   assert.match(types, /pub enum BXError \{ Held\(dto::OfAny\) \}/)
   assert.match(
+    types,
+    /impl ErrorCode for BXError [^\n]*\nfn details[^\n]*json!\(details\)\) \} \} \}/,
+  )
+  assert.match(
     typesOf({ "AErrorCode.held": { shape: "OfA", always: true } }),
     /pub enum BXError \{ Held \}/,
+  )
+  const said = { shape: "Of", always: true }
+  assert.throws(
+    () =>
+      typesOf(
+        { "AErrorCode.held": said, "BErrorCode.held": said },
+        { AErrorCode: ["a.x"], BErrorCode: ["a.x"] },
+      ),
+    /are for one method/,
+  )
+})
+
+test("[CONTRACT-021|test|details-are-flat] details hold no other shape and are generated", () => {
+  const details = (extra) =>
+    ownErrorDetails(
+      { held: { shape: "Why", always: true } },
+      {
+        AErrorCode: { enum: ["held"] },
+        Word: { type: "string" },
+        Inner: { properties: {} },
+        ...extra,
+      },
+      { "a.x": ["AErrorCode"] },
+    )
+  const holding = ($ref) => ({ Why: { properties: { of: { items: { $ref } } } } })
+  assert.ok(details(holding("#/$defs/Word")))
+  assert.throws(() => details(holding("#/$defs/Inner")), /holds Inner/)
+  assert.throws(
+    () => details({ Why: { properties: {}, "x-rust-type": "Why" } }),
+    /written by hand/,
   )
 })
 
