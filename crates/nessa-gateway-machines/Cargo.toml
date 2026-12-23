@@ -1,0 +1,12 @@
+[package]
+name = "nessa-gateway-machines"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The gateway's handlers for the machines and agent programs a gateway uses"
+
+[dependencies]
+
+[lints]
+workspace = true

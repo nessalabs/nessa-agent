@@ -1,0 +1,10 @@
+[package]
+name = "nessa-gateway-frame-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "The pure decision of the gateway's one way in: how a request ended, and what its answer may say about whether anything happened"
+
+[lints]
+workspace = true
