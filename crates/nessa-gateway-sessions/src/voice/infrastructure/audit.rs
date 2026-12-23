@@ -1,7 +1,3 @@
-//! Durable evidence of each voice key change and each call started, in
-//! `<namespace>/conversations/audit/voice`: one private JSON file per record,
-//! named by its operation and phase, published once and synced, as the
-//! native-linking audit beside it is. Never the key or a client secret.
 use std::{io::Write, path::PathBuf, sync::Arc};
 
 use nessa_auth::application::ports::Clock;
@@ -19,13 +15,11 @@ pub struct DurableVoiceAudit {
 }
 
 impl DurableVoiceAudit {
-    /// The audit in `directory`, created private by its first record.
     pub fn new(directory: PathBuf, clock: Arc<dyn Clock>) -> Self {
         Self { directory, clock }
     }
 }
 
-/// The record's phase in its file name, and what it holds.
 fn stored(record: &VoiceRecord) -> (&'static str, Value) {
     if let VoiceEvent::DecisionLeaseEnded {
         grant_id,
@@ -178,7 +172,6 @@ impl VoiceAudit for DurableVoiceAudit {
             .write_all(b"\n")
             .and_then(|_| file.as_file().sync_all())
             .map_err(|_| AuditUnavailable)?;
-        // One operation, one record of each phase: a name taken is a fault.
         file.publish(&self.directory.join(format!("{id}.json")))
             .map_err(|_| AuditUnavailable)?;
         sync_directory(&self.directory).map_err(|_| AuditUnavailable)?;
@@ -340,7 +333,6 @@ mod tests {
             read("voice-op-refused.json")["details"]["reason"],
             "key_rejected"
         );
-        // A second record of the same phase is refused, not overwritten.
         assert_eq!(audit.record(&requested), Err(AuditUnavailable));
     }
 

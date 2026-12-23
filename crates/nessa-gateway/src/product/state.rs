@@ -305,7 +305,6 @@ pub struct MachineRoutes {
     pub remote_gateways: Option<Arc<crate::remote_gateways::application::RemoteGateways>>,
 }
 
-/// Credentials and accounts: credential admin, webhooks, GitHub and the vault.
 #[derive(Clone, Default)]
 pub struct AccountRoutes {
     /// The session journal: sign-ins, refusals, ends and denied calls of

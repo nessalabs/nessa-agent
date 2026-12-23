@@ -4903,9 +4903,10 @@ mod tests {
                 "not_available_yet",
             ];
             let perhaps_not_built = code == "invalid_request"
-                && ["page.", "doc.", "accountKey."]
-                    .iter()
-                    .any(|area| method.as_str().starts_with(area));
+                && (matches!(method, crate::product::areas::answered_by_an_area!())
+                    || ["page.", "doc."]
+                        .iter()
+                        .any(|kind| method.as_str().starts_with(kind)));
             let only_for_apps = matches!(
                 method,
                 ProductMethod::ArtifactSave

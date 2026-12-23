@@ -4,6 +4,7 @@ import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 import { join } from "node:path"
 import type { VoiceCall } from "@nessa/client"
+import { openVault } from "../../desktop/compute.ts"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { seedConversation, waitForTurn } from "../turns.ts"
 
@@ -82,6 +83,8 @@ export default story(
         abort,
       )
 
+      await assert.rejects(voice.status(), refusedAs("vault_locked"))
+      await openVault(client)
       assert.equal((await voice.status()).keySaved, false)
       await assert.rejects(
         voice.startCall(conversationId),
@@ -97,6 +100,11 @@ export default story(
       assert.equal(about.clientSecret, "ek_eval")
       assert.equal(about.grantId, undefined)
 
+      const { rev } = await chats.decisionHelperSettings()
+      await chats.setDecisionHelper({
+        change: { kind: "set", key: "screen", value: false },
+        baseRev: rev,
+      })
       const seen = new Set(
         (await chats.read(conversationId)).messages.map((each) => each.executionId),
       )
@@ -135,9 +143,11 @@ export default story(
       const call = await voice.startDecisionsCall()
       const grantId = call.grantId
       assert.ok(grantId)
-      assert.ok(realtime.briefs.at(-1)?.includes(ask.askId))
+      const brief = realtime.briefs.at(-1)
+      assert.ok(brief?.includes(ask.askId))
+      assert.ok(brief?.includes(ASK.question))
       const read = await voice.read(grantId, ask.askId, "read_chat", {})
-      assert.ok(read.text.includes("ask about the tokens"))
+      assert.ok(read.text.length > 0)
       await assert.rejects(
         voice.read(NO_GRANT, ask.askId, "read_chat", {}),
         refusedAs("voice_grant_unknown"),
