@@ -2,7 +2,7 @@ import { useState } from "react"
 import { ReadFailure } from "../../teams"
 import type { SharedWork, ShareSubject } from "../model/shares"
 import { subjectKey } from "../model/shares"
-import { shareRefusalText } from "./refusal-text"
+import { shareRefusalText } from "../model/share-refusal"
 import { ShareDialog } from "./share-dialog"
 import { ShareRow, type RowChange } from "./share-row"
 import {

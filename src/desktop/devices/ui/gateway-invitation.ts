@@ -1,19 +1,22 @@
 /** Gateway invitation presentation values, not the registry lifecycle.
  * add-gateway.test.tsx and gateway-invitation.test.ts cover replacement, teardown,
  * receipt ordering and claimed-key correlation. */
-import type { PairingApi } from "@nessa/client/internal"
+import type {
+  PairingApproveResult,
+  PairingCreateResult,
+  PairingOwnerStatus,
+} from "@nessa/client/internal"
 
-export type GatewayInvitationStatus = Awaited<ReturnType<PairingApi["status"]>>
-type Approval = Awaited<ReturnType<PairingApi["approve"]>>
+export type GatewayInvitationStatus = PairingOwnerStatus
 export interface GatewayInvitationSelection {
   readonly status: GatewayInvitationStatus
   readonly code?: string
-  readonly activationStopped?: Approval["activationStopped"]
+  readonly activationStopped?: PairingApproveResult["activationStopped"]
   readonly fingerprint?: string
 }
 export type GatewayInvitationReceipt =
-  | { readonly type: "create"; readonly reply: Awaited<ReturnType<PairingApi["create"]>> }
-  | { readonly type: "approve"; readonly reply: Approval }
+  | { readonly type: "create"; readonly reply: PairingCreateResult }
+  | { readonly type: "approve"; readonly reply: PairingApproveResult }
   | { readonly type: "read" | "resume"; readonly status: GatewayInvitationStatus }
 type SelectionEvent =
   | GatewayInvitationReceipt
