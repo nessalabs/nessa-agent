@@ -246,8 +246,10 @@ admitted. A subscription's task asks it before it registers any wake source,
 so a session that may not follow registers no watch,
 and again before every read, once the batch holds its `requests` permit: a
 request holds its capacity before it is admitted (`dispatch` does the same), so
-nothing revoked while a batch waits for a permit is read (row S30). An unsubscribe is admitted by the socket before
-it changes anything (row S29). Both use the same admission as `dispatch`
+nothing revoked while a batch waits for a permit is read (row S30). An unsubscribe is admitted
+(`product/following/live_reads.rs`) before it changes anything (row S29), and
+the socket reads no other frame meanwhile, so a client that closes and
+subscribes to the same target again is not refused as a duplicate. Both use the same admission as `dispatch`
 (`admit_now`). Both targets ask the read grant there too: a view batch for its
 conversation, and a list batch, which is refused to a paired device
 ([read grants](read-grants.md)); nothing else decides whether a frame may be read.

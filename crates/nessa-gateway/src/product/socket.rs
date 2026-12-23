@@ -1,7 +1,7 @@
 use super::admission::{Admitted, Authorized, Request};
 use super::app_session::SignInRefused;
 use super::event_sequence::EventSequence;
-use super::following::{ConnectionFollows, NoRoom};
+use super::following::{LiveReads, NoRoom};
 use super::passive_read::deadlines::{PASSIVE_READ_TIMEOUT, RECORD_SEND_TIMEOUT};
 use super::read_access::ReviewNoticeVisibility;
 use super::record_read::refusal_code;
@@ -9,7 +9,7 @@ use super::refusals::{from_handler, nothing_done};
 use super::request_runs::refused;
 use super::session_journal::SocketJournal;
 use super::state::{note_limit, ProductRouteState};
-use super::subscription::{ConnectionSubscriptions, SubscriptionDeliveries, SubscriptionFrame};
+use super::subscription::{SubscriptionDeliveries, SubscriptionFrame};
 use super::wire::ready_frame;
 use crate::browser_session::application::{
     invalidation_reason, BrowserSessionVerifier, ReadBrowserSession,
@@ -1095,25 +1095,7 @@ async fn write_authenticated<S>(
                     send_queued(write_timeout, &mut sink, message).await.is_ok()
                 }
                 Some(Ok(WriterResponse::Subscription(frame))) => {
-                    let SubscriptionFrame {
-                        id,
-                        message,
-                        deadline,
-                        written,
-                    } = *frame;
-                    let result = match deadline.at() {
-                        Some(deadline) => {
-                            within_deadline(deadline, send(write_timeout, &mut sink, message)).await
-                        }
-                        None => Some(send(write_timeout, &mut sink, message).await),
-                    };
-                    if matches!(result, Some(Ok(()))) {
-                        subscriptions.sent(&id, deadline.last());
-                        written.told();
-                        true
-                    } else {
-                        false
-                    }
+                    frame.write(&mut sink, write_timeout, &subscriptions).await
                 }
                 Some(Ok(WriterResponse::Refusal(message))) => {
                     send(write_timeout, &mut sink, *message).await.is_ok()
@@ -1177,7 +1159,7 @@ async fn wait_for_record_deadline(deadline: Option<Instant>) {
 
 // Tokio polls the inner future before its timer. Gate each continuation before
 // it can admit source work or emit a frame, then reject completion at expiry.
-async fn within_deadline<F: Future>(deadline: Instant, work: F) -> Option<F::Output> {
+pub(super) async fn within_deadline<F: Future>(deadline: Instant, work: F) -> Option<F::Output> {
     tokio::pin!(work);
     let guarded = poll_fn(|context| {
         if clock::now() >= deadline {
@@ -1208,12 +1190,7 @@ fn note_elapsed_delivery(
     if queued_record_deadline(record).is_some_and(|deadline| now >= deadline) {
         note_limit("socket.record_delivery_deadline");
     }
-    if subscriptions
-        .deadline()
-        .is_some_and(|deadline| now >= deadline)
-    {
-        note_limit("socket.subscription_delivery_deadline");
-    }
+    subscriptions.note_elapsed(now);
 }
 
 fn rejected_lane<T>(
@@ -1324,9 +1301,7 @@ async fn serve_authenticated<S>(
     };
     let window = Arc::new(window);
     let focus = window.as_ref().as_ref().map(WindowSlot::focus);
-    let mut subscriptions = ConnectionSubscriptions::new(sequence.clone(), focus);
-    let mut follows =
-        ConnectionFollows::new(state.follow_name.clone(), subscriptions.deliveries.clone());
+    let mut live = LiveReads::new(state.follow_name.clone(), sequence.clone(), focus);
     let limits = state.limits;
     let (control_send, control_receive) = mpsc::channel(limits.control_lane());
     let (close_send, close_receive) = oneshot::channel();
@@ -1346,7 +1321,7 @@ async fn serve_authenticated<S>(
         record_receive,
         state.settings.write_timeout(),
         sequence,
-        subscriptions.deliveries.clone(),
+        live.deliveries(),
     ));
     let control_slots = Arc::new(Semaphore::new(limits.control_slots()));
     let ordinary_slots = Arc::new(Semaphore::new(limits.ordinary_slots()));
@@ -1720,8 +1695,8 @@ async fn serve_authenticated<S>(
         let Some((frame, received_at)) = admitted else {
             continue;
         };
-        if ConnectionFollows::method(&frame.method) {
-            if let Err(NoRoom) = follows.answer(&state, &session, &frame) {
+        if LiveReads::follows(&frame.method) {
+            if let Err(NoRoom) = live.follow(&state, &session, &frame) {
                 break;
             }
             continue;
@@ -1791,30 +1766,11 @@ async fn serve_authenticated<S>(
             continue;
         };
         let slot = Arc::new(slot);
-        if ConnectionSubscriptions::method(&request.frame().method) {
-            let frame = request.into_frame();
-            // Admitted as any request is (row S29): an unsubscribe here,
-            // before it changes anything; a subscribe in its own task,
-            // before it registers anything. The unsubscribe is admitted
-            // inline on purpose: its stop lands before the next frame is
-            // read, so a subscribe to the same target sent after it is begun
-            // only once the old one is gone. Moved into a task, a client's
-            // close-then-subscribe would race and be refused as a duplicate.
-            let refused = if ConnectionSubscriptions::stops(&frame.method) {
-                admit_now(&state, &session, &frame.method)
-                    .await
-                    .err()
-                    .map(|code| nothing_done(&frame.id, code))
-            } else {
-                None
-            };
-            let method = frame.method.clone();
-            let reply = match refused {
-                Some(refused) => Some(refused),
-                None => subscriptions.begin(&state, &session, frame, slot.clone(), received_at),
-            };
+        if LiveReads::subscribes(&request.frame().method) {
+            let reply = live
+                .subscribe(&state, &session, request.into_frame(), &slot, received_at)
+                .await;
             if let Some(reply) = reply {
-                super::conversation::trace_refused_command(&method, &reply);
                 let queued = QueuedResponse {
                     message: WireResponse::ordinary(reply),
                     _slot: slot,
@@ -1969,8 +1925,7 @@ async fn serve_authenticated<S>(
     for call in app_calls {
         call.abort();
     }
-    drop(follows);
-    drop(subscriptions);
+    drop(live);
     drop(control_send);
     drop(refusal_send);
     if let Some(task) = notice_task {
