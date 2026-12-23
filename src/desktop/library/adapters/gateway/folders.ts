@@ -2,6 +2,7 @@ import {
   LibraryErrorCode,
   failedRun,
   refusalAmong,
+  refusalCode,
   type ArtifactFolder,
   type ArtifactPlace,
   type ClientGroups,
@@ -205,10 +206,20 @@ const refusals: Readonly<Record<LibraryErrorCode, CloudRefusal>> = {
   [LibraryErrorCode.LibraryStorageUnavailable]: { kind: "unavailable" },
 }
 
+const beforeTheLibrary: ReadonlyMap<string | undefined, CloudRefusal> = new Map([
+  ["forbidden", { kind: "not_allowed" }],
+  ["unknown_method", { kind: "not_available" }],
+  ["temporarily_unavailable", { kind: "unavailable" }],
+])
+
 function refusalFrom(cause: unknown): CloudRefusal {
   if (cause instanceof CloudRefused) return cause.refusal
   const code = libraryRefusal(cause)
-  return inRun(code === undefined ? notAnswered(cause) : refusals[code], failedRun(cause))
+  const refusal =
+    code === undefined
+      ? (beforeTheLibrary.get(refusalCode(cause)) ?? notAnswered(cause))
+      : refusals[code]
+  return inRun(refusal, failedRun(cause))
 }
 
 async function answered<Answer>(ask: () => Promise<Answer>): Promise<Answer> {
