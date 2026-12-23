@@ -39,7 +39,15 @@ pub(super) fn unread<E: Told>(error: IssueError) -> Refused<E> {
 pub(super) fn unchanged<E: Told>(error: IssueError) -> Refused<E> {
     match error {
         IssueError::Unavailable => Refused::Unknown(E::UNAVAILABLE),
-        error => refused(error_code(&error)),
+        IssueError::NotFound
+        | IssueError::Stale
+        | IssueError::Refused(_)
+        | IssueError::NotPermitted { .. }
+        | IssueError::PolicyUnavailable
+        | IssueError::SourcedElsewhere
+        | IssueError::ParentCycle
+        | IssueError::ParentTooDeep
+        | IssueError::ParentOtherProject => refused(error_code(&error)),
     }
 }
 

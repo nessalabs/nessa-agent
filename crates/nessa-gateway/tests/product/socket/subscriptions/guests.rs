@@ -942,7 +942,9 @@ async fn a_guest_reaches_a_shared_issue_only_through_its_share_and_owns_no_board
         ),
         Arc::new(SystemWallClock),
     ));
-    let state = state.with_issues(issues.clone());
+    let state = crate::product::issue_access::tests::with_issues_area(
+        state.with_issues(issues.clone()),
+    );
     let organization = OrganizationId::new("organization").unwrap();
     let owner = Owner::person(organization.clone(), PrincipalId::new("principal").unwrap());
     let open = |title: &'static str| {

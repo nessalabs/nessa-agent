@@ -816,11 +816,6 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-https-archives",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-images",
       "piece": "P"
     },
@@ -832,6 +827,11 @@
     {
       "from": "nessa-gateway",
       "to": "nessa-issues",
+      "piece": "P"
+    },
+    {
+      "from": "nessa-gateway",
+      "to": "nessa-issues-wire",
       "piece": "P"
     },
     {

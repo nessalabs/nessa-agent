@@ -12,7 +12,7 @@ use nessa_gateway_work::artifacts::{
 };
 use nessa_gateway_work::folders::{FoldersArea, Library, LibraryDoor, ServiceLibrary};
 use nessa_gateway_work::github::{Github, GithubArea, GithubVaultAccess};
-use nessa_gateway_work::issues::{Board, Held, IssueDoor, IssuesArea};
+use nessa_gateway_work::issues::{Board, Held, IssueDoor, IssuesArea, LeadRefused as NoLead};
 use nessa_gateway_work::mcp_servers::{McpServersArea, SignIns, StoredServers};
 use nessa_gateway_work::records::RecordsArea;
 use nessa_github_access::GithubAccess;
@@ -186,8 +186,12 @@ impl IssueDoor for ToIssues {
         caller: &Caller,
         project: &ProjectId,
         start: &IssueStartLead,
-    ) -> Result<ThreadId, IssueErrorCode> {
-        self.0.start_lead(caller, project, start).await
+    ) -> Result<ThreadId, NoLead> {
+        let started = self.0.start_lead(caller, project, start).await;
+        started.map_err(|refused| NoLead {
+            code: refused.code,
+            may_have_started: refused.may_have_started,
+        })
     }
 
     async fn abandon(&self, caller: &Caller, started: ThreadId) {

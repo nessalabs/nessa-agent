@@ -992,6 +992,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "issue_source_unreachable",
       "issue_source_rate_limited",
     ],
+    answeredWithin: { ms: 120000 },
   },
   "issue.follow": {
     changes: false,

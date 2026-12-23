@@ -27,6 +27,12 @@ pub struct Board {
 
 pub type Held = Box<dyn Send>;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LeadRefused {
+    pub code: IssueErrorCode,
+    pub may_have_started: bool,
+}
+
 #[async_trait]
 pub trait IssueDoor: Send + Sync {
     async fn open(
@@ -59,7 +65,7 @@ pub trait IssueDoor: Send + Sync {
         caller: &Caller,
         project: &ProjectId,
         start: &IssueStartLead,
-    ) -> Result<ThreadId, IssueErrorCode>;
+    ) -> Result<ThreadId, LeadRefused>;
 
     async fn abandon(&self, caller: &Caller, started: ThreadId);
 

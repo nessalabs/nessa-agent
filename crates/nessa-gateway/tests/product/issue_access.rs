@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_gateway_work::issues::{Board, Held, IssueDoor, IssuesArea};
+use nessa_gateway_work::issues::{Board, Held, IssueDoor, IssuesArea, LeadRefused as NoLead};
 use nessa_protocol::product::generated::{IssueErrorCode, IssueStartLead, WorkOwner};
 
 use super::*;
@@ -56,8 +56,12 @@ impl IssueDoor for Door {
         caller: &Caller,
         project: &ProjectId,
         start: &IssueStartLead,
-    ) -> Result<ThreadId, IssueErrorCode> {
-        self.0.start_lead(caller, project, start).await
+    ) -> Result<ThreadId, NoLead> {
+        let started = self.0.start_lead(caller, project, start).await;
+        started.map_err(|refused| NoLead {
+            code: refused.code,
+            may_have_started: refused.may_have_started,
+        })
     }
 
     async fn abandon(&self, caller: &Caller, started: ThreadId) {
@@ -183,4 +187,28 @@ fn a_guest_calls_only_the_methods_listed_here() {
 fn spec_plugin_009_an_app_is_not_told_that_a_task_is_missing() {
     assert!(missing_is_refused(BoardAccess::Owner, true));
     assert!(!missing_is_refused(BoardAccess::Owner, false));
+}
+
+#[test]
+fn a_lead_may_have_started_unless_the_refusal_comes_before_the_chat_is_saved() {
+    use nessa_agent_ports::agent_execution::commands::{CreationStorageError, CreationTaskFault};
+    for (failure, may) in [
+        (CreationFailure::Conflict, false),
+        (CreationFailure::Target(ConversationError::Capacity), false),
+        (CreationFailure::Target(ConversationError::Audit), true),
+        (
+            CreationFailure::Target(ConversationError::Unavailable),
+            true,
+        ),
+        (
+            CreationFailure::Storage(CreationStorageError::UnsupportedObservation),
+            true,
+        ),
+        (
+            CreationFailure::TaskFault(CreationTaskFault::Panicked),
+            true,
+        ),
+    ] {
+        assert_eq!(may_have_started(&failure), may, "{failure:?}");
+    }
 }

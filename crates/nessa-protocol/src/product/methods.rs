@@ -5738,7 +5738,7 @@ impl Method for IssueReadGithub {
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.read");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = dto::IssueReadGithubParams;
     type Answer = dto::IssueReadGithubResult;
     type Error = IssueReadGithubError;

@@ -20110,6 +20110,7 @@ impl ProductMethod {
             ProductMethod::IssueHandOff => {
                 TimeLimit::With(&["startLead"], Duration::from_millis(363000))
             }
+            ProductMethod::IssueReadGithub => TimeLimit::Always(Duration::from_millis(120000)),
             ProductMethod::EnterpriseJoin => TimeLimit::Always(Duration::from_millis(120000)),
             ProductMethod::EnterpriseRepin => TimeLimit::Always(Duration::from_millis(120000)),
             ProductMethod::PagePublish => TimeLimit::Always(Duration::from_millis(120000)),

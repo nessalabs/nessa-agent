@@ -1019,6 +1019,7 @@
     "issue.readGithub": {
       "changes": false,
       "repeat": "safe",
+      "answeredWithin": 120,
       "errors": [
         "issue_not_found",
         "issue_not_permitted",

@@ -75,8 +75,8 @@ owns which crate may name which.
   Required scenarios: a-share-and-the-owner, plugins-and-visitors, a-closed-door
 - **WORKAREA-029**: Each of these methods says why it was refused in its own codes. A save whose end the store didn't tell may have happened. A change waits while its project moves to another owner.
   Required scenarios: every-method, a-lost-save, a-moving-project
-- **WORKAREA-030**: Handing an issue to a new thread starts one only when the issue can still take it, and takes the thread away when the hand-off is refused.
-  Required scenarios: stale-and-closed, refused-after-the-start
+- **WORKAREA-030**: Handing an issue to a new thread starts one only when the issue can still take it, and deletes the thread when the hand-off fails, unless the issue turns out to be led by it. When it isn't known whether a thread was started, the answer says so.
+  Required scenarios: stale-and-closed, refused-after-the-start, a-lost-save, a-thread-that-may-exist
 
 ## Plan
 

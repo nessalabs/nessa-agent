@@ -7,7 +7,7 @@ use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::{Owner, PrincipalId};
 use nessa_gateway_frame::testing::{admitted, person};
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused};
-use nessa_gateway_work::issues::{Board, Held, IssueDoor, IssuesArea};
+use nessa_gateway_work::issues::{Board, Held, IssueDoor, IssuesArea, LeadRefused};
 use nessa_issues::application::{
     CreateIssue, IssueRef, IssueStore, IssuesService, NoteOutbox, OutboxRow, WallClock,
 };
@@ -63,6 +63,7 @@ struct Door {
     issues: Arc<IssuesService>,
     shuts: Mutex<Option<(Asked, IssueErrorCode)>>,
     shared: AtomicBool,
+    may_have_started: AtomicBool,
     held: Arc<AtomicBool>,
     asked: Mutex<Vec<Asked>>,
     abandoned: Mutex<Vec<ThreadId>>,
@@ -149,9 +150,12 @@ impl IssueDoor for Door {
         _: &Caller,
         project: &ProjectId,
         _: &IssueStartLead,
-    ) -> Result<ThreadId, IssueErrorCode> {
+    ) -> Result<ThreadId, LeadRefused> {
         assert_eq!(project.as_str(), "default");
-        self.ask(Asked::StartLead)?;
+        self.ask(Asked::StartLead).map_err(|code| LeadRefused {
+            code,
+            may_have_started: self.may_have_started.load(Ordering::SeqCst),
+        })?;
         let moved = self.before_the_lead_starts.lock().unwrap().take();
         if let Some(issue) = moved {
             let edit = nessa_issues::domain::IssueEdit {
@@ -222,6 +226,7 @@ impl Fixture {
             issues: issues.clone(),
             shuts: Mutex::default(),
             shared: AtomicBool::new(false),
+            may_have_started: AtomicBool::new(false),
             held: Arc::default(),
             asked: Mutex::default(),
             abandoned: Mutex::default(),
@@ -615,26 +620,55 @@ async fn spec_workarea_030_a_lead_started_for_a_refused_hand_off_is_taken_away()
     let issue = fixture.stored(&issue.id).await;
     let start = on(&issue, json!({"startLead": {}}));
     for (code, told) in [
-        (
-            IssueErrorCode::IssuesUnavailable,
-            ("issues_unavailable", "unknown"),
-        ),
+        (IssueErrorCode::IssuesUnavailable, "issues_unavailable"),
         (
             IssueErrorCode::IssueThreadNotStarted,
-            ("issue_thread_not_started", "no"),
+            "issue_thread_not_started",
         ),
-        (
-            IssueErrorCode::IssueNotPermitted,
-            ("issue_not_permitted", "no"),
-        ),
+        (IssueErrorCode::IssueNotPermitted, "issue_not_permitted"),
     ] {
         fixture.shut(Asked::StartLead, code);
-        assert_eq!(
-            fixture.call("issue.handOff", start.clone()).await,
-            Err(told)
-        );
+        for (may_have_started, happened) in [(false, "no"), (true, "unknown")] {
+            let door = &fixture.door;
+            door.may_have_started
+                .store(may_have_started, Ordering::SeqCst);
+            assert_eq!(
+                fixture.call("issue.handOff", start.clone()).await,
+                Err((told, happened))
+            );
+        }
     }
     assert!(fixture.door.abandoned.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn spec_workarea_029_a_save_that_failed_may_have_happened() {
+    let fixture = Fixture::new();
+    let issue = fixture.open("Task", None).await;
+    let path = fixture._directory.path().join("private/issues.sqlite3");
+    let other = rusqlite::Connection::open(path).unwrap();
+    other
+        .execute_batch(
+            "CREATE TRIGGER broken_issue BEFORE UPDATE ON issues \
+             BEGIN SELECT RAISE(ABORT, 'no'); END; \
+             CREATE TRIGGER broken_entry BEFORE INSERT ON entries \
+             BEGIN SELECT RAISE(ABORT, 'no'); END;",
+        )
+        .unwrap();
+    for method in METHODS.into_iter().skip(3) {
+        assert_eq!(
+            fixture.call(method, params(method, &issue)).await,
+            Err(("issues_unavailable", "unknown")),
+            "{method}"
+        );
+    }
+    let start = on(&issue, json!({"startLead": {}}));
+    assert_eq!(
+        fixture.call("issue.handOff", start).await,
+        Err(("issues_unavailable", "unknown"))
+    );
+    assert_eq!(fixture.door.abandoned.lock().unwrap().len(), 1);
+    assert_eq!(fixture.stored(&issue.id).await, issue);
 }
 
 async fn owed(store: &LocalIssueStore) -> Vec<OutboxRow> {

@@ -65,7 +65,7 @@ pub use chat_access::ChatAccess;
 pub(crate) use following::MOST_ANSWERS_WAITING;
 pub use guest::follow_guests;
 pub use guest_bridge_route::{bridge_path, serve_bridge};
-pub use issue_access::{IssueAccess, IssueBoard};
+pub use issue_access::{IssueAccess, IssueBoard, LeadRefused};
 pub use operational_limits::ConfiguredLimits;
 pub use operational_limits::{InvalidOperationalLimits, OperationalLimits};
 pub use org_link::ServiceLinks;

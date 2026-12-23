@@ -3,11 +3,14 @@ use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AuthenticatedSession, ScopedAppSession};
 use nessa_auth::domain::{GroupId, Owner, OwnerRef, PrincipalId};
+use nessa_conversation::refused_command::applied;
 use nessa_gateway_frame::Caller;
 use nessa_issues::application::{IssueError, IssuesService, SharedAction, SharedFacts};
 use nessa_issues::domain::{Issue, IssueId, ProjectId, ThreadId};
 use nessa_issues_wire::{error_code, issue_ref, Malformed};
+use nessa_product_values::Applied;
 use nessa_protocol::product::generated as wire;
+use nessa_protocol::product::generated::ProductMethod;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId};
 use nessa_types::app_rights::AppRightReach;
 
@@ -49,6 +52,38 @@ pub(super) struct Lead {
 impl Lead {
     pub(super) fn thread(&self) -> Result<ThreadId, Refused> {
         ThreadId::new(&self.id.to_string()).map_err(|_| Refused::Invalid)
+    }
+}
+
+pub struct LeadRefused {
+    pub code: wire::IssueErrorCode,
+    pub may_have_started: bool,
+}
+
+impl From<Refused> for LeadRefused {
+    fn from(refused: Refused) -> Self {
+        Self {
+            code: code(&refused),
+            may_have_started: false,
+        }
+    }
+}
+
+impl From<LeadRefused> for Refused {
+    fn from(refused: LeadRefused) -> Self {
+        Self::Code(refused.code)
+    }
+}
+
+pub(super) fn may_have_started(failure: &CreationFailure<ConversationError>) -> bool {
+    match failure {
+        CreationFailure::Conflict => false,
+        CreationFailure::Storage(_)
+        | CreationFailure::TaskFault(_)
+        | CreationFailure::Interrupted(_) => true,
+        CreationFailure::Target(error) => {
+            applied(ProductMethod::ConversationCreate, error) == Applied::Unknown
+        }
     }
 }
 
@@ -267,7 +302,7 @@ impl Threads<'_> {
         &self,
         project: &ProjectId,
         start: &wire::IssueStartLead,
-    ) -> Result<ThreadId, Refused> {
+    ) -> Result<ThreadId, LeadRefused> {
         let conversations = self
             .state
             .conversation
@@ -277,11 +312,20 @@ impl Threads<'_> {
         let lead = self.lead(project, start).await?;
         let thread = lead.thread()?;
         let store = conversations.commands().ok_or(Refused::Unavailable)?;
-        conversations
+        let made = conversations
             .create_command(store, lead.id, lead.caller, lead.requested)
-            .await
-            .map_err(lead_refused)?;
-        Ok(thread)
+            .await;
+        let Err(failure) = made else {
+            return Ok(thread);
+        };
+        let may_have_started = may_have_started(&failure);
+        if may_have_started {
+            self.abandon(Some(thread)).await;
+        }
+        Err(LeadRefused {
+            code: code(&lead_refused(failure)),
+            may_have_started,
+        })
     }
 
     pub(super) async fn lead(
@@ -586,9 +630,8 @@ impl IssueAccess {
         caller: &Caller,
         project: &ProjectId,
         start: &wire::IssueStartLead,
-    ) -> Told<ThreadId> {
-        let threads = self.threads(caller);
-        threads.start_lead(project, start).await.map_err(told)
+    ) -> Result<ThreadId, LeadRefused> {
+        self.threads(caller).start_lead(project, start).await
     }
 
     pub async fn abandon(&self, caller: &Caller, started: ThreadId) {
