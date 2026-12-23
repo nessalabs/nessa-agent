@@ -1078,6 +1078,7 @@ mod tests {
             AppCallAsk::LinkedFiles,
             AppCallAsk::FullAccess,
             AppCallAsk::StartLead,
+            AppCallAsk::StartCall,
             AppCallAsk::Environment,
         ] {
             assert!(

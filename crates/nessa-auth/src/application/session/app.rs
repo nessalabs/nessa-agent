@@ -131,6 +131,7 @@ pub enum AppCallAsk {
     FullAccess,
     StartLead,
     StartChat,
+    StartCall,
     /// A new conversation in a named environment.
     Environment,
     /// A message linking files or uploads from this computer.
@@ -144,6 +145,7 @@ impl AppCallAsk {
             Self::FullAccess => "fullAccess",
             Self::StartLead => "startLead",
             Self::StartChat => "startChat",
+            Self::StartCall => "startCall",
             Self::Environment => "environment",
             Self::LinkedFiles => "linkedFiles",
         }

@@ -20,6 +20,8 @@ pub enum AppRightGroup {
     Terminals,
     /// `sharing`
     Sharing,
+    /// `voice`
+    Voice,
     /// `usage`
     Usage,
     /// `agents`
@@ -42,6 +44,7 @@ impl AppRightGroup {
             Self::Devices => "devices",
             Self::Terminals => "terminals",
             Self::Sharing => "sharing",
+            Self::Voice => "voice",
             Self::Usage => "usage",
             Self::Agents => "agents",
             Self::Projects => "projects",
@@ -153,6 +156,10 @@ pub enum AppRight {
     SharingReadEverywhere,
     /// `sharing.change.everywhere`
     SharingChangeEverywhere,
+    /// `voice.read.everywhere`
+    VoiceReadEverywhere,
+    /// `voice.change.everywhere`
+    VoiceChangeEverywhere,
     /// `usage.read.everywhere`
     UsageReadEverywhere,
     /// `usage.change.everywhere`
@@ -179,7 +186,7 @@ pub enum AppRight {
 
 impl AppRight {
     /// Every right, in manifest order.
-    pub const ALL: [Self; 36] = [
+    pub const ALL: [Self; 38] = [
         Self::ChatsRead,
         Self::ChatsChange,
         Self::ChatsReadEverywhere,
@@ -205,6 +212,8 @@ impl AppRight {
         Self::SharingChange,
         Self::SharingReadEverywhere,
         Self::SharingChangeEverywhere,
+        Self::VoiceReadEverywhere,
+        Self::VoiceChangeEverywhere,
         Self::UsageReadEverywhere,
         Self::UsageChangeEverywhere,
         Self::AgentsRead,
@@ -251,6 +260,8 @@ impl AppRight {
             Self::SharingChange => "sharing.change",
             Self::SharingReadEverywhere => "sharing.read.everywhere",
             Self::SharingChangeEverywhere => "sharing.change.everywhere",
+            Self::VoiceReadEverywhere => "voice.read.everywhere",
+            Self::VoiceChangeEverywhere => "voice.change.everywhere",
             Self::UsageReadEverywhere => "usage.read.everywhere",
             Self::UsageChangeEverywhere => "usage.change.everywhere",
             Self::AgentsRead => "agents.read",
@@ -394,6 +405,16 @@ impl AppRight {
                 access: AppRightAccess::Change,
                 reach: AppRightReach::Everywhere,
             }),
+            Self::VoiceReadEverywhere => Some(AppMethodRight {
+                group: AppRightGroup::Voice,
+                access: AppRightAccess::Read,
+                reach: AppRightReach::Everywhere,
+            }),
+            Self::VoiceChangeEverywhere => Some(AppMethodRight {
+                group: AppRightGroup::Voice,
+                access: AppRightAccess::Change,
+                reach: AppRightReach::Everywhere,
+            }),
             Self::UsageReadEverywhere => Some(AppMethodRight {
                 group: AppRightGroup::Usage,
                 access: AppRightAccess::Read,
@@ -506,6 +527,10 @@ impl AppRight {
                 Self::SharingReadEverywhere,
                 Self::SharingChangeEverywhere,
             ],
+            Self::VoiceReadEverywhere => &[Self::VoiceReadEverywhere],
+            Self::VoiceChangeEverywhere => {
+                &[Self::VoiceReadEverywhere, Self::VoiceChangeEverywhere]
+            }
             Self::UsageReadEverywhere => &[Self::UsageReadEverywhere],
             Self::UsageChangeEverywhere => {
                 &[Self::UsageReadEverywhere, Self::UsageChangeEverywhere]
@@ -551,6 +576,8 @@ impl AppRight {
                 Self::SharingChange,
                 Self::SharingReadEverywhere,
                 Self::SharingChangeEverywhere,
+                Self::VoiceReadEverywhere,
+                Self::VoiceChangeEverywhere,
                 Self::UsageReadEverywhere,
                 Self::UsageChangeEverywhere,
                 Self::AgentsRead,
