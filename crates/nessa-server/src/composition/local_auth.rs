@@ -360,8 +360,6 @@ pub(super) async fn product_state(
             endpoints: None,
             retired: retired.clone(),
         });
-        // Boat's machines make a Cloud Box's VM, unless a check stands in
-        // for them on this machine (`cloud_box_host`).
         let (box_settings, box_machines, box_releases): (
             Arc<dyn Settings>,
             Arc<dyn BoxCloud>,
