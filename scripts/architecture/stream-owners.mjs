@@ -41,8 +41,10 @@ export const streamOwners = [
     patterns: [
       /\bconversation\s*\.\s*(?:message|submit)\s*\(/,
       /\bPick<\s*ConversationApi\s*,[^>]*["'`](?:message|submit)["'`]/,
+      /\bchat\s*\??\.\s*(?:send|addNote)\s*\(/,
+      /\bPick<\s*ClientChat\s*,[^>]*["'`](?:send|addNote)["'`]/,
       /["'`]record_only["'`]/,
-      /["'`]conversation\.(?:message|submit)["'`]/,
+      /["'`]conversation\.(?:message|send|steer)["'`]/,
       ...groupedCalls(["conversation.message"]),
     ],
   },
