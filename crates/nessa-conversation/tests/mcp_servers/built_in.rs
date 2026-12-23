@@ -9,9 +9,10 @@ use super::super::{
 use super::MAX_BUILT_IN_LINE_BYTES;
 use crate::mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer};
 use crate::mcp_servers::domain::ConfigurationKey;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::infrastructure::acp::sessions::StandInGrants;
-use nessa_sdk::infrastructure::{clock::RuntimeClock, mcp::McpServers};
+use nessa_acp::sessions::StandInGrants;
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::clock::RuntimeClock;
+use nessa_mcp_client::McpServers;
 use serde_json::{json, Value};
 use std::{
     sync::{Arc, Mutex},
@@ -99,7 +100,7 @@ fn key() -> ConfigurationKey {
 struct Opened {
     fake: Arc<Fake>,
     grants: ConversationGrants,
-    grant: Option<nessa_sdk::infrastructure::acp::sessions::StandInGrant>,
+    grant: Option<nessa_acp::sessions::StandInGrant>,
     token: String,
     relay: Arc<Relay>,
 }
@@ -358,7 +359,7 @@ async fn a_stand_in_handed_out_for_another_configuration_or_line_too_long_is_tur
 
 #[tokio::test]
 async fn a_built_in_server_with_skills_serves_sep2640_and_binds_its_digest() {
-    use nessa_sdk::domain::mcp_skills::{SkillCatalog, SkillDefinition, SkillFile, EXTENSION};
+    use nessa_agent_domain::mcp_skills::{SkillCatalog, SkillDefinition, SkillFile, EXTENSION};
 
     struct WithSkills {
         catalog: SkillCatalog,

@@ -12,19 +12,19 @@ use crate::application::{
     NamedFileNudgeAuditRecord, NamedFileNudgeDecision, NAMED_FILE_NUDGE_SURFACE, PUBLISH_FILE_TOOL,
 };
 use crate::timer::clock;
-use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
+use nessa_agent_domain::agent_execution::leases::{LeaseId, LeasePhase};
+use nessa_agent_domain::agent_execution::prompts::MessageSender;
+use nessa_agent_domain::agent_execution::tools::{
+    ToolCallUpdate, ToolContentView, ToolKind, ToolObservation, ToolStatus,
+};
+use nessa_agent_domain::common::value_objects::Sha256Digest;
+use nessa_agent_ports::agent_execution::{
     agents::resumed_turn_id,
     executions::ExecutionUpdate,
     sessions::{CurrentLease, InvocationRecord},
 };
-use nessa_sdk::domain::agent_execution::executions::ExecutionId;
-use nessa_sdk::domain::agent_execution::leases::{LeaseId, LeasePhase};
-use nessa_sdk::domain::agent_execution::prompts::MessageSender;
-use nessa_sdk::domain::agent_execution::tools::{
-    ToolCallUpdate, ToolContentView, ToolKind, ToolObservation, ToolStatus,
-};
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use nessa_conversation_core::ConversationId;
 use nessa_session_view::nudge;
 use std::{
     collections::{HashMap, HashSet},

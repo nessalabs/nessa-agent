@@ -4,7 +4,7 @@ use crate::product::following::OneArtifact;
 use async_trait::async_trait;
 use nessa_gateway_follows::contract_tests::{whole_contract, SourceHarness};
 use nessa_gateway_follows::{Followed, Read, Then};
-use nessa_sdk::application::agent_execution::sessions::ArtifactId;
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use std::sync::atomic::AtomicUsize;
 
 struct ArtifactFixture {

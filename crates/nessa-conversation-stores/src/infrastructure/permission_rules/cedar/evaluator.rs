@@ -15,7 +15,7 @@ use crate::application::{
     RuleSettlement, RuleSubject, StoredPermissionRule,
 };
 use crate::infrastructure::validated::Validated;
-use nessa_sdk::domain::agent_execution::permissions::PermissionEffect;
+use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
 
 const SCHEMA: &str = include_str!("schema.json");
 const RULES: &str = include_str!("rules.cedar");
@@ -362,7 +362,7 @@ fn uid(entity_type: &str, id: &str) -> Result<EntityUid, PermissionRuleUnavailab
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_sdk::application::agent_execution::permissions::ActionContext;
+    use nessa_agent_ports::agent_execution::permissions::ActionContext;
 
     fn granted() -> ActionContext {
         ActionContext::new("owner", "surface", "request").unwrap()

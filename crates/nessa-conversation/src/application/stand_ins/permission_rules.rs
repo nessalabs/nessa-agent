@@ -1,11 +1,9 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
-use nessa_sdk::application::agent_execution::permissions::{
-    ActionContext, ReviewNotice, ReviewNotices,
-};
-use nessa_sdk::domain::agent_execution::executions::ExecutionId;
-use nessa_sdk::domain::agent_execution::permissions::PermissionId;
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
+use nessa_agent_domain::agent_execution::permissions::PermissionId;
+use nessa_agent_ports::agent_execution::permissions::{ActionContext, ReviewNotice, ReviewNotices};
 use tokio::sync::Notify;
 
 use crate::application::{

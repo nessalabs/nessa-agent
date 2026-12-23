@@ -11,14 +11,14 @@ use crate::conversation_test_support::{
 };
 use crate::domain::Conversation;
 use crate::domain::Creation;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_sdk::application::agent_execution::sessions::StreamIncarnation;
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_agent_domain::agent_execution::executions::{ExecutionId, ExecutionOutcome};
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_agent_ports::agent_execution::sessions::StreamIncarnation;
+use nessa_agent_ports::agent_execution::sessions::{
     CommittedEvent, CommittedEventPage, CommittedEventReader, EventFuture, EventReadError,
     SessionChange, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
 };
-use nessa_sdk::domain::agent_execution::executions::{ExecutionId, ExecutionOutcome};
-use nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use std::{collections::VecDeque, sync::Mutex};
 use tokio::sync::oneshot;
@@ -448,19 +448,17 @@ impl CommittedEventReader for DeliveryReader {
                 }
             }
             if matches!(self.phase, DeliveryPhase::Capacity) {
-                return Err(
-                    nessa_sdk::application::agent_execution::sessions::EventReadError::Capacity,
-                );
+                return Err(nessa_agent_ports::agent_execution::sessions::EventReadError::Capacity);
             }
             if matches!(
                 self.phase,
                 DeliveryPhase::Page | DeliveryPhase::FinalAuthorize
             ) {
-                use nessa_sdk::application::agent_execution::sessions::{
-                    CommittedEvent, CommittedEventPage, SessionChange,
-                };
-                use nessa_sdk::domain::agent_execution::executions::{
+                use nessa_agent_domain::agent_execution::executions::{
                     ExecutionId, ExecutionOutcome,
+                };
+                use nessa_agent_ports::agent_execution::sessions::{
+                    CommittedEvent, CommittedEventPage, SessionChange,
                 };
                 let next = CommittedEventCursor::new(
                     self.cursor.session().clone(),

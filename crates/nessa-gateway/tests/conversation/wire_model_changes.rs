@@ -11,6 +11,8 @@ use crate::conversation::application::{
 use crate::conversation::domain::ContinuationCause;
 use crate::conversation_test_support::mode_fixture;
 use crate::product::ProductDependencies;
+use nessa_agent_domain::agent_execution::questions::MAX_OPEN_QUESTIONS;
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::pairing::{OwnerPhonePurpose, OwnerPhonePurposeSource};
 use nessa_auth::application::ports::{
@@ -25,8 +27,6 @@ use nessa_projection::{
 use nessa_protocol::clock::Clock as UptimeClock;
 use nessa_protocol::product::generated::AgentsListResult;
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES};
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::domain::agent_execution::questions::MAX_OPEN_QUESTIONS;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::view::{
     ConversationCapabilities, ConversationMessage, ConversationMessageStatus,
@@ -216,6 +216,7 @@ async fn wire_control_budget(
             resumed_from: None,
             resume_attempt: None,
             retry_owed: None,
+            not_sent: None,
             retry_at_ms: None,
             attachments: Vec::new(),
             files: Vec::new(),
@@ -465,6 +466,7 @@ fn limit_message(execution_id: &str) -> ConversationMessage {
         resumed_from: None,
         resume_attempt: None,
         retry_owed: None,
+        not_sent: None,
         retry_at_ms: None,
         attachments: Vec::new(),
         files: Vec::new(),
@@ -875,9 +877,9 @@ async fn spec_model_070_selection_changed_send_steer_set_model() {
         )
         .await
         .unwrap();
-    use nessa_sdk::application::agent_execution::commands::{CreationStorage, MutationOutcome};
-    use nessa_sdk::application::agent_execution::sessions::SessionStorage;
-    use nessa_sdk::infrastructure::session_storage::RecordStorage;
+    use nessa_agent_ports::agent_execution::commands::{CreationStorage, MutationOutcome};
+    use nessa_agent_ports::agent_execution::sessions::SessionStorage;
+    use nessa_session_store::RecordStorage;
 
     let directory = tempfile::tempdir().unwrap();
     let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
@@ -961,8 +963,8 @@ async fn spec_model_070_selection_changed_send_steer_set_model() {
 #[tokio::test]
 async fn spec_model_070_settled_mode_mismatch_is_distinct_from_an_unsettled_change() {
     use super::{conversation_failure, conversation_id, ConversationCaller, RequestedConversation};
+    use nessa_agent_ports::agent_execution::providers::ApprovalMode;
     use nessa_auth::domain::PrincipalId;
-    use nessa_sdk::application::agent_execution::providers::ApprovalMode;
     let (service, provider, _, _, _) = mode_fixture();
     let id = conversation_id("11111111-1111-4111-8111-111111111111").unwrap();
     let actor = ConversationCaller {

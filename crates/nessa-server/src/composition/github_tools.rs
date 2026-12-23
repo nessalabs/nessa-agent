@@ -1,8 +1,9 @@
 //! Fixed GitHub reads from an admitted live agent turn. The token stays here.
 use crate::conversation::application::{AgentToolRequest, ConversationService};
-use crate::github::application::{GithubConnections, GithubReadError, GithubReadFailure};
-use crate::github::domain::{GithubReadKind, GithubRepository};
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
+use nessa_github::application::GithubReadFailure;
+use nessa_github::domain::{GithubReadKind, GithubRepository};
+use nessa_github_access::{GithubConnections, GithubReadError};
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use nessa_session_view::domain::ConversationId;
 use serde::Deserialize;

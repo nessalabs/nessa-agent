@@ -12,12 +12,12 @@ const REWRITTEN = `# Plan\n\nShip on Friday.\n\n${"One more line of the plan.\n"
 const html = `<!doctype html><html><body>
 <button id="read">Read</button><button id="rewrite">Rewrite</button><button id="comment">Comment</button><output id="said"></output>
 <script>
-const { artifacts, attachments } = nessa.client
+const { client: { artifacts }, attachments } = nessa
 const say = (text) => { document.getElementById("said").textContent = text }
 const press = (id, act) => {
   document.getElementById(id).onclick = () => { say("working"); act().then(say, (cause) => say("refused " + nessa.refusal(cause))) }
 }
-const plan = async () => (await artifacts.library({ sort: "newest" })).rows.find((row) => row.name === ${JSON.stringify(PLAN)})
+const plan = async () => (await artifacts.list({ sort: "newest" })).rows.find((row) => row.name === ${JSON.stringify(PLAN)})
 press("read", async () => {
   const found = await plan()
   if (!found) return "no plan"
@@ -31,12 +31,12 @@ press("rewrite", async () => {
   const mimeType = "text/markdown"
   const begun = await attachments.begin(conversationId, { digest, mimeType, size: bytes.size })
   const upload = begun.state === "stored" ? begun.stored : await attachments.upload(begun.ticket, { mimeType, bytes })
-  const kept = await artifacts.revise({ conversationId, artifactId, requestId: crypto.randomUUID(), baseVersion: version, upload: { digest: upload.digest, size: upload.size }, replace: false })
+  const kept = await artifacts.addVersion({ conversationId, artifactId, baseVersion: version, upload: { digest: upload.digest, size: upload.size }, replace: false })
   return "version " + kept.version
 })
 press("comment", async () => {
   const { conversationId, artifactId, version } = await plan()
-  await artifacts.comment({ conversationId, artifactId, version, requestId: crypto.randomUUID(), text: "Moved to Friday." })
+  await artifacts.addComment({ conversationId, artifactId, version, text: "Moved to Friday." })
   return "commented"
 })
 </script></body></html>`

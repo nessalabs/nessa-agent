@@ -15,14 +15,14 @@ use crate::domain::Creation;
 use crate::domain::{
     Conversation, ConversationDeletion, ConversationRefusal, Setting, SettingLevel,
 };
+use nessa_agent_domain::agent_execution::executions::{
+    AgentSource, ExecutionId, GrantInitiator, Initiator, SharedInitiator,
+};
 use nessa_auth::application::resource_shares::ShareRole;
 use nessa_auth::domain::{
     Action, Grant, MembershipRole, OrganizationId, PrincipalId, Resource, ResourceId,
 };
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::domain::agent_execution::executions::{
-    AgentSource, ExecutionId, GrantInitiator, Initiator, SharedInitiator,
-};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::view::DecisionActor;
 use nessa_types::agents::AgentId;

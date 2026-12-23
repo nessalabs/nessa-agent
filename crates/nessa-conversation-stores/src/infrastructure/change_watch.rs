@@ -1,12 +1,10 @@
 //! The SDK's committed-record interest, adapted; no notification authority.
 
 use crate::application::WatchRecords;
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::sessions::{ChangeWatchError, CommittedChangeWatch};
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::{
-    application::agent_execution::sessions::{ChangeWatchError, CommittedChangeWatch},
-    domain::agent_execution::sessions::SessionId,
-    infrastructure::session_storage::RecordStorage,
-};
+use nessa_session_store::RecordStorage;
 use std::sync::Arc;
 
 /// Retains the same physical RecordStorage composed for reads and writers.

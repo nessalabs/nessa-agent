@@ -1,4 +1,4 @@
-use nessa_sdk::application::agent_execution::{agents::AgentError, providers::HarnessProcess};
+use nessa_agent_ports::agent_execution::{agents::AgentError, providers::HarnessProcess};
 use std::{ffi::OsString, path::Path};
 
 #[cfg(any(test, feature = "test-support"))]

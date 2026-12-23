@@ -1561,7 +1561,7 @@ async fn a_revoke_ends_the_next_read_and_lets_an_admitted_one_finish() {
 async fn metadata_query_target_fences_passive_admission_and_shares() {
     use crate::application::{ConversationCaller, ConversationError, ShareConversation};
     use crate::conversation_test_support::MemoryRepository;
-    use nessa_sdk::application::agent_execution::sessions::StorageError;
+    use nessa_agent_ports::agent_execution::sessions::StorageError;
     let fixture = GrantFixture::new().await;
     fixture
         .change(crate::application::ShareGrantTransition::Grant(

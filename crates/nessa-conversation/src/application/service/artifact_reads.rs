@@ -1,7 +1,7 @@
 use super::publish_file::{PublishFileError, MAX_DOCUMENT_BYTES};
 use super::ConversationService;
 use crate::application::AgentToolSource;
-use nessa_sdk::application::agent_execution::sessions::{is_document, ArtifactId};
+use nessa_agent_ports::agent_execution::sessions::{is_document, ArtifactId};
 use std::cmp::Reverse;
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -2,6 +2,10 @@ use super::artifact_readers::ArtifactReach;
 use super::artifacts::{app_request, store_error};
 use super::{supervised, ConversationService};
 use crate::application::{AccessAction, AgentToolSource, ConversationCaller, ConversationError};
+use nessa_agent_ports::agent_execution::{
+    permissions::ActionContext,
+    sessions::{ArtifactId, LeaseWrite},
+};
 use nessa_artifacts::{
     application::{ArtifactVersion, CommentWrite},
     domain::{
@@ -11,10 +15,6 @@ use nessa_artifacts::{
     },
 };
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::{
-    permissions::ActionContext,
-    sessions::{ArtifactId, LeaseWrite},
-};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShownThread {

@@ -46,7 +46,7 @@ import { reportVerb, threadReportOf } from "../../model/thread-report"
 import { appName } from "../../../installed-apps/model/app-name"
 import { openingOf } from "../../model/long-message"
 import { nudgeList } from "../../model/named-file-nudge"
-import { retryCaptionText, type RetryCaption } from "../../model/retry"
+import { retryCaptionText, saidUnderMessage, type RetryCaption } from "../../model/retry"
 import { ChatPill } from "./chat-pill"
 import {
   CaptionDisclosure,
@@ -197,7 +197,7 @@ export const Message = memo(function Message({
         <p className="workspace-thread-report workspace-nudge">
           Asked to show {nudgeList(message.nudge)}
         </p>
-        {message.retry?.phase === "failed" ? (
+        {message.retry && saidUnderMessage(message.retry) ? (
           <FailedRow sessionId={sessionId} failed={message.retry} />
         ) : null}
         {message.terminal && !message.terminal.onMessage ? (
@@ -229,7 +229,7 @@ export const Message = memo(function Message({
               <span> {reportVerb(report.outcome)}</span>
             </span>
           </p>
-          {message.retry?.phase === "failed" ? (
+          {message.retry && saidUnderMessage(message.retry) ? (
             <FailedRow sessionId={sessionId} failed={message.retry} />
           ) : null}
           {message.terminal && !message.terminal.onMessage ? (
@@ -271,7 +271,7 @@ export const Message = memo(function Message({
         !(refusalCard && refusedOpening(message.delivery)) ? (
           <UnsentRow sessionId={sessionId} message={message} />
         ) : null}
-        {message.retry?.phase === "failed" ? (
+        {message.retry && saidUnderMessage(message.retry) ? (
           <FailedRow sessionId={sessionId} failed={message.retry} />
         ) : null}
         {message.terminal && !message.terminal.onMessage ? (
@@ -396,9 +396,7 @@ export const Message = memo(function Message({
  * sent it, when not the person, and where the gateway's retries of it stand.
  */
 function UserCaption({ message, fold }: { message: TurnMessage; fold?: CaptionEntry }) {
-  const retry = useRetryEntry(
-    message.retry?.phase === "failed" ? undefined : message.retry,
-  )
+  const retry = useRetryEntry(saidUnderMessage(message.retry) ? undefined : message.retry)
   const entries: CaptionEntry[] = []
   if (message.agent)
     entries.push({
@@ -486,7 +484,9 @@ function FailedRow({ sessionId, failed }: { sessionId: string; failed: RetryCapt
     <div
       className="workspace-unsent workspace-message-failed"
       role="status"
-      data-message-failed={failed.tries}
+      {...(failed.phase === "unsent"
+        ? { "data-message-not-sent": "" }
+        : { "data-message-failed": failed.tries })}
       {...(failed.errors.length === 0 ? {} : { title: failed.errors.join("\n") })}
     >
       <span className="workspace-message-failed-word">{retryCaptionText(failed, 0)}</span>

@@ -13,13 +13,13 @@ use crate::application::{
     ConversationModelSelection, ModelRecovery, ScheduleActor, SelectionChange, SelectionRecord,
     SwitchOrigin,
 };
+use nessa_agent_ports::agent_execution::providers::{
+    ApprovalMode, ModelChange, ModelChangeCause, ModelChangeTiming, ProviderOperationStage,
+};
 use nessa_conversation_core::selection::{next_step, Cause, Evidence, Facts, Reason, Step};
 use nessa_projection::IntoView;
 use nessa_projection::{bound_view, CommittedCursor};
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::providers::{
-    ApprovalMode, ModelChange, ModelChangeCause, ModelChangeTiming, ProviderOperationStage,
-};
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::view::{
     ConversationModelChangeEffect, ConversationModelChangeStatus, ConversationModelChangeView,
