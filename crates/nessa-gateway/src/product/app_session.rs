@@ -203,7 +203,7 @@ async fn offered(
         let Some(right) = method.right() else {
             continue;
         };
-        if still_reaches(state, session, method.as_str(), right.least_reach()).await? {
+        if still_reaches(state, session, method.as_str(), right.reach).await? {
             methods.push(method.as_str().to_owned());
         }
     }
@@ -388,6 +388,7 @@ fn target(frame: &RequestFrame) -> Option<String> {
     }
     let named = match frame.method.as_str() {
         "conversation.fork" => frame.params.get("sourceConversationId"),
+        "workspace.arrange" => frame.params.pointer("/action/conversationId"),
         _ => frame.params.get("conversationId"),
     };
     named
@@ -452,6 +453,16 @@ async fn dispatch(
         ) => {
             return super::budgets::dispatch(state, session.app_identity(), method, frame).await;
         }
+        Some(ProductMethod::WorkspaceRead) => {
+            let person = session.binding().person();
+            return super::workspace::read(state, session.app_identity(), Some(person), frame)
+                .await;
+        }
+        Some(ProductMethod::WorkspaceArrange | ProductMethod::WorkspaceClosePane) => {
+            let person = session.binding().person();
+            return super::workspace::control(state, session.app_identity(), Some(person), frame)
+                .await;
+        }
         _ => {}
     }
     super::conversation::dispatch_from(
@@ -479,7 +490,7 @@ fn asked(
         }
     };
     let mut asked = Asked {
-        reach: right.least_reach(),
+        reach: right.reach,
         asks: Vec::new(),
     };
     match frame.method.as_str() {

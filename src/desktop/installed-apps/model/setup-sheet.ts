@@ -13,6 +13,8 @@ export type GatewayAsk =
   | "records.read"
   | "records.change"
   | "workspace.change"
+  | "workspace.read.everywhere"
+  | "workspace.change.everywhere"
   | "usage.read.everywhere"
   | "usage.change.everywhere"
 
@@ -81,6 +83,14 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
   "issues.read.everywhere": everywhere("Read issues in all your projects"),
   "issues.change.everywhere": everywhere(
     "Read issues in all your projects and open new ones",
+  ),
+  "workspace.read.everywhere": everywhere(
+    "See what is open in Nessa’s window",
+    "It can see which chats, terminals, plugins and side panels are open, and where",
+  ),
+  "workspace.change.everywhere": everywhere(
+    "Arrange Nessa’s window",
+    "It can see what is open, open and close side panels and the chats it may read, and switch views while you work",
   ),
   "usage.read.everywhere": everywhere(
     "See all tokens and spend",
@@ -155,6 +165,12 @@ export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {
   "records.read": ["records.read"],
   "records.change": ["records.read", "records.change"],
   "workspace.change": ["workspace.change"],
+  "workspace.read.everywhere": ["workspace.read.everywhere"],
+  "workspace.change.everywhere": [
+    "workspace.change",
+    "workspace.read.everywhere",
+    "workspace.change.everywhere",
+  ],
   "usage.read.everywhere": ["usage.read.everywhere"],
   "usage.change.everywhere": ["usage.read.everywhere", "usage.change.everywhere"],
 }

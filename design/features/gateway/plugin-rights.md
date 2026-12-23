@@ -21,7 +21,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 
 | Part | Values | Means |
 | --- | --- | --- |
-| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `usage` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it. `usage` is tokens, spend and cost limits. |
+| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `usage` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it, what is on screen, and how it is arranged. `usage` is tokens, spend and cost limits. |
 | Access | `read`, `change` | To change includes to read. |
 | Reach | none, or `everywhere` | None is the plugin's own: its project, its chats, its records. `everywhere` is everything of the person's, and includes its own. |
 
@@ -62,14 +62,22 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   until the person turns it on. A right to the plugin's own work is an ordinary
   line.
 - A group with nothing that is the plugin's own reaches only everywhere, so it is
-  a critical card and starts off. The generator says so for each method
-  (`AppMethodRight::least_reach`), and the gateway asks policy for that reach.
+  a critical card and starts off. A method says so in its right,
+  `usage.read.everywhere`, and the gateway asks policy for no less. A group may
+  hold both kinds: opening the plugin's own chat is `workspace.change`, folding
+  the person's sidebar is `workspace.change.everywhere`.
   Rejected: an own reach that is refused on every call, which would be a switch
   that does nothing.
 - `usage` is such a group. The ledger counts by organization, team and person,
   not by plugin or project. Rejected for now: the spend of the plugin's own chats
   as an own reach, until a plugin needs it, since the ledger does not say whose
   plugin a chat is.
+- What is on screen is one person's, so seeing and arranging it is everywhere only.
+  `workspace.read` answers which chat a pane shows by id and nothing about it:
+  its title and messages are the chats group's. Opening, focusing or closing a
+  chat's pane needs that chat to be one the plugin may read, and the window to
+  list it: one in a project the person sees, with a message in it. The change
+  takes the path an agent's does, and its record names the plugin and the person it acts for.
 - Setting a cost limit is `usage.change`, not organization policy: it is part of
   the same page in Settings, and the person who may allow it is an admin. The
   limit is kept as set by the plugin's own principal.
@@ -159,6 +167,14 @@ authorizes by, so it is never handed to that one.
   organization, as the owner's own window does: while the owner is suspended,
   removed or not listed, every call is refused, whatever its rights.
   Required scenarios: no-own-part, usage-read-changes-nothing, limit-set-by-plugin, owner-not-active
+- **APPRIGHT-010**: A plugin with `workspace.read.everywhere` reads what each of its
+  person's open windows shows, and changes nothing there. One with
+  `workspace.change.everywhere` also arranges a window and closes a pane, recorded
+  in the window-control audit as the plugin acting for the person. Any other
+  right gives neither, and no plugin reaches another person's window. When the
+  windows do not fit one message, the newest that fit are listed and the answer
+  says it is not complete.
+  Required scenarios: window-read-back, only-its-persons-window, plugin-arranges-window, list-cut-short
 
 ## Verification
 
@@ -190,3 +206,10 @@ authorizes by, so it is never handed to that one.
   (usage-read-changes-nothing, limit-set-by-plugin). `spec_appright_007_*` in
   `crates/nessa-auth/src/adapters/local/registry/app_credentials.rs`
   (owner-not-active).
+- APPRIGHT-010: `spec_appright_010_*` in
+  `crates/nessa-conversation/tests/conversation/app_chats.rs` (every right, and
+  another person's window: only-its-persons-window) and
+  `crates/nessa-gateway/tests/product/workspace.rs` (window-read-back,
+  list-cut-short), and eval
+  story `verification/eval/desktop/stories/app-right-window.ts`
+  (plugin-arranges-window).

@@ -4365,6 +4365,10 @@ pub enum AppRight {
     RecordsChange,
     #[serde(rename = "workspace.change")]
     WorkspaceChange,
+    #[serde(rename = "workspace.read.everywhere")]
+    WorkspaceReadEverywhere,
+    #[serde(rename = "workspace.change.everywhere")]
+    WorkspaceChangeEverywhere,
     #[serde(rename = "usage.read.everywhere")]
     UsageReadEverywhere,
     #[serde(rename = "usage.change.everywhere")]
@@ -4385,6 +4389,8 @@ impl AppRight {
             Self::RecordsRead => "records.read",
             Self::RecordsChange => "records.change",
             Self::WorkspaceChange => "workspace.change",
+            Self::WorkspaceReadEverywhere => "workspace.read.everywhere",
+            Self::WorkspaceChangeEverywhere => "workspace.change.everywhere",
             Self::UsageReadEverywhere => "usage.read.everywhere",
             Self::UsageChangeEverywhere => "usage.change.everywhere",
         }
@@ -8102,6 +8108,19 @@ pub struct WorkspaceAnswerParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorkspaceAnswerResult {
     pub settled: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceOpenWindow {
+    pub window_id: String,
+    pub revision: u64,
+    pub window: WorkspaceWindow,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceReadResult {
+    pub windows: Vec<WorkspaceOpenWindow>,
+    pub complete: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -12519,6 +12538,7 @@ pub mod product_method {
     pub const CONVERSATION_REVOKE_PERMISSION_RULE: &str = "conversation.revokePermissionRule";
     pub const WORKSPACE_PUBLISH: &str = "workspace.publish";
     pub const WORKSPACE_ANSWER: &str = "workspace.answer";
+    pub const WORKSPACE_READ: &str = "workspace.read";
     pub const WORKSPACE_ARRANGE: &str = "workspace.arrange";
     pub const WORKSPACE_CLOSE_PANE: &str = "workspace.closePane";
     pub const CHANNEL_CREATE: &str = "channel.create";
@@ -12924,7 +12944,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 385
+                items.len() <= 386
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -13142,6 +13162,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "conversation.revokePermissionRule",
     "workspace.publish",
     "workspace.answer",
+    "workspace.read",
     "workspace.arrange",
     "workspace.closePane",
     "channel.create",
@@ -13595,6 +13616,7 @@ pub enum ProductMethod {
     ConversationRevokePermissionRule,
     WorkspacePublish,
     WorkspaceAnswer,
+    WorkspaceRead,
     WorkspaceArrange,
     WorkspaceClosePane,
     ChannelCreate,
@@ -13986,6 +14008,7 @@ impl ProductMethod {
         ProductMethod::ConversationRevokePermissionRule,
         ProductMethod::WorkspacePublish,
         ProductMethod::WorkspaceAnswer,
+        ProductMethod::WorkspaceRead,
         ProductMethod::WorkspaceArrange,
         ProductMethod::WorkspaceClosePane,
         ProductMethod::ChannelCreate,
@@ -14382,6 +14405,7 @@ impl ProductMethod {
             }
             "workspace.publish" => Some(ProductMethod::WorkspacePublish),
             "workspace.answer" => Some(ProductMethod::WorkspaceAnswer),
+            "workspace.read" => Some(ProductMethod::WorkspaceRead),
             "workspace.arrange" => Some(ProductMethod::WorkspaceArrange),
             "workspace.closePane" => Some(ProductMethod::WorkspaceClosePane),
             "channel.create" => Some(ProductMethod::ChannelCreate),
@@ -14779,6 +14803,7 @@ impl ProductMethod {
             ProductMethod::ConversationRevokePermissionRule => "conversation.revokePermissionRule",
             ProductMethod::WorkspacePublish => "workspace.publish",
             ProductMethod::WorkspaceAnswer => "workspace.answer",
+            ProductMethod::WorkspaceRead => "workspace.read",
             ProductMethod::WorkspaceArrange => "workspace.arrange",
             ProductMethod::WorkspaceClosePane => "workspace.closePane",
             ProductMethod::ChannelCreate => "channel.create",
@@ -15172,6 +15197,7 @@ impl ProductMethod {
             ProductMethod::ConversationRevokePermissionRule => Some("conversation.write"),
             ProductMethod::WorkspacePublish => Some("conversation.write"),
             ProductMethod::WorkspaceAnswer => Some("conversation.write"),
+            ProductMethod::WorkspaceRead => Some("conversation.write"),
             ProductMethod::WorkspaceArrange => Some("conversation.write"),
             ProductMethod::WorkspaceClosePane => Some("conversation.write"),
             ProductMethod::ChannelCreate => Some("conversation.write"),
@@ -15405,43 +15431,52 @@ impl ProductMethod {
             ProductMethod::ConversationCreate => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Chats,
                 access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
             }),
             ProductMethod::ConversationRead => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Chats,
                 access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
             }),
             ProductMethod::ConversationRecordsHead => None,
             ProductMethod::ConversationRecordsPage => None,
             ProductMethod::ConversationList => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Chats,
                 access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
             }),
             ProductMethod::ConversationObserve => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Chats,
                 access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
             }),
             ProductMethod::ConversationSend => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Chats,
                 access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
             }),
             ProductMethod::ConversationSteer => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Chats,
                 access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
             }),
             ProductMethod::ConversationRemove => None,
             ProductMethod::ConversationStop => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Chats,
                 access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
             }),
             ProductMethod::ConversationReceipt => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Chats,
                 access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
             }),
             ProductMethod::ConversationMessage => None,
             ProductMethod::ConversationMessageStatus => {
                 Some(nessa_types::app_rights::AppMethodRight {
                     group: nessa_types::app_rights::AppRightGroup::Chats,
                     access: nessa_types::app_rights::AppRightAccess::Read,
+                    reach: nessa_types::app_rights::AppRightReach::Own,
                 })
             }
             ProductMethod::ConversationAnswer => None,
@@ -15477,26 +15512,32 @@ impl ProductMethod {
             ProductMethod::ArtifactSave => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Artifacts,
                 access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
             }),
             ProductMethod::RecordList => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Records,
                 access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
             }),
             ProductMethod::RecordRead => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Records,
                 access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
             }),
             ProductMethod::RecordWrite => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Records,
                 access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
             }),
             ProductMethod::RecordDelete => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Records,
                 access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
             }),
             ProductMethod::ReferenceOpen => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Workspace,
                 access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
             }),
             ProductMethod::ArtifactComments => None,
             ProductMethod::ArtifactReplies => None,
@@ -15610,8 +15651,21 @@ impl ProductMethod {
             ProductMethod::ConversationRevokePermissionRule => None,
             ProductMethod::WorkspacePublish => None,
             ProductMethod::WorkspaceAnswer => None,
-            ProductMethod::WorkspaceArrange => None,
-            ProductMethod::WorkspaceClosePane => None,
+            ProductMethod::WorkspaceRead => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Workspace,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::WorkspaceArrange => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Workspace,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::WorkspaceClosePane => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Workspace,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::ChannelCreate => None,
             ProductMethod::OwnerTransfer => None,
             ProductMethod::OwnerChoices => None,
@@ -15631,6 +15685,7 @@ impl ProductMethod {
                 Some(nessa_types::app_rights::AppMethodRight {
                     group: nessa_types::app_rights::AppRightGroup::Chats,
                     access: nessa_types::app_rights::AppRightAccess::Read,
+                    reach: nessa_types::app_rights::AppRightReach::Own,
                 })
             }
             ProductMethod::ConversationWhoami => None,
@@ -15644,6 +15699,7 @@ impl ProductMethod {
             ProductMethod::ConversationFork => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Chats,
                 access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
             }),
             ProductMethod::VaultStatus => None,
             ProductMethod::VaultSetup => None,
@@ -15704,14 +15760,17 @@ impl ProductMethod {
             ProductMethod::IssueCreate => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Issues,
                 access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
             }),
             ProductMethod::IssueList => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Issues,
                 access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
             }),
             ProductMethod::IssueRead => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Issues,
                 access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
             }),
             ProductMethod::IssueSlot => None,
             ProductMethod::IssueSlotCall => None,
@@ -15780,22 +15839,27 @@ impl ProductMethod {
             ProductMethod::BudgetList => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Usage,
                 access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
             ProductMethod::BudgetSet => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Usage,
                 access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
             ProductMethod::BudgetRemove => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Usage,
                 access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
             ProductMethod::ModelUsageList => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Usage,
                 access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
             ProductMethod::UsageSummary => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Usage,
                 access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
             ProductMethod::ModelAccountGet => None,
             ProductMethod::ModelAccountSetKey => None,
@@ -16036,6 +16100,7 @@ impl ProductMethod {
             ProductMethod::ConversationRevokePermissionRule => false,
             ProductMethod::WorkspacePublish => false,
             ProductMethod::WorkspaceAnswer => false,
+            ProductMethod::WorkspaceRead => false,
             ProductMethod::WorkspaceArrange => false,
             ProductMethod::WorkspaceClosePane => false,
             ProductMethod::ChannelCreate => false,
@@ -16428,6 +16493,7 @@ impl ProductMethod {
             ProductMethod::ConversationRevokePermissionRule => ProductLane::Requests,
             ProductMethod::WorkspacePublish => ProductLane::Requests,
             ProductMethod::WorkspaceAnswer => ProductLane::Requests,
+            ProductMethod::WorkspaceRead => ProductLane::Requests,
             ProductMethod::WorkspaceArrange => ProductLane::Requests,
             ProductMethod::WorkspaceClosePane => ProductLane::Requests,
             ProductMethod::ChannelCreate => ProductLane::Requests,
@@ -16839,6 +16905,7 @@ impl ProductMethod {
             }
             ProductMethod::WorkspacePublish => Some(&["WorkspacePublishResult"]),
             ProductMethod::WorkspaceAnswer => Some(&["WorkspaceAnswerResult"]),
+            ProductMethod::WorkspaceRead => Some(&["WorkspaceReadResult"]),
             ProductMethod::WorkspaceArrange => Some(&["WorkspaceControlResult"]),
             ProductMethod::WorkspaceClosePane => Some(&["WorkspaceControlResult"]),
             ProductMethod::ChannelCreate => Some(&["ChannelCreateResult"]),
@@ -17660,6 +17727,10 @@ impl ProductMethod {
             ProductMethod::WorkspaceAnswer => ProductParams::WorkspaceAnswer(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::WorkspaceRead => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::WorkspaceRead,
+                _ => return Err(ParamsRefused),
+            },
             ProductMethod::WorkspaceArrange => ProductParams::WorkspaceArrange(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -18485,6 +18556,7 @@ pub enum ProductParams {
     ConversationRevokePermissionRule(ConversationRevokePermissionRuleParams),
     WorkspacePublish(WorkspacePublishParams),
     WorkspaceAnswer(WorkspaceAnswerParams),
+    WorkspaceRead,
     WorkspaceArrange(WorkspaceArrangeParams),
     WorkspaceClosePane(WorkspaceClosePaneParams),
     ChannelCreate(ChannelCreateParams),
@@ -18895,6 +18967,7 @@ impl ProductParams {
             }
             ProductParams::WorkspacePublish(_) => ProductMethod::WorkspacePublish,
             ProductParams::WorkspaceAnswer(_) => ProductMethod::WorkspaceAnswer,
+            ProductParams::WorkspaceRead => ProductMethod::WorkspaceRead,
             ProductParams::WorkspaceArrange(_) => ProductMethod::WorkspaceArrange,
             ProductParams::WorkspaceClosePane(_) => ProductMethod::WorkspaceClosePane,
             ProductParams::ChannelCreate(_) => ProductMethod::ChannelCreate,
@@ -19119,6 +19192,12 @@ impl From<nessa_types::app_rights::AppRight> for AppRight {
             nessa_types::app_rights::AppRight::RecordsRead => Self::RecordsRead,
             nessa_types::app_rights::AppRight::RecordsChange => Self::RecordsChange,
             nessa_types::app_rights::AppRight::WorkspaceChange => Self::WorkspaceChange,
+            nessa_types::app_rights::AppRight::WorkspaceReadEverywhere => {
+                Self::WorkspaceReadEverywhere
+            }
+            nessa_types::app_rights::AppRight::WorkspaceChangeEverywhere => {
+                Self::WorkspaceChangeEverywhere
+            }
             nessa_types::app_rights::AppRight::UsageReadEverywhere => Self::UsageReadEverywhere,
             nessa_types::app_rights::AppRight::UsageChangeEverywhere => Self::UsageChangeEverywhere,
         }
@@ -19139,6 +19218,8 @@ impl From<AppRight> for nessa_types::app_rights::AppRight {
             AppRight::RecordsRead => Self::RecordsRead,
             AppRight::RecordsChange => Self::RecordsChange,
             AppRight::WorkspaceChange => Self::WorkspaceChange,
+            AppRight::WorkspaceReadEverywhere => Self::WorkspaceReadEverywhere,
+            AppRight::WorkspaceChangeEverywhere => Self::WorkspaceChangeEverywhere,
             AppRight::UsageReadEverywhere => Self::UsageReadEverywhere,
             AppRight::UsageChangeEverywhere => Self::UsageChangeEverywhere,
         }

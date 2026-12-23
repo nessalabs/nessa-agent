@@ -567,7 +567,8 @@
               "required": true
             },
             "owner": {
-              "type": "String",
+              "type": "Entity",
+              "name": "Owner",
               "required": true
             }
           },

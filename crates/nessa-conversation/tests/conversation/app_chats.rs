@@ -1175,3 +1175,92 @@ async fn spec_appchats_003_an_agent_in_an_apps_own_chat_keeps_its_tools() {
         finish.send(()).unwrap();
     }
 }
+
+#[derive(Default)]
+struct WindowChanges(Mutex<Vec<crate::application::WindowControlAuditRecord>>);
+
+impl crate::application::WindowControlAudit for WindowChanges {
+    fn record(
+        &self,
+        record: crate::application::WindowControlAuditRecord,
+    ) -> crate::application::ConversationFuture<'_, ()> {
+        self.0.lock().unwrap().push(record);
+        Box::pin(async { Ok(()) })
+    }
+}
+
+#[tokio::test]
+async fn spec_appright_010_an_app_sees_and_arranges_its_persons_window_only_with_that_right() {
+    use crate::application::{WindowAnswer, WindowControlVia, WindowTarget};
+    use crate::domain::{
+        PaneContent, WindowAction, WindowArrangement, WindowColumn, WindowPane, WindowPanel,
+        WindowShowing, WindowSide, WorkspaceWindow,
+    };
+
+    const WINDOW: &str = "7d9f2a4e-1b3c-4d5e-8f60-718293a4b5c6";
+    let chats = Chats::with(AppRight::WorkspaceChange);
+    let service = &chats.fixture.service;
+    let changes = Arc::new(WindowChanges::default());
+    service.bind_window_control_audit(changes.clone());
+    let app = caller(APP, "window");
+    let person = PrincipalId::new("person").unwrap();
+    let other = PrincipalId::new("other").unwrap();
+    let (slot, mut commands) = service
+        .workspace_windows()
+        .open(app.organization_id.clone(), person.clone());
+    let pane = WindowPane::new(100, true, PaneContent::Draft).unwrap();
+    let window = WorkspaceWindow::new(
+        WindowArrangement::Columns,
+        true,
+        true,
+        WindowShowing::Panes,
+        WindowPanel::new(false, vec![], None).unwrap(),
+        vec![WindowColumn::new(100, vec![pane]).unwrap()],
+    )
+    .unwrap();
+    slot.publish(WINDOW, 1, Some(window));
+    let fold = |acts_for: &PrincipalId| {
+        service.control_window(
+            &app,
+            WindowControlVia::App {
+                acts_for: acts_for.clone(),
+            },
+            WindowTarget::Newest,
+            WindowAction::Show {
+                side: WindowSide::Sidebar,
+                open: false,
+            },
+        )
+    };
+    let everywhere = [
+        AppRight::WorkspaceReadEverywhere,
+        AppRight::WorkspaceChangeEverywhere,
+    ];
+    for held in AppRight::ALL {
+        chats.now(Credential::Live(AppRights::new(held, &[])));
+        let seen = service.open_windows(&app, &person).await;
+        assert_eq!(seen.is_ok(), everywhere.contains(&held), "{held:?}");
+        assert!(service.open_windows(&app, &other).await.is_err());
+        if held == AppRight::WorkspaceChangeEverywhere {
+            let (done, ()) = tokio::join!(fold(&person), async {
+                let command = commands.recv().await.unwrap();
+                slot.answer(WINDOW, command.id, WindowAnswer::Unchanged { revision: 1 });
+            });
+            assert_eq!(done.unwrap().window_id, WINDOW);
+            let made = changes.0.lock().unwrap().last().unwrap().clone();
+            assert_eq!(made.caller.principal_id.as_str(), APP);
+            assert_eq!(
+                made.via,
+                WindowControlVia::App {
+                    acts_for: person.clone()
+                }
+            );
+        } else {
+            assert!(fold(&person).await.is_err(), "{held:?}");
+        }
+        assert!(fold(&other).await.is_err(), "{held:?}");
+        assert!(commands.try_recv().is_err(), "{held:?}");
+    }
+    chats.now(Credential::Gone);
+    assert!(service.open_windows(&app, &person).await.is_err());
+}

@@ -77,18 +77,9 @@ pub struct AppMethodRight {
     pub group: AppRightGroup,
     /// Whether it reads or changes.
     pub access: AppRightAccess,
-}
-
-impl AppMethodRight {
-    /// The least reach a right to this can have. A group with nothing that is
-    /// the app's own is only ever asked for everywhere.
-    pub const fn least_reach(self) -> AppRightReach {
-        match (self.group, self.access) {
-            (AppRightGroup::Usage, AppRightAccess::Read) => AppRightReach::Everywhere,
-            (AppRightGroup::Usage, AppRightAccess::Change) => AppRightReach::Everywhere,
-            _ => AppRightReach::Own,
-        }
-    }
+    /// The least reach it is asked for. Some calls touch what is never only
+    /// the app's own.
+    pub reach: AppRightReach,
 }
 
 /// One right an app asks for and its person allows.
@@ -118,6 +109,10 @@ pub enum AppRight {
     RecordsChange,
     /// `workspace.change`
     WorkspaceChange,
+    /// `workspace.read.everywhere`
+    WorkspaceReadEverywhere,
+    /// `workspace.change.everywhere`
+    WorkspaceChangeEverywhere,
     /// `usage.read.everywhere`
     UsageReadEverywhere,
     /// `usage.change.everywhere`
@@ -126,7 +121,7 @@ pub enum AppRight {
 
 impl AppRight {
     /// Every right, in manifest order.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 16] = [
         Self::ChatsRead,
         Self::ChatsChange,
         Self::ChatsReadEverywhere,
@@ -139,6 +134,8 @@ impl AppRight {
         Self::RecordsRead,
         Self::RecordsChange,
         Self::WorkspaceChange,
+        Self::WorkspaceReadEverywhere,
+        Self::WorkspaceChangeEverywhere,
         Self::UsageReadEverywhere,
         Self::UsageChangeEverywhere,
     ];
@@ -163,6 +160,8 @@ impl AppRight {
             Self::RecordsRead => "records.read",
             Self::RecordsChange => "records.change",
             Self::WorkspaceChange => "workspace.change",
+            Self::WorkspaceReadEverywhere => "workspace.read.everywhere",
+            Self::WorkspaceChangeEverywhere => "workspace.change.everywhere",
             Self::UsageReadEverywhere => "usage.read.everywhere",
             Self::UsageChangeEverywhere => "usage.change.everywhere",
         }
@@ -183,6 +182,8 @@ impl AppRight {
             Self::RecordsRead => AppRightGroup::Records,
             Self::RecordsChange => AppRightGroup::Records,
             Self::WorkspaceChange => AppRightGroup::Workspace,
+            Self::WorkspaceReadEverywhere => AppRightGroup::Workspace,
+            Self::WorkspaceChangeEverywhere => AppRightGroup::Workspace,
             Self::UsageReadEverywhere => AppRightGroup::Usage,
             Self::UsageChangeEverywhere => AppRightGroup::Usage,
         }
@@ -203,6 +204,8 @@ impl AppRight {
             Self::RecordsRead => AppRightAccess::Read,
             Self::RecordsChange => AppRightAccess::Change,
             Self::WorkspaceChange => AppRightAccess::Change,
+            Self::WorkspaceReadEverywhere => AppRightAccess::Read,
+            Self::WorkspaceChangeEverywhere => AppRightAccess::Change,
             Self::UsageReadEverywhere => AppRightAccess::Read,
             Self::UsageChangeEverywhere => AppRightAccess::Change,
         }
@@ -223,6 +226,8 @@ impl AppRight {
             Self::RecordsRead => AppRightReach::Own,
             Self::RecordsChange => AppRightReach::Own,
             Self::WorkspaceChange => AppRightReach::Own,
+            Self::WorkspaceReadEverywhere => AppRightReach::Everywhere,
+            Self::WorkspaceChangeEverywhere => AppRightReach::Everywhere,
             Self::UsageReadEverywhere => AppRightReach::Everywhere,
             Self::UsageChangeEverywhere => AppRightReach::Everywhere,
         }
@@ -254,6 +259,12 @@ impl AppRight {
             Self::RecordsRead => &[Self::RecordsRead],
             Self::RecordsChange => &[Self::RecordsRead, Self::RecordsChange],
             Self::WorkspaceChange => &[Self::WorkspaceChange],
+            Self::WorkspaceReadEverywhere => &[Self::WorkspaceReadEverywhere],
+            Self::WorkspaceChangeEverywhere => &[
+                Self::WorkspaceChange,
+                Self::WorkspaceReadEverywhere,
+                Self::WorkspaceChangeEverywhere,
+            ],
             Self::UsageReadEverywhere => &[Self::UsageReadEverywhere],
             Self::UsageChangeEverywhere => {
                 &[Self::UsageReadEverywhere, Self::UsageChangeEverywhere]

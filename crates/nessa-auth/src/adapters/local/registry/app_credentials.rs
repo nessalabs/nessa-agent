@@ -974,6 +974,7 @@ mod tests {
                         right: AppMethodRight {
                             group: Group::Chats,
                             access: Access::Read,
+                            reach: Reach::Own,
                         },
                         reach: Reach::Own,
                         asks: &[],
@@ -1031,7 +1032,11 @@ mod tests {
                 &session,
                 AppCallFacts {
                     method,
-                    right: AppMethodRight { group, access },
+                    right: AppMethodRight {
+                        group,
+                        access,
+                        reach: Reach::Own,
+                    },
                     reach,
                     asks,
                 },
@@ -1458,6 +1463,7 @@ mod tests {
                     right: AppMethodRight {
                         group: Group::Usage,
                         access: Access::Change,
+                        reach: Reach::Everywhere,
                     },
                     reach: Reach::Everywhere,
                     asks: &[],

@@ -1,13 +1,3 @@
-// What a conversation's owner may do with it. The principal is a person on
-// one of their own surfaces: `organization` and `id` are who their session
-// is. A conversation is `organization`, `owner` and whether it was
-// `deleted`; knowing its id grants nothing. A conversation's, catalogue's or
-// channel's `owner` is an `Owner` entity, and a person or turn is `in` the
-// owner entities it belongs to: its own `person:` one. A workspace or a
-// setting is the person's machine and keeps comparing the person. Nothing is allowed unless a
-// permit says so, so anybody else is refused and is told what a missing
-// conversation is told.
-
 // The owner may be told about it, deleted or not. Only someone this lets
 // locate a conversation learns that it was deleted.
 @id("owner.locate")
@@ -475,7 +465,20 @@ permit (
 )
 when {
     principal.organization == resource.organization &&
-    principal.id == resource.owner
+    principal in resource.owner
+};
+
+@id("app.workspace_read")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"workspace.read",
+    resource is NessaConversation::Workspace
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny(["workspace.read.everywhere", "workspace.change.everywhere"]) &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization
 };
 
 // The owner's agent, or the owner's own CLI, changes what the owner's
@@ -491,7 +494,20 @@ permit (
 )
 when {
     principal.organization == resource.organization &&
-    principal.id == resource.owner
+    principal in resource.owner
+};
+
+@id("app.workspace_control")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"workspace.control",
+    resource is NessaConversation::Workspace
+)
+when {
+    principal has app &&
+    principal.app.rights.contains("workspace.change.everywhere") &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization
 };
 
 // The owner makes channels in their own catalogue. Only this action takes a
