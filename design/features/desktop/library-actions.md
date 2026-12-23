@@ -146,7 +146,8 @@ the window, so a rare place can read the whole listing, a page at a time.
 - [x] Folders, New artifact and Rename on a real gateway:
   `src/desktop/library/adapters/gateway/folders.ts`, which keeps
   `cloud/testing/part-contract.ts` as the sample folders do.
-- [ ] Follow changes made elsewhere as they happen, with `artifact.subscribe`.
+- [x] Follow changes made elsewhere to an open artifact as they happen, with
+  `artifact.subscribe`. The list itself is read again every half minute.
 
 ## Verification
 

@@ -41,6 +41,8 @@ export {
   type AgentAccountsApi,
   type RecordReadApi,
   type AgentsSubscriptionHandlers,
+  type ArtifactSubscription,
+  type ArtifactSubscriptionHandlers,
   type ListSubscriptionHandlers,
   type Subscription,
   type SubscriptionApi,

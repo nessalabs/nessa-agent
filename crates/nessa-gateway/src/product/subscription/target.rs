@@ -36,8 +36,8 @@ use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_projection::CommittedCursor;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
-    product_event, product_method, ArtifactChangeKind, ArtifactChanged, ConversationListed,
-    ConversationSubscribeResult, ConversationSubscriptionEndReason, ConversationSubscriptionEnded,
+    product_event, product_method, ConversationListed, ConversationSubscribeResult,
+    ConversationSubscriptionEndReason, ConversationSubscriptionEnded,
     ConversationSubscriptionErrorCode, ConversationView, ConversationViewCursor,
     ConversationViewed, MAX_PAYLOAD_BYTES, SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
 };
@@ -45,12 +45,12 @@ use nessa_protocol::product::passive_read::decimal_u64;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use nessa_sdk::application::agent_execution::sessions::{
-    ChangeWatchError, ChangeWatchState, CommittedChangeWatch, StorageError,
+    ArtifactId, ChangeWatchError, ChangeWatchState, CommittedChangeWatch, StorageError,
 };
 use nessa_timer::clock::{timeout_at, Instant};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 use tokio::sync::{watch, OwnedSemaphorePermit};
 
 /// How long a frame may wait for the writer before its subscription is
@@ -163,6 +163,7 @@ pub(in crate::product) enum Target {
         /// is the caller's own.
         owner: Option<(String, String)>,
     },
+    Artifact(ArtifactId),
 }
 
 impl Target {
@@ -199,6 +200,7 @@ impl Target {
                     ..
                 },
             ) => project == other && owner == other_owner,
+            (Self::Artifact(artifact), Self::Artifact(other)) => artifact == other,
             _ => false,
         }
     }
@@ -211,6 +213,7 @@ impl Target {
             Self::Agents => product_method::AGENTS_SUBSCRIBE,
             Self::Grants { .. } => product_method::GRANTS_SUBSCRIBE,
             Self::Issues { .. } => product_method::ISSUE_SUBSCRIBE,
+            Self::Artifact(_) => product_method::ARTIFACT_SUBSCRIBE,
         }
     }
 
@@ -224,6 +227,7 @@ impl Target {
             Self::Agents => product_method::AGENTS_UNSUBSCRIBE,
             Self::Grants { .. } => product_method::GRANTS_UNSUBSCRIBE,
             Self::Issues { .. } => product_method::ISSUE_UNSUBSCRIBE,
+            Self::Artifact(_) => product_method::ARTIFACT_UNSUBSCRIBE,
         }
     }
 }
@@ -384,7 +388,7 @@ impl Sources {
                 catalog: Some(state.agents.gateway_catalog.changes()),
                 shared_chats: None,
             },
-            Target::Grants { .. } | Target::Issues { .. } => Self {
+            Target::Grants { .. } | Target::Issues { .. } | Target::Artifact(_) => Self {
                 records: None,
                 catalogue: Vec::new(),
                 catalogue_owners: Vec::new(),
@@ -524,7 +528,9 @@ pub(super) async fn authorize_batch(
             (None, admitted)
         }
         Target::List { .. } => (Some(read_access::admit_list(state, &current).await?), None),
-        Target::Agents | Target::Grants { .. } | Target::Issues { .. } => (None, None),
+        Target::Agents | Target::Grants { .. } | Target::Issues { .. } | Target::Artifact(_) => {
+            (None, None)
+        }
     };
     Ok(BatchAdmission {
         session: current,
@@ -553,7 +559,7 @@ enum Batch {
     Agents(Value),
 }
 
-fn code_of(error: &ConversationError) -> String {
+pub(super) fn code_of(error: &ConversationError) -> String {
     error_code(error).as_str().to_owned()
 }
 
@@ -569,7 +575,7 @@ fn not_configured() -> String {
 /// (from 0), or `None` to refuse the batch. Only a read refused for want of
 /// a storage read slot is tried again, `TRANSIENT_RETRIES` times, the wait
 /// doubling from `TRANSIENT_BACKOFF` up to `TRANSIENT_BACKOFF_CAP` (row S23).
-fn retry_after(error: &ConversationError, attempt: u32) -> Option<Duration> {
+pub(super) fn retry_after(error: &ConversationError, attempt: u32) -> Option<Duration> {
     let transient = matches!(
         error,
         ConversationError::Storage(StorageError::ReadCapacity | StorageError::Busy)
@@ -589,7 +595,7 @@ pub(super) fn backoff(transient: bool, attempt: u32) -> Option<Duration> {
 /// finished by `read_by`, the passive read deadline of the subscribe request
 /// (row S25): the reply waits on it, and leaves the rest of the request's
 /// delivery budget for the reply's own write (row S31), as a record read does.
-async fn by_reply<T>(
+pub(super) async fn by_reply<T>(
     read_by: Instant,
     read: impl std::future::Future<Output = Result<T, String>>,
 ) -> Result<T, String> {
@@ -632,9 +638,13 @@ async fn read_batch(
             },
         };
         let read = match (target, service) {
-            (Target::Events { .. } | Target::Grants { .. } | Target::Issues { .. }, _) => {
-                return Err("invalid_request".to_owned())
-            }
+            (
+                Target::Events { .. }
+                | Target::Grants { .. }
+                | Target::Issues { .. }
+                | Target::Artifact(_),
+                _,
+            ) => return Err("invalid_request".to_owned()),
             (Target::Agents, _) => {
                 // Read under the permit, as `agents.list` is: one change
                 // wakes every follower at once.
@@ -803,7 +813,7 @@ impl Run {
 }
 
 /// What this subscription last had written, and the floor no frame goes behind.
-struct Sent {
+pub(super) struct Sent {
     deliveries: Arc<SubscriptionDeliveries>,
     id: String,
     floor: Option<Cursor>,
@@ -817,6 +827,22 @@ struct Sent {
 }
 
 impl Sent {
+    pub(super) fn new(
+        deliveries: Arc<SubscriptionDeliveries>,
+        id: String,
+        floor: Option<Cursor>,
+    ) -> Self {
+        Self {
+            deliveries,
+            id,
+            floor,
+            last: None,
+            read_through: None,
+            frames: 0,
+            artifacts: None,
+        }
+    }
+
     /// Offer a frame and wait until it is written. False when it never will
     /// be: the subscription was ended as lagging (row S10), or the socket went.
     async fn offer(
@@ -836,7 +862,7 @@ impl Sent {
         delivered
     }
 
-    async fn write(&mut self, name: &'static str, payload: Value) -> bool {
+    pub(super) async fn write(&mut self, name: &'static str, payload: Value) -> bool {
         let written = self.deliveries.offer(
             &self.id,
             Outgoing::Event { name, payload },
@@ -871,7 +897,7 @@ impl Sent {
         let Some(before) = before else {
             return true;
         };
-        for changed in artifact_changes(conversation, &before, &now) {
+        for changed in super::artifacts::changes(conversation, &before, &now) {
             let payload = serde_json::to_value(changed).expect("generated payload serializes");
             if !self.write(product_event::ARTIFACT_CHANGED, payload).await {
                 return false;
@@ -882,7 +908,7 @@ impl Sent {
 
     /// The subscription's one terminal frame. Written by its deadline or the
     /// socket closes.
-    fn end(&self, reason: ConversationSubscriptionEndReason, code: Option<String>) {
+    pub(super) fn end(&self, reason: ConversationSubscriptionEndReason, code: Option<String>) {
         let payload = serde_json::to_value(ConversationSubscriptionEnded {
             subscription_id: self.id.clone(),
             reason,
@@ -1052,41 +1078,6 @@ impl Sent {
     }
 }
 
-fn artifact_changes(
-    conversation: &str,
-    before: &[ArtifactIndexEntry],
-    now: &[ArtifactIndexEntry],
-) -> Vec<ArtifactChanged> {
-    let earlier: HashMap<_, _> = before.iter().map(|entry| (entry.artifact, entry)).collect();
-    let current: HashMap<_, _> = now.iter().map(|entry| (entry.artifact, entry)).collect();
-    let changed = now.iter().filter_map(|entry| {
-        let kind = match earlier.get(&entry.artifact) {
-            None => ArtifactChangeKind::Version,
-            Some(was) if entry.version > was.version => ArtifactChangeKind::Version,
-            Some(was) if entry.change > was.change => ArtifactChangeKind::Comments,
-            Some(_) => return None,
-        };
-        Some(ArtifactChanged {
-            conversation_id: conversation.to_owned(),
-            artifact_id: entry.artifact.to_string(),
-            kind,
-            version: Some(u64::from(entry.version)),
-            change: entry.change,
-        })
-    });
-    let gone = before
-        .iter()
-        .filter(|entry| !current.contains_key(&entry.artifact))
-        .map(|entry| ArtifactChanged {
-            conversation_id: conversation.to_owned(),
-            artifact_id: entry.artifact.to_string(),
-            kind: ArtifactChangeKind::Unpublished,
-            version: None,
-            change: entry.change.saturating_add(1),
-        });
-    changed.chain(gone).collect()
-}
-
 /// One read made into a frame, or a read behind what the client has.
 enum Framed {
     Behind { more: bool },
@@ -1138,6 +1129,9 @@ pub(super) async fn run(mut run: Run) {
             return;
         };
         return super::issues::run(run, pages).await;
+    }
+    if matches!(run.target, Target::Artifact(_)) {
+        return super::artifacts::run(run).await;
     }
     let live = match (&run.target, run.focus.take(), &run.state.linking.peers) {
         (Target::View { conversation, .. }, Some(focus), Some(peers))
@@ -1213,17 +1207,10 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
         | Target::Agents
         | Target::Events { .. }
         | Target::Grants { .. }
-        | Target::Issues { .. } => None,
+        | Target::Issues { .. }
+        | Target::Artifact(_) => None,
     };
-    let mut sent = Sent {
-        deliveries: deliveries.clone(),
-        id: id.clone(),
-        floor: after.clone(),
-        last: None,
-        read_through: None,
-        frames: 0,
-        artifacts: None,
-    };
+    let mut sent = Sent::new(deliveries.clone(), id.clone(), after.clone());
     let mut feed = ListFeed::new(id.clone());
     let mut reply = Some(slot);
     loop {
@@ -1412,48 +1399,10 @@ mod tests {
             ),
             version,
             change,
+            name: nessa_sdk::application::agent_execution::sessions::ArtifactName::new("plan.md")
+                .unwrap(),
+            place: nessa_artifacts::domain::Place::Top,
         }
-    }
-
-    fn announced(changes: Vec<ArtifactChanged>) -> Vec<(String, &'static str, Option<u64>, u64)> {
-        changes
-            .into_iter()
-            .map(|changed| {
-                (
-                    changed.artifact_id,
-                    changed.kind.as_str(),
-                    changed.version,
-                    changed.change,
-                )
-            })
-            .collect()
-    }
-
-    #[test]
-    fn a_new_version_a_comment_change_and_a_removal_are_each_announced_once() {
-        let id = |byte: u8| entry(byte, 1, 1).artifact.to_string();
-        let before = [
-            entry(1, 1, 1),
-            entry(2, 2, 2),
-            entry(3, 1, 1),
-            entry(4, 3, 5),
-        ];
-        let now = [
-            entry(1, 2, 2),
-            entry(2, 2, 4),
-            entry(3, 1, 1),
-            entry(5, 1, 1),
-        ];
-        assert_eq!(
-            announced(artifact_changes("chat", &before, &now)),
-            [
-                (id(1), "version", Some(2), 2),
-                (id(2), "comments", Some(2), 4),
-                (id(5), "version", Some(1), 1),
-                (id(4), "unpublished", None, 6),
-            ]
-        );
-        assert!(artifact_changes("chat", &now, &now).is_empty());
     }
 
     #[tokio::test]

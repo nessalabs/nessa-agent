@@ -2346,7 +2346,7 @@
       "params": "ArtifactUnsubscribeParams",
       "grant": "conversation.read",
       "lane": "requests",
-      "result": "EmptyResult"
+      "result": "ConversationSubscribeResult"
     },
     "folder.list": {
       "params": "FolderListParams",

@@ -149,7 +149,7 @@ export function useArtifact(key: ArtifactKey, fallback: FilePart | undefined) {
     return changes.follow(key, (change) => {
       if (change.kind === "removed") ask()
       else {
-        const wanted = artifactReadsWanted(latest.current, change)
+        const wanted = artifactReadsWanted(latest.current, change.change)
         if (wanted.version) ask()
         if (wanted.comments) askComments()
       }

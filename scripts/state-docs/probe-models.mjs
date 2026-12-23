@@ -37,6 +37,7 @@ import { probes as namedFileNudge } from "./probes/named-file-nudge.mjs"
 import { probes as pageBuilders } from "./probes/page-builders.mjs"
 import { probes as artifactRecents } from "./probes/artifact-recents.mjs"
 import { probes as artifactStore } from "./probes/artifact-store.mjs"
+import { probes as artifactFollow } from "./probes/artifact-follow.mjs"
 import { probes as libraryFolders } from "./probes/library-folders.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
 import { probes as chatImageView } from "./probes/chat-image-view.mjs"
@@ -226,6 +227,7 @@ const probes = [
   ...artifactRecents,
   ...pageBuilders,
   ...artifactStore,
+  ...artifactFollow,
   ...libraryFolders,
   ...chatDetails,
   ...chatImageView,

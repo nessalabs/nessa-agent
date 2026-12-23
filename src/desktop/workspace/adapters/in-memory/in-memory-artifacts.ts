@@ -196,7 +196,7 @@ export function inMemoryArtifacts({
             entry === comment ? { ...entry, outdated } : entry,
           )
       }
-    tell(key, { kind: "version", key, version, change: found.change })
+    tell(key, { kind: "changed", key, change: found.change })
     return version
   }
 
@@ -220,7 +220,7 @@ export function inMemoryArtifacts({
         version: 0,
         change: found.change,
       })
-      tell(key, { kind: "comments", key, change: found.change })
+      tell(key, { kind: "changed", key, change: found.change })
     }
     return { commentId: comment.commentId, change: found.change }
   }
@@ -251,7 +251,7 @@ export function inMemoryArtifacts({
       const found = find(key)
       found.gone = true
       found.change += 1
-      tell(key, { kind: "removed", key, change: found.change })
+      tell(key, { kind: "removed", key })
     },
     async newest(key) {
       const found = find(key)

@@ -1,14 +1,166 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+import { NessaRpcError } from "@nessa/client"
 import { artifactIn, type ArtifactChange } from "../../model/artifacts"
 import { qualifyEntityId } from "../../model/gateway-id"
-import { artifactChangeHub } from "./artifact-changes"
+import {
+  artifactChangeHub,
+  longestFollowWaitMs,
+  type FollowClient,
+} from "./artifact-changes"
 
 const conversationId = "6f0c3c1e-6a8f-4f4e-9b38-1c5f1b0a2d11"
 const artifactId = "a".repeat(32)
 
+type Handlers = Parameters<FollowClient["subscriptions"]["artifact"]>[1]
+
+function gateway() {
+  const opened: { artifactId: string; handlers: Handlers; signal: AbortSignal }[] = []
+  const waits: { ms: number; run: () => void }[] = []
+  let answer: () => Promise<number> = async () => 1
+  const hub = artifactChangeHub({
+    clientOf: async () => ({
+      subscriptions: {
+        artifact: async (followed, handlers, options) => {
+          opened.push({ artifactId: followed, handlers, signal: options!.signal! })
+          return { id: "1", change: await answer(), close: async () => undefined }
+        },
+      },
+    }),
+    after: (ms, run) => {
+      const wait = { ms, run }
+      waits.push(wait)
+      return () => void waits.splice(waits.indexOf(wait), 1)
+    },
+    retryMs: 1_000,
+  })
+  return {
+    hub,
+    opened,
+    waits,
+    answers: (next: () => Promise<number>) => {
+      answer = next
+    },
+    passWait: () => waits.shift()?.run(),
+  }
+}
+
+const alone = { gatewayId: "gw-2", artifactId }
+
+describe("an artifact followed by itself", () => {
+  it("[ARTIFACT-023|test|one-follow-for-all-who-look] is followed once for everyone who looks at it, and let go with the last", async () => {
+    const { hub, opened } = gateway()
+    const first: ArtifactChange[] = []
+    const stops = [
+      hub.follow(alone, (change) => first.push(change)),
+      hub.follow(alone, () => undefined),
+    ]
+    await vi.waitFor(() =>
+      expect(first).toEqual([{ kind: "changed", key: alone, change: 1 }]),
+    )
+    expect(opened).toHaveLength(1)
+    stops[0]?.()
+    stops[0]?.()
+    expect(opened[0]?.signal.aborted).toBe(false)
+    stops[1]?.()
+    expect(opened[0]?.signal.aborted).toBe(true)
+    hub.follow(alone, () => undefined)
+    await vi.waitFor(() => expect(opened).toHaveLength(2))
+  })
+
+  it("[ARTIFACT-023|test|made-in-a-chat] is followed by itself also when it belongs to a chat, which may not be shown", async () => {
+    const { hub, opened } = gateway()
+    hub.follow(artifactIn(conversationId, artifactId), () => undefined)
+    hub.follow({ gatewayId: "local", artifactId }, () => undefined)
+    await vi.waitFor(() => expect(opened).toHaveLength(1))
+    expect(opened[0]?.artifactId).toBe(artifactId)
+  })
+
+  it("[ARTIFACT-023|test|followed-again] is followed again after the connection was lost, waiting longer each time it is refused", async () => {
+    const { hub, opened, waits, answers, passWait } = gateway()
+    const heard: ArtifactChange[] = []
+    const stop = hub.follow(alone, (change) => heard.push(change))
+    await vi.waitFor(() => expect(heard).toHaveLength(1))
+    answers(async () => {
+      throw new NessaRpcError("subscription_capacity", "No.")
+    })
+    opened[0]?.handlers.ended({ reason: "disconnected" })
+    const waited: number[] = []
+    for (let turn = 0; turn < 8; turn += 1) {
+      await vi.waitFor(() => expect(waits).toHaveLength(1))
+      waited.push(waits[0]!.ms)
+      passWait()
+    }
+    expect(waited).toEqual([
+      1_000,
+      2_000,
+      4_000,
+      8_000,
+      16_000,
+      32_000,
+      longestFollowWaitMs,
+      longestFollowWaitMs,
+    ])
+    await vi.waitFor(() => expect(waits).toHaveLength(1))
+    answers(async () => 9)
+    passWait()
+    await vi.waitFor(() =>
+      expect(heard.at(-1)).toEqual({ kind: "changed", key: alone, change: 9 }),
+    )
+    opened.at(-1)?.handlers.ended({ reason: "lagging" })
+    expect(waits.map(({ ms }) => ms)).toEqual([1_000])
+    stop()
+    expect(waits).toEqual([])
+  })
+
+  it("[ARTIFACT-023|test|gone] is not followed again once it is gone or out of reach", async () => {
+    const { hub, opened, waits } = gateway()
+    const heard: ArtifactChange[] = []
+    hub.follow(alone, (change) => heard.push(change))
+    await vi.waitFor(() => expect(heard).toHaveLength(1))
+    opened[0]?.handlers.ended({ reason: "refused", code: "artifact_not_found" })
+    expect(heard.at(-1)).toEqual({ kind: "removed", key: alone })
+    expect(waits).toEqual([])
+  })
+
+  it("[ARTIFACT-023|test|heard-through-its-chat] a guest, who may not follow it, still hears what its chat tells and does not ask again", async () => {
+    const { hub, opened, waits, answers } = gateway()
+    answers(async () => {
+      throw new NessaRpcError("forbidden", "No.")
+    })
+    const gatewayId = "guest:k.1"
+    const heard: ArtifactChange[] = []
+    const key = artifactIn(qualifyEntityId(gatewayId, conversationId), artifactId)
+    hub.follow(key, (change) => heard.push(change))
+    await vi.waitFor(() => expect(opened).toHaveLength(1))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(waits).toEqual([])
+    hub.take(gatewayId, {
+      conversationId,
+      artifactId,
+      kind: "comments",
+      version: 1,
+      change: 2,
+    })
+    expect(heard).toEqual([{ kind: "changed", key, change: 2 }])
+  })
+
+  it("[ARTIFACT-023|test|renamed] hears the number of every kind of change", async () => {
+    const { hub } = gateway()
+    const heard: ArtifactChange[] = []
+    hub.follow(alone, (change) => heard.push(change))
+    await vi.waitFor(() => expect(heard).toHaveLength(1))
+    const kinds = ["version", "comments", "renamed", "moved"] as const
+    for (const [at, kind] of kinds.entries())
+      hub.take("gw-2", { artifactId, kind, version: 1, change: at + 2 })
+    expect(heard.slice(1)).toEqual(
+      [2, 3, 4, 5].map((change) => ({ kind: "changed", key: alone, change })),
+    )
+  })
+})
+
 describe("artifact changes", () => {
   it("tells each change to whoever follows its artifact on its gateway, whichever chat it came through", () => {
-    const hub = artifactChangeHub()
+    const { hub } = gateway()
     const remote = qualifyEntityId("gw-2", conversationId)
     const local: ArtifactChange[] = []
     const far: ArtifactChange[] = []
@@ -27,10 +179,10 @@ describe("artifact changes", () => {
     stop()
     hub.take("gw-2", { conversationId, artifactId, kind: "unpublished", change: 5 })
     expect(far).toEqual([
-      { kind: "version", key: artifactIn(remote, artifactId), version: 2, change: 3 },
+      { kind: "changed", key: artifactIn(remote, artifactId), change: 3 },
     ])
     expect(local).toEqual([
-      { kind: "comments", key: artifactIn(conversationId, artifactId), change: 4 },
+      { kind: "changed", key: artifactIn(conversationId, artifactId), change: 4 },
     ])
   })
 })
