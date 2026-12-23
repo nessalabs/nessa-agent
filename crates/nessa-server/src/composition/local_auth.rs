@@ -1050,7 +1050,7 @@ pub(super) async fn product_state(
     }
     let publishing = nessa_cloud
         .as_ref()
-        .map(|cloud| (cloud.held_connections(), cloud.pages_url.clone()));
+        .map(|cloud| (cloud.held.clone(), cloud.pages_url.clone()));
     let nessa_cloud_hooks_admitter = nessa_cloud
         .as_ref()
         .map(|nc| (nc.admitter.clone(), nc.webhooks.clone()));

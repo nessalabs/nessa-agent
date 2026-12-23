@@ -31,7 +31,7 @@ fn fixture(signed_in: bool, linking: bool, relay: Option<&str>) -> Fixture {
     let listings = Arc::new(Listings::default());
     let name = Arc::new(Named(StdMutex::new(Some("Ada’s MacBook Pro".into()))));
     let directory = Arc::new(NessaCloudDirectory::new(DirectoryInputs {
-        connections: cloud.connections.clone(),
+        connections: cloud.held(),
         store: listings.clone(),
         client: devices.clone(),
         signer: Some(Arc::new(Signer::new())),

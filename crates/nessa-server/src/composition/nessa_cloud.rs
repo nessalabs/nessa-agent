@@ -25,10 +25,7 @@ use nessa_gateway::nessa_cloud::{
         ConfiguredCloudEndpoint, DurableNessaCloudAudit, Ed25519CloudTokenVerifier,
         LoopbackCloudCallbacks, NessaCloudConfig, NessaCloudVaultAccess, VaultCloudConnectionStore,
     },
-    usage::{
-        infrastructure::{ConnectedUsageAccounts, HttpUsageService},
-        CloudUsageReader,
-    },
+    usage::{infrastructure::HttpUsageService, CloudUsageReader},
     webhooks::{
         application::NessaCloudWebhooks,
         infrastructure::{
@@ -49,20 +46,10 @@ pub(super) struct NessaCloudComposition {
     pub(super) webhooks: Arc<NessaCloudWebhooks>,
     pub(super) admitter: Arc<EventBindingTurnAdmitter>,
     pub(super) pages_url: Url,
-    signed_in: Arc<SignedIn>,
-    connection_store: Arc<VaultCloudConnectionStore>,
+    pub(super) held: HeldConnections,
     pub(super) account_key: Option<super::account_key::AccountKey>,
     pub(super) copies: Option<Arc<CopyKeeper>>,
     pub(super) copied_artifacts: Arc<StoredArtifacts>,
-}
-
-impl NessaCloudComposition {
-    pub(super) fn held_connections(&self) -> HeldConnections {
-        HeldConnections {
-            signed_in: self.signed_in.clone(),
-            store: self.connection_store.clone(),
-        }
-    }
 }
 
 pub(super) struct Inputs<'a> {
@@ -156,6 +143,10 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
     })));
     let watcher: Arc<dyn CloudConnectionWatcher> = signed_in.clone();
     connections.add_watcher(Arc::downgrade(&watcher));
+    let held = HeldConnections {
+        signed_in,
+        store: connection_store,
+    };
 
     let mut account_key = None;
     let mut copies = None;
@@ -167,12 +158,11 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
             let account = super::account_key::compose(super::account_key::Inputs {
                 namespace,
                 vault: vault.clone(),
-                connections: connections.clone(),
+                connections: held.clone(),
                 devices: client.clone(),
                 config: &config,
                 clock: clock.clone(),
                 copies: locks.clone(),
-                signed_in: signed_in.clone(),
             });
             copies = account.as_ref().and_then(|account| {
                 super::cloud_copies::compose(super::cloud_copies::Inputs {
@@ -186,7 +176,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
             });
             account_key = account;
             let directory = Arc::new(NessaCloudDirectory::new(DirectoryInputs {
-                connections: connections.clone(),
+                connections: held.clone(),
                 store: Arc::new(VaultDirectoryStore(vault.clone())),
                 client,
                 signer: native.map(super::native_pairing::PreparedNative::record_signer),
@@ -218,7 +208,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
         native.bind_introductions(IntroductionWiring {
             verifier: Arc::new(CloudIntroductionVerifier::new(
                 config.issuer_public_key,
-                connections.clone(),
+                held.signed_in.clone(),
             )),
             audit: Arc::new(CloudIntroductionAudit::new(audit.clone())),
         });
@@ -226,7 +216,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
 
     let usage = match HttpUsageService::new(&config.web_url) {
         Ok(service) => Some(Arc::new(CloudUsageReader::new(
-            Arc::new(ConnectedUsageAccounts(connections.clone())),
+            held.clone(),
             Arc::new(service),
         ))),
         Err(_) => {
@@ -264,8 +254,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
         webhooks,
         admitter,
         pages_url: config.pages_url,
-        signed_in,
-        connection_store,
+        held,
         account_key,
         copies,
         copied_artifacts,

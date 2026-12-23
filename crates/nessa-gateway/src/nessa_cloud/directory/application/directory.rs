@@ -1,7 +1,4 @@
-use std::sync::{
-    atomic::{AtomicU64, Ordering},
-    Arc, Mutex as StdMutex,
-};
+use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -13,7 +10,7 @@ use tokio::sync::{Mutex, Notify};
 use super::ports::{DevicesControlClient, DevicesError, DirectoryStore, NativeRecordSigner};
 use crate::nessa_cloud::application::{
     CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCaller, CloudConnectionWatcher,
-    CloudDeparture, NessaCloudConnections,
+    CloudDeparture, HeldConnection, HeldConnections,
 };
 use crate::nessa_cloud::directory::domain::{
     needs_put, next_seq, retry_due, DirectoryRecord, DirectoryState, ListingContent,
@@ -33,7 +30,7 @@ pub fn listed_name(machine: Option<String>) -> String {
 }
 
 pub struct DirectoryInputs {
-    pub connections: Arc<NessaCloudConnections>,
+    pub connections: HeldConnections,
     pub store: Arc<dyn DirectoryStore>,
     pub client: Arc<dyn DevicesControlClient>,
     pub signer: Option<Arc<dyn NativeRecordSigner>>,
@@ -51,7 +48,6 @@ pub struct NessaCloudDirectory {
     state: StdMutex<DirectoryState>,
     failed_at_ms: StdMutex<Option<u64>>,
     serial: Mutex<()>,
-    epoch: AtomicU64,
     changed: Notify,
 }
 
@@ -62,7 +58,6 @@ impl NessaCloudDirectory {
             state: StdMutex::new(DirectoryState::NotListed(NotListedReason::Pending)),
             failed_at_ms: StdMutex::new(None),
             serial: Mutex::new(()),
-            epoch: AtomicU64::new(0),
             changed: Notify::new(),
         }
     }
@@ -92,15 +87,11 @@ impl NessaCloudDirectory {
     }
 
     pub async fn reconcile(&self) {
-        let epoch = self.epoch.load(Ordering::SeqCst);
-        let Ok(Some((generation, connection))) = self.inputs.connections.current_connection().await
-        else {
+        let _serial = self.serial.lock().await;
+        let Ok(Some(held)) = self.inputs.connections.holds().await else {
             return;
         };
-        let _serial = self.serial.lock().await;
-        if self.epoch.load(Ordering::SeqCst) != epoch {
-            return;
-        }
+        let generation = held.holding.generation();
         let now_ms = self.inputs.clock.unix_milliseconds();
         let last = match self.inputs.store.load(generation).await {
             Ok(last) => last,
@@ -109,11 +100,11 @@ impl NessaCloudDirectory {
                 return;
             }
         };
-        let content = match self.content(&connection) {
+        let content = match self.content(&held.connection) {
             Ok(content) => content,
             Err(reason) => {
                 if last.is_some() {
-                    self.withdraw(generation, &connection).await;
+                    self.withdraw(&held).await;
                 }
                 self.set(DirectoryState::NotListed(reason));
                 return;
@@ -137,15 +128,8 @@ impl NessaCloudDirectory {
         {
             return;
         }
-        self.list(
-            generation,
-            &connection,
-            &content,
-            digest,
-            last.as_ref(),
-            now_ms,
-        )
-        .await;
+        self.list(&held, &content, digest, last.as_ref(), now_ms)
+            .await;
     }
 
     pub async fn remove(
@@ -154,7 +138,6 @@ impl NessaCloudDirectory {
         connection: &VerifiedCloudConnection,
         caller: &CloudCaller,
     ) {
-        self.epoch.fetch_add(1, Ordering::SeqCst);
         let _serial = self.serial.lock().await;
         let deleted = nessa_timer::clock::timeout(REMOVE_DEADLINE, async {
             let mut last = DevicesError::Offline;
@@ -201,18 +184,17 @@ impl NessaCloudDirectory {
 
     async fn list(
         &self,
-        generation: u64,
-        connection: &VerifiedCloudConnection,
+        held: &HeldConnection,
         content: &ListingContent,
         digest: [u8; 32],
         last: Option<&DirectoryRecord>,
         now_ms: u64,
     ) {
         let mut seq = next_seq(now_ms, last);
-        let mut result = self.put(connection, content, seq, now_ms).await;
+        let mut result = self.put(held, content, seq, now_ms).await;
         if let Err(DevicesError::StaleSeq { current }) = result {
             seq = current + 1;
-            result = self.put(connection, content, seq, now_ms).await;
+            result = self.put(held, content, seq, now_ms).await;
         }
         let event = match result {
             Ok(listed) => {
@@ -233,6 +215,7 @@ impl NessaCloudDirectory {
             digest,
             listed_at_ms: now_ms,
         };
+        let generation = held.holding.generation();
         if self.inputs.store.save(generation, &record).await.is_err() {
             self.failed(now_ms);
             return;
@@ -243,7 +226,7 @@ impl NessaCloudDirectory {
 
     async fn put(
         &self,
-        connection: &VerifiedCloudConnection,
+        held: &HeldConnection,
         content: &ListingContent,
         seq: u64,
         now_ms: u64,
@@ -258,15 +241,14 @@ impl NessaCloudDirectory {
             .as_ref()
             .and_then(|signer| signer.sign_record(&digest))
             .ok_or(DevicesError::Refused("native_signature_unavailable"))?;
-        self.inputs
-            .client
-            .put_record(
-                &self.inputs.devices_url,
-                connection.admission_token(),
-                &record,
-                &signature,
-            )
-            .await
+        let putting = self.inputs.client.put_record(
+            &self.inputs.devices_url,
+            held.connection.admission_token(),
+            &record,
+            &signature,
+        );
+        let put = held.holding.while_it_lasts(putting).await;
+        put.unwrap_or(Err(DevicesError::Offline))
     }
 
     async fn delete(&self, connection: &VerifiedCloudConnection) -> Result<(), DevicesError> {
@@ -276,10 +258,11 @@ impl NessaCloudDirectory {
             .await
     }
 
-    async fn withdraw(&self, generation: u64, connection: &VerifiedCloudConnection) {
-        let event = match self.delete(connection).await {
+    async fn withdraw(&self, held: &HeldConnection) {
+        let deleting = held.holding.while_it_lasts(self.delete(&held.connection));
+        let event = match deleting.await.unwrap_or(Err(DevicesError::Offline)) {
             Ok(()) => {
-                let _ = self.inputs.store.delete(generation).await;
+                let _ = self.inputs.store.delete(held.holding.generation()).await;
                 CloudAuditEvent::DirectoryRemoved
             }
             Err(error) => CloudAuditEvent::DirectoryRemoveFailed {

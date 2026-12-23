@@ -227,9 +227,10 @@ impl Computer {
         let key = GatewayPublicKey::from_bytes([seed; 32]);
         let access = Arc::new(NessaCloudVaultAccess(vault.clone()));
         let cloud_audit = Arc::new(CloudHistory::default());
+        let connection_store = Arc::new(VaultCloudConnectionStore(vault.clone()));
         let connections = Arc::new(NessaCloudConnections::new(
             access.clone(),
-            Arc::new(VaultCloudConnectionStore(vault.clone())),
+            connection_store.clone(),
             Arc::new(ConfiguredCloudEndpoint::new(config(), key)),
             Arc::new(Ed25519CloudTokenVerifier::from_config(&config())),
             Arc::new(NoCallbacks),
@@ -276,7 +277,10 @@ impl Computer {
         let devices = Arc::new(KnownDevices::new(
             this,
             names.clone(),
-            connections.clone(),
+            HeldConnections {
+                signed_in: signed_in.clone(),
+                store: connection_store,
+            },
             time.clone(),
         ));
         let artifacts = ArtifactStore::new(

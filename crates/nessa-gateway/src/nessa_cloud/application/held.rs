@@ -5,6 +5,7 @@ use nessa_account_key::application::{Holding, SignedIn, StoreProblem};
 use super::{CloudConnectionStore, CloudError, StoreError};
 use crate::nessa_cloud::domain::VerifiedCloudConnection;
 
+#[derive(Clone)]
 pub struct HeldConnections {
     pub signed_in: Arc<SignedIn>,
     pub store: Arc<dyn CloudConnectionStore>,

@@ -101,7 +101,7 @@ impl Introduction {
 }
 
 fn verifier(cloud: &Cloud) -> CloudIntroductionVerifier {
-    CloudIntroductionVerifier::new(issuer().1, cloud.connections.clone())
+    CloudIntroductionVerifier::new(issuer().1, cloud.signed_in.clone())
 }
 
 async fn verify(

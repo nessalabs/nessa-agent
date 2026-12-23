@@ -13,9 +13,9 @@ use nessa_gateway::nessa_cloud::{
         application::{KnownDevices, ThisDevice},
         infrastructure::{DurableAccountKeyAudit, KeyClock, ReadersOnceKnown, SignedDeviceNames},
     },
-    application::{CloudConnectionWatcher, NessaCloudConnections},
+    application::HeldConnections,
     directory::{application::NessaCloudDirectory, infrastructure::SignedDevicesHttpClient},
-    infrastructure::{NessaCloudConfig, NessaCloudVaultAccess},
+    infrastructure::NessaCloudConfig,
 };
 use nessa_gateway::product::AccountKeyRoutes;
 use nessa_vault::application::Vault;
@@ -26,12 +26,11 @@ use super::local_auth::conversation_root;
 pub(super) struct Inputs<'a> {
     pub(super) namespace: &'a Path,
     pub(super) vault: Arc<Vault>,
-    pub(super) connections: Arc<NessaCloudConnections>,
+    pub(super) connections: HeldConnections,
     pub(super) devices: Arc<SignedDevicesHttpClient>,
     pub(super) config: &'a NessaCloudConfig,
     pub(super) clock: Arc<dyn Clock>,
     pub(super) copies: Arc<dyn LockedCopies>,
-    pub(super) signed_in: Arc<SignedIn>,
 }
 
 pub(super) struct AccountKey {
@@ -52,8 +51,8 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<AccountKey> {
         config,
         clock,
         copies,
-        signed_in,
     } = inputs;
+    let signed_in = connections.signed_in.clone();
     let services = match HttpKeyServices::new(config.pages_url.clone()) {
         Ok(services) => Arc::new(services),
         Err(problem) => {

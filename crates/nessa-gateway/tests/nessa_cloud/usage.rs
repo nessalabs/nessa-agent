@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{atomic::Ordering, Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -12,11 +12,10 @@ use nessa_cloud_contract::AccountUsage;
 use serde_json::{json, Value};
 use url::Url;
 
-use crate::nessa_cloud::directory_support::{cloud, connection};
-use crate::nessa_cloud::domain::{AccountAccess, AccountToken, CloudTier};
+use crate::nessa_cloud::directory_support::{cloud, Cloud};
+use crate::nessa_cloud::domain::AccountToken;
 use crate::nessa_cloud::usage::{
-    infrastructure::{ConnectedUsageAccounts, HttpUsageService},
-    CloudUsageReader, UsageAccounts, UsageRefusal, UsageService,
+    infrastructure::HttpUsageService, CloudUsageReader, UsageRefusal, UsageService,
 };
 
 pub const ACCOUNT: &str = "user_2abc";
@@ -41,131 +40,104 @@ fn token() -> AccountToken {
     AccountToken::new(TOKEN.into()).unwrap()
 }
 
-const SIGNED_IN_AGAIN: &str = "user_2abc again";
-
-fn access(signed_in: &str) -> AccountAccess {
-    let (account, token) = match signed_in {
-        SIGNED_IN_AGAIN => (ACCOUNT, AccountToken::new("newer.token".into()).unwrap()),
-        account => (account, token()),
-    };
-    AccountAccess {
-        account: account.into(),
-        person: "person".into(),
-        username: None,
-        tier: CloudTier::Free,
-        device: "device".into(),
-        token,
-    }
+#[derive(Clone, Copy, Debug)]
+enum Meanwhile {
+    Nothing,
+    Leaves,
+    LeavesAndComesBack,
+    SomebodyElse,
+    Locks,
 }
 
-pub struct Accounts(Mutex<Vec<Result<&'static str, UsageRefusal>>>);
-
-#[async_trait]
-impl UsageAccounts for Accounts {
-    async fn connected(&self) -> Result<AccountAccess, UsageRefusal> {
-        let mut turns = self.0.lock().unwrap();
-        let now = if turns.len() > 1 {
-            turns.remove(0)
-        } else {
-            turns[0]
-        };
-        now.map(access)
-    }
+struct Answers {
+    answer: Result<Value, UsageRefusal>,
+    meanwhile: Meanwhile,
+    cloud: Arc<Cloud>,
 }
 
-pub struct Answers(pub Result<Value, UsageRefusal>);
+impl Answers {
+    async fn happens(&self) {
+        match self.meanwhile {
+            Meanwhile::Nothing => {}
+            Meanwhile::Leaves => {
+                let signed_in = self.cloud.signed_in.clone();
+                tokio::spawn(async move { signed_in.ends().await });
+                while !self.cloud.signed_in.is_ending() {
+                    tokio::task::yield_now().await;
+                }
+            }
+            Meanwhile::LeavesAndComesBack => self.cloud.keeps(ACCOUNT, "newer.token"),
+            Meanwhile::SomebodyElse => self.cloud.keeps("user_other", "other.token"),
+            Meanwhile::Locks => self.cloud.access.0.store(0, Ordering::SeqCst),
+        }
+    }
+}
 
 #[async_trait]
 impl UsageService for Answers {
     async fn usage(&self, asked: &AccountToken) -> Result<AccountUsage, UsageRefusal> {
         assert_eq!(asked.as_str(), TOKEN);
-        self.0
-            .clone()
-            .map(|body| serde_json::from_value(body).unwrap())
+        self.happens().await;
+        let answer = self.answer.clone();
+        answer.map(|body| serde_json::from_value(body).unwrap())
     }
 }
 
-pub fn reader(
-    connected: Vec<Result<&'static str, UsageRefusal>>,
+fn reads(
+    cloud: Cloud,
     answer: Result<Value, UsageRefusal>,
+    meanwhile: Meanwhile,
 ) -> Arc<CloudUsageReader> {
-    Arc::new(CloudUsageReader::new(
-        Arc::new(Accounts(Mutex::new(connected))),
-        Arc::new(Answers(answer)),
-    ))
+    let connections = cloud.held();
+    let service = Answers {
+        answer,
+        meanwhile,
+        cloud: Arc::new(cloud),
+    };
+    Arc::new(CloudUsageReader::new(connections, Arc::new(service)))
+}
+
+fn connected(account: &str) -> Cloud {
+    cloud(Some(account))
+}
+
+pub fn reader(answer: Result<Value, UsageRefusal>) -> Arc<CloudUsageReader> {
+    reads(connected(ACCOUNT), answer, Meanwhile::Nothing)
 }
 
 #[tokio::test]
-async fn usage_is_answered_only_for_the_account_connected_before_and_after() {
+async fn usage_is_answered_only_for_the_sign_in_it_was_asked_for() {
+    use Meanwhile::{Leaves, LeavesAndComesBack, Locks, Nothing, SomebodyElse};
     use UsageRefusal::{NotConnected, Unavailable, VaultLocked};
-    let read = |connected, answer| async move { reader(connected, answer).read().await };
-    assert_eq!(
-        read(vec![Ok(ACCOUNT)], Ok(example()))
-            .await
-            .unwrap()
-            .account,
-        ACCOUNT
-    );
-    for (connected, refusal) in [
-        (vec![Ok("user_other")], Unavailable),
-        (vec![Ok(ACCOUNT), Ok("user_other")], NotConnected),
-        (vec![Ok(ACCOUNT), Ok(SIGNED_IN_AGAIN)], NotConnected),
-        (vec![Ok(ACCOUNT), Err(NotConnected)], NotConnected),
-        (vec![Ok(ACCOUNT), Err(VaultLocked)], VaultLocked),
-        (vec![Err(NotConnected)], NotConnected),
-        (vec![Err(VaultLocked)], VaultLocked),
+    let read = reader(Ok(example())).read().await;
+    assert_eq!(read.unwrap().account, ACCOUNT);
+    for (meanwhile, refusal) in [
+        (Leaves, NotConnected),
+        (LeavesAndComesBack, NotConnected),
+        (SomebodyElse, NotConnected),
+        (Locks, VaultLocked),
     ] {
-        assert_eq!(
-            read(connected.clone(), Ok(example())).await.unwrap_err(),
-            refusal,
-            "{connected:?}"
-        );
+        for answer in [Ok(example()), Err(Unavailable)] {
+            let read = reads(connected(ACCOUNT), answer, meanwhile).read().await;
+            assert_eq!(read.unwrap_err(), refusal, "{meanwhile:?}");
+        }
     }
-    for (connected, refusal) in [
-        (vec![Ok(ACCOUNT)], Unavailable),
-        (vec![Ok(ACCOUNT), Ok(SIGNED_IN_AGAIN)], NotConnected),
-        (vec![Ok(ACCOUNT), Ok("user_other")], NotConnected),
-        (vec![Ok(ACCOUNT), Err(VaultLocked)], VaultLocked),
-    ] {
-        assert_eq!(
-            read(connected, Err(Unavailable)).await.unwrap_err(),
-            refusal
-        );
-    }
+    let read = reader(Err(Unavailable)).read().await;
+    assert_eq!(read.unwrap_err(), Unavailable);
+    let read = reads(connected("user_other"), Ok(example()), Nothing);
+    assert_eq!(read.read().await.unwrap_err(), Unavailable);
 }
 
 #[tokio::test]
-async fn usage_is_asked_with_the_signed_in_accounts_own_token() {
-    use std::sync::atomic::Ordering;
-    let signed_in = cloud(Some(ACCOUNT));
-    let accounts = ConnectedUsageAccounts(signed_in.connections.clone());
-    let refused = |answer: Result<AccountAccess, UsageRefusal>| answer.err();
-    assert_eq!(
-        refused(accounts.connected().await),
-        Some(UsageRefusal::NotConnected),
-        "a sign-in from before account tokens"
-    );
-    signed_in
-        .store
-        .entries
-        .lock()
-        .unwrap()
-        .insert(7, connection(ACCOUNT).with_account_token(Some(token())));
-    let account = accounts.connected().await.ok().unwrap();
-    assert_eq!(
-        (account.account.as_str(), account.token.as_str()),
-        (ACCOUNT, TOKEN)
-    );
-    signed_in.access.0.store(0, Ordering::SeqCst);
-    assert_eq!(
-        refused(accounts.connected().await),
-        Some(UsageRefusal::VaultLocked)
-    );
-    let signed_out = ConnectedUsageAccounts(cloud(None).connections);
-    assert_eq!(
-        refused(signed_out.connected().await),
-        Some(UsageRefusal::NotConnected)
-    );
+async fn usage_is_not_asked_without_a_sign_in() {
+    let refused = |cloud: Cloud| async move {
+        let read = reads(cloud, Ok(example()), Meanwhile::Nothing).read().await;
+        read.unwrap_err()
+    };
+    assert_eq!(refused(cloud(None)).await, UsageRefusal::NotConnected);
+    let locked = connected(ACCOUNT);
+    locked.access.0.store(0, Ordering::SeqCst);
+    assert_eq!(refused(locked).await, UsageRefusal::VaultLocked);
 }
 
 #[derive(Clone)]
