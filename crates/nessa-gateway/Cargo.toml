@@ -156,6 +156,7 @@ nessa-keychain = { path = "../nessa-keychain" }
 security-framework = "3.7"
 
 [dev-dependencies]
+nessa-cloud-box-core = { path = "../nessa-cloud-box-core" }
 nessa-github-https = { path = "../nessa-github-https" }
 nessa-keychain = { path = "../nessa-keychain" }
 nessa-mcp-client = { path = "../nessa-mcp-client" }

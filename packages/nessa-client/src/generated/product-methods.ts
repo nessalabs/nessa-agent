@@ -175,6 +175,8 @@ import type {
   CloudBoxDeleteResult,
   CloudBoxEnsureParams,
   CloudBoxIdParams,
+  CloudBoxRemoveParams,
+  CloudBoxRemoveResult,
   CloudBoxRenameParams,
   CloudBoxResult,
   CloudBoxWakeResult,
@@ -1452,6 +1454,23 @@ export interface ProductMethods {
   "cloud.boxes.sleep": { params: CloudBoxIdParams; result: CloudBoxResult }
   "cloud.boxes.rename": { params: CloudBoxRenameParams; result: CloudBoxResult }
   "cloud.boxes.delete": { params: CloudBoxIdParams; result: CloudBoxDeleteResult }
+  "cloud.boxes.remove": {
+    params: Omit<CloudBoxRemoveParams, "requestId">
+    result: CloudBoxRemoveResult
+    requestId: true
+    errors:
+      | "vault_locked"
+      | "cloud_box_not_found"
+      | "cloud_box_not_active"
+      | "cloud_box_in_use"
+      | "cloud_box_on_this_account"
+      | "cloud_box_held"
+      | "cloud_box_sign_in_refused"
+      | "cloud_box_no_funds"
+      | "cloud_box_account_not_ready"
+      | "cloud_box_no_clear_answer"
+      | "cloud_box_storage_unavailable"
+  }
   "conversation.webhook.cursor": {
     params: ConversationWebhookCursorParams
     result: ConversationWebhookCursorResult

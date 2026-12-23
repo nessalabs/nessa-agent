@@ -69,7 +69,13 @@ async fn one(State(boat): State<Shared>, Path(_): Path<String>) -> (StatusCode, 
             answer["sandbox"] = vm;
             (StatusCode::OK, Json(answer))
         }
-        None => (StatusCode::NOT_FOUND, Json(json!({"error": "not found"}))),
+        None => {
+            let error = json!({"code": "not_found", "message": "no"});
+            (
+                StatusCode::NOT_FOUND,
+                Json(json!({"ok": false, "error": error})),
+            )
+        }
     }
 }
 

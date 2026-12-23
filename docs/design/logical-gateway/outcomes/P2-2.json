@@ -170,7 +170,7 @@
   },
   {
     "id": "S18g",
-    "item": "`cloud-boxes/`, `cloud-boxes-audit/`, `workspace-cloud/`",
+    "item": "`cloud-box-records/`, `cloud-boxes-audit/`, `workspace-cloud/`",
     "sites": ["crates/nessa-server/src/composition/local_auth.rs"],
     "parts": [
       {
@@ -1138,6 +1138,17 @@
     "parts": [{ "outcome": "disabled" }],
     "text": "Disabled hosted",
     "note": "Building together needs a person's own Nessa Cloud sign-in, as publishing does (S22). The records are a `nessa-sql` store of the leader already, so nothing else has to change to lift this."
+  },
+  {
+    "id": "S24",
+    "item": "`machine-keys.sqlite3` `SqlRetiredKeys` (which machine keys were given up)",
+    "sites": [
+      "crates/nessa-machine-keys/src/lib.rs",
+      "crates/nessa-server/src/composition/local_auth.rs"
+    ],
+    "parts": [{ "outcome": "disabled" }],
+    "text": "Disabled hosted",
+    "note": "Disabled hosted, as the Cloud Boxes that use it are (S18g). It is a `nessa-sql` store of the leader already, so team machines can use the same one."
   },
   {
     "id": "A44",

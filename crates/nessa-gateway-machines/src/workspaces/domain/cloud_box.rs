@@ -40,6 +40,25 @@ pub enum CloudBoxError {
 }
 
 impl CloudBoxError {
+    /// Whether this answer means that nothing was asked of the cloud and
+    /// nothing kept was changed. What it leaves out may still have changed
+    /// nothing.
+    pub fn changed_nothing(&self) -> bool {
+        matches!(
+            self,
+            Self::InvalidName
+                | Self::InvalidId
+                | Self::AlreadyExists
+                | Self::NotFound
+                | Self::InUse
+                | Self::AccountDisconnected
+                | Self::OnAnotherAccount
+                | Self::OnThisAccount
+                | Self::VaultLocked
+                | Self::Machine(MachineError::InvalidInput | MachineError::NotOffered(_))
+        )
+    }
+
     pub fn word(&self) -> &'static str {
         match self {
             Self::InvalidName => "invalid_name",

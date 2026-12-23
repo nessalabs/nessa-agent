@@ -43,6 +43,7 @@ nessa-eval-control = { path = "../nessa-eval-control" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-gateway-people = { path = "../nessa-gateway-people" }
 nessa-gateway-machines = { path = "../nessa-gateway-machines" }
+nessa-machine-keys = { path = "../nessa-machine-keys" }
 nessa-gateway-sessions = { path = "../nessa-gateway-sessions" }
 nessa-gateway-work = { path = "../nessa-gateway-work" }
 nessa-product-values = { path = "../nessa-product-values" }

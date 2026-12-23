@@ -32,7 +32,12 @@ impl CloudBoxes {
         Ok(!left?.listed())
     }
 
-    pub async fn forget(&self, box_id: &CloudBoxId, who: &str) -> Result<(), CloudBoxError> {
+    pub async fn take_off_the_list(
+        &self,
+        box_id: &CloudBoxId,
+        request: &str,
+        who: &str,
+    ) -> Result<(), CloudBoxError> {
         let lock = self.box_lock(box_id).await;
         let _held = lock.lock().await;
         let record = self.known(box_id)?;
@@ -47,7 +52,8 @@ impl CloudBoxes {
             life: record.life.after(Event::TakenOff)?,
             ..record.clone()
         };
-        self.change(&record, off, "taken_off_the_list", "not_checked", who)?;
+        let cause = format!("not_checked; request={request:?}");
+        self.change(&record, off, "taken_off_the_list", &cause, who)?;
         Ok(())
     }
 

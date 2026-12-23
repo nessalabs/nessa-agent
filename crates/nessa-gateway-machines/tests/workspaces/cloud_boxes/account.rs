@@ -64,11 +64,19 @@ async fn spec_boxmachine_005_a_box_not_found_by_a_new_key_is_never_gone() {
 async fn spec_boxmachine_005_an_entry_is_taken_off_without_giving_up_the_key() {
     let (world, id) = World::made().await;
     assert_eq!(
-        world.boxes.forget(&id, WHO).await.unwrap_err(),
+        world
+            .boxes
+            .take_off_the_list(&id, "ask-1", WHO)
+            .await
+            .unwrap_err(),
         CloudBoxError::OnThisAccount
     );
     world.connect(signed_in("someone-else"));
-    world.boxes.forget(&id, WHO).await.unwrap();
+    world
+        .boxes
+        .take_off_the_list(&id, "ask-1", WHO)
+        .await
+        .unwrap();
     assert!(world.boxes.list().await.unwrap().boxes.is_empty());
     assert_eq!(world.event("taken_off_the_list").cause, "not_checked");
     world.connect(signed_in("saurav"));

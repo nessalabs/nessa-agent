@@ -75,6 +75,7 @@ impl CloudBoxes {
         for cloud in self.backends.keys() {
             match self.sweep_cloud(*cloud).await {
                 Ok(settled) => whole &= settled,
+                Err(CloudBoxError::VaultLocked) => whole = false,
                 Err(error) => {
                     tracing::warn!(cloud = cloud.as_str(), %error, "a cloud account's machines were not all looked at");
                     whole = false;
