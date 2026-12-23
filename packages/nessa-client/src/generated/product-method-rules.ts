@@ -13,9 +13,11 @@ export interface ProductMethodRule {
 /** A method missing here changes something, may happen twice when repeated and takes no request id. Its errors are not listed yet. */
 export const productMethodRules: { readonly [method: string]: ProductMethodRule } = {
   "auth.session": { changes: false, repeat: "safe", requestId: false },
-  "server.health": { changes: false, repeat: "safe", requestId: false },
-  "server.reach": { changes: false, repeat: "safe", requestId: false },
-  "server.activity": { changes: false, repeat: "safe", requestId: false },
+  "server.health": { changes: false, repeat: "safe", requestId: false, errors: [] },
+  "server.reach": { changes: false, repeat: "safe", requestId: false, errors: [] },
+  "server.activity": { changes: false, repeat: "safe", requestId: false, errors: [] },
+  "server.drain": { changes: true, repeat: "once", requestId: false, errors: [] },
+  "server.reopen": { changes: true, repeat: "once", requestId: false, errors: [] },
   "credential.issue": { changes: true, repeat: "once", requestId: true },
   "credential.list": { changes: false, repeat: "safe", requestId: false },
   "credential.revoke": { changes: true, repeat: "safe", requestId: true },

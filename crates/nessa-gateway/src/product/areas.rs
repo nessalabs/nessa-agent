@@ -71,6 +71,11 @@ answered_by_areas! {
     PersonRemove
     PersonRestore
     PersonSetRole
+    ServerHealth
+    ServerReach
+    ServerActivity
+    ServerDrain
+    ServerReopen
     TerminalOpen
     TerminalList
     TerminalAttach

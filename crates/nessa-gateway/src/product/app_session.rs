@@ -529,10 +529,7 @@ async fn dispatch(
             ProductMethod::CloudRead | ProductMethod::CloudChoose => {
                 super::cloud::dispatch(state, app, frame).await
             }
-            ProductMethod::ServerHealth
-            | ProductMethod::ServerReach
-            | ProductMethod::ServerActivity
-            | ProductMethod::DevicesList => super::socket::server_facts(state, method, frame).await,
+            ProductMethod::DevicesList => super::socket::devices(state, frame).await,
             _ => super::cloud_boxes::dispatch(state, app, frame).await,
         },
         AppRightGroup::Workspace if method == ProductMethod::TabOpen => {

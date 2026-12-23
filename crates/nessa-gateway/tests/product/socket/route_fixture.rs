@@ -232,6 +232,54 @@ impl nessa_auth::application::pairing::OwnerPhonePurposeSource for Authority {
     }
 }
 
+struct OnlyHealth(Arc<dyn UptimeClock>);
+
+impl nessa_gateway_desk::AboutThisGateway for OnlyHealth {
+    fn up_for_ms(&self) -> u64 {
+        self.0.elapsed_ms()
+    }
+
+    fn webhooks(&self) -> Option<nessa_protocol::protocol::WebhookStatus> {
+        None
+    }
+
+    fn tunnel(&self) -> Option<String> {
+        None
+    }
+
+    fn relay(&self) -> Option<String> {
+        None
+    }
+}
+
+struct NoChats;
+
+#[async_trait::async_trait]
+impl nessa_gateway_desk::RunningChats for NoChats {
+    async fn work(&self) -> nessa_gateway_desk::ChatWork {
+        nessa_gateway_desk::ChatWork::default()
+    }
+
+    async fn close_if_idle(&self, _: std::time::Duration) -> bool {
+        true
+    }
+
+    fn reopen(&self) {}
+}
+
+pub fn about_this_gateway(clock: Arc<dyn UptimeClock>) -> nessa_gateway_frame::Routes {
+    let terminals = nessa_gateway_desk::terminal::TerminalHub::new(
+        None,
+        Arc::new(nessa_gateway_desk::terminal::SystemTerminalClock),
+    );
+    let area = nessa_gateway_desk::GatewayArea::new(
+        Arc::new(OnlyHealth(clock)),
+        Arc::new(NoChats),
+        terminals,
+    );
+    area.routes()
+}
+
 pub fn fixture(role: MembershipRole) -> (ProductRouteState, Arc<Authority>) {
     let authority = Arc::new(Authority {
         snapshot: Mutex::new(snapshot(role, MembershipStatus::Active)),
@@ -261,6 +309,7 @@ pub fn fixture(role: MembershipRole) -> (ProductRouteState, Arc<Authority>) {
     .with_review_notice_auditor(Arc::new(ReviewNoticeAuditor::new(
         Arc::new(conversation_support::RecordingReviewNoticeAudit::default()),
         Arc::new(MonotonicReviewNoticeClock::new()),
-    )));
+    )))
+    .with_areas(about_this_gateway(authority.clone()));
     (state, authority)
 }

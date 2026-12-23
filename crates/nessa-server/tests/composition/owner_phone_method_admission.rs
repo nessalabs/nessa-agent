@@ -143,6 +143,9 @@ async fn ordinary_native_request_asks_method_once_and_denial_has_zero_handler_ef
     state.reads.conversation_access = Some(crate::conversation_test_support::access_policy());
     state.owner_phone.receivers = Some(receivers.clone());
     state.uptime_clock = health.clone();
+    let terminal_host = Arc::new(crate::terminal::SystemTerminalHost);
+    let desk = crate::composition::desk_area::desk(&state, terminal_host);
+    state = state.with_areas(desk.gateway.routes());
     let bound = bind(
         prepared,
         RuntimeDependencies::default().clock,

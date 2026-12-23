@@ -190,6 +190,46 @@ pub enum CredentialIssueAnswer {
     ExistingCredentialResult(dto::ExistingCredentialResult),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServerHealthError {}
+impl ErrorCode for ServerHealthError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServerReachError {}
+impl ErrorCode for ServerReachError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServerActivityError {}
+impl ErrorCode for ServerActivityError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServerDrainError {}
+impl ErrorCode for ServerDrainError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServerReopenError {}
+impl ErrorCode for ServerReopenError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GroupListError {
     GroupStoreUnavailable,
 }
@@ -1432,7 +1472,7 @@ impl Method for ServerHealth {
     const GRANT: Option<&'static str> = Some("server.read");
     type Params = NoParams;
     type Answer = Value;
-    type Error = UnlistedCode;
+    type Error = ServerHealthError;
 }
 pub struct ServerReach;
 impl Method for ServerReach {
@@ -1442,7 +1482,7 @@ impl Method for ServerReach {
     const GRANT: Option<&'static str> = Some("server.read");
     type Params = NoParams;
     type Answer = dto::ServerReachResult;
-    type Error = UnlistedCode;
+    type Error = ServerReachError;
 }
 pub struct ProvidersCloseIssue;
 impl Method for ProvidersCloseIssue {
@@ -1472,7 +1512,7 @@ impl Method for ServerActivity {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
     type Answer = dto::ServerActivityResult;
-    type Error = UnlistedCode;
+    type Error = ServerActivityError;
 }
 pub struct ServerDrain;
 impl Method for ServerDrain {
@@ -1482,7 +1522,7 @@ impl Method for ServerDrain {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
     type Answer = dto::ServerDrainResult;
-    type Error = UnlistedCode;
+    type Error = ServerDrainError;
 }
 pub struct ServerReopen;
 impl Method for ServerReopen {
@@ -1492,7 +1532,7 @@ impl Method for ServerReopen {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
     type Answer = dto::EmptyResult;
-    type Error = UnlistedCode;
+    type Error = ServerReopenError;
 }
 pub struct CredentialIssue;
 impl Method for CredentialIssue {

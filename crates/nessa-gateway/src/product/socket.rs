@@ -37,8 +37,7 @@ use nessa_protocol::product::generated::{
 };
 use nessa_protocol::product_contract::generated::SessionCloseReason;
 use nessa_protocol::protocol::{
-    health_check_message, unique_envelope, OutgoingMessage, RequestFrame, ResponseFrame,
-    MAX_PAYLOAD_BYTES,
+    unique_envelope, OutgoingMessage, RequestFrame, ResponseFrame, MAX_PAYLOAD_BYTES,
 };
 use nessa_telemetry::Run;
 use nessa_timer::clock::interval;
@@ -1293,124 +1292,14 @@ async fn set_native_hooks(
     }
 }
 
-pub(super) async fn server_facts(
-    state: &ProductRouteState,
-    method: ProductMethod,
-    frame: RequestFrame,
-) -> OutgoingMessage {
+pub(super) async fn devices(state: &ProductRouteState, frame: RequestFrame) -> OutgoingMessage {
     if frame.params != json!({}) {
         return failure(&frame.id, "invalid_request");
     }
-    match method {
-        ProductMethod::ServerHealth => health_check_message(
-            &frame.id,
-            state.uptime_clock.elapsed_ms(),
-            state
-                .accounts
-                .webhooks
-                .as_ref()
-                .map(|runtime| runtime.status()),
-        )
-        .unwrap_or_else(|_| failure(&frame.id, "internal_error")),
-        ProductMethod::ServerReach => {
-            let tunnel = state
-                .linking
-                .tunnel
-                .as_ref()
-                .and_then(|tunnel| tunnel.address());
-            success(
-                &frame.id,
-                &nessa_protocol::product::generated::ServerReachResult {
-                    tunnel: tunnel.map(String::from),
-                    relay: served_relay(state),
-                },
-            )
-        }
-        ProductMethod::ServerActivity => success(&frame.id, &server_activity(state).await),
-        ProductMethod::DevicesList => {
-            let Some(devices) = state.machines.devices.as_ref() else {
-                return failure(&frame.id, "devices_unavailable");
-            };
-            success(&frame.id, &device_list(devices.list().await))
-        }
-        _ => failure(&frame.id, "unknown_method"),
-    }
-}
-
-/// What runs on this gateway now, whoever started it (`server.activity`).
-/// A gateway that keeps no conversations, or serves no terminals, has none
-/// of them running.
-async fn server_activity(
-    state: &ProductRouteState,
-) -> nessa_protocol::product::generated::ServerActivityResult {
-    let conversations = match state.conversation.service.as_ref() {
-        Some(service) => service.activity().await,
-        None => crate::conversation::application::GatewayActivity {
-            running_conversations: 0,
-            background_commands: 0,
-            app_calls: 0,
-        },
+    let Some(devices) = state.machines.devices.as_ref() else {
+        return failure(&frame.id, "devices_unavailable");
     };
-    let open_terminals = state
-        .terminals
-        .hub
-        .as_ref()
-        .map_or(0, |hub| hub.open_count());
-    nessa_protocol::product::generated::ServerActivityResult {
-        busy: conversations.busy() || open_terminals > 0,
-        running_conversations: conversations.running_conversations as u64,
-        background_commands: conversations.background_commands as u64,
-        app_calls: conversations.app_calls as u64,
-        open_terminals: open_terminals as u64,
-    }
-}
-
-/// How long a drain waits for admitted commands to finish before it
-/// answers busy.
-const DRAIN_ADMISSION_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
-
-/// Close the whole gateway to new work if nothing runs (`server.drain`), so
-/// a cloud box can be stopped under nothing
-/// (docs/state/services/gateway/cloud-box-sleep.md). Conversations close
-/// first and terminals second, each in the same step that counts it; a
-/// terminal open after conversations closed reopens them.
-async fn server_drain(
-    state: &ProductRouteState,
-) -> nessa_protocol::product::generated::ServerDrainResult {
-    use crate::conversation::application::Drain;
-    let _drains = state.drains.lock().await;
-    let service = state.conversation.service.as_ref();
-    let conversations = match service {
-        Some(service) => service.drain(DRAIN_ADMISSION_WAIT).await,
-        None => Drain::Drained,
-    };
-    let terminals_closed = matches!(conversations, Drain::Drained)
-        && state
-            .terminals
-            .hub
-            .as_ref()
-            .is_none_or(|hub| hub.close_if_idle());
-    if matches!(conversations, Drain::Drained) && !terminals_closed {
-        if let Some(service) = service {
-            service.reopen();
-        }
-    }
-    nessa_protocol::product::generated::ServerDrainResult {
-        drained: terminals_closed,
-        activity: server_activity(state).await,
-    }
-}
-
-/// Admit work again after a drain (`server.reopen`). Open already, it
-/// changes nothing. A drain still under way finishes first, then is undone.
-async fn server_reopen(state: &ProductRouteState) {
-    let _drains = state.drains.lock().await;
-    if let Some(hub) = state.terminals.hub.as_ref() {
-        hub.reopen();
-    }
-    if let Some(service) = state.conversation.service.as_ref() {
-        service.reopen();
-    }
+    success(&frame.id, &device_list(devices.list().await))
 }
 
 /// `browser.loginCode`: mint a one-time login code for a browser, whose
@@ -1991,25 +1880,7 @@ fn dispatch_authorized<'a>(
         ProductMethod::ProvidersProbe => {
             Box::pin(async move { super::provider_probe::dispatch(state, session, frame).await })
         }
-        method @ (ProductMethod::ServerHealth
-        | ProductMethod::ServerReach
-        | ProductMethod::ServerActivity
-        | ProductMethod::DevicesList) => {
-            Box::pin(async move { server_facts(state, method, frame).await })
-        }
-        ProductMethod::ServerDrain => Box::pin(async move {
-            if frame.params != json!({}) {
-                return failure(&frame.id, "invalid_request");
-            }
-            success(&frame.id, &server_drain(state).await)
-        }),
-        ProductMethod::ServerReopen => Box::pin(async move {
-            if frame.params != json!({}) {
-                return failure(&frame.id, "invalid_request");
-            }
-            server_reopen(state).await;
-            success(&frame.id, &json!({}))
-        }),
+        ProductMethod::DevicesList => Box::pin(async move { devices(state, frame).await }),
         ProductMethod::IssueCreate
         | ProductMethod::IssueList
         | ProductMethod::IssueRead
@@ -4441,79 +4312,6 @@ mod tests {
         storage.shutdown().await.unwrap();
     }
 
-    /// Tunnel row T9: `server.reach` names the tunnel's address only while
-    /// it is ready, under `server.read`.
-    #[tokio::test]
-    async fn reach_names_the_tunnel_only_while_it_is_ready() {
-        use nessa_device_pairing::tunnel::application::TunnelView;
-        use nessa_device_pairing::tunnel::application::{TunnelFailure, TunnelStatus};
-        let (state, _authority) = fixture(MembershipRole::Member);
-        let session = authenticate(&state).await;
-        let reach = |state: &ProductRouteState| {
-            let state = state.clone();
-            let session = session.clone();
-            async move {
-                let OutgoingMessage::Response(answer) =
-                    dispatch(&state, &session, request("1", "server.reach")).await
-                else {
-                    panic!("response expected")
-                };
-                assert!(answer.ok);
-                answer.payload.unwrap()
-            }
-        };
-        assert_eq!(reach(&state).await, json!({ "tunnel": null }));
-        let (status, watching) = watch::channel(TunnelStatus::Starting);
-        let state = state.with_tunnel(TunnelView { status: watching });
-        assert_eq!(reach(&state).await, json!({ "tunnel": null }));
-        let address = nessa_protocol::tunnel::TunnelAddress::try_from(
-            "https://a-b.trycloudflare.com".to_owned(),
-        )
-        .unwrap();
-        status.send_replace(TunnelStatus::Ready(address));
-        assert_eq!(
-            reach(&state).await,
-            json!({ "tunnel": "https://a-b.trycloudflare.com" })
-        );
-        status.send_replace(TunnelStatus::Failed(TunnelFailure::NotReady));
-        assert_eq!(reach(&state).await, json!({ "tunnel": null }));
-    }
-
-    #[tokio::test]
-    async fn reach_names_the_served_relay_only_when_the_run_serves_one() {
-        let (state, _authority) = fixture(MembershipRole::Member);
-        let session = authenticate(&state).await;
-        let reach = |state: &ProductRouteState| {
-            let state = state.clone();
-            let session = session.clone();
-            async move {
-                let OutgoingMessage::Response(answer) =
-                    dispatch(&state, &session, request("1", "server.reach")).await
-                else {
-                    panic!("response expected")
-                };
-                assert!(answer.ok);
-                answer.payload.unwrap()
-            }
-        };
-        assert_eq!(reach(&state).await, json!({ "tunnel": null }));
-        let relay = |address: &str| {
-            nessa_protocol::relay::RelayAddress::try_from(address.to_owned()).unwrap()
-        };
-        let hosted = state
-            .clone()
-            .with_served_relay(Some(relay(nessa_protocol::relay::DEFAULT_NATIVE_RELAY)));
-        assert_eq!(
-            reach(&hosted).await,
-            json!({ "tunnel": null, "relay": nessa_protocol::relay::DEFAULT_NATIVE_RELAY })
-        );
-        let custom = state.with_served_relay(Some(relay("relay.example:7444")));
-        assert_eq!(
-            reach(&custom).await,
-            json!({ "tunnel": null, "relay": "relay.example:7444" })
-        );
-    }
-
     /// `server.drain` and `server.reopen` close and open the whole gateway,
     /// so they are the administrator's alone. A gateway with nothing running
     /// drains, drains again the same, and reopens.
@@ -4566,18 +4364,6 @@ mod tests {
         let (ok, answer) = mcp_servers_call(&state, &session, "server.reopen", json!({})).await;
         assert!(ok, "{answer}");
         assert_eq!(answer, json!({}));
-        // A reopen sent while a drain is still under way waits for it, so
-        // that drain can never close admission after the reopen.
-        let under_way = state.drains.clone().lock_owned().await;
-        let reopen = mcp_servers_call(&state, &session, "server.reopen", json!({}));
-        tokio::pin!(reopen);
-        assert!(
-            nessa_timer::clock::timeout(std::time::Duration::from_millis(50), &mut reopen)
-                .await
-                .is_err()
-        );
-        drop(under_way);
-        assert!(reopen.await.0);
         let (ok, answer) =
             mcp_servers_call(&state, &session, "server.drain", json!({"all": true})).await;
         assert!(!ok);
@@ -6338,7 +6124,7 @@ mod tests {
         ] {
             let (mut state, authority) = fixture(MembershipRole::Member);
             let session = authenticate(&state).await;
-            state.uptime_clock = Arc::new(MustNotRun);
+            state = state.with_only_area(about_this_gateway(Arc::new(MustNotRun)));
             match attack {
                 "revoked" => authority
                     .snapshot
@@ -6386,7 +6172,7 @@ mod tests {
     async fn health_rejects_caller_supplied_identity_and_invalid_envelopes() {
         let (mut state, _) = fixture(MembershipRole::Member);
         let session = authenticate(&state).await;
-        state.uptime_clock = Arc::new(MustNotRun);
+        state = state.with_only_area(about_this_gateway(Arc::new(MustNotRun)));
         let mut forged = request("forged", "server.health");
         forged.params = json!({"principalId": "owner", "role": "admin"});
         for frame in [
@@ -8195,7 +7981,7 @@ mod tests {
             present,
             policy: CedarPolicyEvaluator::new().unwrap(),
         });
-        state.uptime_clock = Arc::new(MustNotRun);
+        state = state.with_only_area(about_this_gateway(Arc::new(MustNotRun)));
 
         let OutgoingMessage::Response(response) =
             dispatch(&state, &session, request("logout-race", "server.health")).await

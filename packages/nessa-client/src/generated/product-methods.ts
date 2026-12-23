@@ -676,13 +676,25 @@ export interface ProductMethods {
   }
   "auth.session": { params: Record<string, never>; result: ProductSessionReady }
   "session.refresh": { params: SessionRefreshParams; result: ProductSessionReady }
-  "server.health": { params: Record<string, never>; result: unknown }
-  "server.reach": { params: Record<string, never>; result: ServerReachResult }
+  "server.health": { params: Record<string, never>; result: unknown; errors: never }
+  "server.reach": {
+    params: Record<string, never>
+    result: ServerReachResult
+    errors: never
+  }
   "providers.closeIssue": { params: ProviderCloseParams; result: ProviderCloseResult }
   "providers.probe": { params: ProviderProbeParams; result: ProviderProbeResult }
-  "server.activity": { params: Record<string, never>; result: ServerActivityResult }
-  "server.drain": { params: Record<string, never>; result: ServerDrainResult }
-  "server.reopen": { params: Record<string, never>; result: EmptyResult }
+  "server.activity": {
+    params: Record<string, never>
+    result: ServerActivityResult
+    errors: never
+  }
+  "server.drain": {
+    params: Record<string, never>
+    result: ServerDrainResult
+    errors: never
+  }
+  "server.reopen": { params: Record<string, never>; result: EmptyResult; errors: never }
   "credential.issue": {
     params: Omit<CredentialIssueParams, "requestId">
     result: IssuedCredentialResult | ExistingCredentialResult

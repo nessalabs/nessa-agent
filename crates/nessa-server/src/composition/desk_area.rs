@@ -1,27 +1,105 @@
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_conversation::application::{
-    ConversationCaller, ConversationError, ConversationService, TerminalOrigin, TerminalPlace,
+    ConversationCaller, ConversationError, ConversationService, Drain, TerminalOrigin,
+    TerminalPlace,
 };
 use nessa_conversation::domain::ChannelId;
+use nessa_device_pairing::tunnel::application::TunnelView;
 use nessa_gateway::product::ProductRouteState;
 use nessa_gateway_desk::terminal::{SystemTerminalClock, TerminalHost, TerminalHub};
-use nessa_gateway_desk::{NoPlace, StartsIn, TerminalPlaces, TerminalsArea};
+use nessa_gateway_desk::{
+    AboutThisGateway, ChatWork, GatewayArea, NoPlace, RunningChats, StartsIn, TerminalPlaces,
+    TerminalsArea,
+};
 use nessa_gateway_frame::Caller;
+use nessa_protocol::protocol::WebhookStatus;
+use nessa_protocol::relay::RelayAddress;
 
-pub(super) fn terminals(
-    product: &ProductRouteState,
-    host: Arc<dyn TerminalHost>,
-) -> Arc<TerminalsArea> {
+use crate::webhooks::infrastructure::WebhookRuntime;
+
+pub(super) struct Desk {
+    pub(super) terminals: Arc<TerminalsArea>,
+    pub(super) gateway: Arc<GatewayArea>,
+}
+
+pub(super) fn desk(product: &ProductRouteState, host: Arc<dyn TerminalHost>) -> Desk {
     let hub = product
         .terminals
         .hub
         .clone()
         .unwrap_or_else(|| TerminalHub::new(None, Arc::new(SystemTerminalClock)));
-    let places = ChatFolders(product.conversation.service.clone());
-    TerminalsArea::new(hub, host, Arc::new(places))
+    let chats = product.conversation.service.clone();
+    let about = ThisGateway {
+        clock: product.uptime_clock.clone(),
+        webhooks: product.accounts.webhooks.clone(),
+        tunnel: product.linking.tunnel.clone(),
+        relay: product.linking.relay.clone(),
+    };
+    let work = Arc::new(Chats(chats.clone()));
+    Desk {
+        gateway: GatewayArea::new(Arc::new(about), work, hub.clone()),
+        terminals: TerminalsArea::new(hub, host, Arc::new(ChatFolders(chats))),
+    }
+}
+
+struct ThisGateway {
+    clock: Arc<dyn UptimeClock>,
+    webhooks: Option<Arc<WebhookRuntime>>,
+    tunnel: Option<TunnelView>,
+    relay: Option<RelayAddress>,
+}
+
+impl AboutThisGateway for ThisGateway {
+    fn up_for_ms(&self) -> u64 {
+        self.clock.elapsed_ms()
+    }
+
+    fn webhooks(&self) -> Option<WebhookStatus> {
+        self.webhooks.as_ref().map(|runtime| runtime.status())
+    }
+
+    fn tunnel(&self) -> Option<String> {
+        let address = self.tunnel.as_ref()?.address()?;
+        Some(address.into())
+    }
+
+    fn relay(&self) -> Option<String> {
+        self.relay.as_ref().map(|relay| relay.as_str().to_owned())
+    }
+}
+
+struct Chats(Option<Arc<ConversationService>>);
+
+#[async_trait]
+impl RunningChats for Chats {
+    async fn work(&self) -> ChatWork {
+        let Some(chats) = &self.0 else {
+            return ChatWork::default();
+        };
+        let now = chats.activity().await;
+        ChatWork {
+            running: now.running_conversations,
+            commands: now.background_commands,
+            app_calls: now.app_calls,
+        }
+    }
+
+    async fn close_if_idle(&self, wait: Duration) -> bool {
+        match &self.0 {
+            Some(chats) => matches!(chats.drain(wait).await, Drain::Drained),
+            None => true,
+        }
+    }
+
+    fn reopen(&self) {
+        if let Some(chats) = &self.0 {
+            chats.reopen();
+        }
+    }
 }
 
 struct ChatFolders(Option<Arc<ConversationService>>);
