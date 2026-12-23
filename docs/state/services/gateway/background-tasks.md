@@ -8,7 +8,7 @@ summary: A local or cloud command can outlive its calling agent turn and resume 
 parent: gateway
 sourceRevision: "b957e8bdf5225ce6aabe3e6c7bf2228022851603"
 sources:
-  - crates/nessa-conversation/src/application/service/background_tasks.rs
+  - crates/nessa-conversation/src/application/service/sending/background_tasks.rs
   - crates/nessa-conversation/src/domain/background_task/lifecycle.rs
   - crates/nessa-conversation-stores/src/infrastructure/background_tasks/mod.rs
   - crates/nessa-conversation-stores/src/infrastructure/background_tasks/runner.rs

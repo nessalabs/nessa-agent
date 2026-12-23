@@ -7,7 +7,7 @@ summary: "A resource ticket lets an app fetch one prepared HTML resource."
 parent: "mcp"
 sources:
   - "crates/nessa-conversation/src/mcp_servers/infrastructure/resource_tickets.rs"
-  - "crates/nessa-conversation/src/application/service/app_calls.rs"
+  - "crates/nessa-conversation/src/application/service/tools/app_calls.rs"
   - "crates/nessa-gateway/src/mcp_servers/entrypoint/http.rs"
   - "crates/nessa-conversation/tests/mcp_servers/resource_tickets.rs"
   - "crates/nessa-gateway/tests/mcp_servers/http.rs"
@@ -107,4 +107,4 @@ Run the catalog and models with the [state verification commands](../../../../sc
 
 ## Further reading
 
-[Source](../../../../crates/nessa-conversation/src/mcp_servers/infrastructure/resource_tickets.rs) · [Related source](../../../../crates/nessa-conversation/src/application/service/app_calls.rs) · [Related tests](../../../../crates/nessa-conversation/tests/mcp_servers/resource_tickets.rs)
+[Source](../../../../crates/nessa-conversation/src/mcp_servers/infrastructure/resource_tickets.rs) · [Related source](../../../../crates/nessa-conversation/src/application/service/tools/app_calls.rs) · [Related tests](../../../../crates/nessa-conversation/tests/mcp_servers/resource_tickets.rs)

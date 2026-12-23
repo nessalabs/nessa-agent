@@ -343,7 +343,7 @@ the conversation's input limit. It queues behind whatever the sender is doing,
 so a sender that ended its turn is woken, and one still running reads it next.
 A passive note starts no turn and reports nothing.
 
-`service/thread_reports.rs` owns this, and `ThreadReportStore` keeps every
+`service/sending/thread_reports.rs` owns this, and `ThreadReportStore` keeps every
 waiting report durably: `LocalThreadReports`, one row per report in
 `conversations/thread-reports.sqlite3` (version 1; a version this build cannot
 read refuses the gateway, ADR 202). There is no count limit and no lifetime: a
@@ -687,7 +687,7 @@ schema constraint is therefore checked when the input is decoded, before source
 admission or audit; nothing is validated after admission.
 
 Implementation ownership: `composition/conversation_tools.rs` owns MCP parsing,
-serialization and bounded polling; `conversation/application/service/agent_tools.rs`
+serialization and bounded polling; `conversation/application/service/tools/agent_tools.rs`
 owns source admission; the existing Cedar access adapter owns delegation policy;
 `nessa-conversation-stores/src/infrastructure/agent_tool_audit.rs` owns durable delivery. Event
 projection and target admission are shared through the conversation application;

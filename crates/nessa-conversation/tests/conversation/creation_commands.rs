@@ -1,5 +1,5 @@
 //! Actual conversation creation uses real control and session record storage.
-use super::super::LiveConversation;
+use super::super::super::LiveConversation;
 use super::*;
 use crate::domain::Creation;
 use crate::{
@@ -1843,7 +1843,7 @@ async fn a_crash_after_provider_open_reopens_the_original_interrupted_receipt() 
         Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "application::service::creation::tests::creation_crash_child",
+                "application::service::creating::creation::tests::creation_crash_child",
                 "--ignored",
                 "--nocapture",
             ])

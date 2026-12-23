@@ -44,7 +44,7 @@
     "item": "`conversations/channels.sqlite3`",
     "sites": [
       "crates/nessa-conversation-stores/src/infrastructure/channels.rs",
-      "crates/nessa-conversation/src/application/service/channels.rs"
+      "crates/nessa-conversation/src/application/service/moving/channels.rs"
     ],
     "parts": [
       {
@@ -78,7 +78,7 @@
     "item": "`conversations/thread-reports.sqlite3`",
     "sites": [
       "crates/nessa-conversation-stores/src/infrastructure/thread_reports.rs",
-      "crates/nessa-conversation/src/application/service/thread_reports.rs"
+      "crates/nessa-conversation/src/application/service/sending/thread_reports.rs"
     ],
     "parts": [
       {
@@ -95,7 +95,7 @@
     "item": "`conversations/scheduled-chat-messages.sqlite3`",
     "sites": [
       "crates/nessa-conversation-stores/src/infrastructure/scheduled_messages.rs",
-      "crates/nessa-conversation/src/application/service/scheduled_messages.rs"
+      "crates/nessa-conversation/src/application/service/sending/scheduled_messages.rs"
     ],
     "parts": [
       {

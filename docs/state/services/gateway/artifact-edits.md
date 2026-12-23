@@ -9,9 +9,9 @@ summary: The gateway decides a write to a markdown or HTML artifact only from
   content is lost only through an explicit, audited replacement.
 sources:
   - crates/nessa-agent-ports/src/agent_execution/sessions/artifacts.rs
-  - crates/nessa-conversation/src/application/service/artifacts.rs
-  - crates/nessa-conversation/src/application/service/publish_file.rs
-  - crates/nessa-conversation/src/application/service/live_documents.rs
+  - crates/nessa-conversation/src/application/service/publishing/artifacts.rs
+  - crates/nessa-conversation/src/application/service/publishing/publish_file.rs
+  - crates/nessa-conversation/src/application/service/publishing/live_documents.rs
   - crates/nessa-docs-core/src/edits.rs
   - design/features/desktop/chat-artifacts.md
   - protocol/product/v1.json
