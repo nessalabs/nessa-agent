@@ -1,4 +1,4 @@
-use nessa_enterprise::domain::{OfferState, ShareSubject};
+use crate::domain::{OfferState, ShareSubject};
 use std::collections::BTreeMap;
 use std::sync::RwLock;
 use tokio::sync::watch;

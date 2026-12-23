@@ -370,7 +370,7 @@ fn parse_enterprise_share_subject(
 pub async fn restore_enterprise_offers(
     service: &crate::conversation::application::ConversationService,
     organization: &OrganizationId,
-    enterprise: &crate::enterprise::application::LinkedOrganization,
+    enterprise: &nessa_enterprise::link::application::LinkedOrganization,
     visitor_rt: &super::visitor::VisitorRuntime,
     now_ms: u64,
 ) -> bool {
@@ -500,7 +500,7 @@ async fn resolve_enterprise_share_subject(
     let visitor_rt = state.accounts.visitor.as_ref()?;
     let sibling_org = OrganizationId::new(sibling_org_str).ok()?;
     let share_subject = parse_enterprise_share_subject(subject)?;
-    let sharing_out = crate::enterprise::visitor::sharing_out_now(enterprise).await;
+    let sharing_out = nessa_enterprise::link::visitor::sharing_out_now(enterprise).await;
     let facts = match enterprise.link.cache().held() {
         Some(view) => {
             let sibling_joined =
@@ -904,7 +904,6 @@ mod tests {
     use super::*;
     use crate::conversation::application::{ConversationCaller, RequestedConversation};
     use crate::conversation::infrastructure::LocalConversationStore;
-    use crate::enterprise::visitor::{OfferLedger, VisitorRoster, VisitorRosterConfig};
     use crate::product::visitor::VisitorRuntime;
     use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
     use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
@@ -929,6 +928,7 @@ mod tests {
     };
     use nessa_enterprise::infrastructure::cedar::CedarVisitorPolicy;
     use nessa_enterprise::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
+    use nessa_enterprise::link::visitor::{OfferLedger, VisitorRoster, VisitorRosterConfig};
     use nessa_protocol::conversation::domain::ConversationId;
     use nessa_types::http_origin::HttpOrigin;
     use serde_json::json;
@@ -1126,7 +1126,7 @@ mod tests {
             invites: Vec::new(),
         });
         let signed_view = authority.sign_view(view).unwrap();
-        let view_cache = Arc::new(crate::enterprise::application::ViewCache::new(
+        let view_cache = Arc::new(nessa_enterprise::link::application::ViewCache::new(
             pinned,
             Arc::new(Ed25519ViewCheck),
         ));
@@ -1208,14 +1208,14 @@ mod tests {
             .unwrap();
 
         let apply = Arc::new(RecordingApply::new());
-        let link = Arc::new(crate::enterprise::application::EnterpriseLink::new(
+        let link = Arc::new(nessa_enterprise::link::application::EnterpriseLink::new(
             org_b.clone(),
-            crate::enterprise::application::LinkPorts {
+            nessa_enterprise::link::application::LinkPorts {
                 feed: Arc::new(NoopFeed),
                 apply: apply.clone(),
             },
             view_cache.clone(),
-            crate::enterprise::publication::OwnFacts {
+            nessa_enterprise::link::publication::OwnFacts {
                 keys: OrgKeys::new(vec![signer_key]).unwrap(),
                 origin: Some(HttpOrigin::parse("https://b.example").unwrap()),
                 local_issuer: Some(Issuer::new("https://idp.example").unwrap()),
@@ -1256,7 +1256,7 @@ mod tests {
         )
         .with_conversations(Arc::new(service));
         state.accounts.enterprise = Some(Arc::new(
-            crate::enterprise::application::LinkedOrganization {
+            nessa_enterprise::link::application::LinkedOrganization {
                 link,
                 registry: auth,
                 fence: Arc::new(NoopFence),
@@ -1406,7 +1406,7 @@ mod tests {
             invites: Vec::new(),
         });
         let signed_view = authority.sign_view(view).unwrap();
-        let view_cache = Arc::new(crate::enterprise::application::ViewCache::new(
+        let view_cache = Arc::new(nessa_enterprise::link::application::ViewCache::new(
             pinned,
             Arc::new(Ed25519ViewCheck),
         ));
@@ -1491,14 +1491,14 @@ mod tests {
         }
 
         let apply = Arc::new(RecordingApply::new());
-        let link = Arc::new(crate::enterprise::application::EnterpriseLink::new(
+        let link = Arc::new(nessa_enterprise::link::application::EnterpriseLink::new(
             org_b.clone(),
-            crate::enterprise::application::LinkPorts {
+            nessa_enterprise::link::application::LinkPorts {
                 feed: Arc::new(NoopFeed),
                 apply: apply.clone(),
             },
             view_cache.clone(),
-            crate::enterprise::publication::OwnFacts {
+            nessa_enterprise::link::publication::OwnFacts {
                 keys: OrgKeys::new(vec![signer_key]).unwrap(),
                 origin: Some(HttpOrigin::parse("https://b.example").unwrap()),
                 local_issuer: Some(Issuer::new("https://idp.example").unwrap()),
@@ -1539,7 +1539,7 @@ mod tests {
         )
         .with_conversations(Arc::new(service));
         state.accounts.enterprise = Some(Arc::new(
-            crate::enterprise::application::LinkedOrganization {
+            nessa_enterprise::link::application::LinkedOrganization {
                 link,
                 registry: auth,
                 fence: Arc::new(NoopFence),
@@ -1710,7 +1710,7 @@ mod tests {
             invites: Vec::new(),
         });
         let signed_view = authority.sign_view(view).unwrap();
-        let view_cache = Arc::new(crate::enterprise::application::ViewCache::new(
+        let view_cache = Arc::new(nessa_enterprise::link::application::ViewCache::new(
             pinned,
             Arc::new(Ed25519ViewCheck),
         ));
@@ -1807,20 +1807,20 @@ mod tests {
             .unwrap();
 
         let apply = Arc::new(RecordingApply::new());
-        let link = Arc::new(crate::enterprise::application::EnterpriseLink::new(
+        let link = Arc::new(nessa_enterprise::link::application::EnterpriseLink::new(
             org_b.clone(),
-            crate::enterprise::application::LinkPorts {
+            nessa_enterprise::link::application::LinkPorts {
                 feed: Arc::new(NoopFeed),
                 apply: apply.clone(),
             },
             view_cache.clone(),
-            crate::enterprise::publication::OwnFacts {
+            nessa_enterprise::link::publication::OwnFacts {
                 keys: OrgKeys::new(vec![org_b_key]).unwrap(),
                 origin: Some(HttpOrigin::parse("https://b.example").unwrap()),
                 local_issuer: Some(Issuer::new("https://idp.example").unwrap()),
             },
         ));
-        let linked = crate::enterprise::application::LinkedOrganization {
+        let linked = nessa_enterprise::link::application::LinkedOrganization {
             link,
             registry: auth,
             fence: Arc::new(NoopFence),
@@ -1905,7 +1905,7 @@ mod tests {
         assert!(
             matches!(
                 old_rev_result,
-                Err(crate::enterprise::visitor::VisitorAdmitError::Refused(ref code))
+                Err(nessa_enterprise::link::visitor::VisitorAdmitError::Refused(ref code))
                     if code == "withdrawn_since_dial"
             ),
             "dialing older revision must be refused after restart"
@@ -1952,7 +1952,7 @@ mod tests {
             NativeIdentity::restore(PrivateKeyMaterial::new(Zeroizing::new([23u8; 32]))).unwrap();
         let window_key = window_identity.device_key();
 
-        let view_cache = Arc::new(crate::enterprise::application::ViewCache::new(
+        let view_cache = Arc::new(nessa_enterprise::link::application::ViewCache::new(
             pinned,
             Arc::new(Ed25519ViewCheck),
         ));
@@ -2048,20 +2048,20 @@ mod tests {
             .unwrap();
 
         let apply = Arc::new(RecordingApply::new());
-        let link = Arc::new(crate::enterprise::application::EnterpriseLink::new(
+        let link = Arc::new(nessa_enterprise::link::application::EnterpriseLink::new(
             org_b.clone(),
-            crate::enterprise::application::LinkPorts {
+            nessa_enterprise::link::application::LinkPorts {
                 feed: Arc::new(NoopFeed),
                 apply: apply.clone(),
             },
             view_cache.clone(),
-            crate::enterprise::publication::OwnFacts {
+            nessa_enterprise::link::publication::OwnFacts {
                 keys: OrgKeys::new(vec![org_b_key]).unwrap(),
                 origin: Some(HttpOrigin::parse("https://b.example").unwrap()),
                 local_issuer: Some(Issuer::new("https://idp.example").unwrap()),
             },
         ));
-        let linked = crate::enterprise::application::LinkedOrganization {
+        let linked = nessa_enterprise::link::application::LinkedOrganization {
             link,
             registry: auth,
             fence: Arc::new(NoopFence),
@@ -2200,7 +2200,7 @@ mod tests {
             assert!(
                 matches!(
                     refused,
-                    Err(crate::enterprise::visitor::VisitorAdmitError::Refused(ref code))
+                    Err(nessa_enterprise::link::visitor::VisitorAdmitError::Refused(ref code))
                         if code == "withdrawn_since_dial"
                 ),
                 "dialing {old_rev} must be refused, got {refused:?}"
@@ -2299,7 +2299,7 @@ mod tests {
                 invites: Vec::new(),
             }))
             .unwrap();
-        let view_cache = Arc::new(crate::enterprise::application::ViewCache::new(
+        let view_cache = Arc::new(nessa_enterprise::link::application::ViewCache::new(
             pinned,
             Arc::new(Ed25519ViewCheck),
         ));
@@ -2397,20 +2397,20 @@ mod tests {
         }
 
         let apply = Arc::new(RecordingApply::new());
-        let link = Arc::new(crate::enterprise::application::EnterpriseLink::new(
+        let link = Arc::new(nessa_enterprise::link::application::EnterpriseLink::new(
             org_b.clone(),
-            crate::enterprise::application::LinkPorts {
+            nessa_enterprise::link::application::LinkPorts {
                 feed: Arc::new(NoopFeed),
                 apply: apply.clone(),
             },
             view_cache.clone(),
-            crate::enterprise::publication::OwnFacts {
+            nessa_enterprise::link::publication::OwnFacts {
                 keys: OrgKeys::new(vec![org_b_key]).unwrap(),
                 origin: Some(HttpOrigin::parse("https://b.example").unwrap()),
                 local_issuer: Some(Issuer::new("https://idp.example").unwrap()),
             },
         ));
-        let linked = crate::enterprise::application::LinkedOrganization {
+        let linked = nessa_enterprise::link::application::LinkedOrganization {
             link,
             registry: auth,
             fence: Arc::new(NoopFence),
@@ -2557,7 +2557,7 @@ mod tests {
                 invites: Vec::new(),
             }))
             .unwrap();
-        let view_cache = Arc::new(crate::enterprise::application::ViewCache::new(
+        let view_cache = Arc::new(nessa_enterprise::link::application::ViewCache::new(
             pinned,
             Arc::new(Ed25519ViewCheck),
         ));
@@ -2640,14 +2640,14 @@ mod tests {
         let shared_service = Arc::new(service);
 
         let apply_before = Arc::new(RecordingApply::new());
-        let link_before = Arc::new(crate::enterprise::application::EnterpriseLink::new(
+        let link_before = Arc::new(nessa_enterprise::link::application::EnterpriseLink::new(
             org_b.clone(),
-            crate::enterprise::application::LinkPorts {
+            nessa_enterprise::link::application::LinkPorts {
                 feed: Arc::new(NoopFeed),
                 apply: apply_before.clone(),
             },
             view_cache.clone(),
-            crate::enterprise::publication::OwnFacts {
+            nessa_enterprise::link::publication::OwnFacts {
                 keys: OrgKeys::new(vec![signer_key]).unwrap(),
                 origin: Some(HttpOrigin::parse("https://b.example").unwrap()),
                 local_issuer: Some(Issuer::new("https://idp.example").unwrap()),
@@ -2688,7 +2688,7 @@ mod tests {
         )
         .with_conversations(shared_service.clone());
         state_before.accounts.enterprise = Some(Arc::new(
-            crate::enterprise::application::LinkedOrganization {
+            nessa_enterprise::link::application::LinkedOrganization {
                 link: link_before,
                 registry: auth.clone(),
                 fence: Arc::new(NoopFence),
@@ -2746,20 +2746,20 @@ mod tests {
         assert_eq!(apply_before.withdraws.load(Ordering::SeqCst), 1);
 
         let apply_after = Arc::new(RecordingApply::new());
-        let link_after = Arc::new(crate::enterprise::application::EnterpriseLink::new(
+        let link_after = Arc::new(nessa_enterprise::link::application::EnterpriseLink::new(
             org_b.clone(),
-            crate::enterprise::application::LinkPorts {
+            nessa_enterprise::link::application::LinkPorts {
                 feed: Arc::new(NoopFeed),
                 apply: apply_after.clone(),
             },
             view_cache.clone(),
-            crate::enterprise::publication::OwnFacts {
+            nessa_enterprise::link::publication::OwnFacts {
                 keys: OrgKeys::new(vec![signer_key]).unwrap(),
                 origin: Some(HttpOrigin::parse("https://b.example").unwrap()),
                 local_issuer: Some(Issuer::new("https://idp.example").unwrap()),
             },
         ));
-        let linked_after = Arc::new(crate::enterprise::application::LinkedOrganization {
+        let linked_after = Arc::new(nessa_enterprise::link::application::LinkedOrganization {
             link: link_after,
             registry: auth.clone(),
             fence: Arc::new(NoopFence),
@@ -2998,7 +2998,7 @@ mod tests {
                 .unwrap()
         };
 
-        let view_cache = Arc::new(crate::enterprise::application::ViewCache::new(
+        let view_cache = Arc::new(nessa_enterprise::link::application::ViewCache::new(
             pinned,
             Arc::new(Ed25519ViewCheck),
         ));
@@ -3095,20 +3095,20 @@ mod tests {
             .unwrap();
 
         let apply = Arc::new(FlakyOfferApply::new());
-        let link = Arc::new(crate::enterprise::application::EnterpriseLink::new(
+        let link = Arc::new(nessa_enterprise::link::application::EnterpriseLink::new(
             org_b.clone(),
-            crate::enterprise::application::LinkPorts {
+            nessa_enterprise::link::application::LinkPorts {
                 feed: Arc::new(NoopFeed),
                 apply: apply.clone(),
             },
             view_cache.clone(),
-            crate::enterprise::publication::OwnFacts {
+            nessa_enterprise::link::publication::OwnFacts {
                 keys: OrgKeys::new(vec![org_b_key]).unwrap(),
                 origin: Some(HttpOrigin::parse("https://b.example").unwrap()),
                 local_issuer: Some(Issuer::new("https://idp.example").unwrap()),
             },
         ));
-        let linked = crate::enterprise::application::LinkedOrganization {
+        let linked = nessa_enterprise::link::application::LinkedOrganization {
             link,
             registry: auth,
             fence: Arc::new(NoopFence),
@@ -3359,7 +3359,7 @@ mod tests {
                 invites: Vec::new(),
             }))
             .unwrap();
-        let view_cache = Arc::new(crate::enterprise::application::ViewCache::new(
+        let view_cache = Arc::new(nessa_enterprise::link::application::ViewCache::new(
             pinned,
             Arc::new(Ed25519ViewCheck),
         ));
@@ -3442,20 +3442,20 @@ mod tests {
         let service = Arc::new(service);
 
         let apply = Arc::new(ToggleWithdrawApply::new());
-        let link = Arc::new(crate::enterprise::application::EnterpriseLink::new(
+        let link = Arc::new(nessa_enterprise::link::application::EnterpriseLink::new(
             org_b.clone(),
-            crate::enterprise::application::LinkPorts {
+            nessa_enterprise::link::application::LinkPorts {
                 feed: Arc::new(NoopFeed),
                 apply: apply.clone(),
             },
             view_cache.clone(),
-            crate::enterprise::publication::OwnFacts {
+            nessa_enterprise::link::publication::OwnFacts {
                 keys: OrgKeys::new(vec![org_b_key]).unwrap(),
                 origin: Some(HttpOrigin::parse("https://b.example").unwrap()),
                 local_issuer: Some(Issuer::new("https://idp.example").unwrap()),
             },
         ));
-        let linked = Arc::new(crate::enterprise::application::LinkedOrganization {
+        let linked = Arc::new(nessa_enterprise::link::application::LinkedOrganization {
             link,
             registry: auth.clone(),
             fence: Arc::new(NoopFence),
@@ -3709,7 +3709,7 @@ mod tests {
                 .unwrap()
         };
 
-        let view_cache = Arc::new(crate::enterprise::application::ViewCache::new(
+        let view_cache = Arc::new(nessa_enterprise::link::application::ViewCache::new(
             pinned,
             Arc::new(Ed25519ViewCheck),
         ));
@@ -3806,20 +3806,20 @@ mod tests {
             .unwrap();
 
         let apply = Arc::new(RecordingOfferApply::new());
-        let link = Arc::new(crate::enterprise::application::EnterpriseLink::new(
+        let link = Arc::new(nessa_enterprise::link::application::EnterpriseLink::new(
             org_b.clone(),
-            crate::enterprise::application::LinkPorts {
+            nessa_enterprise::link::application::LinkPorts {
                 feed: Arc::new(NoopFeed),
                 apply: apply.clone(),
             },
             view_cache.clone(),
-            crate::enterprise::publication::OwnFacts {
+            nessa_enterprise::link::publication::OwnFacts {
                 keys: OrgKeys::new(vec![org_b_key]).unwrap(),
                 origin: Some(HttpOrigin::parse("https://b.example").unwrap()),
                 local_issuer: Some(Issuer::new("https://idp.example").unwrap()),
             },
         ));
-        let linked = crate::enterprise::application::LinkedOrganization {
+        let linked = nessa_enterprise::link::application::LinkedOrganization {
             link,
             registry: auth,
             fence: Arc::new(NoopFence),
@@ -4031,7 +4031,7 @@ mod tests {
                 invites: Vec::new(),
             }))
             .unwrap();
-        let view_cache = Arc::new(crate::enterprise::application::ViewCache::new(
+        let view_cache = Arc::new(nessa_enterprise::link::application::ViewCache::new(
             pinned,
             Arc::new(Ed25519ViewCheck),
         ));
@@ -4114,20 +4114,20 @@ mod tests {
         let service = Arc::new(service);
 
         let apply_before = Arc::new(ToggleWithdrawApply::new(false));
-        let link_before = Arc::new(crate::enterprise::application::EnterpriseLink::new(
+        let link_before = Arc::new(nessa_enterprise::link::application::EnterpriseLink::new(
             org_b.clone(),
-            crate::enterprise::application::LinkPorts {
+            nessa_enterprise::link::application::LinkPorts {
                 feed: Arc::new(NoopFeed),
                 apply: apply_before.clone(),
             },
             view_cache.clone(),
-            crate::enterprise::publication::OwnFacts {
+            nessa_enterprise::link::publication::OwnFacts {
                 keys: OrgKeys::new(vec![org_b_key]).unwrap(),
                 origin: Some(HttpOrigin::parse("https://b.example").unwrap()),
                 local_issuer: Some(Issuer::new("https://idp.example").unwrap()),
             },
         ));
-        let linked_before = Arc::new(crate::enterprise::application::LinkedOrganization {
+        let linked_before = Arc::new(nessa_enterprise::link::application::LinkedOrganization {
             link: link_before,
             registry: auth.clone(),
             fence: Arc::new(NoopFence),
@@ -4222,20 +4222,20 @@ mod tests {
         assert_eq!(apply_before.withdraw_commits.load(Ordering::SeqCst), 0);
 
         let apply_after = Arc::new(ToggleWithdrawApply::new(true));
-        let link_after = Arc::new(crate::enterprise::application::EnterpriseLink::new(
+        let link_after = Arc::new(nessa_enterprise::link::application::EnterpriseLink::new(
             org_b.clone(),
-            crate::enterprise::application::LinkPorts {
+            nessa_enterprise::link::application::LinkPorts {
                 feed: Arc::new(NoopFeed),
                 apply: apply_after.clone(),
             },
             view_cache.clone(),
-            crate::enterprise::publication::OwnFacts {
+            nessa_enterprise::link::publication::OwnFacts {
                 keys: OrgKeys::new(vec![org_b_key]).unwrap(),
                 origin: Some(HttpOrigin::parse("https://b.example").unwrap()),
                 local_issuer: Some(Issuer::new("https://idp.example").unwrap()),
             },
         ));
-        let linked_after = Arc::new(crate::enterprise::application::LinkedOrganization {
+        let linked_after = Arc::new(nessa_enterprise::link::application::LinkedOrganization {
             link: link_after,
             registry: auth,
             fence: Arc::new(NoopFence),

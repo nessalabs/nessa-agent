@@ -7,6 +7,7 @@ mod issues;
 mod list_feed;
 mod target;
 mod visible_route;
+mod writing;
 
 pub(super) use connection::ConnectionSubscriptions;
 pub(in crate::product) use delivery::{Deadline, Outgoing};
