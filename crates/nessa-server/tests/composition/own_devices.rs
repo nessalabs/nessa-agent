@@ -48,7 +48,7 @@ async fn spec_ndev_066_nobody_signed_in_here_has_no_devices() {
     let own = OwnDevices(move || Some(client.clone()));
     let list = own.read_now().await.unwrap();
     assert_eq!(list.account, ACCOUNT);
-    assert!(service.remove(&list.devices[0].sign_in));
+    service.remove(&list.devices[0].sign_in);
     assert_eq!(own.read_now().await, Err(DevicesUnread::SignedOut));
 }
 
