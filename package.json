@@ -95,6 +95,7 @@
     "@nessa-ui/react": "link:.vendor/nessa_ui/packages/react",
     "@nessa/client": "link:packages/nessa-client",
     "@nessalabs/agent-stream": "link:.vendor/nessa_ui/packages/agent-stream",
+    "@nessalabs/nessa-sync-web": "github:nessalabs/sync-engine#428a8db7f746143e499a9d5b74c5647b6829a196&path:/clients/web",
     "@reduxjs/toolkit": "^2.12.0",
     "@tauri-apps/api": "^2.9.0",
     "@tauri-apps/plugin-clipboard-manager": "2.3.3",

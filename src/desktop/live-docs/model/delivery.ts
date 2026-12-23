@@ -7,7 +7,6 @@ import type {
   Refused,
 } from "./doc"
 
-export const SAVE_BYTES = 1024 * 1024
 export const FIRST_WAIT_MS = 500
 export const LONGEST_WAIT_MS = 30_000
 export const GAP_MS = 2_000
@@ -40,7 +39,7 @@ export type Phase =
       readonly at: "together"
       readonly upTo: number
       readonly later: readonly number[]
-      readonly sending: number
+      readonly sending: boolean
       readonly mayFill: boolean
     })
   | { readonly at: "ended" }
@@ -49,7 +48,8 @@ export interface Delivery {
   readonly phase: Phase
   readonly round: number
   readonly linked: boolean
-  readonly unsaved: readonly Uint8Array[]
+  readonly owed: boolean
+  readonly kept: boolean
   readonly alone: number
   readonly tries: number
   readonly misses: number
@@ -65,13 +65,24 @@ export type DeliveryEvent =
   | { readonly type: "linked" }
   | { readonly type: "unlinked" }
   | { readonly type: "unsure" }
-  | { readonly type: "typed"; readonly data: Uint8Array }
+  | { readonly type: "outbox"; readonly owed: boolean; readonly kept: boolean }
+  | { readonly type: "nothing_ready"; readonly round: number }
   | { readonly type: "left" }
   | { readonly type: "opened"; readonly round: number; readonly liveId: string }
   | { readonly type: "joined"; readonly round: number; readonly opened: Opened }
   | { readonly type: "join_failed"; readonly round: number; readonly why: JoinFailure }
-  | { readonly type: "saved"; readonly round: number; readonly seq?: number }
-  | { readonly type: "save_failed"; readonly round: number; readonly why: SaveFailure }
+  | {
+      readonly type: "saved"
+      readonly round: number
+      readonly count: number
+      readonly seq?: number
+    }
+  | {
+      readonly type: "save_failed"
+      readonly round: number
+      readonly count: number
+      readonly why: SaveFailure
+    }
   | {
       readonly type: "changed"
       readonly liveId: string
@@ -99,16 +110,17 @@ export type Said =
   | { readonly say: "access"; readonly canWrite: boolean }
   | { readonly say: "status"; readonly status: DocSessionStatus }
   | { readonly say: "ended"; readonly reason: DocEnded }
-  | { readonly say: "not_saved"; readonly reason: NotSaved }
 
 export type DeliveryEffect =
   | { readonly do: "join"; readonly round: number; readonly whole: boolean }
   | {
-      readonly do: "save"
+      readonly do: "send"
       readonly round: number
       readonly liveId: string
-      readonly updates: readonly Uint8Array[]
+      readonly one: boolean
     }
+  | { readonly do: "put_back" }
+  | { readonly do: "give_up"; readonly reason: NotSaved }
   | { readonly do: "leave"; readonly liveId: string }
   | {
       readonly do: "wait"
@@ -124,12 +136,15 @@ export const newDelivery: Delivery = {
   phase: { at: "away" },
   round: 0,
   linked: false,
-  unsaved: [],
+  owed: false,
+  kept: true,
   alone: 0,
   tries: 0,
   misses: 0,
   leaving: false,
 }
+
+export const newCourier: Delivery = { ...newDelivery, owed: true, leaving: true }
 
 const tell = (said: Said): DeliveryEffect => ({ do: "tell", said })
 
@@ -151,19 +166,18 @@ export function deliveryStep(state: Delivery, event: DeliveryEvent): Step {
       return again({ ...state, linked: false, tries: 0 }, [])
     case "unsure":
       return isLive(phase) ? again(state, []) : [state, []]
-    case "typed":
-      if (state.leaving) return [state, []]
-      return send({ ...state, unsaved: [...state.unsaved, event.data] }, [])
+    case "outbox": {
+      const { owed, kept } = event
+      const next = { ...state, owed, kept }
+      const isSending = phase.at === "together" && phase.sending
+      return isDone(next) && !isSending ? end(next) : send(next, [])
+    }
+    case "nothing_ready":
+      if (event.round !== state.round || phase.at !== "together") return [state, []]
+      return [{ ...state, phase: { ...phase, sending: false } }, []]
     case "left": {
       const leaving = { ...state, leaving: true }
-      if (state.unsaved.length === 0) return end(leaving)
-      const linger: DeliveryEffect = {
-        do: "wait",
-        timer: "linger",
-        round: state.round,
-        ms: LINGER_MS,
-      }
-      return [leaving, [linger]]
+      return isDone(leaving) ? end(leaving) : [leaving, [linger(state)]]
     }
     case "opened":
       if (phase.at !== "joining" || phase.over.includes(event.liveId)) {
@@ -182,9 +196,9 @@ export function deliveryStep(state: Delivery, event: DeliveryEvent): Step {
       if (event.round !== state.round) return [state, []]
       return event.why === "later" ? again(state, []) : end(state, event.why)
     case "saved":
-      return event.round === state.round ? saved(state, event.seq) : [state, []]
+      return event.round === state.round ? saved(state, event) : [state, []]
     case "save_failed":
-      return event.round === state.round ? notSaved(state, event.why) : [state, []]
+      return event.round === state.round ? notSaved(state, event) : [state, []]
     case "changed":
       return changed(state, event)
     case "presence":
@@ -201,12 +215,22 @@ export function deliveryStep(state: Delivery, event: DeliveryEvent): Step {
   }
 }
 
+function isDone({ leaving, owed }: Delivery): boolean {
+  return leaving && !owed
+}
+
+function linger({ round }: Delivery): DeliveryEffect {
+  return { do: "wait", timer: "linger", round, ms: LINGER_MS }
+}
+
 function isLive(phase: Phase): phase is Extract<Phase, Live> {
   return phase.at === "reading" || phase.at === "together"
 }
 
 function leaveOld({ phase }: Delivery): readonly DeliveryEffect[] {
-  return isLive(phase) ? [{ do: "leave", liveId: phase.liveId }] : []
+  if (!isLive(phase)) return []
+  const leave: DeliveryEffect = { do: "leave", liveId: phase.liveId }
+  return phase.at === "together" && phase.sending ? [{ do: "put_back" }, leave] : [leave]
 }
 
 function join(state: Delivery): Step {
@@ -235,17 +259,16 @@ function again(state: Delivery, before: readonly DeliveryEffect[]): Step {
   return [next, [...effects, { do: "wait", timer: "retry", round: next.round, ms }]]
 }
 
-function discard(state: Delivery, reason: NotSaved): Step {
-  if (state.unsaved.length === 0) return [state, []]
-  return [
-    { ...state, unsaved: [], alone: 0, misses: 0 },
-    [tell({ say: "not_saved", reason })],
-  ]
+function giveUp(state: Delivery, reason: NotSaved): Step {
+  if (!state.owed) return [state, []]
+  return [{ ...state, owed: false, alone: 0, misses: 0 }, [{ do: "give_up", reason }]]
 }
 
 function end(state: Delivery, reason?: DocEnded): Step {
-  const [rest, said] = discard(state, state.startOver ?? reason ?? "unreachable")
-  const effects = [...leaveOld(state), ...said]
+  const why = state.startOver ?? reason ?? "unreachable"
+  const goesOnLater = state.kept && (why === "failed" || why === "unreachable")
+  const [rest, given] = goesOnLater ? [state, []] : giveUp(state, why)
+  const effects = [...leaveOld(state), ...given]
   if (reason !== undefined && !state.leaving) {
     effects.push(tell({ say: "ended", reason }))
   }
@@ -253,38 +276,23 @@ function end(state: Delivery, reason?: DocEnded): Step {
 }
 
 function send(state: Delivery, before: readonly DeliveryEffect[]): Step {
-  const { phase, unsaved } = state
-  if (phase.at !== "together" || phase.sending > 0 || unsaved.length === 0) {
-    return [state, before]
-  }
-  let count = 1
-  if (state.alone === 0) {
-    let bytes = unsaved[0]?.length ?? 0
-    for (const update of unsaved.slice(1)) {
-      bytes += update.length
-      if (bytes > SAVE_BYTES) break
-      count += 1
-    }
-  }
-  const save: DeliveryEffect = {
-    do: "save",
-    round: state.round,
-    liveId: phase.liveId,
-    updates: unsaved.slice(0, count),
-  }
+  const { phase, round } = state
+  if (phase.at !== "together" || phase.sending || !state.owed) return [state, before]
+  const { liveId } = phase
+  const effect: DeliveryEffect = { do: "send", round, liveId, one: state.alone > 0 }
   const mayFill = phase.later.length === 0
-  return [{ ...state, phase: { ...phase, sending: count, mayFill } }, [...before, save]]
+  return [{ ...state, phase: { ...phase, sending: true, mayFill } }, [...before, effect]]
 }
 
 function joined(before: Delivery, opened: Opened): Step {
   const { phase, startOver } = before
   if (phase.at !== "reading") return [before, []]
   const { heard, ...live } = phase
-  const [state, said] =
-    startOver === undefined ? [before, []] : discard(before, startOver)
-  if (state.leaving && state.unsaved.length === 0) {
+  const [state, given] =
+    startOver === undefined ? [before, []] : giveUp(before, startOver)
+  if (isDone(state)) {
     const [ended, effects] = end(state)
-    return [ended, [...said, ...effects]]
+    return [ended, [...given, ...effects]]
   }
   let together: Delivery = {
     ...state,
@@ -294,12 +302,12 @@ function joined(before: Delivery, opened: Opened): Step {
       at: "together",
       upTo: opened.head,
       later: [],
-      sending: 0,
+      sending: false,
       mayFill: false,
     },
   }
   const effects: DeliveryEffect[] = [
-    ...said,
+    ...given,
     { do: "wait", timer: "steady", round: state.round, ms: STEADY_MS },
   ]
   if (!state.leaving) {
@@ -335,39 +343,45 @@ function count(state: Delivery, seq: number): Step {
   return [next, opens ? [wait] : []]
 }
 
-function saved(state: Delivery, seq: number | undefined): Step {
+function saved(
+  state: Delivery,
+  { count: size, seq }: Extract<DeliveryEvent, { type: "saved" }>,
+): Step {
   const { phase } = state
-  if (phase.at !== "together" || phase.sending === 0) return [state, []]
+  if (phase.at !== "together" || !phase.sending) return [state, []]
   const next: Delivery = {
     ...state,
-    unsaved: state.unsaved.slice(phase.sending),
-    alone: Math.max(0, state.alone - phase.sending),
+    alone: Math.max(0, state.alone - size),
     misses: 0,
-    phase: { ...phase, sending: 0 },
+    phase: { ...phase, sending: false },
   }
-  if (state.leaving && next.unsaved.length === 0) return end(next)
+  if (isDone(next)) return end(next)
   const [counted, effects] = seq === undefined ? [next, []] : count(next, seq)
   return send(counted, effects)
 }
 
-function notSaved(state: Delivery, why: SaveFailure): Step {
+function notSaved(
+  state: Delivery,
+  { count: size, why }: Extract<DeliveryEvent, { type: "save_failed" }>,
+): Step {
   const { phase } = state
-  if (phase.at !== "together" || phase.sending === 0) return [state, []]
+  if (phase.at !== "together" || !phase.sending) return [state, []]
   if (why === "again") return again(state, [])
   if (why === "missing" && state.misses === 0) return again({ ...state, misses: 1 }, [])
-  if (why !== "read_only" && phase.sending > 1) {
-    return send({ ...state, alone: phase.sending, phase: { ...phase, sending: 0 } }, [])
+  if (why !== "read_only" && size > 1) {
+    const alone = { ...state, alone: size, phase: { ...phase, sending: false } }
+    return send(alone, [{ do: "put_back" }])
   }
   return lose(state, why === "missing" || why === "apart" ? "rejected" : why)
 }
 
 function lose(state: Delivery, reason: Refused): Step {
   if (state.leaving) return end({ ...state, startOver: reason })
-  const [rest, said] = discard(state, reason)
+  const [rest, given] = giveUp(state, reason)
   const before =
     reason === "read_only"
-      ? [tell({ say: "access", canWrite: false }), ...said]
-      : [...said]
+      ? [tell({ say: "access", canWrite: false }), ...given]
+      : [...given]
   return again({ ...rest, startOver: reason }, before)
 }
 
@@ -414,7 +428,10 @@ function timer(
   state: Delivery,
   { timer, round }: Extract<DeliveryEvent, { type: "timer" }>,
 ): Step {
-  if (timer === "linger") return state.leaving ? end(state) : [state, []]
+  if (timer === "linger") {
+    if (!state.leaving) return [state, []]
+    return state.kept ? [state, [linger(state)]] : end(state)
+  }
   if (round !== state.round) return [state, []]
   const { phase } = state
   switch (timer) {
@@ -424,7 +441,7 @@ function timer(
       return [{ ...state, tries: 0 }, []]
     case "gap":
       if (phase.at !== "together" || phase.later.length === 0) return [state, []]
-      if (phase.piece === undefined && !(phase.sending > 0 && phase.mayFill)) {
+      if (phase.piece === undefined && !(phase.sending && phase.mayFill)) {
         return again(state, [])
       }
       return [state, [{ do: "wait", timer: "gap", round, ms: GAP_MS }]]

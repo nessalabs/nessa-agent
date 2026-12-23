@@ -119,6 +119,7 @@ export class DocsRoom {
             this.tell(other, (to) => to.presence({ ...here(other, desk), here: false }))
           }
         }),
+      typingKey: () => this.call("typingKey", async () => new TextEncoder().encode(name)),
       follow: (next) => {
         listener = next
         return () => {

@@ -3821,7 +3821,8 @@ fn dispatch_authorized<'a>(
         | ProductMethod::DocChange
         | ProductMethod::DocPresence
         | ProductMethod::DocDone
-        | ProductMethod::DocLeave => {
+        | ProductMethod::DocLeave
+        | ProductMethod::DocTypingKey => {
             Box::pin(async move { super::docs::dispatch(state, session, frame, places.docs).await })
         }
         ProductMethod::PageList
