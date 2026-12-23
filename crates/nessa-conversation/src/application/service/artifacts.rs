@@ -7,7 +7,9 @@ use crate::application::{
     AccessAction, AgentToolSource, AttachmentRelease, AttachmentReleaseCause, ConversationCaller,
     ConversationError, HeldRange, RequestedConversation, WrittenFile,
 };
-use crate::domain::{artifact_change, ArtifactEdit, ArtifactEditRefusal, ArtifactEdits, CommentId};
+use crate::domain::{
+    artifact_change, ArtifactEdit, ArtifactEditRefusal, ArtifactEdits, CommentAuthor, CommentId,
+};
 use nessa_auth::application::app_credential::AppReach;
 use nessa_auth::domain::PrincipalId;
 use nessa_protocol::conversation::domain::ConversationId;
@@ -265,12 +267,6 @@ impl ConversationService {
         let owner = ConversationCaller::owner_of(&record, "revise", "revise")?.principal_id;
         let live = self.resolve(&id, &Self::opener(&record, &caller)?).await?;
         let _slot = self.inner.records.publishes().lock(&id).await;
-        self.access().admit_to(
-            AccessAction::ArtifactRevise,
-            &record,
-            &caller.organization_id,
-            &caller.principal_id,
-        )?;
         let manager = live.agent.session_manager();
         let versions = manager
             .artifact_versions(&ask.artifact)
@@ -298,6 +294,12 @@ impl ConversationService {
         )
         .map_err(|_| ConversationError::InvalidInput)?;
         let outcome = async {
+            self.access().admit_to(
+                AccessAction::ArtifactRevise,
+                &record,
+                &caller.organization_id,
+                &caller.principal_id,
+            )?;
             if let Some(recorded) = receipt {
                 return Ok(recorded);
             }
@@ -438,7 +440,7 @@ impl ConversationService {
         )?;
         let person = ConversationCaller::owner_of(
             &record,
-            caller.surface_id.clone(),
+            CommentAuthor::app_surface(&save.app),
             caller.action_id.clone(),
         )?;
         if person.principal_id != save.person {

@@ -75,9 +75,10 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   digest. A plugin that also reads chats learns the digest of a file the person
   attached, so the two rights together read it, as the person would expect of
   one that reads the chat and its files. With one of them alone it cannot.
-- Upload tickets are counted per chat and organization, not per plugin: one that
-  begins uploads and sends nothing can hold up attaching in that chat until they
-  lapse, 5 minutes. Turning its right off ends it.
+- Upload tickets are counted per chat (16) and organization (32), not per plugin.
+  One that begins uploads in two chats and sends nothing holds up attaching in
+  every chat until they lapse, up to 5 minutes, and again if it goes on. Turning
+  its right off stops new ones; those already given still take that long.
 - `artifact.opened` stays the person's: it says what they looked at.
 - Whose chat an upload is kept in is one question, `attachment.keep`, asked of
   the conversation policy for a person and a plugin alike. A plugin's page has no
@@ -174,7 +175,7 @@ authorizes by, so it is never handed to that one.
   no author, a person's or a plugin's. A right turned off while a change waits its
   turn stops that change. A retry is answered once, two plugins never meet in one retry, and a
   plugin's comments never use up its person's.
-  Required scenarios: own-artifacts-changed, persons-artifacts-changed, named-with-its-person, retry-is-per-plugin, separate-comment-limit, page-works-with-artifacts
+  Required scenarios: own-artifacts-changed, persons-artifacts-changed, named-with-its-person, retry-is-per-plugin, separate-comment-limit, turned-off-while-waiting, page-works-with-artifacts
 - **APPRIGHT-009**: A plugin saves a new artifact in its own project with
   `artifacts.change`, and in another of the person's projects only with
   `artifacts.change.everywhere` and `chats.change.everywhere` together.

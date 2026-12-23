@@ -38,17 +38,17 @@ impl ConversationService {
             &caller.organization_id,
             &caller.principal_id,
         )?;
-        let actor = match self.writing_app(&caller)? {
+        let writer = match self.writing_app(&caller)? {
             Some(app) => Self::written_by(&caller, &app),
             None => caller.clone(),
-        }
-        .actor()?;
+        };
+        let actor = writer.actor()?;
         let release = AttachmentRelease {
             organization_id: caller.organization_id.clone(),
             conversation_id: id.clone(),
             cause: AttachmentReleaseCause::FileUnpublished,
-            initiator_principal_id: caller.principal_id.clone(),
-            initiator_surface_id: caller.surface_id.clone(),
+            initiator_principal_id: writer.principal_id,
+            initiator_surface_id: writer.surface_id,
             correlation_id: caller.action_id.clone(),
         };
         let outcome = live

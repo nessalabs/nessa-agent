@@ -9,7 +9,7 @@ use crate::attachments::{ConversationHolds, RepositoryOwnership};
 use crate::domain::{CommentText, Conversation, ConversationRole};
 use crate::infrastructure::{artifact_comments, LocalArtifactListing};
 use nessa_attachments::{
-    application::{AttachmentLimits, ConversationOwnership, Ownership},
+    application::{AttachmentAuditRecord, AttachmentLimits, ConversationOwnership, Ownership},
     domain::Attachment,
     test_support::Fixture as Attachments,
 };
@@ -397,6 +397,15 @@ async fn spec_appright_008_what_an_app_writes_names_the_app_and_its_person() {
         3,
         "the person's request is not the app's, though it is named the same"
     );
+    let tasks = files.upload(&chat, b"# Plan\n\ntasks\n", "person").await;
+    assert_eq!(
+        files
+            .revises("app:person:tasks", &chat, artifact, "same", (&tasks, 3))
+            .await
+            .unwrap(),
+        4,
+        "nor another app's"
+    );
     let versions = files
         .service()
         .artifact_versions(
@@ -429,4 +438,79 @@ async fn spec_appright_008_what_an_app_writes_names_the_app_and_its_person() {
     let author = &threads[0].thread.author;
     assert_eq!(author.app(), Some(notes()));
     assert_eq!(author.person, "person");
+}
+
+#[tokio::test]
+async fn spec_appright_008_a_deletion_names_the_app_and_its_person() {
+    let files = Files::new();
+    let (chat, artifact) = files.chat("person", None).await;
+    let next = files.upload(&chat, b"# Plan\n\nnext\n", "person").await;
+    files.holds(AppRight::ArtifactsChangeEverywhere);
+    files
+        .revises(APP, &chat, artifact, "revise", (&next, 1))
+        .await
+        .unwrap();
+    files.held.audit.taken_all();
+    files
+        .service()
+        .unpublish(chat, caller(APP, "remove"), artifact)
+        .await
+        .unwrap();
+    let released: Vec<_> = files
+        .held
+        .audit
+        .taken_all()
+        .into_iter()
+        .filter_map(|record| match record {
+            AttachmentAuditRecord::HoldReleased { release, .. } => Some(release.caller),
+            _ => None,
+        })
+        .collect();
+    assert!(!released.is_empty());
+    for by in released {
+        assert_eq!(by.principal_id().as_str(), "person");
+        assert_eq!(by.surface_id(), "app:notes");
+        assert_eq!(by.action_id(), "remove");
+    }
+}
+
+#[tokio::test]
+async fn spec_appright_008_a_right_turned_off_stops_a_revision_waiting_its_turn() {
+    let files = Files::new();
+    let (chat, artifact) = files.chat("person", None).await;
+    let next = files.upload(&chat, b"# Plan\n\nnext\n", "person").await;
+    files.holds(AppRight::ArtifactsChangeEverywhere);
+    files.held.audit.taken_all();
+    let slot = files.service().inner.records.publishes().lock(&chat).await;
+    let revise = files.revises(APP, &chat, artifact, "revise", (&next, 1));
+    let turn_off = async {
+        for _ in 0..200 {
+            tokio::task::yield_now().await;
+        }
+        files.chats.now(Credential::Gone);
+        drop(slot);
+    };
+    let (revised, ()) = tokio::join!(revise, turn_off);
+    assert!(revised.is_err());
+    assert!(
+        files
+            .held
+            .audit
+            .taken_all()
+            .iter()
+            .any(|record| matches!(record, AttachmentAuditRecord::HoldReleased { .. })),
+        "the refused revision's upload is let go of, so it had reached the slot"
+    );
+    let versions = files
+        .service()
+        .artifact_versions(
+            &chat,
+            &caller("person", "read"),
+            CommentReader::Checked,
+            &artifact,
+        )
+        .await
+        .unwrap()
+        .versions;
+    assert_eq!(versions.len(), 1);
 }

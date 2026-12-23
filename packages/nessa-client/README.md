@@ -279,7 +279,9 @@ Each `on…` returns a function that stops listening.
 
 `nessa.refusal(error)` says why a call was refused. Use it rather than
 `error.code`: a chat command rejects with an error whose `code` names only
-conversation codes, so `forbidden` is on its cause. Beside the gateway's codes,
+conversation codes, so `forbidden` is on its cause. Only what
+`attachments.upload` finds wrong with the upload itself, such as `ticket_invalid`,
+is on `error.code`. Beside the gateway's codes,
 the window answers these:
 
 | Code | Did the call run? |

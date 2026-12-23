@@ -67,7 +67,7 @@ stateDiagram-v2
   else's in a merge, and those blocks are audited.
 - **An app's save makes a new artifact.** `artifact.save` from an installed
   app's own session records version 1 of a new name in a chat it has just
-  started in its own project (`ArtifactSource::App`, the person as actor).
+  started in a project (`ArtifactSource::App`, the person as actor).
   It never writes over a version, so none of the rules above is asked of it;
   a later version is a revise, by the person or by an app for them, or the
   agent's write.

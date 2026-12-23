@@ -60,7 +60,7 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     critical: false,
   },
   "artifacts.change": {
-    label: "Change and delete its project’s artifacts",
+    label: "Read, change and delete its artifacts",
     group: "Its project",
     critical: false,
   },
