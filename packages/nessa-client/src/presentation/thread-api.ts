@@ -1,7 +1,7 @@
 import type { ConversationMessageReceipt } from "../generated/product.js"
 import { passiveReadTiming, ProductMethod } from "../generated/product.js"
-import { issueExecutionTarget } from "../application/execution-target.js"
-import type { RpcRequester } from "../application/session-port.js"
+import { issueExecutionTarget } from "../domain/execution-target.js"
+import type { RpcRequester } from "../ports/session-port.js"
 import {
   conversationIdPattern,
   conversationPeek,

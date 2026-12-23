@@ -3,7 +3,7 @@ import {
   type UsageSummaryParams,
   type UsageSummaryResult,
 } from "../generated/product.js"
-import type { RpcRequester } from "./session-port.js"
+import type { RpcRequester } from "../ports/session-port.js"
 
 /**
  * What the organization spent on model requests and the work done in a window

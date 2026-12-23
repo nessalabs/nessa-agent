@@ -1,7 +1,11 @@
 import type { ProductSessionReady } from "../protocol/product-types.js"
-import type { RequestDeadline, RpcRequester, SessionTransport } from "./session-port.js"
+import type {
+  RequestDeadline,
+  RpcRequester,
+  SessionTransport,
+} from "../ports/session-port.js"
 import type { NessaClientConfig } from "./client-config.js"
-import { NessaConnectionClosedError } from "./connection-closed-error.js"
+import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import { isRetryableConnectionError } from "./connect-retry.js"
 
 /** Client lifecycle snapshot. Narrow on status: connected permits RPCs, reconnecting exposes the attempt and the error that began recovery, and closed exposes the final error. Recovery never replays RPCs. */

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import { guestReachOutcome } from "../application/guest-reach.js"
-import { StageConfigError } from "../application/stage.js"
+import { StageConfigError } from "../domain/stage.js"
 import type { NessaClient } from "./nessa-client.js"
 import {
   boundedCredential,

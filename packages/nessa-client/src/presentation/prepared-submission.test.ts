@@ -4,12 +4,9 @@ import {
   prepareSubmission,
   type PreparedSubmission,
 } from "./conversation-api.js"
-import {
-  executionTargets,
-  type ExecutionTarget,
-} from "../application/execution-target.js"
+import { executionTargets, type ExecutionTarget } from "../domain/execution-target.js"
 import { NessaConversationMutationError } from "../application/conversation-mutation-error.js"
-import { NessaRpcError } from "../application/rpc-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 
 const first = "00000000-0000-4000-8000-000000000001"
 const second = "00000000-0000-4000-8000-000000000002"

@@ -1109,7 +1109,7 @@ private-file adapter through physical-write observer loss, failure and recovery.
 | Membership disabled after publication | Existing invalid-session close | Typed authorization-lost close | `a_live_review_publisher_refilters_after_authority_refresh` |
 
 Client permission controls capture related IDs through
-`packages/nessa-client/src/application/permission-target.ts` and consume those
+`packages/nessa-client/src/domain/permission-target.ts` and consume those
 opaque targets in `presentation/conversation-api.ts`. Panel effects and control
 arguments carry the same target; the desktop gateway source captures it from its
 enclosing read. The factory's tests sit beside it, and panel routing/interleaving
@@ -2508,6 +2508,31 @@ and warm reads through `NessaRecordReadSource` after a storage restart, printing
 one JSON report. It is a measurement tool, not run in CI; the
 [steps per admitted read](design/bounded-terminal-discovery.md#steps-per-admitted-read)
 cite its numbers.
+
+### TypeScript client
+
+`packages/nessa-client/src` is split into layers. A file imports only its own
+layer and the ones listed for it. Every layer may import `generated/` and
+`protocol/`, which hold the wire types and their checks.
+
+| Folder | Holds | May import |
+| --- | --- | --- |
+| `domain/` | Rules and values that need no connection, such as targets, stages and the [step of one call](state/services/client/call.md) | |
+| `ports/` | What the client needs from outside, and the errors an adapter may raise | `domain/` |
+| `application/` | Connecting, reconnecting, sign-in and what a refusal means | `domain/`, `ports/` |
+| `transport/` | The WebSocket, HTTP and private file adapters | `domain/`, `ports/` |
+| `presentation/` | The method groups and `NessaClient` | `domain/`, `ports/`, `application/` |
+| `composition/` | Picks the real adapters | all |
+
+The two HTTP ports, `ports/attachment-upload.ts` and `ports/mcp-resource-fetch.ts`,
+share these terms. An adapter rejects only when no answer arrived, and hands back
+any other answer unchecked, because the caller of the port decides what it means.
+A resource body is cut off one byte past `maxBytes`. After an abort, the ticket may
+or may not be spent. A ticket is a secret and is never logged.
+
+One import still breaks this: `presentation/nessa-client.ts` calls
+`composition/root.ts`. It goes when the client gets separate entrances
+([plan](../design/features/client/calls.md#plan)).
 
 ### Device client core
 

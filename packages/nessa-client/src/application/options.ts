@@ -1,8 +1,8 @@
-import type { CredentialSource } from "./credential-source.js"
+import type { CredentialSource } from "../ports/credential-source.js"
 import type { NessaClientConfig } from "./client-config.js"
 import type { ClientInfo, ClientRole, SurfaceInfo } from "../protocol/index.js"
-import type { Stage } from "./stage.js"
-import type { GatewayEndpointSource } from "./gateway-endpoint.js"
+import type { Stage } from "../domain/stage.js"
+import type { GatewayEndpointSource } from "../ports/gateway-endpoint.js"
 
 /** Options for establishing a Nessa Client API session. */
 export type CommonConnectOptions = {

@@ -1,7 +1,7 @@
 import type {
   AttachmentUploadReply,
   AttachmentUploadTransport,
-} from "../application/attachment-upload.js"
+} from "../ports/attachment-upload.js"
 
 /** The part of `fetch` this adapter uses, so a test passes a function and nothing else. */
 export type UploadFetch = (

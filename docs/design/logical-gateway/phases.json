@@ -149,7 +149,7 @@
         "crates/nessa-gateway/src/product/wire.rs",
         "crates/nessa-gateway/src/env/namespace_lock.rs",
         "packages/nessa-client/src/application/managed-session.ts",
-        "packages/nessa-client/src/application/connection-closed-error.ts"
+        "packages/nessa-client/src/ports/connection-closed-error.ts"
       ],
       "creates": [
         "crates/nessa-postgres/",
@@ -477,7 +477,7 @@
         "crates/nessa-model-egress/src/application/reconcile.rs",
         "crates/nessa-model-egress/src/infrastructure/usage_reports/",
         "crates/nessa-gateway/src/product/usage.rs",
-        "packages/nessa-client/src/application/usage-api.ts",
+        "packages/nessa-client/src/presentation/usage-api.ts",
         "src/desktop/usage/",
         "src/desktop/settings/adapters/usage-gateway.ts",
         "src/desktop/settings/ui/usage-tab.tsx"

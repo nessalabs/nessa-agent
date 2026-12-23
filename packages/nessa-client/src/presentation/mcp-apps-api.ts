@@ -1,11 +1,9 @@
 import { NessaConversationControlError } from "../application/conversation-mutation-error.js"
 import { requestWithin, type RequestTimer } from "../application/gateway-http.js"
 import { NessaMcpAppError } from "../application/mcp-app-call.js"
-import {
-  NessaMcpResourceError,
-  type McpResourceTransport,
-} from "../application/mcp-resource-fetch.js"
-import type { RequestDeadline, RpcRequester } from "../application/session-port.js"
+import { NessaMcpResourceError } from "../application/mcp-resource-fetch.js"
+import { type McpResourceTransport } from "../ports/mcp-resource-fetch.js"
+import type { RequestDeadline, RpcRequester } from "../ports/session-port.js"
 import {
   bounds,
   mcpAppCallTiming,

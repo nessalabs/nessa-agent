@@ -3,7 +3,7 @@ import {
   type ProductConnectRetryOptions,
   type ResolvedConnectRetryOptions,
 } from "./connect-retry.js"
-import { StageConfigError } from "./stage.js"
+import { StageConfigError } from "../domain/stage.js"
 
 /** Inputs for {@link NessaClientConfig}. Omitted fields receive validated defaults; all durations are milliseconds. */
 export type NessaClientConfigOptions = {

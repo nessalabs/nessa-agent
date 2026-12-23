@@ -90,7 +90,7 @@ describe("Boat connection", () => {
 })
 
 it("discards untrusted provider diagnostics and secret parameters on failure", async () => {
-  const { NessaRpcError } = await import("../application/rpc-error.js")
+  const { NessaRpcError } = await import("../ports/rpc-error.js")
   const { NessaBoatError } = await import("./boat-api.js")
   const boat = createBoatApi({
     request: async () => {

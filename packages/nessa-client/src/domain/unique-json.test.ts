@@ -31,7 +31,10 @@ describe("JSON from outside", () => {
   })
 
   it("is how hosted sign-in reads every answer from a gateway or provider", () => {
-    const source = readFileSync(new URL("./hosted-sign-in.ts", import.meta.url), "utf8")
+    const source = readFileSync(
+      new URL("../application/hosted-sign-in.ts", import.meta.url),
+      "utf8",
+    )
     expect(source).not.toMatch(/\.json\(\)|JSON\.parse\(/)
   })
 })

@@ -1,4 +1,4 @@
-import type { Stage } from "./stage.js"
+import type { Stage } from "../domain/stage.js"
 
 /** Trusted host storage. A source loads evidence; it cannot grant gateway permissions. */
 export interface CredentialSource {

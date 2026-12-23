@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs"
 import { describe, expect, it, vi } from "vitest"
 
 import { NessaMcpServersError } from "../application/mcp-servers-error.js"
-import { NessaRpcError } from "../application/rpc-error.js"
-import type { RequestDeadline } from "../application/session-port.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
+import type { RequestDeadline } from "../ports/session-port.js"
 import {
   McpServersErrorCode,
   mcpServerInspect,
