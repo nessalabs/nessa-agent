@@ -16,7 +16,14 @@ export type Ending<Refusal> =
   | { readonly again: true; readonly code?: string }
   | { readonly again: false; readonly refusal: Refusal }
 
-interface Waiting<Change> extends Taken<Change> {
+interface Chain<Change> {
+  readonly change: Change
+  readonly before: Chain<Change> | undefined
+}
+
+interface Waiting<Change> {
+  readonly start: boolean
+  readonly last: Chain<Change> | undefined
   readonly used: number
   readonly facts: boolean
   readonly place: string | undefined
@@ -48,8 +55,6 @@ export interface Follow<Change, Refusal> {
 
 export const FOLLOW_ROOM = 16
 export const FOLLOW_STEADY_MS = 10_000
-const FIRST_PAUSE_MS = 250
-const LONGEST_PAUSE_MS = 10_000
 
 export function newFollow<Change, Refusal>(options: {
   readonly after?: string
@@ -83,14 +88,6 @@ export const canOpen = (follow: Follow<unknown, unknown>): boolean =>
 
 export const opensAfter = (follow: Follow<unknown, unknown>): string | undefined =>
   follow.waiting ? follow.waiting.place : follow.place
-
-export function pauseMs(follow: Follow<unknown, unknown>, chance: number): number {
-  const longest = Math.min(
-    LONGEST_PAUSE_MS,
-    FIRST_PAUSE_MS * 2 ** Math.max(0, follow.tries - 1),
-  )
-  return Math.round((longest * (1 + chance)) / 2)
-}
 
 export function stateOf(
   follow: Follow<unknown, unknown>,
@@ -152,20 +149,23 @@ export function received<Change, Refusal>(
     return { follow, stop: false }
   const more = part.more === true
   const inStart = part.whole === true || follow.starting
-  const changes = part.change === undefined ? [] : [part.change]
+  const hasChange = part.change !== undefined
   const before = part.whole ? undefined : follow.waiting
-  const fact = part.place === undefined && changes.length > 0 && !follow.phase.heard
-  const counted = fact && before?.facts === true ? 0 : changes.length
+  const fact = part.place === undefined && hasChange && !follow.phase.heard
+  const counted = fact && before?.facts === true ? 0 : Number(hasChange)
   const used = inStart ? Math.max(1, before?.used ?? 0) : (before?.used ?? 0) + counted
   if (!inStart && used > follow.room) {
     return { follow: { ...follow, phase: { at: "between" } }, stop: true }
   }
   const place = part.whole ? part.place : (part.place ?? opensAfter(follow))
   const waiting =
-    part.whole || before || changes.length > 0
+    part.whole || before || hasChange
       ? {
           start: part.whole === true || before?.start === true,
-          changes: [...(before?.changes ?? []), ...changes],
+          last:
+            part.change === undefined
+              ? before?.last
+              : { change: part.change, before: before?.last },
           used,
           facts: fact || before?.facts === true,
           place,
@@ -189,13 +189,19 @@ export function received<Change, Refusal>(
   }
 }
 
+function inOrder<Change>(last: Chain<Change> | undefined): readonly Change[] {
+  const changes: Change[] = []
+  for (let link = last; link; link = link.before) changes.push(link.change)
+  return changes.reverse()
+}
+
 export function take<Change, Refusal>(
   follow: Follow<Change, Refusal>,
 ):
   | { readonly follow: Follow<Change, Refusal>; readonly taken: Taken<Change> }
   | undefined {
   if (!canTake(follow) || !follow.waiting) return undefined
-  const { start, changes, place } = follow.waiting
+  const { start, last, place } = follow.waiting
   const { phase } = follow
   return {
     follow: {
@@ -208,7 +214,7 @@ export function take<Change, Refusal>(
           ? { ...phase, level: phase.heard && !follow.starting }
           : phase,
     },
-    taken: { start, changes },
+    taken: { start, changes: inOrder(last) },
   }
 }
 

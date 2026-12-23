@@ -57,7 +57,8 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
 - **Every open gets a first answer,** also when nothing changed. It then has no
   `change` and no `more`. The state is `live` once that answer
   is complete and the caller took all of it. Changes made after that do not end it.
-- **A log always starts with a place.** Its first answer is a start, also when that is
+- **A log starts with a place**, except for a paired reader's chat list, which follows the
+  picture rule below. Its first answer is a start, also when that is
   empty. Otherwise a caller that never got a change would open at the newest one again
   after a lost connection, and miss what came between.
 - **A place grants nothing.** It comes from outside. The gateway limits its size and
@@ -194,13 +195,14 @@ What each keeps, moves or drops:
 
 The pause doubles from 250 ms to 10 s, less up to half by chance so that not all
 follows come back together, and starts over once a follow has been live for
-10 s. There is none after a slow caller, who sets the pace. Reconnecting belongs to
+10 s without a break. The formula is `backoffMs`, shared with the connection. There is none after a slow caller, who sets the pace. Reconnecting belongs to
 the connection, not to a follow.
 
 Room is 16 changes. A start counts once however many parts it has, and so do the facts
 without a place that come before an open's first part without `more`. The caller holds
 all of a start in the end, so the memory for it is what showing the thing takes anyway.
 Only a start cut many times over holds its facts more than once until it is complete.
+Each part costs `O(1)`, and a take costs `O(n)` in the changes it gives.
 
 ## What this replaces
 

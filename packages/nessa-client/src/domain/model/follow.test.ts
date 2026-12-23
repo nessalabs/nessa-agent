@@ -14,7 +14,6 @@ import {
   newFollow,
   opened,
   opensAfter,
-  pauseMs,
   received,
   rested,
   stateOf,
@@ -25,6 +24,7 @@ import {
   type Follow,
   type Part,
 } from "./follow"
+import { pauseMs } from "./follow-pause"
 
 type Row = readonly [row: number, change: number]
 type Rows = readonly number[]
@@ -444,6 +444,14 @@ describe("the state it tells", () => {
     expect(told(last)).toBe("opening")
     expect(told(taking(last))).toBe("live")
     expect(told(receiving(first, { place: "2" }))).toBe("live")
+  })
+
+  it("gives a long later start in order", () => {
+    const numbers = Array.from({ length: 50_000 }, (_, index) => index)
+    let follow = receiving(following("a"), { whole: true, more: true })
+    for (const change of numbers) follow = receiving(follow, { change, more: true })
+    const last = receiving(follow, { place: "b" })
+    expect(take(last)?.taken).toEqual({ start: true, changes: numbers })
   })
 
   it("holds back a later start after a first start that ended empty", () => {
