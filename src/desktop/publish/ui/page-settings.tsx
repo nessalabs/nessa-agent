@@ -72,7 +72,7 @@ function Settings({
   const gone = read.kind === "failed" && refusalOf(read.error).kind === "gone"
   const tabs = (Object.keys(tabNames) as Tab[]).filter(
     (each) =>
-      (each !== "visits" || page?.access !== "private") &&
+      (each !== "visits" || page === undefined || page.access === "public") &&
       (each !== "builders" || page?.kind === "app"),
   )
   const shownTab = tabs.includes(tab) ? tab : "general"

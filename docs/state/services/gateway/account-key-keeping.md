@@ -92,7 +92,8 @@ again, or rest. Upkeep never puts a new code into the record: that makes a new
 account key, which the person orders with the old code, or without it when they
 lost it ([When somebody replaced the account key](account-key-takeover.md)). Artifact keys follow the
 contract's own order (KEYS-014): a new version, copies sealed with it, copies
-signed again, then the old version removed. When that counts as finished is in
+signed again, then the old version removed. A page's key keeps its old versions,
+because what is locked with them stays online. When that counts as finished is in
 [Turn server access on and off](account-key-choices.md).
 
 Every device works this out from the record itself, so a device can finish

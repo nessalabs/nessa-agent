@@ -299,7 +299,10 @@ impl Pages {
         Ok(PageView {
             draft,
             url: link(&page, title.as_deref()),
-            link: self.link_of(caller, session, &page, role).await,
+            link: match record.is_none() || title.is_some() {
+                true => self.link_of(caller, session, &page, role).await,
+                false => None,
+            },
             badge: session.account.badge,
             access_fixed: live
                 .as_ref()

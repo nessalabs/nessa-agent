@@ -15,8 +15,8 @@ use nessa_protocol::conversation::view::{
 };
 use nessa_publish::{
     application::{
-        AuditRecord, Caller, CardAnswer, Offer, Outcome, PageAct, Pages, Publish, PublishFirst,
-        Shown, Want,
+        AuditRecord, Caller, CardAnswer, Offer, Outcome, PageAct, PageView, Pages, Publish,
+        PublishFirst, Shown, Want,
     },
     domain::{public_address, Access, PageProblem},
 };
@@ -215,6 +215,10 @@ fn answered(how: CardAnswer, by: Option<&ReviewAnswerer>) -> Outcome {
     }
 }
 
+fn address_to_give(page: &PageView) -> Option<String> {
+    (page.page.reach != PageReach::Link).then(|| page.url.clone())
+}
+
 fn cause(problem: PageProblem) -> String {
     problem.cause().to_owned()
 }
@@ -291,7 +295,7 @@ impl AgentPages for PagesForAgents {
                 },
                 name: None,
                 together: page.live.as_ref().is_some_and(|live| live.together),
-                url: Some(page.url),
+                url: address_to_give(&page),
                 taken_down: matches!(page.page.standing, PageStanding::TakenDown { .. }),
                 page_id: Some(page.page.page),
                 note: publish.note,
@@ -376,8 +380,8 @@ impl AgentPages for PagesForAgents {
         );
         let view = self.pages.publish(&person, &publish).await.map_err(cause)?;
         Ok(AgentPublished {
+            url: address_to_give(&view),
             page: view.page.page,
-            url: view.url,
             version: publish.version,
         })
     }

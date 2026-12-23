@@ -807,14 +807,12 @@ async fn spec_acctkey_030_people_keep_a_page_after_a_mistaken_yes() {
     let friend = cloud.first_device(2, 7, 2).await;
     let id = key_id();
     let keys = laptop.keys();
-    let page = keys
-        .artifact_key_for(order(keys), &id, KeyUse::Page)
+    keys.artifact_key_for(order(keys), &id, KeyUse::Page)
         .await
         .unwrap();
     keys.share_artifact_key(order(keys), &id, &friend.account)
         .await
         .unwrap();
-    cloud.service.use_versions(vec![page.key.clone()]);
     a_thief_replaces(&cloud, &phone).await;
     accepts_on(&laptop).await;
     rests(&laptop).await;

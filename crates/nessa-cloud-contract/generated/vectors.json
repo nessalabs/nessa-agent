@@ -1772,6 +1772,242 @@
       "sealing": 5
     }
   },
+  "finding": {
+    "valid": [
+      {
+        "type": "PageListing",
+        "value": {
+          "name": "Trip planner",
+          "line": "Plan a trip with friends, all at once.",
+          "picture": "cover.png"
+        }
+      },
+      {
+        "type": "PageListing",
+        "value": {
+          "name": "四目並べ",
+          "line": "二人で遊ぶ"
+        }
+      },
+      {
+        "type": "PageListing",
+        "value": {
+          "name": "👩‍🚀",
+          "line": "می‌خواهم"
+        }
+      },
+      {
+        "type": "PageListing",
+        "value": {
+          "name": "𝄞",
+          "line": "שלום"
+        }
+      },
+      {
+        "type": "FoundPage",
+        "value": {
+          "kind": "app",
+          "address": "four-in-a-row-ann",
+          "url": "https://four-in-a-row-ann.nessa.page",
+          "name": "Four in a row",
+          "line": "For two, on two phones.",
+          "picture": null,
+          "copies": false
+        }
+      },
+      {
+        "type": "PageFinding",
+        "value": {
+          "page": "page_55555555555555555555555555555555",
+          "standing": "soon"
+        }
+      },
+      {
+        "type": "ReviewedPage",
+        "value": {
+          "page": "page_66666666666666666666666666666666",
+          "standing": "new_account",
+          "owner": "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "kind": "app",
+          "url": "https://four-in-a-row-ann.nessa.page",
+          "listing": {
+            "name": "Four in a row",
+            "line": "For two, on two phones."
+          },
+          "picture": null,
+          "hidden": false,
+          "revision": 1,
+          "firstShownAtMs": null,
+          "newUntilMs": 1798531100000
+        }
+      },
+      {
+        "type": "HideFoundPageRequest",
+        "value": {
+          "requestId": "request_99999999999999999999999999999999",
+          "revision": 1,
+          "hidden": true,
+          "reason": "Only an advertisement"
+        }
+      },
+      {
+        "type": "ChangePageListingRequest",
+        "value": {
+          "requestId": "request_99999999999999999999999999999999",
+          "revision": 1,
+          "listing": null
+        }
+      },
+      {
+        "type": "FindPagesQuery",
+        "value": {
+          "order": "most_opened",
+          "search": "two phones",
+          "limit": 24
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "type": "PageListing",
+        "why": "no line",
+        "value": {
+          "name": "Trip"
+        }
+      },
+      {
+        "type": "PageListing",
+        "why": "only spaces",
+        "value": {
+          "name": "   ",
+          "line": "Plan a trip with friends, all at once.",
+          "picture": "cover.png"
+        }
+      },
+      {
+        "type": "PageListing",
+        "why": "two lines",
+        "value": {
+          "name": "Trip planner",
+          "line": "one\ntwo",
+          "picture": "cover.png"
+        }
+      },
+      {
+        "type": "PageListing",
+        "why": "text that turns around what stands beside it",
+        "value": {
+          "name": "Trip‮gnp",
+          "line": "Plan a trip with friends, all at once.",
+          "picture": "cover.png"
+        }
+      },
+      {
+        "type": "PageListing",
+        "why": "nothing that can be seen",
+        "value": {
+          "name": "​ㅤ",
+          "line": "Plan it"
+        }
+      },
+      {
+        "type": "PageListing",
+        "why": "nothing that can be seen, further on in Unicode",
+        "value": {
+          "name": "󠀠𝅳𓐰󠿿᠏￰",
+          "line": "Plan it"
+        }
+      },
+      {
+        "type": "PageListing",
+        "why": "a line break of another kind",
+        "value": {
+          "name": "Trip",
+          "line": "onetwo"
+        }
+      },
+      {
+        "type": "PageListing",
+        "why": "a mark that sets the direction",
+        "value": {
+          "name": "Trip‏",
+          "line": "Plan it"
+        }
+      },
+      {
+        "type": "PageListing",
+        "why": "a name that is too long",
+        "value": {
+          "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "line": "Plan a trip with friends, all at once.",
+          "picture": "cover.png"
+        }
+      },
+      {
+        "type": "PageListing",
+        "why": "a line that is too long",
+        "value": {
+          "name": "Trip planner",
+          "line": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "picture": "cover.png"
+        }
+      },
+      {
+        "type": "PageListing",
+        "why": "a picture somewhere else",
+        "value": {
+          "name": "Trip planner",
+          "line": "Plan a trip with friends, all at once.",
+          "picture": "../cover.png"
+        }
+      },
+      {
+        "type": "ChangePageListingRequest",
+        "why": "an unknown field",
+        "value": {
+          "requestId": "request_99999999999999999999999999999999",
+          "revision": 1,
+          "listing": {
+            "name": "Trip planner",
+            "line": "Plan a trip with friends, all at once.",
+            "picture": "cover.png",
+            "hidden": false
+          }
+        }
+      },
+      {
+        "type": "ChangePageListingRequest",
+        "why": "no listing named",
+        "value": {
+          "requestId": "request_99999999999999999999999999999999",
+          "revision": 1
+        }
+      },
+      {
+        "type": "FindPagesQuery",
+        "why": "not an order",
+        "value": {
+          "order": "best"
+        }
+      },
+      {
+        "type": "FindPagesQuery",
+        "why": "too much to search for",
+        "value": {
+          "search": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      {
+        "type": "HideFoundPageRequest",
+        "why": "no reason",
+        "value": {
+          "requestId": "request_99999999999999999999999999999999",
+          "revision": 1,
+          "hidden": true
+        }
+      }
+    ]
+  },
   "guests": {
     "valid": [
       {

@@ -116,6 +116,7 @@ fn page(world: &World) -> Page {
             copies: false,
             searchable: false,
         },
+        listing: None,
         room: world.room.clone(),
         standing: PageStanding::Unpublished,
         draft: None,

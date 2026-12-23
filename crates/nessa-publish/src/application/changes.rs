@@ -303,7 +303,12 @@ impl Pages {
         let fresh = ask.fresh(session, "setOptions", options);
         let held = self.held(&ask.request, &fresh).await?;
         let page = self.settle_pending(session, &ask.page, record).await?;
-        if held.is_none() && options.searchable && page.reach != PageReach::Public {
+        let fits = match page.reach {
+            PageReach::Public => true,
+            PageReach::Link => !options.searchable && !options.copies,
+            PageReach::Private => !options.searchable,
+        };
+        if held.is_none() && !fits {
             return Err(PageProblem::InvalidRequest);
         }
         let asked = self.claim(&ask.request, fresh).await?;

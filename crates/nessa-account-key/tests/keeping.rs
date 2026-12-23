@@ -1531,8 +1531,6 @@ async fn spec_acctkey_020_a_key_for_copies_never_opens_as_a_key_for_a_page() {
         refused
     );
     laptop.directory.tell(Lie::None);
-    let first = cloud.service.versions(&page)[0].key.clone();
-    cloud.service.use_versions(vec![first]);
     keys.remove_device(order(keys), &desktop.name, Some("code 1"))
         .await
         .unwrap();
@@ -1540,6 +1538,31 @@ async fn spec_acctkey_020_a_key_for_copies_never_opens_as_a_key_for_a_page() {
     let versions = cloud.service.versions(&page);
     assert_eq!(versions.len(), 2);
     assert!(versions.iter().all(|one| one.r#use == KeyUse::Page));
+}
+
+#[tokio::test]
+async fn spec_acctkey_019_every_version_of_a_pages_key_stays_and_opens() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let keys = laptop.keys();
+    let page = support::key_id();
+    let first = keys
+        .artifact_key_for(order_by(keys, Initiator::Upkeep), &page, KeyUse::Page)
+        .await
+        .unwrap();
+    for number in 2..=4 {
+        let removed = cloud.next_device(&laptop, number).await;
+        keys.remove_device(order(keys), &removed.name, Some("code 1"))
+            .await
+            .unwrap();
+        assert_eq!(keys.keep_up().await, Ok(Upkept::Resting));
+        assert_eq!(cloud.service.versions(&page).len(), usize::from(number));
+        let opened = keys
+            .open_artifact_key(&laptop.account, &page, KeyUse::Page, Some(1))
+            .await
+            .unwrap();
+        assert_eq!(opened.secret.expose(), first.secret.expose());
+    }
 }
 
 #[tokio::test]

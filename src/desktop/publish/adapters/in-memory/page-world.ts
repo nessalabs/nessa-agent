@@ -191,7 +191,7 @@ function changed(held: HeldPage, change: KeptPageChange, tools: PageTools): Held
           ...moved.page,
           ...tools.newAddress(),
           access: "link",
-          options: { copies: false, searchable: false },
+          options: { ...page.options, searchable: false },
           together: { on, anyone: "view", change: at + 1 },
           serversCanRead: false,
         },

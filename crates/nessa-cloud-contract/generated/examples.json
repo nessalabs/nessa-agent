@@ -2951,6 +2951,382 @@
       }
     }
   ],
+  "finding": [
+    {
+      "operation": "findPages",
+      "name": "the newest pages",
+      "request": {
+        "query": {
+          "limit": 2
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "kind": "app",
+              "address": "trip-planner-saurav",
+              "url": "https://trip-planner-saurav.nessa.page",
+              "name": "Trip planner",
+              "line": "Plan a trip with friends, all at once.",
+              "picture": "https://trip-planner-saurav.nessa.page/cover.png",
+              "copies": true
+            },
+            {
+              "kind": "app",
+              "address": "four-in-a-row-ann",
+              "url": "https://four-in-a-row-ann.nessa.page",
+              "name": "Four in a row",
+              "line": "For two, on two phones.",
+              "picture": null,
+              "copies": false
+            }
+          ],
+          "next": "page_66666666666666666666666666666666"
+        }
+      }
+    },
+    {
+      "operation": "findPages",
+      "name": "searching for one opened a lot",
+      "request": {
+        "query": {
+          "order": "most_opened",
+          "search": "trip friends"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "kind": "app",
+              "address": "trip-planner-saurav",
+              "url": "https://trip-planner-saurav.nessa.page",
+              "name": "Trip planner",
+              "line": "Plan a trip with friends, all at once.",
+              "picture": "https://trip-planner-saurav.nessa.page/cover.png",
+              "copies": true
+            }
+          ],
+          "next": null
+        }
+      }
+    },
+    {
+      "operation": "findPages",
+      "name": "nothing has these words",
+      "request": {
+        "query": {
+          "search": "zebra"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "items": [],
+          "next": null
+        }
+      }
+    },
+    {
+      "operation": "findPages",
+      "name": "the page they had reached is no longer in the list",
+      "request": {
+        "query": {
+          "after": "page_66666666666666666666666666666666"
+        }
+      },
+      "answer": {
+        "status": 400,
+        "body": {
+          "error": {
+            "code": "invalid_request",
+            "message": "Shown in logs only",
+            "field": "/after"
+          }
+        }
+      }
+    },
+    {
+      "operation": "readPageFinding",
+      "name": "people find it",
+      "request": {
+        "path": {
+          "page": "page_55555555555555555555555555555555"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "page": "page_55555555555555555555555555555555",
+          "standing": "shown"
+        }
+      }
+    },
+    {
+      "operation": "readPageFinding",
+      "name": "the account is new",
+      "request": {
+        "path": {
+          "page": "page_55555555555555555555555555555555"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "page": "page_55555555555555555555555555555555",
+          "standing": "new_account",
+          "newUntilMs": 1798531100000
+        }
+      }
+    },
+    {
+      "operation": "readPageFinding",
+      "name": "no such page, or no role on it",
+      "request": {
+        "path": {
+          "page": "page_55555555555555555555555555555555"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "listListedPages",
+      "name": "one that people find, and one of a new account",
+      "request": {
+        "query": {}
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "page": "page_55555555555555555555555555555555",
+              "standing": "shown",
+              "owner": "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "kind": "app",
+              "url": "https://trip-planner-saurav.nessa.page",
+              "listing": {
+                "name": "Trip planner",
+                "line": "Plan a trip with friends, all at once.",
+                "picture": "cover.png"
+              },
+              "picture": "https://trip-planner-saurav.nessa.page/cover.png",
+              "hidden": false,
+              "revision": 1,
+              "firstShownAtMs": 1797926300000
+            },
+            {
+              "page": "page_66666666666666666666666666666666",
+              "standing": "new_account",
+              "owner": "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "kind": "app",
+              "url": "https://four-in-a-row-ann.nessa.page",
+              "listing": {
+                "name": "Four in a row",
+                "line": "For two, on two phones."
+              },
+              "picture": null,
+              "hidden": false,
+              "revision": 1,
+              "firstShownAtMs": null,
+              "newUntilMs": 1798531100000
+            }
+          ],
+          "next": null
+        }
+      }
+    },
+    {
+      "operation": "listListedPages",
+      "name": "not an operator",
+      "request": {
+        "query": {
+          "hidden": true
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "hideFoundPage",
+      "name": "out of the list, and still open",
+      "request": {
+        "path": {
+          "page": "page_55555555555555555555555555555555"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "revision": 1,
+          "hidden": true,
+          "reason": "Only an advertisement"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "page": "page_55555555555555555555555555555555",
+          "standing": "hidden",
+          "owner": "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "kind": "app",
+          "url": "https://trip-planner-saurav.nessa.page",
+          "listing": {
+            "name": "Trip planner",
+            "line": "Plan a trip with friends, all at once.",
+            "picture": "cover.png"
+          },
+          "picture": "https://trip-planner-saurav.nessa.page/cover.png",
+          "hidden": true,
+          "revision": 2,
+          "firstShownAtMs": 1797926300000
+        }
+      }
+    },
+    {
+      "operation": "hideFoundPage",
+      "name": "hidden, though its owner took it out of the list",
+      "request": {
+        "path": {
+          "page": "page_55555555555555555555555555555555"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "revision": 1,
+          "hidden": true,
+          "reason": "Only an advertisement"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "page": "page_55555555555555555555555555555555",
+          "standing": "not_listed",
+          "owner": "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "kind": "app",
+          "url": "https://trip-planner-saurav.nessa.page",
+          "listing": null,
+          "picture": null,
+          "hidden": true,
+          "revision": 2,
+          "firstShownAtMs": 1797926300000
+        }
+      }
+    },
+    {
+      "operation": "hideFoundPage",
+      "name": "not an operator",
+      "request": {
+        "path": {
+          "page": "page_55555555555555555555555555555555"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "revision": 1,
+          "hidden": true,
+          "reason": "Only an advertisement"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "hideFoundPage",
+      "name": "no such page",
+      "request": {
+        "path": {
+          "page": "page_55555555555555555555555555555555"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "revision": 1,
+          "hidden": true,
+          "reason": "Only an advertisement"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "hideFoundPage",
+      "name": "another operator was first",
+      "request": {
+        "path": {
+          "page": "page_55555555555555555555555555555555"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "revision": 1,
+          "hidden": true,
+          "reason": "Only an advertisement"
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "changed",
+            "message": "Shown in logs only",
+            "current": 2
+          }
+        }
+      }
+    },
+    {
+      "operation": "hideFoundPage",
+      "name": "the id was used for something else",
+      "request": {
+        "path": {
+          "page": "page_55555555555555555555555555555555"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "revision": 1,
+          "hidden": true,
+          "reason": "Only an advertisement"
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "request_reused",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    }
+  ],
   "identity": [
     {
       "operation": "readAccountProfile",
@@ -3021,119 +3397,6 @@
         "body": {
           "error": {
             "code": "not_found",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "swapPageCode",
-      "name": "the tab that signed in",
-      "request": {
-        "body": {
-          "code": "ccccccccccccccccccccccccccccccccccccccccccc",
-          "value": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvA",
-          "origin": "https://trip-planner-saurav.nessa.page"
-        }
-      },
-      "answer": {
-        "status": 200,
-        "body": {
-          "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsInNpZ25lZEluQXRNcyI6MTc5NzkzMzU0MDAwMCwiaXNzdWVkQXRNcyI6MTc5NzkzMzU0MDAwMCwiZXhwaXJlc0F0TXMiOjE3OTc5MzcxNDAwMDB9.hf40TrWsVG_-hAQilKvc7nug8pi10DMD3f5K9bOzVQ42_eaQcU7fviJ21HOWidvPGRUjUiszAgCmhRa3AGMoAQ",
-          "expiresAtMs": 1797937140000
-        }
-      }
-    },
-    {
-      "operation": "swapPageCode",
-      "name": "a wrong, spent or ended code",
-      "request": {
-        "body": {
-          "code": "ccccccccccccccccccccccccccccccccccccccccccc",
-          "value": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvA",
-          "origin": "https://k7w2m9x4.nessa.page"
-        }
-      },
-      "answer": {
-        "status": 404,
-        "body": {
-          "error": {
-            "code": "not_found",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "swapPageCode",
-      "name": "a service that serves no pages",
-      "request": {
-        "body": {
-          "code": "ccccccccccccccccccccccccccccccccccccccccccc",
-          "value": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvA",
-          "origin": "https://k7w2m9x4.nessa.page"
-        }
-      },
-      "answer": {
-        "status": 403,
-        "body": {
-          "error": {
-            "code": "forbidden",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "renewVisitor",
-      "name": "a page that is still open",
-      "request": {
-        "body": {
-          "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsInNpZ25lZEluQXRNcyI6MTc5NzkzMzU0MDAwMCwiaXNzdWVkQXRNcyI6MTc5NzkzMzU0MDAwMCwiZXhwaXJlc0F0TXMiOjE3OTc5MzcxNDAwMDB9.hf40TrWsVG_-hAQilKvc7nug8pi10DMD3f5K9bOzVQ42_eaQcU7fviJ21HOWidvPGRUjUiszAgCmhRa3AGMoAQ",
-          "origin": "https://trip-planner-saurav.nessa.page"
-        }
-      },
-      "answer": {
-        "status": 200,
-        "body": {
-          "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsInNpZ25lZEluQXRNcyI6MTc5NzkzMzU0MDAwMCwiaXNzdWVkQXRNcyI6MTc5NzkzMzU0MDAwMCwiZXhwaXJlc0F0TXMiOjE3OTc5MzcxNDAwMDB9.hf40TrWsVG_-hAQilKvc7nug8pi10DMD3f5K9bOzVQ42_eaQcU7fviJ21HOWidvPGRUjUiszAgCmhRa3AGMoAQ",
-          "expiresAtMs": 1797937140000
-        }
-      }
-    },
-    {
-      "operation": "renewVisitor",
-      "name": "a sign-in from more than 7 days ago",
-      "request": {
-        "body": {
-          "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsInNpZ25lZEluQXRNcyI6MTc5NzMzMjM0MDAwMCwiaXNzdWVkQXRNcyI6MTc5NzkzMzU0MDAwMCwiZXhwaXJlc0F0TXMiOjE3OTc5MzcxNDAwMDB9.kP57rf4lNgqqUMvtGE1XVQwvCO5OVG-0ImHI3SpM0mTN83S8DLz0AyaXqpr2-D-P16CfAGl4lm3vz9E3VRwSAg",
-          "origin": "https://trip-planner-saurav.nessa.page"
-        }
-      },
-      "answer": {
-        "status": 404,
-        "body": {
-          "error": {
-            "code": "not_found",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "renewVisitor",
-      "name": "a service that serves no pages",
-      "request": {
-        "body": {
-          "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsInNpZ25lZEluQXRNcyI6MTc5NzkzMzU0MDAwMCwiaXNzdWVkQXRNcyI6MTc5NzkzMzU0MDAwMCwiZXhwaXJlc0F0TXMiOjE3OTc5MzcxNDAwMDB9.hf40TrWsVG_-hAQilKvc7nug8pi10DMD3f5K9bOzVQ42_eaQcU7fviJ21HOWidvPGRUjUiszAgCmhRa3AGMoAQ",
-          "origin": "https://trip-planner-saurav.nessa.page"
-        }
-      },
-      "answer": {
-        "status": 403,
-        "body": {
-          "error": {
-            "code": "forbidden",
             "message": "Shown in logs only"
           }
         }
@@ -12997,6 +13260,228 @@
         "body": {
           "error": {
             "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "changePageListing",
+      "name": "people may find it",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "revision": 2,
+          "listing": {
+            "name": "Trip planner",
+            "line": "Plan a trip with friends, all at once.",
+            "picture": "cover.png"
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "kind": "app",
+          "address": "trip-planner-saurav",
+          "url": "https://trip-planner-saurav.nessa.page",
+          "mode": "public",
+          "options": {
+            "copies": false,
+            "searchable": false
+          },
+          "room": "room_11111111111111111111111111111111",
+          "standing": {
+            "state": "live",
+            "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "sinceMs": 1797926400000
+          },
+          "draft": null,
+          "stoppedByNessa": false,
+          "revision": 3,
+          "createdAtMs": 1797926300000,
+          "listing": {
+            "name": "Trip planner",
+            "line": "Plan a trip with friends, all at once.",
+            "picture": "cover.png"
+          }
+        }
+      }
+    },
+    {
+      "operation": "changePageListing",
+      "name": "out of the list again",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "revision": 3,
+          "listing": null
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "kind": "app",
+          "address": "trip-planner-saurav",
+          "url": "https://trip-planner-saurav.nessa.page",
+          "mode": "public",
+          "options": {
+            "copies": false,
+            "searchable": false
+          },
+          "room": "room_11111111111111111111111111111111",
+          "standing": {
+            "state": "live",
+            "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "sinceMs": 1797926400000
+          },
+          "draft": null,
+          "stoppedByNessa": false,
+          "revision": 4,
+          "createdAtMs": 1797926300000
+        }
+      }
+    },
+    {
+      "operation": "changePageListing",
+      "name": "a private page can't be in the list",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "revision": 2,
+          "listing": {
+            "name": "Trip planner",
+            "line": "Plan a trip with friends, all at once.",
+            "picture": "cover.png"
+          }
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "wrong_mode",
+            "message": "Shown in logs only",
+            "mode": "private"
+          }
+        }
+      }
+    },
+    {
+      "operation": "changePageListing",
+      "name": "someone changed the page in between",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "revision": 2,
+          "listing": {
+            "name": "Trip planner",
+            "line": "Plan a trip with friends, all at once.",
+            "picture": "cover.png"
+          }
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "changed",
+            "message": "Shown in logs only",
+            "current": 3
+          }
+        }
+      }
+    },
+    {
+      "operation": "changePageListing",
+      "name": "a role that may not do this",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "revision": 2,
+          "listing": {
+            "name": "Trip planner",
+            "line": "Plan a trip with friends, all at once.",
+            "picture": "cover.png"
+          }
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "changePageListing",
+      "name": "no such page, or no role on it",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "revision": 2,
+          "listing": {
+            "name": "Trip planner",
+            "line": "Plan a trip with friends, all at once.",
+            "picture": "cover.png"
+          }
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "changePageListing",
+      "name": "a request id used for another change",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "revision": 2,
+          "listing": {
+            "name": "Trip planner",
+            "line": "Plan a trip with friends, all at once.",
+            "picture": "cover.png"
+          }
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "request_reused",
             "message": "Shown in logs only"
           }
         }

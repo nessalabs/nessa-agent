@@ -41,6 +41,10 @@
   margin-bottom: 14px;
 }
 
+.publish-page .publish-lead + .publish-rows {
+  margin-top: 14px;
+}
+
 .publish-dialog .publish-note,
 .publish-page .publish-note {
   margin-top: 12px;

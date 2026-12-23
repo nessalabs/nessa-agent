@@ -224,12 +224,13 @@ export function publishContract(
 
     it("[CLOUDUI-007|test|by-link] a page opens by a link of its own, which can be made anew and ends with the choice", async () => {
       const world = make("published")
+      const { copies } = (await pageOf(world)).options
       await change(world, { kind: "make_link_only" })
       const page = await pageOf(world)
       expect(page).toMatchObject({
         access: "link",
         serversCanRead: false,
-        options: { copies: false, searchable: false },
+        options: { copies, searchable: false },
       })
       expect(page.together.anyone).toBe("view")
       expect(page.link?.startsWith(page.url)).toBe(true)

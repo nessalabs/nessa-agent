@@ -210,6 +210,7 @@ impl StandInService {
                         copies: false,
                         searchable: false,
                     },
+                    listing: None,
                     room,
                     standing: PageStanding::Unpublished,
                     draft: None,

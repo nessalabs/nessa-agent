@@ -51,7 +51,7 @@ function NewLink({ sharing, page, onDone }: Omit<ModeAskProps, "people">) {
   const { pageId, name, change: over } = page
   const link = linkToSend(page)
   const [before] = useState(link)
-  const isReplaced = link !== before
+  const isReplaced = link !== undefined && link !== before
   useEffect(() => {
     if (isReplaced) onDone()
   }, [isReplaced, onDone])
@@ -172,6 +172,7 @@ function GoPublic({ sharing, page, onDone }: Omit<ModeAskProps, "people">) {
       }
     >
       <p className="publish-lead">
+        {page.access === "link" ? "The link you have now stops working. " : ""}
         {kind === "doc"
           ? "Anyone will be able to read it, without an account. Comments stay private, and only people you add can edit."
           : "Anyone will be able to open it, without an account, and read its code."}{" "}

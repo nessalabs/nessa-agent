@@ -178,7 +178,10 @@ impl AccountKeys {
             return Ok(None);
         };
         let copies = here.line.ask(self.world.copies.of_key(key)).await?;
-        let older_locks: Vec<_> = older.iter().map(lock_of).collect();
+        let older_locks: Vec<_> = match newest.r#use {
+            KeyUse::Copy => older.iter().map(lock_of).collect(),
+            KeyUse::Page => Vec::new(),
+        };
         let earlier = here.now.earlier();
         let unread: Vec<_> = here.now.own.unread().collect();
         let wanted = Wanted {
@@ -265,10 +268,6 @@ impl AccountKeys {
             Step::RemoveKeyVersion { version } => {
                 let removed = self.remove_version(on, here, versions, version).await;
                 versions.retain(|one| one.key.version != version);
-                let in_use = AccountKeyProblem::Service(KeyServiceProblem::KeyInUse);
-                if planned.r#use == KeyUse::Page && removed == Err(in_use) {
-                    return Ok(false);
-                }
                 removed?;
             }
             Step::AddServers => {

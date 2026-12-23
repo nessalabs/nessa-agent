@@ -101,8 +101,8 @@ stateDiagram-v2
   Required scenarios: unlock-to-read, unlock-after-a-press, unlock-and-retry, unlock-in-the-builders, unlock-in-the-window, unlock-in-the-window-webkit
 - **PAGEUI-012**: An address that is being typed stays in its field while another tab of the box or of the page's settings shows.
   Required scenarios: typed-email-stays
-- **PAGEUI-013**: A page can be open to anyone with its link. The box says what that means before the press, shows that link in place of the address, copies it whole, and shows it without its key. "New link" says first that the link people have stops working. When the link can't be read, the box says so and never offers the address in its place, because the address opens nothing. A link page offers no copies.
-  Required scenarios: first-by-link, make-link-only, new-link, link-not-here, a-page-opens-by-its-link-and-leaves-only-locked
+- **PAGEUI-013**: A page can be open to anyone with its link. The box says what that means before the press, shows that link in place of the address, copies it whole, and shows it without its key. "New link" says first that the link people have stops working. When the link can't be read, the box says so and never offers the address in its place, because the address opens nothing. A link page offers no copies, and no opens, which the cloud counts only for public pages. Making the page public says that the link stops working.
+  Required scenarios: first-by-link, make-link-only, new-link, link-ends-with-the-choice, link-not-here, a-page-opens-by-its-link-and-leaves-only-locked
 
 ## Alternatives
 

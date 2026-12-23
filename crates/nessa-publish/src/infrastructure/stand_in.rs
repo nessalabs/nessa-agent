@@ -644,6 +644,7 @@ impl World {
                 copies: false,
                 searchable: false,
             },
+            listing: None,
             room: self.next_id("room"),
             standing: PageStanding::Unpublished,
             draft: None,

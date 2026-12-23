@@ -364,6 +364,11 @@ pub(super) fn first_is_allowed(kind: PageKind, first: &PublishFirst) -> bool {
         Some(AnyoneMay::View) => first.access.opens(),
         Some(AnyoneMay::Edit | AnyoneMay::Comment) => first.access.opens() && kind == PageKind::App,
     };
-    let is_public = first.access.reach() == PageReach::Public;
-    anyone_may && (is_public || !first.options.searchable)
+    let options = &first.options;
+    let options_fit = match first.access.reach() {
+        PageReach::Public => true,
+        PageReach::Link => !options.searchable && !options.copies,
+        PageReach::Private => !options.searchable,
+    };
+    anyone_may && options_fit
 }

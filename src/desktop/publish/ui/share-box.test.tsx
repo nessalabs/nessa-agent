@@ -262,6 +262,13 @@ describe("the Share box", () => {
     expect(isOff("button", "Who can open it: Anyone with the link")).toBe(false)
   })
 
+  it("[PAGEUI-013|test|link-ends-with-the-choice] says that the link stops working before the page goes public", async () => {
+    await opened("page-by-link")
+    await pick("Who can open it", "Everyone")
+    expect(said()).toContain("The link you have now stops working.")
+    expect(changes()).toEqual([])
+  })
+
   it("[PAGEUI-013|test|new-link] makes a new link only when asked, and then shows that one", async () => {
     await opened("page-by-link")
     const before = said()

@@ -51,6 +51,44 @@ async fn spec_pagepub_023_only_a_link_only_page_has_a_link() {
 }
 
 #[tokio::test]
+async fn spec_pagepub_023_who_may_not_read_the_artifact_gets_no_link() {
+    let fixture = fixture();
+    let view = fixture.published("plan", Access::Link).await;
+    let (other, pages) = (another_admin(), &fixture.pages);
+    let read = pages.page(&other, &view.page.page).await.unwrap();
+    let list = pages.list(&other, None).await.unwrap();
+    let ask = ask("request_new", &view);
+    let replaced = pages.replace_link(&other, &ask).await.unwrap();
+    for shown in [&read, &list.pages[0], &replaced] {
+        assert_eq!((&shown.link, &shown.title), (&None, &None));
+        assert!(!format!("{shown:?}").contains("Secret"));
+    }
+    assert_ne!(link(&now(&fixture, &view).await), link(&view));
+}
+
+#[tokio::test]
+async fn spec_pagepub_023_a_link_only_page_cannot_be_copied_or_searched() {
+    let fixture = fixture();
+    let view = fixture.published("plan", Access::Link).await;
+    for (request, copies) in [("request_copies", true), ("request_search", false)] {
+        let options = PageOptions {
+            copies,
+            searchable: !copies,
+        };
+        let mut publish = first(request, "planner", Access::Link);
+        let Want::First(first) = &mut publish.want else {
+            panic!("not a first publish");
+        };
+        first.options = options.clone();
+        let refused = fixture.pages.publish(&caller(), &publish).await;
+        assert_eq!(refused.unwrap_err(), PageProblem::InvalidRequest);
+        let ask = ask(&format!("{request}_later"), &view);
+        let refused = fixture.pages.set_options(&caller(), &ask, &options).await;
+        assert_eq!(refused.unwrap_err(), PageProblem::InvalidRequest);
+    }
+}
+
+#[tokio::test]
 async fn spec_pagepub_023_a_link_that_cannot_be_read_hides_no_page() {
     let fixture = fixture();
     let view = fixture.published("plan", Access::Link).await;
