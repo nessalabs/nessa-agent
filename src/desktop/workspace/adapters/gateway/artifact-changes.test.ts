@@ -122,6 +122,28 @@ describe("an artifact followed by itself", () => {
     expect(waits).toEqual([])
   })
 
+  it("[ARTIFACT-023|test|heard-through-its-chat] a guest, who may not follow it, still hears what its chat tells and does not ask again", async () => {
+    const { hub, opened, waits, answers } = gateway()
+    answers(async () => {
+      throw new NessaRpcError("forbidden", "No.")
+    })
+    const gatewayId = "guest:k.1"
+    const heard: ArtifactChange[] = []
+    const key = artifactIn(qualifyEntityId(gatewayId, conversationId), artifactId)
+    hub.follow(key, (change) => heard.push(change))
+    await vi.waitFor(() => expect(opened).toHaveLength(1))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(waits).toEqual([])
+    hub.take(gatewayId, {
+      conversationId,
+      artifactId,
+      kind: "comments",
+      version: 1,
+      change: 2,
+    })
+    expect(heard).toEqual([{ kind: "changed", key, change: 2 }])
+  })
+
   it("[ARTIFACT-023|test|renamed] hears the number of every kind of change", async () => {
     const { hub } = gateway()
     const heard: ArtifactChange[] = []

@@ -153,7 +153,10 @@ export { rememberedPins } from "./adapters/storage/remembered-pins"
 export { heldFilesGateway } from "./adapters/gateway/held-files-gateway"
 export { asOutputsClient, outputsGateway } from "./adapters/gateway/outputs-gateway"
 export { artifactsGateway, asArtifactsClient } from "./adapters/gateway/artifacts-gateway"
-export { artifactChangeHub } from "./adapters/gateway/artifact-changes"
+export {
+  artifactChangeHub,
+  type ArtifactChangeHub,
+} from "./adapters/gateway/artifact-changes"
 export { createArtifactDrafts } from "./application/artifact-drafts"
 export { draftStoreHere } from "./adapters/storage/artifact-draft-store"
 export * from "./adapters/store/commands"

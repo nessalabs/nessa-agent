@@ -41,6 +41,10 @@ export function artifactChangeOf(
 }
 
 const isGone = (code: string | undefined) => code === "artifact_not_found"
+const notFollowable: ReadonlySet<string | undefined> = new Set([
+  "forbidden",
+  "invalid_request",
+])
 
 export function artifactChangeHub(ports: ArtifactFollowPorts): ArtifactChangeHub {
   const listeners = new Map<string, Set<Listener>>()
@@ -59,6 +63,7 @@ export function artifactChangeHub(ports: ArtifactFollowPorts): ArtifactChangeHub
     const ended = (code: string | undefined) => {
       if (signal.aborted) return
       if (isGone(code)) return tell({ kind: "removed", key })
+      if (notFollowable.has(code)) return
       stopWaiting = ports.after(wait, () => void begin())
       wait = Math.min(wait * 2, longestFollowWaitMs)
     }

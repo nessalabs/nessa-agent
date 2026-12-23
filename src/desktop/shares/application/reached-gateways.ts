@@ -82,7 +82,7 @@ export interface ReachedPorts<S, W extends GuestSource> {
   /** Whether a session is still open: a closed one is not lent, and a source waits for the next. */
   open(session: S): boolean
   /** A guest-only source for one gateway, connecting to its live session. */
-  source(gatewayKey: string, connect: () => Promise<S>): W
+  source(gatewayId: string, connect: () => Promise<S>): W
   /**
    * The reach's session as a source may hold it: the reach alone ends it, so
    * the source closing its handle leaves the session open.
@@ -234,7 +234,7 @@ export function reachedGateways<S, W extends GuestSource>(
       let kept = sources.get(gateway.gatewayKey)
       if (!kept) {
         const source = ports.source(
-          gateway.gatewayKey,
+          reachedGatewayId(gateway.gatewayKey, gateway.route),
           connect(gateway.gatewayKey, gateway.route),
         )
         const off = source.onGuestRefused(() => ask(gateway.gatewayKey))
