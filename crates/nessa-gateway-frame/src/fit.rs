@@ -71,12 +71,12 @@ mod tests {
     #[test]
     fn a_page_ends_where_the_room_does_and_a_row_that_never_fits_is_refused() {
         let rows = || vec![("a".into(), "xx"), ("b".into(), "xx"), ("c".into(), "xx")];
-        assert_eq!(page(rows(), None, 9, 21), Some((vec!["xx"; 3], None)));
+        assert_eq!(page(rows(), None, 9, 20), Some((vec!["xx"; 3], None)));
         assert_eq!(
-            page(rows(), None, 9, 16),
+            page(rows(), None, 9, 19),
             Some((vec!["xx"], Some("a".into())))
         );
-        assert_eq!(page(rows(), None, 9, 15), None);
+        assert_eq!(page(rows(), None, 9, 14), None);
     }
 
     #[test]
