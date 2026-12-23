@@ -14,7 +14,6 @@
 //! MCP client (`nessa mcp`), through the one path agents' window tools take
 //! (`ConversationService::control_window`):
 //!
-use super::owners::{within_frame, FRAME_ROOM};
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::conversation::application::{
@@ -26,6 +25,7 @@ use crate::conversation::domain::{
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::PrincipalId;
+use nessa_gateway_frame::fit;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
     WorkspaceAction, WorkspaceActionKind, WorkspaceAnswerOutcome, WorkspaceAnswerParams,
@@ -36,6 +36,7 @@ use nessa_protocol::product::generated::{
     WorkspacePublishResult, WorkspaceReadResult, WorkspaceShowing, WorkspaceView, WorkspaceWidget,
     WorkspaceWindow as WireWindow,
 };
+use nessa_protocol::protocol::LISTED_ROOM_BYTES as FRAME_ROOM;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_types::app_identity::{AppViewId, ExtensionAppId};
 
@@ -128,7 +129,7 @@ pub(super) async fn read(
                     window: wire_window(&open.window),
                 })
                 .collect();
-            let (windows, complete) = within_frame(open, usize::MAX, FRAME_ROOM);
+            let (windows, complete) = fit(open, usize::MAX, FRAME_ROOM);
             success(&frame.id, &WorkspaceReadResult { windows, complete })
         }
         Err(error) => super::conversation::conversation_failure(&frame.id, error),

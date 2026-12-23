@@ -230,6 +230,22 @@ pub enum PeerAuditRecord {
     },
 }
 
+impl PeerAuditRecord {
+    pub const fn operation(&self) -> &Uuid {
+        match self {
+            Self::EnrollRequested { operation, .. }
+            | Self::EnrollFinished { operation, .. }
+            | Self::ForgetRequested { operation, .. }
+            | Self::ForgetFinished { operation, .. }
+            | Self::RelayRequested { operation, .. }
+            | Self::RelayFinished { operation, .. }
+            | Self::FollowRequested { operation, .. }
+            | Self::FollowFinished { operation, .. }
+            | Self::PollerChanged { operation, .. } => operation,
+        }
+    }
+}
+
 /// The bounded future an audit port answers with. It does not borrow the
 /// audit: [`PeerAudit::record`] has already handed the record over.
 pub type PeerAuditFuture<'a> =

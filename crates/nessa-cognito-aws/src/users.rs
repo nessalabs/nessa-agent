@@ -66,6 +66,14 @@ fn refused(refusal: Refusal) -> HostedPeopleError {
     }
 }
 
+fn after_a_change(refusal: Refusal) -> HostedPeopleError {
+    match refused(refusal) {
+        HostedPeopleError::Unavailable => {}
+        error => tracing::warn!(?error, "the user pool refused the second half of a change"),
+    }
+    HostedPeopleError::Unavailable
+}
+
 fn too_many(what: &str) -> Refusal {
     Refusal::Unavailable(format!(
         "{what} did not end within {MAX_PAGES} pages of {PAGE_USERS}"
@@ -226,9 +234,11 @@ impl CognitoUsers {
         created(&self.calls.call("AdminCreateUser", &ask).await?)
     }
 
-    async fn send_again(&self, user: &PoolUser) -> Result<(), Refusal> {
+    async fn send_again(&self, user: &PoolUser) -> Result<(), HostedPeopleError> {
         if !user.enabled {
-            self.change("AdminEnableUser", &user.username).await?;
+            self.change("AdminEnableUser", &user.username)
+                .await
+                .map_err(refused)?;
         }
         let ask = json!({
             "UserPoolId": self.pool,
@@ -236,7 +246,13 @@ impl CognitoUsers {
             "MessageAction": "RESEND",
             "DesiredDeliveryMediums": ["EMAIL"],
         });
-        self.calls.call("AdminCreateUser", &ask).await.map(drop)
+        let refusal: fn(Refusal) -> HostedPeopleError = if user.enabled {
+            refused
+        } else {
+            after_a_change
+        };
+        let sent = self.calls.call("AdminCreateUser", &ask).await;
+        sent.map(drop).map_err(refusal)
     }
 
     async fn invite_person(&self, request: &InviteRequest) -> Result<String, HostedPeopleError> {
@@ -254,7 +270,7 @@ impl CognitoUsers {
         let user = match (holding.pop(), holding.is_empty()) {
             (None, _) => self.create(request, email).await.map_err(refused)?,
             (Some(user), true) if user.is_invited() => {
-                self.send_again(&user).await.map_err(refused)?;
+                self.send_again(&user).await?;
                 user
             }
             (Some(_), _) => return Err(HostedPeopleError::Conflict),
@@ -262,7 +278,9 @@ impl CognitoUsers {
         if !is_plain_subject(&user.subject) {
             return Err(HostedPeopleError::Unavailable);
         }
-        self.give_role(&user, request.role).await.map_err(refused)?;
+        self.give_role(&user, request.role)
+            .await
+            .map_err(after_a_change)?;
         Ok(user.subject)
     }
 
@@ -302,17 +320,17 @@ impl CognitoUsers {
         let held = match self.by_subject(subject).await {
             Ok(held) => held,
             Err(HostedPeopleError::NotFound) => return Ok(()),
-            Err(other) => return Err(other),
+            Err(_) => return Err(HostedPeopleError::Unavailable),
         };
         if !held.is_invited() {
             self.change("AdminEnableUser", &held.username)
                 .await
-                .map_err(refused)?;
+                .map_err(after_a_change)?;
             return Err(HostedPeopleError::Conflict);
         }
         match self.change("AdminDeleteUser", &held.username).await {
             Ok(()) | Err(Refusal::NoSuchUser) => Ok(()),
-            Err(other) => Err(refused(other)),
+            Err(other) => Err(after_a_change(other)),
         }
     }
 
@@ -342,7 +360,7 @@ impl CognitoUsers {
             .map_err(refused)?;
         self.change("AdminUserGlobalSignOut", &user.username)
             .await
-            .map_err(refused)
+            .map_err(after_a_change)
     }
 
     async fn restore_person(
@@ -357,7 +375,7 @@ impl CognitoUsers {
         self.give_role(&user, role).await.map_err(refused)?;
         self.change("AdminEnableUser", &user.username)
             .await
-            .map_err(refused)
+            .map_err(after_a_change)
     }
 
     async fn change_role(

@@ -153,7 +153,12 @@ class Call {
     this.stopWatching()
     let sent: Sent
     try {
-      sent = sender.send(this.method, this.params, (news) => this.hear(news, send))
+      sent = sender.send(
+        this.method,
+        this.params,
+        (news) => this.hear(news, send),
+        this.atLeastMs(),
+      )
     } catch (cause) {
       this.release()
       this.reject(cause)
@@ -162,6 +167,10 @@ class Call {
     if (this.state.phase !== "sent" || this.state.sends !== send) return sent.forget()
     this.sent = sent
     this.runId = sent.runId
+  }
+
+  private atLeastMs(): number | undefined {
+    return this.timeoutMs > this.parts.timeoutMs ? Math.ceil(this.timeoutMs) : undefined
   }
 
   private hear(news: SendNews, send: number): void {

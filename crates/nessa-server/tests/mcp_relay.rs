@@ -58,10 +58,10 @@ async fn serve(directory: &Path, server: &StdioMcpServer) -> (PathBuf, StandInGr
     )
     .unwrap();
     let listener = bind(&socket).await.unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new("conversation").unwrap());
     let token = grant.environment()[0].1.clone();
-    tokio::spawn(Arc::new(Relay::new(servers, grants, key())).listen(listener));
+    tokio::spawn(Arc::new(Relay::new(Arc::new(servers), grants, key())).listen(listener));
     (socket, grant, token)
 }
 

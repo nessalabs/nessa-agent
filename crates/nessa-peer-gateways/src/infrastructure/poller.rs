@@ -84,6 +84,7 @@ use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::pairing::socket::WAKE_TICK;
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_protocol::relay::RelayRefusal;
+use nessa_telemetry::Run;
 use nessa_timer::clock;
 #[cfg(any(test, feature = "test-support"))]
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -317,7 +318,7 @@ impl PeerPoller {
         Self {
             stop,
             commands,
-            task: tokio::spawn(poller.run()),
+            task: tokio::spawn(nessa_telemetry::background("linked_gateways", poller.run())),
             #[cfg(any(test, feature = "test-support"))]
             lists,
         }
@@ -440,9 +441,10 @@ impl Poller {
             let reads = Arc::clone(&self.reads);
             let key = *key;
             let early = due.start(now);
-            let handle = self
-                .running
-                .spawn(async move { shared.cycle(key, reads, permit, early).await });
+            let handle = self.running.spawn(
+                Run::of_work("linked_gateways")
+                    .carry(async move { shared.cycle(key, reads, permit, early).await }),
+            );
             self.running_keys.insert(handle.id(), key);
         }
     }
@@ -525,7 +527,7 @@ impl Poller {
         #[cfg(any(test, feature = "test-support"))]
         self.lists.fetch_add(1, Ordering::Relaxed);
         let records = self.shared.commands.records().clone();
-        let listed = tokio::task::spawn_blocking(move || records.list()).await;
+        let listed = nessa_telemetry::blocking(move || records.list()).await;
         let Ok(Ok(entries)) = listed else {
             tracing::warn!("peer gateway records could not be listed");
             return None;
@@ -723,7 +725,7 @@ impl Shared {
         // Forgotten, ended or replaced since the listing: what is read is
         // what the record says now, under the turn.
         let records = self.commands.records().clone();
-        let record = match tokio::task::spawn_blocking(move || records.get(&key)).await {
+        let record = match nessa_telemetry::blocking(move || records.get(&key)).await {
             Ok(Ok(Some(PeerEntry::Readable(record)))) if record.phase() != &PeerPhase::Revoked => {
                 record
             }
@@ -865,7 +867,7 @@ impl Shared {
     ) -> bool {
         let before = self.commands.holding(key).await;
         let records = self.commands.records().clone();
-        let recovered = tokio::task::spawn_blocking(move || records.reconcile_follow(&key)).await;
+        let recovered = nessa_telemetry::blocking(move || records.reconcile_follow(&key)).await;
         let Ok(Ok(recovered)) = recovered else {
             return false;
         };
@@ -1008,7 +1010,7 @@ impl Shared {
     ) {
         let before = self.commands.holding(key).await;
         let records = self.commands.records().clone();
-        let removed = tokio::task::spawn_blocking(move || records.remove_cache(&key)).await;
+        let removed = nessa_telemetry::blocking(move || records.remove_cache(&key)).await;
         let after = self.commands.holding(key).await;
         let outcome = match removed {
             Ok(Ok(())) => Ok(()),
@@ -1592,7 +1594,7 @@ fn spawn_read(
     read: impl FnOnce(&mut Vec<String>) -> FinishedRead + Send + 'static,
 ) -> (JoinHandle<FinishedRead>, Withdrawn) {
     let withdrawn = Arc::new(Mutex::new(Vec::new()));
-    let work = tokio::task::spawn_blocking({
+    let work = nessa_telemetry::blocking({
         let withdrawn = withdrawn.clone();
         move || read(&mut withdrawn.lock().unwrap_or_else(PoisonError::into_inner))
     });

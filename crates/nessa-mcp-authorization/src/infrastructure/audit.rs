@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use nessa_local_storage::physical_operation::Worker;
+use nessa_telemetry::{Fact, Run};
 
 use async_trait::async_trait;
 
@@ -51,7 +52,12 @@ impl AuthorizationAudit for FileAuthorizationAudit {
         let record = record.clone();
         #[cfg(test)]
         let record = self.probe.clone_input(|| record.clone());
-        let operation = move || state.record(&record);
+        let run = Run::here();
+        let operation = move || {
+            state.record(&record)?;
+            run.raise(fact(&record));
+            Ok(())
+        };
         #[cfg(test)]
         let operation = self.probe.wrap(operation);
         permit.submit(operation).await.map_err(|_| AuditFailure)?
@@ -73,11 +79,37 @@ impl TeamCredentialAudit for FileAuthorizationAudit {
         .map_err(|_| AuditFailure)?;
         let permit = self.worker.admit().await.map_err(|_| AuditFailure)?;
         let state = self.state.clone();
+        let (run, fact) = (Run::here(), team_fact(record));
         permit
-            .submit(move || state.line(&line))
+            .submit(move || {
+                state.line(&line)?;
+                run.raise(fact.clone());
+                Ok(())
+            })
             .await
             .map_err(|_| AuditFailure)?
     }
+}
+
+fn fact(record: &AuthAuditRecord) -> Fact {
+    Fact::new(if record.intent {
+        "tool_sign_in.step_requested"
+    } else {
+        "tool_sign_in.step_ended"
+    })
+    .word("act", record.action)
+    .id("server", &record.server.to_string())
+    .id("phase", &record.phase)
+}
+
+fn team_fact(record: &TeamAuditRecord) -> Fact {
+    Fact::new(if record.intent {
+        "team_sign_in.step_requested"
+    } else {
+        "team_sign_in.step_ended"
+    })
+    .word("act", record.action)
+    .word("outcome", record.outcome)
 }
 
 impl AuditState {

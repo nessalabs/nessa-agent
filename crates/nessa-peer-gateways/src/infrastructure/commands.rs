@@ -947,7 +947,7 @@ impl PeerCommands {
         };
         let before = state_of(&found);
         let records = self.records.clone();
-        let removed = tokio::task::spawn_blocking(move || records.forget(&key))
+        let removed = nessa_telemetry::blocking(move || records.forget(&key))
             .await
             .unwrap_or(Err(ForgetFailure::Record(PrivateStateError::Unavailable)));
         let (after, outcome) = match removed {
@@ -1029,7 +1029,7 @@ impl PeerCommands {
         };
         let records = self.records.clone();
         let rule_for_store = rule.clone();
-        let applied = tokio::task::spawn_blocking(move || {
+        let applied = nessa_telemetry::blocking(move || {
             let entry = records.get(&key).map_err(FollowFailure::Storage)?;
             let state = entry.as_ref().map(state_of);
             let result = records.apply_follow(&key, &rule_for_store)?;
@@ -1038,7 +1038,7 @@ impl PeerCommands {
         .await
         .unwrap_or(Err(FollowFailure::Storage(PrivateStateError::Unavailable)));
         let records = self.records.clone();
-        let loaded = tokio::task::spawn_blocking(move || records.load_follow(&key))
+        let loaded = nessa_telemetry::blocking(move || records.load_follow(&key))
             .await
             .unwrap_or(Err(PrivateStateError::Unavailable));
         let stored = match &loaded {
@@ -1178,7 +1178,7 @@ impl PeerCommands {
             Err(refused) => return (Err(refused), not_read),
         };
         let records = self.records.clone();
-        let set = tokio::task::spawn_blocking(move || records.set_relay(&key, relay))
+        let set = nessa_telemetry::blocking(move || records.set_relay(&key, relay))
             .await
             .unwrap_or(Err(PrivateStateError::Unavailable));
         match set {
@@ -1375,7 +1375,7 @@ impl PeerCommands {
     /// there, each `Unknown` when storage cannot say.
     pub(super) async fn holding(&self, key: DeviceKey) -> PeerHolding {
         let records = self.records.clone();
-        tokio::task::spawn_blocking(move || PeerHolding {
+        nessa_telemetry::blocking(move || PeerHolding {
             record: match records.get(&key) {
                 Ok(Some(entry)) => state_of(&entry),
                 Ok(None) => PeerState::Absent,
@@ -1525,7 +1525,7 @@ impl PeerCommands {
         work: impl FnOnce(&PeerRecords) -> Result<T, PrivateStateError> + Send + 'static,
     ) -> Result<T, PeerError> {
         let records = self.records.clone();
-        tokio::task::spawn_blocking(move || work(&records))
+        nessa_telemetry::blocking(move || work(&records))
             .await
             .map_err(|_| PeerError::Unavailable)?
             .map_err(|_| PeerError::Unavailable)
