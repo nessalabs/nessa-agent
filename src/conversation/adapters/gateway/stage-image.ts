@@ -6,19 +6,20 @@
  */
 import {
   asImageAttachment,
+  CallFailed,
   IMAGE_ATTACHMENT_TYPES,
   MAX_IMAGE_ATTACHMENT_BYTES,
-  NessaAttachmentError,
-  type AttachmentApi,
+  ProductMethod,
+  refusalCode,
+  storedAttachment,
+  type ClientFiles,
+  type ClientGroups,
   type AttachmentBeginRefusal,
+  type UploadRefusalCode,
   type StoredAttachment,
   type UploadedFileAttachment,
 } from "@nessa/client/internal"
-import {
-  AttachmentStagingError,
-  ConversationUnavailableError,
-  type UploadedFile,
-} from "../../application/ports"
+import { AttachmentStagingError, type UploadedFile } from "../../application/ports"
 import type { ImageReference } from "../../model"
 
 /**
@@ -30,81 +31,63 @@ import type { ImageReference } from "../../model"
  */
 export const BUSY_RETRY_DELAYS_MS: readonly number[] = [1000, 2000, 4000]
 
-/** Why the gateway declined to issue a ticket, as what the panel can do about it. */
-function beginFailure(refusal: AttachmentBeginRefusal | undefined) {
-  switch (refusal) {
-    // Room frees as tickets are used or expire, and "temporarily" means it.
-    case "attachment_capacity":
-    case "temporarily_unavailable":
-      return "busy" as const
-    // Nothing was wrong with the bytes: the gateway could not keep or record
-    // them, has no agent configured, or lost the conversation it was asked about.
-    case "attachment_storage_unavailable":
-    case "storage_unavailable":
-    case "audit_unavailable":
-    case "agent_not_configured":
-    case "conversation_not_found":
-      return "unavailable" as const
-    case "image_input_unsupported":
-      return "image-input-unsupported" as const
-    // Deleted, here or on another surface: nothing is ever added to it again.
-    case "conversation_deleted":
-      return "conversation-deleted" as const
-    case "invalid_request":
-    case "unexpected":
-    case undefined:
-      return "rejected" as const
+export type UploadingClient = {
+  readonly calls: {
+    readonly sessions: Pick<ClientGroups["sessions"], "beginAttachmentUpload">
   }
+  readonly files: Pick<ClientFiles, "upload">
 }
 
-/**
- * The client's staging codes, as one of the reasons a tile can show — see
- * {@link UploadFailure} for what each of those means.
- *
- * The translation is what this owns: the gateway's verdicts on an image and on
- * an agent keep their own meaning, and everything time or a second attempt may
- * cure is told apart from a refusal. Exhaustive over the client's codes, so a
- * code added there does not compile here until somebody decides what the panel
- * says about it.
- */
+type StagingFailure = AttachmentStagingError["reason"]
+
+type RefusalCode = UploadRefusalCode | Exclude<AttachmentBeginRefusal, "unexpected">
+
+const refusals: Readonly<Record<RefusalCode, StagingFailure>> = {
+  attachment_capacity: "busy",
+  temporarily_unavailable: "busy",
+  attachment_storage_unavailable: "unavailable",
+  storage_unavailable: "unavailable",
+  audit_unavailable: "unavailable",
+  agent_not_configured: "unavailable",
+  conversation_not_found: "unavailable",
+  ticket_invalid: "unavailable",
+  conversation_deleted: "conversation-deleted",
+  image_input_unsupported: "image-input-unsupported",
+  unsupported_image: "unsupported-image",
+  image_too_large: "too-large",
+  upload_interrupted: "interrupted",
+  upload_timeout: "interrupted",
+  attachment_not_kept: "interrupted",
+  upload_unresolved: "interrupted",
+  size_mismatch: "rejected",
+  digest_mismatch: "rejected",
+  invalid_request: "rejected",
+}
+
+const callFailures: Readonly<Record<CallFailed["reason"], StagingFailure>> = {
+  cancelled: "interrupted",
+  timed_out: "interrupted",
+  lost: "unavailable",
+  not_connected: "unavailable",
+  too_large: "rejected",
+  unreadable: "rejected",
+}
+
 function stagingFailure(error: unknown): AttachmentStagingError {
-  if (error instanceof ConversationUnavailableError)
+  const code = refusalCode(error)
+  if (code !== undefined)
+    return new AttachmentStagingError(
+      Object.hasOwn(refusals, code) ? refusals[code as RefusalCode] : "rejected",
+      error,
+    )
+  if (
+    error instanceof CallFailed &&
+    error.reason === "timed_out" &&
+    error.method === ProductMethod.AttachmentBegin
+  )
     return new AttachmentStagingError("unavailable", error)
-  if (error instanceof NessaAttachmentError) {
-    switch (error.code) {
-      case "unsupported_image":
-        return new AttachmentStagingError("unsupported-image", error)
-      case "image_too_large":
-        return new AttachmentStagingError("too-large", error)
-      case "image_input_unsupported":
-        return new AttachmentStagingError("image-input-unsupported", error)
-      case "temporarily_unavailable":
-        return new AttachmentStagingError("busy", error)
-      // Two of these are the gateway's doing and not the file's:
-      // `attachment_not_kept` is a conversation that let go of its files while
-      // this one was arriving, and `upload_unresolved` is the gateway's own work
-      // stopping without an answer. Uploading again is the whole remedy for both.
-      case "upload_interrupted":
-      case "upload_timeout":
-      case "attachment_not_kept":
-      case "upload_unresolved":
-      case "aborted":
-        return new AttachmentStagingError("interrupted", error)
-      case "unreachable":
-      case "storage_unavailable":
-      case "audit_unavailable":
-      case "ticket_invalid":
-        return new AttachmentStagingError("unavailable", error)
-      case "begin_refused":
-        return new AttachmentStagingError(beginFailure(error.refusal), error)
-      case "size_mismatch":
-      case "digest_mismatch":
-      case "unexpected_response":
-        return new AttachmentStagingError("rejected", error)
-    }
-  }
-  // The client refusing its own arguments: these bytes cannot be described to
-  // the gateway at all, which trying again will not change.
+  if (error instanceof CallFailed)
+    return new AttachmentStagingError(callFailures[error.reason], error)
   if (error instanceof TypeError) return new AttachmentStagingError("rejected", error)
   return new AttachmentStagingError("unavailable", error)
 }
@@ -141,35 +124,28 @@ type StagingOptions = {
  * {@link AttachmentStagingError}, whatever went wrong.
  */
 async function stageStored(
-  attachments: () => Pick<AttachmentApi, "begin" | "upload">,
+  client: () => UploadingClient,
   conversationId: string,
   file: UploadedFile,
   bytes: Blob,
   { signal, wait }: StagingOptions,
 ): Promise<StoredAttachment> {
   try {
-    // No longer wanted while its bytes were read: no ticket is taken for it.
     if (signal.aborted) throw new AttachmentStagingError("interrupted")
-    const beginning = await attachments().begin(conversationId, file)
-    // Either way the reference is the gateway's. The digest in `file` only
-    // identified the upload; it is never what a message names.
-    // The conversation already holds these bytes: nothing to send, no
-    // ticket to send it with, and the reference comes with the answer.
-    if (beginning.state === "stored") return beginning.stored
+    const { digest, mimeType, size } = file
+    const beginning = await client().calls.sessions.beginAttachmentUpload(
+      { conversationId, digest, mimeType, size },
+      { signal },
+    )
+    const { ticket, digest: held, mimeType: heldAs, size: heldSize } = beginning
+    if (ticket === null)
+      return storedAttachment({ digest: held, mimeType: heldAs, size: heldSize })
     for (let attempt = 0; ; attempt++) {
       try {
-        return await attachments().upload(
-          beginning.ticket,
-          { mimeType: file.mimeType, bytes },
-          { signal },
-        )
+        return await client().files.upload({ ticket, mimeType, bytes }, { signal })
       } catch (error) {
         const delay = BUSY_RETRY_DELAYS_MS[attempt]
-        const busy =
-          error instanceof NessaAttachmentError &&
-          error.code === "temporarily_unavailable"
-        // Only "no room just now" leaves the ticket unspent. Every other
-        // failure ends this attempt; trying again means beginning again.
+        const busy = refusalCode(error) === "temporarily_unavailable"
         if (!busy || delay === undefined || signal.aborted) throw error
         await wait(delay)
       }
@@ -179,23 +155,14 @@ async function stageStored(
   }
 }
 
-/**
- * Upload `bytes` into conversation `conversationId`, which must already exist
- * on the gateway, and answer the reference a message names the image by.
- *
- * `attachments` is asked for the client's attachment API each time it is
- * used, so a session that went while this waited fails as the session gone
- * rather than uploading on a client nobody holds. Rejects with
- * {@link AttachmentStagingError}, whatever went wrong.
- */
 export async function stageImage(
-  attachments: () => Pick<AttachmentApi, "begin" | "upload">,
+  client: () => UploadingClient,
   conversationId: string,
   file: UploadedFile,
   bytes: Blob,
   options: StagingOptions,
 ): Promise<ImageReference> {
-  const stored = await stageStored(attachments, conversationId, file, bytes, options)
+  const stored = await stageStored(client, conversationId, file, bytes, options)
   // Storage keeps any file. A message names only the four image
   // encodings, within the protocol's bound, and this is where that is
   // decided — separately for each of those, because a readable 6 MiB PNG
@@ -215,13 +182,13 @@ export async function stageImage(
  * whatever went wrong.
  */
 export async function stageFile(
-  attachments: () => Pick<AttachmentApi, "begin" | "upload">,
+  client: () => UploadingClient,
   conversationId: string,
   file: UploadedFile & { name: string },
   bytes: Blob,
   options: StagingOptions,
 ): Promise<UploadedFileAttachment> {
   const { name, ...described } = file
-  const stored = await stageStored(attachments, conversationId, described, bytes, options)
+  const stored = await stageStored(client, conversationId, described, bytes, options)
   return { digest: stored.digest, mimeType: stored.mimeType, size: stored.size, name }
 }
