@@ -22,10 +22,14 @@ if [ "$(git rev-parse HEAD)" != "$REVISION" ] || [ -n "$(git status --porcelain 
 fi
 
 ensure_kani() {
-  if ! command -v cargo-kani >/dev/null 2>&1 || ! cargo kani --version 2>/dev/null | grep -q "${KANI_VERSION}"; then
-    cargo install --locked kani-verifier --version "${KANI_VERSION}"
+  local found=""
+  if command -v cargo-kani >/dev/null 2>&1; then
+    found="$(cargo kani --version 2>/dev/null || true)"
   fi
-  if [ ! -d "${HOME}/.kani/kani-${KANI_VERSION}" ]; then
+  if [[ "$found" != *"${KANI_VERSION}"* ]]; then
+    cargo install --locked --force kani-verifier --version "${KANI_VERSION}"
+  fi
+  if [ ! -e "${HOME}/.kani/kani-${KANI_VERSION}/toolchain" ]; then
     cargo kani setup
   fi
 }
