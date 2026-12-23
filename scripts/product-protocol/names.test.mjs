@@ -3,10 +3,11 @@ import test from "node:test"
 import { callsIn, clientCall, namesProblems } from "./names.mjs"
 import {
   namesInput,
-  pairedReadsIn,
+  pairedIn,
   pluginCallsIn,
   pluginMethodsIn,
   policyIn,
+  secondChecksIn,
 } from "./names-input.mjs"
 
 const real = namesInput()
@@ -232,15 +233,16 @@ test("[NAMES-004|test|no-wider-holder] a permission stands for one decision of t
   }, /conversation\.send: .*narrowed must/)
   finds(({ policy }) => delete policy["page.share"], /never permits page\.share/)
   finds(({ names }) => {
-    names.alsoNeeds["page.copy"] = "artifacts:burn"
-  }, /alsoNeeds page\.copy/)
-  finds(
-    ({ pairedReads }) => pairedReads.delete("grants.page"),
-    /paired read grants\.page/,
-  )
+    names.secondChecks["page_builds.rs"]["conversation.write"] = "artifacts:burn"
+  }, /secondChecks page_builds\.rs: artifacts:burn/)
+  finds(({ secondChecks }) => {
+    secondChecks["issues.rs"] = { "owner.surface": true }
+  }, /second check issues\.rs owner\.surface has no row/)
+  finds(({ paired }) => paired.reads.delete("grants.page"), /paired read grants\.page/)
+  finds(({ paired }) => paired.commands.add("issue.read"), /paired command issue\.read/)
   finds(({ names }) => {
-    names.pairedReads.permission = "sessions:peek"
-  }, /pairedReads: sessions:peek is not listed/)
+    names.paired.permission = "sessions:peek"
+  }, /paired: sessions:peek is not listed/)
 })
 
 test("[NAMES-004|test|policy-actions] every action of the policy has a row", () => {
@@ -363,5 +365,8 @@ unless { context.day != "sunday" };
     /with one and with two/,
   )
   assert.throws(() => pluginCallsIn('@id("app_call.x")\npermit ()'), /cannot read/)
-  assert.throws(() => pairedReadsIn(""), /read_access\.rs/)
+  const handler =
+    'admit_grant(state, session, "a.b")\n#[cfg(test)]\nmod tests { admit_grant(s, "c.d") }'
+  assert.deepEqual(secondChecksIn({ "x.rs": handler }), { "x.rs": { "a.b": true } })
+  assert.throws(() => pairedIn(""), /read_access\.rs/)
 })

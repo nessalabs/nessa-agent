@@ -8,7 +8,7 @@
 const adjectives = ["Received", "Saved", "Settled"]
 
 /** Words the rename takes off the wire, wherever they stand in a name. */
-const retiredWords = /conversation|channel|execution|subscri|chat|thread|mimeType|appId/i
+const retiredWords = /conversation|channel|execution|subscri|chat|thread|mimeType|^appId/i
 
 const upper = (word) => word[0].toUpperCase() + word.slice(1)
 const own = (record, key) => (Object.hasOwn(record, key) ? record[key] : undefined)
@@ -345,7 +345,7 @@ function rights({ names, manifest }, add) {
  * NAMES-004: every permission stands for exactly the conditions one or more of
  * today's policy actions have, so the new vocabulary lets no credential do more.
  */
-function holders({ names, manifest, policy, policyActions, pairedReads }, add) {
+function holders({ names, manifest, policy, policyActions, paired, secondChecks }, add) {
   const conditions = new Map()
   for (const [today, row] of Object.entries(names.methods)) {
     const grant = own(manifest.methods, today)?.grant
@@ -368,16 +368,24 @@ function holders({ names, manifest, policy, policyActions, pairedReads }, add) {
     if (known !== rule.conditions)
       add(`${today}: ${row.permission} has methods the policy decides in another way`)
   }
-  for (const [today, permission] of Object.entries(names.alsoNeeds))
-    if (
-      !Object.hasOwn(manifest.methods, today) ||
-      !Object.hasOwn(names.permissions, permission)
+  for (const [file, actions] of Object.entries(names.secondChecks))
+    for (const [action, permission] of Object.entries(actions))
+      if (
+        !Object.hasOwn(names.permissions, permission) &&
+        own(names.policyChecks, action) !== permission
+      )
+        add(`secondChecks ${file}: ${permission} is not listed`)
+  const asked = (checks) =>
+    new Set(
+      Object.entries(checks).flatMap(([file, actions]) =>
+        Object.keys(actions).map((action) => `${file} ${action}`),
+      ),
     )
-      add(`alsoNeeds ${today}: ${permission} is not a method and a permission`)
-  const paired = names.pairedReads
-  if (!Object.hasOwn(names.permissions, paired.permission))
-    add(`pairedReads: ${paired.permission} is not listed`)
-  differences(new Set(paired.methods), pairedReads, "paired read", add)
+  differences(asked(names.secondChecks), asked(secondChecks), "second check", add)
+  if (!Object.hasOwn(names.permissions, names.paired.permission))
+    add(`paired: ${names.paired.permission} is not listed`)
+  differences(new Set(names.paired.reads), paired.reads, "paired read", add)
+  differences(new Set(names.paired.commands), paired.commands, "paired command", add)
   const grants = new Set(Object.values(manifest.methods).map(({ grant }) => grant))
   for (const action of policyActions)
     if (!grants.has(action) && !Object.hasOwn(names.policyChecks, action))

@@ -82,11 +82,28 @@ export function pluginCallsIn(policies) {
   return calls
 }
 
-/** What a paired gateway may read beyond its grant, from the code that decides. */
-export function pairedReadsIn(source) {
-  const list = /fn admit_paired_read[\s\S]*?matches!\(\s*method,([\s\S]*?)\)/.exec(source)
-  if (!list) throw new Error("read_access.rs no longer has the list of paired reads")
-  return new Set([...list[1].matchAll(/"([^"]+)"/g)].map(([, method]) => method))
+/** What a paired gateway reaches with its reading grant, from the code that decides. */
+export function pairedIn(source) {
+  const listed = (pattern) => {
+    const list = pattern.exec(source)?.[1]
+    if (!list) throw new Error("read_access.rs no longer has the lists of paired calls")
+    return new Set([...list.matchAll(/"([^"]+)"/g)].map(([, method]) => method))
+  }
+  return {
+    reads: listed(/fn admit_paired_read[\s\S]*?matches!\(\s*method,([\s\S]*?)\)/),
+    commands: listed(/fn paired_action[\s\S]*?\{([\s\S]*?)_ => AccessAction::Write/),
+  }
+}
+
+/** The policy actions a handler asks for besides its method's own, by file. */
+export function secondChecksIn(sources) {
+  const found = {}
+  for (const [file, source] of Object.entries(sources))
+    for (const [, action] of source
+      .split(/#\[cfg\(test\)\]\s*mod /)[0]
+      .matchAll(/admit_grant\(\s*[^";)]*?"([^"]+)"/g))
+      (found[file] ??= {})[action] = true
+  return found
 }
 
 /** The table and everything it must agree with, as this checkout has it. */
@@ -104,7 +121,14 @@ export function namesInput() {
     policyActions: Object.keys(json(`${cedar}/schema.json`).Nessa.actions),
     policy: policyIn(policies),
     pluginCalls: pluginCallsIn(policies),
-    pairedReads: pairedReadsIn(read(`${product}/read_access.rs`)),
+    paired: pairedIn(read(`${product}/read_access.rs`)),
+    secondChecks: secondChecksIn(
+      Object.fromEntries(
+        readdirSync(`${root}${product}`)
+          .filter((file) => file.endsWith(".rs") && file !== "socket.rs")
+          .map((file) => [file, read(`${product}/${file}`)]),
+      ),
+    ),
     programs: [
       ...programsIn("packages/nessa-client/examples"),
       ...programsIn("crates/nessa-app-package/shipped"),

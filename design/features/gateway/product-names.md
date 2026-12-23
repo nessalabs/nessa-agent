@@ -70,7 +70,7 @@ A plugin asks in the same words as everything else in Nessa, `<what>:read` or
 | `sessions:read` | Read its own sessions and those of its project | `list`, `read`, `subscribe` |
 | `sessions:write` | Start sessions, send to its own and stop them | `create`, `send`, `stop` |
 | `allSessions:read` | The same reading, in every session of the person | `readOthers` |
-| `allSessions:write` | The same changes in every session of the person, and copying one with `sessions.fork` | `allChats`, together with `allSessions:read` |
+| `allSessions:write` | The same changes in every session of the person, those with full access to the computer included. Start sessions in any project and with full access. With `allSessions:read`, copy one with `sessions.fork` | `allChats`, which gives both |
 | `issues:read`, `issues:write` | Issues of its own project | `issues` |
 | `allIssues:read`, `allIssues:write` | With the two above: issues of every project | `allIssues`, together with `issues` |
 | `artifacts:write` | Save artifacts under the plugin's name | `artifacts` |
@@ -82,11 +82,11 @@ A plugin asks in the same words as everything else in Nessa, `<what>:read` or
 - Three permissions become one, twice. A plugin that may only start sessions
   today could also send to them and stop them, and one that may only list its
   sessions could also read them. So every installed plugin asks the person
-  again; no old yes is carried over. `pluginGains` in the table lists exactly
-  what each old permission would gain, and the check holds that list.
+  again; no old yes is carried over. `pluginGains` in the table lists the calls
+  each old permission would gain, and the check holds that list.
 - Starting a session in the plugin's own project, or an agent on an issue,
   needs `tabs` as well today. That moves to `sessions:write`, where a person
-  would look for it.
+  would look for it, so `tabs:write` alone no longer allows it.
 - `github` goes away. A plugin can ask for it today, and nothing honours it.
 
 ### When a call is refused
@@ -151,6 +151,7 @@ rule, so nobody chooses it.
 | --- | --- |
 | Ids | `sessionId`, `projectId`, `turnId`, `issueId`: the thing, then `Id` |
 | A guard against an old copy | `ifRevision`, with the `revision` that was read. Another guard is `if` and what it guards: `ifName`, `ifDraft` |
+| Two counts that differ | `revision` counts changes. `version` names one saved state of a file |
 | Pages of a list | `after` and `limit` in, `items` and `next` out |
 | Where a change stands, to follow on from | `place` |
 | A moment | `…AtMs` or `…AtSeconds`, because today both units are called `…At` |
@@ -210,14 +211,18 @@ Holding is said, never guessed: `sessions:write` does not include
 No credential can do more after the rename. Each new permission stands for one
 decision of today's policy: the same grant, the same conditions, the same
 exceptions. One can do less: the list of people in an enterprise goes with the
-other reads of the organization, so a paired gateway no longer has it.
+other reads of the organization, so a credential given only
+`conversation.read`, such as an integration's, no longer has it.
 
 Two rules stay beside the permissions, because they decide more than a name can:
 
-- A paired gateway holds only the reading ones, `sessions:history` among them.
-  Inside what it was given, a rule of its own lets it read and use sessions with
-  that. It never gets `sessions:read`. `pairedReads` lists the 11 calls.
-- Five calls ask for a second permission. `alsoNeeds` lists them.
+- A paired gateway holds `sessions:history` and the other names for what
+  `conversation.read` gives today. Inside what it was granted, a rule of its own
+  lets it read and use sessions with that. It never gets `sessions:read`.
+  `paired` lists the 11 reads and 11 commands.
+- Some calls ask the policy a second question, most often whether the owner's
+  own window is asking. `secondChecks` lists them by the file that asks. Calls
+  that reach an issue provider also ask for `issues:manage`.
 
 ## Proposals, not part of the rename
 
@@ -273,7 +278,7 @@ the place. `moving` in `names.json` lists them.
   Required scenarios: one-name-twice, listed-merge
 - **NAMES-003**: A new name is a listed noun and a listed verb. Its area and its client call follow from it. What is called `list` answers `items`. No retired word is left, and a guard, a page and a moment are spelled one way.
   Required scenarios: unknown-words, area-and-client, client-calls, list-answers-items, retired-words, one-spelling
-- **NAMES-004**: A method has one permission, about the thing it touches and what it does to it. Each permission stands for one decision of today's policy, so no credential can do more, except where the table says a holder loses it. The policy's other actions, the paired gateway's reads and second permissions are listed.
+- **NAMES-004**: A method has one permission, about the thing it touches and what it does to it. Each permission stands for one decision of today's policy, so no credential can do more, except where the table says a holder loses it. The policy's other actions, what a paired gateway reaches and every second question to the policy are listed.
   Required scenarios: right-fits, no-wider-holder, policy-actions, reading-policies
 - **NAMES-005**: The methods marked for plugins are those the gateway lets plugins call, and every method our own plugins and examples call is marked with who calls it. A plugin permission loses nothing it allows today, and what it gains is listed.
   Required scenarios: plugin-flag, plugin-rights, own-callers, reading-sources
