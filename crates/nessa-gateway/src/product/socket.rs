@@ -918,7 +918,7 @@ struct Places<'a> {
     /// claimed, never proof, and kept with each send it makes.
     client: Option<&'a str>,
     /// Where this socket's denied calls are journaled.
-    journal: Option<&'a SocketJournal>,
+    journal: Option<&'a Arc<SocketJournal>>,
 }
 
 enum WireResponse {
@@ -1852,7 +1852,7 @@ async fn serve_authenticated<S>(
         let request_journal = journal.clone();
         let task = tokio::spawn(async move {
             if matches!(class, ResponseClass::Record) {
-                let (request, permit) = admitted.into_parts();
+                let (request, place) = admitted.into_parts();
                 let (message, record_work) = dispatch_passive_read(
                     &request_state,
                     &request_session,
@@ -1860,7 +1860,7 @@ async fn serve_authenticated<S>(
                     // The same socket admission survives both response delivery
                     // and physical work, even after a delivered read_timeout (R61).
                     RecordReadLease::new((
-                        permit.expect("record reads have capacity"),
+                        place.into_permit().expect("record reads have capacity"),
                         slot.clone(),
                     )),
                     read_deadline,
@@ -2758,6 +2758,9 @@ async fn dispatch_on(
     let method = admitted.request().frame().method.clone();
     let journal = places.journal;
     let run = super::request_runs::begin(&state.runs, admitted.request().frame());
+    if state.areas.routes().answers(&method) {
+        return super::areas::answer(state, session, admitted, journal.cloned(), run).await;
+    }
     let answering = answer_request(state, session, admitted, places);
     let response = super::request_runs::answered(&run, &method, answering).await;
     super::conversation::trace_refused_command(&method, &response);
@@ -2776,7 +2779,7 @@ async fn answer_request(
     admitted: Admitted,
     places: Places<'_>,
 ) -> OutgoingMessage {
-    let (request, _permit) = admitted.into_parts();
+    let (request, _place) = admitted.into_parts();
     let frame = request.frame();
     let session_of_socket = session;
     let (session, standing) = match current_identity(state, session).await {
@@ -3430,15 +3433,8 @@ fn dispatch_authorized<'a>(
                 async move { super::team_profiles::dispatch(state, session, method, frame).await },
             )
         }
-        ProductMethod::GroupList
-        | ProductMethod::GroupMembers
-        | ProductMethod::GroupCreate
-        | ProductMethod::GroupRename
-        | ProductMethod::GroupMove
-        | ProductMethod::GroupDelete
-        | ProductMethod::GroupAddMember
-        | ProductMethod::GroupRemoveMember => {
-            Box::pin(async move { super::groups::dispatch(state, session, method, frame).await })
+        super::areas::answered_by_an_area!() => {
+            Box::pin(async move { failure(&frame.id, "unknown_method") })
         }
         ProductMethod::PersonRename
         | ProductMethod::PersonMembership

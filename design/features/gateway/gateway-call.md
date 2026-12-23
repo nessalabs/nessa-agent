@@ -74,10 +74,50 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
 - The record-read lane stays with the socket. Its replies hold a socket slot, are
   timed from the moment the frame arrived and have a size of their own, which the
   way in doesn't have yet. `Routes` refuses such a method.
-- `group.*` moves first and is the example to copy. Until the last area has
-  moved, other methods go to the older function in `socket.rs`.
+- The gateway's side is `crates/nessa-gateway/src/product/areas.rs`: it asks
+  today's session and Cedar checks, writes today's messages, and reports how a
+  request ended to the run it belongs to and, when it was denied, to the session
+  journal.
+- `group.*` is the first to move, to `crates/nessa-gateway-people`, and is the
+  example to copy. Until the last area has moved, other methods go to the older
+  function in `socket.rs`.
 - Whether something happened reaches the client when the wire carries `applied`
   (contract piece, issue 2634). Until then it is recorded here.
+
+## How to move a method
+
+`group.*` is the example: `crates/nessa-gateway-people/src/groups`, with its
+tests in `crates/nessa-gateway-people/tests/groups.rs`. Move the methods of one
+file in `crates/nessa-gateway/src/product` at a time.
+
+1. **Check that it can move.** A method in the record-read lane can't move yet.
+   Neither can one that acts on its connection: its window, its terminals, its
+   open documents, or closing itself (`Places` in `socket.rs`).
+2. **Name its errors.** Give the method its own list of errors in the contract,
+   so its handler can refuse only with those.
+3. **Name what it needs.** Make one struct in the area's crate that holds the
+   ports the handlers use, such as `GroupsArea`. An area never sees
+   `ProductRouteState`. Something the gateway did after a change becomes a small
+   port in the area's own words, such as `WhoReaches`.
+4. **Write a `Handle` for each method.** The params arrive read and the caller is
+   already allowed, so a handler asks its ports and answers. It doesn't measure
+   its answer, log a refusal or count a lane.
+5. **Say whether it happened.** `Because` and `Shared` promise that nothing
+   happened. When a store may have saved the change before it failed, answer
+   `Unknown` or `UnknownShared`.
+6. **List the methods in `routes()`.** A method that may take longer than two
+   minutes, or is an app's call, names its deadline there with `on_within`.
+7. **Change the owner in the gateway.** Add the methods to `answered_by_areas!`
+   in `areas.rs`, take them out of the big match in `socket.rs`, and delete the
+   old file with what only it used from `ProductRouteState`.
+8. **Put it together** in `crates/nessa-server/src/composition/areas.rs`.
+9. **Test it.** Test each handler against stand-ins in its own crate: what
+   reaches the ports, every refusal and whether it happened. Keep the old tests
+   that go through the gateway, without changing what they expect. If an answer
+   does change, say so under "What changes for a person".
+
+`spec_gwcall_013_every_method` fails when a method is in both places or in
+neither.
 
 ## What changes for a person
 

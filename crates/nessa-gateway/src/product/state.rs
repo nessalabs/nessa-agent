@@ -27,7 +27,7 @@ use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::{
     application::{
         credential_admin::CredentialAdmin,
-        group_admin::{GroupAdmin, OwnerWorkStores},
+        group_admin::GroupAdmin,
         pairing::OwnerPhonePurposeSource,
         ports::{AccessReader, Clock, CredentialVerifier, PolicyEvaluator},
     },
@@ -85,6 +85,7 @@ pub struct ProductRouteState {
     /// it; a socket reads its slot sizes from it too.
     pub limits: OperationalLimits,
     pub(crate) runs: Runs,
+    pub(super) areas: Arc<super::areas::Areas>,
     pub gateway: Resource,
     pub audience: AudienceId,
     pub verifier: Arc<dyn CredentialVerifier>,
@@ -326,8 +327,6 @@ pub struct AccountRoutes {
     pub budgets: Option<Arc<super::budgets::BudgetRoutes>>,
     pub usage: Option<Arc<super::usage::UsageRoutes>>,
     pub model_accounts: Option<Arc<super::model_accounts::ModelAccountRoutes>>,
-    /// Every store that can own work, asked before a group is deleted.
-    pub group_resources: Option<OwnerWorkStores>,
     /// The registry's admission fence: held while work is given to a group,
     /// so no membership change, disable or group delete lands in between.
     pub group_admission: Option<Arc<dyn nessa_auth::application::ports::AccessAdmission>>,
@@ -478,6 +477,7 @@ impl ProductRouteState {
             settings: SessionSettings::default(),
             limits,
             runs: Runs::default(),
+            areas: Arc::new(super::areas::none_set_up()),
             admission: Admission::new(limits),
             closing: Arc::new(tokio::sync::watch::Sender::new(false)),
             drains: Arc::new(tokio::sync::Mutex::new(())),
@@ -572,6 +572,11 @@ impl ProductRouteState {
     ) -> Self {
         self.terminals.hub = Some(hub);
         self.terminals.host = Some(host);
+        self
+    }
+
+    pub fn with_areas(mut self, areas: nessa_gateway_frame::Routes) -> Self {
+        self.areas = Arc::new(super::areas::set_up(&self.areas, areas));
         self
     }
 
@@ -756,17 +761,12 @@ impl ProductRouteState {
         Ok(Box::new((registry, moving, shares)))
     }
 
-    /// Register the organization's groups, and every store that can own
-    /// work, asked before a group is deleted; without them `group.*` fails
-    /// closed.
     pub fn with_groups(
         mut self,
         groups: Arc<dyn GroupAdmin>,
-        resources: OwnerWorkStores,
         admission: Arc<dyn nessa_auth::application::ports::AccessAdmission>,
     ) -> Self {
         self.accounts.groups = Some(groups);
-        self.accounts.group_resources = Some(resources);
         self.accounts.group_admission = Some(admission);
         self
     }

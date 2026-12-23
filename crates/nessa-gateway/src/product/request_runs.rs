@@ -23,12 +23,31 @@ pub(super) async fn answered(
     method: &str,
     answering: impl Future<Output = OutgoingMessage>,
 ) -> OutgoingMessage {
-    let span = tracing::error_span!("run", id = %run.id());
-    let response = run.carry(answering).instrument(span).await;
-    if let Some(code) = failed(&response).filter(|_| !run.has_failed()) {
-        run.raise_failed(Failure::of_request(method, code), Some(run.age()));
+    let response = carried(run, answering).await;
+    if let Some(code) = refusal(&response) {
+        told(run, method, code);
     }
     response
+}
+
+pub(super) fn carried<Work: Future>(
+    run: &Run,
+    work: Work,
+) -> impl Future<Output = Work::Output> + use<Work> {
+    let span = tracing::error_span!("run", id = %run.id());
+    run.carry(work).instrument(span)
+}
+
+pub(super) fn told(run: &Run, method: &str, code: &str) {
+    if is_outage(code) {
+        broke(run, method, code);
+    }
+}
+
+pub(super) fn broke(run: &Run, method: &str, problem: &str) {
+    if !run.has_failed() {
+        run.raise_failed(Failure::of_request(method, problem), Some(run.age()));
+    }
 }
 
 pub(super) fn refused(runs: &Runs, frame: &RequestFrame, code: &'static str) {
@@ -37,7 +56,7 @@ pub(super) fn refused(runs: &Runs, frame: &RequestFrame, code: &'static str) {
     run.raise_failed(Failure::of_request(method, code), Some(run.age()));
 }
 
-fn failed(response: &OutgoingMessage) -> Option<&str> {
+fn refusal(response: &OutgoingMessage) -> Option<&str> {
     let OutgoingMessage::Response(ResponseFrame {
         ok: false,
         error: Some(error),
@@ -46,7 +65,7 @@ fn failed(response: &OutgoingMessage) -> Option<&str> {
     else {
         return None;
     };
-    is_outage(&error.code).then_some(error.code.as_str())
+    Some(error.code.as_str())
 }
 
 fn is_outage(code: &str) -> bool {

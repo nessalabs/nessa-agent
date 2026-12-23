@@ -2,7 +2,7 @@
 id: gateway-call
 title: Carry one request through the gateway
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
 summary: One request takes a place in its lane, is allowed by Cedar, reaches one
   handler and is answered once. An answer that says nothing happened is always
@@ -13,6 +13,7 @@ sources:
   - crates/nessa-gateway-frame/src/end.rs
   - crates/nessa-gateway-frame/src/lanes.rs
   - crates/nessa-gateway-frame/src/routes.rs
+  - crates/nessa-gateway/src/product/areas.rs
   - crates/nessa-gateway/src/product/socket.rs
   - crates/nessa-gateway/src/product/admission.rs
   - docs/state/tla/services/gateway/GatewayCall.tla

@@ -4719,6 +4719,7 @@ dependencies = [
  "nessa-enterprise",
  "nessa-gateway-endpoint",
  "nessa-gateway-frame",
+ "nessa-gateway-people",
  "nessa-host-core",
  "nessa-hpke",
  "nessa-https-archives",
@@ -4830,6 +4831,16 @@ version = "0.1.0"
 [[package]]
 name = "nessa-gateway-people"
 version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-auth",
+ "nessa-gateway-frame",
+ "nessa-product-values",
+ "nessa-protocol",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
 
 [[package]]
 name = "nessa-gateway-sessions"
@@ -5370,6 +5381,7 @@ dependencies = [
  "nessa-gateway",
  "nessa-gateway-desk",
  "nessa-gateway-endpoint",
+ "nessa-gateway-frame",
  "nessa-gateway-machines",
  "nessa-gateway-people",
  "nessa-gateway-sessions",

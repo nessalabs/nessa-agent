@@ -168,6 +168,7 @@ security-framework-sys = "2.17"
 
 [dev-dependencies]
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
+nessa-gateway-people = { path = "../nessa-gateway-people" }
 nessa-builders = { path = "../nessa-builders", features = ["stand-in"] }
 nessa-vault = { path = "../nessa-vault", features = ["test-support"] }
 nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }

@@ -1,7 +1,7 @@
 //! `owner.choices` and `owner.people` against a real registry: the caller
 //! first, then each group their closure reaches, and people only for an
 //! owner listed.
-use super::super::groups::tests::{call, code, registry};
+use super::super::groups::{call, code, registry};
 use super::super::socket::route_fixture::{fixture, snapshot_with};
 use super::*;
 use nessa_auth::application::ports::CredentialEvidence;
@@ -19,11 +19,10 @@ async fn session(
         MembershipStatus::Active,
         &["server.read", "credential.manage", "conversation.write"],
     );
-    let mut state = state.with_groups(
-        store.clone(),
-        crate::product::groups::tests::owning_nothing(),
-        store.clone(),
-    );
+    let mut state = state
+        .with_groups(store.clone(), store.clone())
+        .with_people(store.clone());
+    state = crate::product::groups::with_groups_area(state);
     state.reads.conversation_access = Some(std::sync::Arc::new(
         crate::conversation::infrastructure::CedarConversationAccessPolicy::new()
             .unwrap()

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use super::super::groups::tests::{code, registry, session};
+use super::super::groups::{code, registry, session};
 use super::super::state::ProductRouteState;
 use super::ModelAccountRoutes;
 use crate::conversation::application::model_accounts::{
@@ -33,7 +33,7 @@ async fn call(
     method: &str,
     params: Value,
 ) -> Result<Value, (String, Option<Value>)> {
-    let answer = super::super::groups::tests::call(state, session, method, params).await;
+    let answer = super::super::groups::call(state, session, method, params).await;
     let shape = RESULTS.iter().find(|(name, _)| *name == method);
     if let (Ok(payload), Some((_, result))) = (&answer, shape) {
         let wire: Value =

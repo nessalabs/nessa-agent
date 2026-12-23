@@ -253,3 +253,32 @@ async fn a_bridge_journals_its_end_by_the_cause_its_lease_ended_with() {
         assert_eq!(records[1].bridge, Some(DeviceKey::new([9; 32])));
     }
 }
+
+#[tokio::test]
+async fn spec_gwcall_011_a_call_an_area_answers_is_journaled_when_denied() {
+    let journal = Arc::new(Journal::default());
+    let (socket, mut peer) = test_socket(None);
+    let task = tokio::spawn(handle_socket(socket, journaled(&journal)));
+    assert_eq!(sign_in(&mut peer, "secret").await["ok"], true);
+    let asked = json!({"type": "req", "id": "denied", "method": "group.list", "params": {}});
+    let asked = Message::Text(asked.to_string().into());
+    peer.input.send(Ok(asked)).unwrap();
+    let denied = loop {
+        if let Message::Text(text) = peer.message().await {
+            let value: Value = serde_json::from_str(&text).unwrap();
+            if value["type"] == "res" {
+                break value;
+            }
+        }
+    };
+    assert_eq!(denied["error"]["code"], "forbidden", "{denied}");
+    drop(peer);
+    timeout(Duration::from_secs(1), task).await.unwrap().unwrap();
+    let records = journal.settled(3).await;
+    let denials: Vec<_> = records
+        .iter()
+        .filter(|record| record.event == SessionEvent::Denied)
+        .map(|record| record.method.as_deref())
+        .collect();
+    assert_eq!(denials, [Some("group.list")]);
+}
