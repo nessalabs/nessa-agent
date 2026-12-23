@@ -150,20 +150,22 @@ impl ConversationService {
         _steady: &OwnersSteady,
     ) -> Result<Owner, ConversationError> {
         let person = Owner::person(caller.organization_id.clone(), caller.principal_id.clone());
-        match place {
-            Place::Top => Ok(person),
-            Place::Folder(id) => Ok(self.changeable_folder(caller, *id).await?.owner),
-            Place::Project(project) => {
-                let channel = ChannelId::new(project.as_str())
-                    .map_err(|_| ConversationError::InvalidInput)?;
-                let Some(owner) = self.channel_use_owner(caller, &channel).await? else {
-                    return Err(ConversationError::InvalidInput);
-                };
-                match self.may_in_library(AccessAction::LibraryEdit, caller, &owner)? {
-                    true => Ok(owner),
-                    false => Ok(person),
-                }
+        if let Place::Folder(id) = place {
+            return Ok(self.changeable_folder(caller, *id).await?.owner);
+        }
+        if let Place::Project(project) = place {
+            let channel =
+                ChannelId::new(project.as_str()).map_err(|_| ConversationError::InvalidInput)?;
+            let Some(owner) = self.channel_use_owner(caller, &channel).await? else {
+                return Err(ConversationError::InvalidInput);
+            };
+            if self.may_in_library(AccessAction::LibraryEdit, caller, &owner)? {
+                return Ok(owner);
             }
+        }
+        match self.may_in_library(AccessAction::LibraryEdit, caller, &person)? {
+            true => Ok(person),
+            false => Err(ConversationError::Library(LibraryRefusal::OtherOwner)),
         }
     }
 

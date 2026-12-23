@@ -72,8 +72,8 @@ and their store are [artifacts in a store of their own](artifact-store.md).
   Required scenarios: sent-again-after-a-later-move, same-id-for-another-ask, folder-made-once, artifact-made-once, made-and-then-left-the-team
 - **FOLDER-005**: A new name is refused when the item got another name since the person began to type, whatever was read in between, and for an artifact when it would change its type. A move, a version or a comment meanwhile refuses nothing. Its id, versions, comments, links and the names chats know it by stay.
   Required scenarios: stale-name, name-keeps-the-type, chats-keep-their-name
-- **FOLDER-006**: A folder holds only what its own owner has. An artifact that gets another owner leaves its folder. Only a person who may change a folder or artifact moves, renames or deletes it, and one they may not reach is answered as not there. A paired device or a guest reaches none of it.
-  Required scenarios: another-owners-folder, leaves-its-folder-with-a-new-owner, a-strangers-folder-is-not-there
+- **FOLDER-006**: A folder holds only what its own owner has. An artifact that gets another owner leaves its folder. Only a person who may change a folder or artifact moves, renames or deletes it, and one they may not reach is answered as not there. A paired device or a guest reaches none of it. The access policy is asked wherever something is made or moved to, the top of a person's own Library included, and nothing is made while it can't answer.
+  Required scenarios: another-owners-folder, leaves-its-folder-with-a-new-owner, a-strangers-folder-is-not-there, asked-wherever-something-is-made
 - **FOLDER-007**: What is in a folder is in the folder's project, however deep, also after the folder moved. The Library lists by project and by folder from the place alone, and an artifact made in a chat stays in the chat's project after the chat is deleted.
   Required scenarios: project-follows-the-folder, listed-by-folder, stays-in-the-project-without-its-chat
 - **FOLDER-008**: An owner has at most 1,024 folders, at most 16 inside each other. A folder and what it holds moves only where all of it fits.

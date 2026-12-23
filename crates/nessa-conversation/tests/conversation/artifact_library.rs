@@ -1,7 +1,8 @@
 use super::*;
 use crate::application::service::{artifacts::owned_as, load_conversation};
 use crate::application::{
-    AgentPlace, ChannelFolders, ConversationAgent, ConversationAgentFuture,
+    AccessAction, AccessAsk, AccessDecision, AccessDenial, AgentPlace, ChannelFolders,
+    ConversationAccessPolicyEvaluator, ConversationAgent, ConversationAgentFuture,
     ConversationAgentSource, ConversationAgents, ConversationDependencies, ConversationFuture,
     ConversationLimits, FolderRefusal, ProviderSessionEraser, ProviderSessionErasers,
     RequestedConversation, SubmissionMode, SubmittedMessage,
@@ -151,6 +152,7 @@ impl ConversationAgentSource for InAnyFolder {
 
 #[derive(Default)]
 struct Shared {
+    no_library: Mutex<Option<AccessDenial>>,
     with_reader: Mutex<Vec<(String, Option<u64>)>>,
     down: AtomicBool,
     mate_left: AtomicBool,
@@ -201,17 +203,32 @@ fn person(who: &str, action: &str) -> ConversationCaller {
     }
 }
 
+struct LibraryDenied {
+    policy: CedarConversationAccessPolicy,
+    shared: Arc<Shared>,
+}
+
+impl ConversationAccessPolicyEvaluator for LibraryDenied {
+    fn evaluate(&self, ask: &AccessAsk<'_>) -> AccessDecision {
+        match self.shared.no_library.lock().unwrap().clone() {
+            Some(denial) if ask.action == AccessAction::LibraryEdit => AccessDecision::Deny(denial),
+            _ => self.policy.evaluate(ask),
+        }
+    }
+}
+
 fn library(bound: bool) -> Library {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("gateway");
     nessa_local_storage::create_directory(&root).unwrap();
     let shared = Arc::new(Shared::default());
-    let policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator> = Arc::new(
-        CedarConversationAccessPolicy::new()
+    let policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(LibraryDenied {
+        policy: CedarConversationAccessPolicy::new()
             .unwrap()
             .with_groups(Arc::new(Team(shared.clone())))
             .with_shares(shared.clone()),
-    );
+        shared: shared.clone(),
+    });
     let storage = Arc::new(RecordStorage::new(root.join("records")).unwrap());
     let metadata = Arc::new(
         LocalConversationStore::open(&root.join("metadata.sqlite3"))

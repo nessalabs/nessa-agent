@@ -1,5 +1,7 @@
 use super::*;
-use crate::application::{AppArtifactSave, ConversationError, LibraryChange, LibraryRefusal};
+use crate::application::{
+    AccessDenial, AppArtifactSave, ConversationError, LibraryChange, LibraryRefusal,
+};
 use crate::domain::{
     Channel, ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
 };
@@ -426,6 +428,42 @@ async fn spec_folder_007_a_shared_artifact_shows_its_chats_project_and_no_place(
     assert_eq!(page.rows[0].channel, None);
     assert!(library.names(READER, in_folder(mine)).await.is_empty());
     assert_eq!(library.names(OWNER, in_folder(mine)).await, ["Plan.md"]);
+}
+
+#[tokio::test]
+async fn spec_folder_006_the_policy_is_asked_wherever_something_is_made() {
+    let library = library(true);
+    let folder = library.folder(OWNER, "Mine", Place::Top).await;
+    let project = library.project(persons(OWNER), "Trips", None).await;
+    let plan = library.make(OWNER, "Plan.md", Place::Top).await.unwrap().id;
+    let places = [Place::Top, top_of(&project), Place::Folder(folder)];
+    for denial in [AccessDenial::NotPermitted, AccessDenial::Unavailable] {
+        *library.shared.no_library.lock().unwrap() = Some(denial.clone());
+        let unsure = denial == AccessDenial::Unavailable;
+        for (at, place) in places.iter().enumerate() {
+            let made = library.make(OWNER, "New.md", place.clone()).await;
+            let change = LibraryChange::NewFolder {
+                name: called("New"),
+                place: place.clone(),
+            };
+            let folder = library.change(OWNER, &format!("new {at}"), change).await;
+            let change = LibraryChange::MoveArtifact {
+                id: plan,
+                place: place.clone(),
+            };
+            let moved = library.change(OWNER, &format!("move {at}"), change).await;
+            for refused in [made.map(drop), folder.map(drop), moved.map(drop)] {
+                match refused {
+                    Err(ConversationError::Unavailable) => assert!(unsure, "{place:?}"),
+                    Err(ConversationError::Library(_)) => assert!(!unsure, "{place:?}"),
+                    other => panic!("{place:?} {other:?}"),
+                }
+            }
+        }
+    }
+    *library.shared.no_library.lock().unwrap() = None;
+    assert_eq!(library.folder_names(OWNER, None).await, ["Mine"]);
+    assert_eq!(library.place_of(plan).await, Place::Top);
 }
 
 #[tokio::test]

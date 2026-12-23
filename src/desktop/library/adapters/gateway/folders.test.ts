@@ -244,6 +244,52 @@ describe("the gateway's folders", () => {
     expect(await refusalFrom(part.folders())).toEqual({ kind: "offline" })
   })
 
+  it("[LIBACT-011|test|late-list] a list that arrives late never brings back an old folder", async () => {
+    const held = { local: [] as (() => void)[], box: [] as (() => void)[] }
+    let name = "Old"
+    const clientOf = async (gatewayId: string): Promise<LibraryClient> => ({
+      library: createLibraryApi({
+        request: async () => {
+          const folder = { folderId: id(1), name, place: {}, reach: "own", change: 1 }
+          await new Promise<void>((resolve) =>
+            held[gatewayId === "box" ? "box" : "local"].push(resolve),
+          )
+          return { folders: [folder] }
+        },
+      }),
+    })
+    let localAway = false
+    const { newest, after } = scriptedGateway()
+    const part = gatewayFolders({
+      gatewayIds: () => ["local", "box"],
+      clientOf: (gatewayId) =>
+        localAway && gatewayId === "local"
+          ? Promise.reject(new Error("away"))
+          : clientOf(gatewayId),
+      newest,
+      changes: [],
+      after,
+    })
+    const names = (all: readonly { name: string }[]) => all.map((each) => each.name)
+    const older = part.folders()
+    await vi.waitFor(() => expect(held.box).toHaveLength(1))
+    name = "New"
+    const newer = part.folders()
+    await vi.waitFor(() => expect(held.box).toHaveLength(2))
+    held.local[1]?.()
+    await new Promise((resolve) => setTimeout(resolve))
+    held.local[0]?.()
+    held.box[0]?.()
+    expect(names(await older)).toEqual(["Old", "Old"])
+    held.box[1]?.()
+    expect(names(await newer)).toEqual(["New", "New"])
+    localAway = true
+    const last = part.folders()
+    await vi.waitFor(() => expect(held.box).toHaveLength(3))
+    held.box[2]?.()
+    expect(names(await last)).toEqual(["New", "New"])
+  })
+
   it("[LIBACT-011|test|renamed-since] a name typed over another window's is refused, also after a read in between", async () => {
     const gateway = scriptedGateway()
     const part = foldersOf(gateway)

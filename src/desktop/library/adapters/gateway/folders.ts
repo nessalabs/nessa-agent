@@ -24,9 +24,15 @@ export interface GatewayFoldersPorts {
   readonly after: (ms: number, run: () => void) => () => void
 }
 
+interface Listed {
+  readonly read: number
+  readonly folders: readonly LibraryFolder[]
+}
+
 export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
   const followers = new Set<() => void>()
-  const listed = new Map<string, readonly LibraryFolder[]>()
+  const listed = new Map<string, Listed>()
+  let reads = 0
   let stopLooking: (() => void) | undefined
   const tellAll = () => [...followers].forEach((changed) => changed())
 
@@ -39,7 +45,7 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
     return library
   }
 
-  const listAt = async (gatewayId: string): Promise<readonly LibraryFolder[]> => {
+  const listAt = async (gatewayId: string, read: number): Promise<Listed> => {
     const library = await apiAt(gatewayId)
     const found: ArtifactFolder[] = []
     let cursor: string | undefined
@@ -55,8 +61,9 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
       reach: reach === "group" ? reach : ("own" as const),
       ...(channelId === undefined ? {} : { channelId }),
     }))
-    listed.set(gatewayId, folders)
-    return folders
+    const answer = { read, folders }
+    if ((listed.get(gatewayId)?.read ?? 0) < read) listed.set(gatewayId, answer)
+    return answer
   }
 
   const folders = () =>
@@ -64,11 +71,18 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
       const gatewayIds = ports.gatewayIds()
       for (const known of listed.keys())
         if (!gatewayIds.includes(known)) listed.delete(known)
-      const reads = await Promise.allSettled(gatewayIds.map(listAt))
-      const refused = reads.find((read) => read.status === "rejected")
-      if (refused && reads.every((read) => read.status === "rejected"))
+      const read = ++reads
+      const answers = await Promise.allSettled(
+        gatewayIds.map((gatewayId) => listAt(gatewayId, read)),
+      )
+      const refused = answers.find((answer) => answer.status === "rejected")
+      if (refused && answers.every((answer) => answer.status === "rejected"))
         throw refused.reason
-      return gatewayIds.flatMap((gatewayId) => listed.get(gatewayId) ?? [])
+      return gatewayIds.flatMap((gatewayId, at) => {
+        const answer = answers[at]
+        const held = answer?.status === "fulfilled" ? answer.value : listed.get(gatewayId)
+        return held?.folders ?? []
+      })
     })
 
   const lookAgain = () => {
