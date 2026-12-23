@@ -17,6 +17,7 @@ const PRINTS_THEN_WAITS = [
 ].join("\n")
 const FRAMES_AFTER_END = 20
 const PLACE_TOLERANCE = 0.5
+const END_TOLERANCE = 2
 
 export async function replyWithRunBlocks(
   { world, abort }: Pick<CheckContext, "world" | "abort">,
@@ -75,18 +76,30 @@ async function centre(button: Locator): Promise<Place> {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
+async function centreAtEnd(button: Locator): Promise<{ place: Place; fromEnd: number }> {
+  return button.evaluate((element) => {
+    const chat = element.closest(".workspace-transcript")
+    if (!chat) throw new Error("Open Beside is not in a chat")
+    const box = element.getBoundingClientRect()
+    return {
+      place: { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+      fromEnd: chat.scrollHeight - chat.scrollTop - chat.clientHeight,
+    }
+  })
+}
+
 async function settledCentre(button: Locator, abort: AbortSignal): Promise<Place> {
   let last: Place | null = null
   return waitFor(
     async () => {
-      const place = await centre(button)
+      const { place, fromEnd } = await centreAtEnd(button)
       const still = last !== null && last.x === place.x && last.y === place.y
       last = place
-      return { place, still }
+      return { place, fromEnd, still }
     },
-    ({ still }) => still,
+    ({ fromEnd, still }) => still && fromEnd < END_TOLERANCE,
     abort,
-    "Open Beside to stand still",
+    "Open Beside to stand still with the chat at its end",
   ).then(({ place }) => place)
 }
 
@@ -222,7 +235,7 @@ export async function runBlockButtonsStay(
   const fitted = await settledCentre(beside, abort)
   assert.ok(
     fitted.y - first.place.y > PLACE_TOLERANCE,
-    "the chat is at its end, where the box shrinking moves Open Beside",
+    `the box shrinking moves Open Beside down, moved ${fitted.y - first.place.y}px`,
   )
 
   const leftRunning = await startRun()
