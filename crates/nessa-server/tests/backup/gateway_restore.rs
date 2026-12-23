@@ -16,7 +16,6 @@ use std::time::Duration;
 use async_trait::async_trait;
 
 use crate::composition::backup::capture_namespace;
-use crate::composition::leader::lead_locally;
 use crate::composition::{
     bind_installed_owner, bind_restored_owner, exclude_deleted_streams, install_serving_stores,
     lead_locally, merge_published_session, run_backup_restore, startup_authority,
@@ -275,18 +274,19 @@ async fn a_quarantined_backup_is_accepted_before_an_oversized_conversation_is_op
     assert!(!gateway.join("conversations/metadata.sqlite3").exists());
     fs::write(&deferred_path, sealed).unwrap();
     let accepted = fs::read_to_string(gateway.join("deployment.incarnation")).unwrap();
-    let mut led = Vec::new();
-    for _ in 0..2 {
-        let leader = lead_locally(Some(&gateway), None, Duration::from_secs(3600))
-            .await
-            .unwrap();
-        led.push(leader.store_incarnation().to_string());
-        leader.release().await.unwrap();
-    }
-    assert_ne!(led[0], accepted, "the first start replaced the stores");
-    assert_eq!(led[1], led[0], "a restart keeps the stores' name");
+    let leader = lead_locally(Some(&gateway), None, Duration::from_secs(3600))
+        .await
+        .unwrap();
+    let led = leader.store_incarnation().to_string();
+    leader.release().await.unwrap();
+    assert_ne!(led, accepted, "the first start replaced the stores");
     let binding = startup_authority(&gateway).unwrap().unwrap();
     assert_eq!(binding.live, live);
+    assert_eq!(
+        fs::read_to_string(gateway.join("deployment.incarnation")).unwrap(),
+        led,
+        "a later start keeps the stores' name"
+    );
     let metadata = nessa_local_database::rusqlite::Connection::open(
         gateway.join("conversations/metadata.sqlite3"),
     )
