@@ -1,7 +1,6 @@
 //! A phone may answer once. Remembering a permission rule is `conversation.remember`,
 //! which this purpose forbids before the rule catalog is asked.
 use super::{fixture, ActualHolding};
-use crate::agents_test_support::StubAgentProbe;
 use crate::conversation::application::{
     ConversationLimits, OwnerPhoneDecision, OwnerPhoneOperation, OwnerPhonePolicyEvaluator,
     OwnerPhonePolicyFacts, PermissionRuleCatalog, RulePrincipal,
@@ -14,6 +13,7 @@ use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::{AccessError, Clock};
 use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
 use nessa_conversation_stores::infrastructure::{CedarOwnerPhonePolicyEvaluator, PermissionMemory};
+use nessa_gateway_machines::agents_test_support::StubAgentProbe;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};

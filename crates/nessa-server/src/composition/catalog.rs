@@ -86,28 +86,28 @@ impl TurnPriceStamp for CatalogTurnPrices {
 
 pub(super) struct CatalogEnabler(pub(super) Arc<CatalogService>);
 
-impl nessa_gateway::agents::application::AgentEnabler for CatalogEnabler {
+impl nessa_gateway_machines::agents::application::AgentEnabler for CatalogEnabler {
     fn state(
         &self,
         agent: nessa_types::agents::AgentId,
-    ) -> Option<nessa_gateway::agents::application::EnablementState> {
-        self.0
-            .enablement(agent)
-            .map(|view| nessa_gateway::agents::application::EnablementState {
+    ) -> Option<nessa_gateway_machines::agents::application::EnablementState> {
+        self.0.enablement(agent).map(|view| {
+            nessa_gateway_machines::agents::application::EnablementState {
                 launch_digest: view.launch_digest,
                 enabled_digest: view.enabled_digest,
-            })
+            }
+        })
     }
 
     fn set_enabled(
         &self,
-        command: &nessa_gateway::agents::application::EnablementCommand,
+        command: &nessa_gateway_machines::agents::application::EnablementCommand,
     ) -> Result<
-        nessa_gateway::agents::application::EnablementOutcome,
-        nessa_gateway::agents::application::EnablerRefusal,
+        nessa_gateway_machines::agents::application::EnablementOutcome,
+        nessa_gateway_machines::agents::application::EnablerRefusal,
     > {
         use nessa_catalog::application::{EnablementRefusal as Refused, EnablementRequest};
-        use nessa_gateway::agents::application::EnablerRefusal;
+        use nessa_gateway_machines::agents::application::EnablerRefusal;
         let agent = command.agent;
         let request = match (command.enabled, &command.launch_digest) {
             (true, Some(launch_digest)) => EnablementRequest::Enable {
@@ -117,14 +117,16 @@ impl nessa_gateway::agents::application::AgentEnabler for CatalogEnabler {
             (false, _) => EnablementRequest::Disable,
         };
         match self.0.set_enabled(agent, &request, &command.correlation()) {
-            Ok(change) => Ok(nessa_gateway::agents::application::EnablementOutcome {
-                agent: change.agent,
-                enabled: change.enabled,
-                launch_digest: change.launch_digest,
-                previous_digest: change.previous.map(|previous| previous.launch_digest),
-                snapshot: change.snapshot.get(),
-                gateway_epoch: command.gateway_epoch.clone(),
-            }),
+            Ok(change) => Ok(
+                nessa_gateway_machines::agents::application::EnablementOutcome {
+                    agent: change.agent,
+                    enabled: change.enabled,
+                    launch_digest: change.launch_digest,
+                    previous_digest: change.previous.map(|previous| previous.launch_digest),
+                    snapshot: change.snapshot.get(),
+                    gateway_epoch: command.gateway_epoch.clone(),
+                },
+            ),
             Err(Refused::NotCatalogAgent) => Err(EnablerRefusal::NotCatalogAgent),
             Err(Refused::LaunchChanged { .. }) => Err(EnablerRefusal::LaunchChanged),
             Err(Refused::Invalid(problem)) => {
