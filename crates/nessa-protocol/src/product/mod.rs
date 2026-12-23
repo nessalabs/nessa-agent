@@ -11,6 +11,8 @@
 //!
 //! - `generated` holds the DTOs, method and event names, and bounds generated
 //!   from `protocol/product/v1.json` by `scripts/generate-product-protocol.mjs`.
+//! - `methods` holds one generated type per method, implementing
+//!   `nessa_product_values::Method`.
 //! - `handshake` holds the version-overlap and refusal-to-close rules both
 //!   ends of the handshake apply.
 //! - `passive_read` owns the shared passive read transport conversion and the
@@ -20,6 +22,7 @@
 pub mod catalogue_read;
 pub mod generated;
 pub mod handshake;
+pub mod methods;
 pub mod owner_phone;
 pub mod passive_read;
 pub mod record_read;

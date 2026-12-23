@@ -1,6 +1,35 @@
 {
   "version": 1,
   "path": "/session",
+  "sharedErrors": {
+    "invalid_request": { "meaning": "The params are not what the method takes." },
+    "not_allowed": { "wire": "forbidden", "meaning": "The caller may not do this." },
+    "not_signed_in": {
+      "wire": "unauthorized",
+      "meaning": "The caller's sign-in is missing or over."
+    },
+    "too_large": {
+      "wire": "response_too_large",
+      "meaning": "The request or its answer is larger than one call may carry."
+    },
+    "busy": {
+      "wire": "temporarily_unavailable",
+      "meaning": "The gateway is doing as much as it can. Try again later."
+    },
+    "unavailable": {
+      "wire": "temporarily_unavailable",
+      "meaning": "Something the method needs did not answer. Try again later."
+    },
+    "not_supported": {
+      "wire": "method_unavailable",
+      "meaning": "This gateway does not offer the method."
+    },
+    "revision_moved": {
+      "wire": "revision_conflict",
+      "meaning": "The thing changed since the revision the caller named. Read it again."
+    },
+    "request_reused": { "meaning": "The request id was used before, with other params." }
+  },
   "methods": {
     "session.authenticate": {
       "params": "SessionAuthenticateParams",

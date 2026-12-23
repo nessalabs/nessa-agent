@@ -9,7 +9,7 @@ device client; this crate depends on neither. Decided in
 nessa-server ──▶ nessa-protocol ◀── device client
                       │
                       ▼
-      nessa-auth, nessa-types, nessa-sync
+      nessa-auth, nessa-product-values, nessa-types, nessa-sync
 ```
 
 Arrows are compile-time dependencies.
