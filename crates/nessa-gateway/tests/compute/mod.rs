@@ -534,7 +534,7 @@ async fn spec_compute_025_prices_are_downloaded_kept_and_never_built_in() {
     );
     let running = prices();
     let list = running.read().await.unwrap();
-    assert_eq!(list.prices[0].micros_per_hour, 18_000);
+    assert_eq!(list.prices()[0].micros_per_hour, 18_000);
     let asked = answers.lock().unwrap().0;
     assert_eq!(running.read().await, Some(list.clone()));
     assert_eq!(answers.lock().unwrap().0, asked);

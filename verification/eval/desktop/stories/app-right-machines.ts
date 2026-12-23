@@ -81,6 +81,13 @@ export default story(
             (each) => each.appId === appId,
           )?.setup?.projectId
           assert.ok(project, `${appId} has its own project`)
+          const conversationId = randomUUID()
+          await app.createThread({
+            conversationId,
+            channelId: project,
+            agent: AGENT,
+            approvalMode: "auto",
+          })
           await world.agent(AGENT).queueTurn({
             steps: [
               {
@@ -92,18 +99,10 @@ export default story(
                   arguments: { cloud, group: "far" },
                 },
                 save: "seen",
-                keepErrors: true,
               },
-              { do: "text", chunks: ["Ready: ${seen.ready} | ${seen.error}"] },
+              { do: "text", chunks: ["Ready: ${seen.ready}"] },
               { do: "end" },
             ],
-          })
-          const conversationId = randomUUID()
-          await app.createThread({
-            conversationId,
-            channelId: project,
-            agent: AGENT,
-            approvalMode: "auto",
           })
           await app.sendMessage(conversationId, "Look at the machine.")
           const view = await waitFor(
@@ -113,8 +112,10 @@ export default story(
             "the agent to look at the machine",
           )
           return view.messages
-            .flatMap((each) => each.parts ?? [])
-            .map((part) => part.text ?? "")
+            .flatMap((each) => [
+              each.error ?? "",
+              ...(each.parts ?? []).map((part) => part.text ?? ""),
+            ])
             .join("")
         }
         assert.match(await asked(renter, "renter"), /Ready: true/)

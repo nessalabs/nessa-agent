@@ -86,7 +86,7 @@ async fn rented(grants: &[&str]) -> Rented {
 #[async_trait::async_trait]
 impl Prices for Taken {
     async fn read(&self) -> Option<PriceList> {
-        PriceList::parse(
+        nessa_compute::infrastructure::read_prices(
             br#"{"checkedOn":"2026-12-23","prices":[{"cloud":"boat","shape":"small","gpus":0,"cpus":2,"memoryGib":4,"microsPerHour":18000}]}"#,
         )
     }

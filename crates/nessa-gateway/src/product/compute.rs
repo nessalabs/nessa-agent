@@ -110,9 +110,9 @@ async fn serve(desk: &ComputeDesk, frame: RequestFrame, principal: String) -> An
                 return Err(Refused::Invalid);
             }
             let list = desk.prices().await;
-            let checked_on = list.as_ref().map(|list| list.checked_on.clone());
-            let prices = list.map(|list| list.prices).unwrap_or_default();
-            let (prices, complete) = fitting(prices.into_iter().map(wire_price));
+            let checked_on = list.as_ref().map(|list| list.checked_on().to_owned());
+            let prices = list.as_ref().map(|list| list.prices()).unwrap_or_default();
+            let (prices, complete) = fitting(prices.iter().cloned().map(wire_price));
             answer(
                 id,
                 ComputePrices {

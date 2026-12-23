@@ -1,7 +1,10 @@
 use std::{io::Write, path::PathBuf, time::Duration};
 
 use async_trait::async_trait;
-use nessa_compute::domain::{PriceList, MOST_PRICE_BYTES};
+use nessa_compute::{
+    domain::PriceList,
+    infrastructure::{read_prices, MOST_PRICE_BYTES},
+};
 use nessa_https_archives::infrastructure::https_archives::install_tls_backend;
 use nessa_local_storage::{create_directory, PrivateTempFile};
 use nessa_timer::clock::{self, Instant};
@@ -54,7 +57,7 @@ impl DownloadedPrices {
                 return Err("the price list is too large".to_owned());
             }
         }
-        let list = PriceList::parse(&bytes).ok_or("the price list cannot be read")?;
+        let list = read_prices(&bytes).ok_or("the price list cannot be read")?;
         if let Err(error) = self.keep(bytes).await {
             tracing::warn!(%error, "the price list was not kept for later");
         }
@@ -78,7 +81,7 @@ impl DownloadedPrices {
     async fn kept(&self) -> Option<PriceList> {
         let file = self.file.clone();
         let read = tokio::task::spawn_blocking(move || std::fs::read(file)).await;
-        PriceList::parse(&read.ok()?.ok()?)
+        read_prices(&read.ok()?.ok()?)
     }
 }
 

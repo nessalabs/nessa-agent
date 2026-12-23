@@ -160,6 +160,8 @@ struct Desk {
     sweep_problem: Mutex<Option<String>>,
 }
 
+type OwnKey<'a> = (&'a Arc<dyn SecretStore>, &'a Arc<dyn AccountMaker>);
+
 impl Desk {
     async fn saved(&self) -> Result<bool, DeskError> {
         Ok(match &self.account.key {
@@ -170,7 +172,7 @@ impl Desk {
         })
     }
 
-    fn own_key(&self) -> Result<(&Arc<dyn SecretStore>, &Arc<dyn AccountMaker>), DeskError> {
+    fn own_key(&self) -> Result<OwnKey<'_>, DeskError> {
         match &self.account.key {
             AccountKey::Saved { entry, maker } => Ok((entry, maker)),
             AccountKey::SignedIn(_) => Err(ComputeError::from(Refusal::Rejected(

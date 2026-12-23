@@ -15,4 +15,4 @@ pub use machine::{
 };
 pub use names::{AskMark, GroupName, JobName, MachineId, NameError};
 pub use offer::{Offer, Regions};
-pub use price::{Price, PriceList, MOST_PRICE_BYTES};
+pub use price::{Price, PriceList};

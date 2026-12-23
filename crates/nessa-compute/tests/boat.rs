@@ -20,10 +20,11 @@ use nessa_compute::{
     application::{Compute, ComputeProvider, Initiator},
     domain::{
         Command, ComputeCloud, ComputeError, GroupName, GroupRequest, JobName, JobState,
-        MachineState, PriceList, Refusal,
+        MachineState, Refusal,
     },
     infrastructure::{
-        memory::MemoryAudit, modal::offers as modal_offers, BoatConfig, BoatKeys, BoatProvider,
+        memory::MemoryAudit, modal::offers as modal_offers, read_prices, BoatConfig, BoatKeys,
+        BoatProvider,
     },
 };
 use serde_json::{json, Value};
@@ -356,9 +357,9 @@ async fn spec_compute_024_every_refusal_of_boat_reads_as_what_a_retry_may_assume
 #[test]
 fn spec_compute_025_the_published_list_prices_shapes_that_are_offered() {
     let file = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/prices.json")).unwrap();
-    let list = PriceList::parse(&file).unwrap();
+    let list = read_prices(&file).unwrap();
     let of = |cloud| -> Vec<&str> {
-        let prices = list.prices.iter().filter(|price| price.cloud == cloud);
+        let prices = list.prices().iter().filter(|price| price.cloud == cloud);
         prices.map(|price| price.shape.as_str()).collect()
     };
     assert_eq!(
