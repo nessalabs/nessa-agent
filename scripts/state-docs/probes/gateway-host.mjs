@@ -343,8 +343,8 @@ export const probes = [
     expectedRules: ["PhysicalStopBeforeReceipt"],
     mutate: (spec) =>
       spec.replace(
-        'req\' = "Live" /\\ phase\' = "Settling"\n           /\\ UNCHANGED <<gw, work, lost, vm, receipt, woke>>',
-        'req\' = "Live" /\\ phase\' = "Settling" /\\ receipt\' = "Sleeping"\n           /\\ UNCHANGED <<gw, work, lost, vm, woke>>',
+        'req\' = "Live" /\\ phase\' = "Settling"\n           /\\ UNCHANGED <<gw, work, lost, vm, receipt, woke, start>>',
+        'req\' = "Live" /\\ phase\' = "Settling" /\\ receipt\' = "Sleeping"\n           /\\ UNCHANGED <<gw, work, lost, vm, woke, start>>',
       ),
   },
   {
@@ -353,9 +353,15 @@ export const probes = [
     expectedRules: ["PhysicalStopBeforeReceipt"],
     mutate: (spec) =>
       spec.replace(
-        'phase\' = "Waking" /\\ receipt\' = "Running"\n        /\\ UNCHANGED <<gw, work, lost, vm, req>>',
-        'phase\' = "Waking"\n        /\\ UNCHANGED <<gw, work, lost, vm, req, receipt>>',
+        'phase\' = "Waking" /\\ receipt\' = "Running"\n        /\\ UNCHANGED <<gw, work, lost, vm, req, start>>',
+        'phase\' = "Waking"\n        /\\ UNCHANGED <<gw, work, lost, vm, req, receipt, start>>',
       ),
+  },
+  {
+    document: "gateway-cloud-box-sleep",
+    name: "Record sleep while a start may still take effect",
+    expectedRules: ["PhysicalStopBeforeReceipt"],
+    mutate: (spec) => spec.replace('/\\ start # "Live" /\\ receipt\'', "/\\ receipt'"),
   },
   {
     document: "gateway-cloud-box-sleep",

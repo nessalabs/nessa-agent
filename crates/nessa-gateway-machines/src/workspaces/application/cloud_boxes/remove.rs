@@ -17,16 +17,25 @@ impl CloudBoxes {
         if !record.listed() {
             return Ok(true);
         }
-        let placed = if record.stays() {
+        if record.stays() {
             self.not_a_home(&record, who).await?;
-            let mut placed = self.placed(record).await?;
+        }
+        let placed = match self.placed(record.clone()).await {
+            Ok(placed) => placed,
+            Err(error) => {
+                let cause = error.to_string();
+                return Err(self.failed(&record, "remove_refused", cause, error, who));
+            }
+        };
+        let placed = if placed.record.stays() {
+            let mut placed = placed;
             let _home = self.home_lock.lock().await;
             self.not_a_home(&placed.record, who).await?;
             let life = placed.record.life.after(Event::PersonRemoves)?;
             placed.record = self.given_up(&placed.record, life, "person_asked", who)?;
             placed
         } else {
-            self.placed(record).await?
+            placed
         };
         let left = self.removed(placed, who).await;
         self.look_again();
@@ -41,7 +50,12 @@ impl CloudBoxes {
     ) -> Result<(), CloudBoxError> {
         let lock = self.box_lock(box_id).await;
         let _held = lock.lock().await;
-        let record = self.known(box_id)?;
+        let Some(record) = self.store.read(box_id)? else {
+            return Err(CloudBoxError::NotFound);
+        };
+        if !record.listed() {
+            return Ok(());
+        }
         match self.placed(record.clone()).await {
             Ok(_) => return Err(CloudBoxError::OnThisAccount),
             Err(CloudBoxError::OnAnotherAccount | CloudBoxError::AccountDisconnected) => {}

@@ -125,6 +125,7 @@ impl CloudBoxes {
 
     pub async fn list(&self) -> Result<CloudBoxList, CloudBoxError> {
         let mut accounts: BTreeMap<&str, Option<AccountName>> = BTreeMap::new();
+        let mut unread = Vec::new();
         for cloud in self.backends.keys() {
             match self.load_connection(*cloud).await {
                 Ok((_, connection)) => {
@@ -133,7 +134,7 @@ impl CloudBoxes {
                 Err(CloudBoxError::AccountDisconnected) => {
                     accounts.insert(cloud.as_str(), None);
                 }
-                Err(_) => {}
+                Err(_) => unread.push(*cloud),
             }
         }
         let mut records = self.store.list()?;
@@ -141,9 +142,11 @@ impl CloudBoxes {
         records.sort_by_key(|record| record.created_at_ms);
         let listings = self.listings();
         let of_this_account = |cloud: &Cloud| {
-            listings
-                .get(cloud)
-                .filter(|listing| accounts.get(cloud.as_str()) == Some(&listing.account))
+            listings.get(cloud).filter(|listing| {
+                accounts
+                    .get(cloud.as_str())
+                    .is_none_or(|account| *account == listing.account)
+            })
         };
         let boxes = records
             .iter()
@@ -161,15 +164,19 @@ impl CloudBoxes {
             .flatten()
             .collect();
         others.sort_by(|a, b| (a.cloud.as_str(), &a.id).cmp(&(b.cloud.as_str(), &b.id)));
-        let mut unread: Vec<_> = accounts
+        let not_listed: Vec<_> = accounts
             .iter()
             .filter(|(_, account)| account.is_some())
             .filter_map(|(cloud, _)| Cloud::parse(cloud))
             .filter(|cloud| of_this_account(cloud).is_none_or(|listing| !listing.fresh))
             .collect();
-        if unread.iter().any(|cloud| of_this_account(cloud).is_none()) {
+        if not_listed
+            .iter()
+            .any(|cloud| of_this_account(cloud).is_none())
+        {
             self.sweep_now.notify_one();
         }
+        unread.extend(not_listed);
         unread.sort_by_key(|cloud| cloud.as_str());
         Ok(CloudBoxList {
             boxes,

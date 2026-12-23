@@ -1,5 +1,5 @@
 use super::world::{box_id, signed_in, World, WHO};
-use crate::workspaces::domain::{Cloud, CloudBoxState};
+use crate::workspaces::domain::{Cloud, CloudBoxState, Failure};
 use std::{sync::atomic::Ordering, time::Duration};
 use workspace_sdk::{
     domain::machines::MachineKey,
@@ -63,6 +63,17 @@ async fn spec_boxmachine_013_a_failed_list_is_never_an_empty_account() {
     assert!(world.boxes.list().await.unwrap().unread.is_empty());
     world.trouble(Step::List, Trouble::Offline);
     assert!(!world.boxes.sweep().await);
+    let listed = world.boxes.list().await.unwrap();
+    assert_eq!(listed.unread, [Cloud::Boat]);
+    assert_eq!(listed.others[0].id, theirs);
+}
+
+#[tokio::test]
+async fn spec_boxmachine_013_a_locked_vault_hides_no_machine() {
+    let (world, _) = World::made().await;
+    let theirs = world.clouds.boat.inner.plant(None);
+    assert!(world.boxes.sweep().await);
+    *world.vault.0.lock().unwrap() = Err(Failure::Locked);
     let listed = world.boxes.list().await.unwrap();
     assert_eq!(listed.unread, [Cloud::Boat]);
     assert_eq!(listed.others[0].id, theirs);

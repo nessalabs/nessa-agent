@@ -85,7 +85,7 @@ stateDiagram-v2
 | SettingUp | Yes | Try again, remove |
 | Ready | Yes, unless it sleeps | Open, put to sleep, remove |
 | Refused, with the reason | Yes, until it is stopped, and it may hold work. No, if the cloud no longer has it | Try again, remove |
-| Removing | Maybe, until the cloud says it is gone | Wait. If nobody asked for the removal, try again goes on with it and then gets a new key |
+| Removing | Maybe, until the cloud says it is gone | Wait: the sweep goes on with it, and the screen offers no button until then. The service itself accepts a try again if nobody asked for the removal: it goes on with it and then gets a new key |
 | Failed | No. One that still turns up is removed | Try again, remove the entry |
 | Removed | No. One that still turns up is removed | |
 

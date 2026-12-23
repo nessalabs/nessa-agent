@@ -1,12 +1,12 @@
 use super::{
     seen::{power_of, seen_in, Seen},
-    CloudBoxAuditEvent, CloudBoxes, NESSA,
+    CloudBoxAuditEvent, CloudBoxes, Placed, NESSA,
 };
 use crate::workspaces::domain::{
     AccountName, Cloud, CloudBoxError, CloudBoxId, CloudBoxRecord, CloudBoxState, OtherMachine,
     Power, RefusedFor,
 };
-use nessa_cloud_box_core::{whose, Claims, Saved, Whose};
+use nessa_cloud_box_core::{whose, Claims, Phase, Saved, Whose};
 use nessa_timer::clock;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -132,9 +132,11 @@ impl CloudBoxes {
             if record.account != account {
                 let recognised = self.recognise(record, &account).await;
                 settled &= self.went(cloud, recognised);
-            } else if record.state() == CloudBoxState::Refused {
-                let looked = self.look_at_refused(record, &inventory).await;
-                settled &= self.went(cloud, looked);
+            } else if !agrees(record, &inventory)? {
+                settled &= match self.look_at(record).await {
+                    Ok(settled) => settled,
+                    Err(error) => self.went(cloud, Err(error)),
+                };
             }
         }
         Ok(settled)
@@ -272,41 +274,80 @@ impl CloudBoxes {
         }
     }
 
-    async fn look_at_refused(
-        &self,
-        record: &CloudBoxRecord,
-        inventory: &Inventory,
-    ) -> Result<(), CloudBoxError> {
+    async fn look_at(&self, record: &CloudBoxRecord) -> Result<bool, CloudBoxError> {
         let lock = self.box_lock(&record.box_id).await;
         let _held = lock.lock().await;
-        if self.store.read(&record.box_id)?.as_ref() != Some(record) {
-            return Ok(());
+        let Some(record) = self.store.read(&record.box_id)? else {
+            return Ok(true);
+        };
+        if !has_a_place(&record) {
+            return Ok(true);
         }
-        let placed = match self.placed(record.clone()).await {
+        let placed = match self.placed(record).await {
             Ok(placed) => placed,
-            Err(CloudBoxError::OnAnotherAccount) => return Ok(()),
+            Err(CloudBoxError::OnAnotherAccount) => return Ok(true),
             Err(error) => return Err(error),
         };
+        let seen = self.seen(&placed).await?;
+        if placed.record.refused_for().is_some() {
+            return self.look_at_refused(&placed, seen).await;
+        }
+        let Seen::Own(state) = seen else {
+            return Ok(true);
+        };
         let record = &placed.record;
-        let after = match seen_in(record, inventory)? {
-            Seen::GivenUp => return Ok(()),
+        let (power, action) = match (record.power, power_of(state)) {
+            (kept, seen) if kept == seen => return Ok(true),
+            (_, Power::Stopping) | (Power::Stopping, Power::MayRun) => return Ok(false),
+            (_, Power::Rests) if self.may_still_start(record) => return Ok(false),
+            (_, Power::Rests) => (Power::Rests, "found_at_rest"),
+            (_, Power::MayRun) => (Power::MayRun, "found_running"),
+        };
+        self.powered(record, power, action, "listed", NESSA)?;
+        Ok(true)
+    }
+
+    async fn look_at_refused(
+        &self,
+        placed: &Placed<'_>,
+        seen: Seen,
+    ) -> Result<bool, CloudBoxError> {
+        let record = &placed.record;
+        let after = match seen {
+            Seen::GivenUp => return Ok(true),
             Seen::Own(state) => record.seen_again(power_of(state))?,
             Seen::Another => record.refused(RefusedFor::AnotherMachine)?,
             Seen::LostItsLabel => record.refused(RefusedFor::LostItsLabel)?,
             Seen::Nothing => record.refused(RefusedFor::Gone)?,
         };
-        if after.state() == CloudBoxState::Refused
-            && after.refused_for() == Some(RefusedFor::NotAsAgreed)
-            && after.power == Power::MayRun
-        {
-            self.stop_refused(&placed).await;
+        if after.refused_for() == Some(RefusedFor::NotAsAgreed) && after.power == Power::MayRun {
+            self.stop_refused(placed).await;
         }
-        if after == *record {
-            return Ok(());
+        if after != *record {
+            self.change(record, after, "refused_seen", "listed", NESSA)?;
         }
-        self.change(record, after, "refused_seen", "listed", NESSA)
-            .map(|_| ())
+        Ok(true)
     }
+}
+
+fn has_a_place(record: &CloudBoxRecord) -> bool {
+    matches!(
+        record.life.phase(),
+        Phase::SettingUp(_) | Phase::Ready(_) | Phase::Refused(..)
+    )
+}
+
+fn agrees(record: &CloudBoxRecord, inventory: &Inventory) -> Result<bool, CloudBoxError> {
+    if !has_a_place(record) {
+        return Ok(true);
+    }
+    if record.refused_for().is_some() {
+        return Ok(false);
+    }
+    Ok(match seen_in(record, inventory)? {
+        Seen::Own(state) => power_of(state) == record.power,
+        _ => true,
+    })
 }
 
 fn listed(inventory: &Inventory, boxes: &[CloudBoxRecord]) -> Listing {

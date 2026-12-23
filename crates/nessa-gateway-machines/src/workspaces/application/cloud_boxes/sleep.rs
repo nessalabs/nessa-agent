@@ -1,8 +1,9 @@
-use super::{bring_up::about_the_box, CloudBoxes, Placed};
+use super::{bring_up::about_the_box, now_ms, CloudBoxes, Placed};
 use crate::workspaces::domain::{
     CloudBoxError, CloudBoxId, CloudBoxRecord, CloudBoxState, CloudBoxSummary, Power,
 };
 use nessa_timer::clock;
+use std::time::Duration;
 use workspace_sdk::domain::machines::StopReason;
 
 impl CloudBoxes {
@@ -22,6 +23,15 @@ impl CloudBoxes {
         let rests = self.standing(&placed).await? == Power::Rests;
         if rests && placed.record.power == Power::Rests {
             return Ok(self.summary(&placed.record));
+        }
+        if rests && self.may_still_start(&placed.record) {
+            return Err(self.failed(
+                &placed.record,
+                "sleep_unsettled",
+                "a_start_may_still_take_effect".into(),
+                CloudBoxError::StopUnsettled,
+                who,
+            ));
         }
         if rests {
             placed.record = self.powered(
@@ -143,6 +153,11 @@ impl CloudBoxes {
         }
         placed.record = settled?;
         Ok(placed)
+    }
+
+    pub(super) fn may_still_start(&self, record: &CloudBoxRecord) -> bool {
+        let since = Duration::from_millis(now_ms().saturating_sub(record.updated_at_ms));
+        record.power == Power::MayRun && since < self.timing.stop_deadline
     }
 
     pub(super) fn powered(

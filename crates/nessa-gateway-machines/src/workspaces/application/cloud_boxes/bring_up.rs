@@ -37,7 +37,11 @@ impl CloudBoxes {
         let mut known = VecDeque::from(known);
         while let Some(record) = known.pop_back() {
             match self.create(record.box_id, record.name, cloud, who).await {
-                Err(CloudBoxError::OnAnotherAccount | CloudBoxError::BeingRemoved) => {}
+                Err(
+                    CloudBoxError::OnAnotherAccount
+                    | CloudBoxError::BeingRemoved
+                    | CloudBoxError::NotFound,
+                ) => {}
                 answer => return answer,
             }
         }
@@ -59,7 +63,7 @@ impl CloudBoxes {
             None => self.begin(box_id, name, cloud, who).await?,
             Some(record) if record.cloud != cloud => return Err(CloudBoxError::AlreadyExists),
             Some(record) => match record.life.phase() {
-                Phase::Removed => return Err(CloudBoxError::NotActive),
+                Phase::Removed => return Err(CloudBoxError::NotFound),
                 Phase::Removing {
                     why: Why::PersonAsked,
                     ..
@@ -68,13 +72,20 @@ impl CloudBoxes {
                     why: Why::NeverGood,
                     ..
                 } => {
-                    let placed = self.placed(record).await?;
+                    self.setup.check().await?;
+                    let placed = self.offered(record).await?;
                     let left = self.removed(placed, who).await?;
                     self.look_again();
                     if !matches!(left.life.phase(), Phase::Failed) {
                         return Err(CloudBoxError::Machine(MachineError::ProvisioningUncertain));
                     }
-                    self.begin_again(left, who).await?
+                    match self.begin_again(left, who).await {
+                        Err(error) if error.changed_nothing() => {
+                            tracing::warn!(%error, "a box was cleaned up and not asked for again");
+                            return Err(CloudBoxError::NotActive);
+                        }
+                        begun => begun?,
+                    }
                 }
                 Phase::Failed => self.begin_again(record, who).await?,
                 Phase::Asking | Phase::SettingUp(_) | Phase::Ready(_) | Phase::Refused(..) => {
@@ -347,7 +358,7 @@ impl CloudBoxes {
         if let Err(error) = placed.machines.ready(&asked, &machine, &own.proven).await {
             let told = self.not_ready(&placed, error, who).await;
             if rested {
-                self.still_at_rest(&placed, who).await;
+                self.look_again();
             }
             return Err(told);
         }
@@ -361,20 +372,6 @@ impl CloudBoxes {
                 about_the_box(error),
                 who,
             )),
-        }
-    }
-
-    async fn still_at_rest(&self, placed: &Placed<'_>, who: &str) {
-        let looked = async {
-            if self.store.read(&placed.record.box_id)?.as_ref() == Some(&placed.record)
-                && self.standing(placed).await? == Power::Rests
-            {
-                self.powered(&placed.record, Power::Rests, "not_started", "read", who)?;
-            }
-            Ok::<_, CloudBoxError>(())
-        };
-        if let Err(error) = looked.await {
-            tracing::warn!(%error, box_id = %placed.record.box_id, "a cloud box that did not start is kept as one that may run");
         }
     }
 
@@ -480,15 +477,30 @@ impl CloudBoxes {
     }
 
     async fn stop_unused(&self, placed: &Placed<'_>, machine: &MachineRef) {
-        let stopped = placed.machines.stop(machine, StopReason::NotAdmitted).await;
-        if let Err(error) = stopped {
-            let cause = match machine.id() {
-                Some(id) => format!("{error}; machine={id}"),
-                None => error.to_string(),
-            };
-            let error = CloudBoxError::Machine(error);
-            let told = self.failed(&placed.record, "stop_refused_failed", cause, error, NESSA);
-            tracing::warn!(error = %told, box_id = %placed.record.box_id, "a machine that is not used was not stopped; it may cost money");
+        let about = |cause: &str| match machine.id() {
+            Some(id) => format!("{cause}; machine={id}"),
+            None => cause.to_owned(),
+        };
+        let told = |action, cause: String| {
+            super::event(Some(&placed.record), &placed.record, action, cause, NESSA)
+        };
+        let stopped = async {
+            self.record(told("stop_refused_requested", about("not_admitted")))?;
+            if let Err(error) = placed.machines.stop(machine, StopReason::NotAdmitted).await {
+                let cause = about(&error.to_string());
+                let error = CloudBoxError::Machine(error);
+                return Err(self.failed(
+                    &placed.record,
+                    "stop_refused_failed",
+                    cause,
+                    error,
+                    NESSA,
+                ));
+            }
+            self.record(told("stop_refused_taken", about("cloud_answered")))
+        };
+        if let Err(error) = stopped.await {
+            tracing::warn!(%error, box_id = %placed.record.box_id, "a machine that is not used may still run; it may cost money");
         }
     }
 }

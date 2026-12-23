@@ -363,7 +363,7 @@ impl World {
                 self.audit.clone(),
             )
             .with_timing(BoxTiming {
-                stop_deadline: Duration::from_millis(30),
+                stop_deadline: Duration::from_millis(500),
                 settle_poll: Duration::from_millis(1),
                 ask_again: Duration::from_millis(1),
                 after_removal: Duration::from_millis(20),
@@ -411,6 +411,12 @@ impl World {
 
     pub(crate) fn own(&self, id: &CloudBoxId) -> String {
         self.record(id).life.machine().unwrap().id.clone()
+    }
+
+    pub(crate) fn past_the_deadline(&self, id: &CloudBoxId) {
+        let mut record = self.record(id);
+        record.updated_at_ms = 0;
+        self.store.save(&record).unwrap();
     }
 
     pub(crate) fn lose_label(&self, machine: &str) {

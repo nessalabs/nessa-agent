@@ -3,7 +3,7 @@ use crate::workspaces::domain::{CloudBoxError, CloudBoxState, Power};
 use std::sync::atomic::Ordering;
 use workspace_sdk::{
     domain::machines::MachineState,
-    testing::{Step, Trouble},
+    testing::{IContractCloud, Step, Trouble},
 };
 
 #[tokio::test]
@@ -84,6 +84,7 @@ async fn a_box_the_cloud_already_stopped_is_asleep_without_a_drain() {
     let (world, id) = World::made().await;
     world.boxes.sleep(&id, WHO).await.unwrap();
     world.boxes.wake(&id, WHO).await.unwrap();
+    world.past_the_deadline(&id);
     let reads = &world.clouds.boat.reads_as;
     reads.lock().unwrap().push_back(MachineState::Stopped);
     let stops = world.clouds.boat.stops.load(Ordering::SeqCst);
@@ -113,8 +114,33 @@ async fn spec_boxmachine_007_a_machine_that_never_started_is_not_said_to_run() {
     world.boxes.sleep(&id, WHO).await.unwrap();
     world.trouble(Step::Start, Trouble::Offline);
     world.boxes.wake(&id, WHO).await.unwrap_err();
+    assert_eq!(world.state(&id), CloudBoxState::Running);
+    assert!(!world.boxes.sweep().await);
+    assert_eq!(world.state(&id), CloudBoxState::Running);
+    assert_eq!(
+        world.boxes.sleep(&id, WHO).await.unwrap_err(),
+        CloudBoxError::StopUnsettled
+    );
+    world.past_the_deadline(&id);
+    assert!(world.boxes.sweep().await);
     assert_eq!(world.state(&id), CloudBoxState::Sleeping);
-    assert_eq!(world.actions().last(), Some(&"not_started"));
+    assert_eq!(world.actions().last(), Some(&"found_at_rest"));
+}
+
+#[tokio::test]
+async fn spec_boxmachine_007_a_machine_that_starts_late_is_said_to_run() {
+    let (world, id) = World::made().await;
+    world.boxes.sleep(&id, WHO).await.unwrap();
+    world.trouble(Step::Start, Trouble::Late);
+    world.boxes.wake(&id, WHO).await.unwrap_err();
+    assert_eq!(world.state(&id), CloudBoxState::Running);
+    world.past_the_deadline(&id);
+    assert!(world.boxes.sweep().await);
+    assert_eq!(world.state(&id), CloudBoxState::Sleeping);
+    world.clouds.boat.inner.act_late().await;
+    assert!(world.boxes.sweep().await);
+    assert_eq!(world.state(&id), CloudBoxState::Running);
+    assert_eq!(world.event("found_running").initiator, "nessa");
 }
 
 #[tokio::test]

@@ -109,6 +109,10 @@ async fn spec_boxmachine_007_a_refused_machine_is_stopped_and_says_so() {
     world.boxes.sweep().await;
     world.boxes.sweep().await;
     assert_eq!(world.record(&id).power, Power::Rests);
+    let stopped = world.event("stop_refused_taken");
+    assert_eq!(stopped.machine.as_deref(), Some(&*own));
+    assert_eq!(stopped.initiator, "nessa");
+    assert!(world.actions().contains(&"stop_refused_requested"));
     let listed = world.boxes.list().await.unwrap();
     assert!(!listed.boxes[0].may_run);
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { cloudProvider, type Cloud } from "../../clouds/model/clouds"
 import {
   cloudBoxActions,
@@ -56,8 +56,11 @@ export function useCloudBoxes(
   const connected = gateways
     .flatMap(({ cloudBox, status }) => (cloudBox ? [`${cloudBox.boxId} ${status}`] : []))
     .join()
+  const seen = useRef("")
   useEffect(() => {
-    if (connected) void look()
+    if (connected === seen.current) return
+    seen.current = connected
+    void look()
   }, [connected, look])
   const act = useCallback<Act>(
     async (box, action) => {

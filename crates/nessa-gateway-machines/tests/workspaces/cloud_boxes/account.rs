@@ -14,6 +14,9 @@ async fn spec_boxmachine_005_nothing_is_asked_on_another_account() {
     ] {
         assert_eq!(error, CloudBoxError::OnAnotherAccount);
     }
+    let refused = world.event("remove_refused");
+    assert_eq!(refused.failure, Some("on_another_account"));
+    assert_eq!(refused.initiator, WHO);
     assert_eq!(world.clouds.boat.inner.asked(), asked);
     let listed = world.boxes.list().await.unwrap();
     assert!(listed.boxes[0].on_another_account);
@@ -72,6 +75,11 @@ async fn spec_boxmachine_005_an_entry_is_taken_off_without_giving_up_the_key() {
         CloudBoxError::OnThisAccount
     );
     world.connect(signed_in("someone-else"));
+    world
+        .boxes
+        .take_off_the_list(&id, "ask-1", WHO)
+        .await
+        .unwrap();
     world
         .boxes
         .take_off_the_list(&id, "ask-1", WHO)

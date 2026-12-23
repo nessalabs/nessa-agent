@@ -102,8 +102,15 @@ export default story(
       assert.deepEqual(cloud.machines(), [OLD_MACHINE])
 
       await openSettingsTab(page, abort, "Connections", "Gateways")
-      await reads("none")
+      await waitFor(
+        () => row.innerText(),
+        (text) => /no longer exists/.test(text),
+        soon(),
+        "the window to say that the box is gone",
+      )
       assert.equal(await other.count(), 1)
+      await row.getByRole("button", { name: "Delete VM" }).click()
+      await reads("none")
     } finally {
       cloud.close()
     }
