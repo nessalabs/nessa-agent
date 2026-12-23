@@ -5,7 +5,6 @@ use nessa_conversation_core::decision_explain::{cut_utf8_prefix, day_bucket_star
 use nessa_conversation_core::decision_helper::MAX_DECISION_CHANGE_BYTES;
 use nessa_conversation_core::project_rules::{RuleState, MAX_OVERVIEW_GUESSES};
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::sessions::InvocationRecord;
 use nessa_sdk::domain::agent_execution::executions::Initiator;
 use nessa_session_view::view::{
     is_interaction_key, AssumptionBasis, DecisionActor, OwnerAsk, OwnerDecisionOutcome,
@@ -13,7 +12,7 @@ use nessa_session_view::view::{
 };
 
 use super::project_rules::{decorate_proposals, DecisionExplainedEvent, ProjectRuleProposalView};
-use super::settled_turns::{ended_unread, invocation};
+use super::settled_turns::{ended_unread, invocation, SettledHistory};
 use super::{
     load_conversation, ChannelError, ConversationCaller, ConversationError, ConversationService,
 };
@@ -656,7 +655,7 @@ impl ConversationService {
             .await
     }
 
-    async fn change_history(&self, conversation: &ConversationId) -> Vec<InvocationRecord> {
+    async fn change_history(&self, conversation: &ConversationId) -> SettledHistory {
         self.history_with(self.live(conversation).await, conversation)
             .await
             .unwrap_or_default()

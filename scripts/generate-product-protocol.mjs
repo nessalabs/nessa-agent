@@ -28,11 +28,12 @@ import {
   answerShapes,
   answerShapesTypescript,
 } from "./product-protocol/answer-shapes.mjs"
-import { errorEnumByMethod } from "./product-protocol/method-errors.mjs"
+import { errorEnumsByMethod } from "./product-protocol/method-errors.mjs"
 import { methodGroups, typescriptGroups } from "./product-protocol/method-groups.mjs"
 import { methodFacts, typescriptMethodRules } from "./product-protocol/method-facts.mjs"
 import {
   methodTypeName,
+  ownErrorDetails,
   rustMethodTypes,
   rustValues,
   sharedErrorEntries,
@@ -120,25 +121,23 @@ const factTable = JSON.parse(
   readFileSync(resolve(root, "protocol/product/method-facts.json"), "utf8"),
 )
 for (const key of Object.keys(factTable))
-  if (!["methods", "sharedErrorDetails"].includes(key))
+  if (!["methods", "sharedErrorDetails", "errorDetails"].includes(key))
     throw new Error(`Unknown key ${key} in protocol/product/method-facts.json`)
 const errorFields = sharedErrorFields(
   factTable.sharedErrorDetails,
   sharedErrors,
   schema.$defs,
 )
+const errorEnums = errorEnumsByMethod(Object.keys(productMethods), schema.$defs)
 const facts = methodFacts({
   facts: factTable.methods,
   sharedErrors,
   methods: productMethods,
-  errorEnums: errorEnumByMethod(Object.keys(productMethods), schema.$defs),
+  errorEnums,
   defs: schema.$defs,
   hints: surfaceHints,
   names,
 })
-const refusalDetails = new Set(
-  Object.values(facts).flatMap(({ errorDetails = {} }) => Object.values(errorDetails)),
-)
 const readyMethods = Object.keys(productMethods).filter(
   (method) => method !== manifest.handshakeMethod,
 )
@@ -543,7 +542,7 @@ for (const [name, def] of Object.entries(schema.$defs)) {
   const externalRust = Boolean(def["x-rust-type"])
   // No Debug or Clone: some payloads contain one-time credentials.
   if (!externalRust)
-    rs += `#[derive(${refusalDetails.has(name) ? "Debug, Clone, PartialEq, Eq, " : ""}Deserialize, Serialize)]\n#[serde(rename_all = "camelCase", deny_unknown_fields)]\npub struct ${name} {\n`
+    rs += `#[derive(Deserialize, Serialize)]\n#[serde(rename_all = "camelCase", deny_unknown_fields)]\npub struct ${name} {\n`
   for (const [field, node] of Object.entries(def.properties)) {
     const optional = !def.required.includes(field)
     ts += doc(node.description)
@@ -1370,6 +1369,7 @@ const formattedMethods = spawnSync("rustfmt", ["--edition", "2021"], {
     facts,
     defs: schema.$defs,
     sharedEnums: sharedOutcomes,
+    errorDetails: ownErrorDetails(factTable.errorDetails, schema.$defs, errorEnums),
     externalTypes: Object.fromEntries(
       Object.entries(schema.$defs).flatMap(([name, def]) =>
         def["x-rust-type"] ? [[name, def["x-rust-type"]]] : [],

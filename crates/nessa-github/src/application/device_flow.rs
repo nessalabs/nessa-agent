@@ -1,5 +1,5 @@
 use super::ports::{ApiFailure, PollAnswer, RefreshedTokens};
-use crate::github::domain::{AccessToken, ConnectEnd, GithubAccount, GithubSignIn};
+use crate::domain::{AccessToken, ConnectEnd, GithubAccount, GithubSignIn};
 use std::time::Duration;
 
 #[derive(Debug, PartialEq, Eq)]

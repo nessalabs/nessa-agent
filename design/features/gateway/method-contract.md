@@ -33,12 +33,15 @@ of the wire, and the compiler should tell them when they disagree.
 - A method's `errors` in `method-facts.json` are the codes it adds to the shared
   refusals, found by reading its handler and the use case behind it. That a
   method gives exactly these is checked by the compiler only once its handler
-  answers with the type. The group, person, owner
-  and terminal methods have theirs. A method without that list has the enum that
-  `scripts/product-protocol/method-errors.mjs` names for its handler, or
+  answers with the type. The group,
+  person, owner, enterprise, organization rule and terminal methods have
+  theirs, and so do
+  `directory.search` and `directory.teams`. A method without that list has the enum
+  that `scripts/product-protocol/method-errors.mjs` names for its handler, or
   `UnlistedCode`. Such an enum can name codes the method never gives, and a
   handler can still give a code outside it, such as a shared one or
-  `conversations_not_configured`.
+  `conversations_not_configured`. A method whose codes are in several enums must
+  have the list.
 - Four handlers decode through `decode_params` today. The others decode by hand
   and move to it with the shared frame.
 - What a method changes and what a repeat does is in
@@ -97,20 +100,22 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: missing-means-careful
 - **CONTRACT-016**: The request id of a change is given with the call, not among its params. An id that names an earlier request, such as the capture a webhook reset takes, stays a param.
   Required scenarios: only-a-changes-own-id
-- **CONTRACT-017**: A refusal because the revision moved says the revision there is now, in its type. A method's own code may bring details too, as a shape of the schema.
-  Required scenarios: a-moved-revision-says-the-new-one, details-are-declared, a-code-brings-its-details
-- **CONTRACT-018**: A method that lists its errors has a type with exactly those codes, on both sides. A shared refusal, or a code outside its handler's enum, is not accepted there. When every method of an enum has its list, each code of the enum is on one of them.
+- **CONTRACT-017**: A refusal because the revision moved says the revision there is now, in its type.
+  Required scenarios: a-moved-revision-says-the-new-one, details-are-declared
+- **CONTRACT-018**: A method that lists its errors has a type with exactly those codes, on both sides. A shared refusal, or a code outside its handler's enums, is not accepted there. When every method of an enum has its list, each code of the enum is on one of them.
   Required scenarios: only-its-own-codes, both-sides-have-the-codes, no-codes-of-its-own, every-code-is-given, two-codes-one-name
 - **CONTRACT-019**: Every refusal on the wire says `applied`: `no` when nothing happened, `unknown` when it may have. One that nobody says it of is `unknown`.
   Required scenarios: a-refusal-says-whether-it-may-have-happened, the-schema-spells-the-same-two-answers
 - **CONTRACT-020**: What a refusal says follows [GWCALL-002](gateway-call.md): `no` when the method changes nothing, when its handler was not reached, or when the handler knows; `unknown` otherwise. It holds the same for a person, for an installed app, for a visitor and for the bridge to a person's own gateway. A call made before signing in did nothing; a refused sign-in is `unknown`.
   Required scenarios: a-change-that-reached-its-handler-may-have-happened, a-handler-that-cannot-tell-leaves-a-change-unknown, an-app-is-told-whether-a-refused-call-may-have-happened, a-call-before-sign-in-did-nothing-and-a-refused-sign-in-may-have, the-window-cannot-send-session-or-guest-methods-or-the-bridge-ids, reads-answered-outside-the-router-change-nothing, a-method-that-is-not-built-yet-did-nothing, a-visitor-is-told-whether-a-refused-call-may-have-happened
+- **CONTRACT-021**: What a method's own refusal says beside its code is named once, in `errorDetails` of `method-facts.json`, and every method that gives that code says it, in its type.
+  Required scenarios: what-a-code-says-is-in-its-type, details-of-a-code-nobody-gives-are-refused
 
 ## Checks
 
 | Rule | Check |
 | --- | --- |
-| CONTRACT-006, 010 to 018 | `scripts/product-protocol/method-facts.test.mjs` |
+| CONTRACT-006, 010 to 018, 021 | `scripts/product-protocol/method-facts.test.mjs` |
 | CONTRACT-001, 006, 007, 008, 010 | `scripts/product-protocol/method-types.test.mjs` |
 | CONTRACT-001, 002 | `crates/nessa-protocol/tests/product_methods.rs` |
 | CONTRACT-019 | `crates/nessa-protocol/src/protocol/frames.rs` |

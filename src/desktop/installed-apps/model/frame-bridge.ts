@@ -63,6 +63,7 @@ export type BridgeEvent =
       readonly params: unknown
       readonly atLeastMs?: number
     }
+  | { readonly type: "callForgotten"; readonly document: number; readonly id: unknown }
   | { readonly type: "sessionOpened" }
   | { readonly type: "sessionRefused"; readonly ended: boolean }
   | { readonly type: "sessionClosed"; readonly ended: boolean }
@@ -265,6 +266,15 @@ export function bridgeStep(
       return state.tabsDrawn
         ? taken(used, { ...call, tab })
         : [used, refuse({ ...call, tab }, "app_tabs_not_drawn")]
+    }
+    case "callForgotten": {
+      const { document, id } = event
+      const waiting = state.waiting.filter(
+        (call) => call.document !== document || call.id !== id,
+      )
+      return waiting.length === state.waiting.length
+        ? [state, []]
+        : [{ ...state, waiting }, []]
     }
     case "sessionOpened": {
       if (state.session !== "opening") return [state, []]

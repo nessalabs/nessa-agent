@@ -103,28 +103,28 @@ export function createChannelApi(port: RpcRequester): ChannelApi {
         ProductMethod.ChannelCreate,
         params,
       )) as ChannelCreateResult
-      return channel(answer.channel, "Invalid channel create response")
+      return answer.channel
     },
     setCoordinator: async (params) => {
       const answer = (await session.request(
         ProductMethod.ChannelSetCoordinator,
         params,
       )) as ChannelSetCoordinatorResult
-      return channel(answer.channel, "Invalid channel coordinator response")
+      return answer.channel
     },
     setDefaults: async (params) => {
       const answer = (await session.request(
         ProductMethod.ChannelSetDefaults,
         params,
       )) as ChannelSetDefaultsResult
-      return channel(answer.channel, "Invalid channel defaults response")
+      return answer.channel
     },
     setHome: async (params) => {
       const answer = (await session.request(
         ProductMethod.ChannelSetHome,
         params,
       )) as ChannelSetHomeResult
-      return channel(answer.channel, "Invalid channel home response")
+      return answer.channel
     },
     transfer: async (params) =>
       (await session.request(ProductMethod.OwnerTransfer, params)) as OwnerTransferResult,
@@ -144,11 +144,7 @@ export function createChannelApi(port: RpcRequester): ChannelApi {
         ProductMethod.ChannelFolderRead,
         params,
       )) as ChannelFolderReadResult
-      try {
-        return canonicalBase64(answer.data, channelRules.copyChunkBytes, true)
-      } catch {
-        throw new Error("Invalid channel read response")
-      }
+      return canonicalBase64(answer.data, channelRules.copyChunkBytes, true)
     },
     icon: async (params) => {
       const answer = (await session.request(
@@ -164,7 +160,6 @@ export function createChannelApi(port: RpcRequester): ChannelApi {
         ...params,
         data: toBase64(params.data),
       })) as ChannelFolderSeedResult
-      if (answer.received > params.size) throw new Error("Invalid channel seed response")
       return { received: answer.received, seeded: answer.seeded }
     },
     list: async () => {
@@ -173,16 +168,12 @@ export function createChannelApi(port: RpcRequester): ChannelApi {
       // Each page past the first holds at least one channel the last did not,
       // so the walk ends within the most channels an owner may make.
       for (let page = 0; page <= MAX_CHANNEL_PAGES; page += 1) {
-        const listed = listPage(
-          await session.request(
-            ProductMethod.ChannelList,
-            after === undefined ? {} : { after },
-          ),
-        )
+        const listed = (await session.request(
+          ProductMethod.ChannelList,
+          after === undefined ? {} : { after },
+        )) as ChannelListResult
         channels.push(...listed.channels)
         if (listed.complete) return { channels, complete: true }
-        if (listed.cursor === undefined || listed.cursor === after)
-          throw new Error("Invalid channel list response")
         after = listed.cursor
       }
       throw new Error("Invalid channel list response")
@@ -192,20 +183,6 @@ export function createChannelApi(port: RpcRequester): ChannelApi {
 
 /** One stored channel per page at least, after the default one. */
 const MAX_CHANNEL_PAGES = channelRules.maxChannels + 1
-
-function listPage(value: unknown): ChannelListResult {
-  const answer = value as ChannelListResult
-  // A cursor is there exactly when the page is cut.
-  if (answer.complete === (answer.cursor !== undefined))
-    throw new Error("Invalid channel list response")
-  return {
-    channels: answer.channels.map((item) =>
-      channel(item, "Invalid channel list response"),
-    ),
-    complete: answer.complete,
-    ...(answer.cursor === undefined ? {} : { cursor: answer.cursor }),
-  }
-}
 
 const refusals = new Set<string>(Object.values(ChannelErrorCode))
 
@@ -221,16 +198,4 @@ function toBase64(bytes: Uint8Array): string {
   for (let index = 0; index < bytes.length; index += 0x8000)
     binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
   return btoa(binary)
-}
-
-/** What the schema cannot say about a channel: its twins are in box order, and its home box is one of them. */
-function channel(value: Channel, invalid: string): Channel {
-  const twins = value.place.twins
-  if (
-    twins.some((twin, index) => index > 0 && (twins[index - 1]?.box ?? "") >= twin.box) ||
-    (value.place.homeBox !== null &&
-      !twins.some((twin) => twin.box === value.place.homeBox))
-  )
-    throw new Error(invalid)
-  return value
 }

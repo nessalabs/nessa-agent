@@ -15,6 +15,7 @@ sources:
   - docs/adr/todo/1705-logical-gateway-per-organization.md
   - crates/nessa-auth/src/application/session.rs
   - crates/nessa-gateway/src/product/socket.rs
+  - crates/nessa-gateway/src/product/socket/sign_in.rs
   - protocol/defaults/hosted-sign-in-return.json
   - protocol/fixtures/hosted-redirect-refusals.json
   - src-tauri/src/hosted_sign_in.rs

@@ -1,3 +1,4 @@
+use super::socket::admit_grant;
 use super::state::ProductRouteState;
 use crate::conversation::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
@@ -8,7 +9,7 @@ use nessa_auth::domain::{AppNamespace, Owner, OwnerRef};
 use nessa_protocol::product::generated::{OwnerPeopleParams, ProductMethod};
 use serde_json::Value;
 
-pub(super) fn admit(
+pub(super) async fn admit(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     method: &str,
@@ -22,6 +23,26 @@ pub(super) fn admit(
                 .ok_or("invalid_request")?;
             may_list(state, session, &owner)
         }
+        Some(
+            ProductMethod::EnterpriseInspectInvite
+            | ProductMethod::EnterpriseJoin
+            | ProductMethod::EnterpriseRepin
+            | ProductMethod::EnterpriseInvites
+            | ProductMethod::EnterprisePrepareAdmin
+            | ProductMethod::EnterpriseInvite
+            | ProductMethod::EnterpriseWithdrawInvite
+            | ProductMethod::EnterpriseRemoveOrg
+            | ProductMethod::EnterpriseSetPolicy
+            | ProductMethod::EnterpriseSetIdentity
+            | ProductMethod::EnterpriseAdminsSet
+            | ProductMethod::EnterprisePersonRename
+            | ProductMethod::EnterprisePersonSuspend
+            | ProductMethod::EnterprisePersonRemove
+            | ProductMethod::EnterprisePersonRestore
+            | ProductMethod::EnterprisePeople
+            | ProductMethod::DirectorySearch
+            | ProductMethod::DirectoryTeams,
+        ) => admit_grant(state, session, "owner.surface").await,
         _ => Ok(()),
     }
 }

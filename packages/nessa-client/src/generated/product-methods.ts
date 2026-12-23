@@ -1616,61 +1616,172 @@ export interface ProductMethods {
   "org.link": { params: OrgLinkParams; result: OrgLinkStatusResult }
   "org.gatewayProof": { params: OrgGatewayProofParams; result: OrgGatewayProofResult }
   "org.unlink": { params: Record<string, never>; result: OrgUnlinkResult }
-  "enterprise.status": { params: Record<string, never>; result: EnterpriseStatusResult }
-  "enterprise.leave": { params: Record<string, never>; result: EnterpriseLeaveResult }
+  "enterprise.status": {
+    params: Record<string, never>
+    result: EnterpriseStatusResult
+    errors: "enterprise_not_configured" | "enterprise_unavailable"
+  }
+  "enterprise.leave": {
+    params: Record<string, never>
+    result: EnterpriseLeaveResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "enterprise_of_one"
+      | "enterprise_refused"
+      | "enterprise_publication_too_large"
+  }
   "enterprise.inspectInvite": {
     params: EnterpriseTokenParams
     result: EnterpriseInspectInviteResult
+    errors:
+      "enterprise_not_configured" | "enterprise_unavailable" | "invite_token_invalid"
   }
-  "enterprise.join": { params: EnterpriseTokenParams; result: EnterpriseJoinResult }
-  "enterprise.repin": { params: EnterpriseTokenParams; result: EnterpriseRevisionResult }
-  "enterprise.invites": { params: Record<string, never>; result: EnterpriseInvitesResult }
+  "enterprise.join": {
+    params: EnterpriseTokenParams
+    result: EnterpriseJoinResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "invite_token_invalid"
+      | "enterprise_refused"
+  }
+  "enterprise.repin": {
+    params: EnterpriseTokenParams
+    result: EnterpriseRevisionResult
+    errors:
+      "enterprise_not_configured" | "enterprise_unavailable" | "invite_token_invalid"
+  }
+  "enterprise.invites": {
+    params: Record<string, never>
+    result: EnterpriseInvitesResult
+    errors: "enterprise_not_configured" | "enterprise_unavailable"
+  }
   "enterprise.prepareAdmin": {
     params: EnterprisePrepareAdminParams
     result: EnterprisePrepareAdminResult
+    errors: "enterprise_not_configured" | "enterprise_unavailable"
   }
-  "enterprise.invite": { params: EnterpriseInviteParams; result: EnterpriseInviteResult }
+  "enterprise.invite": {
+    params: EnterpriseInviteParams
+    result: EnterpriseInviteResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "enterprise_refused"
+      | "enterprise_sign_in_required"
+  }
   "enterprise.withdrawInvite": {
     params: EnterpriseWithdrawInviteParams
     result: EnterpriseRevisionResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "enterprise_refused"
+      | "enterprise_sign_in_required"
   }
   "enterprise.removeOrg": {
     params: EnterpriseRemoveOrgParams
     result: EnterpriseRevisionResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "enterprise_refused"
+      | "enterprise_sign_in_required"
   }
   "enterprise.setPolicy": {
     params: EnterpriseSetPolicyParams
     result: EnterpriseRevisionResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "enterprise_refused"
+      | "enterprise_sign_in_required"
   }
   "enterprise.setIdentity": {
     params: EnterpriseSetIdentityParams
     result: EnterpriseRevisionResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "enterprise_refused"
+      | "enterprise_sign_in_required"
   }
   "enterprise.admins.set": {
     params: EnterpriseAdminsSetParams
     result: EnterpriseRevisionResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "enterprise_refused"
+      | "enterprise_sign_in_required"
   }
   "enterprise.person.rename": {
     params: EnterprisePersonRenameParams
     result: EnterpriseRevisionResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "enterprise_refused"
+      | "enterprise_sign_in_required"
   }
   "enterprise.person.suspend": {
     params: EnterprisePersonStandingParams
     result: EnterpriseRevisionResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "enterprise_refused"
+      | "enterprise_sign_in_required"
   }
   "enterprise.person.remove": {
     params: EnterprisePersonStandingParams
     result: EnterpriseRevisionResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "enterprise_refused"
+      | "enterprise_sign_in_required"
   }
   "enterprise.person.restore": {
     params: EnterprisePersonStandingParams
     result: EnterpriseRevisionResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "enterprise_refused"
+      | "enterprise_sign_in_required"
   }
-  "enterprise.people": { params: EnterprisePeopleParams; result: EnterprisePeopleResult }
-  "org.policy.get": { params: Record<string, never>; result: OrgPolicyGetResult }
-  "org.policy.set": { params: OrgPolicySetParams; result: OrgPolicySetResult }
-  "directory.search": { params: DirectorySearchParams; result: DirectorySearchResult }
-  "directory.teams": { params: DirectoryTeamsParams; result: DirectoryTeamsResult }
+  "enterprise.people": {
+    params: EnterprisePeopleParams
+    result: EnterprisePeopleResult
+    errors: "enterprise_not_configured" | "enterprise_unavailable" | "enterprise_refused"
+  }
+  "org.policy.get": {
+    params: Record<string, never>
+    result: OrgPolicyGetResult
+    errors: "org_policy_unavailable"
+  }
+  "org.policy.set": {
+    params: OrgPolicySetParams
+    result: OrgPolicySetResult
+    errors: "org_policy_unavailable" | "org_policy_capacity"
+  }
+  "directory.search": {
+    params: DirectorySearchParams
+    result: DirectorySearchResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "directory_view_too_old"
+      | "directory_cursor_stale"
+  }
+  "directory.teams": {
+    params: DirectoryTeamsParams
+    result: DirectoryTeamsResult
+    errors:
+      "enterprise_not_configured" | "enterprise_unavailable" | "directory_view_too_old"
+  }
   "org.linkStatus": { params: Record<string, never>; result: OrgLinkStatusResult }
   "guest.refresh": { params: GuestRefreshParams; result: GuestRefreshResult }
   "guest.key": { params: Record<string, never>; result: GuestKeyResult }

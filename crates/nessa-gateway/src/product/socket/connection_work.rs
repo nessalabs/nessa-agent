@@ -8,23 +8,23 @@ use nessa_gateway_frame::{
 };
 use tokio::sync::{mpsc, watch, Semaphore};
 
-use super::socket::QueuedResponse;
+use super::writer::{QueuedResponse, WireResponse};
 
 #[derive(Default)]
-pub struct ConnectionWork {
+pub(crate) struct ConnectionWork {
     ids: ConnectionIds,
     areas: OnConnections,
 }
 
 impl ConnectionWork {
-    pub(super) fn of(areas: OnConnections) -> Self {
+    pub(in crate::product) fn of(areas: OnConnections) -> Self {
         Self {
             ids: ConnectionIds::default(),
             areas,
         }
     }
 
-    pub(super) fn open(
+    pub(in crate::product::socket) fn open(
         &self,
         session: &AuthenticatedSession,
         lane: mpsc::WeakSender<QueuedResponse>,
@@ -66,9 +66,16 @@ impl SocketTell {
         let slot = self.slots.clone().acquire_owned().await;
         let slot = slot.map_err(|_| ConnectionGone)?;
         let lane = self.lane.upgrade().ok_or(ConnectionGone)?;
-        lane.send(QueuedResponse::pushed(event.name, event.payload, slot))
-            .await
-            .map_err(|_| ConnectionGone)
+        let queued = QueuedResponse {
+            message: WireResponse::Pushed {
+                name: event.name,
+                payload: Box::new(event.payload),
+            },
+            _slot: Arc::new(slot),
+            _record_work: None,
+            _mount: None,
+        };
+        lane.send(queued).await.map_err(|_| ConnectionGone)
     }
 }
 

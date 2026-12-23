@@ -961,7 +961,6 @@ pub(super) async fn product_state(
     .with_admin(admin)
     .with_groups(groups, group_admission)
     .with_people(people)
-    .with_org_rules(org_registry.clone())
     .with_fence_capture(inventory)
     .with_settings(settings.session()?)
     .with_limits(limits)
@@ -1609,10 +1608,14 @@ pub(super) async fn product_state(
         }
     }
     let roster = hosted.as_ref().map(super::identity::HostedSignIn::people);
-    if let Some(people) = super::areas::people(&product, group_resources, roster) {
+    if let Some(people) =
+        super::areas::people(&product, group_resources, roster, org_registry.clone())
+    {
         product = product.with_areas(people);
     }
-    let terminals = super::areas::terminals(&product, terminal_host);
+    let work = super::work_area::work(&product);
+    product = product.with_areas(work);
+    let terminals = super::desk_area::terminals(&product, terminal_host);
     product = product
         .with_areas(terminals.routes())
         .with_connection_work(OnConnections::default().and("terminals", terminals));

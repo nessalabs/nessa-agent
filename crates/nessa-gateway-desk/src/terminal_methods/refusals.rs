@@ -1,6 +1,5 @@
 use nessa_gateway_frame::Refused;
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{TerminalResumeRuleDetails, TerminalResumeRulePart};
 use nessa_protocol::product::methods::{
     TerminalAttachError, TerminalCloseError, TerminalDetachError, TerminalFitError,
     TerminalFocusError, TerminalForgetSavedError, TerminalHistoryError, TerminalInputError,
@@ -145,13 +144,11 @@ pub(super) fn not_set(error: ResumeSettingsError) -> Refused<TerminalSetResumeSe
         }
         ResumeSettingsError::Invalid(RuleError::Invalid(part)) => {
             let field = match part {
-                RulePart::Program => TerminalResumeRulePart::Program,
-                RulePart::Folder => TerminalResumeRulePart::Folder,
-                RulePart::Args => TerminalResumeRulePart::Args,
+                RulePart::Program => "program",
+                RulePart::Folder => "folder",
+                RulePart::Args => "args",
             };
-            Refused::Because(Code::TerminalResumeRuleInvalid(TerminalResumeRuleDetails {
-                field,
-            }))
+            Refused::Because(Code::TerminalResumeRuleInvalid { field })
         }
         ResumeSettingsError::Storage(reason) => {
             tracing::warn!(%reason, "terminal resume settings not kept");

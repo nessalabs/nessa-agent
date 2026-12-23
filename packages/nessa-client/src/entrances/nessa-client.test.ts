@@ -509,6 +509,36 @@ describe("NessaClient", () => {
     },
   )
 
+  it("[GROUPS-007|test|class-and-groups-share] refuses one broken answer the same way for the class and its groups", async () => {
+    const reported = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const client = await NessaClient.connect({
+      stage: "ci",
+      url: `ws://127.0.0.1:${port}`,
+      role: "surface",
+      surface: { kind: "cli", instance: "answers" },
+      client: { id: "answers", version: "1", platform: "node" },
+      auth: { credential: TOKEN },
+    })
+    const { revokeCredential } = client.calls.organization
+    await expect(revokeCredential({ credentialId: "issued-1" })).resolves.toMatchObject({
+      revision: 2,
+    })
+    const asked = { credentialId: "issued-2" }
+    const broken =
+      "Invalid credential.revoke answer: the answer is for another credentialId"
+    await expect(revokeCredential(asked)).rejects.toMatchObject({
+      reason: "unreadable",
+      applied: "unknown",
+      cause: { message: broken },
+    })
+    await expect(client.credentials.revoke("issued-2")).rejects.toMatchObject({
+      cause: { message: broken },
+    })
+    expect(reported.mock.calls).toEqual([[broken], [broken]])
+    reported.mockRestore()
+    client.close()
+  })
+
   it("routes four public thread methods through the existing authenticated session", async () => {
     const client = await NessaClient.connect({
       stage: "ci",
