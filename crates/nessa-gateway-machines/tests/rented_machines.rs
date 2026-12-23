@@ -434,9 +434,9 @@ async fn spec_compute_020_what_a_provider_was_asked_to_do_may_have_happened() {
     let refused = rented.ask::<ComputeStart>(start()).await;
     assert_eq!(refused, unknown("compute_quota"));
     rented.ok::<ComputeStart>(start()).await;
-    let larger =
-        json!({ "cloud": "lambda", "group": "g", "size": 2, "shape": SHAPE, "seconds": 600 });
-    let differs = rented.ask::<ComputeStart>(larger).await;
+    let mut other = start();
+    other["image"] = json!("other");
+    let differs = rented.ask::<ComputeStart>(other).await;
     assert_eq!(differs, nothing("compute_group_differs"));
     let short = json!({ "cloud": "lambda", "group": "h", "size": 1, "shape": SHAPE, "seconds": 1 });
     let short = rented.ask::<ComputeStart>(short).await;
@@ -444,10 +444,10 @@ async fn spec_compute_020_what_a_provider_was_asked_to_do_may_have_happened() {
     let other = json!({ "cloud": "lambda", "group": "h", "size": 1, "shape": "x", "seconds": 600 });
     let other = rented.ask::<ComputeStart>(other).await;
     assert_eq!(other, nothing("compute_shape_not_offered"));
-    fails(1, ComputeError::NotFound);
+    fails(0, ComputeError::NotFound);
     let refused = rented.ask::<ComputeRun>(script()).await;
     assert_eq!(refused, unknown("compute_not_found"));
-    fails(1, Refusal::Quota.into());
+    fails(0, Refusal::Quota.into());
     let refused = rented.ask::<ComputeStartJob>(job()).await;
     assert_eq!(refused, unknown("compute_quota"));
     fails(1, Refusal::KeyRefused.into());
