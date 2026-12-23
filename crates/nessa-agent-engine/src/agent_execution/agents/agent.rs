@@ -42,9 +42,7 @@ use crate::agent_execution::sessions::{
 };
 use crate::agent_execution::tools::ToolReviewInput;
 use crate::agent_execution::traces::{GenAiSpan, LocalTraceStore};
-use nessa_agent_domain::agent_execution::executions::{
-    Initiation, Initiator, SchedulingCause, ToolChecking,
-};
+use nessa_agent_domain::agent_execution::executions::{Initiation, Initiator, ToolChecking};
 use nessa_agent_domain::agent_execution::permissions::{
     PendingQuestion, PendingReview, PermissionAuthorityError, PermissionCancellationReason,
     PermissionEffect, PermissionId, PermissionOptionId, PermissionScope, RefusalOutcome,
@@ -555,17 +553,17 @@ impl Agent {
     async fn cancel_active_turn(&self, id: ExecutionId) -> ProviderOperationResult<()> {
         match self.inner.lifecycle.stop_turn(&id, None) {
             TurnStop::Stopped => Ok(()),
-            TurnStop::Ask { session, permit } => self.ask_to_stop(&session, &permit, id).await,
+            TurnStop::Ask {
+                session, permit, ..
+            } => self.ask_to_stop(&session, &permit, id).await,
             TurnStop::Closing => Err(ProviderOperationFailure::new(
                 AgentError::Closed,
                 ProviderSessionState::CleanupRequired,
             )),
-            TurnStop::Absent | TurnStop::Ended | TurnStop::Unsupported => {
-                Err(ProviderOperationFailure::new(
-                    AgentError::Unsupported("turn cancel".into()),
-                    ProviderSessionState::Usable,
-                ))
-            }
+            TurnStop::Absent | TurnStop::Unsupported => Err(ProviderOperationFailure::new(
+                AgentError::Unsupported("turn cancel".into()),
+                ProviderSessionState::Usable,
+            )),
         }
     }
     pub(super) async fn ask_to_stop(
@@ -1850,6 +1848,9 @@ impl Agent {
         work: &WorkPermit,
         mut result: Result<ExecutionOutcome, AgentError>,
     ) -> Result<ExecutionOutcome, AgentError> {
+        if work.retire_turn() {
+            result = Ok(ExecutionOutcome::Cancelled);
+        }
         if let Err(storage) = self
             .record_undispatched_stop(index, saved_index, work)
             .await
@@ -1953,10 +1954,10 @@ impl Agent {
             Some(index) => index,
             None => self.inner.manager.begin(input.clone(), submitter).await?,
         };
-        let stopped = Ok(ExecutionOutcome::Cancelled);
+        let stopped = || Ok(ExecutionOutcome::Cancelled);
         if work.turn_stopped() {
             return self
-                .settle_undispatched_invocation(index, saved_index, work, stopped)
+                .settle_undispatched_invocation(index, saved_index, work, stopped())
                 .await;
         }
         let attached = match self.inner.lifecycle.attached_provider(work) {
@@ -1998,10 +1999,10 @@ impl Agent {
                 .map(|()| initiation),
             Err(error) => Err(AgentError::Storage(error)),
         };
-        if work.turn_stopped() {
-            let admitted = before_gate.is_ok();
+        let admitted = before_gate.is_ok();
+        if work.turn_stopped() || (!admitted && work.retire_turn()) {
             let settled = self
-                .settle_undispatched_invocation(index, saved_index, work, stopped)
+                .settle_undispatched_invocation(index, saved_index, work, stopped())
                 .await;
             return if admitted {
                 self.settle_after_hooks(&hooks, &session_id, &input, index, settled)
@@ -2080,6 +2081,7 @@ impl Agent {
         let (dispatched, mut taking) = match dispatched {
             Ok(dispatched) => dispatched,
             Err(mut error) => {
+                work.retire_turn();
                 if let Err(storage) = self
                     .record_undispatched_stop(index, saved_index, work)
                     .await
@@ -2142,6 +2144,7 @@ impl Agent {
                     .lifecycle
                     .record_provider_state(work, report.session_state());
             }
+            work.retire_turn();
             (outcome, cancellation_at_reply)
         });
         let mut stop_observed = false;
@@ -2282,16 +2285,18 @@ impl Agent {
             // Stop arrives. Reacquire that lock as one select branch instead of
             // blocking the entire invocation supervisor before the select.
             let message_deadline = self.inner.manager.try_pending_message_deadline();
+            if stop_observed && result.is_none() && !work.execution_started() {
+                result = Some(if work.turn_stopped() {
+                    stopped()
+                } else {
+                    Err(AgentError::Closed)
+                });
+                break;
+            }
             tokio::select! {
                 biased;
                 _ = stop_notice.changed(), if !stop_observed => {
                     stop_observed = true;
-                    if !work.execution_started() {
-                        result = Some(if work.cancellation().is_some_and(|stop| stop.cause == SchedulingCause::TurnStopped) {
-                            Ok(ExecutionOutcome::Cancelled)
-                        } else { Err(AgentError::Closed) });
-                        break;
-                    }
                     // Already dispatched: keep draining confirmed provider
                     // settlement and cancellation evidence while close cleans up.
                 }

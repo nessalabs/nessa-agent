@@ -105,6 +105,15 @@ struct OwnedWork {
     // The first stop affecting this owner; later cleanup/close cannot replace its cause.
     cancellation: watch::Sender<Option<InvocationCancellationEvent>>,
 }
+impl OwnedWork {
+    fn stopped_before_handoff(&self) -> bool {
+        let first = self.cancellation.borrow();
+        let stopped = first
+            .as_ref()
+            .is_some_and(|stop| stop.cause == SchedulingCause::TurnStopped);
+        stopped && !matches!(self.phase, WorkPhase::Executing)
+    }
+}
 #[derive(Clone)]
 pub(super) struct ActiveExecution {
     work_generation: WorkGeneration,
@@ -119,20 +128,20 @@ fn turn_stopped(actor: Option<ActionContext>) -> InvocationCancellationEvent {
 }
 /// What a stop of one turn found, and did, in one look.
 pub(super) enum TurnStop {
-    /// No turn here has that id: it waits, or it has ended.
+    /// No turn here has that id: it waits, its outcome is known, or it has ended.
     Absent,
-    /// The agent program is done with it.
-    Ended,
     /// It is never given to the agent program, and ends as stopped.
     Stopped,
     /// It ends with the agent, for the reason that was there first.
     Closing,
     /// The agent program has it and cannot stop one turn.
     Unsupported,
-    /// The agent program has it, and is to be asked.
+    /// The agent program has it, and is to be asked. `asker_of` is the work that this
+    /// stop was the first to ask about.
     Ask {
         session: ProviderSession,
         permit: WorkPermit,
+        asker_of: Option<u64>,
     },
 }
 /// Why something asks to be let in, which decides whether a close that waits
@@ -441,20 +450,33 @@ impl WorkPermit {
     }
     /// Whether a stop of this one turn reached it before the agent program did.
     pub(super) fn turn_stopped(&self) -> bool {
-        let stopped = self
-            .cancellation()
-            .is_some_and(|stop| stop.cause == SchedulingCause::TurnStopped);
-        stopped && !self.execution_started()
+        let state = self.owner.state.lock().expect("session lifecycle");
+        let work = state.work.get(&self.id).expect("owned work permit");
+        work.stopped_before_handoff()
     }
-    /// The stop that the ending of the turn is recorded with. No later stop finds
-    /// the turn.
-    pub(super) fn end_turn(&self) -> Option<InvocationCancellationEvent> {
+    /// The outcome of the turn is known, so no later stop finds it. True when a stop
+    /// came first and the agent program never gets the turn.
+    pub(super) fn retire_turn(&self) -> bool {
         let mut state = self.owner.state.lock().expect("session lifecycle");
         let work = state.work.get_mut(&self.id).expect("owned work permit");
         work.execution = None;
-        let asked = work.asker.take().map(|actor| turn_stopped(Some(actor)));
-        let first = work.cancellation.borrow().clone();
-        first.or(asked)
+        work.stopped_before_handoff()
+    }
+    /// The stop that the ending of the turn is recorded with. A turn that failed after
+    /// the agent program was asked to stop it ended by that stop, so that it is not
+    /// owed.
+    pub(super) fn end_turn(
+        &self,
+        stopped: bool,
+        failed: bool,
+    ) -> Option<InvocationCancellationEvent> {
+        let mut state = self.owner.state.lock().expect("session lifecycle");
+        let work = state.work.get_mut(&self.id).expect("owned work permit");
+        work.execution = None;
+        match work.asker.take() {
+            Some(actor) if stopped || failed => Some(turn_stopped(Some(actor))),
+            _ => work.cancellation.borrow().clone().filter(|_| stopped),
+        }
     }
     pub(super) fn stop_notice(&self) -> watch::Receiver<Option<InvocationCancellationEvent>> {
         self.cancellation.clone()
@@ -1522,7 +1544,6 @@ impl SessionLifecycle {
     ) -> TurnStop {
         let tree = self.hold_tree_admission();
         let mut state = self.state.lock().expect("session lifecycle");
-        let running = state.active.as_ref().is_some_and(|active| &active.id == id);
         let open = tree.is_ok() && matches!(state.work_status, WorkStatus::Open);
         let session = match &state.attachment {
             AttachmentState::Attached { provider, .. } if open && state.provider_ready => {
@@ -1530,8 +1551,8 @@ impl SessionLifecycle {
             }
             _ => None,
         };
-        let known = |work: &&mut OwnedWork| work.execution.as_ref() == Some(id);
-        let Some(work) = state.work.values_mut().find(known) else {
+        let known = |(_, work): &(&u64, &mut OwnedWork)| work.execution.as_ref() == Some(id);
+        let Some((key, work)) = state.work.iter_mut().find(known) else {
             return TurnStop::Absent;
         };
         if let Some(first) = work.cancellation.borrow().as_ref() {
@@ -1545,21 +1566,30 @@ impl SessionLifecycle {
             work.cancellation.send_replace(Some(stop));
             return TurnStop::Stopped;
         }
-        if !running {
-            return TurnStop::Ended;
-        }
         let Some(session) = session else {
             return TurnStop::Closing;
         };
         if !session.supports_turn_cancel() {
             return TurnStop::Unsupported;
         }
-        if work.asker.is_none() {
+        let asker_of = (work.asker.is_none() && actor.is_some()).then_some(*key);
+        if asker_of.is_some() {
             work.asker = actor.cloned();
         }
         match self.accept_work_locked(&mut state, WorkPhase::Active, Purpose::Control) {
-            Ok(permit) => TurnStop::Ask { session, permit },
+            Ok(permit) => TurnStop::Ask {
+                session,
+                permit,
+                asker_of,
+            },
             Err(_) => TurnStop::Closing,
+        }
+    }
+    /// The agent program refused the stop, and the turn goes on as if nobody asked.
+    pub(super) fn turn_stop_refused(&self, asker_of: u64) {
+        let mut state = self.state.lock().expect("session lifecycle");
+        if let Some(work) = state.work.get_mut(&asker_of) {
+            work.asker = None;
         }
     }
     pub(super) fn finish_execution(&self, work_generation: WorkGeneration) {

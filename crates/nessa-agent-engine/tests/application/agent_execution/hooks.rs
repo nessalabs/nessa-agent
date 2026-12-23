@@ -77,7 +77,7 @@ fn hook(index: usize, calls: &Calls) -> RecordingHook {
         panic_after: false,
     }
 }
-fn request(id: &str) -> ExecutionRequest {
+pub(super) fn request(id: &str) -> ExecutionRequest {
     ExecutionRequest {
         execution_id: ExecutionId::new(id).unwrap(),
         user_message: UserMessage::text_only(PromptText::new("hello").unwrap()),

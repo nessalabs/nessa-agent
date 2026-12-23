@@ -12,7 +12,8 @@ use std::{error::Error, fmt};
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum StopError {
-    /// It has ended, or is just ending. Its result says how.
+    /// It has ended, or is just ending. Its result says how, and whether the session
+    /// still owes it.
     Ended,
     /// The agent is closing, or stopped after a failure, and the turn ends with it.
     /// This stop changed nothing: after a
@@ -113,13 +114,35 @@ pub(in crate::handles) fn queue_failure(error: &AgentError) -> QueueError {
     match Failure::new(error).first {
         Fault::Closed => QueueError::Closed,
         Fault::Input(InputRefusal::Invalid(why)) => QueueError::Invalid(why),
-        _ => QueueError::Unrecorded(missing(error)),
+        fault => QueueError::Unrecorded(evidence(fault)),
     }
 }
 
 fn missing(error: &AgentError) -> EvidenceFault {
-    match Failure::new(error).first {
+    evidence(Failure::new(error).first)
+}
+
+/// Both calls save before anything else can fail, so any other failure leaves the
+/// store's record in doubt.
+fn evidence(fault: Fault) -> EvidenceFault {
+    match fault {
         Fault::Audit => EvidenceFault::Audit,
-        _ => EvidenceFault::Store,
+        Fault::NotReady(_)
+        | Fault::Closed
+        | Fault::Full
+        | Fault::IdTaken
+        | Fault::Busy
+        | Fault::Unresolved
+        | Fault::HostCheck
+        | Fault::StaleReview
+        | Fault::Input(_)
+        | Fault::Start(_)
+        | Fault::Provider(_)
+        | Fault::Store(_)
+        | Fault::OutputLimit
+        | Fault::HookBefore(_)
+        | Fault::HookAfter(_)
+        | Fault::Cut
+        | Fault::Left(_) => EvidenceFault::Store,
     }
 }

@@ -228,7 +228,9 @@ impl Turn {
     /// it go on. It answers before the turn has ended; [`Turn::result`] waits for
     /// that. It goes on when the caller stops waiting.
     ///
-    /// The turn is recorded as stopped by who acts through the agent.
+    /// The turn is recorded as stopped by who acts through the agent. That is saved
+    /// with how the turn ends, unless it waited: a crash or a full disk before then can
+    /// leave the turn owed.
     ///
     /// # Errors
     /// [`StopError::Ended`] when there is nothing left to stop, and
@@ -247,7 +249,8 @@ impl Turn {
     /// How the turn ended. It waits for that, needs no event to be read, and can
     /// be asked again.
     ///
-    /// A stopped turn ends as cancelled, also one that never ran.
+    /// A stopped turn ends as cancelled, also one that never ran. One that failed
+    /// before it saw the stop, or that ended first, says that.
     /// A turn that [`Close::ForRestart`](super::Close::ForRestart) cuts ends as
     /// cancelled too, and the session still owes it.
     ///

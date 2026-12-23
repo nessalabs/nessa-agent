@@ -541,6 +541,7 @@ async fn spec_embed_022_a_permission_is_answered_once() {
             panic!("{waiting:?}");
         };
         assert_eq!(found.id(), review.id());
+        assert_eq!(review.id().to_string(), "permission:review");
         if listed {
             review = found.clone();
         }
@@ -626,6 +627,7 @@ async fn spec_embed_022_a_question_is_answered_or_declined() {
             panic!("{waiting:?}");
         };
         assert_eq!(found.id(), asked.id());
+        assert_eq!(asked.id().to_string(), "question:ask");
         let reviews = agent.reviews();
         let refused = within(reviews.choose(&asked, choose("red"))).await;
         assert!(

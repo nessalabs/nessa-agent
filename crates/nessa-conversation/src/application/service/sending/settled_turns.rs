@@ -211,7 +211,7 @@ pub(in crate::application::service) fn ended_unread(
             return false;
         };
         if last.cause == SchedulingCause::TurnStopped {
-            return true;
+            return record.provider_report.is_none();
         }
         if record.scheduling.iter().any(|event| {
             matches!(
@@ -277,4 +277,85 @@ pub(in crate::application::service) fn reply(record: &InvocationRecord) -> Optio
     }
     let text = text.trim();
     (!text.is_empty()).then(|| text.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nessa_agent_domain::agent_execution::{
+        executions::{InvocationKind, SubmissionMode},
+        initiation::Initiation,
+        prompts::{PromptText, UserMessage},
+    };
+    use nessa_agent_ports::agent_execution::{
+        agents::SubmissionAcknowledgement,
+        executions::{ExecutionReport, ExecutionRequest},
+        permissions::ActionContext,
+        providers::ProviderSessionState,
+        sessions::InvocationSchedulingEvent,
+    };
+
+    fn stopped(given: bool) -> SettledHistory {
+        let edge = |before, stage, cause| InvocationSchedulingEvent {
+            kind: InvocationKind::Queued,
+            target: None,
+            before,
+            stage,
+            cause,
+            actor: None,
+            steering_failure: None,
+            at_ms: None,
+        };
+        let cancelled = || Ok(ExecutionOutcome::Cancelled);
+        let report = ExecutionReport::new(Some(cancelled()), None, ProviderSessionState::Usable);
+        let running = Some(InvocationStage::Running);
+        let turn = InvocationRecord {
+            target_event_offset: None,
+            resumed_from: None,
+            decline: None,
+            cancellation_delivery: None,
+            submission: SubmissionMode::Queued,
+            request: ExecutionRequest {
+                execution_id: ExecutionId::new("turn").unwrap(),
+                user_message: UserMessage::text_only(PromptText::new("hello").unwrap()),
+                estimated_input_tokens: 1,
+                reserved_output_tokens: 1,
+            },
+            actor: ActionContext::new("user", "phone", "send").unwrap(),
+            initiation: Initiation::owner(),
+            host_facts: None,
+            notes: vec![],
+            handoff: None,
+            acknowledgement: SubmissionAcknowledgement::Pending,
+            events: vec![],
+            scheduling: vec![
+                edge(None, InvocationStage::Queued, SchedulingCause::Submitted),
+                edge(
+                    Some(InvocationStage::Queued),
+                    InvocationStage::Running,
+                    SchedulingCause::Dispatched,
+                ),
+                edge(
+                    running,
+                    InvocationStage::Cancelled,
+                    SchedulingCause::TurnStopped,
+                ),
+            ],
+            cancellation: None,
+            provider_report: given.then_some(report),
+            local_cancellation: None,
+            local_outcome: None,
+            result: Some(cancelled()),
+        };
+        SettledHistory {
+            turns: vec![turn],
+            ..SettledHistory::default()
+        }
+    }
+
+    #[test]
+    fn a_stopped_turn_is_unread_only_when_the_agent_never_got_it() {
+        assert!(ended_unread(&stopped(false), "turn"));
+        assert!(!ended_unread(&stopped(true), "turn"));
+    }
 }

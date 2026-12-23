@@ -1,11 +1,18 @@
 //! Stopping one turn, and the messages that wait.
+use super::super::{
+    hooks::request,
+    support::{attached_agent, close_action, SessionManager, Submitter},
+};
 use super::{
     fixtures::{asked, Asking},
     read, stand_in, text, within, working, Host, Release, Stopping,
 };
 use nessa_agent_domain::agent_execution::executions::{ExecutionOutcome, SchedulingCause};
 use nessa_agent_engine::{
-    agent_execution::providers::stand_in::{Conduct, StandInAgent},
+    agent_execution::{
+        hooks::{BeforeInvocation, InvocationContext},
+        providers::stand_in::{Conduct, StandInAgent},
+    },
     handles::{
         Agent, Applied, Close, EvidenceFault, NewTurn, QueueError, Review, StartFault, StopError,
         Turn, TurnEvent, TurnFault,
@@ -311,4 +318,63 @@ async fn spec_embed_024_a_change_that_does_not_fit_changes_nothing() {
         Err(QueueError::Unrecorded(EvidenceFault::Audit))
     );
     assert_eq!(queue.list().await, ["a", "b"]);
+}
+
+#[tokio::test]
+async fn spec_embed_023_a_turn_whose_agent_dies_after_a_stop_is_not_owed() {
+    let (host, program, agent, turn) = asking(Asking::new().stopping(Stopping::Agrees)).await;
+    within(turn.stop()).await.unwrap();
+    program.dies();
+    let lost = within(turn.result()).await.unwrap_err();
+    assert!(matches!(lost.why(), TurnFault::Provider(_)), "{lost:?}");
+    assert!(!lost.owed());
+    stopped_by_owner(&host, agent, turn.id()).await;
+}
+
+#[tokio::test]
+async fn spec_embed_023_a_refused_stop_leaves_the_turn_owed_after_a_close() {
+    let (host, _, agent, turn) = asking(Asking::new().stopping(Stopping::Fails)).await;
+    within(turn.stop()).await.unwrap_err();
+    within(agent.close(Close::ForRestart)).await.unwrap();
+    drop(agent);
+    let (cause, _) = host.saved_ending("asks").await;
+    assert_eq!(cause, SchedulingCause::Suspended);
+}
+
+#[tokio::test]
+async fn spec_embed_023_a_turn_that_failed_before_the_agent_got_it_has_ended() {
+    let (host, program) = (Host::new(), Arc::new(Asking::new()));
+    let agent = Agent::open(host.parts(program.clone())).await.unwrap();
+    within(agent.start()).await.unwrap();
+    program.ready(Release::Fails);
+    host.storage.holding.send_replace(Some("LocalSettlement"));
+    let turn = named(&agent, "failed").await;
+    within(host.storage.held()).await;
+    assert_eq!(within(turn.stop()).await, Err(StopError::Ended));
+    host.storage.holding.send_replace(None);
+    within(turn.result()).await.unwrap_err();
+    within(agent.close(Close::Now)).await.unwrap();
+    drop(agent);
+    let (cause, _) = host.saved_ending("failed").await;
+    assert_eq!(cause, SchedulingCause::ExecutionFailed);
+}
+
+#[tokio::test]
+async fn spec_embed_023_a_turn_stopped_before_its_hooks_runs_none() {
+    let host = Host::new();
+    let parts = host.parts(Arc::new(stand_in([])));
+    let manager = SessionManager::open(parts.session, parts.storage, parts.commit_clock);
+    let agent = attached_agent(parts.provider, manager.await.unwrap()).await;
+    let agent = agent.unwrap();
+    agent.add_hook(BeforeInvocation, |_: &InvocationContext<'_>| {
+        panic!("the turn was stopped")
+    });
+    host.storage.holding.send_replace(Some("Dispatched"));
+    let send = agent.enqueue(request("stopped"), Submitter::owner(close_action()));
+    let turn = within(send).await.unwrap();
+    within(host.storage.held()).await;
+    let id = turn.id().clone();
+    within(agent.cancel_turn(id)).await.unwrap();
+    host.storage.holding.send_replace(None);
+    assert_eq!(within(turn.wait()).await, Ok(ExecutionOutcome::Cancelled));
 }

@@ -15,6 +15,7 @@ use super::{agent::Agent, lifecycle::TurnStop, scheduling::QueueRemoval, AgentEr
 use crate::agent_execution::{
     caller_wake::{contain_caller_wake, CallerWaiter},
     permissions::ActionContext,
+    providers::ProviderSessionState,
 };
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 
@@ -71,12 +72,21 @@ impl Agent {
         Some(match self.inner.lifecycle.stop_turn(id, Some(actor)) {
             TurnStop::Absent => return None,
             TurnStop::Stopped => Ok(()),
-            TurnStop::Ended => Err(StopFailure::Ended),
             TurnStop::Closing => Err(StopFailure::Closing),
             TurnStop::Unsupported => Err(StopFailure::Unsupported),
-            TurnStop::Ask { session, permit } => {
+            TurnStop::Ask {
+                session,
+                permit,
+                asker_of,
+            } => {
                 let asked = self.ask_to_stop(&session, &permit, id.clone()).await;
-                asked.map_err(|failure| StopFailure::Asked(failure.into_parts().0))
+                asked.map_err(|failure| {
+                    let (error, session) = failure.into_parts();
+                    if let (ProviderSessionState::Usable, Some(work)) = (session, asker_of) {
+                        self.inner.lifecycle.turn_stop_refused(work);
+                    }
+                    StopFailure::Asked(error)
+                })
             }
         })
     }

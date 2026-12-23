@@ -74,4 +74,17 @@ export const probes = [
         `place = "Selected" /\\ End`,
       ),
   },
+  {
+    document,
+    name: "Let a turn whose agent died after the stop run again",
+    expectedRules: ["OkIsNeverOwed"],
+    mutate: (spec) =>
+      spec.replace(`Settle(IF asked THEN "Stopped" ELSE "Failed")`, `Settle("Failed")`),
+  },
+  {
+    document,
+    name: "Keep a stop that the agent refused",
+    expectedRules: ["RefusedTouchesNothing"],
+    mutate: (spec) => spec.replace(`/\\ asked' = FALSE /\\`, `/\\ UNCHANGED asked /\\`),
+  },
 ]

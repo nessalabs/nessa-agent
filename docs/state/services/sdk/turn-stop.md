@@ -19,10 +19,10 @@ model:
   config: tla/services/sdk/TurnStop.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T20:40:49.943Z
+  date: 2026-12-23T21:02:20.903Z
   config: tla/services/sdk/TurnStop.cfg
-  modelDigest: 1c0f13d33e24f19817b33e10e899d8000bee8074d98c5dc59be3a4adcd107713
-  states: 185
+  modelDigest: 8664d9f2173915f018502eb88d586d6f5f815dad1d15643eb3eeb3db1aef2a71
+  states: 242
   held:
     - TypeOK
     - OkReachesTheTurn
@@ -64,10 +64,11 @@ stateDiagram-v2
     Selected --> Marked: a stop reaches it
     Marked --> Ended: it is never given to the agent
     Selected --> Runs: the agent gets it
-    Selected --> Ended: getting ready fails
+    Selected --> Settling: getting ready fails
     Runs --> Asked: a stop asks the agent
     Runs --> Settling: it finishes
     Asked --> Settling: the agent stops, or the turn finished first
+    Runs --> Settling: the agent dies
     Settling --> Ended: its ending is saved
 ```
 
@@ -84,7 +85,8 @@ depends on what came first.
 | the turn is just ending | a stop | the call says that it has ended |
 | a stop was asked | the turn finishes first | it ends as it finished |
 | a close cuts the turn | a stop | the call says that the agent is closing, and a close for a restart leaves the turn owed |
-| a stop reached the turn | a close | the turn ends as stopped, and is not owed |
+| a stop reached the turn | a close, or the agent dies | the turn is recorded as stopped, and is not owed |
+| the agent refused the stop | a close | the turn is owed as if nobody had asked |
 | a stop reached the turn | the turn fails before it sees that | what waits behind ends because of the failure, and is not recorded as stopped by a person |
 | another message is being saved | a stop of a turn that left the queue | the stop does not wait for the save |
 
@@ -100,16 +102,21 @@ finish or be closed between these steps.
 | Rule | What it says |
 | --- | --- |
 | `OkReachesTheTurn` | After ok the turn is over, is marked, or its agent was asked. |
-| `OkIsNeverOwed` | After ok no close leaves the turn owed. |
-| `EndedMeansEnded` | "Ended" is answered only for a turn that is over. |
+| `OkIsNeverOwed` | After ok no close, failure or lost agent leaves the turn owed. |
+| `EndedMeansEnded` | "Ended" is answered only for a turn whose outcome is known. |
 | `StoppedBeforeMeansNeverGiven` | A turn that was stopped without asking the agent is never given to it. |
-| `RefusedTouchesNothing` | When the agent is closing or cannot stop one turn, the stop changes nothing. |
+| `RefusedTouchesNothing` | When the agent is closing, cannot stop one turn or refuses, the stop changes nothing. |
 | `ClosedMeansClosing` | "Closed" is answered only when a close came first. |
 | `OnlyAStopStops` | No turn ends as stopped unless a stop was called. |
 
 The controls in `scripts/state-docs/probes/turn-stop.mjs` break each rule.
 
 ## What the model leaves out
+
+A stop that finds the turn selected or running is saved with how the turn ends. If the
+process crashes or the store refuses before that, the turn can still be owed. A stop of a
+turn that waits is saved before it answers. A waiting turn that a close for a restart took
+out is over for this agent, so its stop says "ended"; its result says that it is owed.
 
 Whether an agent that was asked obeys, and when. Other turns are not in the model; tests
 cover them. Messages sent into a running turn are in [mid-turn input](mid-turn-input.md).

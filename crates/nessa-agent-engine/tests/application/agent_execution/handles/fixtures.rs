@@ -66,13 +66,14 @@ pub struct Storage {
     pub refusing: Arc<AtomicBool>,
     pub misreporting: Arc<AtomicBool>,
     pub holding: Arc<watch::Sender<Option<&'static str>>>,
-    held: Arc<watch::Sender<bool>>,
+    held: Arc<watch::Sender<Option<&'static str>>>,
 }
 impl Storage {
-    /// Wait until a save waits.
+    /// Wait until a save waits that says what `holding` names.
     pub async fn held(&self) {
+        let named = *self.holding.borrow();
         let mut held = self.held.subscribe();
-        held.wait_for(|held| *held).await.unwrap();
+        held.wait_for(|held| *held == named).await.unwrap();
     }
 }
 struct Lease {
@@ -80,7 +81,7 @@ struct Lease {
     refusing: Arc<AtomicBool>,
     misreporting: Arc<AtomicBool>,
     holding: Arc<watch::Sender<Option<&'static str>>>,
-    held: Arc<watch::Sender<bool>>,
+    held: Arc<watch::Sender<Option<&'static str>>>,
 }
 fn disk_full() -> StorageError {
     StorageError::Io("disk full".into())
@@ -115,13 +116,13 @@ impl SessionStorageLease for Lease {
             return Box::pin(async { save.await.and(Err(disk_full())) });
         }
         let named = |words: &str| format!("{units:?}").contains(words);
-        let waits = self.holding.borrow().is_some_and(named);
+        let waits = self.holding.borrow().filter(|words| named(words));
         let save = self.kept.save_changes(binding, units);
         Box::pin(async move {
-            if waits {
-                self.held.send_replace(true);
+            if waits.is_some() {
+                self.held.send_replace(waits);
                 let mut holding = self.holding.subscribe();
-                holding.wait_for(Option::is_none).await.unwrap();
+                holding.wait_for(|now| *now != waits).await.unwrap();
             }
             save.await
         })
@@ -241,6 +242,7 @@ struct Session {
     capabilities: EffectiveCapabilities,
     stopping: Mutex<Stopping>,
     asked_to_stop: Notify,
+    dead: AtomicBool,
     preparing: Notify,
     ready: watch::Sender<Release>,
     controller: Mutex<ExecutionController>,
@@ -257,6 +259,7 @@ impl Asking {
             capabilities: capabilities(),
             stopping: Mutex::new(Stopping::Cannot),
             asked_to_stop: Notify::new(),
+            dead: AtomicBool::new(false),
             preparing: Notify::new(),
             ready: watch::Sender::new(Release::Works),
             controller: Mutex::new(ExecutionController::new(id)),
@@ -274,6 +277,12 @@ impl Asking {
     pub fn stopping(self, stopping: Stopping) -> Self {
         *self.0.stopping.lock().unwrap() = stopping;
         self
+    }
+
+    /// The program is gone in the middle of its turn.
+    pub fn dies(&self) {
+        self.0.dead.store(true, Ordering::SeqCst);
+        self.0.waiting.lock().unwrap().take();
     }
 
     /// Wait until the program was asked to stop its turn.
@@ -359,6 +368,18 @@ impl Session {
             return CleanupReport::unconfirmed(AgentError::CleanupUncertain);
         }
         CleanupReport::confirmed(CloseOutcome { forced: false })
+    }
+
+    fn lost(&self, turn: &ExecutionId) -> ProviderExecutionReply {
+        self.said.lock().unwrap().take();
+        let failed = Err(PermissionCancellationReason::execution_failed());
+        let mut controller = self.controller.lock().unwrap();
+        controller.finish_execution(turn, failed).unwrap();
+        ProviderExecutionReply::Finished(ExecutionReport::new(
+            None,
+            Some(AgentError::Transport("pipe".into())),
+            ProviderSessionState::CleanupRequired,
+        ))
     }
 
     fn say(&self, event: ExecutionEvent) {
@@ -469,16 +490,7 @@ impl ProviderSessionBackend for Session {
                 .begin_execution(turn.clone());
             begun.unwrap();
             if input.user_message.text_str() == "break" {
-                let lost = AgentError::Transport("pipe".into());
-                self.said.lock().unwrap().take();
-                let failed = Err(PermissionCancellationReason::execution_failed());
-                let mut controller = self.controller.lock().unwrap();
-                controller.finish_execution(&turn, failed).unwrap();
-                return ProviderExecutionReply::Finished(ExecutionReport::new(
-                    None,
-                    Some(lost),
-                    ProviderSessionState::CleanupRequired,
-                ));
+                return self.lost(&turn);
             }
             self.ask(&turn, input.user_message.text_str());
             let outcome = match answered.await {
@@ -487,6 +499,7 @@ impl ProviderSessionBackend for Session {
                     self.say(ExecutionEvent::new(turn.clone(), words));
                     ExecutionOutcome::Completed
                 }
+                Err(_dead) if self.dead.load(Ordering::SeqCst) => return self.lost(&turn),
                 Err(_closed) => ExecutionOutcome::Cancelled,
             };
             let mut controller = self.controller.lock().unwrap();

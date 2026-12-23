@@ -49,7 +49,8 @@ pub enum SchedulingCause {
     /// detailed error; this cause does not describe provider-session closure.
     /// Provider closure evidence carries its own deadline/loss/cleanup reason.
     RunnerStopped,
-    /// The runtime accepted a targeted stop before native dispatch.
+    /// A stop of this one turn ended it, before or after the provider was given it.
+    /// The provider's report says which.
     TurnStopped,
     /// A verified caller removed pending input before dispatch.
     Withdrawn,

@@ -2,9 +2,9 @@
 EXTENDS Naturals
 \* One turn on its way from the queue to its end, and one call that stops it.
 \* `place` is where the turn is: it waits, it was selected and is prepared, the
-\* agent has it, the agent is done with it and the engine settles it, or it ended.
-\* The lifecycle keeps `mark`, the first stop that reached the turn, and `asked`,
-\* that this call asked the agent. A "Closed" turn is one the session may still owe.
+\* agent has it, its outcome is known and is being saved, or it ended. The lifecycle
+\* keeps `mark`, the first stop that reached the turn, and `asked`, that this call
+\* asked the agent. The session may still owe a turn that ended "Closed" or "Failed".
 \* `given` never goes back: the agent got the words. `can` is whether the agent can
 \* stop one turn. The call looks at the lifecycle, tries the queue, and looks again.
 VARIABLES can, place, how, mark, asked, given, step, answer
@@ -24,7 +24,8 @@ HandOver ==
   /\ place = "Selected" /\ mark = "None" /\ place' = "Running" /\ given' = TRUE
   /\ UNCHANGED <<how, mark, asked, step, answer>>
 FailBefore ==
-  /\ place = "Selected" /\ End("Failed")
+  /\ place = "Selected" /\ mark # "Close"
+  /\ Settle(IF mark = "Stop" THEN "Stopped" ELSE "Failed")
   /\ UNCHANGED <<mark, asked, given, step, answer>>
 SeeTheStop ==
   /\ place = "Selected" /\ mark = "Stop" /\ End("Stopped")
@@ -34,6 +35,9 @@ Finish ==
   /\ UNCHANGED <<mark, asked, given, step, answer>>
 AgentStops ==
   /\ place = "Running" /\ asked /\ Settle("Stopped")
+  /\ UNCHANGED <<mark, asked, given, step, answer>>
+AgentDies ==
+  /\ place = "Running" /\ Settle(IF asked THEN "Stopped" ELSE "Failed")
   /\ UNCHANGED <<mark, asked, given, step, answer>>
 Settled ==
   /\ place = "Settling" /\ place' = "Ended"
@@ -54,11 +58,10 @@ Stop ==
 Answer(word) == step' = "Done" /\ answer' = word
 Look ==
   /\ step \in {"Look", "LookAgain"}
-  /\ CASE place \in {"Queued", "Ended"} ->
+  /\ CASE place \in {"Queued", "Settling", "Ended"} ->
             /\ IF step = "Look" THEN step' = "Queue" /\ UNCHANGED answer
                                 ELSE Answer("Ended")
             /\ UNCHANGED <<mark, asked>>
-       [] place = "Settling" -> Answer("Ended") /\ UNCHANGED <<mark, asked>>
        [] place \in {"Selected", "Running"} /\ mark = "Close" ->
             Answer("Closed") /\ UNCHANGED <<mark, asked>>
        [] place = "Selected" /\ mark # "Close" ->
@@ -74,12 +77,18 @@ TryTheQueue ==
      THEN End("Stopped") /\ Answer("Ok")
      ELSE step' = "LookAgain" /\ UNCHANGED <<place, how, answer>>
   /\ UNCHANGED <<mark, asked, given>>
+\* An answer that got lost leaves the turn asked. A refusal takes that back.
 AgentAnswers ==
   /\ step = "Asking" /\ \E word \in {"Ok", "Undelivered"} : Answer(word)
   /\ UNCHANGED <<place, how, mark, asked, given>>
+AgentRefuses ==
+  /\ step = "Asking" /\ place = "Running" /\ mark = "None"
+  /\ asked' = FALSE /\ Answer("Refused")
+  /\ UNCHANGED <<place, how, mark, given>>
 
 Next ==
   \/ Select \/ HandOver \/ FailBefore \/ SeeTheStop \/ Finish \/ AgentStops
+  \/ AgentDies \/ AgentRefuses
   \/ Settled \/ Close \/ CloseEnds \/ Stop \/ Look \/ TryTheQueue \/ AgentAnswers
 Spec == Init /\ [][Next /\ UNCHANGED can]_vars
 
@@ -89,15 +98,18 @@ TypeOK ==
   /\ place \in {"Queued", "Selected", "Running", "Settling", "Ended"}
   /\ how \in {"None", "Itself", "Failed", "Stopped", "Closed"}
   /\ step \in {"Idle", "Look", "Queue", "LookAgain", "Asking", "Done"}
-  /\ answer \in {"None", "Ok", "Ended", "Closed", "Unsupported", "Undelivered"}
+  /\ answer \in {"None", "Ok", "Ended", "Closed", "Unsupported", "Undelivered",
+                "Refused"}
 Over == place \in {"Settling", "Ended"}
 OkReachesTheTurn ==
   answer = "Ok" => Over \/ mark = "Stop" \/ asked
-OkIsNeverOwed == answer = "Ok" => mark # "Close" \/ how = "Stopped"
+OkIsNeverOwed ==
+  answer = "Ok" => /\ how \notin {"Closed", "Failed"}
+                   /\ mark # "Close" \/ how = "Stopped"
 EndedMeansEnded == answer = "Ended" => Over
 StoppedBeforeMeansNeverGiven == answer = "Ok" /\ ~asked => ~given
 RefusedTouchesNothing ==
-  answer \in {"Closed", "Unsupported"} => ~asked /\ how # "Stopped" /\ mark # "Stop"
+  answer \in {"Closed", "Unsupported", "Refused"} => ~asked /\ how # "Stopped" /\ mark # "Stop"
 ClosedMeansClosing == answer = "Closed" => mark = "Close"
 OnlyAStopStops == how = "Stopped" => step # "Idle"
 =============================================================================

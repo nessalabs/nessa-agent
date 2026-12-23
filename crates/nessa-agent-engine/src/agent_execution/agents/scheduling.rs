@@ -1326,7 +1326,7 @@ impl Agent {
         let was_stopped = !pending._work.execution_started()
             || self.inner.manager.invocation_cancelled(pending.index).await
             || matches!(&result, Err(AgentError::Closed));
-        let cancellation = pending._work.end_turn().filter(|_| was_stopped);
+        let cancellation = pending._work.end_turn(was_stopped, result.is_err());
         // Preserve failure settlement even if dispatch never reached a provider.
         let finish_failure = self
             .inner
