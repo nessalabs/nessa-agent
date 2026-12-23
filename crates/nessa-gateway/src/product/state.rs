@@ -54,8 +54,6 @@ pub type PassiveReadAuthorities = (
     Arc<dyn ShareGrants>,
 );
 
-/// The process's one wall timeline, the one every agent's `dueAtMs` is
-/// promised on (`nessa_agent_ports::clock::process_unix_ms`).
 struct ProcessTimeline;
 impl Clock for ProcessTimeline {
     fn unix_milliseconds(&self) -> u64 {

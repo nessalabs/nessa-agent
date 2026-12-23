@@ -6,10 +6,6 @@
 //! (`conversation::application::AppCallPolicyEvaluator`, ADR 803 step 4).
 use nessa_agent_domain::mcp_apps::ListedTool;
 
-/// The most an app's tool arguments may be, encoded. The SDK's
-/// [`MAX_MCP_ARGUMENTS_BYTES`](nessa_agent_domain::agent_execution::tools::MAX_MCP_ARGUMENTS_BYTES):
-/// one bound for a review, an app's own call, and the arguments a
-/// conversation view carries. Not a second limit.
 pub const MAX_APP_ARGUMENTS_BYTES: usize =
     nessa_agent_domain::agent_execution::tools::MAX_MCP_ARGUMENTS_BYTES;
 /// The most a tool's answer to an app may be, encoded.
