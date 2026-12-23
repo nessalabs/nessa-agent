@@ -1,9 +1,9 @@
 use crate::outsider::{all_the_same, Outsider};
 use crate::world::{Dice, World, OWNER, PAGE};
 use nessa_cloud_contract::{EndReason, Mode};
-use nessa_docs::application::LiveEvent;
-use nessa_docs::domain::{AuthorKind, PersonId, WriterId};
-use nessa_docs_core::edits::Splice;
+use nessa_docs::application::{LiveEvent, NewText, Save};
+use nessa_docs::domain::{Author, AuthorKind, PersonId, Request, RequestId, WriterId};
+use nessa_docs_core::edits::{Splice, TextEdit};
 use nessa_shared_docs::application::Carried;
 use nessa_shared_docs::stand_ins::{Fault, LeavesOut};
 use nessa_timer::clock;
@@ -514,4 +514,42 @@ async fn spec_shareddoc_019_the_log_went_back_and_its_versions_did_not() {
         late.adds("!").await;
         assert_eq!(all_the_same(&world, &mut [&mut late]).await, "one more!");
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_019_an_agent_edits_while_a_copy_is_saved_outside() {
+    let mut world = World::shared(Mode::Private, "one").await;
+    let mut zoe = Outsider::invited(&world, "zoe", 1).await;
+    world.window().await.adds(&world, " ana").await;
+    all_the_same(&world, &mut [&mut zoe]).await;
+    world.stop().await;
+    clock::sleep(Duration::from_secs(1)).await;
+    let save = Save {
+        author: Author {
+            kind: AuthorKind::Agent {
+                lease: "lease-1".into(),
+                turn: None,
+            },
+            person: PersonId::new("ana"),
+            surface: "agent".into(),
+        },
+        request: Request {
+            id: RequestId::new("r-1"),
+            ask: "00".repeat(32),
+        },
+        new: NewText::Edits(vec![TextEdit {
+            old: "one".into(),
+            new: "one agent".into(),
+        }]),
+        thread: None,
+    };
+    world.docs.save(&world.shared.doc, &save).await.unwrap();
+    zoe.adds(" zoe").await;
+    zoe.hears().await;
+    let head = world.live.head(&world.room);
+    zoe.saves(&zoe.copy.lacking(None).unwrap(), head).await;
+    world.restart().await;
+    let text = all_the_same(&world, &mut [&mut zoe]).await;
+    assert_eq!(text, "one agent ana zoe");
+    assert_eq!(world.live.times_replaced(), 0);
 }
