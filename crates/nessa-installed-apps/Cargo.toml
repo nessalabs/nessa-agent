@@ -1,0 +1,27 @@
+[package]
+name = "nessa-installed-apps"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+autotests = false
+description = "The owner's installed apps: what installing, updating, setting up and removing one does, against the store and audit ports it owns"
+
+[dependencies]
+nessa-app-package = { path = "../nessa-app-package", features = ["disposable-store"] }
+nessa-apps-core = { path = "../nessa-apps-core" }
+nessa-auth = { path = "../nessa-auth" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+nessa-types = { path = "../nessa-types" }
+hex = "0.4"
+sha2 = "0.10"
+tokio = { version = "1", features = ["sync"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
+tokio = { version = "1", features = ["macros", "rt", "test-util"] }
+
+[lints]
+workspace = true

@@ -7,6 +7,20 @@ publish = false
 description = "The gateway's handlers for what sessions work on"
 
 [dependencies]
+nessa-app-package = { path = "../nessa-app-package", features = ["disposable-store"] }
+nessa-apps-core = { path = "../nessa-apps-core" }
+nessa-auth = { path = "../nessa-auth" }
+nessa-installed-apps = { path = "../nessa-installed-apps" }
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-telemetry = { path = "../nessa-telemetry" }
+nessa-types = { path = "../nessa-types" }
+serde_json = "1"
+tracing = "0.1"
+
+[dev-dependencies]
+nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt"] }
 
 [lints]
 workspace = true
