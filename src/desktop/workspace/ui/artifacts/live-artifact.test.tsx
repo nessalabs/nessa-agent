@@ -243,6 +243,21 @@ async function shown({
   }
 }
 
+async function chooseInShare(label: string) {
+  const item = await vi.waitFor(async () => {
+    const menu = host.querySelector('[data-artifact-action="share"]')
+    await act(async () => {
+      menu?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    })
+    const found = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
+      ({ textContent }) => textContent?.startsWith(label),
+    )
+    if (!found) throw new Error(`No "${label}" in the menu`)
+    return found
+  })
+  await act(async () => item.click())
+}
+
 it("[LIVEUI-001|test|refused-first] goes back to drafts when the first join is refused", async () => {
   const { editor, press, gateway } = await shown()
   expect(editor()).toMatchObject({ editor: "live", readOnly: "true" })
@@ -397,16 +412,7 @@ it("[LIVEUI-007|test|outline-follows] lists the headings of the live text", asyn
 it("[LIVEUI-007|test|copies-what-is-shown] saves the live text as a file, and the stored file when they are the same", async () => {
   const { artifacts, joins, kept } = await shown()
   await joins()
-  const save = async () => {
-    const menu = host.querySelector('[data-artifact-action="share"]')
-    await act(async () => {
-      menu?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
-    })
-    const item = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
-      ({ textContent }) => textContent?.startsWith("Save as file"),
-    )
-    await act(async () => item?.click())
-  }
+  const save = () => chooseInShare("Save as file")
   await act(async () => editors.write("# One, just typed\n"))
   await save()
   await vi.waitFor(() => expect(kept).toEqual(["# One, just typed\n"]))
@@ -418,6 +424,22 @@ it("[LIVEUI-007|test|copies-what-is-shown] saves the live text as a file, and th
   await save()
   await vi.waitFor(() => expect(kept).toHaveLength(3))
   expect(kept[2]).toBe("# One, just typed\n")
+})
+
+it("[LIVEUI-007|test|a-copy-that-failed] says that it couldn't copy until a copy works", async () => {
+  const { joins, toasts } = await shown()
+  await joins()
+  const writeText = vi.fn().mockRejectedValueOnce(new Error("denied"))
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } })
+  const copy = () => chooseInShare("Copy as Markdown")
+  const told = () => toasts.state().toasts.map(({ title }) => title)
+  await copy()
+  await vi.waitFor(() => expect(told()).toEqual(["Couldn’t copy it"]))
+  writeText.mockResolvedValue(undefined)
+  await copy()
+  await vi.waitFor(() => expect(told()).toEqual([]))
+  expect(writeText).toHaveBeenLastCalledWith(words)
+  vi.unstubAllGlobals()
 })
 
 it("[LIVEUI-007|test|comment-on-the-saved-text] offers a comment on a passage only while the text is the saved version", async () => {

@@ -57,7 +57,12 @@ const titles: Readonly<Record<FolderChange["kind"], string>> = {
   delete: "Couldn’t delete the folder",
   move: "Couldn’t move the artifact",
 }
-const titleOf = (change: FolderChange) => titles[change.kind]
+export const titleOf = (change: FolderChange) =>
+  change.kind === "create"
+    ? `${titles.create} “${change.name}”`
+    : change.kind === "rename"
+      ? `${titles.rename} to “${change.name}”`
+      : titles[change.kind]
 
 export function useLibraryFolders(
   { feed, refresh }: LibraryFeedView,

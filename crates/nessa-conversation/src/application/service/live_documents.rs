@@ -12,6 +12,7 @@ use nessa_docs_core::edits::EditRefusal;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::{permissions::ActionContext, sessions::ArtifactId};
 use nessa_sdk::domain::common::value_objects::MediaType;
+use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use tokio::sync::broadcast::error::RecvError;
 
@@ -74,7 +75,7 @@ pub(super) fn whole_text(content: Vec<u8>) -> Result<String, ConversationError> 
 
 pub(super) fn live_request(request: &WriteRequest) -> Request {
     Request {
-        id: RequestId::new(request.id()),
+        id: RequestId::new(format!("{:x}", Sha256::digest(request.id()))),
         ask: request.ask().to_string(),
     }
 }

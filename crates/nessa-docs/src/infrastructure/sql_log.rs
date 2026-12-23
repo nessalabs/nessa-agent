@@ -5,14 +5,16 @@ use crate::domain::{
     Author, AuthorKind, DocId, PersonId, RequestId, SessionNumber, ThreadId, WriterId,
 };
 use async_trait::async_trait;
-use nessa_docs_core::admission::number_from;
-use nessa_docs_core::saved_log::{OwedVersion, VersionBy};
+use nessa_docs_core::admission::{number_from, FIRST_PERSON_NUMBER};
+use nessa_docs_core::version_ledger::{OwedVersion, VersionBy};
 use nessa_sql::{params, Row, SqlError, SqlSchema, SqlStore, Tx};
+use nessa_sync::shared_log::domain::FIRST_OUTSIDE_WRITER;
 use std::sync::Arc;
 use tokio::sync::Semaphore;
 
 const MAX_BLOCKING: usize = 4;
 const NUMBER_DRAWS: usize = 8;
+const _: () = assert!(2 * FIRST_PERSON_NUMBER == FIRST_OUTSIDE_WRITER);
 
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "live_docs",
@@ -340,13 +342,13 @@ fn write_entry(tx: &mut dyn Tx, doc: &str, entry: LogEntry) -> Result<(), Failur
         return Err(corrupt("its head moved"));
     }
     let mut versioned: u64 = row.get(1)?;
-    if let (Some(author), Some(request)) = (&entry.author, &entry.request) {
+    if let Some((person, request)) = &entry.request {
         tx.execute(
             "INSERT INTO receipts(doc, person, request, ask, seq, version)
              VALUES (?, ?, ?, ?, ?, ?)",
             params![
                 doc,
-                author.person.as_str(),
+                person.as_str(),
                 request.id.as_str(),
                 request.ask,
                 entry.head,

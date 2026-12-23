@@ -8,7 +8,7 @@ use nessa_docs::domain::{
 };
 use nessa_docs::infrastructure::{OsDraws, SqlDocLog, YrsMerge, SCHEMA};
 use nessa_docs::stand_ins::{
-    Fault, Faults, ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions, PlainMerge,
+    Fault, Faults, ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions,
 };
 use nessa_docs_core::edits::{Splice, TextEdit};
 use nessa_sql::{Epoch, SqlStore};
@@ -17,10 +17,6 @@ use tokio::sync::Semaphore;
 
 pub const CAP: usize = 8;
 pub const LIMIT: usize = 64 * 1024;
-
-pub fn merges() -> [Arc<dyn DocMerge>; 2] {
-    [Arc::new(YrsMerge), Arc::new(PlainMerge)]
-}
 
 pub fn fails_after(faults: &Faults, calls: usize) {
     for _ in 0..calls {
@@ -86,39 +82,28 @@ pub struct World {
 }
 
 impl World {
-    pub fn new(merge: Arc<dyn DocMerge>, text: &str) -> Self {
+    pub fn new(text: &str) -> Self {
         let log = MemoryDocLog::default();
-        Self::on(merge, log.clone(), Arc::new(log), text)
+        Self::on(log.clone(), Arc::new(log), text)
     }
 
-    pub fn sized(merge: Arc<dyn DocMerge>, text: &str, limit: usize) -> Self {
-        let mut world = Self::new(merge, text);
+    pub fn sized(text: &str, limit: usize) -> Self {
+        let mut world = Self::new(text);
         world.ports.document_bytes = limit;
         world.live = Arc::new(LiveDocs::new(world.ports.clone()));
         world
     }
 
-    pub fn on(
-        merge: Arc<dyn DocMerge>,
-        memory: MemoryDocLog,
-        log: Arc<dyn DocLog>,
-        text: &str,
-    ) -> Self {
-        Self::of(DocId::new("doc-1"), merge, memory, log, text)
+    pub fn on(memory: MemoryDocLog, log: Arc<dyn DocLog>, text: &str) -> Self {
+        Self::of(DocId::new("doc-1"), memory, log, text)
     }
 
-    pub fn called(doc: DocId, merge: Arc<dyn DocMerge>, text: &str) -> Self {
+    pub fn called(doc: DocId, text: &str) -> Self {
         let log = MemoryDocLog::default();
-        Self::of(doc, merge, log.clone(), Arc::new(log), text)
+        Self::of(doc, log.clone(), Arc::new(log), text)
     }
 
-    fn of(
-        doc: DocId,
-        merge: Arc<dyn DocMerge>,
-        memory: MemoryDocLog,
-        log: Arc<dyn DocLog>,
-        text: &str,
-    ) -> Self {
+    fn of(doc: DocId, memory: MemoryDocLog, log: Arc<dyn DocLog>, text: &str) -> Self {
         let versions = MemoryVersions::new(CAP);
         versions.publish(&doc, text);
         let access = MemoryAccess::default();
@@ -128,7 +113,7 @@ impl World {
         access.allow(&doc, &PersonId::new("rae"), Some(AccessAsk::Read));
         let clock = ManualClock::default();
         let ports = DocPorts {
-            merge,
+            merge: Arc::new(YrsMerge),
             log,
             versions: Arc::new(versions.clone()),
             access: Arc::new(access.clone()),
@@ -169,7 +154,7 @@ impl World {
     }
 
     fn window(&self, name: &str, joined: JoinedDoc) -> Window {
-        let mut copy = self.ports.merge.open(joined.live.writer).unwrap();
+        let mut copy = YrsMerge.open(joined.live.writer).unwrap();
         copy.merge(&joined.change).unwrap();
         Window {
             name: name.into(),

@@ -1,14 +1,15 @@
-use crate::world::{agent, asks, merges, person, sqlite_log, sqlite_log_in, sqlite_log_with};
+use crate::world::{agent, asks, person, sqlite_log, sqlite_log_in, sqlite_log_with};
 use nessa_docs::application::{
-    DocLog, DocLogError, DocMerge, Draws, LogEntry, LoggedDoc, MergeRefusal, OwedRecord, Receipt,
-    SavedChange,
+    DocLog, DocLogError, DocMerge, Draws, Fact, HostedLog, LogEntry, LoggedDoc, MarkdownHost,
+    MergeProblem, OwedRecord, Receipt, SavedChange,
 };
 use nessa_docs::domain::{Author, AuthorKind, DocId, PersonId, RequestId, ThreadId, WriterId};
 use nessa_docs::infrastructure::{OsDraws, SqlDocLog, YrsMerge, SCHEMA};
 use nessa_docs::stand_ins::MemoryDocLog;
 use nessa_docs_core::edits::Splice;
-use nessa_docs_core::saved_log::{OwedVersion, VersionBy};
+use nessa_docs_core::version_ledger::{OwedVersion, VersionBy};
 use nessa_sql::{BlockingDatabase, Epoch, PoolOptions, PostgresTarget, SqlStore};
+use nessa_sync::shared_log::infrastructure::{check_store, StoreSamples};
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
@@ -30,7 +31,18 @@ fn owes(seq: u64, by: VersionBy) -> OwedVersion {
     OwedVersion { seq, by }
 }
 
-async fn log_contract(log: &dyn DocLog) {
+async fn log_contract(log: impl DocLog + 'static) {
+    let log: Arc<dyn DocLog> = Arc::new(log);
+    let samples = StoreSamples {
+        person: PersonId::new("ana"),
+        other: PersonId::new("mia"),
+        author: person("ana"),
+        fact: |place| Fact {
+            at_ms: place,
+            ..Fact::default()
+        },
+    };
+    let hosted = HostedLog(log.clone());
     let doc = DocId::new("d1");
     let first = log.claim(&doc).await.unwrap();
     assert_eq!(
@@ -77,7 +89,7 @@ async fn log_contract(log: &dyn DocLog) {
     let request = RequestId::new("r1");
     let thread = Some(ThreadId::new("t1"));
     let edit = LogEntry {
-        request: Some(asks("r1")),
+        request: Some((ana.clone(), asks("r1"))),
         thread: thread.clone(),
         owes: vec![owes(2, VersionBy::Typing), owes(3, VersionBy::Edit)],
         ..change(3, agent("ana"))
@@ -97,7 +109,7 @@ async fn log_contract(log: &dyn DocLog) {
     );
     let unchanged = LogEntry {
         change: None,
-        request: Some(asks("r0")),
+        request: Some((ana.clone(), asks("r0"))),
         answer: Some(1),
         ..change(3, agent("ana"))
     };
@@ -181,7 +193,7 @@ async fn log_contract(log: &dyn DocLog) {
         ..change(head, person("ana"))
     };
     let first = LogEntry {
-        request: Some(asks("late")),
+        request: Some((ana.clone(), asks("late"))),
         ..owing(5, vec![owes(5, VersionBy::Typing)])
     };
     log.write(&doc, copied.session, first).await.unwrap();
@@ -223,13 +235,14 @@ async fn log_contract(log: &dyn DocLog) {
         listed.push(next.doc);
     }
     assert_eq!(listed, ["C", "a", "b", "é"].map(DocId::new));
+    check_store::<MarkdownHost>(&hosted, &samples).await;
 }
 
 #[tokio::test]
 async fn spec_livedoc_012_log_contract() {
-    log_contract(&MemoryDocLog::default()).await;
+    log_contract(MemoryDocLog::default()).await;
     let (_dir, log) = sqlite_log();
-    log_contract(&log).await;
+    log_contract(log).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -245,7 +258,7 @@ async fn spec_livedoc_012_log_contract_postgres() {
         };
         SqlStore::postgres(&target, SCHEMA, Epoch::new(1).unwrap()).unwrap()
     });
-    log_contract(&SqlDocLog::new(store.await.unwrap(), Arc::new(OsDraws))).await;
+    log_contract(SqlDocLog::new(store.await.unwrap(), Arc::new(OsDraws))).await;
 }
 
 async fn numbers(log: &dyn DocLog) -> BTreeSet<WriterId> {
@@ -325,48 +338,46 @@ fn splice(at: usize, delete: usize, insert: &str) -> [Splice; 1] {
 
 #[test]
 fn spec_livedoc_012_merge_contract() {
-    for merge in merges() {
-        let mut a = merge.open(WriterId::new(1)).unwrap();
-        let mut b = merge.open(WriterId::new(2)).unwrap();
-        let first = a.splice(&splice(0, 0, "a😀c")).unwrap().unwrap();
-        let seen = b.inspect(&first).unwrap();
-        assert_eq!(
-            (seen.writers, seen.added_bytes),
-            (vec![WriterId::new(1)], 6)
-        );
-        assert!(b.merge(&first).unwrap().is_some());
-        assert_eq!(b.merge(&first).unwrap(), None);
-        assert_eq!(b.inspect(&first).unwrap().writers, []);
-        assert_eq!(b.splice(&[]).unwrap(), None);
-        assert_eq!(b.splice(&splice(1, 0, "")).unwrap(), None);
+    let mut a = YrsMerge.open(WriterId::new(1)).unwrap();
+    let mut b = YrsMerge.open(WriterId::new(2)).unwrap();
+    let first = a.splice(&splice(0, 0, "a😀c")).unwrap().unwrap();
+    let seen = b.inspect(&first).unwrap();
+    assert_eq!(
+        (seen.writers, seen.adds.content),
+        (vec![WriterId::new(1)], 6)
+    );
+    assert!(b.merge(&first).unwrap().is_some());
+    assert_eq!(b.merge(&first).unwrap(), None);
+    assert_eq!(b.inspect(&first).unwrap().writers, []);
+    assert_eq!(b.splice(&[]).unwrap(), None);
+    assert_eq!(b.splice(&splice(1, 0, "")).unwrap(), None);
 
-        let from_a = a.splice(&splice(5, 1, "")).unwrap().unwrap();
-        let from_b = b.splice(&splice(1, 0, "é")).unwrap().unwrap();
-        let more = b.splice(&splice(3, 0, "f")).unwrap().unwrap();
-        assert_eq!(a.merge(&more), Err(MergeRefusal::MissingChanges));
-        a.merge(&from_b).unwrap();
-        a.merge(&more).unwrap();
-        b.merge(&from_a).unwrap();
-        assert_eq!(a.text(), "aéf😀");
-        assert_eq!(b.text(), a.text());
+    let from_a = a.splice(&splice(5, 1, "")).unwrap().unwrap();
+    let from_b = b.splice(&splice(1, 0, "é")).unwrap().unwrap();
+    let more = b.splice(&splice(3, 0, "f")).unwrap().unwrap();
+    assert_eq!(a.merge(&more), Err(MergeProblem::MissingChanges));
+    a.merge(&from_b).unwrap();
+    a.merge(&more).unwrap();
+    b.merge(&from_a).unwrap();
+    assert_eq!(a.text(), "aéf😀");
+    assert_eq!(b.text(), a.text());
 
-        let mut late = merge.open(WriterId::new(3)).unwrap();
-        late.merge(&first).unwrap();
-        let missing = a.lacking(Some(&late.state())).unwrap();
-        assert!(!late
-            .inspect(&missing)
-            .unwrap()
-            .writers
-            .contains(&WriterId::new(1)));
-        late.merge(&missing).unwrap();
-        assert_eq!(late.text(), a.text());
-        assert_eq!(late.merge(&a.lacking(None).unwrap()).unwrap(), None);
-        let many = [0x80, 0x80, 0x80, 0x80, 0x01];
-        assert_eq!(a.lacking(Some(&many)), Err(MergeRefusal::Malformed));
-        assert_eq!(a.lacking(Some(b"\xff")), Err(MergeRefusal::Malformed));
-        assert_eq!(a.merge(b"\xff"), Err(MergeRefusal::Malformed));
-        assert_eq!(a.text(), "aéf😀");
-    }
+    let mut late = YrsMerge.open(WriterId::new(3)).unwrap();
+    late.merge(&first).unwrap();
+    let missing = a.lacking(Some(&late.state())).unwrap();
+    assert!(!late
+        .inspect(&missing)
+        .unwrap()
+        .writers
+        .contains(&WriterId::new(1)));
+    late.merge(&missing).unwrap();
+    assert_eq!(late.text(), a.text());
+    assert_eq!(late.merge(&a.lacking(None).unwrap()).unwrap(), None);
+    let many = [0x80, 0x80, 0x80, 0x80, 0x01];
+    assert_eq!(a.lacking(Some(&many)), Err(MergeProblem::Malformed));
+    assert_eq!(a.lacking(Some(b"\xff")), Err(MergeProblem::Malformed));
+    assert_eq!(a.merge(b"\xff"), Err(MergeProblem::Malformed));
+    assert_eq!(a.text(), "aéf😀");
 }
 
 fn unhex(text: &str) -> Vec<u8> {

@@ -75,8 +75,8 @@ wrapped in `DropdownMenuItems`.
   Required scenarios: folders-of-a-place, narrowed-is-flat, hidden-only-by-its-tile
 - **LIBACT-003** [property]: A finished move is never shown undone, whatever order the change, the listings and other windows' moves arrive in.
   Required scenarios: every-order-of-moves, no-memory-is-caught, early-listing-is-caught
-- **LIBACT-004**: An artifact can go to a folder on its own computer that is in no project or in the artifact's project, and out of its folder. Something shared by another person cannot be moved. Deleting a folder keeps its artifacts. Every one of these works by pointer and by keyboard, and focus stays in the list. A refused change says so, also to a person who has left the Library.
-  Required scenarios: where-it-may-go, deleted-folder-keeps-its-artifacts, gone-or-away, refused-after-leaving, folders-by-pointer-and-keyboard
+- **LIBACT-004**: An artifact can go to a folder on its own computer that is in no project or in the artifact's project, and out of its folder. Something shared by another person cannot be moved. Deleting a folder keeps its artifacts. Every one of these works by pointer and by keyboard, and focus stays in the list. A refused change says so, with the name that was typed, also to a person who has left the Library.
+  Required scenarios: refused-name-is-said, where-it-may-go, deleted-folder-keeps-its-artifacts, gone-or-away, refused-after-leaving, folders-by-pointer-and-keyboard
 - **LIBACT-005**: The line under a title says "Published" when the artifact is online, or "Only here" when syncing is on and this one is not synced. It says nothing when it is synced, when the Where filter already says so, when the state is not known, or when another person shared it. No icon says it.
   Required scenarios: one-word, shared-rows
 - **LIBACT-006**: Where lists published, synced or only-here artifacts. Only the choices whose part is there are offered. A place that was not read is never shown as an empty list, a read that failed while Where is chosen says so with a way to try again, and no further page is listed until the rows on screen have a place. Places are asked at most a hundred at a time, once for each row, and again after a change. One press on another filter closes the open menu and opens that one.
@@ -87,6 +87,8 @@ wrapped in `DropdownMenuItems`.
   Required scenarios: open-filtered, opened-from-elsewhere
 - **LIBACT-009**: "Copy from a link…" is in the page's right-click menu and under the + button when the window can read published pages, and only on the Library's own tabs, since a copy goes to no project and no folder. Once the copy is made, the box closes and the Artifacts tab is listed again with nothing narrowing it. Closing the box puts focus on the + button.
   Required scenarios: only-where-it-lands, copied-once, copy-box-by-pointer-and-keyboard, copy-box-in-webkit
+- **LIBACT-010**: Leaving a page's settings goes back to where the person was in the Library: the same tab, project, folder, search and filters.
+  Required scenarios: back-where-it-was
 
 ## Cost
 

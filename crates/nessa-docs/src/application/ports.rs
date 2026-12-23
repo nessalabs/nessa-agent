@@ -3,39 +3,35 @@ use crate::domain::{
 };
 use async_trait::async_trait;
 use nessa_docs_core::edits::Splice;
-use nessa_docs_core::saved_log::{OwedVersion, VersionBy};
+use nessa_docs_core::version_ledger::{OwedVersion, VersionBy};
+use nessa_sync::shared_log::application::{Event, Events, Inspected, MergeProblem};
+use nessa_sync::shared_log::domain::Growth;
+use std::any::Any;
 use std::sync::Arc;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum MergeRefusal {
-    Malformed,
-    MissingChanges,
-    OtherContent,
-    Broken,
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct Inspected {
-    pub writers: Vec<WriterId>,
-    pub added_bytes: usize,
-}
+pub type LiveEvent = Event<Author>;
+pub type LiveEvents = Events<Author>;
 
 pub trait DocMerge: Send + Sync {
-    fn open(&self, writer: WriterId) -> Result<Box<dyn MergedDoc>, MergeRefusal>;
+    fn open(&self, writer: WriterId) -> Result<Box<dyn MergedDoc>, MergeProblem>;
+
+    fn adds(&self, splice: &Splice) -> Growth;
 }
 
-pub trait MergedDoc: Send + Sync {
+pub trait MergedDoc: Any + Send + Sync {
     fn text(&self) -> String;
 
     fn state(&self) -> Vec<u8>;
 
-    fn lacking(&self, have: Option<&[u8]>) -> Result<Vec<u8>, MergeRefusal>;
+    fn lacking(&self, have: Option<&[u8]>) -> Result<Vec<u8>, MergeProblem>;
 
-    fn inspect(&self, change: &[u8]) -> Result<Inspected, MergeRefusal>;
+    fn missing_in(&self, other: &dyn MergedDoc) -> Result<Option<Vec<u8>>, MergeProblem>;
 
-    fn merge(&mut self, change: &[u8]) -> Result<Option<Vec<u8>>, MergeRefusal>;
+    fn inspect(&self, change: &[u8]) -> Result<Inspected, MergeProblem>;
 
-    fn splice(&mut self, splices: &[Splice]) -> Result<Option<Vec<u8>>, MergeRefusal>;
+    fn merge(&mut self, change: &[u8]) -> Result<Option<Vec<u8>>, MergeProblem>;
+
+    fn splice(&mut self, splices: &[Splice]) -> Result<Option<Vec<u8>>, MergeProblem>;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -79,7 +75,7 @@ pub struct LogEntry {
     pub head: u64,
     pub change: Option<Vec<u8>>,
     pub author: Option<Author>,
-    pub request: Option<Request>,
+    pub request: Option<(PersonId, Request)>,
     pub answer: Option<u32>,
     pub thread: Option<ThreadId>,
     pub at_ms: u64,

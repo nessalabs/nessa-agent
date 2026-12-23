@@ -87,7 +87,7 @@ import {
   type DocSession,
   type NotSaved,
 } from "../../../live-docs"
-import { useRaiseFailure } from "../../../toasts"
+import { useRaiseFailure, useResolveFailure } from "../../../toasts"
 import { ArtifactGlyph } from "./artifact-glyph"
 import { ArtifactMerge } from "./artifact-merge-view"
 import { appWriterNote } from "../../model/artifact-writer"
@@ -750,6 +750,12 @@ const copyLabels: Readonly<Record<ArtifactKind, string>> = {
   file: "Copy text",
 }
 
+const copyFailure = {
+  key: "artifact:copy",
+  title: "Couldn’t copy it",
+  body: "Your computer didn’t let Nessa use the clipboard. Try again.",
+}
+
 export function IconAction({
   action,
   label,
@@ -1016,6 +1022,13 @@ function ShareMenu({
   save: (() => void) | undefined
 }) {
   const { publish } = useCloudSources()
+  const raise = useRaiseFailure()
+  const resolve = useResolveFailure()
+  const copy = () =>
+    void writeClipboardText(text).then(
+      () => resolve(copyFailure.key),
+      () => raise(copyFailure),
+    )
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -1032,7 +1045,7 @@ function ShareMenu({
         </Tooltip>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={6} className="artifact-menu">
-        <DropdownMenuItem onSelect={() => void writeClipboardText(text)}>
+        <DropdownMenuItem onSelect={copy}>
           <Copy />
           {copyLabels[kind]}
         </DropdownMenuItem>

@@ -2,7 +2,7 @@ use super::wire::{signals, DocSignal, Told, PIECE_BYTES};
 use async_trait::async_trait;
 use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError};
 use nessa_auth::domain::{AppNamespace, OrganizationId, PrincipalId};
-use nessa_docs::application::{LiveDocs, LiveEnd, LiveEvent, LiveEvents, LiveId, Piece};
+use nessa_docs::application::{LiveDocs, LiveEvent, LiveEvents, LiveId, Piece, WhenEnded};
 use nessa_docs::domain::{Author, AuthorKind, Caller, DocId, DocRefusal, PersonId, WriterId};
 use nessa_protocol::product::generated::DocPersonKind;
 use nessa_shared_docs::application::{is_guest, LocalNames};
@@ -39,7 +39,7 @@ struct Open {
     state: Vec<u8>,
     unread: BTreeSet<usize>,
     reading: Option<oneshot::Sender<()>>,
-    end: LiveEnd,
+    end: WhenEnded,
 }
 
 #[derive(Default)]
@@ -174,7 +174,7 @@ impl Forward {
                 here.remove(writer);
             }
             let by = match &event {
-                LiveEvent::Changed { by, .. } | LiveEvent::Presence { by, .. } => {
+                LiveEvent::Changed { by: Some(by), .. } | LiveEvent::Presence { by, .. } => {
                     let told = match known.get(by) {
                         Some(told) => told.clone(),
                         None => {
@@ -187,13 +187,14 @@ impl Forward {
                     };
                     Some(told)
                 }
+                LiveEvent::Changed { by: None, .. } => None,
                 LiveEvent::Ended(_) => {
                     self.opened.lock().remove(&self.live_id);
                     None
                 }
             };
             for signal in signals(&self.live_id, event, by) {
-                if end.is_over() && !ends {
+                if end.ended().is_some() && !ends {
                     break;
                 }
                 if self.send.send(signal).await.is_err() {
@@ -269,7 +270,7 @@ impl DocDesk {
     pub fn part(&self, live_id: &str, part: usize) -> Result<Option<Vec<u8>>, DocRefusal> {
         let mut opened = self.opened.lock();
         let open = opened.get_mut(live_id).ok_or(DocRefusal::Ended)?;
-        if open.end.is_over() {
+        if open.end.ended().is_some() {
             return Err(DocRefusal::Ended);
         }
         if !open.unread.remove(&part) {

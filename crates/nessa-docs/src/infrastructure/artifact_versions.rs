@@ -7,7 +7,7 @@ use nessa_artifacts::application::{
 };
 use nessa_artifacts::domain::{CommentId, Refusal, WholeWriter};
 use nessa_docs_core::admission::is_live_document;
-use nessa_docs_core::saved_log::VersionBy;
+use nessa_docs_core::version_ledger::VersionBy;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::sessions::{
     ArtifactId, ArtifactReplacement, ArtifactSource,

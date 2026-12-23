@@ -152,7 +152,12 @@ production module that imports sample code.
 The product schema the client checks every answer against
 (`packages/nessa-client/src/generated/product-shapes.ts`) is kept as each
 definition's JSON text and parsed the first time that definition is read
-(`protocol/product-shape.ts`), not all at once when the window starts.
+(`protocol/product-shape.ts`), not all at once when the window starts. The
+table holds only the definitions an answer or an event leads to, and the few
+the client reads by name, which `namedByClient` in
+`scripts/product-protocol/answer-shapes.mjs` lists. What a method takes is not
+in it unless the client checks it before sending. Reading a definition that is
+not in the table does not compile; add its name to that list.
 
 ## Compression and caching
 

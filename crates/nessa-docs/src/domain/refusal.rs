@@ -25,12 +25,3 @@ pub enum DocRefusal {
     Edit(EditRefusal),
     Unavailable,
 }
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ConnectionEnd {
-    AccessEnded,
-    Removed,
-    Behind,
-    Reload,
-    Left,
-}

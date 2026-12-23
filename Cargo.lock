@@ -4596,6 +4596,7 @@ dependencies = [
  "nessa-local-storage",
  "nessa-sdk",
  "nessa-sql",
+ "nessa-sync",
  "nessa-timer",
  "tempfile",
  "tokio",
@@ -5434,6 +5435,7 @@ source = "git+https://github.com/nessalabs/sync-engine?rev=71dd64ee76f12bc5e82a0
 dependencies = [
  "sha2 0.10.9",
  "tokio",
+ "yrs",
  "zeroize",
 ]
 
