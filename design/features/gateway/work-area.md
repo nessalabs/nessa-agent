@@ -39,7 +39,7 @@ owns which crate may name which.
 | Use cases of plugins, and the ports `AppStore`, `AppsAudit`, `AppCredentialAuthority`, `AppConversations`, `AppProjects` | `nessa-installed-apps` | use cases |
 | The plugins' store and audit | `nessa-gateway-work` | adapters |
 | Handlers of `folder.*`, and their port `Library` | `nessa-gateway-work/src/folders` | adapters |
-| Putting them together | `nessa-server/src/composition/installed_apps.rs` and `areas.rs` | composition |
+| Putting them together | `nessa-server/src/composition/installed_apps.rs` and `work_area.rs` | composition |
 
 The store is synchronous, so its port has two parts: the work itself, and
 `runner`, which says how that work leaves the async threads. `HeldStore` owns

@@ -5070,9 +5070,11 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "nessa-auth",
+ "nessa-enterprise",
  "nessa-gateway-frame",
  "nessa-product-values",
  "nessa-protocol",
+ "nessa-types",
  "serde_json",
  "tokio",
  "uuid",

@@ -960,7 +960,6 @@ pub(super) async fn product_state(
     .with_admin(admin)
     .with_groups(groups, group_admission)
     .with_people(people)
-    .with_org_rules(org_registry.clone())
     .with_fence_capture(inventory)
     .with_settings(settings.session()?)
     .with_limits(limits)
@@ -1607,10 +1606,12 @@ pub(super) async fn product_state(
         }
     }
     let roster = hosted.as_ref().map(super::identity::HostedSignIn::people);
-    if let Some(people) = super::areas::people(&product, group_resources, roster) {
+    if let Some(people) =
+        super::areas::people(&product, group_resources, roster, org_registry.clone())
+    {
         product = product.with_areas(people);
     }
-    let work = super::areas::work(&product);
+    let work = super::work_area::work(&product);
     product = product.with_areas(work);
     // The auth directory's parent is the stage namespace. Timings sit in its
     // logs folder, the same place `nessa doctor` reads, and stay on this machine.

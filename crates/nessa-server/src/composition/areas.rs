@@ -1,18 +1,21 @@
 use std::sync::Arc;
 
-use async_trait::async_trait;
 use nessa_auth::application::group_admin::OwnerWorkStores;
+use nessa_auth::application::org_publication::OrganizationRegistry;
 use nessa_gateway::live_docs::DocHub;
-use nessa_gateway::product::{ProductRouteState, WhoseLibrary};
-use nessa_gateway_frame::{Caller, Routes};
-use nessa_gateway_people::{GroupsArea, OwnersArea, PeopleArea, Roster, WhoReaches};
-use nessa_gateway_work::folders::{FoldersArea, Library, LibraryDoor, ServiceLibrary};
-use nessa_product_values::SharedRefusal;
+use nessa_gateway::product::visitor::VisitorRuntime;
+use nessa_gateway::product::ProductRouteState;
+use nessa_gateway_frame::Routes;
+use nessa_gateway_people::{
+    EnterpriseArea, GroupsArea, OrgPolicyArea, OwnersArea, PeopleArea, Roster, RuleFollower,
+    WhoReaches,
+};
 
 pub(super) fn people(
     product: &ProductRouteState,
     owned_work: OwnerWorkStores,
     roster: Option<Roster>,
+    registry: Arc<dyn OrganizationRegistry>,
 ) -> Option<Routes> {
     let groups = product.accounts.groups.clone()?;
     let people = product.accounts.people.clone()?;
@@ -31,28 +34,19 @@ pub(super) fn people(
         roster,
         clock: product.clock.clone(),
     };
-    Some(groups.routes().join(owners.routes()).join(people.routes()))
-}
-
-pub(super) fn work(product: &ProductRouteState) -> Routes {
-    let area = FoldersArea {
-        door: Arc::new(OwnLibrary(WhoseLibrary::new(product.clone()))),
-        library: product
-            .conversation
-            .service
-            .clone()
-            .map(|service| Arc::new(ServiceLibrary(service)) as Arc<dyn Library>),
+    let enterprise = EnterpriseArea {
+        linked: product.accounts.enterprise.clone(),
+        access: product.access.clone(),
+        clock: product.clock.clone(),
     };
-    area.routes()
-}
-
-struct OwnLibrary(WhoseLibrary);
-
-#[async_trait]
-impl LibraryDoor for OwnLibrary {
-    async fn open(&self, caller: &Caller) -> Result<(), SharedRefusal> {
-        self.0.open(caller.session()).await
-    }
+    let org_policy = OrgPolicyArea {
+        registry,
+        linked: product.accounts.enterprise.clone(),
+        follower: Arc::new(Visitors(product.accounts.visitor.clone())),
+        clock: product.clock.clone(),
+    };
+    let own = groups.routes().join(owners.routes()).join(people.routes());
+    Some(own.join(enterprise.routes()).join(org_policy.routes()))
 }
 
 struct LiveDocuments(Option<DocHub>);
@@ -61,6 +55,16 @@ impl WhoReaches for LiveDocuments {
     fn may_have_changed(&self) {
         if let Some(documents) = &self.0 {
             documents.ask_access_again();
+        }
+    }
+}
+
+struct Visitors(Option<Arc<VisitorRuntime>>);
+
+impl RuleFollower for Visitors {
+    fn rule_changed(&self) {
+        if let Some(visitors) = &self.0 {
+            visitors.roster.wake_sweep();
         }
     }
 }

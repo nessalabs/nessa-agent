@@ -62,6 +62,28 @@ answered_by_areas! {
     PersonRemove
     PersonRestore
     PersonSetRole
+    EnterpriseStatus
+    EnterpriseLeave
+    EnterpriseInspectInvite
+    EnterpriseJoin
+    EnterpriseRepin
+    EnterpriseInvites
+    EnterprisePrepareAdmin
+    EnterpriseInvite
+    EnterpriseWithdrawInvite
+    EnterpriseRemoveOrg
+    EnterpriseSetPolicy
+    EnterpriseSetIdentity
+    EnterpriseAdminsSet
+    EnterprisePersonRename
+    EnterprisePersonSuspend
+    EnterprisePersonRemove
+    EnterprisePersonRestore
+    EnterprisePeople
+    DirectorySearch
+    DirectoryTeams
+    OrgPolicyGet
+    OrgPolicySet
 }
 
 pub(super) use answered_by_an_area;
@@ -157,7 +179,9 @@ impl Gate for SocketGate<'_> {
         let initiation = super::read_access::admit_request(self.state, &session, &asked)
             .await
             .map_err(refused)?;
-        super::second_right::admit(self.state, &session, method, params).map_err(refused)?;
+        super::second_right::admit(self.state, &session, method, params)
+            .await
+            .map_err(refused)?;
         Ok(Allowed {
             admitted_as: admitted_as(&initiation).ok_or(refused("forbidden"))?,
             session,
