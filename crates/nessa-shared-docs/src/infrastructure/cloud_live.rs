@@ -75,7 +75,11 @@ impl CloudLive {
     }
 
     async fn asks<Out: DeserializeOwned>(&self, request: CloudRequest) -> Answer<Out> {
-        read(&self.send(&request.answered_by_at_most(MOST_ANSWER_BYTES)).await?)
+        read(
+            &self
+                .send(&request.answered_by_at_most(MOST_ANSWER_BYTES))
+                .await?,
+        )
     }
 
     async fn post<Out: DeserializeOwned>(

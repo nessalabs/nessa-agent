@@ -48,9 +48,17 @@ async fn spec_cloudcall_007_signing_out_is_done_also_when_its_answer_was_lost() 
     let (token, key) = (sign_in.token(), Arc::new(key(2)));
     sign_in.end();
     world.cloud.next([Fault::LosesTheAnswer]);
-    world.client.sign_out(token.clone(), key.clone()).await.unwrap();
+    world
+        .client
+        .sign_out(token.clone(), key.clone())
+        .await
+        .unwrap();
     assert!(world.cloud.devices_of(ANN).is_empty());
-    world.client.sign_out(token.clone(), key.clone()).await.unwrap();
+    world
+        .client
+        .sign_out(token.clone(), key.clone())
+        .await
+        .unwrap();
 }
 
 #[tokio::test(start_paused = true)]

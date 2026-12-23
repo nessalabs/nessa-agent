@@ -7,8 +7,8 @@ mod infrastructure;
 pub use application::{
     Arrival, CallMemory, CannotSend, Clock, CloudClient, CloudClientBuilder, DeviceKey, Entropy,
     FinishSignInError, KeyUnavailable, Line, LineEnd, NewSignIn, NotKept, NotSent, Opened,
-    Outgoing, PendingSignIn, SetupError, SignIn, SignInCode, SignInPageProblem, SignedCalls, SignedInClient,
-    SignedSocket, SocketClosed, Transport, Undelivered,
+    Outgoing, PendingSignIn, SetupError, SignIn, SignInCode, SignInPageProblem, SignedCalls,
+    SignedInClient, SignedSocket, SocketClosed, Transport, Undelivered,
 };
 pub use domain::{
     is_reach_of, AddressProblem, Applied, CallError, CallProblem, CloudRequest, DeviceCard,

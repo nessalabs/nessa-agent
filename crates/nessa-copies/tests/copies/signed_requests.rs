@@ -80,7 +80,9 @@ async fn each_refusal_keeps_its_meaning() {
         },
     ] {
         let served = serve(Router::new().fallback(move || async move { refusal(problem) }));
-        let answer = CloudCopies.start_copies(&signed_in_at(&served, DESK), "r").await;
+        let answer = CloudCopies
+            .start_copies(&signed_in_at(&served, DESK), "r")
+            .await;
         assert_eq!(answer.unwrap_err(), problem);
     }
 }

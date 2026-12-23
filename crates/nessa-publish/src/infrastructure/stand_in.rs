@@ -129,6 +129,7 @@ impl PagesStandIn {
             account: account.to_owned(),
             world: Mutex::new(World {
                 username: username.map(str::to_owned),
+                needs_username: username.is_none(),
                 most_pages: 100,
                 now_ms: 1_765_000_000_000,
                 count: 0,

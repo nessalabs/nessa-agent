@@ -579,9 +579,7 @@ impl NessaCloudWebhooks {
         still_here(&held)?;
         match result {
             Ok(Some(summary)) => Ok(summary),
-            Ok(None) => Ok(QuotaSummary::default_for_tier(
-                held.connection.tier,
-            )),
+            Ok(None) => Ok(QuotaSummary::default_for_tier(held.connection.tier)),
             Err(err) => Err(map_control_error(err)),
         }
     }

@@ -285,10 +285,7 @@ impl NessaCloudConnections {
         }
     }
 
-    pub async fn start_sign_in(
-        &self,
-        caller: CloudCaller,
-    ) -> Result<CloudStatusView, CloudError> {
+    pub async fn start_sign_in(&self, caller: CloudCaller) -> Result<CloudStatusView, CloudError> {
         let generation = self.access.generation().ok_or(CloudError::VaultLocked)?;
         let _guard = self.changes.lock().await;
         self.retire_stale_attempt(self.access.generation()).await;
@@ -907,9 +904,10 @@ fn why_unfinished(problem: &FinishSignInError) -> (ConnectEnd, CloudEndCause) {
         CallProblem::NotReached
         | CallProblem::NoAnswer
         | CallProblem::Unavailable
-        | CallProblem::SlowDown { .. } => {
-            (ConnectEnd::CloudUnreachable, CloudEndCause::CloudUnreachable)
-        }
+        | CallProblem::SlowDown { .. } => (
+            ConnectEnd::CloudUnreachable,
+            CloudEndCause::CloudUnreachable,
+        ),
         _ => refused,
     }
 }
@@ -968,10 +966,7 @@ impl TellsWatchers<'_> {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         watchers.retain(|one| one.strong_count() > 0);
-        watchers
-            .iter()
-            .filter_map(Weak::upgrade)
-            .collect()
+        watchers.iter().filter_map(Weak::upgrade).collect()
     }
 
     async fn connection_ends(&self) {

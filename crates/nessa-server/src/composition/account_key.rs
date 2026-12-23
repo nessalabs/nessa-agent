@@ -3,8 +3,7 @@ use std::{path::Path, sync::Arc};
 use nessa_account_key::{
     application::{AccountKeeper, AccountKeys, LockedCopies, SignedIn, World},
     infrastructure::{
-        cloud::CloudCalls, os::OsEntropy, sqlite::EncryptedStore,
-        vault_codes::VaultCodes,
+        cloud::CloudCalls, os::OsEntropy, sqlite::EncryptedStore, vault_codes::VaultCodes,
     },
 };
 use nessa_auth::application::ports::Clock;

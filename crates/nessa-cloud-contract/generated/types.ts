@@ -13,6 +13,8 @@ export type Account = {
   readonly on: ServiceSwitches
   readonly name?: string
   readonly email?: EmailAddress
+  readonly username?: Username
+  readonly needsUsername: boolean
   readonly readAtMs: TimeMs
 }
 
@@ -2851,7 +2853,7 @@ export type Operations = {
     readonly query: null
     readonly body: LockForServersRequest
     readonly answer: ServerLock
-    readonly refusal: InvalidRequest | SignInRequired | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | SlowDown | TemporarilyUnavailable
   }
   readAccountLimits: {
     readonly path: ReadAccountLimitsPath
@@ -3208,7 +3210,7 @@ export type Operations = {
     readonly query: ListUnlocksQuery
     readonly body: null
     readonly answer: UnlockPage
-    readonly refusal: InvalidRequest | SignInRequired | CursorExpired | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | CursorExpired | SlowDown | TemporarilyUnavailable
   }
   forgetUnlocks: {
     readonly path: ForgetUnlocksPath
@@ -3236,14 +3238,14 @@ export type Operations = {
     readonly query: null
     readonly body: AllowTaskRequest
     readonly answer: TaskAccess
-    readonly refusal: InvalidRequest | SignInRequired | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | RequestReused | SlowDown | TemporarilyUnavailable
   }
   endTask: {
     readonly path: EndTaskPath
     readonly query: null
     readonly body: null
     readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | NotFound | SlowDown | TemporarilyUnavailable
   }
   listHooks: {
     readonly path: null

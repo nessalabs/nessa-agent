@@ -7,9 +7,8 @@ use nessa_cloud_contract::{
 use nessa_cloud_sealing::to_text;
 
 use super::{
-    client::read_answer,
-    signed_in::cannot_be_sent,
-    CallMemory, CloudClient, DeviceKey, NotKept, SignIn, SignedInClient,
+    client::read_answer, signed_in::cannot_be_sent, CallMemory, CloudClient, DeviceKey, NotKept,
+    SignIn, SignedInClient,
 };
 use crate::domain::{
     Applied, CallError, CallProblem, CloudRequest, DeviceToken, Method, ReachClaim, RequestId,

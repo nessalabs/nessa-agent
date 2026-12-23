@@ -2,8 +2,10 @@ use super::copies::Copies;
 use super::engine::{artifacts_failed, asked_text, storage_failed, Session};
 use super::sealing::digest_of;
 use super::{CopiesStatus, StatusProblem};
-use crate::domain::{ByPerson, Id, KeyProblem, LeaveOut, Phase, Refused, SourceProblem, StoreProblem};
-use crate::application::{SignedIn};
+use crate::application::SignedIn;
+use crate::domain::{
+    ByPerson, Id, KeyProblem, LeaveOut, Phase, Refused, SourceProblem, StoreProblem,
+};
 use nessa_sync::publishing::application::{Ask, Left, Why};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

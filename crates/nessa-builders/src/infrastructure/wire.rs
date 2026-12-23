@@ -6,9 +6,8 @@ use nessa_cloud_client::{
 };
 use nessa_cloud_contract::{
     self as contract, CloseDraftRequest, InviteRequest, LivePage, Member, MemberPage,
-    MemberRoleRequest, Page, PageToCopy, Refusal, Release, ReleaseSummaryPage,
-    RemoveMemberRequest, RemovedMember, ReplacedContent, RestoreSaveRequest, Route, SavePage,
-    SetDraftRequest,
+    MemberRoleRequest, Page, PageToCopy, Refusal, Release, ReleaseSummaryPage, RemoveMemberRequest,
+    RemovedMember, ReplacedContent, RestoreSaveRequest, Route, SavePage, SetDraftRequest,
 };
 use serde::{de::DeserializeOwned, Serialize};
 
@@ -51,7 +50,9 @@ fn target(
     for part in named.ok_or(PagesProblem::Refused)?.split('/') {
         let value = parts
             .iter()
-            .find(|(name, _)| part.strip_prefix('{').and_then(|it| it.strip_suffix('}')) == Some(name))
+            .find(|(name, _)| {
+                part.strip_prefix('{').and_then(|it| it.strip_suffix('}')) == Some(name)
+            })
             .map_or(part, |(_, value)| value);
         path.push(value);
     }
@@ -133,8 +134,7 @@ impl WirePages {
         request: &(impl Serialize + Sync),
     ) -> Result<Answer, PagesProblem> {
         let target = target(route, parts, None)?;
-        let request =
-            CloudRequest::post(target, request).map_err(|_| PagesProblem::Refused)?;
+        let request = CloudRequest::post(target, request).map_err(|_| PagesProblem::Refused)?;
         let body = self.call(&request).await?;
         serde_json::from_slice(&body).map_err(|_| PagesProblem::Unconfirmed)
     }
@@ -204,8 +204,11 @@ impl Pages for WirePages {
             ("release", release),
             ("digest", digest),
         ];
-        self.download(target(contract::DOWNLOAD_FILE_TO_COPY, &parts, None)?, most_bytes)
-            .await
+        self.download(
+            target(contract::DOWNLOAD_FILE_TO_COPY, &parts, None)?,
+            most_bytes,
+        )
+        .await
     }
 
     async fn set_draft(&self, page: &str, request: &SetDraftRequest) -> Result<Page, PagesProblem> {

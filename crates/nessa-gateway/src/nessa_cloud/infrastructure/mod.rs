@@ -11,9 +11,7 @@ mod vault_store;
 
 pub use audit::DurableNessaCloudAudit;
 pub use callback::{parse_callback_form, LoopbackCloudCallbacks, CALLBACK_PATH};
-pub use config::{
-    parse_service_base, NessaCloudConfig, NessaCloudConfigProblem,
-};
+pub use config::{parse_service_base, NessaCloudConfig, NessaCloudConfigProblem};
 pub use gateway_key::{CloudGatewayIdentity, IdentityKeyProblem};
 pub(crate) use known_credential::KnownCredential;
 pub use phone_introduction::{

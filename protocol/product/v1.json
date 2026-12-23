@@ -30885,6 +30885,17 @@
           "x-utf8MaxBytes": 128,
           "description": "The Nessa Cloud account these numbers belong to, as nessaCloud.status names it."
         },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The name in the account's public addresses. Absent when it has none, or when it could not be read; needsUsername says which."
+        },
+        "needsUsername": {
+          "type": "boolean",
+          "description": "true only when the account surely has no username, which a public page needs."
+        },
         "tier": {
           "$ref": "#/$defs/NessaCloudTier",
           "description": "The account's plan."
@@ -30931,6 +30942,7 @@
       },
       "required": [
         "account",
+        "needsUsername",
         "tier",
         "publishing",
         "pages",

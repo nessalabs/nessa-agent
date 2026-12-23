@@ -10,7 +10,8 @@ use nessa_account_key::infrastructure::cloud::CloudCalls;
 use nessa_account_key::infrastructure::stand_in::{sign_in_of, StandInSignIns};
 use nessa_cloud_client::{CloudClient, DeviceToken, HttpTransport, ServiceAddress};
 use nessa_cloud_contract::{
-    MemberPage, Refusal, Refused, ReplaceContentRequest, ReplacedContent, RoomKeyRequest, UploadedContent,
+    MemberPage, Refusal, Refused, ReplaceContentRequest, ReplacedContent, RoomKeyRequest,
+    UploadedContent,
 };
 use nessa_shared_docs::application::{Answer, LiveService, NewContent, ServiceProblem};
 use nessa_shared_docs::infrastructure::CloudLive;

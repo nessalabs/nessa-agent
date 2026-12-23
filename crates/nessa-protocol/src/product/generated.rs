@@ -13705,6 +13705,9 @@ pub struct CloudUsageAmount {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CloudUsage {
     pub account: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+    pub needs_username: bool,
     pub tier: NessaCloudTier,
     pub publishing: String,
     pub pages: CloudUsageAmount,

@@ -19,7 +19,7 @@ pub use connections::{
     CloudError, CloudSignInView, CloudStatusView, ConnectionParts, NessaCloudConnections,
     SIGN_IN_DEADLINE,
 };
-pub use held::{HeldConnections};
+pub use held::HeldConnections;
 pub use ports::{
     AuditUnavailable, CloudAccess, CloudAudit, CloudAuditEvent, CloudAuditRecord,
     CloudCallbackListener, CloudCallbackPage, CloudCallbackQuery, CloudCaller,

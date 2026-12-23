@@ -17,8 +17,8 @@ use nessa_account_key::{
     },
 };
 use nessa_cloud_client::{
-    stand_in::StandInCloud,
-    Arrival, CloudClient, Opened, Outgoing, ServiceAddress, Transport, Undelivered,
+    stand_in::StandInCloud, Arrival, CloudClient, Opened, Outgoing, ServiceAddress, Transport,
+    Undelivered,
 };
 use nessa_cloud_contract::Refused;
 use nessa_publish::{

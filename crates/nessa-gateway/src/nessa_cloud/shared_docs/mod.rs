@@ -17,8 +17,7 @@ use nessa_account_key::infrastructure::cloud::CloudCalls;
 use nessa_cloud_sealing::Entropy;
 use nessa_docs::application::LiveDocs;
 use nessa_shared_docs::application::{
-    Follower, KeyKeeper, LocalNames, PageKeys, SharedDocPorts, SharedDocs,
-    SharedPages,
+    Follower, KeyKeeper, LocalNames, PageKeys, SharedDocPorts, SharedDocs, SharedPages,
 };
 pub use nessa_shared_docs::infrastructure::{move_app_content, MOVING_COMMAND};
 use nessa_shared_docs::infrastructure::{

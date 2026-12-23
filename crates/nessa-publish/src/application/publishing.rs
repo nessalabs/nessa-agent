@@ -519,9 +519,12 @@ impl Pages {
             .map_err(Refused::unseen)?;
         for missing in &started.missing {
             let bytes = version.bytes.get(missing).ok_or(PageProblem::Unavailable)?;
-            self.answered(false, session
+            self.answered(
+                false,
+                session
                     .pages
-                    .upload_file(page, &started.release, missing, bytes))
+                    .upload_file(page, &started.release, missing, bytes),
+            )
             .await
             .map_err(nothing_visible)?
             .map_err(Refused::unseen)?;

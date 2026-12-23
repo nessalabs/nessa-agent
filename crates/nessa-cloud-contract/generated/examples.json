@@ -44,6 +44,8 @@
           },
           "name": "Ana Silva",
           "email": "ana@example.com",
+          "username": "ana",
+          "needsUsername": false,
           "readAtMs": 1798016400000
         }
       }

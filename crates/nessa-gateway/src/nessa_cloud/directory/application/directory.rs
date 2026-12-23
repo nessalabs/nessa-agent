@@ -135,7 +135,10 @@ impl NessaCloudDirectory {
                     nessa_cloud_client::Applied::No,
                 )
             })?;
-            let native_key = wanted.reach.as_ref().map(|reach| to_text(&reach.native_key));
+            let native_key = wanted
+                .reach
+                .as_ref()
+                .map(|reach| to_text(&reach.native_key));
             let is_signed = match (&own.reach, from_text_32(&own.signing)) {
                 (Some(reach), Ok(signing)) => {
                     is_reach_of(&session.account, &session.device, &signing, reach)

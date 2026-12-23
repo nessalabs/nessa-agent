@@ -86,6 +86,7 @@ pub trait PagesService: Send + Sync {
 pub struct Account {
     pub id: String,
     pub username: Option<String>,
+    pub needs_username: bool,
     pub badge: bool,
 }
 

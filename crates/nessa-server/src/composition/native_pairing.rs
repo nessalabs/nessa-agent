@@ -53,7 +53,6 @@ use nessa_auth::{
     domain::{pairing::OwnerPhoneRequest, AudienceId, Resource},
 };
 use nessa_client_core::retained::TranscriptAdvanced;
-use nessa_gateway::nessa_cloud::directory::domain::Reached;
 use nessa_device_pairing::application::{Announced, LinkingAnnouncement, LinkingAnnouncer};
 use nessa_device_pairing::infrastructure::{
     restore_gateway_identity, GatewayPairing, InvitationEntropy, NativeEnrollmentConnections,
@@ -63,6 +62,7 @@ use nessa_device_pairing::infrastructure::{
 #[cfg(unix)]
 use nessa_device_pairing::tunnel::infrastructure::ingress::TunnelIngress;
 use nessa_device_pairing::tunnel::infrastructure::ingress::{Tunneled, TunneledAccept};
+use nessa_gateway::nessa_cloud::directory::domain::Reached;
 use nessa_peer_gateways::infrastructure::{
     DurablePeerAudit, EnrollmentEntropy, PeerCommands, PeerPoller, PeerRecords, PollInputs,
     PollPolicy, TcpPeerConnector, AUDIT_DEADLINE, PREEMPT,

@@ -39,8 +39,7 @@ async fn get<Answer: DeserializeOwned>(
     path: &[&str],
     query: &[(&str, String)],
 ) -> Result<Answer, CloudProblem> {
-    let request =
-        CloudRequest::get(target(path, query)?).answered_by_at_most(MOST_ANSWER_BYTES);
+    let request = CloudRequest::get(target(path, query)?).answered_by_at_most(MOST_ANSWER_BYTES);
     read(&answered(signed_in, &request).await?)
 }
 

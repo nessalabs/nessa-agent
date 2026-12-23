@@ -61,11 +61,7 @@ impl CloudAudit for DurableNessaCloudAudit {
     }
 }
 
-const OPERATIONS: [&str; 3] = [
-    "introduce-refused-",
-    "introduce-",
-    "directory-list-",
-];
+const OPERATIONS: [&str; 3] = ["introduce-refused-", "introduce-", "directory-list-"];
 
 fn fact(record: &CloudAuditRecord) -> Fact {
     let fact = Fact::new(event_name(&record.event))
@@ -110,8 +106,7 @@ fn failure(event: &CloudAuditEvent) -> Option<&'static str> {
         CloudAuditEvent::HookCreateFailed { cause, .. }
         | CloudAuditEvent::HookRevokeFailed { cause, .. }
         | CloudAuditEvent::PhoneIntroductionRefused { cause }
-        | CloudAuditEvent::DirectoryListFailed { cause }
- => Some(cause),
+        | CloudAuditEvent::DirectoryListFailed { cause } => Some(cause),
         CloudAuditEvent::HookDeliveryDeadLettered { reason, .. } => Some(reason.as_str()),
         CloudAuditEvent::ConnectRequested
         | CloudAuditEvent::Connected { .. }
@@ -208,8 +203,9 @@ fn cause_slug(event: &CloudAuditEvent) -> &'static str {
         | CloudAuditEvent::HookDeliveryDeadLettered { .. } => "webhook_delivered",
         CloudAuditEvent::PhoneIntroduced { .. }
         | CloudAuditEvent::PhoneIntroductionRefused { .. } => "phone_introduced_itself",
-        CloudAuditEvent::DirectoryListed { .. }
-        | CloudAuditEvent::DirectoryListFailed { .. } => "directory_reconciled",
+        CloudAuditEvent::DirectoryListed { .. } | CloudAuditEvent::DirectoryListFailed { .. } => {
+            "directory_reconciled"
+        }
     }
 }
 

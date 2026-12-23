@@ -12225,6 +12225,10 @@ export interface CloudUsageAmount {
 export interface CloudUsage {
   /** The Nessa Cloud account these numbers belong to, as nessaCloud.status names it. */
   account: string
+  /** The name in the account's public addresses. Absent when it has none, or when it could not be read; needsUsername says which. */
+  username?: string
+  /** true only when the account surely has no username, which a public page needs. */
+  needsUsername: boolean
   /** The account's plan. */
   tier: NessaCloudTier
   /** paused: Nessa stopped new publishes for this account. */

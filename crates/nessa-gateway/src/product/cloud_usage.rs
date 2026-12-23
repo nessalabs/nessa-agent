@@ -35,6 +35,8 @@ pub(super) async fn dispatch(state: &ProductRouteState, frame: RequestFrame) -> 
 fn to_wire(account: Account) -> Option<CloudUsage> {
     let Account {
         account,
+        username,
+        needs_username,
         plan,
         tier,
         guards,
@@ -45,6 +47,8 @@ fn to_wire(account: Account) -> Option<CloudUsage> {
     } = account;
     Some(CloudUsage {
         account,
+        username,
+        needs_username,
         tier: match plan {
             Plan::Free => NessaCloudTier::Free,
             Plan::Pro => NessaCloudTier::Pro,

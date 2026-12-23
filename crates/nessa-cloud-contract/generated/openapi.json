@@ -7159,16 +7159,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "$ref": "#/components/schemas/SignInRequired"
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
+                          "$ref": "#/components/schemas/SignInRequired"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
+                          "$ref": "#/components/schemas/ClockOff"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
                     }
-                  },
-                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                  ]
                 }
               }
             }
@@ -15886,16 +15902,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "$ref": "#/components/schemas/SignInRequired"
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
+                          "$ref": "#/components/schemas/SignInRequired"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
+                          "$ref": "#/components/schemas/ClockOff"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
                     }
-                  },
-                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                  ]
                 }
               }
             }
@@ -15963,7 +15995,7 @@
     "/_api/v1/unlocks/accounts/{account}/forget": {
       "post": {
         "operationId": "forgetUnlocks",
-        "description": "For nessa-cloud, with its service token, once an account is deleted. It is refused here from the first call on, and its tasks and its list go. A 503 means some are still going: they go on by themselves, and a later call answers 204.",
+        "description": "For Nessa Cloud, with its service token, once an account is deleted. nessa-cloud's own token counts too, until its accounts are gone. It is refused here from the first call on, and its tasks and its list go. A 503 means some are still going: they go on by themselves, and a later call answers 204.",
         "parameters": [
           {
             "name": "account",
@@ -16526,16 +16558,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "$ref": "#/components/schemas/SignInRequired"
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
+                          "$ref": "#/components/schemas/SignInRequired"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
+                          "$ref": "#/components/schemas/ClockOff"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
                     }
-                  },
-                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                  ]
                 }
               }
             }
@@ -16652,16 +16700,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "$ref": "#/components/schemas/SignInRequired"
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
+                          "$ref": "#/components/schemas/SignInRequired"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
+                          "$ref": "#/components/schemas/ClockOff"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
                     }
-                  },
-                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                  ]
                 }
               }
             }
@@ -18352,6 +18416,7 @@
           "guards",
           "used",
           "on",
+          "needsUsername",
           "readAtMs"
         ],
         "properties": {
@@ -18390,6 +18455,14 @@
           "email": {
             "$ref": "#/components/schemas/EmailAddress",
             "description": "An address they proved is theirs, to show which account this is. Missing when they have none, or it can't be asked now."
+          },
+          "username": {
+            "$ref": "#/components/schemas/Username",
+            "description": "Their part of a public page's address. Missing when they have none, or it can't be asked now."
+          },
+          "needsUsername": {
+            "type": "boolean",
+            "description": "True only when it is sure that they have no username yet, so they pick one before a page gets a public address."
           },
           "readAtMs": {
             "$ref": "#/components/schemas/TimeMs"

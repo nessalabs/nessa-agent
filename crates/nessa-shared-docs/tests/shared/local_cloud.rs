@@ -86,7 +86,9 @@ impl Person {
             .send();
         let begun = begun.await.unwrap().bytes().await.unwrap();
         let begun: Value = serde_json::from_slice(&begun).unwrap();
-        let locked = begun["locked"].as_str().unwrap_or_else(|| panic!("{begun}"));
+        let locked = begun["locked"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{begun}"));
         let code = pending.open(pending.state(), locked).unwrap();
         let key = SeedKey::new(keys.signing.clone());
         let new = client.finish_sign_in(&pending, &code, &key).await.unwrap();
@@ -127,7 +129,9 @@ impl Person {
         let mut id = [0; 16];
         getrandom::fill(&mut id).unwrap();
         body["requestId"] = json!(format!("request_{:032x}", u128::from_be_bytes(id)));
-        let answer = self.asks(Method::Post, path, body.to_string().into_bytes()).await;
+        let answer = self
+            .asks(Method::Post, path, body.to_string().into_bytes())
+            .await;
         serde_json::from_slice(&answer).unwrap()
     }
 

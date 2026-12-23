@@ -370,7 +370,10 @@ impl Pages {
             anyone: settings.anyone,
         };
         let refused = match self
-            .answered(record.again, session.pages.change_live_settings(&ask.page, &call))
+            .answered(
+                record.again,
+                session.pages.change_live_settings(&ask.page, &call),
+            )
             .await?
         {
             Ok(live) => return Ok(live),
