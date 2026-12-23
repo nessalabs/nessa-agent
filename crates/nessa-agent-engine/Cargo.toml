@@ -8,7 +8,7 @@ publish = false
 
 [features]
 contract-tests = []
-# The hand-moved clock and the counters the adapters' tests read. Production builds leave it off.
+# The hand-moved clock, the counters, the stand-in agent and its contract. Production builds leave it off.
 test-support = ["nessa-timer/test-support"]
 
 [dependencies]
@@ -31,6 +31,7 @@ uuid = { version = "1", features = ["v4"] }
 [dev-dependencies]
 libc = "0.2"
 nessa-agent-domain = { path = "../nessa-agent-domain", features = ["test-support"] }
+nessa-agent-engine = { path = ".", features = ["test-support"] }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-session-store = { path = "../nessa-session-store" }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
