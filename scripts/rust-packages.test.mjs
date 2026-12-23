@@ -21,15 +21,18 @@ const read = (path) => readFileSync(join(ROOT, path), "utf8")
 const workflows = readdirSync(join(ROOT, ".github/workflows")).filter((name) =>
   /\.ya?ml$/.test(name),
 )
+const uncommented = (workflow) =>
+  read(`.github/workflows/${workflow}`)
+    .split(/\r?\n/)
+    .filter((line) => !line.trimStart().startsWith("#"))
 const calls = (script) =>
   workflows.some((name) =>
-    read(`.github/workflows/${name}`).includes(`run: node ${script}`),
+    uncommented(name).some((line) => line.includes(`run: node ${script}`)),
   )
 const stepsTesting = (workflow, name) =>
-  read(`.github/workflows/${workflow}`)
-    .split("\n")
-    .filter((line) => !line.trimStart().startsWith("#"))
-    .filter((line) => new RegExp(`\\bcargo test\\b.* -p ${name}(?![\\w-])`).test(line))
+  uncommented(workflow).filter((line) =>
+    new RegExp(`\\bcargo test\\b.* -p ${name}(?![\\w-])`).test(line),
+  )
 
 function workspace(manifest, crates) {
   const root = mkdtempSync(join(tmpdir(), "rust-packages-"))
@@ -73,6 +76,10 @@ test("a crate left out is tested where its entry says", () => {
     if (tests?.startsWith("scripts/")) {
       assert.ok(calls(tests), `no workflow runs ${tests}`)
       assert.match(read(tests), new RegExp(`\\["test", "-p", "${name}"`))
+    } else if (tests?.startsWith("node ")) {
+      assert.ok(
+        workflows.some((each) => uncommented(each).some((line) => line.endsWith(tests))),
+      )
     } else if (tests) assert.ok(stepsTesting(tests, name).length > 0, `${tests}: ${name}`)
     else
       for (const workflow of workflows)
@@ -80,26 +87,33 @@ test("a crate left out is tested where its entry says", () => {
   }
 })
 
-test("no crate joins the ones whose tests no workflow runs", () => {
-  const known = [
-    "nessa-apps-core",
-    "nessa-browser-contracts",
-    "nessa-browser-policy",
-    "nessa-browser-policy-core",
-    "nessa-changes",
-    "nessa-desktop-notices",
-    "nessa-github-provider",
-    "nessa-host-pattern",
-    "nessa-model-egress",
-    "nessa-placement",
-    "nessa-terminal-helper",
-  ]
+test("only a program with no tests is left out of every test step", () => {
   const untested = Object.keys(NOT_SHARED).filter((name) => !NOT_SHARED[name].tests)
-  assert.deepEqual(
-    untested.filter((name) => !known.includes(name)),
-    [],
-    "give the crate a CI step instead",
+  assert.deepEqual(untested, ["nessa-terminal-helper"])
+  const holdsTests = (dir) =>
+    readdirSync(join(ROOT, dir), { withFileTypes: true }).some((entry) =>
+      entry.isDirectory()
+        ? holdsTests(`${dir}/${entry.name}`)
+        : entry.name.endsWith(".rs") &&
+          /#\[(\w+::)?test\b/.test(read(`${dir}/${entry.name}`)),
+    )
+  for (const name of untested) assert.equal(holdsTests(`crates/${name}`), false, name)
+})
+
+test("the crates checked once on Linux are linted and tested by the workflow", () => {
+  const { linux } = packageGroups(workspacePackages())
+  assert.ok(linux.includes("nessa-changes"))
+  const workflow = read(".github/workflows/local-auth.yml").replaceAll("\r\n", "\n")
+  const steps = workflow.split("\n  local-auth:\n")[1].split(/\n  \w[\w-]*:\n/)[0]
+  const guard =
+    "      - if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && runner.os == 'Linux' }}\n"
+  const run = "        run: node scripts/rust-packages.mjs linux cargo"
+  assert.ok(
+    steps.includes(
+      `${guard}        env:\n          NESSA_REQUIRE_CONFORMANCE: "1"\n${run} test CRATES\n`,
+    ),
   )
+  assert.ok(steps.includes(`${guard}${run} clippy CRATES --all-targets -- -D warnings\n`))
 })
 
 test("a new crate joins the shared steps and the server's local checks by itself", () => {

@@ -10,7 +10,7 @@
 //! applies from the next start; `agents.list` shows both the source the
 //! running gateway started with and the choice stored now.
 
-use nessa_protocol::agents::MAX_EXECUTABLE_PATH_BYTES;
+use nessa_types::agents::MAX_EXECUTABLE_PATH_BYTES;
 use nessa_types::agents::{vendors, AgentId};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

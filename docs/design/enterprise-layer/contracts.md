@@ -270,7 +270,7 @@ answer. No client retries: retries are owned once, by the authority. A join
 whose answer was lost and is sent again answers `Refused(OrganizationNotFree)`;
 the port reports it as it is and the caller settles it by its next view.
 
-The organization's link (`nessa-gateway` `enterprise::application::EnterpriseLink`,
+The organization's link (`nessa-enterprise` `link::application::EnterpriseLink`,
 as built in ENT-2c) reaches its authority only through `AuthorityFeed` and
 `AuthorityApply`. Over the embedded enterprise of one these are
 `InProcessFeed` and `InProcessApply`; a served authority's one client
@@ -701,7 +701,9 @@ old one. An organization that fetched no view in that window fails TLS
 
 ### Crate layout
 
-`crates/nessa-enterprise` has three layers:
+`crates/nessa-enterprise` holds the authority in three layers, and beside them `link`,
+the organization's side: its link to an authority, the view it holds, what it
+publishes, and the visitors it admits. The authority's layers:
 
 - **`domain`** holds the facts and the pure rules. Nothing there reads a clock, a store or the network: callers pass the time, the Cedar answer and where an organization is held, and get back a decision or a set of facts.
 - **`application`** holds the ports and the `Authority`. The authority asks the policy about a change at the revision it read, then hands the change and that answer to the store, which refuses an answer given at any other revision.

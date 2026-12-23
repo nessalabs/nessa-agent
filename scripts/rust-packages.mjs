@@ -10,6 +10,11 @@ import { SDK_CRATES } from "./sdk-crates.mjs"
 const ROOT = fileURLToPath(new URL("..", import.meta.url))
 
 const elsewhere = (tests, why) => Object.freeze({ tests, why })
+const LINUX = "node scripts/rust-packages.mjs linux cargo test CRATES"
+const onLinux = elsewhere(
+  LINUX,
+  "Its tests need nothing of their own; once on Linux is enough.",
+)
 const nowhere = (why) => Object.freeze({ tests: null, why })
 
 export const NOT_SHARED = Object.freeze({
@@ -65,6 +70,10 @@ export const NOT_SHARED = Object.freeze({
     "local-auth.yml",
     "Answers differ on each system, so its own step runs before the shared ones.",
   ),
+  "nessa-machine-keys": elsewhere(
+    "store-contract.yml",
+    "Its store tests need a Postgres service.",
+  ),
   "nessa-mcp": elsewhere("local-auth.yml", "In steps of its own, on Linux and macOS."),
   "nessa-policy-table": elsewhere(
     "local-auth.yml",
@@ -72,10 +81,7 @@ export const NOT_SHARED = Object.freeze({
   ),
   "nessa-postgres": elsewhere("store-contract.yml", "Its tests need a Postgres service."),
   "nessa-sandbox": elsewhere("local-auth.yml", "Once on Linux, in a step of its own."),
-  "nessa-sandbox-runner": elsewhere(
-    "sandbox-image.yml",
-    "Only its two root tests run, as root on Linux. No workflow runs the rest.",
-  ),
+  "nessa-sandbox-runner": onLinux,
   "nessa-secrets": elsewhere(
     "local-auth.yml",
     "On Linux only: here, and with Postgres in store-contract.yml.",
@@ -84,19 +90,16 @@ export const NOT_SHARED = Object.freeze({
     "local-auth.yml",
     "Its tests need eval features that would unify into every shared crate.",
   ),
-  "nessa-apps-core": nowhere("Only compiled, as a dependency of nessa-server."),
-  "nessa-browser-contracts": nowhere("Only compiled, as a dependency of nessa-server."),
-  "nessa-browser-policy": nowhere("Only compiled, as a dependency of nessa-app."),
-  "nessa-browser-policy-core": nowhere("Only compiled, as a dependency of nessa-app."),
-  "nessa-changes": nowhere("Only compiled, as a dependency of nessa-server."),
-  "nessa-desktop-notices": nowhere("Only compiled, as a dependency of nessa-app."),
-  "nessa-github-provider": nowhere("Only compiled, as a dependency of nessa-server."),
-  "nessa-host-pattern": nowhere("Only compiled, as a dependency of nessa-app."),
-  "nessa-model-egress": elsewhere(
-    "local-auth.yml",
-    "Only its eval test runs. No workflow runs the rest.",
-  ),
-  "nessa-placement": nowhere("Only compiled, as a dependency of nessa-postgres."),
+  "nessa-apps-core": onLinux,
+  "nessa-browser-contracts": onLinux,
+  "nessa-browser-policy": onLinux,
+  "nessa-browser-policy-core": onLinux,
+  "nessa-changes": onLinux,
+  "nessa-desktop-notices": onLinux,
+  "nessa-github-provider": onLinux,
+  "nessa-host-pattern": onLinux,
+  "nessa-model-egress": onLinux,
+  "nessa-placement": onLinux,
   "nessa-terminal-helper": nowhere("A program with no tests of its own."),
 })
 
@@ -138,6 +141,8 @@ export function workspacePackages(root = ROOT) {
   })
 }
 
+const ownStep = (name) => (Object.hasOwn(NOT_SHARED, name) ? NOT_SHARED[name] : undefined)
+
 export function packageGroups(packages) {
   const tested = packages.filter((name) => !Object.hasOwn(NOT_SHARED, name)).sort()
   const own = new Set([...AUTH_CRATES, ...SDK_CRATES])
@@ -146,6 +151,7 @@ export function packageGroups(packages) {
     tested,
     auth: [...AUTH_CRATES],
     sdk: [...SDK_CRATES],
+    linux: packages.filter((name) => ownStep(name)?.tests === LINUX).sort(),
     server: tested.filter((name) => !own.has(name)),
   }
 }

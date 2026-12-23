@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::Duration;
 
-pub use nessa_protocol::agents::RECHECKS_PER_WINDOW;
+pub use nessa_types::agents::RECHECKS_PER_WINDOW;
 pub const RECHECK_WINDOW: Duration = Duration::from_millis(RECHECK_WINDOW_MS);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

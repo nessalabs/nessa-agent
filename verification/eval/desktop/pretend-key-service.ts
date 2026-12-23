@@ -42,6 +42,7 @@ export class PretendKeyService {
   private readonly artifacts = new Map<string, StoredArtifactKey>()
   private readonly account: string
   private token = ""
+  private beforeSaving: (() => Promise<void>) | undefined
 
   constructor(account: string) {
     this.account = account
@@ -55,13 +56,25 @@ export class PretendKeyService {
     this.token = token
   }
 
+  holdsNextSave() {
+    const arrived = Promise.withResolvers<void>()
+    const released = Promise.withResolvers<void>()
+    this.beforeSaving = () => {
+      this.beforeSaving = undefined
+      arrived.resolve()
+      return released.promise
+    }
+    return { arrived: arrived.promise, release: () => released.resolve() }
+  }
+
   answers(req: IncomingMessage, res: ServerResponse): boolean {
     const { pathname } = new URL(req.url ?? "/", "http://127.0.0.1")
     if (!pathname.startsWith("/_api/v1/keys/")) return false
     if (this.token === "" || req.headers.authorization !== `Bearer ${this.token}`) {
       this.refuses(res, 401, { code: "sign_in_required" })
     } else if (pathname === KEYS && req.method === "POST") {
-      this.reads(req, (body) => this.saves(body, res))
+      const held = this.beforeSaving?.() ?? Promise.resolve()
+      this.reads(req, (body) => void held.then(() => this.saves(body, res)))
     } else if (pathname === KEYS && this.stored !== undefined) {
       this.says(res, 200, this.stored)
     } else if (pathname === `${KEYS}/approved` && this.approved !== undefined) {

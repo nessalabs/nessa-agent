@@ -182,3 +182,23 @@ async fn a_deletion_record_that_cannot_be_read_or_written_is_a_visible_failure()
         Err(ConversationError::Audit)
     ));
 }
+
+#[tokio::test]
+async fn spec_devrun_010_a_deletion_is_told_once_and_not_when_its_record_contradicts() {
+    let root = tempfile::tempdir().unwrap();
+    let (audit, _) = audit_at(root.path().join("deletion"), 110);
+    let mut other = deletion();
+    other.correlation_id = "delete-2".into();
+
+    let told = crate::told_facts::told_in(async {
+        audit.record(deletion()).await.unwrap();
+        audit.record(deletion()).await.unwrap();
+        audit.record(other).await.unwrap_err();
+    })
+    .await;
+
+    assert_eq!(
+        told,
+        ["conversation.deleted conversation=00000000-0000-4000-8000-000000000001 agentSession=archived request=delete-1"]
+    );
+}

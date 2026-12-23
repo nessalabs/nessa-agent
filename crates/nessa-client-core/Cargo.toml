@@ -32,7 +32,9 @@ base64 = "0.22"
 nessa-auth = { path = "../nessa-auth" }
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-projection = { path = "../nessa-projection" }
-nessa-sdk = { path = "../nessa-sdk" }
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-agent-engine = { path = "../nessa-agent-engine" }
+nessa-session-records = { path = "../nessa-session-records" }
 nessa-sync = { workspace = true }
 nessa-local-database = { path = "../nessa-local-database" }
 nessa-local-storage = { path = "../nessa-local-storage" }
@@ -63,7 +65,8 @@ zeroize = "=1.9.0"
 [dev-dependencies]
 # The unmarked checkpoint fixture. A production build of this crate does not
 # enable it.
-nessa-sdk = { path = "../nessa-sdk", features = ["test-support"] }
+nessa-session-records = { path = "../nessa-session-records", features = ["test-support"] }
+nessa-session-store = { path = "../nessa-session-store" }
 socket2 = "0.6"
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }

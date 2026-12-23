@@ -93,7 +93,7 @@ pub(super) fn execute_with_leader(
         let gateway_id = Uuid::new_v4().to_string();
         let organization_id = Uuid::new_v4().to_string();
         let principal_id = nessa_enterprise::application::EnterpriseIdSource::person_id(
-            &nessa_gateway::enterprise::infrastructure::RandomIds,
+            &nessa_enterprise::link::infrastructure::RandomIds,
         )
         .as_str()
         .to_owned();

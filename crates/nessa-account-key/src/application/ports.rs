@@ -10,6 +10,7 @@ use nessa_cloud_contract::{
 };
 use nessa_cloud_sealing::{ArtifactSecret, Halves, SealingSecret};
 
+use super::Holding;
 use crate::domain::{CodeHalves, Kept, KeyServiceProblem, KnownKey};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,7 +148,7 @@ pub trait RecoveryCodes: Send + Sync {
 }
 
 pub trait KeyServices: Send + Sync {
-    fn of(&self, session: &Session) -> Arc<dyn KeyDirectory>;
+    fn of(&self, holding: &Arc<Holding>) -> Arc<dyn KeyDirectory>;
 }
 
 #[async_trait]

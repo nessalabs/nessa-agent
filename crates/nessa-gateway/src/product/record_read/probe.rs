@@ -21,9 +21,11 @@ use nessa_protocol::{
         MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS,
     },
 };
-use nessa_sdk::infrastructure::session_storage::physical_record_schema;
-use nessa_session_view::domain::ConversationId;
-use nessa_session_view::read_scope::{validate_passive_read_selector, ReadRefusal};
+use nessa_session_records::physical_record_schema;
+use nessa_session_view::{
+    domain::ConversationId,
+    read_scope::{validate_passive_read_selector, ReadRefusal},
+};
 use nessa_sync::replication::{
     application::{Access, RecordReadView, RecordSource, ScopeAuthorizer, SourceError},
     domain::{Page, PageRequest, Scope, SourceHead},

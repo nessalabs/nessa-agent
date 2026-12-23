@@ -1,13 +1,7 @@
 import type { RpcRequester } from "../ports/session-port.js"
 import type { ConnectionState } from "../application/managed-session.js"
-import {
-  passiveReadTiming,
-  ProductEvent,
-  ProductMethod,
-  subscriptionLimits,
-} from "../generated/product.js"
+import { ProductEvent, ProductMethod, subscriptionLimits } from "../generated/product.js"
 import type {
-  AgentsListResult,
   ArtifactSubscribeResult,
   IssueChanged,
   IssueSourceChanged,
@@ -24,7 +18,6 @@ import type {
 } from "../generated/product.js"
 import { conversationIdPattern } from "../protocol/conversation-validate.js"
 import {
-  agentsListedFrame,
   endedFrame,
   framedSubscription,
   listedFrame,
@@ -73,13 +66,6 @@ export type ViewSubscriptionHandlers = {
 export type ListSubscriptionHandlers = {
   list(list: ConversationListResult): void
   firstRows?(list: ConversationListResult): void
-  /** Called once; nothing of the subscription follows. */
-  ended(end: SubscriptionEnd): void
-}
-
-export type AgentsSubscriptionHandlers = {
-  /** Replace what is held with this catalog. */
-  catalog(catalog: AgentsListResult): void
   /** Called once; nothing of the subscription follows. */
   ended(end: SubscriptionEnd): void
 }
@@ -146,15 +132,6 @@ export interface IssueFeedSubscription extends Subscription {
   readonly resumed: boolean
 }
 
-/** Replay-to-live views and lists, and the agent catalog. Each lives on the connection it was made on;
- * when that connection is lost it ends `disconnected`, and the caller subscribes
- * again — a view from the last cursor it applied.
- *
- * `signal` gives an open up: aborted before the answer, the open rejects with
- * the signal's reason and the subscription is closed once answered; aborted
- * after, it is closed. Either way the next open of the same target is sent
- * only after that close (`subscription-gate.ts`), so a follower that stops and
- * follows again is never refused as its own duplicate. */
 export interface SubscriptionApi {
   /** Follow semantic events without opening an agent. No batch is coalesced. */
   events(
@@ -177,13 +154,6 @@ export interface SubscriptionApi {
   list(
     handlers: ListSubscriptionHandlers,
     options?: { archived?: boolean; signal?: AbortSignal },
-  ): Promise<Subscription>
-  /** Follow the gateway's agent catalog: the catalog `agents.list` answers,
-   * sent first and again whenever a paired environment connects,
-   * disconnects or is revoked. Asks the same grant `agents.list` does. */
-  agents(
-    handlers: AgentsSubscriptionHandlers,
-    options?: { signal?: AbortSignal },
   ): Promise<Subscription>
   artifact(
     artifactId: string,
@@ -247,8 +217,6 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
     onEvent: port.onEvent.bind(port),
     onState: port.onState.bind(port),
   }
-  // The first read can take the passive delivery budget before the reply.
-  const deadline = { atLeastMs: passiveReadTiming.minRequestTimeoutMs }
   const live = new Map<string, Live>()
   const gated = createSubscriptionGate()
   // Changes whenever the connection is lost: an identity from before means nothing after.
@@ -266,14 +234,11 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
   // identity, and all of them let go once no open is on its way.
   let opening = 0
   const unclaimed = new Map<string, Unclaimed>()
-  // Views, lists, and the single agent catalogue share this connection. The
-  // published target limits bound identities even before an open names its own.
   const maxUnclaimedIdentities =
     subscriptionLimits.conversationTargets +
     subscriptionLimits.listTargets +
     subscriptionLimits.issueTargets +
-    subscriptionLimits.artifactTargets +
-    1
+    subscriptionLimits.artifactTargets
   let unclaimedBatches = 0
   let openingFailure: SubscriptionEnd | undefined
   const failOpening = (reason: "lagging" | "invalid_frame") => {
@@ -383,9 +348,6 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
   session.onEvent(ProductEvent.ConversationListed, (payload) =>
     route(ProductEvent.ConversationListed, payload),
   )
-  session.onEvent(ProductEvent.AgentsListed, (payload) =>
-    route(ProductEvent.AgentsListed, payload),
-  )
   session.onEvent(ProductEvent.IssueChanged, (payload) =>
     route(ProductEvent.IssueChanged, payload),
   )
@@ -437,7 +399,7 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
     let failed: SubscriptionEnd | undefined
     opening += 1
     try {
-      answer = answered(await session.request(method, params, deadline))
+      answer = answered(await session.request(method, params))
       subscriptionId = answer.subscriptionId
       held = unclaimed.get(subscriptionId)
       unclaimed.delete(subscriptionId)
@@ -559,23 +521,6 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
         ),
       )
     },
-    agents: (handlers, options = {}) =>
-      gated("agents", options.signal, () =>
-        open(
-          ProductMethod.AgentsSubscribe,
-          {},
-          {
-            event: ProductEvent.AgentsListed,
-            stop: ProductMethod.AgentsUnsubscribe,
-            check: (payload) => {
-              const catalog = agentsListedFrame(payload)
-              return () => handlers.catalog(catalog)
-            },
-            ended: (end) => handlers.ended(end),
-          },
-          options.signal,
-        ),
-      ),
     artifact: (artifactId, handlers, options = {}) =>
       gated(`artifact:${artifactId}`, options.signal, () =>
         open(

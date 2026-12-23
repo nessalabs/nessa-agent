@@ -464,7 +464,7 @@ fn an_unmarked_checkpoint_is_not_loaded_on_the_first_offline_show() {
         .connection
         .execute(
             "UPDATE transcript_checkpoints SET payload = ?1",
-            params![nessa_sdk::infrastructure::session_storage::UNMARKED_SESSION_CHECKPOINT],
+            params![nessa_session_records::UNMARKED_SESSION_CHECKPOINT],
         )
         .unwrap();
     writer

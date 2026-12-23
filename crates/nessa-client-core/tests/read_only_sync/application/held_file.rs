@@ -3,7 +3,7 @@
 //! refusals, with no clock and no file system.
 use super::*;
 use crate::read_only_sync::domain::HELD_FILE_RANGE_BYTES;
-use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
 use nessa_session_view::domain::ConversationId;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};

@@ -56,6 +56,7 @@ const DEFAULT_FILTER: &str = concat!(
     "nessa_publish_core=off,",
     "nessa_sdk=warn,",
     "nessa_sdk::timing=info,",
+    "nessa_session_records=warn,",
     "nessa_session_store=warn,",
     "nessa_session_view=off,",
     "nessa_ssh_forward=off,",

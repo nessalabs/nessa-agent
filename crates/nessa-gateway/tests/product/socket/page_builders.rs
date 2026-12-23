@@ -175,10 +175,14 @@ impl Gateway {
         Ok(())
     }
 
-    fn gate(&self) -> BuildersGate {
+    fn gate(&self) -> Arc<dyn Builders> {
+        self.gate_for(&self.pages)
+    }
+
+    fn gate_for(&self, signed_in: &Arc<StandInPages>) -> Arc<dyn Builders> {
         let gate = BuildersGate::default();
         gate.bind(&self.builders);
-        gate
+        gate.asking(signed_in.clone())
     }
 
     fn audited(&self) -> String {
@@ -297,12 +301,27 @@ async fn the_gate_names_builders_forgets_deleted_pages_and_is_shut_without_an_an
     gate.page_is_gone(&page).await.unwrap();
     assert_eq!(dana.builders.records(&page).await.unwrap().len(), 0);
 
-    let shut = BuildersGate::default();
+    let shut = BuildersGate::default().asking(dana.pages.clone());
     let answer = shut.release_has_what_is_live(&read, release).await;
     assert_eq!(answer, Err(PageProblem::StorageUnavailable));
     drop(dana);
     let answer = gate.release_has_what_is_live(&read, release).await;
     assert_eq!(answer, Err(PageProblem::StorageUnavailable));
+}
+
+#[tokio::test]
+async fn spec_pagebuild_024_the_gate_asks_as_the_sign_in_that_publishes() {
+    let (service, page, dana) = owned_page().await;
+    let read = Pages::page(dana.pages.as_ref(), &page).await.unwrap();
+    let nessa_cloud_contract::PageStanding::Live { release, .. } = &read.standing else {
+        panic!("not live");
+    };
+    let of_dana = dana.gate();
+    let of_somebody_else = dana.gate_for(&service.as_account("user_ravi"));
+    let same = of_dana.release_has_what_is_live(&read, release).await;
+    assert_eq!(same, Ok(true));
+    assert!(of_somebody_else.everyone(&page).await.is_empty());
+    assert_eq!(of_dana.everyone(&page).await.len(), 1);
 }
 
 #[tokio::test]

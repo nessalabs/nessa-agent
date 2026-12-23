@@ -5,7 +5,7 @@
 //! applies a returned wait and then says `pace_elapsed` or `backoff_elapsed`.
 //! Payload bytes are the only unit: the quote, the reserve, `kept`, and the
 //! pace wait all count them.
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_session_view::domain::ConversationId;
 use std::num::NonZeroU64;
 

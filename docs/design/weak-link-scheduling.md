@@ -168,9 +168,9 @@ Each line names the test that fails when the line is removed.
 
 ## Measurements
 
-The harness is `weak_link_measure`. It writes one real SDK record source (the
-store a gateway reads; this process does not open a second gateway), copies
-it through `run_records` one page at a time into one real private cache,
+The harness is `weak_link_measure`. The example saves one session in a
+real record store and hands its records over (no gateway is opened). The
+harness copies them through `run_records` one page at a time into one real private cache,
 unpaced and paced at 8,000 payload bytes/s, then reopens the cache. Both
 profiles keep the same payload bytes and the same downloaded and applied
 positions. Applied lag on the paced profile is the schedule wait above, on a

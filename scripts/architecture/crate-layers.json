@@ -119,6 +119,10 @@
     "nessa-mcp-auth-core": {
       "layer": "domain"
     },
+    "nessa-mcp-protocol": {
+      "layer": "domain",
+      "only": ["nessa-agent-domain"]
+    },
     "nessa-product-values": {
       "layer": "domain",
       "only": []
@@ -333,6 +337,7 @@
     },
     "nessa-publish": {
       "layer": "use cases",
+      "beside": ["nessa-account-key"],
       "whole": true
     },
     "nessa-sandbox": {
@@ -412,6 +417,10 @@
         "nessa-types"
       ]
     },
+    "nessa-machine-keys": {
+      "layer": "adapters",
+      "only": ["nessa-sql", "nessa-telemetry"]
+    },
     "nessa-cognito-aws": {
       "layer": "adapters"
     },
@@ -475,7 +484,12 @@
     },
     "nessa-mcp-client": {
       "layer": "adapters",
-      "only": ["nessa-agent-domain", "nessa-agent-ports", "nessa-timer"]
+      "only": [
+        "nessa-agent-domain",
+        "nessa-agent-ports",
+        "nessa-mcp-protocol",
+        "nessa-timer"
+      ]
     },
     "nessa-session-store": {
       "layer": "adapters",
@@ -494,6 +508,7 @@
         "nessa-agent-engine",
         "nessa-agent-ports",
         "nessa-mcp-client",
+        "nessa-session-records",
         "nessa-session-store"
       ]
     },
@@ -526,8 +541,7 @@
     "nessa-contract-sessions": "C",
     "nessa-contract-work": "C",
     "nessa-conversation-stores": "V",
-    "nessa-gateway-cloud": "cloud",
-    "nessa-session-records": "R"
+    "nessa-gateway-cloud": "cloud"
   },
   "toRemove": [
     {
@@ -552,8 +566,8 @@
     },
     {
       "from": "nessa-client-core",
-      "to": "nessa-sdk",
-      "piece": "R"
+      "to": "nessa-agent-engine",
+      "piece": "S"
     },
     {
       "from": "nessa-conversation",
@@ -836,14 +850,21 @@
       "piece": "S"
     },
     {
-      "from": "nessa-mcp-client",
-      "to": "nessa-types",
-      "piece": "M"
-    },
-    {
       "from": "nessa-projection",
       "to": "nessa-agent-engine",
       "piece": "S"
+    },
+    {
+      "from": "nessa-session-records",
+      "to": "nessa-agent-engine",
+      "piece": "S",
+      "movedFrom": "nessa-session-store"
+    },
+    {
+      "from": "nessa-session-records",
+      "to": "nessa-types",
+      "piece": "R",
+      "movedFrom": "nessa-session-store"
     },
     {
       "from": "nessa-session-store",
@@ -858,11 +879,6 @@
     {
       "from": "nessa-session-store",
       "to": "nessa-timer",
-      "piece": "R"
-    },
-    {
-      "from": "nessa-session-store",
-      "to": "nessa-types",
       "piece": "R"
     },
     {

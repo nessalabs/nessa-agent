@@ -42,22 +42,8 @@ returns, built by the same fold:
   the last view frame written or, when none was, the `after` it was opened
   with (absent when neither exists), so a lagging subscriber resumes from it.
 
-The agent catalog is followed the same way (issue 706, part I-3; row I10 in
-[peer gateways](auth/peer-gateways.md#the-agent-catalogue-follows-the-connected-environments-row-i10)):
-
-- `agents.subscribe {}` sends `agents.listed` frames: `{subscriptionId,
-  catalog}`, where `catalog` is exactly what `agents.list` returns, read
-  again each time a paired environment connects, disconnects or is revoked,
-  and after each native hooks command. Its wake sources are
-  `PeerEnvironments::connections` and `NativeHooksPreferences::changes`; it
-  reads no conversation and registers no conversation source.
-- `agents.unsubscribe {subscriptionId}` stops it. It asks `server.read`, the
-  grant `agents.subscribe` and `agents.list` ask, where
-  `conversation.unsubscribe` asks `conversation.write`; so each stops only
-  what the subscribe beside it made, and answers `unknown_subscription` for
-  the other's.
-- It ends with the same `conversation.subscriptionEnded`, with no
-  `lastDelivered`.
+The agents are followed with `agents.follow` instead, by the engine every other
+live read is moving to ([following](../../design/features/gateway/following.md)).
 
 Why views and not record batches: the desktop is TypeScript and must not keep
 a second fold (rule "one fold" in the transcript-fold design). A linked device
@@ -260,8 +246,10 @@ admitted. A subscription's task asks it before it registers any wake source,
 so a session that may not follow registers no watch,
 and again before every read, once the batch holds its `requests` permit: a
 request holds its capacity before it is admitted (`dispatch` does the same), so
-nothing revoked while a batch waits for a permit is read (row S30). An unsubscribe is admitted by the socket before
-it changes anything (row S29). Both use the same admission as `dispatch`
+nothing revoked while a batch waits for a permit is read (row S30). An unsubscribe is admitted
+(`product/following/live_reads.rs`) before it changes anything (row S29), and
+the socket reads no other frame meanwhile, so a client that closes and
+subscribes to the same target again is not refused as a duplicate. Both use the same admission as `dispatch`
 (`admit_now`). Both targets ask the read grant there too: a view batch for its
 conversation, and a list batch, which is refused to a paired device
 ([read grants](read-grants.md)); nothing else decides whether a frame may be read.
@@ -348,15 +336,6 @@ guarantee (#935).
 | L13a | A completed turn's reply-summary publication is held while its idle list frame is delivered; then the summary is released before a hidden write | Transcript completion and the first idle frame do not finish the stress turn: validate each frame until the exact final reply preview is present with `running=false`. The later hidden write leaves the paired head unchanged and the subscription quiet | `an_idle_list_before_the_reply_summary_does_not_finish_the_stress_turn` |
 | L14 | A real native-client product child lists and subscribes through the pinned paired listener while hidden rows exceed the list bound; repeat replacement, restore, revoke and archive cycles | List/read/observe expose exactly granted active identities; hidden updates and R2→R3 stay quiet; R1→R2, restore, revoke and archive each publish one frame that leaves the held rows equal to the granted ones; a fresh child catches up | `native_paired_catalogue_stress` (canonical conversation stress invokes this exact test with default and raised cycle counts) |
 | L15 | After an initial paired list is delivered, its journal-head query becomes unreadable and a summary mutation commits | The owner wake triggers a fresh read; the actual WebSocket receives `subscriptionEnded` with `refused` and `conversation_storage_unavailable`, releases the source, and remains connected | `a_paired_list_ends_with_storage_failure_after_its_initial_read` |
-| AC1 | Subscribe to the agent catalog; on a gateway that pairs no environments, too | The reply, then one `agents.listed` frame, the generated shape, carrying what `agents.list` answers; with no environments paired nothing changes it, and no other frame comes | `the_agent_catalog_is_sent_again_as_paired_environments_come_and_go`; `a_gateway_pairing_no_environments_sends_its_catalog_once`; `an_agent_catalog_frame_is_the_generated_shape` |
-| AC2 | A paired environment connects, disconnects or is revoked; or the count moves with the catalog unchanged (a connection taking another's place) | A frame with the catalog as `agents.list` answers it then; none when it is the same | `the_agent_catalog_is_sent_again_as_paired_environments_come_and_go` |
-| AC3 | Many changes while a catalog frame waits for the writer | At most one more frame, with the latest catalog | `changes_while_a_catalog_frame_waits_collapse_into_one_frame` |
-| AC4 | Paired environments come and go under a list subscription and the agent catalog's | The conversation catalogue's head does not move; the list sends nothing | `paired_environments_coming_and_going_never_move_the_conversation_catalogue` |
-| AC5 | A second `agents.subscribe` on one connection; the socket closes | Refused `subscription_duplicate`; everything the subscription held goes with its socket | `a_second_agent_catalog_subscription_is_a_duplicate` |
-| AC6 | A session without `server.read` subscribes, a paired reader's credential among them; the grant is lost while it follows | Refused `forbidden`, as `agents.list` is; ended `refused` with `forbidden` before the next read | `following_the_agent_catalog_is_admitted_as_reading_it_is` |
-| AC7 | `conversation.unsubscribe` of the catalog's subscription, `agents.unsubscribe` of a list's; `agents.unsubscribe` by a session holding only `server.read` | `unknown_subscription` for the other's; its own is stopped, and nothing of it follows the reply | `each_unsubscribe_stops_only_its_own_kind` |
-| AC8 | The paired environments' change source closes | Ended `source_closed` | `the_environments_source_closing_ends_the_catalog_subscription` |
-| AC9 | A native hooks command | A frame with the catalog as `agents.list` answers it then, carrying the choice in effect | `the_agent_catalog_is_sent_again_when_the_hooks_choice_changes` |
 
 The L13 fixtures emit test progress directly to stderr, outside libtest's
 per-test output capture: seed, elapsed milliseconds, static phase, and a row,

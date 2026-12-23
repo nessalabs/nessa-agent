@@ -16,12 +16,13 @@
 //! record rather than contradicting one. The name is derived, never copied
 //! from input: the submission and request identities are whatever a caller
 //! sent.
-use super::evidence_record::{commit_evidence, digest_of};
+use super::evidence_record::{commit_new_evidence, digest_of, told_id};
 use crate::application::{
     ConversationError, ConversationFuture, ConversationTurnOriginAudit,
     ConversationTurnOriginAuditRecord, TurnOrigin,
 };
 use nessa_local_storage::create_directory;
+use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
@@ -57,7 +58,21 @@ impl ConversationTurnOriginAudit for DurableConversationTurnOriginAudit {
             }
         );
         let value = record_value(&id, &record);
-        commit_evidence(self.directory.clone(), id, value, MAX_RECORD_BYTES)
+        let fact = Fact::new("turn.requested")
+            .id("conversation", &record.conversation_id.to_string())
+            .id("turn", &told_id(&record.execution_id))
+            .word(
+                "origin",
+                record.origin.as_ref().map_or("unread", TurnOrigin::kind),
+            )
+            .id("request", &told_id(&record.request_id));
+        let kept = commit_new_evidence(self.directory.clone(), id, value, MAX_RECORD_BYTES);
+        Box::pin(async move {
+            if kept.await? {
+                Run::here().raise(fact);
+            }
+            Ok(())
+        })
     }
 }
 
@@ -152,6 +167,29 @@ mod tests {
             .iter()
             .map(|path| serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap())
             .collect()
+    }
+
+    #[tokio::test]
+    async fn spec_devrun_010_a_message_is_told_once_by_the_request_that_sent_it() {
+        let root = tempfile::tempdir().unwrap();
+        let audit = DurableConversationTurnOriginAudit::new(root.path().join("origins")).unwrap();
+        let person = Some(TurnOrigin::Person {
+            device: Device::Phone,
+        });
+        let told = crate::told_facts::told_in(async {
+            audit.record(record(person.clone(), "one")).await.unwrap();
+            audit.record(record(person, "one")).await.unwrap();
+            audit.record(record(None, "two")).await.unwrap();
+        })
+        .await;
+        let of = "turn.requested conversation=00000000-0000-4000-8000-000000000001 turn=unreadable";
+        assert_eq!(
+            told,
+            [
+                format!("{of} origin=person request=one"),
+                format!("{of} origin=unread request=two"),
+            ]
+        );
     }
 
     #[tokio::test]

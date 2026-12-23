@@ -1,8 +1,8 @@
 //! `fetch`'s line: the file as named, how far the fetch got, and a typed
 //! cause when it kept nothing.
 use super::*;
+use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
 use nessa_session_view::domain::ConversationId;
 
 fn file() -> HeldFile {

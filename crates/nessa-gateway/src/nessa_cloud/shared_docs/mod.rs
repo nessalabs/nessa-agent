@@ -13,7 +13,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use nessa_account_key::application::{AccountKeys, SignedIn};
-use nessa_account_key::infrastructure::http::ServiceAccesses;
 use nessa_cloud_sealing::Entropy;
 use nessa_docs::application::LiveDocs;
 use nessa_shared_docs::application::{
@@ -25,9 +24,10 @@ use nessa_shared_docs::infrastructure::{
     AccountPageKeys, HttpLive, MovingLimits, PageKeyReaders, ProcessAppMoving,
 };
 use tokio::task::JoinHandle;
+use url::Url;
 
 pub struct SharedDocParts {
-    pub access: Arc<dyn ServiceAccesses>,
+    pub base: Url,
     pub account_keys: Arc<AccountKeys>,
     pub signed_in: Arc<SignedIn>,
     pub docs: Arc<LiveDocs>,
@@ -57,7 +57,7 @@ impl SharedDocuments {
     pub fn start(parts: SharedDocParts) -> Result<Self, ServiceProblem> {
         let mut signed_in = parts.signed_in.known_again();
         let mut keys_replaced = parts.account_keys.keys_replaced();
-        let live = Arc::new(HttpLive::new(parts.signed_in, parts.access)?);
+        let live = Arc::new(HttpLive::new(parts.base, parts.signed_in)?);
         let keys: Arc<dyn PageKeys> = Arc::new(AccountPageKeys::new(parts.account_keys));
         let docs = Arc::new(SharedDocs::new(SharedDocPorts {
             live: live.clone(),

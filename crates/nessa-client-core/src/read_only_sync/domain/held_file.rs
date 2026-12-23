@@ -1,4 +1,4 @@
-use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
 use nessa_session_view::domain::ConversationId;
 use std::num::NonZeroU64;
 

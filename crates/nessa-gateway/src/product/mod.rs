@@ -21,11 +21,6 @@
 //! `mcp_servers` translates `mcpServers.list`, `.save`, `.remove` and
 //! `.inspect` into `mcp_servers::application::McpServerSettings` (#391).
 //!
-//! `subscription` serves `conversation.subscribe*` and `agents.subscribe`: the
-//! one live read path a client follows a conversation, its list or the agent
-//! catalog by. Its frames share the socket's one writer and its one event
-//! numbering (`event_sequence`) with permission review notices.
-//!
 //! `turn_timing` notes, on this machine only, how long a send waited for the
 //! first reply text. `nessa doctor` reads that file; nothing is sent.
 //!
@@ -56,7 +51,6 @@ mod phone;
 mod phone_endpoint;
 mod read_access;
 pub mod record_read;
-mod refusal_causes;
 mod refusals;
 mod request_runs;
 mod session_journal;
@@ -71,6 +65,7 @@ mod webhook_reset;
 pub mod wire;
 mod workspace;
 
+pub(crate) use following::MOST_ANSWERS_WAITING;
 pub use guest::follow_guests;
 pub use guest_bridge_route::serve_bridge;
 pub use operational_limits::ConfiguredLimits;
@@ -162,6 +157,7 @@ pub mod copied_chats;
 mod copies;
 mod docs;
 mod folders;
+mod following;
 mod not_available;
 mod page_builds;
 pub use page_builds::{PageBuilderRoutes, PageViews};

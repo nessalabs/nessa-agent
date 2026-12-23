@@ -254,6 +254,7 @@ pub struct MemoryRepository {
     pub refuse_mode_commit_once: AtomicBool,
     /// Refuse to write a tombstone that says the deletion finished.
     pub refuse_finishing: AtomicBool,
+    pub tombstone_answer_lost: AtomicBool,
     /// Refuse to write a tombstone that settles the provider session.
     pub refuse_settling: AtomicBool,
     /// Refuse to keep what a deletion read of its history.
@@ -1151,6 +1152,11 @@ impl ConversationRepository for MemoryRepository {
                         }
                     })
             }
+        };
+        let result = if self.tombstone_answer_lost.load(Ordering::SeqCst) {
+            Err(ConversationError::Metadata)
+        } else {
+            result
         };
         Box::pin(async move { result })
     }
@@ -2519,6 +2525,29 @@ pub fn fixture_in(
         Arc::new(InMemoryStorage::new()),
         summaries,
     )
+}
+
+pub fn fixture_with_summaries(
+    limits: ConversationLimits,
+) -> (
+    ConversationService,
+    Arc<MemoryRepository>,
+    Arc<MemorySummaries>,
+) {
+    let summaries = Arc::new(MemorySummaries::default());
+    let repository = Arc::new(MemoryRepository::default());
+    let (service, _, repository, _) = assemble(
+        limits,
+        crate::infrastructure::in_process_environment().into(),
+        Arc::new(MemoryListing {
+            repository: repository.clone(),
+            summaries: summaries.clone(),
+        }),
+        repository,
+        Arc::new(InMemoryStorage::new()),
+        summaries.clone(),
+    );
+    (service, repository, summaries)
 }
 
 /// [`fixture`], listing conversations from `listing` instead of the memory store.

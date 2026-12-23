@@ -187,6 +187,7 @@ mod error_code;
 #[cfg(unix)]
 mod launched_deletions;
 mod live_changes;
+mod refusal_causes;
 #[cfg(unix)]
 pub use launched_deletions::LaunchedDeletions;
 mod mcp_apps;
@@ -296,6 +297,7 @@ pub use mcp_apps::{
 };
 pub use passive_read::access_refusal;
 pub use passive_read::{AdmitPassiveRead, PassiveRead, PassiveReadGrants, ReceiverAuthority};
+pub use refusal_causes::refusal_causes;
 pub use setup_steps::{Sending as SetupSending, SetupEnd, SetupOpening, SetupStep, SetupSteps};
 // Composed only by the Unix gateway (`composition/local_auth.rs`).
 pub use app_call_policy::{

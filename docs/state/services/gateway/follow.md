@@ -2,7 +2,7 @@
 id: gateway-follow
 title: Follow changes across lost connections
 kind: statechart
-status: proposed
+status: mixed
 parent: gateway
 summary: A caller loops over the changes of one thing. Lost connections, a slow
   loop and forgotten changes are handled below it.
@@ -11,6 +11,8 @@ sources:
   - crates/nessa-gateway/src/product/subscription/target.rs
   - packages/nessa-client/src/domain/model/follow.ts
   - packages/nessa-client/src/application/following.ts
+  - crates/nessa-gateway/src/product/following/connection.rs
+  - packages/nessa-client/src/application/connection-follows.ts
 diagramLinks: {}
 model:
   spec: tla/services/gateway/FollowChanges.tla
@@ -38,7 +40,8 @@ modelCheck:
 
 A caller follows one thing, such as a chat, and gets its changes in a loop. This
 page follows one such loop on both sides: what the caller's side keeps, and what
-the gateway keeps for it. It is a design. Today each screen does this work itself.
+the gateway keeps for it. The agents are followed this way. The other things are not yet:
+their screens still do this work themselves.
 
 ```mermaid
 stateDiagram-v2

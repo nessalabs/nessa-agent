@@ -1,6 +1,6 @@
 use crate::read_only_sync::application::{CacheError, GatewayError};
 use crate::read_only_sync::domain::{CacheReset, HeldFile};
-use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
 use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::catalogue::EntryKey;
 use nessa_sync::replication::domain::{Id, Scope};

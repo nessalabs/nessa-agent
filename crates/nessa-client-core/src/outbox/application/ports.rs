@@ -3,7 +3,7 @@
 use super::super::domain::{
     IntentError, IntentEvent, LookupAnswer, PhoneCommandId, PhoneIntent, PhoneRecord, SendAnswer,
 };
-use nessa_sdk::domain::agent_execution::executions::ExecutionId;
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use std::fmt;
 use uuid::Uuid;
 

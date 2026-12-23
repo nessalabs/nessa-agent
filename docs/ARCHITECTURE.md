@@ -105,7 +105,7 @@ folder a conversation works in (this window has no native folder picker yet,
 so its Open folder item is shown disabled), and the model, in the design
 system's ModelPicker, from the chat gateway's catalog snapshot
 grouped by provider (`model/composer-options.ts`). The desktop follows
-`agents.listed` when an installed adapter advertises new choices, with each provider marked on a glass tile by its agent's `AgentMark`
+the agents with `agents.follow`, so it changes when an installed adapter advertises new choices, with each provider marked on a glass tile by its agent's `AgentMark`
 from onboarding, and the chip showing the selected model's mark without its
 tile; on the right how — the design system's access mode, as its shield alone,
 redrawn in `styles.css` as Lucide outlines (shield, shield-check, shield-off) masked over

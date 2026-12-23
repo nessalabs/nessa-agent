@@ -147,7 +147,7 @@ describe("subscription API", () => {
     ).toThrow(TypeError)
   })
 
-  for (const kind of ["events", "view", "list", "agents"] as const) {
+  for (const kind of ["events", "view", "list"] as const) {
     for (const early of [false, true]) {
       for (const field of ["lastDelivered", "lastEventCursor", "both"] as const) {
         const valid =
@@ -174,16 +174,13 @@ describe("subscription API", () => {
             batch: vi.fn(),
             view: vi.fn(),
             list: vi.fn(),
-            catalog: vi.fn(),
             ended: vi.fn(),
           }
           const opened = await (kind === "events"
             ? api.events(conversationId, handlers)
             : kind === "view"
               ? api.view(conversationId, handlers)
-              : kind === "list"
-                ? api.list(handlers)
-                : api.agents(handlers))
+              : api.list(handlers))
           if (!early) wire.emit(ProductEvent.ConversationSubscriptionEnded, terminal)
           const { subscriptionId: _, ...end } = terminal
           expect(handlers.ended).toHaveBeenCalledExactlyOnceWith(
@@ -193,9 +190,7 @@ describe("subscription API", () => {
           expect(handlers.ended).toHaveBeenCalledOnce()
           await opened.close()
           const stops = wire.request.mock.calls.filter(
-            ([method]) =>
-              method === ProductMethod.ConversationUnsubscribe ||
-              method === ProductMethod.AgentsUnsubscribe,
+            ([method]) => method === ProductMethod.ConversationUnsubscribe,
           )
           expect(stops).toHaveLength(valid ? 0 : 1)
         })
@@ -585,71 +580,6 @@ describe("subscription API", () => {
     expect(handlers.ended).toHaveBeenCalledExactlyOnceWith({ reason: "invalid_frame" })
   })
 
-  it("follows the agent catalog, checked as agents.list is, and stops it with agents.unsubscribe", async () => {
-    const wire = port()
-    const handlers = { catalog: vi.fn(), ended: vi.fn() }
-    const subscription = await createSubscriptionApi(wire.session).agents(handlers)
-    expect(wire.request).toHaveBeenCalledWith(
-      ProductMethod.AgentsSubscribe,
-      {},
-      { atLeastMs: passiveReadTiming.minRequestTimeoutMs },
-    )
-    const catalog = {
-      agents: [
-        {
-          agent: "claude",
-          launchSource: "default",
-          defaultModel: "claude-sonnet-5",
-          models: [
-            {
-              modelId: "claude-sonnet-5",
-              displayName: "Claude Sonnet 5",
-              maxContextWindowTokens: 200000,
-              reasoning: true,
-              imageInput: true,
-              effortLevels: [],
-              fastMode: false,
-              approvalModes: [{ id: "ask", name: "Ask", description: "Ask first." }],
-            },
-          ],
-        },
-      ],
-      defaultAgent: "claude",
-      nativeHooks: { claude: "off", codex: "on" },
-      launchSources: [],
-      runtimes: [],
-      catalog: { revision: 1, source: "baseline", overrideState: "none" },
-      snapshotId: 1,
-      gatewayEpoch: "0123456789abcdef0123456789abcdef",
-    }
-    wire.emit(ProductEvent.AgentsListed, { subscriptionId: "1", catalog })
-    expect(handlers.catalog).toHaveBeenCalledExactlyOnceWith(catalog)
-    await subscription.close()
-    expect(wire.request).toHaveBeenLastCalledWith(ProductMethod.AgentsUnsubscribe, {
-      subscriptionId: "1",
-    })
-    wire.emit(ProductEvent.AgentsListed, { subscriptionId: "1", catalog })
-    expect(handlers.catalog).toHaveBeenCalledOnce()
-  })
-
-  it("ends an agent catalog whose frame fails the catalog's checks, stopping it with its own unsubscribe", async () => {
-    const wire = port()
-    const handlers = { catalog: vi.fn(), ended: vi.fn() }
-    await createSubscriptionApi(wire.session).agents(handlers)
-    wire.emit(ProductEvent.AgentsListed, {
-      subscriptionId: "1",
-      catalog: {
-        agents: [],
-        nativeHooks: { claude: "maybe", codex: "off" },
-      },
-    })
-    expect(handlers.catalog).not.toHaveBeenCalled()
-    expect(handlers.ended).toHaveBeenCalledExactlyOnceWith({ reason: "invalid_frame" })
-    expect(wire.request).toHaveBeenLastCalledWith(ProductMethod.AgentsUnsubscribe, {
-      subscriptionId: "1",
-    })
-  })
-
   it("closes an open given up on its way once answered, and sends the next open of that conversation only after", async () => {
     // The gateway refuses a second live subscription to one conversation, so a
     // follower that stops and follows again must not race its own first open.
@@ -840,7 +770,6 @@ describe("subscription API", () => {
     for (const event of changes) expect(orderedEvents.has(event)).toBe(true)
     for (const event of sideEvents) expect(orderedEvents.has(event)).toBe(false)
     expect(orderedEvents.has(ProductEvent.ConversationView)).toBe(false)
-    expect(orderedEvents.has(ProductEvent.AgentsListed)).toBe(false)
   })
 
   it("A1: hands nothing of an open given up before its answer, though its frame came with it", async () => {

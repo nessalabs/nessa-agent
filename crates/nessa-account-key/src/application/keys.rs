@@ -12,9 +12,9 @@ use super::following::Trusted;
 use super::line::{By, Line, Pauses, Progress, Reached, Ready, Recorded};
 use super::upkeep::code_waits;
 use super::{
-    AccountKeyAudit, Action, AuditRecord, Clock, Initiator, JoiningView, KeptStore, KeyReaders,
-    KeyServices, KeysSeen, LockedCopies, Outcome, PeopleStore, RecoveryCodes, Session, Sessions,
-    StoreProblem, TypedCode, VaultCode,
+    AccountKeyAudit, Action, AuditRecord, Clock, Holding, Initiator, JoiningView, KeptStore,
+    KeyReaders, KeyServices, KeysSeen, LockedCopies, Outcome, Over, Pass, PeopleStore,
+    RecoveryCodes, Session, SignedIn, StoreProblem, TypedCode, VaultCode,
 };
 use crate::domain::{
     code_of, devices_of, earlier_secret, first_record, names_each_device_once, new_id,
@@ -27,7 +27,7 @@ pub(super) const MOST_TRIES: usize = 4;
 const MOST_LOCKS: usize = 100;
 
 pub struct World {
-    pub sessions: Arc<dyn Sessions>,
+    pub signed_in: Arc<SignedIn>,
     pub kept: Arc<dyn KeptStore>,
     pub people: Arc<dyn PeopleStore>,
     pub keys_seen: Arc<dyn KeysSeen>,
@@ -77,23 +77,35 @@ pub struct DeviceView {
 #[derive(Clone, Debug)]
 pub struct Order {
     initiator: Initiator,
-    generation: u64,
-    session: Session,
+    pub(super) holding: Arc<Holding>,
     reached: Reached,
 }
 
 impl Order {
+    pub(super) fn new(initiator: Initiator, holding: Arc<Holding>) -> Self {
+        Self {
+            initiator,
+            holding,
+            reached: Reached::default(),
+        }
+    }
+
+    #[must_use]
+    pub fn lets_go(self) -> Pass {
+        self.holding.pass().clone()
+    }
+
     pub(super) fn initiator(&self) -> &Initiator {
         &self.initiator
     }
 
     #[must_use]
     pub fn session(&self) -> &Session {
-        &self.session
+        self.holding.pass().session()
     }
 
-    pub(super) fn whose(&self) -> (u64, Session) {
-        (self.generation, self.session.clone())
+    pub(super) fn pass(&self) -> u64 {
+        self.holding.pass().number()
     }
 
     #[must_use]
@@ -101,7 +113,7 @@ impl Order {
         self.reached.now()
     }
 
-    fn by(&self) -> By {
+    pub(super) fn by(&self) -> By {
         By {
             initiator: self.initiator.clone(),
             reached: self.reached.clone(),
@@ -238,6 +250,15 @@ fn accepted(record: &AccountKey) -> Accepted {
     }
 }
 
+impl From<Over> for AccountKeyProblem {
+    fn from(over: Over) -> Self {
+        match over {
+            Over::VaultLocked => Self::VaultLocked,
+            Over::SignedOut => Self::NotConnected,
+        }
+    }
+}
+
 impl From<StoreProblem> for AccountKeyProblem {
     fn from(problem: StoreProblem) -> Self {
         match problem {
@@ -294,70 +315,77 @@ impl AccountKeys {
         self.ready.tells_nobody();
     }
 
-    pub(super) async fn open(&self) -> Result<Open, AccountKeyProblem> {
-        let opened = self.open_now().await;
+    pub(super) async fn open(&self, holding: &Arc<Holding>) -> Result<Open, AccountKeyProblem> {
+        let opened = self.open_now(holding).await;
         if opened.is_err() {
-            self.nobody_is_ready();
+            self.ready.tells(holding.pass().number(), None);
         }
         opened
     }
 
-    pub fn admits(&self, initiator: Initiator) -> Result<Order, AccountKeyProblem> {
-        let (generation, session) = self.present()?;
-        Ok(Order {
-            initiator,
-            generation,
-            session,
-            reached: Reached::default(),
-        })
+    pub async fn admits(&self, initiator: Initiator) -> Result<Order, AccountKeyProblem> {
+        let holding = self.holds().await?;
+        Ok(Order::new(initiator, holding))
     }
 
-    pub fn still(&self, order: &Order) -> Result<(), AccountKeyProblem> {
-        let (generation, session) = self.present()?;
-        if generation != order.generation {
-            Err(AccountKeyProblem::VaultLocked)
-        } else if session != order.session {
-            Err(AccountKeyProblem::NotConnected)
-        } else {
-            Ok(())
+    pub(super) async fn holds(&self) -> Result<Arc<Holding>, AccountKeyProblem> {
+        let held = match self.world.signed_in.pass().await {
+            Ok(Some(pass)) => pass.holds().map_err(AccountKeyProblem::from),
+            Ok(None) => Err(AccountKeyProblem::NotConnected),
+            Err(problem) => Err(problem.into()),
+        };
+        if held.is_err() {
+            self.nobody_is_ready();
+        }
+        held
+    }
+
+    pub(super) async fn open_for(
+        &self,
+        order: &Order,
+        action: &Action,
+    ) -> Result<(Open, By), AccountKeyProblem> {
+        match self.open(&order.holding).await {
+            Ok(open) => Ok((open, order.by())),
+            Err(problem) => self.not_begun(order, action, problem).await,
         }
     }
 
-    fn present(&self) -> Result<(u64, Session), AccountKeyProblem> {
-        let generation = self.world.kept.generation();
-        let session = self.world.sessions.current();
-        Ok((
-            generation.ok_or(AccountKeyProblem::VaultLocked)?,
-            session.ok_or(AccountKeyProblem::NotConnected)?,
-        ))
+    pub(super) async fn here_for(
+        &self,
+        order: &Order,
+        action: &Action,
+    ) -> Result<(Here, By), AccountKeyProblem> {
+        match self.here(&order.holding).await {
+            Ok(here) => Ok((here, order.by())),
+            Err(problem) => self.not_begun(order, action, problem).await,
+        }
     }
 
-    pub(super) async fn open_for(&self, order: &Order) -> Result<(Open, By), AccountKeyProblem> {
-        self.still(order)?;
-        let open = self.open().await?;
-        self.still(order)?;
-        Ok((open, order.by()))
+    async fn not_begun<Never>(
+        &self,
+        order: &Order,
+        action: &Action,
+        problem: AccountKeyProblem,
+    ) -> Result<Never, AccountKeyProblem> {
+        if matches!(order.initiator, Initiator::Person(_)) {
+            let (session, by) = (order.session().clone(), order.initiator.clone());
+            self.records_refusal(session, by, action.clone(), problem.cause())
+                .await?;
+        }
+        Err(problem)
     }
 
-    pub(super) async fn here_for(&self, order: &Order) -> Result<(Here, By), AccountKeyProblem> {
-        self.still(order)?;
-        let here = self.here().await?;
-        self.still(order)?;
-        Ok((here, order.by()))
-    }
-
-    async fn open_now(&self) -> Result<Open, AccountKeyProblem> {
-        let (generation, session) = self.present()?;
+    async fn open_now(&self, holding: &Arc<Holding>) -> Result<Open, AccountKeyProblem> {
+        holding.still()?;
         let line = Line {
-            directory: self.world.services.of(&session),
-            session,
-            generation,
-            sessions: self.world.sessions.clone(),
+            directory: self.world.services.of(holding),
+            holding: holding.clone(),
             kept: self.world.kept.clone(),
             ready: self.ready.clone(),
             pauses: self.pauses.clone(),
         };
-        let account = &line.session.account;
+        let (generation, account) = (line.generation(), &line.session().account);
         let kept = match line.store(line.kept.load(generation, account)).await? {
             Some(kept) => kept,
             None => {
@@ -370,9 +398,9 @@ impl AccountKeys {
         Ok(Open { line, kept })
     }
 
-    pub(super) async fn here(&self) -> Result<Here, AccountKeyProblem> {
+    pub(super) async fn here(&self, holding: &Arc<Holding>) -> Result<Here, AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let mut open = self.open().await?;
+        let mut open = self.open(holding).await?;
         let now = self.is_in(&mut open).await?;
         Ok(Here {
             oldest_that_counts: open
@@ -391,7 +419,7 @@ impl AccountKeys {
     ) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
         here.line.still()?;
-        let mut open = self.open().await?;
+        let mut open = self.open(&here.line.holding).await?;
         change(&mut open.kept);
         self.save(&open).await
     }
@@ -416,7 +444,7 @@ impl AccountKeys {
 
     pub(super) async fn still_wanted(&self, here: &Here) -> Result<(), AccountKeyProblem> {
         here.line.still()?;
-        let now = self.here().await?;
+        let now = self.here(&here.line.holding).await?;
         here.line.still()?;
         if now.now.wants_the_same(&here.now) {
             Ok(())
@@ -427,8 +455,8 @@ impl AccountKeys {
 
     pub(super) async fn save(&self, open: &Open) -> Result<(), AccountKeyProblem> {
         let line = &open.line;
-        let account = &line.session.account;
-        line.store(line.kept.save(line.generation, account, &open.kept))
+        let account = &line.session().account;
+        line.store(line.kept.save(line.generation(), account, &open.kept))
             .await
     }
 
@@ -484,8 +512,8 @@ impl AccountKeys {
         self.writes_every_end().await?;
         let mut record = AuditRecord {
             operation_id: new_id(&*self.world.entropy, "operation_")?,
-            account: line.session.account.clone(),
-            device: line.session.device.clone(),
+            account: line.session().account.clone(),
+            device: line.session().device.clone(),
             initiator,
             action,
             outcome: Outcome::Requested,
@@ -518,7 +546,7 @@ impl AccountKeys {
         trusted: &Trusted,
         record: AccountKey,
     ) -> Result<Checked, AccountKeyProblem> {
-        if record.public_key.account != open.line.session.account {
+        if record.public_key.account != open.line.session().account {
             return Err(AccountKeyProblem::NotTrusted);
         }
         let now = accepted(&record);
@@ -592,7 +620,7 @@ impl AccountKeys {
         if !same_key(&record, &offered.halves)? || !names_each_device_once(&record) {
             return Err(AccountKeyProblem::NotTrusted);
         }
-        let device = &open.line.session.device;
+        let device = &open.line.session().device;
         let held = trusted.newest.own.as_ref();
         let held = held.filter(|_| reach == Reach::SameVersion);
         let secret = match held {
@@ -777,7 +805,7 @@ impl AccountKeys {
             record.public_key.clone()
         } else {
             open.line
-                .account_public_key(&open.line.session.account, Some(1))
+                .account_public_key(&open.line.session().account, Some(1))
                 .await?
                 .ok_or(KeyServiceProblem::Malformed)?
         };
@@ -821,7 +849,7 @@ impl AccountKeys {
         mut draft: Draft,
         own: &OwnKey,
     ) -> Result<Sent, AccountKeyProblem> {
-        let session = &open.line.session;
+        let session = open.line.session();
         open.kept
             .introducer(&session.account, &session.device)
             .introduces_all(&mut draft.locks)?;
@@ -856,7 +884,7 @@ impl AccountKeys {
             let Some(mut draft) = decide(&now)? else {
                 return Ok(now);
             };
-            let mine = open.kept.card(&open.line.session.device)?;
+            let mine = open.kept.card(&open.line.session().device)?;
             draft.goes_by(&*self.world.entropy, &now.own, &mine)?;
             match self.send(on, open, draft, &now.own).await? {
                 Sent::Stored(stored) => return Ok(*stored),
@@ -894,7 +922,7 @@ impl AccountKeys {
         let draft = next_version(
             &*self.world.entropy,
             &Replacing {
-                account: &open.line.session.account,
+                account: &open.line.session().account,
                 follows,
                 newest,
                 server_access,
@@ -955,7 +983,8 @@ impl AccountKeys {
         &self,
         line: &Line,
     ) -> Result<Option<VaultCode>, AccountKeyProblem> {
-        line.store(self.world.codes.current(line.generation)).await
+        line.store(self.world.codes.current(line.generation()))
+            .await
     }
 
     fn typed(&self, code: &str) -> Result<Box<dyn TypedCode>, AccountKeyProblem> {
@@ -965,9 +994,10 @@ impl AccountKeys {
 
     pub async fn create(&self, order: Order) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let (mut open, by) = self.open_for(&order).await?;
+        let action = Action::MakeAccountKey;
+        let (mut open, by) = self.open_for(&order, &action).await?;
         let line = open.line.clone();
-        self.audited(&line, by, Action::MakeAccountKey, async |on| {
+        self.audited(&line, by, action, async |on| {
             if self.refresh(&mut open).await?.is_some() {
                 return Err(AccountKeyProblem::AlreadyExists);
             }
@@ -979,10 +1009,10 @@ impl AccountKeys {
                 .await?
                 .ok_or(AccountKeyProblem::RecoveryCodeMissing)?;
             let first = self.first_key(&mut open, recovery.halves).await?;
-            let mine = open.kept.card(&line.session.device)?;
+            let mine = open.kept.card(&line.session().device)?;
             let draft = first_record(
                 &*self.world.entropy,
-                &line.session.account,
+                &line.session().account,
                 &first.secret,
                 &mine,
                 &first.code,
@@ -1007,9 +1037,10 @@ impl AccountKeys {
 
     pub async fn recover(&self, order: Order, code: &str) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let (mut open, by) = self.open_for(&order).await?;
+        let action = Action::Recover;
+        let (mut open, by) = self.open_for(&order, &action).await?;
         let line = open.line.clone();
-        self.audited(&line, by, Action::Recover, async |on| {
+        self.audited(&line, by, action, async |on| {
             let typed = self.typed(code)?;
             let is_replaced = self.is_replaced(&mut open, typed.halves()).await?;
             for _ in 0..MOST_TRIES {
@@ -1025,7 +1056,7 @@ impl AccountKeys {
                     .await?
                     .ok_or(AccountKeyProblem::Missing)?;
                 let is_behind = approved.public_key.version < newest.public_key.version;
-                let is_named = devices_of(&newest).any(|one| one == line.session.device);
+                let is_named = devices_of(&newest).any(|one| one == line.session().device);
                 let is_full = !is_named && newest.locks.len() >= MOST_LOCKS;
                 let opened = if is_replaced || is_behind || is_full {
                     self.goes_on_from(&open, &approved, &*typed).await
@@ -1040,7 +1071,7 @@ impl AccountKeys {
                 };
                 let sent = match opened {
                     Ok(follows) => {
-                        let mine = open.kept.card(&line.session.device)?;
+                        let mine = open.kept.card(&line.session().device)?;
                         let others = |record: &AccountKey| {
                             let named = devices_of(record).filter(|one| *one != mine.device);
                             named.map(str::to_owned).collect::<Vec<_>>()
@@ -1070,8 +1101,8 @@ impl AccountKeys {
                             .await?
                     }
                     Err(AccountKeyProblem::RecoveryCodeWrong) if !is_replaced && !is_full => {
-                        let secret = opened_with_code(&newest, &line.session.account, &*typed)?;
-                        let mine = open.kept.card(&line.session.device)?;
+                        let secret = opened_with_code(&newest, &line.session().account, &*typed)?;
+                        let mine = open.kept.card(&line.session().device)?;
                         let draft =
                             with_device(&*self.world.entropy, &newest, &secret, &mine, Vec::new())?;
                         let own = self.opens(&open, &newest, secret, &[]).await?;
@@ -1115,7 +1146,7 @@ impl AccountKeys {
         approved: &AccountKey,
         typed: &dyn TypedCode,
     ) -> Result<OwnKey, AccountKeyProblem> {
-        let account = &open.line.session.account;
+        let account = &open.line.session().account;
         let Some(held) = &open.kept.held else {
             let secret = opened_with_code(approved, account, typed)?;
             return self.opens(open, approved, secret, &[]).await;
@@ -1150,9 +1181,10 @@ impl AccountKeys {
         version: u32,
     ) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let (mut open, by) = self.open_for(&order).await?;
+        let action = Action::AcceptReplaced { version };
+        let (mut open, by) = self.open_for(&order, &action).await?;
         let line = open.line.clone();
-        self.audited(&line, by, Action::AcceptReplaced { version }, async |_| {
+        self.audited(&line, by, action, async |_| {
             match self.refresh(&mut open).await {
                 Ok(Some(now)) if now.version() == version => return Ok(()),
                 Err(AccountKeyProblem::Replaced { version: one }) if one == version => {}
@@ -1184,11 +1216,11 @@ impl AccountKeys {
         code: Option<&str>,
     ) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let (mut open, by) = self.open_for(&order).await?;
-        let line = open.line.clone();
         let action = Action::ReplaceRecoveryCode {
             approved: code.is_some(),
         };
+        let (mut open, by) = self.open_for(&order, &action).await?;
+        let line = open.line.clone();
         self.audited(&line, by, action, async |on| {
             let typed = code.map(|code| self.typed(code)).transpose()?;
             for _ in 0..MOST_TRIES {
@@ -1210,7 +1242,7 @@ impl AccountKeys {
                     follows: &now.own,
                     newest: now.accepted().seen,
                     server_access: now.record.server_access,
-                    devices: staying(&now.record, &[], &open.kept.card(&line.session.device)?)?,
+                    devices: staying(&now.record, &[], &open.kept.card(&line.session().device)?)?,
                     code: new.halves,
                     typed: typed.as_deref(),
                 };
@@ -1228,7 +1260,7 @@ impl AccountKeys {
 
     pub async fn devices(&self, order: &Order) -> Result<Vec<DeviceView>, AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let (mut open, _) = self.open_for(order).await?;
+        let mut open = self.open(&order.holding).await?;
         let now = self.is_in(&mut open).await?;
         let mut may_have_it: Vec<String> = match &open.kept.held {
             Some(held) => held.devices.clone(),
@@ -1242,7 +1274,7 @@ impl AccountKeys {
         Ok(may_have_it
             .into_iter()
             .map(|device| DeviceView {
-                this: device == open.line.session.device,
+                this: device == open.line.session().device,
                 device,
             })
             .collect())
@@ -1255,11 +1287,11 @@ impl AccountKeys {
         code: Option<&str>,
     ) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let (mut open, by) = self.open_for(&order).await?;
-        let line = open.line.clone();
         let action = Action::RemoveDevice {
             device: device.to_owned(),
         };
+        let (mut open, by) = self.open_for(&order, &action).await?;
+        let line = open.line.clone();
         self.audited(&line, by, action, async |on| {
             self.is_in(&mut open).await?;
             let mut may_come = open.kept.sent_yes.iter().any(|one| one.device == device);
@@ -1273,7 +1305,7 @@ impl AccountKeys {
                 }
                 let introducer = open
                     .kept
-                    .introducer(&line.session.account, &line.session.device);
+                    .introducer(&line.session().account, &line.session().device);
                 let mut strangers = introducer.strangers(&now.record.locks, device)?;
                 let gone = |one: &&String| {
                     *one != device && devices_of(&now.record).all(|named| named != *one)
@@ -1284,7 +1316,7 @@ impl AccountKeys {
                 let devices = staying(
                     &now.record,
                     &left_out,
-                    &open.kept.card(&line.session.device)?,
+                    &open.kept.card(&line.session().device)?,
                 )?;
                 if devices.is_empty() {
                     return Err(AccountKeyProblem::LastDevice);
@@ -1313,14 +1345,14 @@ impl AccountKeys {
 
     pub async fn set_server_access(&self, order: Order, on: bool) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let (mut open, by) = self.open_for(&order).await?;
+        let action = Action::SetServerAccess { on };
+        let (mut open, by) = self.open_for(&order, &action).await?;
         let line = open.line.clone();
         let server_access = if on {
             ServerAccess::On
         } else {
             ServerAccess::Off
         };
-        let action = Action::SetServerAccess { on };
         self.audited(&line, by, action, async |recorded| {
             self.change(&recorded, &mut open, |now| {
                 Ok(Some(Draft {

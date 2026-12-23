@@ -23,6 +23,7 @@ import {
   answerShapesTypescript,
 } from "./product-protocol/answer-shapes.mjs"
 import { errorEnumByMethod } from "./product-protocol/method-errors.mjs"
+import { methodGroups, typescriptGroups } from "./product-protocol/method-groups.mjs"
 import { methodFacts, typescriptMethodRules } from "./product-protocol/method-facts.mjs"
 import {
   methodTypeName,
@@ -115,6 +116,9 @@ const errorFields = sharedErrorFields(
   sharedErrors,
   schema.$defs,
 )
+const names = JSON.parse(
+  readFileSync(resolve(root, "protocol/product/names.json"), "utf8"),
+)
 const facts = methodFacts({
   facts: factTable.methods,
   sharedErrors,
@@ -122,7 +126,7 @@ const facts = methodFacts({
   errorEnums: errorEnumByMethod(Object.keys(productMethods), schema.$defs),
   defs: schema.$defs,
   hints: surfaceHints,
-  names: JSON.parse(readFileSync(resolve(root, "protocol/product/names.json"), "utf8")),
+  names,
 })
 const readyMethods = Object.keys(productMethods).filter(
   (method) => method !== manifest.handshakeMethod,
@@ -273,7 +277,7 @@ const mcpServerRules = {}
       "MAX_MCP_SERVER_ARG_BYTES",
     ],
     environmentNameMaxBytes: [
-      "nessa-mcp-client/src/servers.rs",
+      "nessa-agent-engine/src/agent_execution/mcp_servers/launch.rs",
       "MAX_MCP_ENVIRONMENT_NAME_BYTES",
     ],
   }
@@ -363,11 +367,11 @@ const nessaRelay = schema["x-nessaRelay"]
 }
 
 const sdkFrames = readFileSync(
-  resolve(root, "crates/nessa-session-store/src/stream_fact.rs"),
+  resolve(root, "crates/nessa-session-records/src/stream_fact.rs"),
   "utf8",
 )
 const sdkSource = readFileSync(
-  resolve(root, "crates/nessa-session-store/src/record_source.rs"),
+  resolve(root, "crates/nessa-session-records/src/physical_record.rs"),
   "utf8",
 )
 const maxOrdinaryResponseBytes = schema["x-frameBytes"]?.maxPayloadBytes
@@ -403,6 +407,7 @@ function type(node, rust) {
     externalRustTypes.add(pairingOwner)
     return `[u8; ${rustTypeName(pairingOwner)}::LENGTH]`
   }
+  if (node.tsType === "unknown") return rust ? "serde_json::Value" : "unknown"
   if (node.$ref) {
     const name = node.$ref.split("/").at(-1)
     const externalType = schema.$defs[name]["x-rust-type"]
@@ -625,6 +630,14 @@ rs += `pub const MAX_CONNECTION_ISSUE_SUBSCRIPTIONS: usize = ${subscriptionLimit
 rs += `pub const MAX_CONNECTION_ARTIFACT_SUBSCRIPTIONS: usize = ${subscriptionLimits.artifactTargets};\n`
 rs += `pub const SUBSCRIPTION_DELIVERY_TIMEOUT_MS: u64 = ${subscriptionLimits.deliveryTimeoutMs};\n`
 ts += `export const subscriptionLimits = ${JSON.stringify(subscriptionLimits)} as const\n`
+const followLimits = schema["x-followLimits"]
+for (const name of ["follows", "readsAtOnce", "askAgainMs"])
+  if (!Number.isSafeInteger(followLimits?.[name]) || followLimits[name] <= 0)
+    throw new Error(`Invalid follow limit: ${name}`)
+if (Object.keys(followLimits).length !== 3) throw new Error("Unknown follow limit")
+rs += `pub const MAX_CONNECTION_FOLLOWS: usize = ${followLimits.follows};\n`
+rs += `pub const MAX_CONNECTION_FOLLOW_READS: usize = ${followLimits.readsAtOnce};\n`
+rs += `pub const FOLLOW_ASK_AGAIN_MS: u64 = ${followLimits.askAgainMs};\n`
 const backgroundId = schema.$defs.ConversationTool.properties.backgroundTaskId
 contractRs += `pub const BACKGROUND_TASK_ID_PATTERN: &str = ${JSON.stringify(backgroundId.pattern)};\n`
 contractRs += `pub const MIN_BACKGROUND_TASK_ID_CHARACTERS: usize = ${backgroundId.minLength};\n`
@@ -1417,6 +1430,13 @@ const surfaceCatalogJson = await format(JSON.stringify(surfaceCatalog), {
   ...(await resolveConfig(resolve(root, "prettier.config.js"))),
   parser: "json",
 })
+const methodGroupsTs = await format(
+  `/* eslint-disable */\n/* Generated from protocol/product/manifest.json and names.json. Do not edit. */\n${typescriptGroups(methodGroups({ methods: manifest.methods, handshakeMethod: manifest.handshakeMethod, names }))}`,
+  {
+    ...(await resolveConfig(resolve(root, "prettier.config.js"))),
+    parser: "typescript",
+  },
+)
 const outputs = [
   [productOutputs.surfaceCatalog, surfaceCatalogJson],
   [productOutputs.nativeVault, formattedNativeVault.stdout],
@@ -1433,6 +1453,7 @@ const outputs = [
   [productOutputs.answerShapes, answerShapesTs],
   [productOutputs.methodMap, methodMapTs],
   [productOutputs.methodRules, methodRulesTs],
+  [productOutputs.methodGroups, methodGroupsTs],
   [productOutputs.rust, formatted.stdout],
   [productOutputs.rustMethods, formattedMethods.stdout],
   [productOutputs.rustValues, formattedValues.stdout],
@@ -1473,6 +1494,7 @@ function methodCatalog(methods) {
         key !== "grant" &&
         key !== "lane" &&
         key !== "result" &&
+        key !== "change" &&
         key !== "guest" &&
         key !== "right"
       )
@@ -1496,6 +1518,15 @@ function methodCatalog(methods) {
       throw new Error(`Product method ${method} params must name a schema or be null`)
     if (grant !== null && (typeof grant !== "string" || grant.length === 0))
       throw new Error(`Product method ${method} has no declared grant`)
+    const follows =
+      Object.hasOwn(schema.$defs[spec.params]?.properties ?? {}, "followId") &&
+      method !== "follows.stop"
+    if (Object.hasOwn(spec, "change") !== follows)
+      throw new Error(
+        `Product method ${method}: a follow, and only one, names its change`,
+      )
+    if (Object.hasOwn(spec, "change") && typeof spec.change !== "string")
+      throw new Error(`Product method ${method} change must name a schema`)
     if (Object.hasOwn(spec, "guest") && spec.guest !== true)
       throw new Error(`Product method ${method} guest must be true or absent`)
     catalog[method] = {
@@ -1503,6 +1534,7 @@ function methodCatalog(methods) {
       grant,
       lane: spec.lane,
       result: spec.result,
+      ...(Object.hasOwn(spec, "change") ? { change: spec.change } : {}),
       guest: spec.guest === true,
     }
   }

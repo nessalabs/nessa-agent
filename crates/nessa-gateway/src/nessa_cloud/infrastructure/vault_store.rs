@@ -75,7 +75,7 @@ fn map_vault_failure(failure: VaultFailure) -> StoreError {
 impl CloudConnectionStore for VaultCloudConnectionStore {
     async fn load(&self, generation: u64) -> Result<Option<VerifiedCloudConnection>, StoreError> {
         let vault = self.0.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let Some(secret) = vault
                 .read_in(generation, &entry_name())
                 .map_err(map_vault_failure)?
@@ -121,7 +121,7 @@ impl CloudConnectionStore for VaultCloudConnectionStore {
     ) -> Result<(), StoreError> {
         let vault = self.0.clone();
         let connection = connection.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let gateway_hex = connection.gateway_key().to_hex();
             let account = connection.account();
             let bytes = Zeroizing::new(
@@ -149,7 +149,7 @@ impl CloudConnectionStore for VaultCloudConnectionStore {
 
     async fn delete(&self, generation: u64) -> Result<(), StoreError> {
         let vault = self.0.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             vault
                 .delete_in(generation, &entry_name())
                 .map_err(map_vault_failure)

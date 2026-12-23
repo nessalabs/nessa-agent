@@ -1,6 +1,6 @@
 //! Actual SQLite lock refusal, independent of the substituted application wait.
 use super::*;
-use nessa_sdk::domain::agent_execution::executions::ExecutionId;
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use std::sync::mpsc;
 use std::thread;
 

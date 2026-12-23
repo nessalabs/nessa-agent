@@ -21,7 +21,6 @@ sha2 = "0.10"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
-nessa-agent-domain = { path = "../nessa-agent-domain", features = ["test-support"] }
 nessa-agent-engine = { path = "../nessa-agent-engine", features = ["test-support"] }
 nessa-types = { path = "../nessa-types" }
 

@@ -1,4 +1,5 @@
 import {
+  listsCode,
   methodRules,
   type MethodRules,
   type MethodTable,
@@ -39,6 +40,7 @@ export type CallParts = {
   readonly rules: MethodTable
   readonly sharedRefusals: readonly string[]
   readonly timeoutMs: number
+  readonly longestWait: (method: string, params: unknown) => number | undefined
   readonly readAnswer: (method: string, payload: unknown) => unknown
 }
 
@@ -101,7 +103,10 @@ class Call {
       : params
     this.params = this.rules.repeat === "once" ? asked : asSent(asked)
     this.signal = options.signal
-    this.timeoutMs = timeLimit(options.timeoutMs ?? parts.timeoutMs)
+    this.timeoutMs = timeLimit(
+      options.timeoutMs ??
+        Math.max(parts.timeoutMs, parts.longestWait(method, params) ?? 0),
+    )
     this.state = newCall({
       changes: this.rules.changes,
       repeat: this.rules.repeat,
@@ -203,13 +208,9 @@ class Call {
   }
 
   private refused(error: NessaRpcError, applied: Applied): Refusal {
-    const { errors } = this.rules
     return new Refusal(this.method, error.code, applied, {
       message: error.message,
-      listed:
-        errors === undefined ||
-        errors.includes(error.code) ||
-        this.parts.sharedRefusals.includes(error.code),
+      listed: listsCode(this.rules, this.parts.sharedRefusals, error.code),
       details: error.details,
       runId: error.runId,
       cause: error,

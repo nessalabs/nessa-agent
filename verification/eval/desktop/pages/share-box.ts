@@ -9,6 +9,13 @@ export async function signInToPages(
   abort: AbortSignal,
 ): Promise<void> {
   await client.vault.setup(VAULT_PASSWORD)
+  await signInAgain(client, abort)
+}
+
+export async function signInAgain(
+  client: PersonClient,
+  abort: AbortSignal,
+): Promise<void> {
   const { signIn: started } = await client.nessaCloud.signIn()
   assert.ok(started?.url, "the gateway names where to sign in")
   await fetch(started.url, { signal: abort })

@@ -15,7 +15,6 @@ sources:
   - docs/design/enterprise-layer/contracts.md
   - design/features/enterprise/enterprise-directory.md
   - crates/nessa-enterprise/src/domain/directory.rs
-  - crates/nessa-gateway/src/enterprise/directory.rs
 diagramLinks: {}
 model:
   spec: tla/services/enterprise/DirectoryPaging.tla

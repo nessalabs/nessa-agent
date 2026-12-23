@@ -1,10 +1,6 @@
 use super::refusals::{from_handler, nothing_done};
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
-use crate::enterprise::visitor::{
-    sharing_out_now as linked_sharing_out, verify_dial_proof, OfferLedger, VisitorAdmitError,
-    VisitorGate, VisitorRoster, VisitorSession,
-};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -19,6 +15,10 @@ use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{GroupId, OrganizationId, PrincipalId};
 use nessa_enterprise::application::{VisitorDecision, VisitorPolicyEvaluator};
 use nessa_enterprise::domain::{vouch_facts, PersonId, ShareSubject, Sharing, VisitorVouchFacts};
+use nessa_enterprise::link::visitor::{
+    sharing_out_now as linked_sharing_out, verify_dial_proof, OfferLedger, VisitorAdmitError,
+    VisitorGate, VisitorRoster, VisitorSession,
+};
 use nessa_protocol::product::generated::{VisitorStatementParams, VisitorStatementResult};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use serde::{Deserialize, Serialize};
@@ -642,7 +642,7 @@ async fn read_prove_and_auth(
 
 struct AdmitReleaseGuard {
     roster: Arc<VisitorRoster>,
-    slot: Option<crate::enterprise::visitor::VisitorSlot>,
+    slot: Option<nessa_enterprise::link::visitor::VisitorSlot>,
 }
 
 impl AdmitReleaseGuard {
@@ -1046,7 +1046,7 @@ mod tests {
 
     async fn vouch_fixture(
         clock: Arc<TestClock>,
-        view_cache: Arc<crate::enterprise::application::ViewCache>,
+        view_cache: Arc<nessa_enterprise::link::application::ViewCache>,
         registry: Arc<dyn nessa_auth::application::org_publication::OrganizationRegistry>,
         org_a: &OrganizationId,
         signer_key: DeviceKey,
@@ -1128,14 +1128,14 @@ mod tests {
                 agent_probe: Arc::new(NoopProbe),
             },
         );
-        let link = Arc::new(crate::enterprise::application::EnterpriseLink::new(
+        let link = Arc::new(nessa_enterprise::link::application::EnterpriseLink::new(
             org_a.clone(),
-            crate::enterprise::application::LinkPorts {
+            nessa_enterprise::link::application::LinkPorts {
                 feed: Arc::new(NoopFeed),
                 apply: Arc::new(NoopApply),
             },
             view_cache.clone(),
-            crate::enterprise::publication::OwnFacts {
+            nessa_enterprise::link::publication::OwnFacts {
                 keys: nessa_enterprise::domain::OrgKeys::new(vec![signer_key]).unwrap(),
                 origin: Some(HttpOrigin::parse("https://a.example").unwrap()),
                 local_issuer: Some(
@@ -1144,7 +1144,7 @@ mod tests {
             },
         ));
         state.accounts.enterprise = Some(Arc::new(
-            crate::enterprise::application::LinkedOrganization {
+            nessa_enterprise::link::application::LinkedOrganization {
                 link,
                 registry,
                 fence: Arc::new(NoopFence),
@@ -1158,7 +1158,7 @@ mod tests {
         let visitor_policy: Arc<dyn VisitorPolicyEvaluator> =
             Arc::new(nessa_enterprise::infrastructure::cedar::CedarVisitorPolicy::new().unwrap());
         let roster = Arc::new(VisitorRoster::new(
-            crate::enterprise::visitor::VisitorRosterConfig {
+            nessa_enterprise::link::visitor::VisitorRosterConfig {
                 view_cache,
                 offers: offers.clone(),
                 policy: visitor_policy.clone(),
@@ -1230,7 +1230,7 @@ mod tests {
         };
 
         let clock_expired = Arc::new(TestClock::new(1_000));
-        let cache_expired = Arc::new(crate::enterprise::application::ViewCache::new(
+        let cache_expired = Arc::new(nessa_enterprise::link::application::ViewCache::new(
             pinned.clone(),
             Arc::new(Ed25519ViewCheck),
         ));
@@ -1274,7 +1274,7 @@ mod tests {
         }
 
         let clock_suspended = Arc::new(TestClock::new(1_000));
-        let cache_suspended = Arc::new(crate::enterprise::application::ViewCache::new(
+        let cache_suspended = Arc::new(nessa_enterprise::link::application::ViewCache::new(
             pinned,
             Arc::new(Ed25519ViewCheck),
         ));
@@ -1345,7 +1345,7 @@ mod tests {
             NativeIdentity::restore(PrivateKeyMaterial::new(Zeroizing::new([6u8; 32]))).unwrap(),
         ));
         let authority = AuthoritySigner::ephemeral("org_a").unwrap();
-        let cache = Arc::new(crate::enterprise::application::ViewCache::new(
+        let cache = Arc::new(nessa_enterprise::link::application::ViewCache::new(
             PinnedKeys::new(enterprise_id, org_a.clone(), authority.key()),
             Arc::new(Ed25519ViewCheck),
         ));
@@ -1406,5 +1406,42 @@ mod tests {
         );
 
         server.abort();
+    }
+
+    #[test]
+    fn spec_visit008_visitor_reaches_only_visitor_methods() {
+        assert!(dispatch_visitor_method("visitor.status"));
+        assert!(dispatch_visitor_method("visitor.refresh"));
+        assert!(dispatch_visitor_method("visitor.hangUp"));
+
+        for disallowed in [
+            "visitor.statement",
+            "conversation.list",
+            "conversation.create",
+            "channel.list",
+            "enterprise.status",
+            "enterprise.people",
+            "directory.search",
+            "terminal.open",
+            "vault.read",
+            "guest.refresh",
+            "org.unlink",
+            "issues.list",
+        ] {
+            assert!(
+                !dispatch_visitor_method(disallowed),
+                "visitor must not reach {disallowed}"
+            );
+        }
+    }
+
+    #[test]
+    fn spec_visit006_visitor_reaches_the_shared_chat_methods() {
+        assert!(dispatch_visitor_method("conversation.read"));
+        assert!(dispatch_visitor_method("conversation.send"));
+        assert!(dispatch_visitor_method("share.received"));
+        assert!(dispatch_visitor_method("share.chats"));
+        assert!(!dispatch_visitor_method("conversation.list"));
+        assert!(!dispatch_visitor_method("terminal.open"));
     }
 }

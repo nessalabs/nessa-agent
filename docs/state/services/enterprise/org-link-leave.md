@@ -15,7 +15,7 @@ sources:
   - docs/state/tla/services/enterprise/OrgLinkLeave.tla
   - docs/design/enterprise-layer/contracts.md
   - design/features/enterprise/enterprise-membership.md
-  - crates/nessa-gateway/src/enterprise/application.rs
+  - crates/nessa-enterprise/src/link/application.rs
 diagramLinks: {}
 model:
   spec: tla/services/enterprise/OrgLinkLeave.tla

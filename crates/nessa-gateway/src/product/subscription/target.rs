@@ -9,10 +9,6 @@
 //! (row S7).
 //!
 //! Every batch is admitted by [`authorize_batch`] and nothing else.
-//!
-//! The agent catalog (`agents.subscribe`) is followed the same way, with one
-//! wake source: the native hooks choice's count of commands. Its batch is the catalog `agents.list`
-//! answers, read again; nothing of a conversation is read or watched for it.
 
 use super::delivery::{Deadline, Outgoing, SubscriptionDeliveries};
 use super::list_feed::ListFeed;
@@ -70,7 +66,7 @@ pub(super) fn envelope_bytes() -> usize {
         [
             product_event::CONVERSATION_VIEW,
             product_event::CONVERSATION_LISTED,
-            product_event::AGENTS_LISTED,
+            product_event::FOLLOWS_CHANGED,
         ]
         .into_iter()
         .map(|name| {
@@ -147,9 +143,6 @@ pub(in crate::product) enum Target {
     List {
         archived: bool,
     },
-    /// The agent catalog, read again each time a paired environment
-    /// connects, disconnects or is revoked.
-    Agents,
     /// This connection's paired receiver's grant log.
     Grants {
         after: Option<Cursor>,
@@ -187,9 +180,6 @@ impl Target {
                 },
             ) => conversation == other,
             (Self::List { archived }, Self::List { archived: other }) => archived == other,
-            // One catalog, so one subscription to it on a connection: this is
-            // its per-connection bound (`a_second_agent_catalog_subscription_is_a_duplicate`).
-            (Self::Agents, Self::Agents) => true,
             // One grant subscription is the connection's capacity, checked
             // before this, so a second is not reported as a duplicate.
             (Self::Grants { .. }, Self::Grants { .. }) => false,
@@ -211,7 +201,6 @@ impl Target {
             Self::Events { .. } => product_method::CONVERSATION_SUBSCRIBE_EVENTS,
             Self::View { .. } => product_method::CONVERSATION_SUBSCRIBE,
             Self::List { .. } => product_method::CONVERSATION_SUBSCRIBE_LIST,
-            Self::Agents => product_method::AGENTS_SUBSCRIBE,
             Self::Grants { .. } => product_method::GRANTS_SUBSCRIBE,
             Self::Issues { .. } => product_method::ISSUE_SUBSCRIBE,
             Self::Artifact(_) => product_method::ARTIFACT_SUBSCRIBE,
@@ -225,7 +214,6 @@ impl Target {
             Self::View { .. } | Self::List { .. } | Self::Events { .. } => {
                 product_method::CONVERSATION_UNSUBSCRIBE
             }
-            Self::Agents => product_method::AGENTS_UNSUBSCRIBE,
             Self::Grants { .. } => product_method::GRANTS_UNSUBSCRIBE,
             Self::Issues { .. } => product_method::ISSUE_UNSUBSCRIBE,
             Self::Artifact(_) => product_method::ARTIFACT_UNSUBSCRIBE,
@@ -243,11 +231,6 @@ pub(super) struct Sources {
     /// Whose catalogues `catalogue` watches, in the same order.
     catalogue_owners: Vec<Owner>,
     live: Option<watch::Receiver<u64>>,
-    /// The agent catalog's stored choices (native hooks, launch sources):
-    /// a wake after each change of either.
-    hooks: Vec<watch::Receiver<u64>>,
-    runtimes: Option<watch::Receiver<()>>,
-    catalog: Option<watch::Receiver<nessa_types::agents::runtimes::SnapshotId>>,
     /// A granted chat was added or withdrawn from a peer cache.
     shared_chats: Option<watch::Receiver<u64>>,
 }
@@ -310,9 +293,6 @@ impl Sources {
                 catalogue: Vec::new(),
                 catalogue_owners: Vec::new(),
                 live: None,
-                hooks: Vec::new(),
-                runtimes: None,
-                catalog: None,
                 shared_chats: None,
             },
             Target::View { conversation, .. } => Self {
@@ -325,9 +305,6 @@ impl Sources {
                         .ok_or_else(not_configured)?
                         .live_changes(conversation),
                 ),
-                hooks: Vec::new(),
-                runtimes: None,
-                catalog: None,
                 // A retained transcript moves in the peer cache, not in the
                 // local records this view also watches.
                 shared_chats: state
@@ -369,9 +346,6 @@ impl Sources {
                     records: Some(records()?.watch_any().map_err(closed)?),
                     catalogue,
                     live: None,
-                    hooks: Vec::new(),
-                    runtimes: None,
-                    catalog: None,
                     shared_chats: state
                         .linking
                         .peers
@@ -379,24 +353,11 @@ impl Sources {
                         .map(|peers| peers.shared_chat_changes()),
                 }
             }
-            Target::Agents => Self {
-                records: None,
-                catalogue: Vec::new(),
-                catalogue_owners: Vec::new(),
-                live: None,
-                hooks: state.agent_choice_changes(),
-                runtimes: Some(state.runtime_status_changes()),
-                catalog: Some(state.agents.gateway_catalog.changes()),
-                shared_chats: None,
-            },
             Target::Grants { .. } | Target::Issues { .. } | Target::Artifact(_) => Self {
                 records: None,
                 catalogue: Vec::new(),
                 catalogue_owners: Vec::new(),
                 live: None,
-                hooks: Vec::new(),
-                runtimes: None,
-                catalog: None,
                 shared_chats: None,
             },
         })
@@ -444,25 +405,6 @@ impl Sources {
                 None => std::future::pending().await,
             }
         };
-        let hooks = async {
-            if self.hooks.is_empty() {
-                return std::future::pending().await;
-            }
-            let waits = self.hooks.iter_mut().map(|hooks| Box::pin(hooks.changed()));
-            futures_util::future::select_all(waits).await.0
-        };
-        let runtimes = async {
-            match self.runtimes.as_mut() {
-                Some(runtimes) => runtimes.changed().await,
-                None => std::future::pending().await,
-            }
-        };
-        let catalog = async {
-            match self.catalog.as_mut() {
-                Some(catalog) => catalog.changed().await,
-                None => std::future::pending().await,
-            }
-        };
         let shared_chats = async {
             match self.shared_chats.as_mut() {
                 Some(shared) => shared.changed().await,
@@ -482,18 +424,6 @@ impl Sources {
                 Ok(()) => Wake::Changed,
                 Err(_) => Wake::Closed,
             },
-            changed = hooks => match changed {
-                Ok(()) => Wake::Changed,
-                Err(_) => Wake::Closed,
-            },
-            changed = runtimes => match changed {
-                Ok(()) => Wake::Changed,
-                Err(_) => Wake::Closed,
-            },
-            changed = catalog => match changed {
-                Ok(()) => Wake::Changed,
-                Err(_) => Wake::Closed,
-            },
             changed = shared_chats => match changed {
                 Ok(()) => Wake::Shared,
                 Err(_) => Wake::Closed,
@@ -502,15 +432,6 @@ impl Sources {
     }
 }
 
-/// The one admission of a subscription batch: the session is still current,
-/// the method's grant still holds under current policy, and the browser
-/// session is still present. Asked before every read, so access lost between
-/// two batches ends the subscription before the next (row S14). A view also
-/// asks the read grant for its conversation here, and a list asks the current
-/// catalogue policy here (`read_access`, rows G12 and G13), so a device's
-/// subscribe that may not read takes no watch and a revoke ends the
-/// subscription before its next read. The agent catalog asks only what
-/// `agents.list` asks, its method's grant (row AC6).
 pub(super) struct BatchAdmission {
     pub(super) session: AuthenticatedSession,
     list: Option<read_access::CatalogueReader>,
@@ -529,9 +450,7 @@ pub(super) async fn authorize_batch(
             (None, admitted)
         }
         Target::List { .. } => (Some(read_access::admit_list(state, &current).await?), None),
-        Target::Agents | Target::Grants { .. } | Target::Issues { .. } | Target::Artifact(_) => {
-            (None, None)
-        }
+        Target::Grants { .. } | Target::Issues { .. } | Target::Artifact(_) => (None, None),
     };
     Ok(BatchAdmission {
         session: current,
@@ -551,13 +470,11 @@ enum Batch {
         /// How far the read itself got, which a read behind the view moves
         /// though `cursor` stays (`CommittedCursor::read_through`).
         read: Cursor,
-        live_route: Option<PeerLiveRecordSelection>,
+        live_route: Option<Box<PeerLiveRecordSelection>>,
         granted: Option<Box<GrantedConversationRead>>,
         artifacts: Option<Vec<ArtifactIndexEntry>>,
     },
     List(Vec<ConversationListed>),
-    /// The catalog as `agents.list` answers it.
-    Agents(Value),
 }
 
 pub(super) fn code_of(error: &ConversationError) -> String {
@@ -646,13 +563,6 @@ async fn read_batch(
                 | Target::Artifact(_),
                 _,
             ) => return Err("invalid_request".to_owned()),
-            (Target::Agents, _) => {
-                // Read under the permit, as `agents.list` is: one change
-                // wakes every follower at once.
-                let catalog = state.agents_catalog_now();
-                drop(permit);
-                return catalog.map(Batch::Agents).ok_or_else(not_configured);
-            }
             (_, None) => {
                 drop(permit);
                 return Err(not_configured());
@@ -688,7 +598,7 @@ async fn read_batch(
                                 position: cursor.read_through,
                             },
                             cursor: cursor_of(cursor),
-                            live_route: read.live_route,
+                            live_route: read.live_route.map(Box::new),
                             granted: admitted.granted.map(Box::new),
                             artifacts,
                         })
@@ -756,7 +666,6 @@ fn cursor_of(cursor: CommittedCursor) -> Cursor {
 /// Everything one subscription task needs, handed over when it is spawned.
 pub(super) struct Run {
     pub state: ProductRouteState,
-    /// `None` for the agent catalog, which reads no conversation.
     pub service: Option<Arc<ConversationService>>,
     pub session: AuthenticatedSession,
     pub id: String,
@@ -952,7 +861,7 @@ impl Sent {
             Batch::View {
                 view, artifacts, ..
             } => Some((view.conversation_id.clone(), artifacts.clone())),
-            Batch::List(_) | Batch::Agents(_) => None,
+            Batch::List(_) => None,
         };
         let more = match self.frame(batch) {
             Framed::Behind { more } => return Some(more),
@@ -1022,24 +931,6 @@ impl Sent {
                 })
             }
             Batch::List(_) => unreachable!("a list is delivered frame by frame"),
-            Batch::Agents(catalog) => {
-                // `AgentsListed`, whose catalog is the value `agents.list`
-                // answers; built from that value rather than parsed back
-                // into the generated type, and held to the schema by
-                // `an_agent_catalog_frame_is_the_generated_shape`.
-                let payload = serde_json::json!({
-                    "subscriptionId": self.id,
-                    "catalog": catalog,
-                });
-                Framed::Frame(Frame {
-                    name: product_event::AGENTS_LISTED,
-                    payload,
-                    cursor: None,
-                    // The same catalog read again sends nothing (row AC2).
-                    key: catalog,
-                    more: false,
-                })
-            }
         }
     }
 
@@ -1111,7 +1002,7 @@ fn view_key(view: &Value) -> Value {
 }
 
 /// Whether an event with `payload` fits the socket's frame bound.
-fn fits(payload: &Value) -> bool {
+pub(in crate::product) fn fits(payload: &Value) -> bool {
     serde_json::to_string(payload)
         .map(|text| text.len() + envelope_bytes() <= MAX_PAYLOAD_BYTES as usize)
         .unwrap_or(false)
@@ -1205,7 +1096,6 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
     let after = match &target {
         Target::View { after, .. } => after.clone(),
         Target::List { .. }
-        | Target::Agents
         | Target::Events { .. }
         | Target::Grants { .. }
         | Target::Issues { .. }
@@ -1296,7 +1186,7 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
             }
         };
         let route = routes.as_ref().and_then(|_| match &batch {
-            Batch::View { live_route, .. } => live_route.clone(),
+            Batch::View { live_route, .. } => live_route.as_deref().cloned(),
             _ => None,
         });
         let Some(more) = sent.deliver(batch).await else {
@@ -1367,6 +1257,12 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
 mod tests {
     use super::*;
     use crate::product::event_sequence::EventSequence;
+    use nessa_sdk::application::agent_execution::sessions::committed_changes::{
+        CommittedChangeRegistration, CommittedChangeSignal,
+    };
+
+    struct Registered;
+    impl CommittedChangeRegistration for Registered {}
 
     #[test]
     fn two_boards_with_one_project_filter_are_two_subscriptions() {
@@ -1489,7 +1385,7 @@ mod tests {
         for name in [
             product_event::CONVERSATION_VIEW,
             product_event::CONVERSATION_LISTED,
-            product_event::AGENTS_LISTED,
+            product_event::FOLLOWS_CHANGED,
         ] {
             let frame = EventFrame::push(name, &largest, u64::MAX, u64::MAX).unwrap();
             let text = OutgoingMessage::Event(frame).to_wire_text().unwrap();
@@ -1619,29 +1515,26 @@ mod tests {
         };
         struct Unregistered;
         impl CatalogueWatchRegistration for Unregistered {}
-        let directory = tempfile::tempdir().unwrap();
-        let changes = nessa_sdk::infrastructure::session_storage::RecordStorage::new(
-            directory.path().join("records.sqlite"),
-        )
-        .unwrap();
+        let changes = Arc::new(CommittedChangeSignal::default());
         let signal = Arc::new(CatalogueChangeSignal::default());
         let (live, receiver) = watch::channel(0u64);
         let mut sources = Sources {
-            records: Some(changes.watch_any_committed().unwrap()),
+            records: Some(CommittedChangeWatch::new(
+                changes.clone(),
+                Box::new(Registered),
+            )),
             catalogue_owners: Vec::new(),
             catalogue: vec![CatalogueChangeWatch::new(
                 signal.clone(),
                 Box::new(Unregistered),
             )],
             live: Some(receiver),
-            hooks: Vec::new(),
-            runtimes: None,
-            catalog: None,
             shared_chats: None,
         };
         assert!(!sources.drain().await.catalogue, "nothing waiting");
         live.send(1).unwrap();
         signal.publish();
+        changes.publish();
         let drained = sources.drain().await;
         assert!(drained.catalogue, "the catalogue's notice is said");
         assert!(!drained.shared, "a catalogue notice is not a peer cache");
@@ -1659,29 +1552,21 @@ mod tests {
         assert!(drained.shared, "a peer-cache notice is said");
         assert!(!drained.catalogue);
         assert!(waits(&mut sources).await);
-        drop(changes);
     }
 
     /// Row S19 at the source level.
     #[tokio::test]
     async fn a_closed_source_ends_the_subscription() {
-        let directory = tempfile::tempdir().unwrap();
-        let changes = nessa_sdk::infrastructure::session_storage::RecordStorage::new(
-            directory.path().join("records.sqlite"),
-        )
-        .unwrap();
-        let records = changes.watch_any_committed().unwrap();
+        let changes = Arc::new(CommittedChangeSignal::default());
+        let records = CommittedChangeWatch::new(changes.clone(), Box::new(Registered));
         let mut sources = Sources {
             catalogue_owners: Vec::new(),
             records: Some(records),
             catalogue: Vec::new(),
             live: None,
-            hooks: Vec::new(),
-            runtimes: None,
-            catalog: None,
             shared_chats: None,
         };
-        drop(changes);
+        changes.close();
         assert!(matches!(sources.changed().await, Wake::Closed));
     }
 }

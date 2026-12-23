@@ -123,7 +123,9 @@ fn the_conservative_quote_is_the_published_ceiling() {
         conservative_quote(
             &Interest::Artifact {
                 conversation: conversation(),
-                digest: nessa_sdk::domain::common::value_objects::Sha256Digest::from_bytes([1; 32]),
+                digest: nessa_agent_domain::common::value_objects::Sha256Digest::from_bytes(
+                    [1; 32]
+                ),
             },
             page
         ),

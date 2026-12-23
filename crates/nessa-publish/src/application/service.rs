@@ -8,9 +8,9 @@ use tokio::sync::OwnedMutexGuard;
 use super::{
     sightings::{Sight, Sightings},
     turns::Turns,
-    Accounts, After, ArtifactVersions, AuditRecord, Builder, Builders, Caller, DraftView, Found,
-    FoundLive, Ledger, LedgerUnavailable, Outcome, PageAct, PageKeys, PageView, PagesAudit, Pauses,
-    Session, SharedContent,
+    Accounts, After, ArtifactVersions, AuditRecord, Builder, Caller, DraftView, Found, FoundLive,
+    Ledger, LedgerUnavailable, Outcome, PageAct, PageKeys, PageView, PagesAudit, Pauses, Session,
+    SharedContent,
 };
 use crate::domain::{link, Elsewhere, PageProblem, PageRecord, Refused, ServiceProblem};
 
@@ -21,7 +21,6 @@ pub struct World {
     pub accounts: Arc<dyn Accounts>,
     pub artifacts: Arc<dyn ArtifactVersions>,
     pub keys: Arc<dyn PageKeys>,
-    pub builders: Arc<dyn Builders>,
     pub shared: Arc<dyn SharedContent>,
     pub ledger: Arc<dyn Ledger>,
     pub audit: Arc<dyn PagesAudit>,
@@ -211,7 +210,7 @@ impl Pages {
         };
         let who = match made_by {
             Some(account) => {
-                person_of(&self.world.builders.everyone(&page.page).await, &account).cloned()
+                person_of(&session.builders.everyone(&page.page).await, &account).cloned()
             }
             None => None,
         };
@@ -277,11 +276,10 @@ impl Pages {
                     .iter()
                     .find(|note| note.release == draft.release)
                     .map(|note| (note.artifact.clone(), note.version)),
-                by: person_of(&self.world.builders.everyone(&page.page).await, &draft.by)
+                by: person_of(&session.builders.everyone(&page.page).await, &draft.by)
                     .and_then(|person| person.name.clone()),
                 at_ms: draft.at_ms,
-                has_live: self
-                    .world
+                has_live: session
                     .builders
                     .release_has_what_is_live(&page, &draft.release)
                     .await

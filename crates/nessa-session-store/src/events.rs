@@ -4,12 +4,9 @@
 //! (`PAGE_FRAMES`), never an entire save.
 
 use super::{
-    physical_record_schema,
     record::store_error,
     record_lifecycle::{EventReadOwner, StorageOwner},
-    record_source::{frame_payload, incarnation_id},
     save_batch::RecordRuntime,
-    transcript::{FoldEvent, TranscriptError, TranscriptFold},
     RecordStorage,
 };
 use event_stream::{Cursor, EventReader, PageLimits, StreamId, StreamKey};
@@ -18,6 +15,10 @@ use nessa_agent_engine::agent_execution::caller_wake::contain_caller_wake;
 use nessa_agent_engine::agent_execution::sessions::{
     CommittedEvent, CommittedEventCursor, CommittedEventPage, CommittedEventReader, EventFuture,
     EventRead, EventReadError, EventReadLimits, EventStart, StorageError,
+};
+use nessa_session_records::{
+    frame_payload, incarnation_id, physical_record_schema, FoldEvent, TranscriptError,
+    TranscriptFold,
 };
 use nessa_sync::replication::domain::{Id, Record, Scope};
 use std::{
@@ -445,11 +446,6 @@ fn map_fold(error: TranscriptError) -> EventReadError {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{
-        save_group::{Header, SaveIdentity, EMPTY_CHAIN},
-        snapshot,
-        stream_fact::{frame_fact, FramedFact},
-    };
     use super::*;
     use event_stream::{EventSink, NewEvent};
     use nessa_agent_engine::agent_execution::{
@@ -459,6 +455,11 @@ mod tests {
             CommittedEventData, ProviderContext, SessionChange, SessionSaveGeneration,
             SessionStorage,
         },
+    };
+    use nessa_session_records::{
+        save_group::{Header, SaveIdentity, EMPTY_CHAIN},
+        snapshot,
+        stream_fact::{frame_fact, FramedFact},
     };
 
     fn opening(session: &SessionId) -> SessionChange {
