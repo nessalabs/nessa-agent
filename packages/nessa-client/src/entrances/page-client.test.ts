@@ -191,11 +191,11 @@ describe("a call from a plugin's page", () => {
 
   it("[PAGECLIENT-003|test|refusal-keeps-code-and-details] says the code when no message came, and unavailable when no code did", async () => {
     const { nessa, refuse } = page()
-    const closed = nessa.client.records.get({ key: "a" })
-    refuse(0, { code: "app_session_closed" })
-    await expect(closed).rejects.toMatchObject({
-      code: "app_session_closed",
-      message: "app_session_closed",
+    const refused = nessa.client.records.get({ key: "a" })
+    refuse(0, { code: "app_unavailable" })
+    await expect(refused).rejects.toMatchObject({
+      code: "app_unavailable",
+      message: "app_unavailable",
     })
     const odd = nessa.client.records.get({ key: "a" })
     refuse(1, undefined)
@@ -206,7 +206,6 @@ describe("a call from a plugin's page", () => {
     ["forbidden", "no"],
     ["too_many_requests", "no"],
     ["request_too_large", "no"],
-    ["app_session_closed", "unknown"],
     ["app_unavailable", "unknown"],
   ])(
     "[PAGECLIENT-003|test|refused-chat-command-says-why] says a chat command was refused %s, and whether it may have happened",
