@@ -1,6 +1,16 @@
 import assert from "node:assert/strict"
-import type { CheckContext } from "../../src/index.ts"
+import type { Page } from "playwright"
+import { waitFor, type CheckContext } from "../../src/index.ts"
+import { chooseLayout } from "../../issues/window/issues-view.ts"
 import { menuItem, openSampleLibrary, waitForFocus } from "../pages/library-folders.ts"
+import {
+  frontName,
+  libraryCard,
+  openLibraryPlace,
+  tabNames,
+} from "../pages/library-tabs.ts"
+
+const link = "https://sprint-board-sam.nessa.page"
 
 export async function copyFromALink(
   { people, abort }: Pick<CheckContext, "people" | "abort">,
@@ -20,7 +30,7 @@ export async function copyFromALink(
   await menuItem(page, "Copy from a link…").click()
   const field = page.getByRole("textbox", { name: "Link to the app" })
   await waitForFocus(page, "Link to the app", abort, "the link field")
-  await field.fill("https://sprint-board-sam.nessa.page")
+  await field.fill(link)
   await page.keyboard.press("Enter")
   await page
     .getByRole("dialog")
@@ -45,4 +55,38 @@ export async function copyFromALink(
     0,
     "a copy goes to no folder, so a folder does not offer it",
   )
+
+  await page.getByRole("button", { name: "Library", exact: true }).last().click()
+  await copyOpensInATab(page, abort)
+}
+
+async function copyOpensInATab(page: Page, abort: AbortSignal) {
+  await page.locator('[data-library-card="sprint-board.html"]').click({ button: "right" })
+  await menuItem(page, "Page settings").click()
+  const allow = page.getByRole("switch", { name: "Let others make their own copy" })
+  await allow.click()
+  await waitFor(
+    () => allow.getAttribute("aria-checked"),
+    (checked) => checked === "true",
+    abort,
+    "copies allowed",
+  )
+
+  await chooseLayout(page, "Issues")
+  await openLibraryPlace(page)
+  await page.getByRole("tab", { name: "Artifacts" }).click()
+  await libraryCard(page, "sprint-board.html").waitFor()
+
+  await page.locator("[data-library-add]").click()
+  await menuItem(page, "Copy from a link…").click()
+  await page.getByRole("textbox", { name: "Link to the app" }).fill(link)
+  await page.getByRole("button", { name: "Make a copy" }).click()
+  await waitFor(
+    () => tabNames(page),
+    (names) => names.length === 2,
+    abort,
+    "the copy's own tab",
+  )
+  assert.notEqual(await frontName(page), "Library", "the copy is in front")
+  await page.locator(".artifact-tab:not([hidden])").waitFor()
 }
