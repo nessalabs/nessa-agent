@@ -159,7 +159,7 @@ export function useOutputsMenu({
           if (!next) close()
         }}
         size="sm"
-        title={`Delete ${asked.file.name}?`}
+        title={`Delete ${asked.file.title ?? asked.file.name}?`}
         description={`It’s removed from the Library and every chat, with its versions, for good.${sessionId === undefined ? "" : " Someone else’s only leaves this chat."}`}
         showCloseButton={false}
         data-delete-output=""
@@ -191,7 +191,7 @@ export function useOutputsMenu({
                     setAsked(null)
                     raise({
                       key,
-                      title: `Couldn’t delete ${target.name}`,
+                      title: `Couldn’t delete ${target.title ?? target.name}`,
                       body: "Try again.",
                     })
                   },

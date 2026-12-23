@@ -2,7 +2,6 @@ use nessa_account_key_core::{Joining, LettingIn, Seen};
 use nessa_cloud_contract::ApprovalShown;
 use nessa_cloud_sealing::{
     from_text, from_text_32, to_text, AccountSecret, ApprovalNonce, Halves, SealingProblem,
-    SealingSecret, SigningSecret,
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use zeroize::Zeroizing;
@@ -141,8 +140,6 @@ struct ComparedRow {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct KeptRow {
-    sealing: SecretText,
-    signing: SecretText,
     compared: Vec<ComparedRow>,
     held: Option<HeldRow>,
     firsts: Vec<OwnKeyRow>,
@@ -327,8 +324,6 @@ fn letting_in(row: LettingInRow) -> Result<KeptLettingIn, Damaged> {
 
 pub(super) fn to_row(kept: &Kept) -> Result<Zeroizing<Vec<u8>>, Damaged> {
     let row = KeptRow {
-        sealing: SecretText::of(kept.sealing.expose()),
-        signing: SecretText::of(kept.signing.expose()),
         compared: kept
             .compared
             .iter()
@@ -371,8 +366,6 @@ pub(super) fn to_row(kept: &Kept) -> Result<Zeroizing<Vec<u8>>, Damaged> {
 pub(super) fn from_row(bytes: &[u8]) -> Result<Kept, Damaged> {
     let row: KeptRow = serde_json::from_slice(bytes)?;
     Ok(Kept {
-        sealing: SealingSecret::read(&row.sealing.bytes()?)?,
-        signing: SigningSecret::read(&row.signing.bytes()?)?,
         compared: row
             .compared
             .into_iter()

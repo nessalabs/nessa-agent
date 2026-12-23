@@ -33,6 +33,7 @@ use nessa_agent_ports::agent_execution::{
 use nessa_auth::application::ports::AccessSnapshot;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
 use nessa_auth::domain::{GroupId, MembershipRole, OwnerRef, PrincipalId, Resource};
+use nessa_gateway_frame::fit;
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_projection::CommittedCursor;
 use nessa_protocol::product::generated::{
@@ -82,6 +83,7 @@ use nessa_protocol::product::generated::{
 };
 use nessa_protocol::product::passive_read::decimal_u64;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame, MAX_PAYLOAD_BYTES};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{
@@ -2159,7 +2161,7 @@ async fn artifact_answer(
             ))
         }
         _ => {
-            let (conversation, artifact) = read_ask(&frame.method, frame.params)?;
+            let (conversation, artifact, after) = read_ask(&frame.method, frame.params)?;
             let conversation = conversation.ok_or(ConversationError::InvalidInput)?;
             let (id, reader) = match admitted(state, session, &conversation, false).await? {
                 Ok(admitted) => admitted,
@@ -2172,7 +2174,7 @@ async fn artifact_answer(
                 service,
                 (&frame.id, &frame.method),
                 &reach,
-                artifact,
+                (artifact, after),
             )
             .await
         }
@@ -2182,16 +2184,21 @@ async fn artifact_answer(
 pub(super) fn read_ask(
     method: &str,
     params: Value,
-) -> Result<(Option<String>, ArtifactId), ConversationError> {
+) -> Result<(Option<String>, ArtifactId, u64), ConversationError> {
     let invalid = |_| ConversationError::InvalidInput;
-    let (conversation, artifact) = if method == ProductMethod::ArtifactGet.as_str() {
+    let (conversation, artifact, after) = if method == ProductMethod::ArtifactGet.as_str() {
         let params: ArtifactGetParams = serde_json::from_value(params).map_err(invalid)?;
-        (params.conversation_id, params.artifact_id)
+        (params.conversation_id, params.artifact_id, 0)
     } else {
         let params: ArtifactVersionsParams = serde_json::from_value(params).map_err(invalid)?;
-        (params.conversation_id, params.artifact_id)
+        (
+            params.conversation_id,
+            params.artifact_id,
+            params.after.unwrap_or(0),
+        )
     };
-    Ok((conversation, super::artifact_comments::artifact(&artifact)?))
+    let artifact = super::artifact_comments::artifact(&artifact)?;
+    Ok((conversation, artifact, after))
 }
 
 pub(super) async fn artifact_read(
@@ -2200,7 +2207,7 @@ pub(super) async fn artifact_read(
     service: &ConversationService,
     (frame_id, method): (&str, &str),
     reach: &ArtifactReach,
-    artifact: ArtifactId,
+    (artifact, after): (ArtifactId, u64),
 ) -> Result<OutgoingMessage, ConversationError> {
     let listing = service
         .artifact_versions(reach, &caller(session, frame_id.to_owned()), &artifact)
@@ -2208,6 +2215,7 @@ pub(super) async fn artifact_read(
     let mut versions = listing
         .versions
         .iter()
+        .filter(|version| u64::from(version.number) > after)
         .map(|version| wire_artifact(&listing.artifact, version))
         .collect::<Result<Vec<_>, _>>()?;
     let names = person_names(state, session, artifact_people(&versions)).await;
@@ -2220,11 +2228,13 @@ pub(super) async fn artifact_read(
             .ok_or(ConversationError::ArtifactNotFound)?;
         return Ok(success(frame_id, &ArtifactGetResult { artifact, change }));
     }
+    let (versions, complete) = fit(versions, usize::MAX, LISTED_ROOM_BYTES);
     Ok(success(
         frame_id,
         &ArtifactVersionsResult {
             artifact_id: artifact.to_string(),
             versions,
+            more: !complete,
             change,
         },
     ))

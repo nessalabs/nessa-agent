@@ -50,6 +50,12 @@ impl TokenLimits {
             max_output,
         })
     }
+    /// The most input tokens that leave room for an answer of `reserved` tokens.
+    /// `None` when the model writes no such answer, or no input would fit beside it.
+    pub fn input_beside(self, reserved: u32) -> Option<u32> {
+        (reserved <= self.max_output && reserved < self.max_context_window)
+            .then(|| self.max_context_window - reserved)
+    }
     /// Percentage of this instance's maximum context window occupied by the supplied tokens.
     pub fn context_usage_percent(self, used_tokens: u64) -> f64 {
         used_tokens as f64 / f64::from(self.max_context_window) * 100.0

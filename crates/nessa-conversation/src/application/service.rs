@@ -12,7 +12,6 @@ use self::records::SelectionHeld;
 use super::background_tasks::BackgroundTarget;
 use super::metadata_target::load_conversation;
 use super::session_key::conversation_session;
-use super::source_permits::SourcePermits;
 use super::AskedOf;
 use super::{
     app_reviews::{AppReviews, ReviewAnswerer, Taken},
@@ -24,12 +23,12 @@ use super::{
     provider_sessions::ProviderSessionErasers,
     retries::{Claim, DeletionRetries, Waiting},
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
-    AgentToolAudit, ConversationAccessPolicyEvaluator, ConversationAttachments,
-    ConversationCreationAudit, ConversationDeletionAudit, ConversationError,
-    ConversationFileLinkAudit, ConversationListing, ConversationModeAudit, ConversationModeRequest,
-    ConversationModeRequestState, ConversationRepository, ConversationSummaries,
-    ConversationTurnOriginAudit, DeletionFailures, ListedConversation, OwnerAccess, PairedAccess,
-    PairedParty, Reader, RuntimeReadiness, StopFailure, SubmittedMessage,
+    ConversationAccessPolicyEvaluator, ConversationAttachments, ConversationCreationAudit,
+    ConversationDeletionAudit, ConversationError, ConversationFileLinkAudit, ConversationListing,
+    ConversationModeAudit, ConversationModeRequest, ConversationModeRequestState,
+    ConversationRepository, ConversationSummaries, ConversationTurnOriginAudit, DeletionFailures,
+    ListedConversation, OwnerAccess, PairedAccess, PairedParty, Reader, RuntimeReadiness,
+    StopFailure, SubmittedMessage,
 };
 use crate::application::ConversationAgentSwitch;
 use crate::domain::{Conversation, ConversationDeletion, ToolSource};
@@ -49,12 +48,11 @@ use nessa_agent_domain::agent_execution::{
     executions::{AgentSource, ExecutionId, Initiation, Initiator, InvocationStage},
     leases::{LeaseCleanup, LeaseEndCause, SandboxProfiles},
     prompts::{McpAppSource, MessageSender},
-    sessions::SessionId,
 };
 use nessa_agent_engine::agent_execution::agents::Agent;
 use nessa_agent_ports::agent_execution::{
     agents::{AgentError, AttachmentFailure, AttachmentFailureCode, AttachmentPhase},
-    commands::{CreationStorage, CreationTaskFault},
+    commands::CreationTaskFault,
     executions::{ExecutionAudit, ExecutionUpdate},
     permissions::{ActionContext, PermissionRules},
     providers::{AgentProvider, ApprovalMode as ProviderApprovalMode, ProviderIdentity},
@@ -69,7 +67,6 @@ use nessa_projection::{
 };
 use nessa_protocol::product_contract::generated::MAX_MCP_MESSAGE_BYTES;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
-use nessa_session_view::fence_capture::FenceCapture;
 use nessa_session_view::view::{
     ConversationAgentExit, ConversationAttachmentEvidenceFailure,
     ConversationAttachmentEvidenceFailureCode, ConversationDisposition, ConversationLifecycle,
@@ -161,7 +158,7 @@ use std::{
     panic::AssertUnwindSafe,
     pin::Pin,
     sync::{
-        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, OnceLock,
     },
     time::Duration,
@@ -183,10 +180,7 @@ pub use tools::workspace_windows::{
 };
 
 use tokio::{
-    sync::{
-        oneshot, watch, Mutex, Notify, OnceCell, OwnedMutexGuard, OwnedRwLockWriteGuard, RwLock,
-        Semaphore,
-    },
+    sync::{watch, Mutex, Notify, OnceCell, OwnedMutexGuard, OwnedRwLockWriteGuard, RwLock},
     task::JoinHandle,
 };
 
@@ -1133,20 +1127,15 @@ impl Slot {
     }
 }
 struct Inner {
-    input_file_slots: Arc<Semaphore>,
     input_files: Option<Arc<super::InputFileDelivery>>,
     workspace: Option<String>,
     /// Every agent this server can start, and which of them a creation that
     /// names none is made on.
     agents: ConversationAgents,
     storage: Arc<dyn SessionStorage>,
-    message_commit_clock: Arc<dyn MessageCommitClock>,
     metadata: Arc<dyn ConversationRepository>,
-    creation_audit: Arc<dyn ConversationCreationAudit>,
     mode_audit: Arc<dyn ConversationModeAudit>,
     file_link_audit: Arc<dyn ConversationFileLinkAudit>,
-    turn_origin_audit: Arc<dyn ConversationTurnOriginAudit>,
-    deletion_audit: Arc<dyn ConversationDeletionAudit>,
     attachments: Option<Arc<dyn ConversationAttachments>>,
     summaries: Arc<dyn ConversationSummaries>,
     listing: Arc<dyn ConversationListing>,
@@ -1155,86 +1144,15 @@ struct Inner {
     /// commands, creation decisions)
     /// and what it is still owed, in one record behind one lock.
     records: records::ConversationRecords,
-    /// Who is asked to delete an agent's own record of a provider session.
-    provider_sessions: ProviderSessionErasers,
     deletion_budgets: ConversationDeletionBudgets,
     /// Where agents run; every opening is leased from it.
     environment: Environments,
     clock: Arc<dyn Clock>,
-    /// Acknowledges a source turn's delegation decision before target work.
-    agent_tool_audit: OnceLock<Arc<dyn AgentToolAudit>>,
-    voice_lease: OnceLock<Arc<dyn super::VoiceLeaseAuthority>>,
-    decision_helper_hook: OnceLock<Arc<dyn DecisionHelperHook>>,
-    rule_changes: tokio::sync::broadcast::Sender<RuleChangeNotice>,
-    connector_use_audit: OnceLock<Arc<dyn crate::application::ConnectorUseAudit>>,
-    /// Records each change made from Settings before it is reported.
-    /// Unbound refuses those changes.
-    settings_audit: OnceLock<Arc<dyn super::SettingsAudit>>,
-    /// Fetches restored history before a serving session is opened, so a send
-    /// cannot create an empty stream that a later fetch then refuses to replace.
-    before_open: OnceLock<Arc<dyn OpenPreparation>>,
-    /// Physical source admission owners retain their slot after response loss.
-    agent_tool_admissions: Arc<SourcePermits>,
-    /// What each person's open desktop windows show, for their agents.
-    workspace_windows: Arc<super::WorkspaceWindows>,
-    /// Where each open conversation's agent works, for a Run in it.
-    workplaces: tools::terminals::AgentWorkplaces,
-    /// What changed in each conversation's repository; unbound, every
-    /// changes call is refused as unavailable.
-    changes: OnceLock<Arc<nessa_changes::application::ChangesService>>,
-    /// Acknowledges each person's changes decision before it is served.
-    /// Unbound refuses every changes command.
-    changes_audit: OnceLock<Arc<dyn super::ChangesAudit>>,
-    /// Where each window change is recorded; unbound, every change is refused.
-    window_control_audit: OnceLock<Arc<dyn super::WindowControlAudit>>,
-    browser_reads: OnceLock<tools::browser_reads::BrowserReadBinding>,
-    agent_pages: OnceLock<Arc<dyn super::AgentPages>>,
-    /// Agent sends waiting to report their thread's finished turn.
-    thread_reports: sending::thread_reports::ThreadReports,
     ownership: OnceLock<creating::owned_threads::Ownership>,
     thread_admission: Arc<Mutex<()>>,
-    ownership_preparations: Mutex<HashMap<SessionId, creating::owned_threads::PendingPreparation>>,
 
-    background_tasks: OnceLock<Arc<sending::background_tasks::BackgroundTasks>>,
-    /// Where channels, and which conversation is in which, are kept.
-    channels: moving::channels::ChannelBinding,
-    /// How agents talk; unbound, no agent is told a style.
-    reply_styles: creating::reply_styles::ReplyStyleBinding,
-    /// Held across a channel coordinator switch's read, audit and write.
-    channel_switches: tokio::sync::Mutex<()>,
-    /// One-shot continuations after a provider usage limit.
-    scheduled_messages: OnceLock<Arc<dyn sending::scheduled_messages::ScheduledMessageStore>>,
-    artifact_store: OnceLock<publishing::artifacts::BoundArtifacts>,
-    live_docs: OnceLock<Arc<nessa_docs::application::LiveDocs>>,
-    publishing: tokio::sync::Semaphore,
     /// Where telemetry goes. Unbound, or bound off, emits nothing.
     telemetry: OnceLock<nessa_telemetry::Telemetry>,
-    /// What each credential was issued to, for telling which device sent a
-    /// turn. Unbound reads every device as unknown.
-    credential_devices: OnceLock<Arc<dyn nessa_auth::application::pairing::CredentialDeviceSource>>,
-    browser_acts: OnceLock<Arc<tools::browser_act::BrowserActs>>,
-    /// The one read of group membership, for lists of work a group owns.
-    /// Unbound, a person reaches only their own.
-    group_closure: OnceLock<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
-    app_reaches: OnceLock<Arc<dyn nessa_auth::application::app_credential::AppReaches>>,
-    team_profiles: OnceLock<crate::application::agent_profiles::TeamProfiles>,
-    resource_shares: OnceLock<Arc<dyn crate::application::ResourceShares>>,
-    org_links: OnceLock<Arc<dyn crate::application::OrgLinkStore>>,
-    issue_shares: OnceLock<Arc<dyn crate::application::IssueShareAdmission>>,
-    /// Every share write takes the write side; every check of a person a
-    /// share lets use a chat takes the read side, with the registry's steady
-    /// side first, and starts what it admits before letting go
-    /// (`shared_use`).
-    share_guard: Arc<tokio::sync::RwLock<()>>,
-    /// The registry held still across such a check. Unbound, no group
-    /// membership can change anyway.
-    registry_fence: OnceLock<Arc<dyn nessa_auth::application::ports::RegistryFence>>,
-    /// The share rows that reach a chat, for the end times its shared turns
-    /// rest on. The policy reads them itself for every decision.
-    share_rows: OnceLock<Arc<dyn nessa_auth::application::resource_shares::ShareRows>>,
-    /// Woken when a shared turn starts or the registry moves, so the turns
-    /// shares started are asked again (`shared_use::settle_shared_turns`).
-    shared_turns: Arc<Notify>,
     /// Written for every change of owner, a channel's with all its
     /// conversations as one: two transfers never interleave, and a
     /// conversation made in a channel follows the owner the channel has once
@@ -1242,50 +1160,13 @@ struct Inner {
     /// store keeps under a channel's project (`owners_steady`), so a
     /// transfer's check of that work and its move are one step.
     owner_moves: OwnerMoves,
-    /// Stores that keep work under a channel's project for its owner.
-    channel_work: OnceLock<moving::group_owners::ChannelWorkStores>,
-    /// Where each settled turn's sign-in outcome goes. Unbound reports nothing.
-    sign_in_reports: OnceLock<Arc<dyn super::sign_in_reports::AgentSignInReports>>,
-    /// Cedar for the gateway usage-limit preference. Unbound refuses the change.
-    preference_policy:
-        OnceLock<Arc<dyn super::usage_limit_policy::UsageLimitPreferencePolicyEvaluator>>,
-    /// Wakes the continuation loop when a row is accepted or the preference changes.
-    schedule_wakeup: Arc<Notify>,
-    /// Wakes auto-pick when an ask is kept, paused or resumed, or an owner's
-    /// decision settings change (`auto_picks.rs`).
-    auto_pick_wakeup: Notify,
-    screening_wakeup: Notify,
-    owed_helper_turns_wakeup: Notify,
     helper_creation: tokio::sync::Mutex<()>,
-    /// Asks auto-pick could not send, with when to try again and how many
-    /// tries failed: kept here only, so a restart tries each at once.
-    auto_pick_failures: std::sync::Mutex<HashMap<String, (u64, u32)>>,
-    /// One open `decision` span per waiting ask (`decision_traces.rs`).
-    decision_traces: reviewing::decision_traces::DecisionTraces,
-    /// Settlement plans that did not commit. The schedule database holds the
-    /// same debt when it accepted the write. This map is the copy written
-    /// when that write failed, so this process still retries it. A crash
-    /// drops it; the next start's catch-up plans every owner.
-    reconcile_retry_owed: std::sync::Mutex<HashMap<String, (u32, u64)>>,
-    /// A submit or an outcome whose retry row did not commit. Keyed by
-    /// execution id. The same backoff as a reconcile debt. A crash drops it;
-    /// the submitting row is still due, and the next pass records the retry.
-    submit_retry_owed: std::sync::Mutex<HashMap<String, (u32, u64)>>,
     /// Decides every command's admission to a conversation.
     access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
     limits: ConversationLimits,
     conversations: Mutex<HashMap<ConversationId, Arc<Slot>>>,
-    /// Places held by creations between their capacity check and their slot:
-    /// a creation writes its metadata and audit in between, so two creations
-    /// of different conversations at the last place must not both pass the
-    /// check and one then be refused after it was saved. Taken only under the
-    /// `conversations` lock, and counted by every capacity check there.
-    creating: AtomicUsize,
     retirement: OnceLock<ActionContext>,
     admission: Arc<RwLock<()>>,
-    /// Releases the admission a drain holds closed (`server.drain`), while
-    /// one does.
-    drain: std::sync::Mutex<Option<oneshot::Sender<()>>>,
     // Counts stop passes, bumped the moment one is decided and before it waits
     // for anything. An opening parked waiting for the runtime has to learn about
     // teardown from something other than the lock it is blocking, and a count
@@ -1299,64 +1180,31 @@ struct Inner {
     // (`a_desktop_stop_leaves_a_delete_asking_its_agent_alone`,
     // `a_shutdown_ends_a_delete_waiting_to_stop_or_to_lease_and_it_is_left_unfinished`).
     retired: watch::Sender<bool>,
-    /// Deletions this run left unfinished for a reason that can change while
-    /// it runs, carried on by it.
-    retries: Arc<DeletionRetries>,
-    /// Permits for asking agents about their own record of a session.
-    agents_asked: Arc<Semaphore>,
     /// Where a view finds the UI an MCP call's tool declared.
     tool_uis: Arc<dyn McpToolUis>,
-    /// What an MCP App's calls go through; `None` with no MCP servers.
-    mcp_apps: Option<McpAppPorts>,
     /// Wakes view subscriptions when a live fact of a view changes; committed
     /// records wake them through the SDK's own watch.
     live_changes: Arc<LiveChanges>,
-    /// MCP App calls running, across every caller: each holds one of these
-    /// on its own task until that task ends, so a caller that goes and comes
-    /// back cannot leave calls running past the bound.
-    app_calls: Arc<Semaphore>,
-    /// Principal command receipts. Composition binds the shared record runtime.
-    /// Absent storage refuses command admission rather than skipping the receipt.
-    commands: Arc<OnceLock<Arc<dyn CreationStorage>>>,
-    /// The share grants a waiting note's author is checked against before a
-    /// turn takes it. Composition binds the gateway's table; without one, a
-    /// grant's note is never checked and waits, and an owner's is taken.
-    note_authors: Arc<OnceLock<Arc<dyn super::ShareGrants>>>,
-    /// The host's gate for the notes it marks (`host_notes`).
-    note_gate: Arc<OnceLock<Arc<dyn HostNoteGate>>>,
-    /// Where a conversation that may have unfinished turns is marked
-    /// (`resumption`). Unbound, nothing is marked or resumed.
-    unfinished_turns: OnceLock<Arc<dyn super::UnfinishedTurns>>,
-    /// The marks as they were read once after this start, into `records`:
-    /// by resumption, or by a principal's gate first if it is used sooner
-    /// (`resumption::load_unfinished_marks`).
-    loaded_marks: tokio::sync::OnceCell<sending::resumption::LoadedMarks>,
-    /// How long a failure's retry waits (`resumption`), bound with the marks.
-    failure_backoff: OnceLock<sending::resumption::FailureBackoff>,
-    /// Woken when a failure retry is scheduled, so the retry loop waits for
-    /// the new earliest one.
-    retry_scheduled: tokio::sync::Notify,
     /// What checks a Drive grant's tools. Composition binds it; until then
     /// no Drive turn is admitted (`drive_policy_unenforceable`).
     drive: Arc<OnceLock<DriveTools>>,
     /// This computer's directory grants (`bind_directory_access`).
     directory: Arc<OnceLock<Arc<super::DirectoryAccess>>>,
-    directory_files: OnceLock<Arc<dyn super::DirectoryFiles>>,
-    folder_files: OnceLock<Arc<dyn super::FolderFiles>>,
-    app_holdings: OnceLock<Arc<dyn super::AppHoldings>>,
-    named_file_nudges: OnceLock<Arc<dyn super::NamedFileNudgeAudit>>,
     /// What getting each conversation's cloud machine ready is doing
     /// (`bind_setup_steps`); unbound, no view lists any.
     setup: OnceLock<Arc<super::SetupSteps>>,
     /// Remembered permission rules. Unbound, no turn is offered a remember
     /// choice and no review is answered by a rule.
     permission_rules: Arc<OnceLock<Arc<dyn PermissionRules>>>,
-    /// The deletion inventory, asked after a tombstone commits. Unbound, a
-    /// delete still fences and finishes; the inventory is unchanged.
-    fence_capture: Arc<OnceLock<Arc<dyn FenceCapture>>>,
-    /// Governed principals' gates: what each keeps and runs, and whether it
-    /// is fenced (`principals`).
-    principals: sharing::principals::Principals,
+    creating: creating::CreatingState,
+    sending: sending::SendingState,
+    tools: tools::ToolsState,
+    reviewing: reviewing::ReviewingState,
+    sharing: sharing::SharingState,
+    moving: moving::MovingState,
+    ending: ending::EndingState,
+    reading: reading::ReadingState,
+    publishing: publishing::PublishingState,
 }
 /// Fetches one conversation's restored history before its serving session exists.
 pub trait OpenPreparation: Send + Sync {
@@ -1805,113 +1653,47 @@ impl ConversationService {
         }
         Ok(Self {
             inner: Arc::new(Inner {
-                input_file_slots: Arc::new(Semaphore::new(16)),
                 workspace,
                 input_files,
                 agents,
                 storage,
-                message_commit_clock,
                 metadata,
-                creation_audit,
                 mode_audit,
                 file_link_audit,
-                turn_origin_audit,
-                deletion_audit,
                 attachments,
                 summaries,
                 listing,
                 records: Default::default(),
-                provider_sessions,
                 deletion_budgets,
                 environment,
                 clock,
-                agent_tool_audit: OnceLock::new(),
-                voice_lease: OnceLock::new(),
-                decision_helper_hook: OnceLock::new(),
-                rule_changes: tokio::sync::broadcast::channel(64).0,
-                connector_use_audit: OnceLock::new(),
-                before_open: OnceLock::new(),
-                settings_audit: OnceLock::new(),
-                agent_tool_admissions: Arc::new(SourcePermits::new(
-                    super::MAX_AGENT_TOOL_ADMISSIONS,
-                )),
-                workspace_windows: super::WorkspaceWindows::new(),
-                workplaces: Default::default(),
-                changes: OnceLock::new(),
-                changes_audit: OnceLock::new(),
-                window_control_audit: OnceLock::new(),
-                browser_reads: OnceLock::new(),
-                agent_pages: OnceLock::new(),
-                thread_reports: Default::default(),
                 ownership: OnceLock::new(),
                 thread_admission: Arc::new(Mutex::new(())),
-                ownership_preparations: Mutex::new(HashMap::new()),
-                background_tasks: OnceLock::new(),
-                channels: Default::default(),
-                reply_styles: Default::default(),
-                channel_switches: tokio::sync::Mutex::new(()),
-                scheduled_messages: OnceLock::new(),
-                artifact_store: OnceLock::new(),
-                live_docs: OnceLock::new(),
-                publishing: tokio::sync::Semaphore::new(publishing::publish_file::MAX_PUBLISHES),
-                credential_devices: OnceLock::new(),
-                browser_acts: OnceLock::new(),
-                group_closure: OnceLock::new(),
-                app_reaches: OnceLock::new(),
-                team_profiles: OnceLock::new(),
-                resource_shares: OnceLock::new(),
-                org_links: OnceLock::new(),
-                issue_shares: OnceLock::new(),
-                share_guard: Arc::new(tokio::sync::RwLock::new(())),
-                registry_fence: OnceLock::new(),
-                share_rows: OnceLock::new(),
-                shared_turns: Arc::new(Notify::new()),
                 owner_moves: Default::default(),
-                channel_work: OnceLock::new(),
                 telemetry: OnceLock::new(),
-                preference_policy: OnceLock::new(),
-                sign_in_reports: OnceLock::new(),
-                schedule_wakeup: Arc::new(Notify::new()),
-                auto_pick_wakeup: Notify::new(),
-                screening_wakeup: Notify::new(),
-                owed_helper_turns_wakeup: Notify::new(),
                 helper_creation: tokio::sync::Mutex::new(()),
-                auto_pick_failures: std::sync::Mutex::default(),
-                decision_traces: reviewing::decision_traces::DecisionTraces::default(),
-                reconcile_retry_owed: std::sync::Mutex::default(),
-                submit_retry_owed: std::sync::Mutex::default(),
                 access_policy,
                 limits,
                 conversations: Mutex::new(HashMap::new()),
-                creating: AtomicUsize::new(0),
                 retirement: OnceLock::new(),
                 admission: Arc::new(RwLock::new(())),
-                drain: std::sync::Mutex::new(None),
                 stops: watch::channel(0).0,
                 retired: watch::channel(false).0,
-                agents_asked: Arc::new(Semaphore::new(MAX_AGENTS_ASKED_AT_ONCE)),
-                retries: Arc::new(DeletionRetries::default()),
                 tool_uis,
-                mcp_apps,
                 live_changes: Arc::default(),
-                app_calls: Arc::new(Semaphore::new(tools::app_calls::MAX_APP_CALLS)),
-                commands: Arc::new(OnceLock::new()),
-                note_authors: Arc::new(OnceLock::new()),
-                note_gate: Arc::new(OnceLock::new()),
-                unfinished_turns: OnceLock::new(),
-                loaded_marks: tokio::sync::OnceCell::new(),
-                failure_backoff: OnceLock::new(),
-                retry_scheduled: tokio::sync::Notify::new(),
                 drive: Arc::new(OnceLock::new()),
                 directory: Arc::new(OnceLock::new()),
-                directory_files: OnceLock::new(),
-                folder_files: OnceLock::new(),
-                app_holdings: OnceLock::new(),
-                named_file_nudges: OnceLock::new(),
                 setup: OnceLock::new(),
                 permission_rules: Arc::new(OnceLock::new()),
-                fence_capture: Arc::new(OnceLock::new()),
-                principals: sharing::principals::Principals::default(),
+                creating: creating::CreatingState::new(message_commit_clock, creation_audit),
+                sending: sending::SendingState::new(turn_origin_audit),
+                tools: tools::ToolsState::new(mcp_apps),
+                reviewing: reviewing::ReviewingState::new(),
+                sharing: sharing::SharingState::new(),
+                moving: moving::MovingState::new(),
+                ending: ending::EndingState::new(deletion_audit, provider_sessions),
+                reading: reading::ReadingState::new(),
+                publishing: publishing::PublishingState::new(),
             }),
         })
     }
@@ -2687,10 +2469,6 @@ mod stop_release_tests;
 mod opening_diagnostics_tests;
 
 #[cfg(test)]
-#[path = "../../tests/conversation/deletion.rs"]
-mod deletion_tests;
-
-#[cfg(test)]
 #[path = "../../tests/conversation/principals.rs"]
 mod principal_tests;
 
@@ -2709,10 +2487,6 @@ mod nudge_id_tests;
 #[cfg(test)]
 #[path = "../../tests/conversation/model_changes.rs"]
 mod model_change_tests;
-
-#[cfg(test)]
-#[path = "../../tests/conversation/shared_reads.rs"]
-mod shared_reads_tests;
 
 pub struct ObservationPage {
     pub cursor: Option<ConversationObservationCursor>,

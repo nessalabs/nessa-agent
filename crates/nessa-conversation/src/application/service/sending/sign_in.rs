@@ -13,7 +13,7 @@ impl ConversationService {
         snapshot: Option<&SessionSnapshot>,
         execution: &str,
     ) {
-        let Some(reports) = self.inner.sign_in_reports.get() else {
+        let Some(reports) = self.inner.sending.sign_in_reports.get() else {
             return;
         };
         let Some(invocation) = snapshot.and_then(|snapshot| {
@@ -41,7 +41,7 @@ impl ConversationService {
         &self,
         reports: std::sync::Arc<dyn crate::application::sign_in_reports::AgentSignInReports>,
     ) {
-        let _ = self.inner.sign_in_reports.set(reports);
+        let _ = self.inner.sending.sign_in_reports.set(reports);
     }
 }
 

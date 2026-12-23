@@ -3,9 +3,10 @@ use std::sync::Arc;
 
 use base64::Engine as _;
 use nessa_account_key::application::{Holding, Over};
-use nessa_account_key::domain::{has_hex, DEVICE_PREFIX};
+use nessa_account_key::domain::has_hex;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_cloud_sealing::DEVICE_PREFIX;
 use nessa_conversation::application::artifact_kind;
 use nessa_copies::application::{
     ArtifactCopyState as CopyState, ChangeProblem, Copies, CopiesState as State,

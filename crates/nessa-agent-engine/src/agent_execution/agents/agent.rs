@@ -6,7 +6,8 @@ use super::{
         AttachmentAttemptFailure, AttachmentEvidenceTransition, AttachmentFailureSource,
     },
     audit_observation::AuditObserver,
-    lifecycle::{SessionLifecycle, WorkPermit},
+    lifecycle::{SessionLifecycle, Stopped, WorkPermit},
+    live_events::{LiveEvents, TurnFeed},
     scheduling::{ActiveInvocation, Scheduler},
 };
 use crate::agent_execution::agents::{
@@ -32,8 +33,8 @@ use crate::agent_execution::providers::{
     AgentProvider, ApprovalMode, CleanupReport, CloseOutcome, ExecutionEventStream,
     ExecutionReportSource, ModelConfiguration, ObservationFailure, ObservationFailureCause,
     OperationCapabilities, ProviderExecutionReply, ProviderIdentity, ProviderOperationFailure,
-    ProviderOperationResult, ProviderSession, ProviderSessionState, SessionCloseRequest,
-    SessionConfigurationKind,
+    ProviderOperationResult, ProviderOperationStage, ProviderSession, ProviderSessionState,
+    SessionCloseRequest, SessionConfigurationKind,
 };
 use crate::agent_execution::sessions::{
     AttachmentOpenFailureSource, HandoffId, InvocationCancellationEvent, MessageCommitSleep,
@@ -452,7 +453,7 @@ pub(super) struct Inner {
     /// True while a permission-review hook thread has not returned. A later
     /// review is refused immediately as busy, so blocking threads stay bounded.
     permission_hook_running: Arc<AtomicBool>,
-    updates: broadcast::Sender<ExecutionEvent>,
+    updates: LiveEvents,
     pub(super) reorder: Mutex<()>,
     pub(super) scheduler: Mutex<Scheduler>,
     pub(super) decline_attempts: super::resumption::DeclineAttempts,
@@ -1252,7 +1253,6 @@ impl Agent {
             session_manager.id().clone(),
             audit.clone(),
         );
-        let (updates, _) = broadcast::channel(256);
         Ok(Self {
             inner: Arc::new(Inner {
                 instance_id: uuid::Uuid::new_v4().to_string(),
@@ -1267,7 +1267,7 @@ impl Agent {
                 scheduler: Mutex::new(Scheduler::new()),
                 decline_attempts: super::resumption::DeclineAttempts::default(),
                 lifecycle,
-                updates,
+                updates: LiveEvents::new(),
             }),
         })
     }
@@ -1580,6 +1580,27 @@ impl Agent {
             receiver: self.inner.updates.subscribe(),
         }
     }
+    /// The live events of `turn` alone, from here on.
+    pub(crate) fn follow(&self, turn: ExecutionId) -> Arc<TurnFeed> {
+        self.inner.updates.follow(turn)
+    }
+    /// Wait until no task of this agent is left, unless a close waits for its
+    /// taken work: that one may wait for as long as somebody holds the agent.
+    pub(crate) async fn tasks_ended(&self) {
+        tokio::select! {
+            () = self.inner.manager.tasks_ended() => {}
+            () = self.inner.lifecycle.drains() => {}
+        }
+    }
+    /// Why this agent takes no new work, or `None` when it does.
+    pub(crate) fn stopped(&self) -> Option<Stopped> {
+        self.inner.lifecycle.stopped()
+    }
+    /// Make the next close by a caller the last thing this agent does: it takes
+    /// no work after that. Recovery from a stop of its own goes on as before.
+    pub(crate) fn close_for_good(&self) {
+        self.inner.lifecycle.close_for_good();
+    }
     /// Execute one new input and persist its observations and backend settlement.
     /// Text streams immediately; tool/review/terminal and settlement boundaries
     /// save accumulated text. Process failure may lose text since the last save.
@@ -1771,19 +1792,23 @@ impl Agent {
                 .manager
                 .validate_observation_owner(&event)
                 .map_err(failed)?;
-            event.validate_payload_size().map_err(failed)?;
+            let lost = |error| {
+                self.inner.updates.lost(event.execution_id());
+                failed(error)
+            };
+            event.validate_payload_size().map_err(lost)?;
             self.inner
                 .manager
                 .validate_event_retention(&event)
                 .await
-                .map_err(failed)?;
+                .map_err(lost)?;
             self.inner
                 .manager
                 .event(event.clone())
                 .await
                 .map_err(AgentError::Storage)
-                .map_err(failed)?;
-            let _ = self.inner.updates.send(event);
+                .map_err(lost)?;
+            self.inner.updates.send(event);
         }
         Err(failed(AgentError::Protocol(
             "ready observation drain limit exceeded".into(),
@@ -2283,6 +2308,7 @@ impl Agent {
                                 self.inner.lifecycle.start_stop_for(work_generation, SessionCloseRequest::ExecutionFailed);
                             }
                             if let Err(error) = self.inner.manager.validate_observation_owner(&event).and_then(|()| event.validate_payload_size()) {
+                                self.inner.updates.lost(event.execution_id());
                                 let (failure, confirmed) = self.stop_after_observation_failure(error, ObservationFailureCause::ExecutionFailed).await;
                                 observation_failure = Some(failure);
                                 ended = true;
@@ -2315,6 +2341,7 @@ impl Agent {
                                 &mut pending_provider_outcome,
                                 result.is_some(),
                             ).await {
+                                self.inner.updates.lost(event.execution_id());
                                 let (failure, confirmed) = self.stop_after_observation_failure(error, ObservationFailureCause::ExecutionFailed).await;
                                 observation_failure = Some(failure);
                                 ended = true;
@@ -2358,6 +2385,7 @@ impl Agent {
                                 ).await {
                                     // Like any failed save, it ends the turn at
                                     // the top of the loop; no hook runs for it.
+                                    self.inner.updates.lost(event.execution_id());
                                     pending_save_failure.get_or_insert(error);
                                     events = attached.events.lock().await;
                                     continue;
@@ -2528,11 +2556,12 @@ impl Agent {
                                             }
                                         }
                                         if released {
-                                            let _ = self.inner.updates.send(event);
+                                            self.inner.updates.send(event);
                                         }
                                     }
                                 }
                                 Err(error) => {
+                                    self.inner.updates.lost(event.execution_id());
                                     pending_save_failure = Some(error);
                                 }
                             }
@@ -2922,10 +2951,24 @@ impl Agent {
         &self,
         answer: QuestionAnswer,
     ) -> impl Future<Output = Result<(), AgentError>> + Send + '_ {
+        let answered = self.answer_question_known(answer);
+        async { answered.await.map_err(|(error, _known)| error) }
+    }
+    /// [`Self::answer_question`], and on failure whether the question still waits:
+    /// `Pending` when the agent is known to have been sent nothing, otherwise `Unknown`.
+    pub(crate) fn answer_question_known(
+        &self,
+        answer: QuestionAnswer,
+    ) -> impl Future<Output = Result<(), (AgentError, PermissionSelectionState)>> + Send + '_ {
+        let unsent = |error| (error, PermissionSelectionState::Pending);
         let agent = self.clone();
         async move {
-            let admission = agent.accept_control()?;
-            let attached = agent.inner.lifecycle.attached_provider(&admission)?;
+            let admission = agent.accept_control().map_err(unsent)?;
+            let attached = agent
+                .inner
+                .lifecycle
+                .attached_provider(&admission)
+                .map_err(unsent)?;
             let supervisor = agent.clone();
             let control_origin = admission.control_origin();
             let waiter = CallerWaiter::QuestionAnswer(agent.inner.manager.id().clone());
@@ -2937,13 +2980,24 @@ impl Agent {
                             attached.session.answer_question(answer).await
                         })
                         .await
-                        .map_err(ProviderOperationFailure::into_error)
+                        .map_err(|failure| {
+                            let known = match failure.stage() {
+                                ProviderOperationStage::BeforeEffect => {
+                                    PermissionSelectionState::Pending
+                                }
+                                _ => PermissionSelectionState::Unknown,
+                            };
+                            (failure.into_error(), known)
+                        })
                 }),
             )
             .await
             .map_err(|_| {
                 supervisor.inner.lifecycle.block_control(control_origin);
-                AgentError::CleanupUncertain
+                (
+                    AgentError::CleanupUncertain,
+                    PermissionSelectionState::Unknown,
+                )
             })?
         }
     }

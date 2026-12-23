@@ -3,23 +3,21 @@ use std::{path::Path, sync::Arc};
 use nessa_account_key::{
     application::{AccountKeeper, AccountKeys, LockedCopies, SignedIn, World},
     infrastructure::{
-        http::HttpKeyServices, os::OsEntropy, sqlite::EncryptedStore, vault_codes::VaultCodes,
+        cloud::CloudCalls, os::OsEntropy, sqlite::EncryptedStore, vault_codes::VaultCodes,
     },
 };
 use nessa_auth::application::ports::Clock;
 use nessa_device_pairing::infrastructure::HostMachineName;
 use nessa_gateway::nessa_cloud::{
     account_key::{
-        application::{KnownDevices, ThisDevice},
-        infrastructure::{DurableAccountKeyAudit, KeyClock, ReadersOnceKnown, SignedDeviceNames},
+        application::KnownDevices,
+        infrastructure::{DurableAccountKeyAudit, KeyClock, ReadersOnceKnown},
     },
     application::HeldConnections,
-    directory::{application::NessaCloudDirectory, infrastructure::SignedDevicesHttpClient},
-    infrastructure::NessaCloudConfig,
+    directory::application::AccountDevices,
 };
 use nessa_gateway::product::AccountKeyRoutes;
 use nessa_vault::application::Vault;
-use url::Url;
 
 use super::local_auth::conversation_root;
 
@@ -27,8 +25,8 @@ pub(super) struct Inputs<'a> {
     pub(super) namespace: &'a Path,
     pub(super) vault: Arc<Vault>,
     pub(super) connections: HeldConnections,
-    pub(super) devices: Arc<SignedDevicesHttpClient>,
-    pub(super) config: &'a NessaCloudConfig,
+    pub(super) devices: Arc<dyn AccountDevices>,
+    pub(super) calls: CloudCalls,
     pub(super) clock: Arc<dyn Clock>,
     pub(super) copies: Arc<dyn LockedCopies>,
 }
@@ -38,31 +36,21 @@ pub(super) struct AccountKey {
     pub(super) keys: Arc<AccountKeys>,
     pub(super) readers: Arc<ReadersOnceKnown>,
     pub(super) signed_in: Arc<SignedIn>,
-    pub(super) base: Url,
+    pub(super) calls: CloudCalls,
     pub(super) entropy: Arc<OsEntropy>,
 }
 
-pub(super) fn compose(inputs: Inputs<'_>) -> Option<AccountKey> {
+pub(super) fn compose(inputs: Inputs<'_>) -> AccountKey {
     let Inputs {
         namespace,
         vault,
         connections,
         devices,
-        config,
+        calls,
         clock,
         copies,
     } = inputs;
     let signed_in = connections.signed_in.clone();
-    let services = match HttpKeyServices::new(config.pages_url.clone()) {
-        Ok(services) => Arc::new(services),
-        Err(problem) => {
-            tracing::error!(
-                ?problem,
-                "the account key is off this run: its HTTP client could not be built"
-            );
-            return None;
-        }
-    };
     let entropy = Arc::new(OsEntropy);
     let store = Arc::new(EncryptedStore::new(
         namespace.join("nessa-cloud").join("account-key.db"),
@@ -80,7 +68,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<AccountKey> {
         people: store.clone(),
         keys_seen: store,
         codes: Arc::new(codes.clone()),
-        services,
+        services: Arc::new(calls.clone()),
         copies,
         readers: readers.clone(),
         audit: Arc::new(DurableAccountKeyAudit::new(audit, clock.clone())),
@@ -92,24 +80,17 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<AccountKey> {
         "account_key",
         AccountKeeper::run(Arc::downgrade(&keeper)),
     ));
-    let names = SignedDeviceNames {
-        client: devices,
-        devices_url: config.devices_origin(),
-    };
-    let this = ThisDevice {
-        machine: Arc::new(HostMachineName),
-        platform: NessaCloudDirectory::platform(),
-    };
-    Some(AccountKey {
+    let machine = Arc::new(HostMachineName);
+    AccountKey {
         routes: Arc::new(AccountKeyRoutes {
             keeper,
             codes,
-            devices: Arc::new(KnownDevices::new(this, Arc::new(names), connections, clock)),
+            devices: Arc::new(KnownDevices::new(machine, devices, connections, clock)),
         }),
         keys,
         readers,
         signed_in,
-        base: config.pages_url.clone(),
+        calls,
         entropy,
-    })
+    }
 }

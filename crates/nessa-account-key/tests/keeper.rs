@@ -7,12 +7,12 @@ use std::time::Duration;
 use async_trait::async_trait;
 use nessa_account_key::application::{
     AccountKeeper, AccountKeys, Action, Change, ChangeProblem, DeviceView, Holding, KeptStore,
-    Order, Outcome, Session, SignIn, SignIns, SignedIn, Status, StatusView, StoreProblem,
+    Order, Outcome, SignIn, SignIns, SignedIn, Status, StatusView, StoreProblem,
 };
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
-use nessa_account_key::infrastructure::stand_in::{Fault, Pause, SLOWED_SECONDS};
+use nessa_account_key::infrastructure::stand_in::{sign_in_of, Fault, Pause, SLOWED_SECONDS};
+use nessa_cloud_client::DeviceToken;
 use support::{by_person, caller, halves, lets_in, numbers, order, Cloud, Device, Vault};
-use zeroize::Zeroizing;
 
 #[derive(Default)]
 struct VaultSignIn {
@@ -25,14 +25,7 @@ struct VaultSignIn {
 }
 
 fn sign_in(account: &str, device: &str) -> SignIn {
-    SignIn {
-        session: Session {
-            account: account.to_owned(),
-            device: device.to_owned(),
-        },
-        person: "person".into(),
-        token: Zeroizing::new(format!("token of {account}")),
-    }
+    sign_in_of(account, device)
 }
 
 #[async_trait]
@@ -55,6 +48,12 @@ impl SignIns for VaultSignIn {
         }
         Ok(read.map(|account| (generation, sign_in(&account, &self.device))))
     }
+
+    async fn keeps(&self, _: u64, _: &DeviceToken) -> Result<(), StoreProblem> {
+        Ok(())
+    }
+
+    fn refused(&self, _: u64, _: &DeviceToken) {}
 }
 
 struct Gateway {
@@ -165,7 +164,7 @@ async fn spec_keyrun_001_a_sign_in_that_changed_while_the_vault_was_read_is_not_
     assert_eq!(found, Ok(Some("user_2".to_owned())));
     assert_eq!(gateway.present().as_deref(), Some("user_2"));
     let held = gateway.signed_in.present().unwrap().holds().unwrap();
-    assert_eq!(held.token().as_str(), "token of user_2");
+    assert_eq!(held.pass().token().account(), "user_2");
     gateway.signs_in(None);
     assert_eq!(gateway.present(), None);
     assert_eq!(gateway.account().await, Ok(None));

@@ -86,11 +86,17 @@ impl ChannelWorkStores {
 }
 
 impl ConversationService {
+    pub(in crate::application::service) fn group_closure(
+        &self,
+    ) -> Option<&Arc<dyn GroupClosureReader>> {
+        self.inner.moving.group_closure.get()
+    }
+
     /// Bind the stores that keep work under a channel's project. A channel
     /// whose project holds any is not transferred; unbound, no channel is.
     /// A second bind is ignored.
     pub fn bind_channel_work(&self, work: ChannelWorkStores) {
-        let _ = self.inner.channel_work.set(work);
+        let _ = self.inner.moving.channel_work.set(work);
     }
 
     /// The one boundary owner moves are ordered by. Hold it steady while
@@ -117,18 +123,18 @@ impl ConversationService {
     /// Bind the one read of group membership. Unbound, a person reaches only
     /// their own work. A second bind is ignored.
     pub fn bind_group_closure(&self, groups: Arc<dyn GroupClosureReader>) {
-        let _ = self.inner.group_closure.set(groups);
+        let _ = self.inner.moving.group_closure.set(groups);
     }
 
     pub fn bind_app_reaches(&self, apps: Arc<dyn AppReaches>) {
-        let _ = self.inner.app_reaches.set(apps);
+        let _ = self.inner.moving.app_reaches.set(apps);
     }
 
     fn app_reach(
         &self,
         caller: &ConversationCaller,
     ) -> Result<Option<AppReach>, ConversationError> {
-        let Some(apps) = self.inner.app_reaches.get() else {
+        let Some(apps) = self.inner.moving.app_reaches.get() else {
             return Ok(None);
         };
         apps.reach(
@@ -160,7 +166,8 @@ impl ConversationService {
         &self,
         caller: &ConversationCaller,
     ) -> Result<PrincipalId, ConversationError> {
-        if !is_app_principal(&caller.principal_id) || self.inner.app_reaches.get().is_none() {
+        if !is_app_principal(&caller.principal_id) || self.inner.moving.app_reaches.get().is_none()
+        {
             return Ok(caller.principal_id.clone());
         }
         self.app_reach(caller)?
@@ -172,7 +179,8 @@ impl ConversationService {
         &self,
         caller: &ConversationCaller,
     ) -> Result<Option<ExtensionAppId>, ConversationError> {
-        if !is_app_principal(&caller.principal_id) || self.inner.app_reaches.get().is_none() {
+        if !is_app_principal(&caller.principal_id) || self.inner.moving.app_reaches.get().is_none()
+        {
             return Ok(None);
         }
         match self.app_reach(caller)? {
@@ -299,7 +307,7 @@ impl ConversationService {
     ) -> Result<Vec<Owner>, ConversationError> {
         let mut owners = vec![first];
         owners.extend(self.listed_for_app(caller)?);
-        let Some(groups) = self.inner.group_closure.get() else {
+        let Some(groups) = self.inner.moving.group_closure.get() else {
             return Ok(owners);
         };
         match groups.closure(&caller.organization_id, &caller.principal_id) {
@@ -453,6 +461,7 @@ impl ConversationService {
                 if from != to {
                     let work = self
                         .inner
+                        .moving
                         .channel_work
                         .get()
                         .ok_or(ChannelError::Unavailable)?;

@@ -115,7 +115,7 @@ impl ConversationService {
         }
         let folders = self.copy_folders()?;
         let key = copy_key(caller, id);
-        let _one_at_a_time = self.inner.channel_switches.lock().await;
+        let _one_at_a_time = self.inner.moving.channel_switches.lock().await;
         nessa_telemetry::blocking(move || folders.receive(&key, &folder, &chunk))
             .await
             .map_err(|_| ChannelError::Unavailable)?

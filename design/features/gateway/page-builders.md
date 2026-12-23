@@ -133,7 +133,8 @@ The orders of steps are on two state pages:
 - **PAGEBUILD-019**: The stand-in for Nessa pages and the adapter that builds each HTTP request pass the same tests, with answers that are slow, lost, refused and malformed.
   Required scenarios: same-answers, lost-answers, malformed-answers
 
-- **PAGEBUILD-024**: One request works for one sign-in from start to end, and holds its pass ([KEYRUN-013](account-key-connection.md)). After signing out it sends nothing more, also when somebody else signs in meanwhile. The next request works for whoever is signed in then.
+- **PAGEBUILD-024**: One request works for one sign-in from start to end, and holds its pass ([KEYRUN-013](account-key-connection.md)). After signing out it sends nothing more, also when somebody else signs in meanwhile. The next request works for whoever is signed in then. The sign-in is opened once, and the download, the record of whose page it is, a release that is made, the keys of a private page and the page in the answer all use that one. So a page that is taken in while the sign-in changes is never filed for the next person.
+  Required scenarios: one-request-never-works-for-two-sign-ins, nobody-signed-in-opens-nothing, a-page-is-filed-for-the-person-who-asked, the-gate-asks-as-the-sign-in-that-publishes, every-part-uses-the-sign-in-that-was-opened, someone-else-signs-in-during-the-download, someone-else-signs-in-during-a-removal, keys-work-only-for-the-sign-in-of-the-request, signing-out-waits-for-the-keys
 
 ## Bounds
 

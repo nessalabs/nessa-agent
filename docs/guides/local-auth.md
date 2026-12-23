@@ -342,9 +342,9 @@ gateway listens on a network address it announces itself as
 the desktop's code.
 
 Enrolled desktop peer gateways with a native listener can use LivePage over
-direct TCP or the configured native relay. The follower first asks for support
-on its authenticated grant subscription and uses the ordinary Product path
-when support is absent. Set `"desktopLiveRecord": false` on the follower or
+direct TCP or the configured native relay. The follower asks when a
+conversation is selected and uses the ordinary Product path when the origin
+refuses. Set `"desktopLiveRecord": false` on the follower or
 `"recordCarrier": false` on the origin in the existing `native` section and
 restart that gateway to roll back.
 

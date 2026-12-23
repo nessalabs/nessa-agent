@@ -385,12 +385,6 @@ pub struct ChannelBinding {
     home_boxes: std::sync::OnceLock<Arc<dyn HomeBoxes>>,
 }
 
-impl ChannelBinding {
-    pub(in crate::application::service) fn store(&self) -> Option<&Arc<dyn ChannelStore>> {
-        self.store.get()
-    }
-}
-
 /// A channel id made from its owner, the owner's kind included, and the
 /// request id, so a retried creation names the same channel, and the same
 /// folder, every time.
@@ -444,6 +438,7 @@ impl ConversationService {
     ) -> Result<Option<Channel>, ChannelError> {
         let store = self
             .inner
+            .moving
             .channels
             .store
             .get()
@@ -457,13 +452,13 @@ impl ConversationService {
     /// Keep channels in `store`, and check and make their folders with
     /// `folders`. Unbound, only the default channel exists.
     pub fn bind_channels(&self, store: Arc<dyn ChannelStore>, folders: Arc<dyn ChannelFolders>) {
-        let _ = self.inner.channels.store.set(store);
-        let _ = self.inner.channels.folders.set(folders);
+        let _ = self.inner.moving.channels.store.set(store);
+        let _ = self.inner.moving.channels.folders.set(folders);
     }
 
     /// Where changes made from Settings are recorded before they are reported.
     pub fn bind_settings_audit(&self, audit: Arc<dyn SettingsAudit>) {
-        let _ = self.inner.settings_audit.set(audit);
+        let _ = self.inner.moving.settings_audit.set(audit);
     }
 
     /// Commit `record`; unbound, nothing is recorded and the change is refused.
@@ -473,6 +468,7 @@ impl ConversationService {
     ) -> Result<(), ConversationError> {
         let audit = self
             .inner
+            .moving
             .settings_audit
             .get()
             .ok_or(ConversationError::Audit)?;
@@ -523,13 +519,13 @@ impl ConversationService {
     }
 
     pub(in crate::application::service) fn channel_store(&self) -> Option<&Arc<dyn ChannelStore>> {
-        self.inner.channels.store.get()
+        self.inner.moving.channels.store.get()
     }
 
     pub(in crate::application::service) fn channel_folders(
         &self,
     ) -> Option<Arc<dyn ChannelFolders>> {
-        self.inner.channels.folders.get().cloned()
+        self.inner.moving.channels.folders.get().cloned()
     }
 
     /// Whether the policy lets `caller` take `action` on `resource`.
@@ -590,8 +586,8 @@ impl ConversationService {
             },
         )?;
         let (Some(store), Some(folders)) = (
-            self.inner.channels.store.get().cloned(),
-            self.inner.channels.folders.get().cloned(),
+            self.inner.moving.channels.store.get().cloned(),
+            self.inner.moving.channels.folders.get().cloned(),
         ) else {
             return Err(ChannelError::NotConfigured);
         };
@@ -945,7 +941,7 @@ impl ConversationService {
         }
         let store = self.channel_store().ok_or(ChannelError::Forbidden)?;
         // One switch at a time, so each records what it switched from.
-        let _switch = self.inner.channel_switches.lock().await;
+        let _switch = self.inner.moving.channel_switches.lock().await;
         let current = match self
             .channel_for_action(caller, id, AccessAction::ChannelSettings)
             .await
@@ -1008,7 +1004,7 @@ impl ConversationService {
             return Err(ChannelError::Forbidden);
         }
         let store = self.channel_store().ok_or(ChannelError::Forbidden)?;
-        let _switch = self.inner.channel_switches.lock().await;
+        let _switch = self.inner.moving.channel_switches.lock().await;
         let current = match self
             .channel_for_action(caller, id, AccessAction::ChannelSettings)
             .await
@@ -1109,7 +1105,7 @@ impl ConversationService {
             .clone()
             .ok_or(ChannelError::NotConfigured)?;
         let (organization, owner) = (&caller.organization_id, &person);
-        let _switch = self.inner.channel_switches.lock().await;
+        let _switch = self.inner.moving.channel_switches.lock().await;
         let current = store.default_coordinator(organization, owner).await?;
         let place = store
             .channel_place(&whose, &ChannelId::default_channel())
@@ -1167,7 +1163,7 @@ impl ConversationService {
     }
 
     pub fn bind_home_boxes(&self, boxes: Arc<dyn HomeBoxes>) {
-        let _ = self.inner.channels.home_boxes.set(boxes);
+        let _ = self.inner.moving.channels.home_boxes.set(boxes);
     }
 
     pub async fn channel_place(&self, channel: &Channel) -> Result<ChannelPlace, ChannelError> {
@@ -1223,7 +1219,7 @@ impl ConversationService {
             Some(found) => found.owner().clone(),
             None => caller.owner(),
         };
-        let _switch = self.inner.channel_switches.lock().await;
+        let _switch = self.inner.moving.channel_switches.lock().await;
         let current = store.channel_place(&owner, id).await?;
         if current.version() != expected_version {
             return Err(ChannelError::PlaceChanged);
@@ -1299,6 +1295,7 @@ impl ConversationService {
     async fn hold_home_box(&self, box_id: &PlaceBox) -> Result<HomeBoxHold, ChannelError> {
         let boxes = self
             .inner
+            .moving
             .channels
             .home_boxes
             .get()

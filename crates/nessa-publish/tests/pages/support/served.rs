@@ -1,25 +1,33 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+use async_trait::async_trait;
 use axum::{
     body::Bytes,
     extract::{Path, Query, State},
-    http::{HeaderMap, StatusCode},
+    http::StatusCode,
     response::{IntoResponse, Response},
     routing::{get, post, put},
     Router,
 };
 use nessa_account_key::{
-    application::{Session, SignIn, SignedIn},
-    infrastructure::stand_in::StandInSignIns,
+    application::SignedIn,
+    infrastructure::{
+        cloud::CloudCalls,
+        stand_in::{signs_in_at, StandInSignIns},
+    },
+};
+use nessa_cloud_client::{
+    stand_in::StandInCloud, Arrival, CloudClient, Opened, Outgoing, ServiceAddress, Transport,
+    Undelivered,
 };
 use nessa_cloud_contract::Refused;
 use nessa_publish::{
     application::PagesService,
     domain::ServiceProblem,
-    infrastructure::{stand_in::PagesStandIn, HttpPages},
+    infrastructure::{stand_in::PagesStandIn, CloudPages},
 };
 use serde::{de::DeserializeOwned, Serialize};
-use zeroize::Zeroizing;
+use tokio::sync::oneshot;
 
 type Cloud = State<Arc<PagesStandIn>>;
 type After = Query<std::collections::HashMap<String, String>>;
@@ -27,8 +35,9 @@ type After = Query<std::collections::HashMap<String, String>>;
 fn answer<Body: Serialize>(answer: Result<Body, ServiceProblem>) -> Response {
     match answer {
         Ok(body) => axum::Json(body).into_response(),
-        Err(ServiceProblem::Refused(error)) => {
-            (StatusCode::CONFLICT, axum::Json(Refused { error: *error })).into_response()
+        Err(ServiceProblem::Refused(refused)) => {
+            let error = *refused.refusal;
+            (StatusCode::CONFLICT, axum::Json(Refused { error })).into_response()
         }
         Err(_) => (StatusCode::BAD_GATEWAY, "not json").into_response(),
     }
@@ -77,22 +86,35 @@ async fn look(
     }
 }
 
-async fn signed(
-    headers: HeaderMap,
-    request: axum::extract::Request,
-    next: axum::middleware::Next,
-) -> Response {
-    if headers.get("authorization").map(|held| held.as_bytes()) != Some(b"Bearer token_1") {
-        return StatusCode::UNAUTHORIZED.into_response();
+struct Held {
+    cloud: StandInCloud,
+    answers: Mutex<Option<oneshot::Receiver<()>>>,
+}
+
+#[async_trait]
+impl Transport for Held {
+    async fn send(&self, request: Outgoing) -> Result<Arrival, Undelivered> {
+        let answered = self.cloud.send(request).await;
+        let waits = self.answers.lock().unwrap().take();
+        if let Some(waits) = waits {
+            let _ = waits.await;
+        }
+        answered
     }
-    next.run(request).await
+
+    async fn open(&self, request: Outgoing) -> Result<Opened, Undelivered> {
+        self.cloud.open(request).await
+    }
 }
 
-pub async fn served(cloud: Arc<PagesStandIn>) -> Arc<HttpPages> {
-    served_while_signed_in(cloud).await.0
+pub async fn served(cloud: Arc<PagesStandIn>) -> Arc<CloudPages> {
+    served_while_signed_in(cloud, None).await.0
 }
 
-pub async fn served_while_signed_in(cloud: Arc<PagesStandIn>) -> (Arc<HttpPages>, SignedIn) {
+pub async fn served_while_signed_in(
+    cloud: Arc<PagesStandIn>,
+    answers: Option<oneshot::Receiver<()>>,
+) -> (Arc<CloudPages>, SignedIn) {
     let routes = Router::new()
         .route(
             "/_api/v1/pages",
@@ -134,25 +156,20 @@ pub async fn served_while_signed_in(cloud: Arc<PagesStandIn>) -> (Arc<HttpPages>
                 },
             ),
         )
-        .layer(axum::middleware::from_fn(signed))
         .with_state(cloud);
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
-        .await
-        .unwrap();
-    let base = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let sign_in = SignIn {
-        session: Session {
-            account: "user_1".into(),
-            device: "device_1".into(),
-        },
-        person: "person_1".into(),
-        token: Zeroizing::new("token_1".to_owned()),
+    let address = ServiceAddress::read("https://cloud.example").unwrap();
+    let service = StandInCloud::routed(address.clone(), routes);
+    let sign_in = signs_in_at(&service, "user_1", "device_1");
+    let transport = Held {
+        cloud: service,
+        answers: Mutex::new(answers),
     };
+    let client = CloudClient::builder(address, transport)
+        .tries(1)
+        .build()
+        .unwrap();
     let signed_in = SignedIn::new(Arc::new(StandInSignIns::of(Some(sign_in))));
     let pass = signed_in.pass().await.unwrap().unwrap();
-    let base = base.parse().unwrap();
-    let pages = HttpPages::new(reqwest::Client::new(), base, pass);
+    let pages = CloudPages::new(CloudCalls::new(client).with(pass));
     (Arc::new(pages), signed_in)
 }

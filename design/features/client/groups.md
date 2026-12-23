@@ -58,6 +58,15 @@ Sources:
   against its digest here, because every reader needs exactly that. They end with
   the same two errors as a call. A feature takes only the ones it uses, as a port
   of its own, and turns the errors into its own words.
+- What a chat needs besides single calls stands at `client.chat`: sending one prepared
+  message, reading a review or a question that comes in ranges, answering what was
+  captured from a view, and the calls a person repeats under one request ID. The
+  panel and the desktop window need exactly the same, so neither builds its own. A
+  call that needs none of this, such as stopping a turn, stays in its group.
+- `client.chat` keeps one memory of tries that may have happened
+  ([CALL-011](calls.md)), so it is made once for each client. The class of today has another
+  memory, so a window moves its sending and its sending again together. It is on the class of
+  today only: `connect` gets it when our own windows connect with that.
 - The upload route does not say whether anything was stored, so a refused upload
   says `applied: "unknown"` until it does. The one refusal that leaves the ticket
   unspent is `temporarily_unavailable`.
@@ -92,6 +101,8 @@ Sources:
   Required scenarios: as-the-real-one, answers-the-contract
 - **GROUPS-009**: `files` hands a file or an app's page over only when it is the one named, by size and SHA-256. An upload and a page are asked for once, on the gateway the client is connected to now, and end at their time limit or when the caller leaves. A range of a held file that is refused as busy is asked again after 250, 500 and 1000 ms, and any other end of a range ends the read. Every end is an answer, a `Refusal` or a `CallFailed`. Bad arguments are refused before anything is sent.
   Required scenarios: upload-ends-once, refused-before-sending, app-page-as-described, held-file-as-named, busy-range-asked-again, on-the-gateway-of-now
+- **GROUPS-010**: `chat` sends a message exactly as it was prepared, under the IDs it was prepared with, and takes no copy of one. It hands over a review or a question only when all of it was read and it is the one asked for. An answer names the review or question it was captured from and a choice that was offered, or nothing is sent. Whether a refused answer was taken is what the gateway says of the review, and nothing else. Every end is an answer, a `Refusal` or a `CallFailed`; a prepared message, a captured target, an offered choice or a key that is not one is a `TypeError`. What else a call is given is the gateway's to refuse. A send waits the long time only when a workspace has to start, and otherwise the connection's own.
+  Required scenarios: message-as-prepared, shown-whole, answer-as-captured, review-still-waiting
 
 ## How a screen uses the calls
 
@@ -120,6 +131,8 @@ Sources:
   Experiments app is built in another repository against today's page client, so
   it is rebuilt in the same step.
 - [x] `files` (piece D) What travels as bytes, at `client.files`.
+- [x] `chat` (piece D) What a chat needs besides single calls, at `client.chat`. The
+  class of today uses the same parts.
 - [ ] `screens` (piece D) Our own screens move, and the class goes. Moved:
   shares, devices, installed apps, settings (webhooks go with their folder's rewrite),
   and sending and reading back the files of a chat.

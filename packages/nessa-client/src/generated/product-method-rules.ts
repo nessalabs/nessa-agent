@@ -690,9 +690,12 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
   },
   "peer.list": { changes: false, repeat: "safe", requestId: false },
   "remote.list": { changes: false, repeat: "safe", requestId: false },
-  "grants.subscribe": { changes: false, repeat: "safe", requestId: false },
-  "grants.page": { changes: false, repeat: "safe", requestId: false },
-  "grants.unsubscribe": { changes: false, repeat: "safe", requestId: false },
+  "grants.follow": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["follow_limit_reached"],
+  },
   "conversation.subscribe": {
     changes: false,
     repeat: "safe",

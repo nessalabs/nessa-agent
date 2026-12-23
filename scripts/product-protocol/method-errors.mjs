@@ -80,7 +80,7 @@ export const methodErrorEnums = {
   EnterpriseJoinErrorCode: enterpriseInviteMethods,
   EnterpriseAdminErrorCode: enterpriseAdminMethods,
   FolderGrantErrorCode: ["directory.share", "directory.revoke", "directory.grants"],
-  FollowErrorCode: ["agents.follow", "artifact.follow", "issue.follow"],
+  FollowErrorCode: ["agents.follow", "artifact.follow", "grants.follow", "issue.follow"],
   GithubErrorCode: ["github."],
   GroupErrorCode: ["group."],
   GuestDialErrorCode: ["guest.key", "guest.dial", "guest.hangUp"],

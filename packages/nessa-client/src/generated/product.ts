@@ -1357,6 +1357,8 @@ export interface ArtifactLibraryRow {
   artifactId: ArtifactId
   /** The file name its newest version was published under. */
   name: string
+  /** The title its newest version's first heading gives it, as plain text. Absent when its title is its name: nobody wrote a heading, or someone gave it the name. */
+  title?: string
   /** Its newest version's media type. */
   mimeType: string
   /** Its kind, from mimeType. */
@@ -1413,19 +1415,23 @@ export interface ArtifactOpenedResult {
   /** True when the mark was written; false when it would not move the caller's mark forward by artifact.opened_mark_forward, or the artifact is not listed (yet, or any more). */
   marked: boolean
 }
-/** List every version of one artifact. */
+/** List the versions of one artifact, a page at a time. */
 export interface ArtifactVersionsParams {
   /** The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out. */
   conversationId?: string
   /** The artifact. */
   artifactId: ArtifactId
+  /** Start after this version: the last one of the page before. Absent, start at the first. */
+  after?: ArtifactVersion
 }
-/** Every version of the artifact, oldest first. */
+/** One page of the versions of the artifact, oldest first. */
 export interface ArtifactVersionsResult {
   /** The artifact. */
   artifactId: ArtifactId
-  /** Its versions, oldest first; versions are dense (1, 2, 3...). */
+  /** This page's versions, oldest first; versions are dense (1, 2, 3...). Empty only when no version is later than after. */
   versions: ConversationArtifact[]
+  /** Whether later versions remain: ask again with after set to the last version here. A page has the name and title of its own moment, so after a rename only the last page's are current. */
+  more: boolean
   /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
   change: number
 }
@@ -2398,6 +2404,8 @@ export interface ConversationArtifact {
   executionId?: string
   /** The file name it was published under, for people only: it names no place on any machine. Which names are valid is the SDK's rule (ArtifactName: no `/` and no control character); only its byte bound is repeated here. */
   name: string
+  /** The title its newest version's first heading gives it, as plain text. Absent when its title is its name: nobody wrote a heading, or someone gave it the name. */
+  title?: string
   /** SHA-256 of its bytes: `sha256:` and 64 lowercase hexadecimal digits. */
   digest: string
   /** The media type it was declared as, lowercase without parameters. Which types are valid is the SDK domain's rule (MediaType); only its byte bound is repeated here. */
@@ -6088,7 +6096,7 @@ export interface PairingIntroduction {
   deviceName: string
   /** The phone's platform. */
   platform: "ios"
-  /** The phone's Nessa Cloud account key the issuer attested, as its bytes. Approval names claimedDeviceKey, never this key. */
+  /** The phone's Nessa Cloud key, as its bytes: the one its phone token names, or the signing key the account's device list names for it. Approval names claimedDeviceKey, never this key. */
   phoneKey: number[]
 }
 /** Phones waiting for the owner's Allow. A later event replaces this one; an empty list means none are waiting. */
@@ -6792,69 +6800,31 @@ export interface ConversationSubscriptionEnded {
   /** Where a view subscription resumes from: the cursor of the last view frame written or, when none was, the after it was opened with. Absent for a list, and for a view subscription opened without after that wrote no frame. */
   lastDelivered?: ConversationViewCursor
 }
-/** Where in this receiver's grant log a frame was read. */
-export interface GrantStreamCursor {
-  /** This receiver's grant log incarnation. A different one replaces the set. The empty log's incarnation is none. */
-  incarnation: string
-  /** Decimal position in this receiver's grant log. Compare positions only within one incarnation. */
-  position: string
+/** Follow what is shared with this paired gateway. A fresh start has each session shared with it now; then each grant that is given, changed or taken away. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface GrantsFollowParams {
+  followId: FollowId
+  /** The place of the last change taken. Without it, or when it no longer counts, the follow begins with a fresh start. */
+  after?: FollowPlace
 }
-/** Follow this receiver's grants. The reply comes after the first read, then grants.changed until grants.subscriptionEnded or grants.unsubscribe. One per connection. */
-export interface GrantsSubscribeParams {
-  /** The cursor of the last complete grant frame this client applied. No record behind it in the same incarnation is sent. */
-  after?: GrantStreamCursor
-  /** Ask whether this native gateway offers desktop LivePage to this enrolled peer. Absent preserves the ordinary subscription reply. */
-  requestLivePage?: boolean
-}
-/** The admitted grant subscription on this connection. */
-export interface GrantsSubscribeResult {
-  subscriptionId: ConversationSubscriptionId
-  /** When requested, whether the authenticated native peer can attempt desktop LivePage. The selected record binding still requires its own current admission. */
-  livePage?: boolean
-}
-/** Continue one incomplete grant snapshot. A grant change since that snapshot replaces it. */
-export interface GrantsPageParams {
-  subscriptionId: ConversationSubscriptionId
-  /** The snapshot the incomplete frame named. */
-  snapshotId: string
-  /** The same after the subscription was opened with. An incomplete frame does not advance it. */
-  after?: GrantStreamCursor
-}
-/** Stop the grant subscription on this connection. A frame already being written may arrive before the reply; none arrives after it. */
-export interface GrantsUnsubscribeParams {
-  subscriptionId: ConversationSubscriptionId
-}
-/** One grant commit for this receiver: added, revoked, or its epoch changed. */
-export interface GrantFrameEntry {
-  conversationId: string
-  /** True when this commit removed the grant. A tombstone. The stored capabilities are absent. */
-  absent: boolean
-  /** The capabilities that commit stored. Absent on a tombstone. */
-  capabilities?: "read" | "comment" | "use"
+/** A grant as it is stored. */
+export interface GrantHeld {
+  /** What the grant allows. */
+  capabilities: "read" | "read+comment" | "read+comment+drive"
   /** The grant epoch that commit stored. */
-  policyRevision?: string
+  policyRevision: string
 }
-/** This receiver's grant commits since after, or a replacement of the set. Apply a complete frame. Stage an incomplete one. */
-export interface GrantsChanged {
-  subscriptionId: ConversationSubscriptionId
-  cursor: GrantStreamCursor
-  /** False when this frame is a prefix cut on a grant boundary. It does not advance after. */
-  complete: boolean
-  /** True when this frame, with the pages of its snapshot, replaces the set. False when it continues the log. */
-  replaces: boolean
-  /** Set on an incomplete frame. grants.page names it, with the same after. */
-  snapshotId?: string
-  /** The commits in this frame, in log order. A complete snapshot's pages together are the set. */
-  grants: GrantFrameEntry[]
+/** One session whose grant to this gateway was given, changed or taken away. */
+export interface GrantFollowed {
+  conversationId: string
+  /** The grant as it stands. Absent when it was taken away. */
+  grant?: GrantHeld
 }
-/** Refusals of subscribe and unsubscribe beside the conversation error codes a refused first read carries. subscription_capacity: the connection's published limit is full. subscription_duplicate: this connection already follows that target. unknown_subscription: no such live subscription on this connection. cursor_ahead: after names a position past the stored history. incarnation_changed: after names another grant-log incarnation. grant_log_floor: after is older than the oldest retained grant-log record. */
+/** Refusals of subscribe and unsubscribe beside the conversation error codes a refused first read carries. subscription_capacity: the connection's published limit is full. subscription_duplicate: this connection already follows that target. unknown_subscription: no such live subscription on this connection. cursor_ahead: after names a position past the stored history. */
 export const ConversationSubscriptionErrorCode = {
   SubscriptionCapacity: "subscription_capacity",
   SubscriptionDuplicate: "subscription_duplicate",
   UnknownSubscription: "unknown_subscription",
   CursorAhead: "cursor_ahead",
-  IncarnationChanged: "incarnation_changed",
-  GrantLogFloor: "grant_log_floor",
 } as const
 export type ConversationSubscriptionErrorCode =
   (typeof ConversationSubscriptionErrorCode)[keyof typeof ConversationSubscriptionErrorCode]
@@ -10560,16 +10530,7 @@ export interface UsageSummaryResult {
   /** Present when more rows follow: pass it as cursor to read them. Absent on the last page. */
   next?: string
 }
-/** The authentication provider hint chosen in the Nessa sign-in modal. */
-export const NessaCloudProvider = {
-  Google: "google",
-  Apple: "apple",
-  Github: "github",
-  Email: "email",
-} as const
-export type NessaCloudProvider =
-  (typeof NessaCloudProvider)[keyof typeof NessaCloudProvider]
-/** The Nessa Cloud account plan tier carried in the signed admission token. */
+/** The plan of a Nessa Cloud account. */
 export const NessaCloudTier = {
   Free: "free",
   Pro: "pro",
@@ -10577,11 +10538,6 @@ export const NessaCloudTier = {
   Custom: "custom",
 } as const
 export type NessaCloudTier = (typeof NessaCloudTier)[keyof typeof NessaCloudTier]
-/** Start a Nessa Cloud sign-in attempt on a local loopback callback. */
-export interface NessaCloudSignInParams {
-  /** Optional provider hint passed to cloud.nessalabs.ai/desktop/enroll. */
-  provider?: NessaCloudProvider
-}
 /** Typed Nessa Cloud account management refusals. No code or diagnostic contains credential values. */
 export const NessaCloudErrorCode = {
   VaultLocked: "vault_locked",
@@ -10593,25 +10549,23 @@ export const NessaCloudErrorCode = {
 } as const
 export type NessaCloudErrorCode =
   (typeof NessaCloudErrorCode)[keyof typeof NessaCloudErrorCode]
-/** Secret-free Nessa Cloud account summary. */
+/** Whose Nessa Cloud account this gateway is signed in to. Holds no secret. */
 export interface NessaCloudAccount {
-  /** Stable Nessa Cloud user identifier from the signed admission token. */
-  userId: string
-  /** Optional Nessa Cloud handle. */
-  username?: string
-  /** Optional primary email address shown in Settings. */
+  /** The account's id at Nessa Cloud. */
+  account: string
+  /** The person's name, when they gave one. */
+  name?: string
+  /** The person's email address, when Nessa Cloud knows it. */
   email?: string
-  /** Plan tier from the signed admission token. */
-  tier: NessaCloudTier
-  /** Unix timestamp in seconds when the saved admission token expires. */
-  expiresAt: number
 }
-/** Why the last Nessa Cloud sign-in attempt ended without saving a connection. */
+/** Why the last Nessa Cloud sign-in attempt ended without saving a connection, or signed_out_by_nessa_cloud when the account removed this gateway. */
 export const NessaCloudSignInCause = {
   Denied: "denied",
   Expired: "expired",
   Rejected: "rejected",
   VaultLocked: "vault_locked",
+  NessaCloudUnreachable: "nessa_cloud_unreachable",
+  SignedOutByNessaCloud: "signed_out_by_nessa_cloud",
   NessaCloudStorageUnavailable: "nessa_cloud_storage_unavailable",
   NessaCloudAuditUnavailable: "nessa_cloud_audit_unavailable",
 } as const
@@ -10621,10 +10575,8 @@ export type NessaCloudSignInCause =
 export interface NessaCloudSignInState {
   /** Waiting for the browser to return to the local callback, or failed on the last attempt. */
   state: "waiting" | "failed"
-  /** While waiting, and only for the person who started it: the Nessa Cloud enrollment URL to open in the external browser. */
+  /** While waiting, and only for the person who started it: the Nessa Cloud sign-in page to open in the external browser. */
   url?: string
-  /** While waiting: the provider chosen in the Nessa sign-in modal, when one was selected. */
-  provider?: NessaCloudProvider
   /** When failed: why the attempt ended without saving a connection. */
   cause?: NessaCloudSignInCause
   /** When failed because this computer could not save the connection or its record: the id of the sign-in's run, shown to the person as the error code. */
@@ -12204,6 +12156,8 @@ export interface AccountKeyApprovalsResult {
   approvals: AccountApproval[]
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
+  /** Present and true while a device asks and its number can't be shown yet. Ask again soon: the request is listed once the number is known. */
+  numberPending?: boolean
 }
 /** Pass the account key to a device. It names the number this window showed, so a request that changed meanwhile is not approved. */
 export interface AccountKeyApproveParams {
@@ -12331,6 +12285,10 @@ export interface CloudUsageAmount {
 export interface CloudUsage {
   /** The Nessa Cloud account these numbers belong to, as nessaCloud.status names it. */
   account: string
+  /** The name in the account's public addresses. Absent when it has none, or when it could not be read; needsUsername says which. */
+  username?: string
+  /** true only when the account surely has no username, which a public page needs. */
+  needsUsername: boolean
   /** The account's plan. */
   tier: NessaCloudTier
   /** paused: Nessa stopped new publishes for this account. */
@@ -12339,8 +12297,8 @@ export interface CloudUsage {
   pages: CloudUsageAmount
   /** Seconds people used the account's apps together this month. */
   liveSeconds: CloudUsageAmount
-  /** Bytes of copies kept. */
-  copiedBytes: CloudUsageAmount
+  /** Bytes kept, in pages and copies together. */
+  storedBytes: CloudUsageAmount
   /** Releases and drafts published today, in UTC. */
   publishesToday: CloudUsageAmount
   /** The most people may save in one page, in bytes. */
@@ -12646,7 +12604,6 @@ export const nessaRelay = "relay.nessalabs.ai:443" as const
 export const subscriptionLimits = {
   conversationTargets: 8,
   listTargets: 2,
-  grantTargets: 1,
   deliveryTimeoutMs: 10000,
 } as const
 export const conversationSubscriptionIdPattern = "^[1-9][0-9]{0,19}$" as const
@@ -12714,7 +12671,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 456,
+  maxReadyMethods: 454,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -13131,9 +13088,7 @@ export const ProductMethod = {
   RemoteAdd: "remote.add",
   RemoteRemove: "remote.remove",
   RemoteCredential: "remote.credential",
-  GrantsSubscribe: "grants.subscribe",
-  GrantsPage: "grants.page",
-  GrantsUnsubscribe: "grants.unsubscribe",
+  GrantsFollow: "grants.follow",
   ConversationSubscribe: "conversation.subscribe",
   ConversationSubscribeList: "conversation.subscribeList",
   ConversationUnsubscribe: "conversation.unsubscribe",
@@ -13421,8 +13376,6 @@ export const ProductEvent = {
   FollowsChanged: "follows.changed",
   FollowsEnded: "follows.ended",
   ConversationSubscriptionEnded: "conversation.subscriptionEnded",
-  GrantsChanged: "grants.changed",
-  GrantsSubscriptionEnded: "grants.subscriptionEnded",
   PermissionReviewWaiting: "permission.reviewWaiting",
   PairingWaiting: "pairing.waiting",
   WorkspaceCommand: "workspace.command",
@@ -13746,9 +13699,7 @@ export const productReadyMethods = [
   "remote.add",
   "remote.remove",
   "remote.credential",
-  "grants.subscribe",
-  "grants.page",
-  "grants.unsubscribe",
+  "grants.follow",
   "conversation.subscribe",
   "conversation.subscribeList",
   "conversation.unsubscribe",
@@ -14206,9 +14157,7 @@ export const productMethodGrants = {
   "remote.add": "credential.manage",
   "remote.remove": "credential.manage",
   "remote.credential": "credential.manage",
-  "grants.subscribe": "sharing.read",
-  "grants.page": "sharing.read",
-  "grants.unsubscribe": "sharing.read",
+  "grants.follow": "sharing.read",
   "conversation.subscribe": "sessions.read",
   "conversation.subscribeList": "sessions.read",
   "conversation.unsubscribe": "sessions.read",

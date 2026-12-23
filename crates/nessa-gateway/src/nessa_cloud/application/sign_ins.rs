@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_account_key::application::{Session, SignIn, SignIns, SignedIn, StoreProblem};
-use zeroize::Zeroizing;
+use nessa_cloud_client::DeviceToken;
+use nessa_telemetry::Run;
 
 use super::{CloudAccess, CloudConnectionWatcher, CloudError, NessaCloudConnections};
 
@@ -18,24 +19,41 @@ impl SignIns for CloudSignIns {
     }
 
     async fn read(&self) -> Result<Option<(u64, SignIn)>, StoreProblem> {
-        let found = self.connections.account_access().await;
-        let found = found.map_err(|problem| match problem {
-            CloudError::VaultLocked => StoreProblem::Locked,
-            CloudError::StorageUnavailable
-            | CloudError::AuditUnavailable
-            | CloudError::CallbackUnavailable => StoreProblem::Unavailable,
-        })?;
-        Ok(found.map(|(generation, access)| {
+        let found = self.connections.current_sign_in().await;
+        Ok(found.map_err(problem)?.map(|(generation, current, keys)| {
             let sign_in = SignIn {
                 session: Session {
-                    account: access.account,
-                    device: access.device,
+                    account: current.token.account().to_owned(),
+                    device: current.token.device().to_owned(),
                 },
-                person: access.person,
-                token: Zeroizing::new(access.token.as_str().to_owned()),
+                person: current.signed_in_by,
+                token: current.token,
+                keys,
             };
             (generation, sign_in)
         }))
+    }
+
+    async fn keeps(&self, generation: u64, renewed: &DeviceToken) -> Result<(), StoreProblem> {
+        let kept = self.connections.keeps(generation, renewed).await;
+        kept.map_err(problem)
+    }
+
+    fn refused(&self, generation: u64, token: &DeviceToken) {
+        let connections = self.connections.clone();
+        let sign_in = token.sign_in().to_owned();
+        tokio::spawn(Run::here().carry(async move {
+            connections.is_refused(generation, &sign_in).await;
+        }));
+    }
+}
+
+fn problem(problem: CloudError) -> StoreProblem {
+    match problem {
+        CloudError::VaultLocked => StoreProblem::Locked,
+        CloudError::StorageUnavailable
+        | CloudError::AuditUnavailable
+        | CloudError::CallbackUnavailable => StoreProblem::Unavailable,
     }
 }
 

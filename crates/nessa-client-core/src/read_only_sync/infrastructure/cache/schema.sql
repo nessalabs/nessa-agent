@@ -135,10 +135,9 @@ CREATE TABLE retained_walks (
 -- outdated, never migrated: the cache is derived from its gateway.
 -- The grant replica is this receiver's followed grants, written when a
 -- complete grant frame is applied. It is not a catalogue.
-CREATE TABLE grant_cursors (
+CREATE TABLE grant_places (
     receiver TEXT PRIMARY KEY,
-    incarnation TEXT NOT NULL,
-    position INTEGER NOT NULL
+    place TEXT NOT NULL
 ) STRICT, WITHOUT ROWID;
 CREATE TABLE grant_rows (
     receiver TEXT NOT NULL,
@@ -147,4 +146,4 @@ CREATE TABLE grant_rows (
     policy_revision INTEGER NOT NULL,
     PRIMARY KEY (receiver, conversation_id)
 ) STRICT, WITHOUT ROWID;
-PRAGMA user_version = 3;
+PRAGMA user_version = 4;
