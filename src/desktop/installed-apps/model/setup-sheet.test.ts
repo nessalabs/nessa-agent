@@ -392,6 +392,15 @@ describe("full chat access", () => {
 })
 
 describe("rights by group", () => {
+  it("[APPRIGHT-011|unit|change-is-critical] shows seeing agents as a line and changing them as a card that names what it gives", () => {
+    const { critical, normal } = sheetLayout(["agents.read", "agents.change.everywhere"])
+    expect(critical.map((line) => line.name)).toEqual(["agents.change.everywhere"])
+    expect(critical[0]?.facts.detail).toMatch(/any program on this computer/)
+    expect(critical[0]?.facts.detail).toMatch(/hooks approve actions without asking you/)
+    expect(critical[0]?.facts.detail).toMatch(/restart the gateway, stopping all turns/)
+    expect(normal).toMatchObject({ kind: "flat", lines: [{ name: "agents.read" }] })
+  })
+
   it("[APPRIGHT-004|unit|everywhere-critical] makes every right that reaches everywhere critical and off at first, and no other", () => {
     for (const name of Object.keys(appRightsIncluded) as AppRight[]) {
       const everywhere = name.endsWith(".everywhere")

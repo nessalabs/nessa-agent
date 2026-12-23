@@ -4377,6 +4377,10 @@ pub enum AppRight {
     UsageReadEverywhere,
     #[serde(rename = "usage.change.everywhere")]
     UsageChangeEverywhere,
+    #[serde(rename = "agents.read")]
+    AgentsRead,
+    #[serde(rename = "agents.change.everywhere")]
+    AgentsChangeEverywhere,
 }
 impl AppRight {
     pub fn as_str(self) -> &'static str {
@@ -4398,6 +4402,8 @@ impl AppRight {
             Self::WorkspaceChange => "workspace.change",
             Self::UsageReadEverywhere => "usage.read.everywhere",
             Self::UsageChangeEverywhere => "usage.change.everywhere",
+            Self::AgentsRead => "agents.read",
+            Self::AgentsChangeEverywhere => "agents.change.everywhere",
         }
     }
 }
@@ -15562,17 +15568,48 @@ impl ProductMethod {
             ProductMethod::AgentAccountSetKey => None,
             ProductMethod::AgentAccountRemove => None,
             ProductMethod::AgentAccountSignInCommand => None,
-            ProductMethod::AgentsList => None,
-            ProductMethod::AgentsDescribe => None,
-            ProductMethod::AgentsApplyLaunchSources => None,
-            ProductMethod::AgentsSetLaunchSource => None,
-            ProductMethod::AgentsSetNativeHooks => None,
+            ProductMethod::AgentsList => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Agents,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
+            ProductMethod::AgentsDescribe => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Agents,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
+            ProductMethod::AgentsApplyLaunchSources => {
+                Some(nessa_types::app_rights::AppMethodRight {
+                    group: nessa_types::app_rights::AppRightGroup::Agents,
+                    access: nessa_types::app_rights::AppRightAccess::Change,
+                })
+            }
+            ProductMethod::AgentsSetLaunchSource => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Agents,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
+            ProductMethod::AgentsSetNativeHooks => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Agents,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
             ProductMethod::AgentsSubscribe => None,
             ProductMethod::AgentsUnsubscribe => None,
-            ProductMethod::AgentsRuntimeStatus => None,
-            ProductMethod::AgentsRecheckRuntimes => None,
-            ProductMethod::AgentsSetExecutablePath => None,
-            ProductMethod::AgentsSetEnabled => None,
+            ProductMethod::AgentsRuntimeStatus => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Agents,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
+            ProductMethod::AgentsRecheckRuntimes => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Agents,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
+            ProductMethod::AgentsSetExecutablePath => {
+                Some(nessa_types::app_rights::AppMethodRight {
+                    group: nessa_types::app_rights::AppRightGroup::Agents,
+                    access: nessa_types::app_rights::AppRightAccess::Change,
+                })
+            }
+            ProductMethod::AgentsSetEnabled => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Agents,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
             ProductMethod::ConversationSetApprovalMode => None,
             ProductMethod::ConversationSetUsageLimitAutoContinue => None,
             ProductMethod::ConversationCatalogueHead => None,
@@ -19178,6 +19215,10 @@ impl From<nessa_types::app_rights::AppRight> for AppRight {
             nessa_types::app_rights::AppRight::WorkspaceChange => Self::WorkspaceChange,
             nessa_types::app_rights::AppRight::UsageReadEverywhere => Self::UsageReadEverywhere,
             nessa_types::app_rights::AppRight::UsageChangeEverywhere => Self::UsageChangeEverywhere,
+            nessa_types::app_rights::AppRight::AgentsRead => Self::AgentsRead,
+            nessa_types::app_rights::AppRight::AgentsChangeEverywhere => {
+                Self::AgentsChangeEverywhere
+            }
         }
     }
 }
@@ -19201,6 +19242,8 @@ impl From<AppRight> for nessa_types::app_rights::AppRight {
             AppRight::WorkspaceChange => Self::WorkspaceChange,
             AppRight::UsageReadEverywhere => Self::UsageReadEverywhere,
             AppRight::UsageChangeEverywhere => Self::UsageChangeEverywhere,
+            AppRight::AgentsRead => Self::AgentsRead,
+            AppRight::AgentsChangeEverywhere => Self::AgentsChangeEverywhere,
         }
     }
 }

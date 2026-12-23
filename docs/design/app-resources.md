@@ -23,7 +23,9 @@ These stay the owner's. An app reaches them only through its own
 conversations, and only as policy allows:
 
 - **Configured agents and models.** An app's conversation runs on an agent
-  the owner configured. It may name one when it creates a conversation.
+  the owner configured. It may name one when it creates a conversation. It sees
+  them with `agents.read`, and changes them only with
+  `agents.change.everywhere`, never their accounts or keys.
 - **Approval modes.** An app's conversation starts in `auto`. It may
   ask for `full` only with `chats.change.everywhere`, because an app cannot
   answer a review (`app_call.shape`).
