@@ -92,20 +92,20 @@ pub struct LambdaClient {
 }
 
 fn refused(status: u16, body: &[u8], kind: Kind) -> LambdaError {
+    let told = serde_json::from_slice::<Failed>(body)
+        .map(|failed| failed.error)
+        .unwrap_or_default();
+    let refused = Refused {
+        status,
+        code: told.code,
+        message: told.message.chars().take(MOST_MESSAGE_CHARS).collect(),
+    };
     match status {
+        _ if refused.is_settled() => LambdaError::Refused(refused),
         429 => LambdaError::NotDone("Lambda asked for fewer calls".to_owned()),
         500.. if kind != Kind::Read => LambdaError::MaybeDone(format!("Lambda answered {status}")),
         300..=399 | 500.. => LambdaError::NotDone(format!("Lambda answered {status}")),
-        _ => {
-            let told = serde_json::from_slice::<Failed>(body)
-                .map(|failed| failed.error)
-                .unwrap_or_default();
-            LambdaError::Refused(Refused {
-                status,
-                code: told.code,
-                message: told.message.chars().take(MOST_MESSAGE_CHARS).collect(),
-            })
-        }
+        _ => LambdaError::Refused(refused),
     }
 }
 

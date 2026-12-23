@@ -513,6 +513,10 @@ fn spec_compute_013_a_key_is_never_sent_in_the_clear() {
         pace: NO_PACE,
     };
     let made = |api| LambdaProvider::new(config(api), Arc::new(Keys), Arc::new(SystemPrograms));
-    assert!(made("http://cloud.lambda.ai/api/v1").is_err());
+    let clear = made("http://cloud.lambda.ai/api/v1").err();
+    assert!(matches!(
+        clear,
+        Some(ComputeError::Refused(Refusal::Rejected(_)))
+    ));
     assert!(made("https://cloud.lambda.ai/api/v1").is_ok());
 }

@@ -115,8 +115,8 @@ Lambda the next start or a stop finds both.
   Required scenarios: a-machine-is-asked-for-through-modals-client, only-live-machines-of-nessas-are-listed, a-command-keeps-its-bytes, start-carries-name-tags-gpu-and-time, a-taken-name-answers-its-machine, a-listing-reads-the-tags-back
 - **COMPUTE-015**: A failed call to Modal reads as what a retry may assume. The client the gateway embeds is the one its source builds, and it runs in Node.
   Required scenarios: every-failure-reads-as-what-a-retry-may-assume, the-shipped-client-runs-in-node-and-answers, a-gone-machine-is-stopped, modals-errors-have-kinds, the-shipped-client-is-this-source
-- **COMPUTE-016**: Lambda's client makes the calls Lambda documents for machines, images, SSH keys and filesystems, reads their answers, and names why a call was refused. An ID that could change the address of a call is not sent.
-  Required scenarios: every-call-is-the-one-lambda-documents, every-refusal-has-its-reason, an-odd-id-is-not-sent
+- **COMPUTE-016**: Lambda's client makes the calls Lambda documents for machines, images, SSH keys and filesystems, reads their answers, and names why a call was refused. A detail nobody needs, missing or odd, never hides a machine. An ID that could change the address of a call is not sent.
+  Required scenarios: every-call-is-the-one-lambda-documents, every-refusal-has-its-reason, a-clear-no-is-a-no-whatever-the-status, what-nessa-can-do-without-never-hides-a-machine, an-odd-id-is-not-sent
 
 ## Not known until a real account is used
 

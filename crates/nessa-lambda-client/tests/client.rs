@@ -245,6 +245,56 @@ async fn spec_compute_016_every_refusal_has_its_reason() {
 }
 
 #[tokio::test]
+async fn spec_compute_016_what_nessa_can_do_without_never_hides_a_machine() {
+    let (cloud, lambda) = world().await;
+    let mut odd = instance("active");
+    for field in ["ssh_key_names", "file_system_names", "tags", "ip", "name"] {
+        odd[field] = Value::Null;
+    }
+    odd["file_system_mounts"] = json!([{"mount_point": "/data"}]);
+    odd["region"]["description"] = Value::Null;
+    odd["instance_type"]["specs"] = Value::Null;
+    odd["instance_type"]["price_cents_per_hour"] = json!("free");
+    let answer = json!({"data": [odd, instance("active")]});
+    cloud.lock().unwrap().answers.push_back((200, answer));
+    assert_eq!(lambda.instances("key").await.unwrap().len(), 2);
+    let mut unreadable = instance("active");
+    unreadable["tags"] = json!("nessa-group=a");
+    let answer = json!({"data": [unreadable]});
+    cloud.lock().unwrap().answers.push_back((200, answer));
+    assert!(matches!(
+        lambda.instances("key").await,
+        Err(LambdaError::NotDone(_))
+    ));
+}
+
+#[tokio::test]
+async fn spec_compute_016_a_clear_no_is_a_no_whatever_the_status() {
+    let (cloud, lambda) = world().await;
+    let launch = Launch::new("us-west-1", "gpu_1x_a10", "k");
+    for (status, code, reason) in [
+        (
+            503,
+            "instance-operations/launch/insufficient-capacity",
+            Some(Reason::NoRoom),
+        ),
+        (429, "global/quota-exceeded", Some(Reason::Quota)),
+        (500, "global/internal-error", None),
+        (500, "global/invalid-parameters", None),
+    ] {
+        let refusal = json!({"error": {"code": code, "message": ""}});
+        cloud.lock().unwrap().answers.push_back((status, refusal));
+        match (lambda.launch("key", &launch).await, reason) {
+            (Err(LambdaError::Refused(refused)), Some(reason)) => {
+                assert_eq!(refused.reason(), reason);
+            }
+            (Err(LambdaError::MaybeDone(_)), None) => {}
+            (other, _) => panic!("{status} {code}: {other:?}"),
+        }
+    }
+}
+
+#[tokio::test]
 async fn spec_compute_016_an_odd_id_is_not_sent() {
     let (cloud, lambda) = world().await;
     for id in ["", "../instances", "a/b", "a?b", "a%2fb"] {

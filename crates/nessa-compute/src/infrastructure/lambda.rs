@@ -57,7 +57,8 @@ impl LambdaProvider {
         programs: Arc<dyn Programs>,
     ) -> Result<Self, ComputeError> {
         Ok(Self {
-            api: LambdaClient::new(&config.api, config.pace).map_err(failed)?,
+            api: LambdaClient::new(&config.api, config.pace)
+                .map_err(|error| Refusal::Rejected(error.to_string()))?,
             ssh: Ssh {
                 program: config.ssh,
                 env: config.env,
@@ -249,10 +250,16 @@ impl ComputeProvider for LambdaProvider {
                     })
                     .collect();
                 if !left.is_empty() {
-                    self.api
-                        .terminate(&account.api_key, &left)
-                        .await
-                        .map_err(failed)?;
+                    self.api.terminate(&account.api_key, &left).await.map_err(
+                        |error| match error {
+                            LambdaError::Refused(refused)
+                                if refused.reason() == Reason::NotFound =>
+                            {
+                                ComputeError::NotFound
+                            }
+                            other => failed(other),
+                        },
+                    )?;
                 }
             }
             answered => answered.map_err(failed)?,

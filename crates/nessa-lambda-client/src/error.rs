@@ -42,6 +42,19 @@ impl Refused {
     }
 }
 
+impl Refused {
+    pub(crate) fn is_settled(&self) -> bool {
+        matches!(
+            self.reason(),
+            Reason::KeyRefused
+                | Reason::AccountInactive
+                | Reason::BillingAddress
+                | Reason::Quota
+                | Reason::NoRoom
+        )
+    }
+}
+
 impl fmt::Display for Refused {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{} {} {}", self.status, self.code, self.message)

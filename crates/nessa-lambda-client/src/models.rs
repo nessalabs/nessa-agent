@@ -1,5 +1,18 @@
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Deserializer, Serialize};
 use zeroize::Zeroizing;
+
+fn none_or<'de, D: Deserializer<'de>, T: Default + Deserialize<'de>>(
+    from: D,
+) -> Result<T, D::Error> {
+    Option::deserialize(from).map(Option::unwrap_or_default)
+}
+
+fn known_or<'de, D: Deserializer<'de>, T: Default + DeserializeOwned>(
+    from: D,
+) -> Result<T, D::Error> {
+    serde_json::Value::deserialize(from)
+        .map(|value| serde_json::from_value(value).unwrap_or_default())
+}
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Tag {
@@ -10,7 +23,7 @@ pub struct Tag {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
 pub struct Region {
     pub name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_or")]
     pub description: String,
 }
 
@@ -37,46 +50,46 @@ impl InstanceStatus {
 pub struct Instance {
     pub id: String,
     pub status: InstanceStatus,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_or")]
     pub name: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "none_or")]
     pub ip: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "none_or")]
     pub private_ip: Option<String>,
     pub region: Region,
     pub instance_type: InstanceType,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_or")]
     pub ssh_key_names: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_or")]
     pub file_system_names: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_or")]
     pub file_system_mounts: Vec<FilesystemMount>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "none_or")]
     pub tags: Vec<Tag>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq)]
 pub struct Specs {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_or")]
     pub gpus: u16,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_or")]
     pub vcpus: u32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_or")]
     pub memory_gib: u32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_or")]
     pub storage_gib: u32,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
 pub struct InstanceType {
     pub name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_or")]
     pub description: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_or")]
     pub gpu_description: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_or")]
     pub price_cents_per_hour: Option<u32>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_or")]
     pub specs: Specs,
 }
 
@@ -98,9 +111,9 @@ pub struct Image {
     pub id: String,
     pub name: String,
     pub family: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_or")]
     pub version: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_or")]
     pub description: String,
     pub region: Region,
 }
@@ -167,8 +180,8 @@ pub struct Filesystem {
     pub name: String,
     pub mount_point: String,
     pub region: Region,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_or")]
     pub is_in_use: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_or")]
     pub bytes_used: Option<u64>,
 }
