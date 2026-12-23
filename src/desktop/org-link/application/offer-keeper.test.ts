@@ -2,14 +2,13 @@ import { describe, expect, it, vi } from "vitest"
 import {
   NessaRpcError,
   ProductMethod,
-  type OrgApi,
-  type ShareApi,
+  type OrgLinkStatusResult,
+  type ShareOffersResult,
 } from "@nessa/client/internal"
 import type { OrgLinkPorts } from "./link-mac"
 import { offerKeeper, offerTitle } from "./offer-keeper"
 
-type OrgLinkStatusResult = Awaited<ReturnType<OrgApi["linkStatus"]>>
-type ShareOfferView = Awaited<ReturnType<ShareApi["sentOffers"]>>["offers"][number]
+type ShareOfferView = ShareOffersResult["offers"][number]
 
 const MAC_KEY = "a".repeat(64)
 const DAY = 24 * 60 * 60 * 1000

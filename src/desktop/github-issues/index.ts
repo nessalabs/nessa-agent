@@ -1,6 +1,6 @@
 export {
   githubFeedGateway,
-  type GithubFeedClient,
+  type GithubFeedCalls,
   type GithubFeedGateway,
   type GithubFeedOutcome,
 } from "./adapters/github-feed-gateway"
