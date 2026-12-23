@@ -36,6 +36,7 @@ import { methodGroups, typescriptGroups } from "./product-protocol/method-groups
 import { methodFacts, typescriptMethodRules } from "./product-protocol/method-facts.mjs"
 import {
   methodTypeName,
+  errorDetailShapes,
   ownErrorDetails,
   rustMethodTypes,
   rustValues,
@@ -134,6 +135,8 @@ const errorFields = sharedErrorFields(
   schema.$defs,
 )
 const errorEnums = errorEnumsByMethod(Object.keys(productMethods), schema.$defs)
+const errorDetails = ownErrorDetails(factTable.errorDetails, schema.$defs, errorEnums)
+const detailShapes = errorDetailShapes(errorDetails)
 const facts = methodFacts({
   facts: factTable.methods,
   sharedErrors,
@@ -546,9 +549,8 @@ for (const [name, def] of Object.entries(schema.$defs)) {
   }
   ts += `export interface ${name} {\n`
   const externalRust = Boolean(def["x-rust-type"])
-  // No Debug or Clone: some payloads contain one-time credentials.
   if (!externalRust)
-    rs += `#[derive(Deserialize, Serialize)]\n#[serde(rename_all = "camelCase", deny_unknown_fields)]\npub struct ${name} {\n`
+    rs += `#[derive(${detailShapes.has(name) ? "Debug, Clone, PartialEq, Eq, " : ""}Deserialize, Serialize)]\n#[serde(rename_all = "camelCase", deny_unknown_fields)]\npub struct ${name} {\n`
   for (const [field, node] of Object.entries(def.properties)) {
     const optional = !def.required.includes(field)
     ts += doc(node.description)
@@ -1375,7 +1377,7 @@ const formattedMethods = spawnSync("rustfmt", ["--edition", "2021"], {
     facts,
     defs: schema.$defs,
     sharedEnums: sharedOutcomes,
-    errorDetails: ownErrorDetails(factTable.errorDetails, schema.$defs, errorEnums),
+    errorDetails,
     externalTypes: Object.fromEntries(
       Object.entries(schema.$defs).flatMap(([name, def]) =>
         def["x-rust-type"] ? [[name, def["x-rust-type"]]] : [],

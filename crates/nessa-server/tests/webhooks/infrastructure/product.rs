@@ -194,7 +194,7 @@ impl CredentialAdmin for BaseAdmin {
         Box::pin(async move {
             tokio::task::spawn_blocking(move || {
                 store
-                    .list_sync(&request)
+                    .listing_sync(&request)
                     .map_err(CredentialAdminError::from)
             })
             .await

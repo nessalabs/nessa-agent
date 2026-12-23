@@ -37,12 +37,12 @@ impl CredentialAdmin for Admin {
         request: ListCredentialsRequest,
     ) -> PortFuture<
         'a,
-        Vec<nessa_auth::application::dto::CredentialMetadataDto>,
+        nessa_auth::application::credential_admin::CredentialListing,
         CredentialAdminError,
     > {
         Box::pin(async move {
             self.0
-                .list_sync(&request)
+                .listing_sync(&request)
                 .map_err(CredentialAdminError::from)
         })
     }
