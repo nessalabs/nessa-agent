@@ -1542,6 +1542,8 @@ impl RetainedCache {
                                 &mut on_withdrawn,
                             )?,
                         );
+                    }
+                    if frame.next_copy().is_some() {
                         continue;
                     }
                     self.commit_frame(&receiver, frame, stop)?;
@@ -1554,7 +1556,6 @@ impl RetainedCache {
                         .filter(|id| !frame.blocks(id));
                     unread = Some(left.collect());
                     pending = None;
-                    continue;
                 }
                 let Some(left) = unread.as_mut() else {
                     continue;
@@ -1572,6 +1573,8 @@ impl RetainedCache {
                     if copied != CopyStop::More {
                         left.pop_front();
                     }
+                }
+                if !left.is_empty() {
                     continue;
                 }
                 let present = self.followed_present(&receiver, follow)?;
@@ -1753,12 +1756,12 @@ impl RetainedCache {
             .grant_ids(&receiver)
             .map_err(|error| cache_failure(&error))?
             .len();
-        if stop.is_stopped() || ending.ended_by_caller() {
+        if stop.is_stopped() || ending.ended_by_caller() || !synced {
             return Err(ReadFailure::Stopped);
         }
         Ok(ReadReport {
-            moved: synced,
-            complete: synced,
+            moved: true,
+            complete: true,
             conversations,
         })
     }

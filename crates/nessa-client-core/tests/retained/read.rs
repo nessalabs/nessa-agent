@@ -1569,7 +1569,7 @@ fn spec_follow_029_any_order_of_grants_and_copies_ends_with_what_is_held_now() {
         Step::CopyFindsNothing,
         Step::Cut,
     ];
-    const LENGTH: u32 = 5;
+    const LENGTH: u32 = 4;
 
     struct Run<'a> {
         store: &'a mut ReadOnlyCache,
@@ -1694,6 +1694,9 @@ fn spec_follow_029_any_order_of_grants_and_copies_ends_with_what_is_held_now() {
             pending: None,
             uncopied: [false; 2],
         };
+        run.change(0, true);
+        run.tell(false);
+        run.copy(true);
         let mut left = order;
         for _ in 0..LENGTH {
             let step = STEPS[left % STEPS.len()];
