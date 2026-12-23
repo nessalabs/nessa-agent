@@ -1037,7 +1037,7 @@ export const screens = [
       "src/desktop/seeded-window.ts",
       "src/desktop/workspace/ui/transcript/message.tsx",
       "src/desktop/workspace/ui/transcript/chat-pill.css",
-      "src/desktop/workspace/model/named-file-nudge.ts",
+      "src/conversation/model/named-file-nudge.ts",
       "nessa-ui-revision",
     ],
   },

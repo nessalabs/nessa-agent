@@ -1,12 +1,9 @@
-import {
-  NessaRpcError,
-  type ChangesFileParams,
-  type ChangesReadParams,
-} from "@nessa/client/internal"
+import type { ChangesFileParams, ChangesReadParams } from "@nessa/client/internal"
+import { answeringClient, refusing, type Answers } from "@nessa/client/testing"
 import { expect, it } from "vitest"
 import type { ChangedFile } from "../../model/changes"
 import { qualifyEntityId } from "../../model/gateway-id"
-import { changesGateway, rangeBytes, type ChangesClient } from "./changes-gateway"
+import { changesGateway, rangeBytes } from "./changes-gateway"
 
 const version = "a".repeat(64)
 const conversationId = "6f1e7a52-4d0b-4c4e-9f62-6a3b1d2c9e01"
@@ -19,8 +16,8 @@ function row(path: string): ChangedFile {
     additions: 1,
     deletions: 1,
     binary: false,
-    oldBlob: `old-${path}`,
-    newBlob: `new-${path}`,
+    oldBlob: "1".repeat(40),
+    newBlob: "2".repeat(40),
     largeStamp: null,
   }
 }
@@ -29,7 +26,12 @@ const ready = (files: ChangedFile[], offset: number, next?: number) => ({
   state: "ready" as const,
   version,
   root: "/repo",
-  repository: { name: "repo", branch: "main", baseRef: "main", baseCommit: "c0" },
+  repository: {
+    name: "repo",
+    branch: "main",
+    baseRef: "main",
+    baseCommit: "c".repeat(40),
+  },
   files,
   offset,
   ...(next === undefined ? {} : { next }),
@@ -37,37 +39,34 @@ const ready = (files: ChangedFile[], offset: number, next?: number) => ({
   truncated: false,
 })
 
-function fake(overrides: Partial<ChangesClient["changes"]> = {}) {
-  const reads: ChangesReadParams[] = []
-  const files: ChangesFileParams[] = []
+function fake(overrides: Answers = {}) {
   const gateways: string[] = []
-  const changes: ChangesClient["changes"] = {
-    async read(params) {
-      reads.push(params)
-      if (!params.page) return ready([row("a"), row("b")], 0, 2)
-      return ready([row("c")], 2)
-    },
-    async file(params) {
-      files.push(params)
-      return { state: "ready", size: 0, offset: 0, data: "" }
-    },
-    async guideRead() {
-      return {}
-    },
+  const { calls, asked } = answeringClient({
+    "changes.read": ({ page }) =>
+      page ? ready([row("c")], 2) : ready([row("a"), row("b")], 0, 2),
+    "changes.file": () => ({ state: "ready", size: 0, offset: 0, data: "" }),
+    "changes.guide.read": () => ({}),
     ...overrides,
-  }
+  })
   const source = changesGateway(async (gatewayId) => {
     gateways.push(gatewayId)
-    return { changes }
+    return calls
   })
-  return { source, reads, files, gateways }
+  const sent = <Params>(method: string) =>
+    asked.filter((each) => each.method === method).map((each) => each.params as Params)
+  return {
+    source,
+    reads: () => sent<ChangesReadParams>("changes.read"),
+    files: () => sent<ChangesFileParams>("changes.file"),
+    gateways,
+  }
 }
 
 it("reads every page of a listing into one, by the conversation's own id and gateway", async () => {
   const { source, reads, gateways } = fake()
   const answer = await source.read(qualifyEntityId("box", conversationId))
   expect(gateways).toEqual(["box"])
-  expect(reads).toEqual([
+  expect(reads()).toEqual([
     { conversationId },
     { conversationId, page: { version, offset: 2 } },
   ])
@@ -81,7 +80,7 @@ it("reads every page of a listing into one, by the conversation's own id and gat
 
 it("answers moved when a later page is no longer kept", async () => {
   const { source } = fake({
-    async read(params) {
+    "changes.read": (params) => {
       return params.page ? { state: "moved" } : ready([row("a")], 0, 1)
     },
   })
@@ -89,17 +88,15 @@ it("answers moved when a later page is no longer kept", async () => {
 })
 
 it("passes a listing that is not ready through", async () => {
-  const { source } = fake({ read: async () => ({ state: "notRepository" }) })
+  const { source } = fake({ "changes.read": () => ({ state: "notRepository" }) })
   expect(await source.read(conversationId)).toEqual({ state: "notRepository" })
 })
 
 it("reads a side range by range and joins the bytes before decoding them", async () => {
   const text = `a${"é".repeat(rangeBytes)}`
   const bytes = new TextEncoder().encode(text)
-  const files: ChangesFileParams[] = []
-  const { source } = fake({
-    async file(params) {
-      files.push(params)
+  const { source, files } = fake({
+    "changes.file": (params) => {
       const range = bytes.slice(params.offset, params.offset + params.maxBytes)
       return {
         state: "ready",
@@ -111,14 +108,14 @@ it("reads a side range by range and joins the bytes before decoding them", async
   })
   const answer = await source.file(conversationId, version, row("a"), "new")
   expect(answer).toEqual({ state: "ready", text })
-  expect(files.map((each) => each.offset)).toEqual([0, rangeBytes, 2 * rangeBytes])
-  expect(files[0]).toMatchObject({
+  expect(files().map((each) => each.offset)).toEqual([0, rangeBytes, 2 * rangeBytes])
+  expect(files()[0]).toMatchObject({
     conversationId,
     version,
     path: "a",
     side: "new",
-    oldBlob: "old-a",
-    newBlob: "new-a",
+    oldBlob: "1".repeat(40),
+    newBlob: "2".repeat(40),
     maxBytes: rangeBytes,
   })
 })
@@ -133,7 +130,12 @@ it("reads an empty side as empty text", async () => {
 
 it("answers binary for bytes that are not UTF-8", async () => {
   const { source } = fake({
-    file: async () => ({ state: "ready", size: 2, offset: 0, data: btoa("\xff\xfe") }),
+    "changes.file": () => ({
+      state: "ready",
+      size: 2,
+      offset: 0,
+      data: btoa("\xff\xfe"),
+    }),
   })
   expect(await source.file(conversationId, version, row("a"), "new")).toEqual({
     state: "binary",
@@ -142,10 +144,12 @@ it("answers binary for bytes that are not UTF-8", async () => {
 
 it("passes changed, moved, missing and too large through", async () => {
   for (const state of ["changed", "moved", "missing", "binary"] as const) {
-    const { source } = fake({ file: async () => ({ state }) })
+    const { source } = fake({ "changes.file": () => ({ state }) })
     expect(await source.file(conversationId, version, row("a"), "old")).toEqual({ state })
   }
-  const { source } = fake({ file: async () => ({ state: "tooLarge", limit: 524288 }) })
+  const { source } = fake({
+    "changes.file": () => ({ state: "tooLarge", limit: 524288 }),
+  })
   expect(await source.file(conversationId, version, row("a"), "new")).toEqual({
     state: "tooLarge",
     limit: 524288,
@@ -154,7 +158,7 @@ it("passes changed, moved, missing and too large through", async () => {
 
 it("refuses a range that does not move the side on", async () => {
   const { source } = fake({
-    file: async () => ({ state: "ready", size: 4, offset: 0, data: "" }),
+    "changes.file": () => ({ state: "ready", size: 4, offset: 0, data: "" }),
   })
   await expect(source.file(conversationId, version, row("a"), "new")).rejects.toThrow(
     "Invalid changes.file answer",
@@ -163,16 +167,21 @@ it("refuses a range that does not move the side on", async () => {
 
 it("keeps the guide's root even when no guide is written, and none outside a repository", async () => {
   const guide = {
-    overview: { title: "t", summary: "s", points: [], flow: { unchanged: "same" } },
+    overview: {
+      title: "t",
+      summary: "s",
+      points: ["a", "b", "c"],
+      flow: { unchanged: "same" },
+    },
     parts: [],
   }
   expect(
     await fake({
-      guideRead: async () => ({ root: "/repo", guide, version }),
+      "changes.guide.read": () => ({ root: "/repo", guide, version }),
     }).source.guide(conversationId),
   ).toEqual({ root: "/repo", guide, version })
   expect(
-    await fake({ guideRead: async () => ({ root: "/repo" }) }).source.guide(
+    await fake({ "changes.guide.read": () => ({ root: "/repo" }) }).source.guide(
       conversationId,
     ),
   ).toEqual({ root: "/repo", guide: null, version: null })
@@ -181,8 +190,8 @@ it("keeps the guide's root even when no guide is written, and none outside a rep
 
 it("says plainly when git is too old where the folder is", async () => {
   const { source } = fake({
-    read: async () => {
-      throw new NessaRpcError("changes_git_unavailable", "git 2.44 required")
+    "changes.read": () => {
+      throw refusing("changes_git_unavailable")
     },
   })
   await expect(source.read(conversationId)).rejects.toThrow("Git 2.44 or newer")
