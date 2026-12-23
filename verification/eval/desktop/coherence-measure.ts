@@ -573,12 +573,8 @@ export function collectCrumbs({
   })
 }
 
-export function collectFilledCode({
-  scope = null,
-}: { readonly scope?: string | null } = {}): string[] {
-  const root = scope ? document.querySelector(scope) : document.body
-  if (!root) return []
-  return Array.from(root.querySelectorAll("pre > code"))
+export function collectFilledCode(): string[] {
+  return Array.from(document.querySelectorAll("pre > code"))
     .filter((code) => getComputedStyle(code).backgroundColor !== "rgba(0, 0, 0, 0)")
     .map((code) => (code.textContent ?? "").trim().slice(0, 40))
 }

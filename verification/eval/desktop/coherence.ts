@@ -165,7 +165,7 @@ async function measureRows(
   const rest = await page.evaluate(collectRows, { scope: scope ?? null })
   const tiles = await page.evaluate(collectTiles, { scope: scope ?? null })
   const crumbs = await page.evaluate(collectCrumbs, { scope: scope ?? null })
-  const code = await page.evaluate(collectFilledCode, { scope: scope ?? null })
+  const code = await page.evaluate(collectFilledCode)
   const hovered: MeasuredRow[] = []
   for (const row of rest.slice(0, HOVERED)) {
     await page
