@@ -27,6 +27,19 @@ export interface LastingNames extends Standings {
   current(name: string): string | undefined
 }
 
+export interface LiveDocsOptions {
+  readonly client: (gatewayId: string) => Promise<DocClient>
+  readonly gateways: LastingNames
+  readonly after: (ms: number, run: () => void) => () => void
+  readonly retryMs: number
+  readonly merge: (updates: Uint8Array[]) => Promise<Uint8Array>
+  readonly words: (updates: Uint8Array[]) => Promise<string>
+  readonly outboxes: Outboxes
+  readonly notSaved: (lost: Lost) => Promise<void>
+  readonly keeping?: Keeping
+  readonly now: () => number
+}
+
 export function gatewayLiveDocs({
   client,
   gateways,
@@ -38,18 +51,7 @@ export function gatewayLiveDocs({
   notSaved,
   keeping: onDisk,
   now,
-}: {
-  client: (gatewayId: string) => Promise<DocClient>
-  gateways: LastingNames
-  after: (ms: number, run: () => void) => () => void
-  retryMs: number
-  merge: (updates: Uint8Array[]) => Promise<Uint8Array>
-  words: (updates: Uint8Array[]) => Promise<string>
-  outboxes: Outboxes
-  notSaved: (lost: Lost) => Promise<void>
-  keeping?: Keeping
-  now: () => number
-}): LiveDocs {
+}: LiveDocsOptions): LiveDocs {
   const links = new Map<string, DocLink>()
   const linkOf = (name: string) => {
     const held = links.get(name)

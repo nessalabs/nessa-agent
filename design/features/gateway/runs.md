@@ -75,7 +75,7 @@ records. A fact may be lost and never stops anything.
 
 | ID | Rule | Check |
 | --- | --- | --- |
-| DEVRUN-001 | A failure names its run, what started it, the part, the step, the problem and the latest 30 steps before it. An answer that refuses is no failure. An answer that is an outage is one, told once, also when a full lane gives it. | `spec_devrun_001_*` |
+| DEVRUN-001 | A failure names its run, what started it, the part, the step, the problem and the latest 30 steps before it. An answer that refuses is no failure. An answer that is an outage is one, told once, also to a read of records and when a full lane gives it. | `spec_devrun_001_*` |
 | DEVRUN-002 | Work belongs to the run it was given, and to no other. Work without one gets its own. A request that names its run by a well-formed id keeps that id. | `spec_devrun_002_*`; `pnpm architecture` refuses `spawn_blocking` (`blocking-runs.mjs`) |
 | DEVRUN-003 | Every call to our cloud carries the run's id as `x-request-id`. A service that isn't reached, is too slow, breaks off or answers 500 or above is a failure of the run. So is a call its caller stopped waiting for after two seconds or more. A call fails once at most. | `spec_devrun_003_*` |
 | DEVRUN-004 | No document or message text, key, password, code, sign-in or link is in a record. A word is written in the program. An id is told only when it looks like one and is shorter than a key. In a path only plain words are told. An error line tells its place in the program, not its words. | `spec_devrun_004_*` |
@@ -84,14 +84,14 @@ records. A fact may be lost and never stops anything.
 | DEVRUN-007 | Nothing leaves this computer. The records never slow or stop the work: a full queue or a full disk loses them. | `a_full_queue_drops_and_counts`, `a_run_log_keeps_no_spans`, composition tests |
 | DEVRUN-008 | An outage, of our cloud or of the gateway, told in the share box, a page's settings, the toast of either, the account key's dialogs and rows, the syncing switch, the usage, the sign-in, the webhooks page and the toasts of the Library has its run as a code, `7K2M-Q4RT-9XWB`, which a button copies. A sign-in that ends after the browser opened keeps the run that started it, as `runId` of its status, when this computer could not save it or its record. A refusal, a connection that dropped and an answer that can't be read have none. | `[DEVRUN-008]`, `spec_devrun_008_*`, the stories `share-box-error-code`, `nessa-cloud-usage` and `nessa-cloud-webhooks` |
 | DEVRUN-009 | An error the window did not handle is one line in `host.log`: its name, the files and lines it came from and where it was drawn, never its words. Each kind is told once per window, and at most 50. | `[DEVRUN-009]` |
-| DEVRUN-010 | A change of a page, the sign-in, the account key or the vault is a fact of the run that made it, told once its audit record is kept. Its name says what happened, and it says why. It never says who, or the name of what is in the vault. | `spec_devrun_010_*`, the story `run-log-lost-answer` |
+| DEVRUN-010 | A change of a page, the sign-in, the account key, the vault, GitHub, voice, an app, an agent or a remote gateway is a fact of the run that made it, told once its audit record is kept. A request that is carried out again is told again, in its own run. Its name says what happened, and it says why. It never says who, which app, a path, or the name of what is in the vault. | `spec_devrun_010_*`, the story `run-log-lost-answer` |
 
 ## Events
 
 An event's name says what happened. After the first in a row, the names leave out
 the part before the dot. Each part's records name its events: `event_name` in the
-sign-in's audit and `AuditRecord::event` in `nessa-vault`,
-where a record without a name is not a valid record.
+sign-in's audit, `AuditRecord::event` in `nessa-vault`, where a record without a
+name is not a valid record, and `fact` in the other audits.
 
 | Event | Raised when | Details |
 | --- | --- | --- |
@@ -103,10 +103,28 @@ where a record without a name is not a valid record.
 | `vault.setup_requested`, `set_up`, `set_up_but_locked`, `setup_failed`, `unlock_requested`, `unlocked`, `unlock_failed`, `recovery_requested`, `recovered`, `recovery_failed`, `locked` | the vault is set up, opens (`recovered`: with the recovery code) or locks. `set_up_but_locked`: the vault was made, but setting it up ended before it opened | `cause`, `result`, `after` |
 | `vault.password_change_requested`, `password_changed`, `password_change_failed`, `password_change_unconfirmed`, `recovery_code_made`, `recovery_code_typed_back`, `recovery_code_change_requested`, `recovery_code_changed`, `recovery_code_change_failed`, `recovery_code_change_unconfirmed` | the password or the recovery code changes (`unconfirmed`: it may have changed) | `cause`, `result`, `after` |
 | `vault.account_lock_received`, `account_locked`, `account_lock_of_another_code`, `entry_save_requested`, `entry_saved`, `entry_delete_requested`, `entry_deleted` | the cloud says that the account key is locked with a recovery code and the vault notes it (`of_another_code`: not this vault's code), or something is kept or removed | `cause`, `result`, `after` |
+| `github.connect_requested`, `connect_approved`, `connect_ended`, `connect_cancelled`, `disconnect_requested`, `disconnected`, `disconnect_failed` | the sign-in to GitHub changes. `connect_approved` comes before it is saved, so `connect_ended` can still follow | `cause`, `failure`, `request` |
+| `voice.key_save_requested`, `key_saved`, `key_save_failed`, `key_forget_requested`, `key_forgotten`, `key_forget_failed` | the voice key is kept or removed | `request` |
+| `voice.call_requested`, `call_allowed`, `call_refused`, `call_failed` | a window asks to talk, and the voice service allows it, refuses the key or gives no usable answer | `failure`, `request` |
+| `voice.decision_call_started`, `decision_call_ended`, `decision_read`, `decision_read_refused`, `decision_read_failed` | a call about decisions starts, ends or reads something | `grant` (the call), `tool`, `cause`, `failure`, `request` |
+| `remote_gateway.added`, `updated`, `removed` | the list of remote gateways changes | `gateway` (its id in that list), `request` |
+| `agent.enable_requested`, `enabled`, `enable_failed`, `disable_requested`, `disabled`, `disable_failed` | an agent is turned on or off | `agent`, `failure` |
+| `agent.launch_source_change_requested`, `launch_source_set`, `program_pin_change_requested`, `program_pin_set`, `own_hooks_change_requested`, `own_hooks_set` | how an agent starts is chosen: its program or the mock, one program for good, its own hooks | `agent`, `to` |
+| `agent.restart_requested`, `restarting`, `restart_failed`, `restart_cancelled` | Nessa starts again so that agents start as chosen | |
+| `agent.warmed_up`, `warm_up_failed` | an agent was prepared before anybody asked for it | `provider` (its program), `cause`, `failure` |
+| `app.install_requested`, `installed`, `install_failed`, `update_asked`, `update_requested`, `updated`, `update_failed`, `uninstall_requested`, `uninstalled`, `uninstall_failed` | an app is installed, updated or removed | `trust`, `approvedBy`, `cause`, `failure`, `request` |
+| `app.setup_step_reached`, `setup_failed`, `mount_change_requested`, `mounted`, `unmounted`, `mount_change_failed` | an app is set up (`setup_step_reached` comes before the step is saved), or shown in the sidebar | `step`, `to`, `cause`, `failure`, `request` |
+| `app.permission_change_requested`, `permission_changed`, `permission_change_failed`, `permissions_renamed`, `credential_issued`, `credentials_revoked`, `team_approval_change_requested`, `team_approved`, `team_approval_removed`, `team_approval_change_failed`, `team_approval_dropped`, `trust_lowered`, `source_block_change_requested`, `source_blocked`, `source_unblocked`, `source_block_change_failed` | what an app may do, or where apps may come from, changes. `after`: what holds although it failed | `permission`, `to`, `before`, `after`, `count`, `cause`, `failure`, `request` |
+| `app.record_delete_requested`, `record_deleted`, `record_delete_failed`, `conversations_stopped`, `conversations_erased`, `project_removed` | something an app kept or started ends | `chats`, `cause`, `failure`, `request` |
+
+A change to what already was is told too: `app.mounted` says that the app is in the
+sidebar now, not that it wasn't before. An app installed again while it is there is
+told as `app.installed` without `install_requested`.
 
 `request` is the `operationId` of the audit records, without the word in front of
 it. They have the rest. The vault's journal is in order and has no such id.
-A webhook delivery has its hook and number instead. A sign-out that failed has
+A webhook delivery has its hook and number instead, and the events of agents have
+none. An app's change made by an upgrade of its store has no `request`. A sign-out that failed has
 no `failure`: its audit record doesn't say why either.
 
 ## Reading the records
@@ -124,14 +142,21 @@ grep 7K2MQ4RT9XWB ~/.nessa/logs/runs.log
   repeat is told too early.
 - Raising is O(1). A failure copies at most 30 steps.
 - In a real conversation: the story `run-log-lost-answer` loses the cloud's
-  answer while an agent publishes, and finds the failure by the cloud's id.
+  answer while an agent publishes, and finds the failure by the cloud's id. It also
+  turns an agent's own hooks off and finds both events in one run.
 
 ## Left for the next pull requests
 
 - Named runs for background work. Until then its failures are told as
   `background`.
-- An account key change whose audit record could not be kept at once is told in
-  the run that keeps it later, often a background one. Both runs' facts carry the
-  same `request`.
-- Facts for shared docs and copies, then for the rest of the gateway.
-- Reads on the record lane have no run yet, unless the lane is full.
+- A change whose audit record could not be kept at once is told in the run that
+  keeps it later, often a background one: of the account key, or an app that was
+  removed. So is a sign-in to GitHub that ended because the vault locked. The facts
+  of both runs carry the same `request`.
+- A read of records that answers `unverifiable` is told as a failure when the
+  person's access could not be looked up. When what the read itself needs could not
+  be looked up, it isn't yet: that answer is a refusal too.
+- A panic while records are read is told in a run of its own, beside the failure of
+  the read.
+- Facts for shared docs and copies, then for conversations and what they use, the
+  linking of devices, rented machines, and an app registered with GitHub.
