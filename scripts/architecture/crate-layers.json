@@ -99,6 +99,10 @@
     "nessa-enterprise-core": {
       "layer": "domain"
     },
+    "nessa-gateway-frame-core": {
+      "layer": "domain",
+      "only": []
+    },
     "nessa-host-core": {
       "layer": "domain"
     },
@@ -283,7 +287,13 @@
     },
     "nessa-gateway-frame": {
       "layer": "use cases",
-      "only": ["nessa-auth", "nessa-product-values", "nessa-timer", "nessa-types"]
+      "only": [
+        "nessa-auth",
+        "nessa-gateway-frame-core",
+        "nessa-product-values",
+        "nessa-timer",
+        "nessa-types"
+      ]
     },
     "nessa-issues": {
       "layer": "use cases",
@@ -508,12 +518,6 @@
     "nessa-contract-work": "C",
     "nessa-conversation-stores": "V",
     "nessa-gateway-cloud": "cloud",
-    "nessa-gateway-desk": "F",
-    "nessa-gateway-frame": "F",
-    "nessa-gateway-machines": "F",
-    "nessa-gateway-people": "F",
-    "nessa-gateway-sessions": "F",
-    "nessa-gateway-work": "F",
     "nessa-mcp-client": "S",
     "nessa-session-records": "R",
     "nessa-session-store": "S",

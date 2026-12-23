@@ -86,6 +86,7 @@ models link back to the source that owns those decisions.
 - [Pair a phone introduced by its Nessa Cloud account](account-introduced-phone.md)
 - [Tell the owner which phones are waiting](pairing-waiting.md)
 - [Answer a store outage as a wait, not a sign-out](admission-answers.md)
+- [Carry one request through the gateway](gateway-call.md)
 - [Pair a gateway as the same person and recover attribution](same-person.md)
 - [Release a native connection pool slot](pool-membership.md)
 - [Install the gateway's release on a new cloud box](cloud-box-install.md)

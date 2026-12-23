@@ -21,6 +21,7 @@ terminal-engine = ["dep:pty-runtime", "dep:pty-runtime-infrastructure"]
 
 [dependencies]
 nessa-host-core = { path = "../nessa-host-core" }
+nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-login-shell = { path = "../nessa-login-shell" }
 # Sets the in-memory credential store in a saved Codex key's home config by
 # TOML key, wherever and however the existing file spells it.
@@ -166,6 +167,7 @@ security-framework = "3.7"
 security-framework-sys = "2.17"
 
 [dev-dependencies]
+nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-builders = { path = "../nessa-builders", features = ["stand-in"] }
 nessa-vault = { path = "../nessa-vault", features = ["test-support"] }
 nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }

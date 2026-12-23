@@ -22,6 +22,7 @@ pub struct Shelf {
     pub untold: Vec<u32>,
     pub running: Option<Vec<u32>>,
     pub long_places: bool,
+    pub hides_its_start: bool,
     pub per_read: usize,
     pub closed: bool,
     pub panics: bool,
@@ -58,6 +59,7 @@ impl FakeLog {
                 untold: Vec::new(),
                 running: None,
                 long_places: false,
+                hides_its_start: false,
                 per_read: 2,
                 closed: false,
                 panics: false,
@@ -145,6 +147,12 @@ impl Followed for LogSource {
         assert!(!shelf.panics, "the source broke");
         if let Some(fails) = &shelf.fails {
             return Err(fails.clone());
+        }
+        if shelf.hides_its_start {
+            return Ok(Read {
+                start: false,
+                ..Read::whole(vec![Value::from(1)])
+            });
         }
         let filler = "x".repeat(if shelf.long_places { 1_024 } else { 0 });
         let place =

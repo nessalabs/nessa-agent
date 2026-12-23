@@ -57,8 +57,7 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
 - **Every open gets a first answer,** also when nothing changed. It then has no
   `change` and no `more`. The state is `live` once that answer
   is complete and the caller took all of it. Changes made after that do not end it.
-- **A log starts with a place**, except for a paired reader's chat list, which follows the
-  picture rule below. Its first answer is a start, also when that is
+- **A log starts with a place.** Its first answer is a start, also when that is
   empty. Otherwise a caller that never got a change would open at the newest one again
   after a lost connection, and miss what came between.
 - **A place grants nothing.** It comes from outside. The gateway limits its size and
@@ -67,7 +66,8 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
   fresh start**, before the part without `more`. The caller no longer sees a reconnect,
   so nothing may be lost in one. This holds for running and shared chats, and for an
   issue's source and counts. GitHub work has no whole state here. It is a notice to read
-  again, so one notice for all of it comes at each open and start.
+  again, so one notice for all of it comes at each open and start. It names GitHub's newest
+  change, so the client reads only when that moved.
 - **A picture has no place.** It is sent whole at each open and replaces what waits.
 - **The loop puts a start together, not the caller.** It yields `{ start, changes }`,
   with everything that waits at that moment, so a slow caller draws once for many changes.
@@ -161,7 +161,8 @@ a wrong `whole` or `more`:
 - `then`: read on from a place at once, or rest. A rest has the newest place, every fact no
   stored change records, and `look_again`, a time until the next read for facts nobody
   announces. Each fact is one whole answer, such as every running chat, also when there
-  is none.
+  is none. They are told together when one differs, so one too long for a frame, such as
+  many shared chats, is several, of which the first says that it begins anew.
 
 A picture, and a list without places, is a start at every read. It is told only when it
 differs from the last one told, and so are the facts. So a change holds nothing that
@@ -191,8 +192,10 @@ What each keeps, moves or drops:
   a start does not send every closed task there is. Counts are read again every
   minute through `look_again`.
 - **The chat list.** A place names a mark for each catalogue the person reads, so a
-  different set of catalogues is a fresh start. A paired reader, who is told only what
-  a policy allows, gets no places: each open is a fresh start, as today.
+  different set of catalogues is a fresh start. The place holds a short sum of the marks,
+  because it has 1,024 bytes and a person may be in many groups. A paired reader, who is
+  told only what a policy allows, gets places that count in one follow only, so a changed
+  row is told alone and each open is a fresh start, as today.
 - **A chat's view.** It no longer carries `artifact.changed`. An open artifact has its
   own follow.
 - **A chat's events.** Without `after`, a follow begins with an empty start at
@@ -285,7 +288,7 @@ retires the page and its model, or cuts them down to what is left.
   Required scenarios: ends-at-once, gone-for-good, throws, clock-throws, refused-unwatch-throws, lost-by-stopping, stop-leaves-again, late-frames
   Tier: pr
 - **FOLLOW-014**: A follow gets a start and then each change, each with its place, and one answer at once when nothing changed. A place that moves without a change to tell is told within a minute.
-  Required scenarios: a-start-then-each-change, a-first-answer-without-changes, a-place-moves-without-a-change-to-tell
+  Required scenarios: a-start-then-each-change, a-first-answer-without-changes, a-place-moves-without-a-change-to-tell, a-busy-place-is-told-within-a-minute
   Tier: pr
 - **FOLLOW-015**: Only a place this gateway gave counts. One from before a restore gets a fresh start.
   Required scenarios: only-places-this-gateway-gave-count, a-place-of-the-gateway-before-a-restore
@@ -296,11 +299,11 @@ retires the page and its model, or cuts them down to what is left.
 - **FOLLOW-017**: The facts, and a thing without places, are told when they differ from the last ones told, also when nothing is left of them. Every fact is told again with a fresh start.
   Required scenarios: facts-are-told-when-they-change, a-whole-list-is-told-when-it-differs, a-fresh-start-tells-every-fact-again
   Tier: pr
-- **FOLLOW-018**: Whatever stops a follow is said to its caller: a closed or failing source, a read or a write that takes too long, a change that fits no frame, a place too long to come back, and a source that panics.
+- **FOLLOW-018**: Whatever stops a follow is said to its caller: a closed or failing source, a read or a write that takes too long, a change that fits no frame, a place too long to come back, changes without a place or a start, and a source that panics.
   Required scenarios: how-a-follow-ends
   Tier: pr
 - **FOLLOW-019**: A follow asks each minute whether its caller may still read, when it is quiet and while it writes a long start. It reads again when the source asked for that, and gathers changes before one read when the source wants it.
-  Required scenarios: a-quiet-follow-notices-ended-access-within-a-minute, a-long-start-notices-ended-access, reads-again-when-the-source-asks-for-it, gathers-changes-before-one-read
+  Required scenarios: a-quiet-follow-notices-ended-access-within-a-minute, a-long-start-notices-ended-access, reads-again-when-the-source-asks-for-it, never-looks-without-a-pause, gathers-changes-before-one-read
   Tier: pr
 - **FOLLOW-020**: A connection has 64 follows and four reads at once. An id is used by one open follow, a stop or an ending frees its place, and all of them end with the connection.
   Required scenarios: a-stop-frees-its-place-and-follows-stay-apart, a-follow-that-ended-frees-its-place, a-closed-connection-opens-nothing, four-reads-at-once
@@ -319,7 +322,7 @@ The rules below get their numbers with the code that proves them.
 | Comes with | Rule | Check |
 |---|---|---|
 | Client | The real connection passes the same tests as the fake: frames in order, also before the answer, one time limit for an open, and a stop that frees its place | Shared tests of `FollowLink` |
-| Gateway | Each real source passes `log_contract` or `picture_contract` | With each source |
+| Gateway | Each real source passes `log_contract` or `whole_contract` | With each source |
 | Gateway | A copy is restored while a follower is connected, the follower takes a change, and the same copy is restored again: a fresh start each time | Server test |
 | Both | Gateway restarts and cut connections while chats run: every follower ends with exactly the stored records, and never more than 16 wait | Evaluation suite, seeded |
 

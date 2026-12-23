@@ -37,6 +37,8 @@ struct Caller {
     whole: Option<Fingerprint>,
     facts: Option<Fingerprint>,
     asked_at: Instant,
+    /// Since when it is behind a place that nothing was told for.
+    behind_since: Option<Instant>,
 }
 
 /// A read in JSON, as it is told.
@@ -67,6 +69,7 @@ where
             whole: None,
             facts: None,
             asked_at: clock::now(),
+            behind_since: None,
         };
         loop {
             match self.step(&mut caller).await {
@@ -141,7 +144,17 @@ where
         look_again: Option<Duration>,
     ) -> Result<(), Ended> {
         let read_by = look_again.map(|wait| clock::now() + wait.max(SOONEST_LOOK));
+        if self.after == caller.place {
+            caller.behind_since = None;
+        } else {
+            caller.behind_since.get_or_insert_with(clock::now);
+        }
         loop {
+            self.ask_when_due(caller).await?;
+            self.tell_how_far(caller).await?;
+            let since = caller
+                .behind_since
+                .map_or(caller.asked_at, |at| at.min(caller.asked_at));
             tokio::select! {
                 woken = self.source.changed() => match woken {
                     Woken::Closed => return Err(Ended::Again(None)),
@@ -151,10 +164,7 @@ where
                     }
                 },
                 () = until(read_by) => return Ok(()),
-                () = clock::sleep_until(caller.asked_at + self.limits.ask_again) => {
-                    self.ask_when_due(caller).await?;
-                    self.tell_how_far(caller).await?;
-                }
+                () = clock::sleep_until(since + self.limits.ask_again) => {}
             }
         }
     }
@@ -162,9 +172,11 @@ where
     /// Tells the place that changes nobody follows led to, so an open after a
     /// long quiet time does not read them all again.
     async fn tell_how_far(&mut self, caller: &mut Caller) -> Result<(), Ended> {
-        if self.after == caller.place {
+        let due = |since| clock::now() >= since + self.limits.ask_again;
+        if !caller.behind_since.is_some_and(due) {
             return Ok(());
         }
+        caller.behind_since = None;
         let told = Told {
             place: self.after.clone(),
             ..Told::default()
@@ -221,11 +233,14 @@ impl Found {
             reads_on,
             ..
         } = self;
+        if start {
+            caller.place = None;
+        }
         let facts = if reads_on {
             Vec::new()
         } else {
             let known = caller.facts.replace(fingerprint(&facts));
-            let news = start || !caller.level || caller.facts != known;
+            let news = start || caller.facts != known;
             if news {
                 facts
             } else {

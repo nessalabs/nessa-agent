@@ -4,7 +4,12 @@
 use crate::{Followed, Place, Read, Then, Woken};
 use async_trait::async_trait;
 use nessa_timer::clock::timeout;
-use std::{future::Future, pin::pin, task::Poll, time::Duration};
+use std::{
+    future::{poll_fn, Future},
+    pin::pin,
+    task::Poll,
+    time::Duration,
+};
 
 const SOON: Duration = Duration::from_secs(5);
 
@@ -73,6 +78,7 @@ pub async fn whole_contract<H: SourceHarness>(harness: &H) {
 #[derive(Clone, Debug, PartialEq)]
 struct Seen {
     rows: Vec<(String, Option<Place>)>,
+    facts: Vec<String>,
     starts: bool,
     place: Option<Place>,
 }
@@ -98,6 +104,7 @@ async fn read<H: SourceHarness>(
 async fn told<H: SourceHarness>(harness: &H, source: &mut H::Source, after: Option<Place>) -> Seen {
     let mut seen = Seen {
         rows: Vec::new(),
+        facts: Vec::new(),
         starts: false,
         place: after,
     };
@@ -113,7 +120,11 @@ async fn told<H: SourceHarness>(harness: &H, source: &mut H::Source, after: Opti
         }
         let (place, reads_on) = match read.then {
             Then::ReadOn(place) => (Some(place), true),
-            Then::Rest { place, .. } => (place, false),
+            Then::Rest { place, facts, .. } => {
+                let facts = facts.iter().map(serde_json::to_string);
+                seen.facts = facts.collect::<Result<_, _>>().expect("a fact is JSON");
+                (place, false)
+            }
         };
         assert!(
             place.is_some() || read.start,
@@ -153,16 +164,21 @@ async fn wakes_for_every_change<H: SourceHarness>(harness: &H) {
     harness.change().await;
     told(harness, &mut source, None).await;
     woken(&mut source, "a change before the end of a read wakes").await;
-    {
-        let mut wait = pin!(source.changed());
-        std::future::poll_fn(|context| {
-            let _ = wait.as_mut().poll(context);
-            Poll::Ready(())
-        })
-        .await;
-    }
+    settles(&mut source).await;
     harness.change().await;
     woken(&mut source, "a change after a dropped wait wakes").await;
+}
+
+/// Waits, and drops the wait, once every notice was taken.
+async fn settles<S: Followed>(source: &mut S) {
+    for _ in 0..100 {
+        let mut wait = pin!(source.changed());
+        let waits = poll_fn(|context| Poll::Ready(wait.as_mut().poll(context).is_pending()));
+        if waits.await {
+            return;
+        }
+    }
+    panic!("it wakes without a change");
 }
 
 async fn starts_with_a_place<H: LogHarness>(harness: &H) {
@@ -172,6 +188,7 @@ async fn starts_with_a_place<H: LogHarness>(harness: &H) {
     assert!(first.place.is_some(), "a log always leads to a place");
     let again = told(harness, &mut source, first.place).await;
     assert_eq!((again.changes(), again.starts), (vec![], false));
+    assert_eq!(again.facts, first.facts, "nothing changed");
 }
 
 async fn tells_each_change_after_a_place<H: LogHarness>(harness: &H) {

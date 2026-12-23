@@ -17,13 +17,7 @@ fn name() -> Arc<GatewayName> {
 }
 
 fn limits() -> Limits {
-    Limits {
-        follows: 64,
-        reads_at_once: 4,
-        read: Duration::from_secs(10),
-        write: Duration::from_secs(5),
-        ask_again: MINUTE,
-    }
+    Limits::new(Duration::from_secs(10), Duration::from_secs(5))
 }
 
 fn follows(writer: &FakeWriter) -> Follows<FakeWriter> {
@@ -121,6 +115,31 @@ async fn spec_follow_014_a_place_moves_without_a_change_to_tell() {
         writer.told()[2..],
         [json!({"followId": "a", "place": "g1.s0/0/4", "change": 4})]
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_follow_014_a_busy_place_is_told_within_a_minute() {
+    for wakes in [true, false] {
+        let (log, writer) = (FakeLog::new(1), FakeWriter::new());
+        log.shelf().untold = (2..100).collect();
+        log.shelf().look_again = (!wakes).then_some(Duration::from_secs(20));
+        let mut follows = follows(&writer);
+        follows.open(opening("a", &log, None)).unwrap();
+        for _ in 0..6 {
+            quiet().await;
+            if wakes {
+                log.add();
+            } else {
+                let mut shelf = log.shelf();
+                let next = shelf.changes.len() as u32 + 1;
+                shelf.changes.push(next);
+            }
+            clock::sleep(Duration::from_secs(20)).await;
+        }
+        quiet().await;
+        let told = writer.told().len();
+        assert!((2..=3).contains(&told), "{told} frames in two minutes");
+    }
 }
 
 fn running(chats: &[u32]) -> Value {
@@ -249,6 +268,10 @@ async fn spec_follow_018_how_a_follow_ends() {
         Some(Ended::Again(Some(SharedRefusal::Unavailable.into())))
     );
     assert_eq!(
+        ends(&|log, _| log.shelf().hides_its_start = true).await,
+        Some(Ended::Again(Some(SharedRefusal::Unavailable.into())))
+    );
+    assert_eq!(
         ends(&|log, _| log.shelf().panics = true).await,
         Some(Ended::Again(None))
     );
@@ -310,6 +333,16 @@ async fn spec_follow_019_reads_again_when_the_source_asks_for_it() {
     clock::sleep(Duration::from_secs(2)).await;
     quiet().await;
     assert_eq!(changes(&writer.told()), [json!(1), running(&[3])]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_follow_019_never_looks_without_a_pause() {
+    let (log, writer) = (FakeLog::new(1), FakeWriter::new());
+    log.shelf().look_again = Some(Duration::ZERO);
+    let mut follows = follows(&writer);
+    follows.open(opening("a", &log, None)).unwrap();
+    clock::sleep(Duration::from_millis(3_500)).await;
+    assert_eq!(log.shelf().reads, 4);
 }
 
 #[tokio::test(start_paused = true)]

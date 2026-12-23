@@ -4718,6 +4718,7 @@ dependencies = [
  "nessa-docs-core",
  "nessa-enterprise",
  "nessa-gateway-endpoint",
+ "nessa-gateway-frame",
  "nessa-host-core",
  "nessa-hpke",
  "nessa-https-archives",
@@ -4784,6 +4785,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-gateway-desk"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-gateway-endpoint"
 version = "0.1.0"
 dependencies = [
@@ -4812,6 +4817,42 @@ dependencies = [
  "tokio",
  "tracing",
 ]
+
+[[package]]
+name = "nessa-gateway-frame"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "nessa-auth",
+ "nessa-gateway-frame",
+ "nessa-gateway-frame-core",
+ "nessa-product-values",
+ "nessa-timer",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "nessa-gateway-frame-core"
+version = "0.1.0"
+
+[[package]]
+name = "nessa-gateway-machines"
+version = "0.1.0"
+
+[[package]]
+name = "nessa-gateway-people"
+version = "0.1.0"
+
+[[package]]
+name = "nessa-gateway-sessions"
+version = "0.1.0"
+
+[[package]]
+name = "nessa-gateway-work"
+version = "0.1.0"
 
 [[package]]
 name = "nessa-github-provider"
@@ -5342,7 +5383,12 @@ dependencies = [
  "nessa-enterprise",
  "nessa-eval-control",
  "nessa-gateway",
+ "nessa-gateway-desk",
  "nessa-gateway-endpoint",
+ "nessa-gateway-machines",
+ "nessa-gateway-people",
+ "nessa-gateway-sessions",
+ "nessa-gateway-work",
  "nessa-github-provider",
  "nessa-host-core",
  "nessa-https-archives",

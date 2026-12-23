@@ -29,8 +29,10 @@ pub enum Then<Change> {
         /// Where the caller is now. `None` for a thing without places: its
         /// every read is a start.
         place: Option<Place>,
-        /// Everything true now that no stored change records. Each is a whole
-        /// answer, such as every running chat, and is there also when empty.
+        /// Everything true now that no stored change records, told together
+        /// when any of it differs. Each is a whole answer, such as every
+        /// running chat, and is there also when empty. One too long for a
+        /// frame is several, of which the first says that it begins anew.
         facts: Vec<Change>,
         /// Read again after this long, for facts nobody announces.
         look_again: Option<Duration>,
