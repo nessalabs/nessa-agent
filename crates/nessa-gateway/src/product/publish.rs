@@ -30,7 +30,8 @@ use crate::nessa_cloud::builders::{not_done, person};
 
 use super::{
     budgets::{MAX_CURSOR_BYTES, MAX_WIRE_INTEGER},
-    page_builds::{code_of, cut, PageViews, MOST_NAME_BYTES},
+    page_builds::{cut, refusal_of, PageViews, MOST_NAME_BYTES},
+    page_refusal::PageRefusal,
     socket::{failure, failure_with_details, success},
     state::ProductRouteState,
 };
@@ -47,12 +48,12 @@ impl PublishedViews {
 
 #[async_trait]
 impl PageViews for PublishedViews {
-    async fn view(&self, caller: &BuildersCaller, wanted: &str) -> Result<Page, PageErrorCode> {
+    async fn view(&self, caller: &BuildersCaller, wanted: &str) -> Result<Page, PageRefusal> {
         let seen = self.pages.page(&person(caller), wanted).await;
         match seen.map_err(Refused::from).and_then(|view| page(&view)) {
             Ok(page) => Ok(page),
-            Err(Refused::Code(code)) => Err(code),
-            Err(Refused::Page(problem)) => Err(code_of(not_done(problem))),
+            Err(Refused::Code(code)) => Err(code.into()),
+            Err(Refused::Page(problem)) => Err(refusal_of(not_done(problem))),
         }
     }
 }
@@ -243,6 +244,11 @@ fn refusal(id: &str, refused: Refused) -> OutgoingMessage {
         Refused::Page(problem) => problem,
     };
     match &problem {
+        PageProblem::LimitReached(limit) => PageRefusal::LimitReached(*limit).answer(id),
+        PageProblem::Paused { for_everyone } => PageRefusal::Paused {
+            for_everyone: *for_everyone,
+        }
+        .answer(id),
         PageProblem::Stale(now) | PageProblem::AlreadyPublished(now) if now.seen > 0 => {
             match serde_json::to_value(elsewhere(now)) {
                 Ok(details) => failure_with_details(id, problem.cause(), details),

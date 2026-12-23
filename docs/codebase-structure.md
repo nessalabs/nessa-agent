@@ -2993,7 +2993,8 @@ and one `nessa-cloud.webhook-inbox.<account>` for each account
 key through `nessa-cloud-sealing`, constant-time provider signature verification and `<= 16 KiB` extraction,
 `ResumeSession` + `EventBinding::admit` turn delivery,
 `directory/{domain,application,infrastructure}` (`NessaCloudDirectory`, which
-keeps this computer's name and address in the account's list of devices),
+keeps this computer's name and address in the account's list of devices, and
+`DeviceRemover`, which ends another device's sign-in),
 `usage/` (`CloudUsageReader`, which reads Nessa Cloud's record of
 the signed-in account and keeps nothing,
 [rules](../design/features/gateway/nessa-cloud-usage.md)),
@@ -3257,6 +3258,7 @@ charts are [Build one app together](state/services/gateway/page-builders.md) and
 | `crates/nessa-builders/src/application` | `PageBuilders`: standing, taking in, copies, drafts, people and saves. The ports are in `ports.rs` |
 | `crates/nessa-builders/src/infrastructure` | The contract's requests and answers over `PagesWire`, the SQL record of releases and of requests, the audit files, and `stand_in` with faults a test can order |
 | `crates/nessa-gateway/src/product/page_people.rs`, `page_builds.rs` | The `page.*` requests of builders, mapped to `PageBuilders` |
+| `crates/nessa-gateway/src/product/page_refusal.rs` | What a page refusal tells the app: which limit was reached, or whether the pause is for everybody |
 | `crates/nessa-gateway/src/product/page_building.rs` | Opens one sign-in for each request and gives it to every part the request uses: the wire, the shelf, the release maker, the keys and the page views |
 | `crates/nessa-gateway/src/nessa_cloud/builders` | The builders' ports in the gateway: `shelf.rs` over the artifact store, `wire.rs` over the signed-in account, `maker.rs` over publishing, `keys.rs`, and `gate.rs`, where publishing asks whether a version may go live |
 | `crates/nessa-server/src/composition/pages.rs` | Puts publishing and `PageBuilders` together, over the leader's `page-builders.sqlite3` |

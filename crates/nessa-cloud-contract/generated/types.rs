@@ -308,14 +308,6 @@ pub struct ChangePageListingRequest {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ChangePageModeRequest {
-    pub request_id: RequestId,
-    pub revision: Revision,
-    pub access: PageAccess,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct ChangePageOptionsRequest {
     pub request_id: RequestId,
     pub revision: Revision,
@@ -2100,6 +2092,7 @@ pub struct ServiceSwitches {
 pub struct ServiceTokenClaims {
     pub kind: String,
     pub service: ServiceName,
+    pub to: ServiceName,
     pub issued_at_ms: TimeMs,
     pub expires_at_ms: TimeMs,
 }
@@ -2923,11 +2916,6 @@ pub const REPLACE_PAGE_LINK: Route = Route {
 pub const CHANGE_PAGE_LISTING: Route = Route {
     method: "POST",
     path: "/_api/v1/pages/{page}/listing",
-};
-
-pub const CHANGE_PAGE_MODE: Route = Route {
-    method: "POST",
-    path: "/_api/v1/pages/{page}/mode",
 };
 
 pub const CHANGE_PAGE_OPTIONS: Route = Route {

@@ -300,12 +300,6 @@ export type ChangePageListingRequest = {
   readonly listing: PageListing | null
 }
 
-export type ChangePageModeRequest = {
-  readonly requestId: RequestId
-  readonly revision: Revision
-  readonly access: PageAccess
-}
-
 export type ChangePageOptionsRequest = {
   readonly requestId: RequestId
   readonly revision: Revision
@@ -1673,6 +1667,7 @@ export type ServiceSwitches = {
 export type ServiceTokenClaims = {
   readonly kind: "service"
   readonly service: ServiceName
+  readonly to: ServiceName
   readonly issuedAtMs: TimeMs
   readonly expiresAtMs: TimeMs
 }
@@ -2238,10 +2233,6 @@ export type ReplacePageLinkPath = {
 }
 
 export type ChangePageListingPath = {
-  readonly page: PageId
-}
-
-export type ChangePageModePath = {
   readonly page: PageId
 }
 
@@ -2899,13 +2890,6 @@ export type Operations = {
     readonly answer: Page
     readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | RequestReused | WrongMode | SlowDown | TemporarilyUnavailable
   }
-  changePageMode: {
-    readonly path: ChangePageModePath
-    readonly query: null
-    readonly body: ChangePageModeRequest
-    readonly answer: Page
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | RequestReused | UsernameNeeded | AddressTaken | SlowDown | TemporarilyUnavailable
-  }
   changePageOptions: {
     readonly path: ChangePageOptionsPath
     readonly query: null
@@ -3079,7 +3063,7 @@ export type Operations = {
     readonly query: null
     readonly body: Bytes
     readonly answer: null
-    readonly refusal: InvalidRequest | FeaturePaused | NotFound | TooLarge | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | FeaturePaused | NotFound | TooLarge | SlowDown | TemporarilyUnavailable
   }
   openInboxSocket: {
     readonly path: null
@@ -3506,11 +3490,6 @@ export const routes = {
   "changePageListing": {
     "method": "POST",
     "path": "/_api/v1/pages/{page}/listing",
-    "status": 200
-  },
-  "changePageMode": {
-    "method": "POST",
-    "path": "/_api/v1/pages/{page}/mode",
     "status": 200
   },
   "changePageOptions": {

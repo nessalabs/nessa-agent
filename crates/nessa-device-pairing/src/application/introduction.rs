@@ -19,7 +19,6 @@ pub trait IntroductionVerifier: Send + Sync {
         introduction: &'a PhoneOnListIntroduction,
         gateway_key: [u8; 32],
         device_key: DeviceKey,
-        now_ms: u64,
     ) -> PortFuture<'a, VerifiedIntroduction, IntroductionRefusal>;
 }
 
@@ -89,10 +88,9 @@ impl IntroducePhone<'_> {
         device: DeviceKey,
         ids: (InvitationId, ConsentIntentId),
     ) -> IntroductionAnswer {
-        let now_ms = self.clock.unix_milliseconds();
         let refusal = match self
             .verifier
-            .verify(introduction, gateway_key, device, now_ms)
+            .verify(introduction, gateway_key, device)
             .await
         {
             Ok(verified) => match (AccountIntroductions {

@@ -624,7 +624,7 @@ impl World {
                 allowed: self.most_pages as u64,
                 used: self.pages.len() as u64,
                 asked: 1,
-                tier_helps: false,
+                tier_helps: true,
                 while_new: false,
                 resets_at_ms: None,
             });

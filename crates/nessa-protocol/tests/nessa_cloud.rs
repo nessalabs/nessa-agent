@@ -69,3 +69,12 @@ fn spec_ndev_011_the_defaults_name_each_address_once() {
         assert_eq!(described(service, issuer, extra), Err(problem));
     }
 }
+
+#[test]
+fn spec_cloudcall_010_the_service_is_apart_from_where_pages_open() {
+    let released = NessaCloudDefaults::released();
+    let service = released.service_url.host_str().unwrap();
+    let pages = released.pages_url.host_str().unwrap();
+    assert_ne!(service, pages);
+    assert!(!service.ends_with(&format!(".{pages}")));
+}

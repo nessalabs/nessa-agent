@@ -38,6 +38,7 @@ struct Devices {
     list: Mutex<Result<DeviceList, CallProblem>>,
     reads: Mutex<usize>,
     never_answers: bool,
+    service_now_ms: u64,
 }
 
 impl Devices {
@@ -49,6 +50,7 @@ impl Devices {
             })),
             reads: Mutex::new(0),
             never_answers: false,
+            service_now_ms: NOW_MS,
         }
     }
 
@@ -62,6 +64,10 @@ impl Devices {
 
 #[async_trait]
 impl AccountDevices for Devices {
+    fn service_now_ms(&self) -> u64 {
+        self.service_now_ms
+    }
+
     async fn list(&self, _: &Arc<Holding>) -> Result<DeviceList, CallError> {
         *self.reads.lock().unwrap() += 1;
         if self.never_answers {
@@ -72,6 +78,10 @@ impl AccountDevices for Devices {
     }
 
     async fn describe(&self, _: &Arc<Holding>, _: NewDescription<'_>) -> Result<Device, CallError> {
+        Err(CallError::new(CallProblem::Unavailable, Applied::No))
+    }
+
+    async fn remove(&self, _: &Arc<Holding>, _: &str) -> Result<(), CallError> {
         Err(CallError::new(CallProblem::Unavailable, Applied::No))
     }
 }
@@ -136,7 +146,7 @@ async fn verify_for(
 ) -> Result<VerifiedIntroduction, IntroductionRefusal> {
     let seat = Seat::of(ACCOUNT).await;
     CloudIntroductionVerifier::new(seat.signed_in.clone(), devices.clone())
-        .verify(said, gateway, DeviceKey::new(device), NOW_MS)
+        .verify(said, gateway, DeviceKey::new(device))
         .await
 }
 
@@ -237,6 +247,21 @@ async fn spec_ndev_066_a_changed_or_replayed_introduction_is_invalid() {
     }
 }
 
+#[tokio::test]
+async fn spec_ndev_066_the_time_is_the_services_and_not_this_computers() {
+    let an_hour_on = NOW_MS + 3_600_000;
+    let devices = Arc::new(Devices {
+        service_now_ms: an_hour_on,
+        ..Devices::listing(vec![row()])
+    });
+    let now = introduction(0x17, |said| said.issued_at_ms = an_hour_on);
+    assert!(verify(&devices, &now).await.is_ok());
+    assert_eq!(
+        verify(&devices, &introduction(0x17, |_| {})).await,
+        Err(IntroductionRefusal::Invalid)
+    );
+}
+
 #[tokio::test(start_paused = true)]
 async fn spec_ndev_066_a_list_that_cannot_be_read_is_unavailable() {
     let said = introduction(0x17, |_| {});
@@ -269,7 +294,7 @@ async fn spec_ndev_065_strangers_cannot_cause_many_reads() {
         let verifier = &verifier;
         async move {
             verifier
-                .verify(&said, GATEWAY, DeviceKey::new(DEVICE_KEY), NOW_MS)
+                .verify(&said, GATEWAY, DeviceKey::new(DEVICE_KEY))
                 .await
         }
     };
@@ -288,7 +313,7 @@ async fn spec_ndev_065_strangers_cannot_cause_many_reads() {
     let nobody = Seat::new();
     let verifier = CloudIntroductionVerifier::new(nobody.signed_in.clone(), devices.clone());
     let said = introduction(0x17, |_| {});
-    let signed_out = verifier.verify(&said, GATEWAY, DeviceKey::new(DEVICE_KEY), NOW_MS);
+    let signed_out = verifier.verify(&said, GATEWAY, DeviceKey::new(DEVICE_KEY));
     assert_eq!(signed_out.await, Err(IntroductionRefusal::NotThisAccount));
     assert_eq!(*devices.reads.lock().unwrap(), 4);
 }
@@ -299,7 +324,7 @@ async fn spec_keyrun_014_no_phone_is_introduced_once_signing_out_has_begun() {
     let seat = Seat::of(ACCOUNT).await;
     let verifier = CloudIntroductionVerifier::new(seat.signed_in.clone(), devices.clone());
     let said = introduction(0x17, |_| {});
-    let asks = || verifier.verify(&said, GATEWAY, DeviceKey::new(DEVICE_KEY), NOW_MS);
+    let asks = || verifier.verify(&said, GATEWAY, DeviceKey::new(DEVICE_KEY));
     seat.signed_in.ends().await;
     assert_eq!(asks().await, Err(IntroductionRefusal::Unavailable));
     assert_eq!(*devices.reads.lock().unwrap(), 0);

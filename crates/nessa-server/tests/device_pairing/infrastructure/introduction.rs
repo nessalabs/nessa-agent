@@ -3,7 +3,7 @@ use nessa_auth::{
     adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport, OsEntropy},
     application::{
         pairing::{OwnerDecision, PairingStore, PrivateKeyMaterial, VerifiedIntroduction},
-        ports::{Clock, PortFuture},
+        ports::PortFuture,
     },
     domain::pairing::{AttemptId, DeviceKey, IntroductionRefusal, PairingPhase, TerminalCause},
 };
@@ -34,7 +34,7 @@ use zeroize::Zeroizing;
 #[derive(Default)]
 pub struct Verifier {
     pub refusal: Mutex<Option<IntroductionRefusal>>,
-    pub calls: Mutex<Vec<(DeviceKey, [u8; 32], u64)>>,
+    pub calls: Mutex<Vec<(DeviceKey, [u8; 32])>>,
 }
 impl IntroductionVerifier for Verifier {
     fn verify<'a>(
@@ -42,13 +42,9 @@ impl IntroductionVerifier for Verifier {
         introduction: &'a PhoneOnListIntroduction,
         gateway_key: [u8; 32],
         device_key: DeviceKey,
-        now_ms: u64,
     ) -> PortFuture<'a, VerifiedIntroduction, IntroductionRefusal> {
         Box::pin(async move {
-            self.calls
-                .lock()
-                .unwrap()
-                .push((device_key, gateway_key, now_ms));
+            self.calls.lock().unwrap().push((device_key, gateway_key));
             match *self.refusal.lock().unwrap() {
                 Some(refusal) => Err(refusal),
                 None => Ok(VerifiedIntroduction::new(
@@ -173,11 +169,7 @@ async fn spec_ndev_032_an_introduction_on_native_tls_claims_for_the_proved_key()
     let proved = phone(0x51).device_key();
     assert_eq!(
         verifier.calls.lock().unwrap().as_slice(),
-        &[(
-            proved,
-            fixture.gateway.identity().public_key(),
-            fixture.time.unix_milliseconds()
-        )]
+        &[(proved, fixture.gateway.identity().public_key())]
     );
     let record = fixture.registry.read_pairing(public.invitation()).unwrap();
     assert_eq!(record.phase(), PairingPhase::Claimed);

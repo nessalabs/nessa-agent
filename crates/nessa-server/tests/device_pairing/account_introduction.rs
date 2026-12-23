@@ -54,6 +54,10 @@ fn account_phone() -> SigningSecret {
 struct OnePhone;
 #[async_trait]
 impl AccountDevices for OnePhone {
+    fn service_now_ms(&self) -> u64 {
+        NOW_MS
+    }
+
     async fn list(&self, _: &Arc<Holding>) -> Result<DeviceList, CallError> {
         let phone = Device {
             device: DEVICE.to_owned(),
@@ -74,6 +78,10 @@ impl AccountDevices for OnePhone {
     }
 
     async fn describe(&self, _: &Arc<Holding>, _: NewDescription<'_>) -> Result<Device, CallError> {
+        Err(CallError::new(CallProblem::Unavailable, Applied::No))
+    }
+
+    async fn remove(&self, _: &Arc<Holding>, _: &str) -> Result<(), CallError> {
         Err(CallError::new(CallProblem::Unavailable, Applied::No))
     }
 }

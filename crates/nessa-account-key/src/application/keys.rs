@@ -102,6 +102,11 @@ impl Order {
     }
 
     #[must_use]
+    pub fn holding(&self) -> &Arc<Holding> {
+        &self.holding
+    }
+
+    #[must_use]
     pub fn session(&self) -> &Session {
         self.holding.pass().session()
     }

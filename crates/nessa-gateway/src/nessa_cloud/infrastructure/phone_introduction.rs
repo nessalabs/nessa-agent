@@ -68,13 +68,16 @@ impl CloudIntroductionVerifier {
         wire: &PhoneOnListIntroduction,
         gateway_key: [u8; 32],
         device_key: DeviceKey,
-        now_ms: u64,
     ) -> Result<VerifiedIntroduction, IntroductionRefusal> {
-        says_a_phone_now(&wire.device_name, &wire.platform, wire.issued_at_ms, now_ms)?;
+        says_a_phone(&wire.device_name, &wire.platform)?;
         self.holds_for(&wire.account).await?;
         let list = timeout(LIST_IS_READ_WITHIN, self.list_now(&wire.account))
             .await
             .unwrap_or(Err(IntroductionRefusal::Unavailable))?;
+        let now_ms = self.devices.service_now_ms();
+        if now_ms.abs_diff(wire.issued_at_ms) > INTRODUCTION_CLOCK_SKEW_MS {
+            return Err(IntroductionRefusal::Invalid);
+        }
         if list.account != wire.account {
             return Err(IntroductionRefusal::NotThisAccount);
         }
@@ -112,15 +115,7 @@ impl CloudIntroductionVerifier {
     }
 }
 
-fn says_a_phone_now(
-    name: &str,
-    platform: &str,
-    issued_at_ms: u64,
-    now_ms: u64,
-) -> Result<(), IntroductionRefusal> {
-    if now_ms.abs_diff(issued_at_ms) > INTRODUCTION_CLOCK_SKEW_MS {
-        return Err(IntroductionRefusal::Invalid);
-    }
+fn says_a_phone(name: &str, platform: &str) -> Result<(), IntroductionRefusal> {
     if platform != PHONE_PLATFORM {
         return Err(IntroductionRefusal::Invalid);
     }
@@ -133,9 +128,8 @@ impl IntroductionVerifier for CloudIntroductionVerifier {
         introduction: &'a PhoneOnListIntroduction,
         gateway_key: [u8; 32],
         device_key: DeviceKey,
-        now_ms: u64,
     ) -> PortFuture<'a, VerifiedIntroduction, IntroductionRefusal> {
-        Box::pin(self.check_listed(introduction, gateway_key, device_key, now_ms))
+        Box::pin(self.check_listed(introduction, gateway_key, device_key))
     }
 }
 

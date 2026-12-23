@@ -55,7 +55,6 @@ export declare const isChangeMessage: Validator<Contract.ChangeMessage>
 export declare const isChangeMessageRequest: Validator<Contract.ChangeMessageRequest>
 export declare const isChangeOwnSettingsRequest: Validator<Contract.ChangeOwnSettingsRequest>
 export declare const isChangePageListingRequest: Validator<Contract.ChangePageListingRequest>
-export declare const isChangePageModeRequest: Validator<Contract.ChangePageModeRequest>
 export declare const isChangePageOptionsRequest: Validator<Contract.ChangePageOptionsRequest>
 export declare const isChangePageReachRequest: Validator<Contract.ChangePageReachRequest>
 export declare const isChangePart: Validator<Contract.ChangePart>
@@ -426,7 +425,6 @@ export declare const isCloseDraftPath: Validator<Contract.CloseDraftPath>
 export declare const isReadPageLinkPath: Validator<Contract.ReadPageLinkPath>
 export declare const isReplacePageLinkPath: Validator<Contract.ReplacePageLinkPath>
 export declare const isChangePageListingPath: Validator<Contract.ChangePageListingPath>
-export declare const isChangePageModePath: Validator<Contract.ChangePageModePath>
 export declare const isChangePageOptionsPath: Validator<Contract.ChangePageOptionsPath>
 export declare const isChangePageReachPath: Validator<Contract.ChangePageReachPath>
 export declare const isStartReleasePath: Validator<Contract.StartReleasePath>

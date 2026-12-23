@@ -126,11 +126,26 @@ owns the chart. The desktop approval is
 - **NDEV-065**: The computer checks such an introduction against the device list of its own sign-in, read from Nessa Cloud for each introduction and never from a kept copy. A phone that names another account is refused before anything is read, and the list is read once at a time with two seconds between reads, so that strangers can't use up the person's own limit. It accepts a phone that is on that list now, with that sign-in, whose listed key signed the statement within 300 s of the computer's time. The record names the phone by that key.
   Required scenarios: a-phone-on-the-list-is-verified, the-list-is-read-for-each-introduction, strangers-cannot-cause-many-reads
 
-- **NDEV-066**: A phone of another account, one that isn't on the list, or a later or earlier sign-in of the same phone is refused `notThisAccount`, and so is every phone when the computer is signed out. A statement for another computer, key or attempt, one signed by another key, a computer's row and an old time are `invalid`. When the list can't be read, or the computer signs in again meanwhile, the answer is `unavailable`.
-  Required scenarios: a-phone-that-is-not-on-the-list-is-refused, a-changed-or-replayed-introduction-is-invalid, a-list-that-cannot-be-read-is-unavailable
+- **NDEV-066**: A phone of another account, one that isn't on the list, or a later or earlier sign-in of the same phone is refused `notThisAccount`, and so is every phone when the computer is signed out. A statement for another computer, key or attempt, one signed by another key, a computer's row and a time more than 5 minutes off are `invalid`. The time is Nessa Cloud's, so a computer whose own clock is wrong still lets phones in. When the list can't be read, or the computer signs in again meanwhile, the answer is `unavailable`.
+  Required scenarios: a-phone-that-is-not-on-the-list-is-refused, a-changed-or-replayed-introduction-is-invalid, the-time-is-the-services-and-not-this-computers, a-list-that-cannot-be-read-is-unavailable
 
 - **NDEV-067**: End to end over real native TLS, a phone on the list introduces itself, the owner approves it, and it becomes Active. After it is removed from the list a new introduction is refused.
   Required scenarios: a-listed-phone-is-approved-by-the-owner, a-removed-phone-is-refused
+
+- **NDEV-068**: `accountKey.devices` answers with the one list of what is signed in to the account, joined with the devices that can open the account's key. Each row says both: `signedIn` and `opens`. A device that signed out but still has the key stays on it. While this gateway doesn't hold the key it can't tell who does: the list is given without `opens`, and each device can still be signed out. When Nessa Cloud can't be read, the answer is a refusal and never half of the list.
+  Required scenarios: settings-shows-the-one-list-and-who-may-open-the-key
+
+- **NDEV-069**: Removing a device ends the sign-in it has on the list now, for good. It is on record before it is sent and after it ended. A device that is gone already is a success, and the record says it wasn't signed in. The device that asks can't remove itself this way. When the answer is lost, or the end can't be recorded, the caller hears that it may have been made and the record says no more than what is known. Asking again finds out.
+  Required scenarios: removing-a-device-ends-its-sign-in-and-is-on-record, a-removal-nobody-can-record-is-not-done, a-removal-without-an-answer-is-on-record-and-can-be-asked-again, a-removal-whose-end-nobody-could-record-is-never-told-as-not-made
+
+- **NDEV-070**: The app signs a device out with `accountKey.signOutDevice`, which asks for no recovery code. It takes nothing out of the account key: a device that can open the key needs `accountKey.removeDevice`, which makes a new key.
+  Required scenarios: a-device-without-the-key-is-signed-out-from-settings
+
+- **NDEV-071**: Only the person who is signed in to Nessa Cloud here signs a device out. A refusal is on record.
+  Required scenarios: a-colleague-signs-no-device-out-and-that-is-on-record
+
+- **NDEV-072**: A name from the list is cut to what the app takes, without letters that can't be seen or that turn the text around. One device's name never keeps the others from being listed.
+  Required scenarios: a-name-from-the-list-always-fits-and-hides-nothing
 
 ## Plan
 
@@ -144,6 +159,7 @@ owns the chart. The desktop approval is
 - [x] `admission` Answer a store or Cedar outage `temporarily_unavailable` at every admission, through one classifier of access errors (NDEV-062, NDEV-063; `AdmissionAnswers.tla`; #2295).
 - [x] `sign-in` Check a phone's introduction against the device list in place of its token (NDEV-064 to NDEV-067).
 - [x] `own-list` The check uses the computer's own sign-in, by [the one client](cloud-client.md).
+- [x] `one-list` Settings reads and removes from the one list (NDEV-068 to NDEV-072).
 - [x] `one-introduction` Remove the introduction by token, its token and signature code, and the signed gateway and phone records of the older device directory.
 
 ## Verification
@@ -151,6 +167,6 @@ owns the chart. The desktop approval is
 - Protocol: `crates/nessa-protocol/tests/nessa_cloud.rs` and `tests/pairing/wire/introduction.rs`.
 - Auth: `crates/nessa-auth/tests/domain/pairing/introduction.rs` and `src/adapters/local/registry/pairing/introductions_tests.rs`.
 - Native connection: `crates/nessa-server/tests/device_pairing/infrastructure/{introduction,listener}.rs`.
-- Gateway: `crates/nessa-gateway/tests/nessa_cloud/{device_introduction,directory}.rs`, `tests/product/socket/vault.rs`, `src/product/pairing_waiting.rs` (NDEV-057, NDEV-061) and `src/product/pairing.rs` (NDEV-060), `src/product/socket.rs` (NDEV-062, NDEV-063); auth: `src/application/ports.rs` (NDEV-063).
+- Gateway: `crates/nessa-gateway/tests/nessa_cloud/{device_introduction,directory}.rs`, `tests/product/socket/{vault,account_key}.rs`, `src/product/pairing_waiting.rs` (NDEV-057, NDEV-061) and `src/product/pairing.rs` (NDEV-060), `src/product/socket.rs` (NDEV-062, NDEV-063); auth: `src/application/ports.rs` (NDEV-063).
 - Models: [`AccountIntroducedPhone.tla`](../../../docs/state/tla/services/gateway/AccountIntroducedPhone.tla) and [`PairingWaiting.tla`](../../../docs/state/tla/services/gateway/PairingWaiting.tla) and [`AdmissionAnswers.tla`](../../../docs/state/tla/services/gateway/AdmissionAnswers.tla), with their negative controls in `scripts/state-docs/probes/account-introduced-phone.mjs` and `admission-answers.mjs`.
 - End to end: `crates/nessa-server/tests/device_pairing/{account_introduction,device_introduction}.rs`.

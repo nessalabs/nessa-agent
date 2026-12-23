@@ -14,17 +14,17 @@ use nessa_protocol::product::generated::{
 };
 
 use crate::nessa_cloud::builders::BuildersGate;
-use crate::product::{PageBuilderRoutes, PageBuilding, PageViews};
+use crate::product::{PageBuilderRoutes, PageBuilding, PageRefusal, PageViews};
 use nessa_publish::{application::Builders, domain::PageProblem};
 
 struct Views(Arc<StandInPages>);
 
 #[async_trait::async_trait]
 impl PageViews for Views {
-    async fn view(&self, _caller: &Caller, page: &str) -> Result<Page, PageErrorCode> {
+    async fn view(&self, _caller: &Caller, page: &str) -> Result<Page, PageRefusal> {
         let read = Pages::page(self.0.as_ref(), page)
             .await
-            .map_err(|_| PageErrorCode::NessaCloudUpstreamUnavailable)?;
+            .map_err(|_| PageRefusal::from(PageErrorCode::NessaCloudUpstreamUnavailable))?;
         Ok(Page {
             summary: PageSummary {
                 page_id: read.page,

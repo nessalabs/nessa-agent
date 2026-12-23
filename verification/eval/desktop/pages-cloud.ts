@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { startLiveRooms, type LiveRooms } from "./live-rooms.ts"
 import { PretendKeyService } from "./pretend-key-service.ts"
+import type { SignedInDevices } from "./signed-in-devices.ts"
 import { cloudUser, startStandInCloud } from "./stand-in-cloud.ts"
 
 const USERNAME = "eval-octo"
@@ -91,6 +92,7 @@ type Access = {
 
 export type PagesCloud = {
   writeConfig(directory: string): string
+  readonly devices: SignedInDevices
   readonly switches: readonly string[]
   readonly rooms: Pick<LiveRooms, "joined" | "joins" | "text" | "changes">
   roomOf(page: string): string
@@ -451,6 +453,7 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
     if (parts[4] === "releases") {
       const started = structuredClone(start(page, body.content))
       answers.set(body.requestId, started)
+      await beforePageAnswer()
       return answer(response, 200, started)
     }
     if (parts[4] === "link" && parts[5] === "replace") {
@@ -551,6 +554,7 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
 
   return {
     writeConfig: cloud.writeConfig,
+    devices: cloud.devices,
     switches,
     rooms,
     roomOf: (id) => pages.get(id)?.view.room ?? "",

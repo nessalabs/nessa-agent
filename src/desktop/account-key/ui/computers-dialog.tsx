@@ -6,6 +6,7 @@ import { DialogAlert } from "../../ui/dialog-alert"
 import { computersView, type Computer, type ComputersView } from "../model/computers"
 import { useKeyDevices } from "./account-key"
 import { CodeForm, formId } from "./code-form"
+import { RestedButton } from "./rested-button"
 import "./account-key.css"
 
 export function ComputersDialog({
@@ -68,14 +69,27 @@ export function ComputersDialog({
             <Button variant="ghost" disabled={busy} onClick={() => show(undefined)}>
               Back
             </Button>
-            <Button
-              type="submit"
-              form={formId(id)}
-              variant="destructive"
-              disabled={busy || typed.trim() === ""}
-            >
-              {view.busy ? "Removing…" : "Remove"}
-            </Button>
+            {view.step === "take_key" ? (
+              <Button
+                type="submit"
+                form={formId(id)}
+                variant="destructive"
+                disabled={busy || typed.trim() === ""}
+              >
+                {view.busy ? "Removing…" : "Remove"}
+              </Button>
+            ) : (
+              <RestedButton
+                key={view.step}
+                variant="destructive"
+                disabled={busy}
+                onClick={() =>
+                  send({ kind: "sign_out_device", deviceId: view.computer.deviceId })
+                }
+              >
+                {signOutLabel(view)}
+              </RestedButton>
+            )}
           </>
         )
     }
@@ -84,7 +98,13 @@ export function ComputersDialog({
     <Dialog
       open
       size="sm"
-      title={view.kind === "remove" ? `Remove ${view.computer.label}?` : "Your computers"}
+      title={
+        view.kind !== "remove"
+          ? "Devices on your account"
+          : view.step === "sign_out_too"
+            ? `Sign ${view.computer.label} out too?`
+            : `Remove ${view.computer.label}?`
+      }
       description={aboutComputers(view)}
       data-account-key-computers={view.kind}
       onOpenChange={(open) => {
@@ -99,11 +119,7 @@ export function ComputersDialog({
               <li key={computer.deviceId} data-account-key-computer={computer.deviceId}>
                 <span className="account-key-computer-name">
                   {computer.label}
-                  {computer.here || computer.kind === "server" ? (
-                    <span className="account-key-hint">
-                      {computer.here ? "This computer" : "Server"}
-                    </span>
-                  ) : null}
+                  <span className="account-key-hint">{aboutComputer(computer)}</span>
                 </span>
                 {computer.here ? null : (
                   <Button
@@ -121,21 +137,24 @@ export function ComputersDialog({
           {view.alert ? <DialogAlert>{view.alert}</DialogAlert> : null}
           <ErrorCode runId={view.runId} />
         </div>
-      ) : view.kind === "remove" ? (
+      ) : view.kind === "remove" &&
+        (view.step === "take_key" || view.alert || view.runId) ? (
         <div className="account-key-dialog">
-          <CodeForm
-            id={id}
-            value={typed}
-            disabled={busy || view.again !== undefined}
-            onChange={setTyped}
-            onSubmit={() =>
-              send({
-                kind: "remove_device",
-                deviceId: view.computer.deviceId,
-                code: typed,
-              })
-            }
-          />
+          {view.step === "take_key" ? (
+            <CodeForm
+              id={id}
+              value={typed}
+              disabled={busy || view.again !== undefined}
+              onChange={setTyped}
+              onSubmit={() =>
+                send({
+                  kind: "remove_device",
+                  deviceId: view.computer.deviceId,
+                  code: typed,
+                })
+              }
+            />
+          ) : null}
           {view.alert ? <DialogAlert>{view.alert}</DialogAlert> : null}
           <ErrorCode runId={view.runId} />
         </div>
@@ -148,6 +167,30 @@ export function ComputersDialog({
   )
 }
 
+function signOutLabel({
+  step,
+  busy,
+}: Extract<ComputersView, { kind: "remove" }>): string {
+  if (step === "sign_out_too") return busy ? "Signing out…" : "Sign out"
+  return busy ? "Removing…" : "Remove"
+}
+
+const kinds: Readonly<Record<Computer["kind"], string>> = {
+  computer: "Computer",
+  phone: "Phone",
+  browser: "Browser",
+}
+
+function aboutComputer({ here, kind, opens, signedIn }: Computer): string {
+  return [
+    here ? "This computer" : kinds[kind],
+    signedIn ? undefined : "Signed out",
+    opens === false ? "Can’t open synced artifacts" : undefined,
+  ]
+    .filter((each) => each !== undefined)
+    .join(" · ")
+}
+
 function aboutComputers(view: Exclude<ComputersView, { kind: "closed" }>): string {
   switch (view.kind) {
     case "reading":
@@ -155,8 +198,12 @@ function aboutComputers(view: Exclude<ComputersView, { kind: "closed" }>): strin
     case "unread":
       return view.text
     case "list":
-      return "These can open your synced artifacts and private pages, or may be able to soon."
+      return "Everything that’s signed in to your account, or can open your synced artifacts."
     case "remove":
+      if (view.step === "sign_out_too")
+        return "It can’t open your synced artifacts any more, but it’s still signed in to your account."
+      if (view.step === "sign_out")
+        return "It’s signed out of your account at once. What it already has stays on it."
       return "It can’t open anything new, but keeps what it already has. A computer you let in with only the recovery code may have to ask again."
   }
 }

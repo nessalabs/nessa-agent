@@ -85,6 +85,7 @@ function gateway(first: AccountKeyStatus) {
       acceptReplaced: takes("acceptReplaced"),
       replaceCode: takes("replaceCode"),
       removeDevice: takes("removeDevice"),
+      signOutDevice: takes("signOutDevice"),
       setServerAccess: takes("setServerAccess"),
     },
   }
@@ -189,16 +190,19 @@ describe("the account key through the gateway", () => {
       name: "Mac mini",
       kind: "computer" as const,
       thisDevice: false,
+      opens: true,
+      signedIn: true,
       ...more,
     })
     world.devices = [
-      [device("a"), device("b", { kind: "server" })],
-      [device("b", { kind: "server" }), device("c", { thisDevice: true })],
+      [device("a"), device("b", { kind: "browser", opens: false })],
+      [device("b", { kind: "browser", opens: false }), device("c", { thisDevice: true })],
     ]
+    const shown = { name: "Mac mini", opens: true, signedIn: true }
     expect(await source.devices()).toEqual([
-      { deviceId: "a", name: "Mac mini", kind: "computer", here: false },
-      { deviceId: "b", name: "Mac mini", kind: "server", here: false },
-      { deviceId: "c", name: "Mac mini", kind: "computer", here: true },
+      { ...shown, deviceId: "a", kind: "computer", here: false },
+      { ...shown, deviceId: "b", kind: "browser", here: false, opens: false },
+      { ...shown, deviceId: "c", kind: "computer", here: true },
     ])
     world.refusal = refusal("account_key_missing")
     expect(await refused(source.devices())).toEqual({ kind: "changed_since" })
@@ -208,6 +212,10 @@ describe("the account key through the gateway", () => {
     [
       { kind: "remove_device", deviceId: "a", code: "7KQM" },
       ["removeDevice", { requestId: "id", deviceId: "a", code: "7KQM" }],
+    ],
+    [
+      { kind: "sign_out_device", deviceId: "a" },
+      ["signOutDevice", { requestId: "id", deviceId: "a" }],
     ],
     [{ kind: "create" }, ["create", { requestId: "id" }]],
     [{ kind: "ask_devices" }, ["requestApproval", { requestId: "id" }]],

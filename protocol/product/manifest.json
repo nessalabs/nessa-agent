@@ -2777,6 +2777,12 @@
       "lane": "requests",
       "result": "AccountKeyChangeResult"
     },
+    "accountKey.signOutDevice": {
+      "params": "AccountKeySignOutDeviceParams",
+      "grant": "accountKey.manage",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
     "accountKey.replaceCode": {
       "params": "AccountKeyReplaceCodeParams",
       "grant": "accountKey.manage",

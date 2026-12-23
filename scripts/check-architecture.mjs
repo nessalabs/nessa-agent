@@ -12,6 +12,7 @@ import {
   hasNoImmediateCfg,
 } from "./architecture/platform-boundaries.mjs"
 import { overlayPlacementViolations } from "./architecture/overlay-placement.mjs"
+import { cloudAddressViolations } from "./architecture/cloud-address.mjs"
 import { relayLegViolations } from "./architecture/relay-legs.mjs"
 import { setupGatePlacementViolations } from "./architecture/setup-gate-placement.mjs"
 import { standDownPlacementViolations } from "./architecture/stand-down-placement.mjs"
@@ -124,6 +125,13 @@ for (const rustRoot of workspaceRustSourceRoots(root, metadata)) {
     for (const violation of overlayPlacementViolations(rel(file), text)) {
       fail(file, violation)
     }
+    for (const violation of cloudAddressViolations(
+      rel(file),
+      text,
+      rustTests.has(rel(file)),
+    )) {
+      fail(file, violation)
+    }
     for (const violation of relayLegViolations(
       rel(file),
       text,
@@ -164,12 +172,28 @@ for (const name of readdirSync(src)) {
   }
 }
 
+for (const file of walk(join(root, "packages/nessa-client/src"))) {
+  const path = rel(file)
+  const isTest = /\.test\.tsx?$/.test(path)
+  for (const violation of cloudAddressViolations(
+    path,
+    readFileSync(file, "utf8"),
+    isTest,
+  )) {
+    fail(file, violation)
+  }
+}
+
 for (const file of walk(src)) {
   const text = readFileSync(file, "utf8")
   const path = rel(file)
   const imports = importedPaths(text)
   const inComposition = path.startsWith("src/composition/")
   for (const violation of setupGatePlacementViolations(path, text)) {
+    fail(file, violation)
+  }
+  const isTest = /\.test\.tsx?$/.test(path)
+  for (const violation of cloudAddressViolations(path, text, isTest)) {
     fail(file, violation)
   }
   // A vertical's `testing.ts` is how another vertical's tests reach what they

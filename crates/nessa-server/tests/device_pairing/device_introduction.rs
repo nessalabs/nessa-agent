@@ -93,11 +93,19 @@ impl CloudClock for Time {
 struct Devices(SignedInClient);
 #[async_trait]
 impl AccountDevices for Devices {
+    fn service_now_ms(&self) -> u64 {
+        self.0.cloud().service_now_ms()
+    }
+
     async fn list(&self, _: &Arc<Holding>) -> Result<DeviceList, CallError> {
         self.0.devices().await
     }
 
     async fn describe(&self, _: &Arc<Holding>, _: NewDescription<'_>) -> Result<Device, CallError> {
+        Err(CallError::new(CallProblem::Unavailable, Applied::No))
+    }
+
+    async fn remove(&self, _: &Arc<Holding>, _: &str) -> Result<(), CallError> {
         Err(CallError::new(CallProblem::Unavailable, Applied::No))
     }
 }
