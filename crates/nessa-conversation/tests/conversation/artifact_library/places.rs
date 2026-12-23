@@ -1,16 +1,17 @@
 use super::*;
 use crate::application::{
-    AccessDenial, AppArtifactSave, ConversationError, LibraryChange, LibraryRefusal,
+    AccessDenial, AppArtifactSave, ConversationError, LibraryChange, LibraryRefusal, NewArtifact,
 };
 use crate::domain::{
     Channel, ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
 };
 use nessa_artifacts::{
-    application::{Arranged, Artifact},
+    application::{Arranged, Artifact, WriteRequest},
     domain::{FolderId, Place, ProjectId},
 };
 use nessa_auth::domain::OwnerRef;
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_sdk::domain::common::value_objects::MediaType;
 
 const APP: &str = "app:person:notes";
 
@@ -471,6 +472,40 @@ async fn spec_folder_006_the_policy_is_asked_wherever_something_is_made() {
     *library.shared.no_library.lock().unwrap() = None;
     assert_eq!(library.folder_names(OWNER, None).await, ["Mine"]);
     assert_eq!(library.place_of(plan).await, Place::Top);
+}
+
+#[tokio::test]
+async fn spec_folder_009_a_file_made_outside_a_chat_follows_the_same_rules() {
+    let library = library(true);
+    let project = library.project(teams(), "trips", None).await;
+    let make = |who: &'static str, request: &'static str, place: Place| {
+        let new = NewArtifact {
+            name: called("Trip.html"),
+            media_type: MediaType::parse("text/html").unwrap(),
+            bytes: b"<p>trip</p>".to_vec(),
+            place,
+        };
+        let once = WriteRequest::new(request.to_owned(), request.as_bytes()).unwrap();
+        library
+            .service
+            .make_artifact(person(who, request), once, new)
+    };
+    assert!(matches!(
+        make(READER, "one", top_of(&project)).await,
+        Err(ConversationError::ChannelNotFound)
+    ));
+    let made = make(MATE, "one", top_of(&project)).await.unwrap();
+    let again = make(MATE, "one", top_of(&project)).await.unwrap();
+    assert_eq!(again.id, made.id);
+    let held = library.store.artifact(made.id).await.unwrap().unwrap();
+    assert_eq!((held.owner.owner, held.place), (teams(), top_of(&project)));
+    let mine = library.folder(MATE, "Mine", Place::Top).await;
+    assert!(matches!(
+        make(OWNER, "two", Place::Folder(mine)).await,
+        Err(ConversationError::Library(LibraryRefusal::FolderNotFound))
+    ));
+    let made = make(MATE, "two", Place::Folder(mine)).await.unwrap();
+    assert_eq!(library.place_of(made.id).await, Place::Folder(mine));
 }
 
 #[tokio::test]

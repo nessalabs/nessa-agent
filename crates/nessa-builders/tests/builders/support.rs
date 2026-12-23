@@ -209,7 +209,7 @@ impl Nessa {
             maker: maker.clone(),
             requests: requests.clone(),
             audit: audit.clone(),
-            hosts: PageHosts::new("nessa.page"),
+            hosts: PageHosts::new("https://nessa.page".parse().unwrap()),
             most_file_bytes: MOST_FILE_BYTES,
         });
         Self {

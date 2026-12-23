@@ -374,10 +374,10 @@ pub use resource_shares::{
 pub use service::ObservationPage;
 pub use service::TurnOutcomeWrite;
 pub use service::{
-    artifact_view, AppArtifactSave, ArtifactAdmission, ArtifactChatRow, ArtifactChatsPage,
-    ArtifactIndexEntry, ArtifactListing, ArtifactReach, ArtifactRevise, EditArtifactError,
-    FoldersPage, LibraryChange, PlanWriteError, PublishFileError, PublishOver, PublishedFileAnswer,
-    MAX_APP_ARTIFACT_BYTES, MAX_DOCUMENT_BYTES, PUBLISH_READ,
+    artifact_view, library_place, AppArtifactSave, ArtifactAdmission, ArtifactChatRow,
+    ArtifactChatsPage, ArtifactIndexEntry, ArtifactListing, ArtifactReach, ArtifactRevise,
+    EditArtifactError, FoldersPage, LibraryChange, NewArtifact, PlanWriteError, PublishFileError,
+    PublishOver, PublishedFileAnswer, MAX_APP_ARTIFACT_BYTES, MAX_DOCUMENT_BYTES, PUBLISH_READ,
 };
 pub use service::{
     cut_decision_reason, decision_change_records, fold_overview, is_against_recommendation,

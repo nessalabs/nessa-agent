@@ -263,6 +263,41 @@ const tryOut: Action = {
   },
 }
 
+const copyIntoFolder: Action = {
+  name: "copy-into-a-folder",
+  async run(context, random) {
+    const { client, here } = await building(context)
+    const { cloud, page } = here
+    const url = cloud.pages().find((each) => each.page === page)?.url
+    assert.ok(url, "the page has a link")
+    cloud.allowCopies(page)
+    const name = `Trips ${random.int(1_000_000)}`
+    const { folder } = await client.library.createFolder({
+      requestId: randomUUID(),
+      name,
+      place: {},
+    })
+    const { folderId } = folder
+    const params = { requestId: randomUUID(), url, place: { folderId } }
+    const deleteFolder = () =>
+      client.library.deleteFolder({ requestId: randomUUID(), folderId })
+    const gone = random.next() < 0.4
+    if (gone) await deleteFolder()
+    const copy = await asked(() => client.pages.copy(params), ["folder_not_found"])
+    assert.equal(copy === undefined, gone, "a copy goes into a folder that is there")
+    if (copy === undefined) return
+    const { rows } = await client.artifacts.library({ folderId, sort: "newest" })
+    assert.deepEqual(
+      rows.map(({ artifactId }) => artifactId),
+      [copy.artifactId],
+      "the folder holds the copy and nothing else",
+    )
+    if (random.next() < 0.5) await deleteFolder()
+    const again = await asked(() => client.pages.copy(params), [])
+    assert.deepEqual(again, copy, "the same request makes one copy")
+  },
+}
+
 async function atRest(context: CheckContext): Promise<void> {
   const { client, here } = await building(context)
   const before = await client.pages.standing({ pageId: here.page })
@@ -367,7 +402,7 @@ export default modelRun({
     records: [builtPageRecords],
     agents: { codex: mock.codex() },
   },
-  actions: [editHere, publishHere, somebodyPublishes, takeIn, tryOut],
+  actions: [editHere, publishHere, somebodyPublishes, takeIn, tryOut, copyIntoFolder],
   invariants: [nobodyIsOverwritten],
   atEnd: [whatIsLiveIsHere, ownWorkIsOffered],
   settle: atRest,

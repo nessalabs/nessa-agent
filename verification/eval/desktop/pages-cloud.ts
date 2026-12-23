@@ -58,7 +58,7 @@ type StoredPage = {
     address: string
     url: string
     mode: string
-    readonly options: { readonly copies: boolean; readonly searchable: boolean }
+    options: { readonly copies: boolean; readonly searchable: boolean }
     room: string
     standing: Record<string, unknown>
     draft: StoredDraft | null
@@ -97,6 +97,7 @@ export type PagesCloud = {
   shareAppOf(name: string, address: string, html: string): string
   loseNextSwitchAnswer(): void
   closeDraftBeforeNextSwitch(): void
+  allowCopies(page: string): void
   readonly runsThatLostAnAnswer: readonly unknown[]
   close(): Promise<void>
 }
@@ -312,6 +313,24 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
     answer(response, 200, replaced)
   }
 
+  const toCopy = (
+    [address, , , , digest]: readonly string[],
+    response: ServerResponse,
+  ): void => {
+    const page = [...pages.values()].find(({ view }) => view.address === address)
+    const live = page?.releases.find(
+      ({ release }) => release === page.view.standing.release,
+    )
+    if (page === undefined || live === undefined)
+      return refuse(response, 404, { code: "not_found" })
+    if (!page.view.options.copies) return refuse(response, 403, { code: "copies_off" })
+    if (digest === undefined)
+      return answer(response, 200, { kind: page.view.kind, release: live })
+    const file = page.files.get(digest)
+    if (file === undefined) return refuse(response, 404, { code: "not_found" })
+    response.writeHead(200, { "content-type": "application/octet-stream" }).end(file)
+  }
+
   const handle = async (
     asked: URL,
     request: IncomingMessage,
@@ -340,6 +359,7 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
       answers.set(body.requestId, changed)
       return answer(response, 200, changed)
     }
+    if (parts[2] === "pages-to-copy") return toCopy(parts.slice(3), response)
     if (parts[0] !== "_api" || parts[1] !== "v1" || parts[2] !== "pages")
       return refuse(response, 404, { code: "not_found" })
     const raw = await bodyOf(request)
@@ -496,6 +516,10 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
       pages.get(id)?.people.push(person(cloudUser, USERNAME, "build"))
       publishAs(name, id, html)
       return id
+    },
+    allowCopies: (id) => {
+      const page = pages.get(id)
+      if (page !== undefined) page.view.options = { ...page.view.options, copies: true }
     },
     closeDraftBeforeNextSwitch: () => {
       closesDraftFirst = true

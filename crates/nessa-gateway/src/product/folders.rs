@@ -5,11 +5,13 @@ use super::{
     socket::{failure, success},
     state::ProductRouteState,
 };
-use crate::conversation::application::{ConversationError, ConversationService, LibraryChange};
+use crate::conversation::application::{
+    library_place, ConversationError, ConversationService, LibraryChange,
+};
 use crate::conversation::domain::ChannelId;
 use nessa_artifacts::{
     application::{Arranged, Folder},
-    domain::{FolderId, Place, ProjectId},
+    domain::{FolderId, Place},
 };
 use nessa_auth::{application::session::AuthenticatedSession, domain::OwnerRef};
 use nessa_protocol::product::generated::{
@@ -171,17 +173,8 @@ pub(super) fn name(name: String) -> Result<ArtifactName, ConversationError> {
 }
 
 pub(super) fn place(place: ArtifactPlace) -> Result<Place, ConversationError> {
-    match (place.folder_id, place.channel_id) {
-        (None, None) => Ok(Place::Top),
-        (Some(id), None) => Ok(Place::Folder(folder(&id)?)),
-        (None, Some(channel)) => ChannelId::new(&channel)
-            .ok()
-            .filter(|channel| !channel.is_default())
-            .and_then(|channel| ProjectId::new(channel.as_str()))
-            .map(Place::Project)
-            .ok_or(ConversationError::InvalidInput),
-        (Some(_), Some(_)) => Err(ConversationError::InvalidInput),
-    }
+    library_place(place.folder_id.as_deref(), place.channel_id.as_deref())
+        .ok_or(ConversationError::InvalidInput)
 }
 
 pub(super) fn wire_place(place: &Place) -> ArtifactPlace {

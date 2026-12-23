@@ -27,7 +27,8 @@ use nessa_sdk::{
 
 use super::{not_done, person};
 use crate::conversation::application::{
-    ArtifactAdmission, ConversationCaller, ConversationError, ConversationService,
+    library_place, ArtifactAdmission, ConversationCaller, ConversationError, ConversationService,
+    LibraryRefusal, NewArtifact,
 };
 
 const MOST_FIRST_VERSIONS: usize = 16;
@@ -64,6 +65,25 @@ fn not_saved(error: ConversationError) -> BuildersProblem {
         ConversationError::NotADocument => BuildersProblem::NotOneFile,
         ConversationError::IdempotencyConflict => BuildersProblem::RequestReused,
         error => not_read(error),
+    }
+}
+
+fn no_place(place: &Place) -> BuildersProblem {
+    BuildersProblem::PlaceNotFound {
+        project: place.project.is_some(),
+    }
+}
+
+fn not_made(error: ConversationError, place: &Place) -> BuildersProblem {
+    match error {
+        ConversationError::Library(LibraryRefusal::OtherOwner) if *place == Place::default() => {
+            BuildersProblem::ArtifactNotFound
+        }
+        ConversationError::ChannelNotFound
+        | ConversationError::Library(LibraryRefusal::FolderNotFound | LibraryRefusal::OtherOwner) => {
+            no_place(place)
+        }
+        error => not_saved(error),
     }
 }
 
@@ -422,16 +442,20 @@ impl Shelf for ArtifactShelf {
         place: &Place,
         file: NewFile,
     ) -> Result<Filed, BuildersProblem> {
-        if *place != Place::default() {
-            return Err(BuildersProblem::PlaceNotFound {
-                project: place.project.is_some(),
-            });
-        }
         let writer = self.writer(caller, request)?;
-        let written = self
-            .make_new(&writer, asked_once(request.to_owned())?, file)
-            .await?;
-        Ok(filed(&written))
+        let new = NewArtifact {
+            name: ArtifactName::new(file.name).map_err(storage)?,
+            media_type: MediaType::parse(file.media_type).map_err(storage)?,
+            bytes: file.bytes,
+            place: library_place(place.folder.as_deref(), place.project.as_deref())
+                .ok_or_else(|| no_place(place))?,
+        };
+        let once = asked_once(request.to_owned())?;
+        self.conversations
+            .make_artifact(writer.caller, once, new)
+            .await
+            .map(|written| filed(&written))
+            .map_err(|error| not_made(error, place))
     }
 
     async fn make_for(
