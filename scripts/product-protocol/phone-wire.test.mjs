@@ -139,7 +139,7 @@ test("phone methods name their precise parameter, admission owners and lane", ()
   const methods = read("manifest.json").methods
   assert.deepEqual(methods["phone.endpoint"], {
     params: "PhoneEndpointParams",
-    grant: "server.read",
+    grant: "machines.read",
     lane: "requests",
     result: "PhoneDiscovery",
   })

@@ -12,9 +12,9 @@ summary: "agentAccount.setKey keeps a Claude API key account's key in the Nessa
   so an answered change is the key in use and no key outlives its account."
 sources:
   - docs/design/agent-accounts.md
-  - crates/nessa-gateway/src/agents/application/accounts.rs
-  - crates/nessa-gateway/src/agents/application/accounts/keys.rs
-  - crates/nessa-gateway/src/agents/infrastructure/accounts/keys.rs
+  - crates/nessa-gateway-machines/src/agents/application/accounts.rs
+  - crates/nessa-gateway-machines/src/agents/application/accounts/keys.rs
+  - crates/nessa-gateway-machines/src/agents/infrastructure/accounts/keys.rs
   - crates/nessa-gateway/src/product/agent_accounts.rs
 sourceRevision: "e38a864af7bafd94689440e854a0f1c926b5e0e4"
 diagramLinks: {}

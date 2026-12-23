@@ -709,11 +709,11 @@ async fn joined_record_selection_admits_one_dial_only_for_current_matching_autho
             "pending" => Ok(NativePairingStatus::Pending(intent)),
             _ => Ok(NativePairingStatus::Active {
                 consent: Box::new(
-                    DisclosedConsent::new(
+                    DisclosedConsent::with_grants(
                         intent,
                         AudienceId::new("gateway").unwrap(),
                         ConsentClass::DeviceRead
-                            .grant(Resource::new(
+                            .grants(Resource::new(
                                 OrganizationId::new("org").unwrap(),
                                 ResourceId::new("owner").unwrap(),
                             ))

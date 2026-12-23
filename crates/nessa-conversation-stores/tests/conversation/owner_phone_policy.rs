@@ -109,7 +109,7 @@ async fn owner_phone_cedar_admits_published_chat_methods_and_default_denies_admi
         &f,
         OwnerPhoneOperation::ProductMethod {
             method: "conversation.send",
-            published_action: Some("server.read"),
+            published_action: Some("machines.read"),
         },
         &f.receiver,
     ));

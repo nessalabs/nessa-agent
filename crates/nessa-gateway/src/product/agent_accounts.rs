@@ -11,12 +11,12 @@
 
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
-use crate::agents::application::{
-    AccountCaller, AccountCommandError, AccountView, AddAccount, SetKey,
-};
-use crate::agents::domain::accounts::{AccountState, AgentAccount};
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
 use nessa_auth::domain::MembershipRole;
+use nessa_gateway_machines::agents::application::{
+    AccountCaller, AccountCommandError, AccountView, AddAccount, SetKey,
+};
+use nessa_gateway_machines::agents::domain::accounts::{AccountState, AgentAccount};
 use nessa_protocol::product::generated::{
     AgentAccount as WireAccount, AgentAccountAddParams, AgentAccountKind, AgentAccountListResult,
     AgentAccountRemoveParams, AgentAccountRenameParams, AgentAccountSetDefaultParams,

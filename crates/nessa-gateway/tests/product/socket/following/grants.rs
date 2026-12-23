@@ -6,7 +6,12 @@ use async_trait::async_trait;
 use nessa_gateway_follows::contract_tests::{log_contract, LogHarness, SourceHarness};
 use tokio::sync::Mutex as AsyncMutex;
 
-const PEER: [&str; 2] = ["conversation.read", "server.read"];
+const PEER: [&str; 4] = [
+    "sessions.history",
+    "artifacts.read",
+    "machines.read",
+    "agents.read",
+];
 
 async fn shared() -> SubscriptionFixture {
     SubscriptionFixture::new()

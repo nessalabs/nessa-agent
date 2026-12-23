@@ -148,7 +148,7 @@ async fn spec_artstore_029_a_stranger_follows_nothing() {
     let mut client = inner.connect();
     client.follow_artifact("plan", artifact).await;
     client.stands("plan").await;
-    grants(&inner.authority, &["server.read"]);
+    grants(&inner.authority, &["machines.read", "agents.read"]);
     let mut stranger = inner.connect();
     stranger.follow_artifact("plan", artifact).await;
     assert_eq!(refusal(&stranger.told("plan").await), "forbidden");
@@ -162,7 +162,7 @@ async fn spec_artstore_029_a_stranger_follows_nothing() {
 
 #[tokio::test]
 async fn spec_artstore_029_a_paired_device_and_another_person_follow_nothing() {
-    let allowed = nessa_types::permissions::work_and(&["conversation.read", "server.read"]);
+    let allowed = nessa_types::permissions::person_and(&[]);
     for (principal, paired, refused) in [
         ("someone-else", false, "artifact_not_found"),
         ("principal", true, "forbidden"),
@@ -195,7 +195,7 @@ async fn spec_artstore_029_an_artifact_no_one_can_name_is_refused_at_once() {
 #[tokio::test]
 async fn spec_artstore_029_a_gateway_that_keeps_no_artifacts_says_so_for_good() {
     let inner = SubscriptionFixture::new().await;
-    grants(&inner.authority, &["conversation.read"]);
+    grants(&inner.authority, &["sessions.history", "artifacts.read"]);
     let mut client = inner.connect();
     let artifact = ArtifactId::from_bytes([7; 16]).to_string();
     client.follow_artifact("plan", &artifact).await;

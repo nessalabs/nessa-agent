@@ -124,7 +124,7 @@ impl NativeHooksPreferences {
 
     /// How many readers of [`Self::changes`] are open, so a test can see a
     /// subscription's wake source go with its socket.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn readers(&self) -> usize {
         self.changes.receiver_count()
     }
@@ -931,7 +931,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let preferences =
             NativeHooksPreferences::open(root.path().join("data"), Arc::new(FixedClock)).unwrap();
-        let told = crate::told_facts::told_in(async {
+        let told = nessa_telemetry::testing::told_in(async {
             preferences
                 .set(change(claude(), false, "request-off"))
                 .await

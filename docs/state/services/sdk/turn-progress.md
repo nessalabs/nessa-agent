@@ -13,6 +13,7 @@ sources:
   - crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs
   - crates/nessa-acp/src/executions/worker.rs
   - crates/nessa-conversation/src/application/service.rs
+  - crates/nessa-conversation/src/application/service/reading/listing.rs
   - protocol/product/v1.json
   - src/desktop/issues/ui/issue-detail.tsx
 diagramLinks: {}

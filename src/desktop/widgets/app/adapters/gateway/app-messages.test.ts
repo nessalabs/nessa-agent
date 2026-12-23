@@ -48,12 +48,12 @@ function fakeApps(overrides: Partial<AppConversationApi> = {}) {
 }
 
 /** The error `client.mcpApps` throws when the gateway refused the call with `code`. */
-function refusal(code: string): NessaMcpAppError {
+function refusal(code: string, applied: "no" | "unknown" = "no"): NessaMcpAppError {
   return new NessaMcpAppError(
     conversationId,
     "request-1",
     app,
-    new NessaRpcError(code, `refused: ${code}`),
+    new NessaRpcError(code, `refused: ${code}`, undefined, undefined, applied),
   )
 }
 
@@ -134,7 +134,7 @@ describe("an app's message", () => {
   })
 
   it("D5: is uncertain, not busy, for temporarily_unavailable: the client cannot say the agent does not have it", async () => {
-    const error = refusal("temporarily_unavailable")
+    const error = refusal("temporarily_unavailable", "unknown")
     expect(error.uncertain).toBe(true)
     const apps = fakeApps({ sendMessage: vi.fn(() => Promise.reject(error)) })
     expect(await gatewayAppConversation(apps).sendMessage(address, [text("hi")])).toEqual(
@@ -145,7 +145,7 @@ describe("an app's message", () => {
   it.each(["conversation_closed", "mcp_session_unavailable"])(
     "D6: is uncertain, with the server gone, for %s: the turn may have been taken before it went",
     async (code) => {
-      const error = refusal(code)
+      const error = refusal(code, "unknown")
       expect(error.uncertain).toBe(true)
       const apps = fakeApps({ sendMessage: vi.fn(() => Promise.reject(error)) })
       expect(
@@ -191,8 +191,10 @@ describe("an app's message", () => {
 
   it("D-B: asks the client's certainty first, then reads every gateway code through the server port's one table: a certain code is the same outcome whatever the app asked, an uncertain one never a refusal", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {})
-    for (const code of Object.values(ConversationErrorCode)) {
-      const refused = () => Promise.reject(refusal(code))
+    for (const [code, applied] of Object.values(ConversationErrorCode).flatMap((code) =>
+      (["no", "unknown"] as const).map((applied) => [code, applied] as const),
+    )) {
+      const refused = () => Promise.reject(refusal(code, applied))
       const message = await gatewayAppConversation(
         fakeApps({ sendMessage: vi.fn(refused) }),
       ).sendMessage(address, [text("hi")])
@@ -205,7 +207,7 @@ describe("an app's message", () => {
         () => "release",
       ).callTool(address, "t", {})
       const expected =
-        refusal(code).uncertain && call.kind !== "failed"
+        refusal(code, applied).uncertain && call.kind !== "failed"
           ? { kind: "uncertain", serverGone: call.kind === "server-gone" }
           : call
       // The same outcome; its words are by what was asked.
@@ -323,7 +325,7 @@ describe("an app's context", () => {
     "D14: is uncertain for %s, never a refusal: the client cannot say it was not held",
     async (code, answer) => {
       const apps = fakeApps({
-        updateModelContext: vi.fn(() => Promise.reject(refusal(code))),
+        updateModelContext: vi.fn(() => Promise.reject(refusal(code, "unknown"))),
       })
       expect(
         await gatewayAppConversation(apps).updateModelContext(
@@ -387,7 +389,7 @@ describe("a mount's context updates (D15)", () => {
     const apps = fakeApps({
       updateModelContext: vi.fn(async () => {
         calls += 1
-        if (calls === 1) throw refusal("temporarily_unavailable")
+        if (calls === 1) throw refusal("temporarily_unavailable", "unknown")
         if (calls === 2) throw new Error("fault")
         return { requestId: "request-1", applied: true }
       }),
@@ -414,7 +416,7 @@ describe("a mount's context updates (D15)", () => {
     const apps = fakeApps({
       updateModelContext: vi.fn(async () => {
         calls += 1
-        if (calls === 2) throw refusal("temporarily_unavailable")
+        if (calls === 2) throw refusal("temporarily_unavailable", "unknown")
         if (calls === 3) throw new Error("fault")
         return { requestId: "request-1", applied: true }
       }),

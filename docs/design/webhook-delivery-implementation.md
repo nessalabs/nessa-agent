@@ -422,7 +422,7 @@ receiver binding or a second permission system.
 
 Cedar's existing credential grant-policy port receives a `WebhookIssue` path.
 Its existing member-issuance rule still owns the role decision. A webhook-path
-forbid restricts the principal to integration and grants to conversation.read.
+forbid restricts the principal to integration and grants to sessions.history.
 The registry derives that path from the server-selected `CredentialIssuePurpose`,
 not a client-provided role verdict. The existing issuance fingerprint binds the
 webhook purpose, so an earlier ordinary issuance receipt cannot bypass this path

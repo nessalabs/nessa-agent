@@ -75,7 +75,7 @@ Construction: **from_sources/from_policies** = a separate constructor takes the 
 | crates/nessa-conversation-stores/.../tool_policy/cedar/tools.cedar | turns | tool_policy/cedar/bundle.rs:13 `POLICY_FILES`, `load()` :31 → :35 `from_sources` (pub(super)) | from_sources | 5 | 5 | `peer` (tool rules), `provenance` |
 | crates/nessa-conversation-stores/.../tool_policy/cedar/apps.cedar | apps | bundle.rs:13 (same bundle; app_evaluator.rs) | from_sources | 6 | 6 | `apps`, vds/mcp-apps-gateway.mjs |
 | crates/nessa-conversation-stores/.../usage_limit_policy/cedar/policies.cedar | turns | usage_limit_policy/cedar/evaluator.rs:13 const, :24 new() parses at :26 | const-in-new | 4 | 4 | `usageLimit`, vds/usage-limit.mjs |
-| crates/nessa-gateway/src/agents/infrastructure/accounts/cedar/policies.cedar | turns | accounts/cedar/evaluator.rs:16 const, :30 new() parses at :32 | const-in-new | 4 | 4 | `agentAccounts`, `accountLaunch` |
+| crates/nessa-gateway-machines/src/agents/infrastructure/accounts/cedar/policies.cedar | turns | accounts/cedar/evaluator.rs:16 const, :30 new() parses at :32 | const-in-new | 4 | 4 | `agentAccounts`, `accountLaunch` |
 | crates/nessa-issues/src/infrastructure/cedar/policies.cedar | issues | infrastructure/cedar/mod.rs:33 new() → :37 `from_policies` (private) | from_policies | 10 | 10 | `issue`, `issueShare`, `issueOwner` |
 | packages/github-webhooks/src/relay/infrastructure/cedar/policies.cedar | apps | relay/infrastructure/cedar/evaluator.ts:8 `import policy`, module-level `policies` const :13, guard :24, class `CedarRelayPolicyEvaluator` :28 | module const (TS, cedar-wasm) | 1 | 1 | `webhook` step (relay is verified by Worker tests, per vds/github-live-events.mjs header) |
 

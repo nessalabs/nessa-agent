@@ -10,6 +10,7 @@ sourceRevision: "77a6b620af4d94b234294f6d273fd74b3dfb44c7"
 sources:
   - crates/nessa-conversation/src/application/drive_tools.rs
   - crates/nessa-conversation/src/application/service.rs
+  - crates/nessa-conversation/src/application/service/sending/drive_turns.rs
   - crates/nessa-conversation/tests/conversation/drive_tools.rs
   - crates/nessa-conversation/tests/conversation/leases.rs
   - docs/design/read-grants.md

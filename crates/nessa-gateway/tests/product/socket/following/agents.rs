@@ -1,6 +1,6 @@
 use super::*;
 use async_trait::async_trait;
-use crate::agents::{
+use nessa_gateway_machines::agents::{
     application::{NativeHooksAgent, NativeHooksChange},
     infrastructure::NativeHooksPreferences,
 };
@@ -148,7 +148,7 @@ async fn spec_follow_023_review_notices_and_follows_share_one_numbering() {
 async fn spec_follow_023_a_stopped_follow_says_nothing_more() {
     let fixture = AgentsFixture::new().await;
     let mut client = fixture.followed().await;
-    grants(&fixture.inner.authority, &["server.read"]);
+    grants(&fixture.inner.authority, &["machines.read", "agents.read"]);
     let stop = json!({"followId": "agents"});
     let stopped = client.ask("follows.stop", stop.clone()).await;
     assert_eq!((&stopped["ok"], &stopped["payload"]), (&json!(true), &json!({})));
@@ -287,9 +287,9 @@ async fn spec_follow_023_a_follow_ends_with_its_connection() {
 async fn spec_follow_022_whoever_may_list_the_agents_may_follow_them() {
     let fixture = AgentsFixture::new().await;
     for (action, allowed) in [
-        ("server.read", true),
+        ("agents.read", true),
         ("agents.change", false),
-        ("conversation.read", false),
+        ("machines.read", false),
     ] {
         grants(&fixture.inner.authority, &[action]);
         let listed = fixture.inner.call("agents.list", json!({})).await;

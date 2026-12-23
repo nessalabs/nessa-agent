@@ -486,6 +486,8 @@ Keep machine-read directives, required license and generator notices, and
 documentation required by the [SDK API documentation](#sdk-api-documentation)
 rule or a toolchain gate. Do not disable a check to remove a comment it
 requires. Keep required source comments narrowly scoped to that requirement.
+A comment that moves unchanged to another file of its crate, with the code it
+is about, is not a new one, and the check lets it pass.
 This rule applies to new work; remove existing comments in dedicated cleanup
 changes rather than unrelated feature changes. The ESLint rule
 `nessa/no-prose-comments` is enabled for each TypeScript surface once that
@@ -690,7 +692,7 @@ for something that is a few lines of code.
 For a new port, the fake and every real adapter pass one shared set of tests
 ([shared port tests](docs/design/port-tests.md)).
 
-`crates/nessa-gateway/src/agents/application/ports.rs` is the precedent to copy.
+`crates/nessa-gateway-machines/src/agents/application/ports.rs` is the precedent to copy.
 `AgentProbe` asks two narrow questions, answers with a typed `ProbeFailure`, and
 is injected from composition; the tests supply `StubAgentProbe`, `CountingProbe`,
 and `PanickingProbe`. That is what let the readiness endpoint be tested for

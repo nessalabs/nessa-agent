@@ -7,7 +7,7 @@ pub const WINDOW_CREDENTIAL_SECONDS: u64 = 30 * 24 * 60 * 60;
 
 /// The grants `nessa auth token` issues a pasted-token browser.
 pub fn browser_actions() -> Vec<&'static str> {
-    nessa_types::permissions::work_and(&["server.read"])
+    nessa_types::permissions::work_and(&nessa_types::permissions::GATEWAY_READER)
 }
 
 /// A login code's text: 64 lowercase hexadecimal characters, the encoding of

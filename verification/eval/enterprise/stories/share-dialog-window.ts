@@ -6,7 +6,11 @@ import agentsDescribed from "../../../../protocol/defaults/agents-described.json
 import { tellList } from "../../desktop/pages/list-follow.ts"
 import { repoRoot } from "../../src/capabilities.ts"
 import { gateway, story, waitFor } from "../../src/index.ts"
-import { workPermissions } from "../../src/permissions.ts"
+import {
+  pairedReaderPermissions,
+  readPermissions,
+  workPermissions,
+} from "../../src/permissions.ts"
 
 const WIRE_CODES = [
   "share_target_not_paired",
@@ -86,7 +90,7 @@ const SESSION_READY = {
   audienceId: "gateway",
   expiresAt: 2_000_000_000,
   grants: [
-    grant("conversation.read"),
+    ...readPermissions.map(grant),
     ...workPermissions.map(grant),
     grant("credential.manage"),
   ],
@@ -169,9 +173,9 @@ function credential(id: string, actions: readonly string[], issuedAt = 1_700_000
 }
 
 const DEVICES = [
-  credential("device-phone-0001", ["conversation.read"], 1_700_000_000),
-  credential("device-tablet-0002", ["conversation.read"], 1_710_000_000),
-  credential("owner-credential", ["conversation.read", "credential.manage"]),
+  credential("device-phone-0001", pairedReaderPermissions, 1_700_000_000),
+  credential("device-tablet-0002", pairedReaderPermissions, 1_710_000_000),
+  credential("owner-credential", [...readPermissions, "credential.manage"]),
 ]
 
 const protocol = JSON.parse(

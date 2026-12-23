@@ -82,10 +82,16 @@ it.each([
 )
 
 it.each(["queued", "steering"] as const)(
-  "treats a stale owner ask as a settled refusal only for the guarded %s command",
+  "takes the gateway's word on whether a %s with a stale owner ask was refused",
   async (mode) => {
-    const request = vi.fn(async () => {
-      throw new NessaRpcError("stale_permission", "question replaced")
+    const request = vi.fn(async (_method: string, fields: Record<string, unknown>) => {
+      throw new NessaRpcError(
+        "stale_permission",
+        "question replaced",
+        undefined,
+        undefined,
+        fields.expectedAskId === undefined ? "unknown" : "no",
+      )
     })
     const api = createConversationApi({ request }, () => "generated")
     const prepared = prepareSubmission({ ...intent, mode, expectedAskId: "a".repeat(32) })
@@ -94,7 +100,7 @@ it.each(["queued", "steering"] as const)(
       uncertain: false,
     })
     await expect(
-      api.submit(prepareSubmission({ ...intent, mode })),
+      api.submit(prepareSubmission({ ...intent, requestId: "other", mode })),
     ).rejects.toMatchObject({
       code: "stale_permission",
       uncertain: true,

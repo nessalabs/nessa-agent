@@ -190,6 +190,7 @@ export default story(
             error: {
               code: "deferred_source_unavailable",
               message: "The restored conversation is no longer at its source.",
+              applied: "no",
             },
           }
         }

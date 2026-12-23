@@ -856,11 +856,11 @@ export function gatewayEffects(
       }
     },
     stageAttachment: (conversationId, file, bytes, signal) =>
-      stageImage(() => connected().attachments, conversationId, file, bytes, {
+      stageImage(connected, conversationId, file, bytes, {
         signal,
         wait,
       }),
-    readHeldFile: heldFileReader(() => connected().attachments),
+    readHeldFile: heldFileReader(() => connected().files),
     async reorder(conversationId, executionIds) {
       try {
         return (await api().reorder(conversationId, executionIds)).outcome

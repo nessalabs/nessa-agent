@@ -143,7 +143,7 @@ async fn answers(
 }
 
 fn conversations() -> Vec<&'static str> {
-    nessa_types::permissions::work_and(&["conversation.read"])
+    nessa_types::permissions::person_and(&[])
 }
 
 #[tokio::test]
@@ -170,7 +170,7 @@ async fn every_unbuilt_method_answers_not_available_yet() {
 async fn an_unbuilt_method_refuses_params_it_does_not_declare() {
     let (state, session) = signed_in(
         MembershipRole::Admin,
-        &nessa_types::permissions::work_and(&["conversation.read", "credential.manage"]),
+        &nessa_types::permissions::person_and(&["credential.manage"]),
     )
     .await;
     for (method, params) in library_and_docs().into_iter().chain(nessa_cloud()) {
@@ -188,10 +188,10 @@ async fn an_unbuilt_method_refuses_params_it_does_not_declare() {
 async fn an_unbuilt_method_is_refused_without_its_grant_before_its_params_are_read() {
     let (member, member_session) = signed_in(
         MembershipRole::Member,
-        &nessa_types::permissions::work_and(&["server.read", "conversation.read", "credential.manage"]),
+        &nessa_types::permissions::person_and(&["credential.manage"]),
     )
     .await;
-    let (ungranted, ungranted_session) = signed_in(MembershipRole::Admin, &["server.read"]).await;
+    let (ungranted, ungranted_session) = signed_in(MembershipRole::Admin, &["machines.read", "agents.read"]).await;
     for (method, _) in nessa_cloud() {
         assert_eq!(
             answers(&member, &member_session, method, json!("params")).await,

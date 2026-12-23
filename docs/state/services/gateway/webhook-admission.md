@@ -105,7 +105,7 @@ The application correlates credential, principal, tenant, membership, audience,
 grant credential, epoch and requested metadata before asking Cedar. The
 WebhookReader subject has one permit: read a live conversation owned by the
 registration's owner in the same tenant, with a read capability and the
-credential's exact conversation.read restriction on this gateway. Owner,
+credential's exact sessions.history restriction on this gateway. Owner,
 comment, drive, artifact and other actions have no webhook permit.
 
 ### Fenced facts still need dispatch checks

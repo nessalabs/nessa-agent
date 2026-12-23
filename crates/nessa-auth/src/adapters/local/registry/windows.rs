@@ -1,4 +1,4 @@
-use super::{LocalCredentialStore, LocalStoreError, Registry, PANEL_PRINCIPAL};
+use super::{KnownWords, LocalCredentialStore, LocalStoreError, Registry, PANEL_PRINCIPAL};
 use crate::application::{
     credential_admin::{CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest},
     dto::{
@@ -63,10 +63,11 @@ fn live(metadata: &CredentialMetadataDto, at: u64) -> bool {
 fn window_grants(
     registry: &Registry,
     membership: &MembershipInputDto,
+    known: &KnownWords,
     at: u64,
 ) -> Result<Vec<CredentialGrantDto>, LocalStoreError> {
     let windows = window_credential_ids(registry);
-    Ok(registry
+    let source = registry
         .credentials
         .iter()
         .filter(|entry| {
@@ -76,16 +77,18 @@ fn window_grants(
                 && live(&entry.metadata, at)
         })
         .max_by_key(|entry| entry.metadata.issued_at)
-        .ok_or(LocalStoreError::Conflict)?
-        .metadata
-        .grants
-        .clone())
+        .ok_or(LocalStoreError::Conflict)?;
+    let mut grants = source.metadata.grants.clone();
+    let unknown = known.unknown_in(&source.metadata)?;
+    grants.retain(|grant| !unknown.contains(&grant.action));
+    Ok(grants)
 }
 
 pub(super) fn check_window(
     registry: &Registry,
     request: &IssueCredentialRequest,
     window: &WindowCommit<'_>,
+    known: &KnownWords,
     max_credentials: usize,
     max_receipts: usize,
 ) -> Result<(), LocalStoreError> {
@@ -101,7 +104,7 @@ pub(super) fn check_window(
     }
     let catalogue = catalogue_membership(registry)?;
     if catalogue != &request.membership
-        || window_grants(registry, catalogue, request.issued_at)? != request.grants
+        || window_grants(registry, catalogue, known, request.issued_at)? != request.grants
     {
         return Err(LocalStoreError::Conflict);
     }
@@ -150,7 +153,12 @@ impl LocalCredentialStore {
             .find(|principal| principal.id == membership.principal_id)
             .ok_or(LocalStoreError::Corrupt)?
             .clone();
-        let grants = window_grants(current, &membership, read_at)?;
+        let grants = window_grants(
+            current,
+            &membership,
+            &KnownWords::new(self.grants.as_ref()),
+            read_at,
+        )?;
         let issuer_principal_id = current
             .credentials
             .iter()

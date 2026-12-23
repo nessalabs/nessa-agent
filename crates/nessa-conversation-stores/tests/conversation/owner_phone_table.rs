@@ -228,8 +228,8 @@ fn rows() -> Vec<Row<Ask>> {
         rows.push((published("task-administration-refused", name), Deny));
     }
     for (name, published_action) in [
-        ("issue.create", Some("conversation.read")),
-        ("issue.follow", Some("server.read")),
+        ("issue.create", Some("sessions.history")),
+        ("issue.follow", Some("machines.read")),
         ("issue.comment", None),
     ] {
         rows.push((
@@ -259,12 +259,20 @@ fn rows() -> Vec<Row<Ask>> {
         ("channel.list", Some("sessions.read")),
         ("issue.update", Some("issues.read")),
         ("issue.read", Some("issues.change")),
-        ("conversation.send", Some("conversation.read")),
-        ("conversation.send", Some("server.read")),
+        ("conversation.send", Some("sessions.history")),
+        ("conversation.send", Some("machines.read")),
         ("conversation.send", None),
         ("agents.list", Some("sessions.read")),
-        ("channel.list", Some("server.read")),
-        ("auth.session", Some("server.read")),
+        ("agents.list", Some("machines.read")),
+        ("server.health", Some("agents.read")),
+        ("artifact.read", Some("sessions.history")),
+        ("conversation.recordsHead", Some("artifacts.read")),
+        ("artifact.get", Some("artifacts.read")),
+        ("conversation.whoami", Some("sessions.history")),
+        ("server.capabilities", Some("machines.read")),
+        ("agents.describe", Some("agents.read")),
+        ("channel.list", Some("machines.read")),
+        ("auth.session", Some("machines.read")),
     ] {
         rows.push((
             method("administration-refused", name, published_action),

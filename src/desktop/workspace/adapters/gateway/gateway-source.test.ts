@@ -10,7 +10,6 @@ import { createHash } from "node:crypto"
 import described from "../../../../../protocol/defaults/agents-described.json"
 import { learnAgents } from "../../../../onboarding/model/onboarding"
 import {
-  NessaAttachmentError,
   NessaConnectionClosedError,
   NessaCredentialUnavailableError,
   RetryableConnectError,
@@ -141,7 +140,8 @@ const lastListed = () => {
   return [model, agent.agent] as const
 }
 
-const rpcCode = (code: string) => new NessaRpcError(code, "message text nobody parses")
+const rpcCode = (code: string, applied: "no" | "unknown" = "unknown") =>
+  new NessaRpcError(code, "message text nobody parses", undefined, undefined, applied)
 
 const told = (updates: readonly WorkspaceUpdate[]) =>
   updates.filter((update) => update.kind !== "catalog" && update.kind !== "runtimes")
@@ -3241,12 +3241,7 @@ describe("writes", () => {
     gateway.views.set(conversationS, view(conversationS))
     gateway.once("attachmentBegin", () =>
       Promise.reject(
-        new NessaAttachmentError(
-          "begin_refused",
-          undefined,
-          undefined,
-          "image_input_unsupported",
-        ),
+        new NessaRpcError("image_input_unsupported", "This model takes no images"),
       ),
     )
     const url = "data:image/png;base64,AQ=="
@@ -3275,6 +3270,35 @@ describe("writes", () => {
         code: "image-input-unsupported",
       },
     })
+    expect(gateway.count("send")).toBe(0)
+  })
+
+  it("W1: an image for a conversation the gateway does not hold ends as the session gone", async () => {
+    const { gateway, source } = started()
+    gateway.views.set(conversationS, view(conversationS))
+    gateway.once("attachmentBegin", () =>
+      Promise.reject(new NessaRpcError("conversation_not_found", "No such conversation")),
+    )
+    const url = "data:image/png;base64,AQ=="
+    await expect(
+      source.send({
+        sessionId: conversationS,
+        messageId: "m",
+        text: "Look",
+        images: [
+          {
+            id: "i",
+            kind: "image",
+            name: "shot.png",
+            mimeType: "image/png",
+            size: 1,
+            url,
+          },
+        ],
+        model,
+        initiator: "person",
+      }),
+    ).rejects.toMatchObject({ reason: "unknown-session" })
     expect(gateway.count("send")).toBe(0)
   })
 
@@ -4104,7 +4128,7 @@ describe("writes", () => {
             conversationS,
             "action",
             "m",
-            new NessaRpcError("selection_changed", "other window"),
+            rpcCode("selection_changed", "no"),
             async () => {},
           ),
         ),
@@ -4154,7 +4178,7 @@ describe("writes", () => {
         await flush()
         const target =
           method === "setModel" ? { ...model, modelId: "claude-sonnet-5" } : model
-        const error = rpcCode("selection_changed")
+        const error = rpcCode("selection_changed", "no")
         if (method === "setModel") {
           store.dispatch(changeModel({ sessionId, model: target }))
           gateway.once("setModel", async () => {
@@ -4655,7 +4679,7 @@ it.each([false, true])(
 )
 
 describe("refusals are typed (F)", () => {
-  const rpc = (code: string) => new NessaRpcError(code, "message text nobody parses")
+  const rpc = (code: string, applied: "no" | "unknown" = "no") => rpcCode(code, applied)
 
   it.each([
     ["agent_startup_deadline", false],
@@ -4669,7 +4693,6 @@ describe("refusals are typed (F)", () => {
         "message",
         code ? rpc(code) : new Error("lost acknowledgement"),
         async () => {},
-        true,
       )
       expect(refusalOf(error)).toMatchObject({ reason: "unavailable", uncertain })
     },
@@ -4740,19 +4763,17 @@ describe("refusals are typed (F)", () => {
   })
 
   it("F4: a refusal for good the client cannot say was refused before it ran may have been done", () => {
-    // submission_conflict is not certain before dispatch, by the client's own table.
     expect(
       refusalOf(
         new NessaConversationMutationError(
           "c",
           "r",
           "e",
-          rpc("submission_conflict"),
+          rpc("submission_conflict", "unknown"),
           () => Promise.resolve(),
         ),
       ),
     ).toMatchObject({ reason: "unavailable" })
-    // agent_not_configured is: then it is for good.
     expect(
       refusalOf(
         new NessaConversationMutationError(
@@ -6136,7 +6157,7 @@ describe("the subscription after a model receipt", () => {
         sessionId,
         "action",
         "m",
-        rpcCode("selection_changed"),
+        rpcCode("selection_changed", "no"),
         async () => {},
       )
     })
@@ -6203,7 +6224,7 @@ describe("the subscription after a model receipt", () => {
               sessionId,
               "action",
               "first",
-              rpcCode("selection_changed"),
+              rpcCode("selection_changed", "no"),
               async () => {},
             )
           })
