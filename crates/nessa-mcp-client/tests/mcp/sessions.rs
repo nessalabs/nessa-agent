@@ -9,10 +9,10 @@ use crate::{
 };
 use nessa_agent_domain::agent_execution::tools::McpTool;
 use nessa_agent_domain::mcp_apps::UiResourceUri;
-use nessa_agent_engine::agent_execution::mcp_servers::{
+use nessa_agent_ports::agent_execution::mcp_servers::{
     McpServerProblem, StdioMcpServer, MAX_MCP_SERVERS,
 };
-use nessa_agent_engine::clock::manual::ManualClock;
+use nessa_agent_ports::clock::manual::ManualClock;
 use serde_json::json;
 use std::{ffi::OsString, sync::Arc, time::Duration};
 
@@ -936,7 +936,7 @@ async fn listing_tool_pages_stops_at_its_bound_and_says_there_was_more() {
 
 /// A sign-in that changes between openings, as a gateway's does.
 struct SignIn(std::sync::Mutex<Option<&'static str>>);
-impl nessa_agent_engine::agent_execution::providers::OpenCredentialSource for SignIn {
+impl nessa_agent_ports::agent_execution::providers::OpenCredentialSource for SignIn {
     fn variables(&self) -> std::collections::BTreeMap<OsString, OsString> {
         self.0
             .lock()
@@ -948,7 +948,7 @@ impl nessa_agent_engine::agent_execution::providers::OpenCredentialSource for Si
 
 #[tokio::test]
 async fn a_harness_session_starts_with_the_open_credentials_given_now_and_a_look_never() {
-    use nessa_agent_engine::agent_execution::providers::OpenCredentials;
+    use nessa_agent_ports::agent_execution::providers::OpenCredentials;
     let (servers, launcher, _) = servers(Behaviour::default());
     let sign_in = Arc::new(SignIn(std::sync::Mutex::new(Some("ghu_one"))));
     servers.give_open_credentials("fixture", OpenCredentials::read_from(sign_in.clone()));

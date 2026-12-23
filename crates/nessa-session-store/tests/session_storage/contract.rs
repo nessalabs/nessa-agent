@@ -1,6 +1,6 @@
 //! The port's shared contract on this crate's memory and SQLite stores.
 
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::{
     contract_tests::{
         saved_session_contract, session_storage_contract, HarnessFuture, StorageFaults,
         StorageHarness,

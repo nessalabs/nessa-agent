@@ -29,15 +29,15 @@ use nessa_agent_domain::common::value_objects::TokenLimits;
 use nessa_agent_domain::effective_capabilities::value_objects::EffectiveCapabilities;
 use nessa_agent_domain::model_metadata::entities::ModelMetadata;
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
-use nessa_agent_engine::agent_execution::agents::AgentError;
-use nessa_agent_engine::agent_execution::executions::ExecutionAudit;
-use nessa_agent_engine::agent_execution::providers::{
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::executions::ExecutionAudit;
+use nessa_agent_ports::agent_execution::providers::{
     AgentProvider, ApprovalMode, ApprovalModeChoice, HarnessHost, HarnessHostIdentity,
     HarnessLaunch, NativeHooksSwitch, ProcessAdmission, ProviderIdentity, ProviderOpenFuture,
     ProviderOpenRequest, ProviderSessionDeleter, ProviderSessionDeletion,
     ProviderSessionDeletionFuture,
 };
-use nessa_agent_engine::agent_execution::traces::LocalTraceStore;
+use nessa_agent_ports::agent_execution::traces::LocalTraceStore;
 use nessa_types::agents::launch::OpeningPurpose;
 use nessa_types::agents::AgentDescriptor;
 use std::{

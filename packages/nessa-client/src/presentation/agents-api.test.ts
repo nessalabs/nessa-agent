@@ -1,26 +1,8 @@
 import { bounds } from "../generated/product.js"
 import { describe, expect, it, vi } from "vitest"
-import { ConnectionFollows } from "../application/connection-follows.js"
-import { FakeConnection } from "../ports/testing/fake-connection.js"
-import { ManualClock } from "../ports/testing/manual-clock.js"
 import type { RpcRequester } from "../ports/session-port.js"
 import { createAgentsApi } from "./agents-api.js"
-
-function followed() {
-  const connection = new FakeConnection()
-  const follower = new ConnectionFollows({
-    connection,
-    clock: new ManualClock(),
-    chance: () => 1,
-    rules: {},
-    sharedRefusals: [],
-    answerWithinMs: 1,
-    words: { changed: "changed", ended: "ended", stop: "stop" },
-    readChanged: (payload) => payload as never,
-    readEnded: (payload) => payload as never,
-  })
-  return { connection, follower }
-}
+import { followed } from "./testing/followed.js"
 
 const agentsApi = (port: RpcRequester) => createAgentsApi(port, followed().follower)
 

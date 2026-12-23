@@ -5,8 +5,8 @@ use nessa_agent_domain::agent_execution::{
     permissions::PermissionStateView,
     prompts::{PromptText, UserMessage},
 };
-use nessa_agent_engine::agent_execution::traces::{ContentCapture, LocalTraceStore, TraceRecorder};
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::traces::{ContentCapture, LocalTraceStore, TraceRecorder};
+use nessa_agent_ports::agent_execution::{
     executions::ExecutionRequest, permissions::ActionContext,
 };
 use std::{
@@ -142,7 +142,7 @@ async fn blocked_worker(
         correlation_sequence: 0,
         failure_cause: ObservationFailureCause::ExecutionFailed,
         launch_id: 0,
-        launch_cause: nessa_agent_engine::agent_execution::executions::NativeHooksLaunchCause::Open,
+        launch_cause: nessa_agent_ports::agent_execution::executions::NativeHooksLaunchCause::Open,
         session_key: None,
         admitted_version: None,
         hold_remembered_allows: Arc::new(std::sync::atomic::AtomicBool::new(false)),
@@ -1078,11 +1078,11 @@ async fn armed_permissions_are_empty_after_the_turn_ends_and_after_provider_canc
 #[tokio::test]
 async fn cancelling_the_wires_clears_the_waiting_notice() {
     use nessa_agent_domain::agent_execution::executions::ExecutionId;
-    use nessa_agent_engine::agent_execution::permissions::ReviewNotices;
+    use nessa_agent_ports::agent_execution::permissions::ReviewNotices;
 
     struct Cleared(Mutex<Vec<(String, String, String)>>);
     impl ReviewNotices for Cleared {
-        fn waiting(&self, _: &nessa_agent_engine::agent_execution::permissions::ReviewNotice) {}
+        fn waiting(&self, _: &nessa_agent_ports::agent_execution::permissions::ReviewNotice) {}
         fn clear(
             &self,
             conversation: &str,
@@ -1266,7 +1266,7 @@ async fn an_unpublished_deadline_cancellation_is_not_written_to_the_provider() {
 /// original instant used to find it already due.
 #[tokio::test]
 async fn a_held_review_keeps_its_full_window_after_the_hook() {
-    use nessa_agent_engine::agent_execution::permissions::{ReviewNotice, ReviewNotices};
+    use nessa_agent_ports::agent_execution::permissions::{ReviewNotice, ReviewNotices};
     use std::sync::atomic::Ordering;
 
     struct Waiting(Mutex<Vec<ReviewNotice>>);

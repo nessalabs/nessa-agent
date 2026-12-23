@@ -2530,16 +2530,42 @@ async fn spec_sessarea_016_a_start_fresh_that_stopped_the_agent_and_opened_none_
     let fixture = Fixture::new();
     let id = fixture.create().await;
     resume_refused(&fixture, &id).await;
-    *fixture.claude.prepare_failure.lock().unwrap() = Some(AgentError::AgentUnavailable);
-    let failed = fixture
-        .service
-        .start_fresh(id.clone(), caller("fresh"))
-        .await;
+    let closes = fixture.claude.close_calls.load(Ordering::SeqCst);
+    let (stopped, gate) = tokio::sync::oneshot::channel();
+    *fixture.claude.close_gate.lock().unwrap() = Some(gate);
+    let deleted_meanwhile = async {
+        while fixture.claude.close_calls.load(Ordering::SeqCst) == closes {
+            tokio::time::sleep(POLL).await;
+        }
+        fixture
+            .metadata
+            .record_deletion(
+                &id,
+                ConversationDeletion::new(
+                    OrganizationId::new("org").unwrap(),
+                    PrincipalId::new("person").unwrap(),
+                    "panel".into(),
+                    "delete".into(),
+                    1_700_000_000_200,
+                )
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        stopped.send(()).unwrap();
+    };
+    let (failed, ()) = tokio::time::timeout(BOUND, async {
+        tokio::join!(
+            fixture.service.start_fresh(id.clone(), caller("fresh")),
+            deleted_meanwhile
+        )
+    })
+    .await
+    .expect("the agent is stopped before a new one is opened");
     match failed {
-        Err(ConversationError::AfterItBegan(cause)) => assert!(matches!(
-            *cause,
-            ConversationError::Agent(AgentError::AgentUnavailable)
-        )),
+        Err(ConversationError::AfterItBegan(cause)) => {
+            assert!(matches!(*cause, ConversationError::Deleted));
+        }
         other => panic!("{other:?}"),
     }
     fixture.retire().await;

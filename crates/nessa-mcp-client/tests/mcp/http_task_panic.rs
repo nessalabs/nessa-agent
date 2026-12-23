@@ -7,8 +7,8 @@ use super::super::{
     INITIALIZE_TIMEOUT,
 };
 use async_trait::async_trait;
-use nessa_agent_engine::clock::manual::ManualClock;
-use nessa_agent_engine::clock::RuntimeClock;
+use nessa_agent_ports::clock::manual::ManualClock;
+use nessa_agent_ports::clock::RuntimeClock;
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -259,7 +259,7 @@ fn request_method(request: &HttpRequest) -> Option<String> {
 
 fn open(
     exchange: Arc<dyn HttpExchange>,
-    clock: Arc<dyn nessa_agent_engine::clock::Clock>,
+    clock: Arc<dyn nessa_agent_ports::clock::Clock>,
 ) -> (Arc<Connection>, Arc<HttpSession>) {
     let (session, incoming) = HttpSession::open(
         Uuid::from_u128(1),

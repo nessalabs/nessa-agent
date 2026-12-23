@@ -1,7 +1,7 @@
 //! One stored representation of verified agent origin, shared by input and copied history.
 use super::tools::corrupt;
 use nessa_agent_domain::agent_execution::executions::{AgentSource, ExecutionId};
-use nessa_agent_engine::agent_execution::sessions::StorageError;
+use nessa_agent_ports::agent_execution::sessions::StorageError;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]

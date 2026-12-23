@@ -3977,6 +3977,7 @@ dependencies = [
  "nessa-agent-domain",
  "nessa-agent-engine",
  "nessa-agent-launch",
+ "nessa-agent-ports",
  "nessa-session-store",
  "nessa-timer",
  "nessa-types",
@@ -4021,18 +4022,16 @@ name = "nessa-agent-engine"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "base64 0.22.1",
  "data-encoding",
  "libc",
  "nessa-agent-core",
  "nessa-agent-domain",
- "nessa-agent-engine",
+ "nessa-agent-ports",
  "nessa-local-storage",
  "nessa-session-store",
  "nessa-timer",
  "nessa-types",
  "rusqlite",
- "serde",
  "serde_json",
  "sha2 0.10.9",
  "shepherd",
@@ -4040,7 +4039,6 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
- "url",
  "uuid",
 ]
 
@@ -4055,6 +4053,25 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "toml 0.8.2",
+]
+
+[[package]]
+name = "nessa-agent-ports"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "nessa-agent-core",
+ "nessa-agent-domain",
+ "nessa-timer",
+ "nessa-types",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
 ]
 
 [[package]]
@@ -4161,7 +4178,7 @@ dependencies = [
  "async-trait",
  "memchr",
  "nessa-agent-domain",
- "nessa-agent-engine",
+ "nessa-agent-ports",
  "nessa-artifacts",
  "nessa-artifacts-core",
  "nessa-auth",
@@ -4189,7 +4206,7 @@ dependencies = [
  "getrandom 0.3.4",
  "image",
  "nessa-agent-domain",
- "nessa-agent-engine",
+ "nessa-agent-ports",
  "nessa-auth",
  "nessa-conversation-core",
  "nessa-images",
@@ -4365,8 +4382,8 @@ dependencies = [
  "async-trait",
  "nessa-acp",
  "nessa-agent-domain",
- "nessa-agent-engine",
  "nessa-agent-launch",
+ "nessa-agent-ports",
  "nessa-catalog-core",
  "nessa-local-storage",
  "nessa-model-egress",
@@ -4407,7 +4424,7 @@ dependencies = [
  "base64 0.22.1",
  "futures-util",
  "nessa-agent-domain",
- "nessa-agent-engine",
+ "nessa-agent-ports",
  "nessa-auth",
  "nessa-local-database",
  "nessa-local-storage",
@@ -4770,7 +4787,7 @@ dependencies = [
  "async-trait",
  "getrandom 0.3.4",
  "nessa-agent-domain",
- "nessa-agent-engine",
+ "nessa-agent-ports",
  "nessa-artifacts",
  "nessa-auth",
  "nessa-docs-core",
@@ -5110,6 +5127,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]
@@ -5143,7 +5161,7 @@ name = "nessa-gateway-work"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "nessa-agent-engine",
+ "nessa-agent-ports",
  "nessa-app-package",
  "nessa-apps-core",
  "nessa-artifacts",
@@ -5458,7 +5476,7 @@ dependencies = [
  "base64 0.22.1",
  "libc",
  "nessa-agent-domain",
- "nessa-agent-engine",
+ "nessa-agent-ports",
  "nessa-mcp-protocol",
  "nessa-timer",
  "serde",
@@ -5574,7 +5592,7 @@ dependencies = [
  "bytes",
  "event-stream",
  "futures-util",
- "nessa-agent-engine",
+ "nessa-agent-ports",
  "nessa-deployment",
  "nessa-placement",
  "nessa-sdk",
@@ -5606,8 +5624,8 @@ name = "nessa-projection"
 version = "0.1.0"
 dependencies = [
  "nessa-agent-domain",
- "nessa-agent-engine",
  "nessa-agent-launch",
+ "nessa-agent-ports",
  "nessa-projection-core",
  "nessa-protocol",
  "nessa-session-view",
@@ -5892,6 +5910,7 @@ dependencies = [
  "event-stream",
  "nessa-agent-domain",
  "nessa-agent-engine",
+ "nessa-agent-ports",
  "nessa-session-store",
  "nessa-sync",
  "nessa-types",
@@ -5912,6 +5931,7 @@ dependencies = [
  "event-stream",
  "nessa-agent-domain",
  "nessa-agent-engine",
+ "nessa-agent-ports",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-session-records",

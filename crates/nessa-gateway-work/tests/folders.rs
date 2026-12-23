@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use nessa_agent_engine::agent_execution::sessions::ArtifactName;
+use nessa_agent_ports::agent_execution::sessions::ArtifactName;
 use nessa_artifacts::application::{Arranged, ArtifactStore, Folder};
 use nessa_artifacts::domain::{FolderId, Place, ProjectId};
 use nessa_artifacts::infrastructure::{

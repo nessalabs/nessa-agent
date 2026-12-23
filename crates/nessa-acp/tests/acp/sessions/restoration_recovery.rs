@@ -1,5 +1,5 @@
 use super::*;
-use nessa_agent_engine::agent_execution::providers::CloseOutcome;
+use nessa_agent_ports::agent_execution::providers::CloseOutcome;
 use std::{collections::VecDeque, sync::Mutex};
 
 struct SequencedCleanup(Mutex<VecDeque<CleanupReport>>);

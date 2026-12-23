@@ -4,7 +4,7 @@
 //! time, appends the missing records of one, and ends an attempt left partial.
 
 use event_stream::{Cursor, EventReader, EventRuntime, NewEvent, PageLimits, Record, StreamKey};
-use nessa_agent_engine::agent_execution::sessions::records::FactKey;
+use nessa_agent_ports::agent_execution::sessions::records::FactKey;
 use nessa_session_records::stream_fact::{
     abort_event, decode_first, frame_fact, is_abort, parse_start, validate_abort_prefix,
     FactDecode, FactFrameError, FramedFact,
@@ -345,7 +345,7 @@ mod tests {
         infrastructure::{SqliteFailureInjection, SqliteOptions, SqliteStore},
         Bounds, EventConfig, EventSink, Page, PersistenceProfile, Runtime, RuntimeConfig, StreamId,
     };
-    use nessa_agent_engine::agent_execution::sessions::records::FactKind;
+    use nessa_agent_ports::agent_execution::sessions::records::FactKind;
     use std::future::Future;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;

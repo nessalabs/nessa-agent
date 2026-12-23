@@ -1,6 +1,6 @@
 use super::{tool_call, ObservedTools};
 use crate::executions::usage::reported_usage;
-use nessa_agent_engine::agent_execution::traces::{
+use nessa_agent_ports::agent_execution::traces::{
     FinishReason, LocalTraceStore, ToolFact, ToolProgress, TraceRecorder, TurnIdentity,
 };
 use serde_json::json;

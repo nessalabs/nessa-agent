@@ -745,7 +745,7 @@ export const sharesPreview = {
   scenario: "/shares-preview.html?scenario=shared-work",
   activeScenario: "[data-shared-work-scenario]",
   otherGateway: '[data-shared-work-scenario][data-other-gateway="true"]',
-  taskSubscriptions: "[data-task-subscriptions]",
+  taskFollows: "[data-task-follows]",
   ready: "[data-shared-with-you] .shared-row, [data-shared-project] .project-chats-row",
   tasks: '[data-shared-project] [data-tab="tasks"]',
   taskRow: '[data-shared-project] [id^="issue-row-"]',

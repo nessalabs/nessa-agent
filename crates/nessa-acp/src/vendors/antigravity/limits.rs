@@ -5,7 +5,7 @@
 //! [AGENT-021]: ../../../../../../../design/features/agents/antigravity.md
 
 use crate::executions::usage_limit::{kept_reset, UsageLimitFrame};
-use nessa_agent_engine::agent_execution::agents::{UsageLimit, UsageLimitKind, UsageLimitProvider};
+use nessa_agent_ports::agent_execution::agents::{UsageLimit, UsageLimitKind, UsageLimitProvider};
 use serde_json::Value;
 
 /// agy 1.5.25's limit texts for the Gemini group, matched as prefixes of the
@@ -58,7 +58,7 @@ pub(super) fn reads_usage(frame: &UsageLimitFrame<'_>) -> bool {
 /// The limit a failure is, from agy's text and, once read, its usage.
 pub(super) fn usage_limit(frame: &UsageLimitFrame<'_>) -> Option<UsageLimit> {
     let diagnostic = frame.message.map(|message| {
-        nessa_agent_engine::agent_execution::agents::ProviderDiagnostic::new(message.to_owned())
+        nessa_agent_ports::agent_execution::agents::ProviderDiagnostic::new(message.to_owned())
     });
     let named = match text(frame)? {
         Text::OtherGroup => {

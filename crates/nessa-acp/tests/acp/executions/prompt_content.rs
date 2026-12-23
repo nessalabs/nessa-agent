@@ -14,9 +14,9 @@ use nessa_agent_domain::{
     },
     common::value_objects::{ImageMediaType, MediaType, Sha256Digest},
 };
-use nessa_agent_engine::agent_execution::providers::UserImageFuture;
-use nessa_agent_engine::agent_execution::sessions::ArtifactName;
-use nessa_agent_engine::clock::{Clock, RuntimeClock};
+use nessa_agent_ports::agent_execution::providers::UserImageFuture;
+use nessa_agent_ports::agent_execution::sessions::ArtifactName;
+use nessa_agent_ports::clock::{Clock, RuntimeClock};
 use nessa_types::app_identity::ExtensionAppId;
 use std::{
     future::pending,

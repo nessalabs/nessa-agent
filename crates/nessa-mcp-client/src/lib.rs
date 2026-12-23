@@ -78,7 +78,7 @@ pub use events::{
     ExperimentalEvent, ExperimentalEventsBatch, ExperimentalEventsError, ExperimentalEventsPoll,
 };
 pub use http::SessionClaims;
-pub use nessa_agent_engine::agent_execution::mcp_servers::{
+pub use nessa_agent_ports::agent_execution::mcp_servers::{
     configuration_problem, reaches_server, Bearer, CallGate, HttpBody, HttpChunks, HttpExchange,
     HttpFailure, HttpMethod, HttpRequest, HttpResponse, ListedPages, McpConfigured, McpDeclaredUis,
     McpError, McpInput, McpOnceOpener, McpOpener, McpOutput, McpOverStreams, McpOwner,

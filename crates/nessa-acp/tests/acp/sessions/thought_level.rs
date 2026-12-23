@@ -205,7 +205,7 @@ fn refuses_an_ambiguous_or_malformed_option_under_its_own_id() {
         assert!(
             matches!(
                 thought_level(&result, "effort"),
-                Err(nessa_agent_engine::agent_execution::agents::AgentError::Protocol(_))
+                Err(nessa_agent_ports::agent_execution::agents::AgentError::Protocol(_))
             ),
             "{label}"
         );

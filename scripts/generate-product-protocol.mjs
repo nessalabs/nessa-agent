@@ -277,23 +277,23 @@ const mcpServerRules = {}
   const rules = schema["x-mcpServerRules"]
   const owners = {
     maxServers: [
-      "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs",
+      "nessa-agent-ports/src/agent_execution/mcp_servers/server.rs",
       "MAX_MCP_SERVERS",
     ],
     nameMaxBytes: [
-      "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs",
+      "nessa-agent-ports/src/agent_execution/mcp_servers/server.rs",
       "MAX_MCP_SERVER_NAME_BYTES",
     ],
     maxArgs: [
-      "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs",
+      "nessa-agent-ports/src/agent_execution/mcp_servers/server.rs",
       "MAX_MCP_SERVER_ARGS",
     ],
     argMaxBytes: [
-      "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs",
+      "nessa-agent-ports/src/agent_execution/mcp_servers/server.rs",
       "MAX_MCP_SERVER_ARG_BYTES",
     ],
     environmentNameMaxBytes: [
-      "nessa-agent-engine/src/agent_execution/mcp_servers/launch.rs",
+      "nessa-agent-ports/src/agent_execution/mcp_servers/launch.rs",
       "MAX_MCP_ENVIRONMENT_NAME_BYTES",
     ],
   }
@@ -604,8 +604,6 @@ const maxPeers = schema.$defs.PeerListResult.properties.items.maxItems
 if (!Number.isSafeInteger(maxPeers) || maxPeers <= 0)
   throw new Error("Invalid peer list bound")
 rs += `pub const MAX_PEERS: usize = ${maxPeers};\n`
-// The most projects one issue.counts list names: every channel a person may
-// keep and the default one must fit, since a list is sent whole or not at all.
 const maxIssueCountsProjects = schema.$defs.IssueCounts.properties.projects.maxItems
 const maxChannels = schema["x-channelRules"]?.maxChannels
 if (
@@ -624,7 +622,6 @@ const subscriptionLimitNames = [
   "conversationTargets",
   "listTargets",
   "grantTargets",
-  "issueTargets",
   "deliveryTimeoutMs",
 ]
 for (const name of subscriptionLimitNames) {
@@ -641,7 +638,6 @@ if (Object.keys(subscriptionLimits).length !== subscriptionLimitNames.length)
 rs += `pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = ${subscriptionLimits.conversationTargets};\n`
 rs += `pub const MAX_CONNECTION_LIST_SUBSCRIPTIONS: usize = ${subscriptionLimits.listTargets};\n`
 rs += `pub const MAX_CONNECTION_GRANT_SUBSCRIPTIONS: usize = ${subscriptionLimits.grantTargets};\n`
-rs += `pub const MAX_CONNECTION_ISSUE_SUBSCRIPTIONS: usize = ${subscriptionLimits.issueTargets};\n`
 rs += `pub const SUBSCRIPTION_DELIVERY_TIMEOUT_MS: u64 = ${subscriptionLimits.deliveryTimeoutMs};\n`
 ts += `export const subscriptionLimits = ${JSON.stringify(subscriptionLimits)} as const\n`
 const followLimits = schema["x-followLimits"]
@@ -809,7 +805,7 @@ if (schema.$defs.TabOpenParams.properties.url["x-utf8MaxBytes"] !== maxTabUrlByt
 const planSteps = (() => {
   const owned = Number(
     readFileSync(
-      resolve(root, "crates/nessa-agent-engine/src/agent_execution/executions/events.rs"),
+      resolve(root, "crates/nessa-agent-ports/src/agent_execution/executions/events.rs"),
       "utf8",
     )
       .match(/pub const MAX_STEPS: u16 = ([0-9_]+);/)?.[1]

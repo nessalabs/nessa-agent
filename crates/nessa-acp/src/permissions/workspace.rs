@@ -9,7 +9,7 @@ use nessa_agent_domain::agent_execution::{
     permissions::PermissionToolClass,
     tools::{FileLocation, ToolKind},
 };
-use nessa_agent_engine::clock::{within, Clock};
+use nessa_agent_ports::clock::{within, Clock};
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -170,7 +170,7 @@ fn path_inside(
 mod tests {
     use super::*;
     use nessa_agent_domain::agent_execution::tools::FilePath;
-    use nessa_agent_engine::clock::RuntimeClock;
+    use nessa_agent_ports::clock::RuntimeClock;
     use std::fs;
     use std::sync::{
         atomic::{AtomicBool, Ordering},
@@ -483,7 +483,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_stuck_read_does_not_hold_runtime_shutdown() {
-        use nessa_agent_engine::clock::manual::ManualClock;
+        use nessa_agent_ports::clock::manual::ManualClock;
         let root = tempfile::tempdir().unwrap();
         let workspace = root.path().join("workspace");
         fs::create_dir(&workspace).unwrap();
@@ -532,7 +532,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn a_stuck_filesystem_gives_up_on_the_injected_clock() {
-        use nessa_agent_engine::clock::manual::ManualClock;
+        use nessa_agent_ports::clock::manual::ManualClock;
         let root = tempfile::tempdir().unwrap();
         let workspace = root.path().join("workspace");
         fs::create_dir(&workspace).unwrap();

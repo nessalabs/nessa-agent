@@ -4,6 +4,7 @@ import {
   NessaRequestTooLargeError,
   NessaRpcError,
   NessaSessionUnavailableError,
+  type ConnectionState,
 } from "@nessa/client/internal"
 import {
   appSessions,
@@ -20,11 +21,17 @@ const shown = { view: "main", place: "pane" } as const
 
 const SECRET = "app-secret-never-posted"
 
+const staysConnected = {
+  connectionState: { status: "connected" },
+  onConnectionStateChange: () => () => {},
+} as const
+
 function world(issue?: () => Promise<{ credential: string }>) {
   const clients: {
     credential: string
     closed: boolean
     close: (error: Error) => void
+    turn: (state: ConnectionState) => void
     calls: [string, unknown][]
   }[] = []
   let issued = 0
@@ -37,14 +44,27 @@ function world(issue?: () => Promise<{ credential: string }>) {
   )
   const connect = vi.fn(async (credential: string): Promise<AppSessionClient> => {
     const handlers: ((error: Error) => void)[] = []
+    const observers: ((state: ConnectionState) => void)[] = []
+    let connectionState: ConnectionState = { status: "connected" }
     const record = {
       credential,
       closed: false,
       close: (error: Error) => handlers.forEach((handler) => handler(error)),
+      turn: (state: ConnectionState) => {
+        connectionState = state
+        observers.forEach((observer) => observer(state))
+      },
       calls: [] as [string, unknown][],
     }
     clients.push(record)
     return {
+      get connectionState() {
+        return connectionState
+      },
+      onConnectionStateChange: (observer) => {
+        observers.push(observer)
+        return () => {}
+      },
       appRelay: {
         call: async (method, params) => {
           record.calls.push([method, params])
@@ -234,6 +254,7 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
             throw new NessaRpcError("forbidden", "no")
           },
         },
+        ...staysConnected,
         onClose: () => () => {},
         close: () => {},
       }),
@@ -287,6 +308,7 @@ describe("what a page's client needs of the bridge", () => {
             return {}
           },
         },
+        ...staysConnected,
         onClose: () => () => {},
         close: () => {},
       }),
@@ -404,6 +426,105 @@ describe("a flood of calls while the app's session opens (PLUGIN-003)", () => {
   })
 })
 
+describe("a session that reconnects (PLUGIN-015)", () => {
+  const lost = new NessaConnectionClosedError(1012, "restarting")
+  const reconnecting = { status: "reconnecting", attempt: 1, error: lost } as const
+  const closedWith = (id: number, applied: string) =>
+    expect.objectContaining({
+      id,
+      error: expect.objectContaining({ data: { code: "app_session_closed", applied } }),
+    })
+
+  it("[PAGECLIENT-010|test|held-while-reconnecting] keeps a page's calls until it is back, and sends them on the same session", async () => {
+    const { sessions, clients, issueCredential } = world()
+    const { bridge, posted } = frame(sessions, "a")
+    bridge.heard({ id: 1, method: "issue.list", params: {} })
+    await settle()
+    clients[0]?.turn(reconnecting)
+    clients[0]?.turn({ ...reconnecting, attempt: 2 })
+    bridge.heard({ id: 2, method: "issue.list", params: { again: true } })
+    await settle()
+    expect(posted).toHaveLength(1)
+    expect(clients[0]?.calls).toHaveLength(1)
+    clients[0]?.turn({ status: "connected" })
+    await settle()
+    expect(clients[0]?.calls[1]).toEqual(["issue.list", { again: true }])
+    expect(posted).toHaveLength(2)
+    expect(issueCredential).toHaveBeenCalledTimes(1)
+  })
+
+  it("[PAGECLIENT-010|test|held-while-reconnecting] answers at once for a call that was out, and once", async () => {
+    let settleCall: (value: unknown) => void = () => {}
+    let turn: (state: ConnectionState) => void = () => {}
+    const sessions = appSessions({
+      gateway: { issueCredential: async () => ({ credential: "x" }) as never },
+      connect: async () => ({
+        connectionState: { status: "connected" },
+        onConnectionStateChange: (observer) => {
+          turn = observer
+          return () => {}
+        },
+        appRelay: {
+          call: () => new Promise((resolve) => (settleCall = resolve)),
+        },
+        onClose: () => () => {},
+        close: () => {},
+      }),
+      requestId: () => "r",
+    })
+    const { bridge, posted } = frame(sessions, "a")
+    bridge.heard({ id: 1, method: "issue.list", params: {} })
+    await settle()
+    turn(reconnecting)
+    expect(posted).toEqual([closedWith(1, "unknown")])
+    settleCall({})
+    await settle()
+    expect(posted).toHaveLength(1)
+  })
+
+  it("[PAGECLIENT-010|test|held-while-reconnecting] says a held call never left when the session does not come back", async () => {
+    const { sessions, clients, issueCredential } = world()
+    const { bridge, posted } = frame(sessions, "a")
+    bridge.heard({ id: 1, method: "issue.list", params: {} })
+    await settle()
+    clients[0]?.turn(reconnecting)
+    bridge.heard({ id: 2, method: "issue.create", params: {} })
+    clients[0]?.close(lost)
+    expect(posted.at(-1)).toEqual(closedWith(2, "no"))
+    bridge.heard({ id: 3, method: "issue.list", params: {} })
+    await settle()
+    expect(issueCredential).toHaveBeenCalledTimes(2)
+  })
+
+  it("[PAGECLIENT-010|test|held-while-reconnecting] keeps the first call when the client dropped before it was handed over", async () => {
+    const { sessions, connect, clients } = world()
+    const made = connect.getMockImplementation()
+    connect.mockImplementation(async (credential) => {
+      const client = await (made as NonNullable<typeof made>)(credential)
+      clients[0]?.turn(reconnecting)
+      return client
+    })
+    const { bridge, posted } = frame(sessions, "a")
+    bridge.heard({ id: 1, method: "issue.list", params: {} })
+    await settle()
+    expect(clients[0]?.calls).toEqual([])
+    clients[0]?.turn({ status: "connected" })
+    await settle()
+    expect(clients[0]?.calls).toHaveLength(1)
+    expect(posted).toHaveLength(1)
+  })
+
+  it("[PAGECLIENT-010|test|held-while-reconnecting] closes the client when the last page leaves while it reconnects", async () => {
+    const { sessions, clients } = world()
+    const { bridge } = frame(sessions, "a")
+    bridge.heard({ id: 1, method: "issue.list", params: {} })
+    await settle()
+    clients[0]?.turn(reconnecting)
+    bridge.end()
+    expect(clients[0]?.closed).toBe(true)
+  })
+})
+
 describe("a session that closes before it is heard (PLUGIN-015)", () => {
   it("refuses the frame's call when the client closed before its listener, and issues again on the next call", async () => {
     let issued = 0
@@ -425,6 +546,7 @@ describe("a session that closes before it is heard (PLUGIN-015)", () => {
               return { method }
             },
           },
+          ...staysConnected,
           onClose: (handler) => {
             if (record.closed) handler(new Error("closed"))
             return () => {}

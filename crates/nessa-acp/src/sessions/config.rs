@@ -8,7 +8,7 @@ use nessa_agent_domain::agent_execution::permissions::{
     PermissionDeadlinePolicy, PermissionOfferPolicy,
 };
 use nessa_agent_domain::agent_execution::sessions::SessionId;
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     agents::AgentError,
     mcp_servers::StdioMcpServer,
     permissions::{ConfiguredRefusal, PermissionRules, ReviewNotices},
@@ -16,7 +16,7 @@ use nessa_agent_engine::agent_execution::{
         ExecutableUseSnapshot, HarnessHost, HarnessMcpRelay, OpenCredentials, UserImageSource,
     },
 };
-use nessa_agent_engine::clock::Clock;
+use nessa_agent_ports::clock::Clock;
 use std::{
     collections::BTreeMap,
     ffi::{OsStr, OsString},
@@ -300,7 +300,7 @@ pub struct AcpConfig {
     /// extending it.
     ///
     /// Expiry fails with [`AgentError::StartupDeadline`] naming
-    /// [`AgentStartupPhase::Initialize`](nessa_agent_engine::agent_execution::agents::AgentStartupPhase::Initialize).
+    /// [`AgentStartupPhase::Initialize`](nessa_agent_ports::agent_execution::agents::AgentStartupPhase::Initialize).
     /// Must be positive and fit the runtime clock. It is not required to exceed
     /// [`Self::startup_timeout`], but a launch budget smaller than the protocol budget inverts
     /// the intent of having two.
@@ -387,9 +387,9 @@ pub struct AcpConfig {
     /// `startup_timeout`, `execution_timeout`, the steering acknowledgement,
     /// cooperative cancellation and audit within `shutdown_grace`, an image
     /// read, a frame's write allowance, and session deletion's.
-    /// [`RuntimeClock`](nessa_agent_engine::clock::RuntimeClock) outside
+    /// [`RuntimeClock`](nessa_agent_ports::clock::RuntimeClock) outside
     /// tests. Waiting for the process itself to exit is not measured on it:
-    /// see [`nessa_agent_engine::clock`].
+    /// see [`nessa_agent_ports::clock`].
     pub clock: Arc<dyn Clock>,
     /// Where a read or search review's target paths resolve, so its deadline
     /// class can tell a path inside [`Self::workspace`] from one that leaves.
@@ -453,7 +453,7 @@ impl AcpConfig {
         if !host.paths_here() {
             return self.on_host(
                 host.workspace().to_path_buf(),
-                nessa_agent_engine::agent_execution::providers::relay_of(host),
+                nessa_agent_ports::agent_execution::providers::relay_of(host),
             );
         }
         let mut environment = without_provider_variables(&self.environment);
@@ -484,19 +484,19 @@ impl AcpConfig {
         &self,
         host: &Arc<dyn HarnessHost>,
         launch: BTreeMap<OsString, OsString>,
-    ) -> nessa_agent_engine::agent_execution::providers::HarnessLaunch {
+    ) -> nessa_agent_ports::agent_execution::providers::HarnessLaunch {
         let here = host.paths_here().then(|| {
             let mut environment = self.environment.clone();
             environment.extend(self.runtime_environment.clone());
             environment.extend(launch.clone());
-            nessa_agent_engine::agent_execution::providers::HereLaunch {
+            nessa_agent_ports::agent_execution::providers::HereLaunch {
                 executable: self.executable.clone(),
                 arguments: self.command_arguments().map(OsStr::to_owned).collect(),
                 environment,
                 workspace: self.workspace.clone(),
             }
         });
-        nessa_agent_engine::agent_execution::providers::HarnessLaunch {
+        nessa_agent_ports::agent_execution::providers::HarnessLaunch {
             environment: launch,
             here,
         }
@@ -585,7 +585,7 @@ impl AcpConfig {
             .collect()
     }
     /// The longest an ACP binding's
-    /// [`ProviderSessionDeleter::delete_session`](nessa_agent_engine::agent_execution::providers::ProviderSessionDeleter::delete_session)
+    /// [`ProviderSessionDeleter::delete_session`](nessa_agent_ports::agent_execution::providers::ProviderSessionDeleter::delete_session)
     /// takes to answer with these budgets: `launch_timeout` (until
     /// `initialize` is answered) + `startup_timeout` (the delete) +
     /// `startup_timeout` (every `session/list` page, for the workspace, read
