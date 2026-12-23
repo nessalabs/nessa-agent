@@ -157,10 +157,10 @@ Sources, each quoted where a rule below rests on it:
   `scripts/state-docs/probes/artifact-store.mjs`, `artifact-edits.mjs`,
   `artifact-ask.mjs`,
   `artifact-thread-working.mjs`.
-- Tests: `crates/nessa-sdk/tests/application/agent_execution/sessions/artifacts.rs`,
-  `crates/nessa-sdk/tests/application/agent_execution/sessions/manager.rs`,
+- Tests: `crates/nessa-agent-engine/tests/application/agent_execution/sessions/artifacts.rs`,
+  `crates/nessa-agent-engine/tests/application/agent_execution/sessions/manager.rs`,
   `crates/nessa-conversation/tests/conversation/publish_file.rs`,
-  `crates/nessa-sdk/tests/infrastructure/acp/executions/prompt_content.rs`,
+  `crates/nessa-acp/tests/acp/executions/prompt_content.rs`,
   `crates/nessa-conversation/tests/conversation/shares_policy.rs`,
   `crates/nessa-conversation/tests/conversation/owner_phone_policy.rs`,
   `packages/nessa-client/src/protocol/conversation-validate.test.ts`,

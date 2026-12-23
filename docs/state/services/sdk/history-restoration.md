@@ -8,10 +8,10 @@ summary: "One preparation flushes retained writes, closes a valid incomplete
   exact-provider resumption."
 parent: sdk
 sources:
-  - crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs
-  - crates/nessa-sdk/src/application/agent_execution/sessions/validation.rs
-  - crates/nessa-sdk/src/infrastructure/session_storage/record_writer.rs
-  - crates/nessa-sdk/tests/application/agent_execution/sessions/manager.rs
+  - crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs
+  - crates/nessa-agent-engine/src/agent_execution/sessions/validation.rs
+  - crates/nessa-session-store/src/record_writer.rs
+  - crates/nessa-agent-engine/tests/application/agent_execution/sessions/manager.rs
 diagramLinks: {}
 model:
   spec: tla/services/sdk/HistoryRestore.tla

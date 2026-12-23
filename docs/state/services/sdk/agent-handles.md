@@ -10,9 +10,9 @@ summary: A started agent takes turns until its first close. A close either waits
 sources:
   - docs/state/tla/services/sdk/AgentHandles.tla
   - design/features/agents/agent-api.md
-  - crates/nessa-sdk/src/application/agent_execution/agents/agent.rs
-  - crates/nessa-sdk/src/application/agent_execution/agents/lifecycle.rs
-  - crates/nessa-sdk/src/application/agent_execution/agents/closing.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/agent.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/lifecycle.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/closing.rs
 diagramLinks: {}
 model:
   spec: tla/services/sdk/AgentHandles.tla

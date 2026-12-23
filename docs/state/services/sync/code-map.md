@@ -10,7 +10,7 @@ sources:
   - Cargo.toml
   - crates/nessa-client-core/src/read_only_sync/mod.rs
   - crates/nessa-client-core/src/read_only_sync/application/driver.rs
-  - crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs
+  - crates/nessa-session-store/src/record_source.rs
   - crates/nessa-conversation/src/infrastructure/catalogue_source.rs
   - crates/nessa-gateway/src/product/record_read/dispatch.rs
   - crates/nessa-peer-gateways/src/infrastructure/poller.rs
@@ -41,11 +41,11 @@ A host calls the library. The library calls `ScopeAuthorizer`, `RecordSource` or
 
 | Path | Symbol | Role |
 | --- | --- | --- |
-| `crates/nessa-sdk/src/infrastructure/session_storage/record_writer.rs` | `RecordWriter` | Semantic save owner. Units stay private until a durable completion. |
-| `crates/nessa-sdk/src/infrastructure/session_storage/record.rs` | `append_encoded_batch` | Physical append of encoded records. |
-| `crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs` | `NessaRecordSource::head`, `page` | `RecordSource` over committed frames. Worker commands `Head` and `Page`. |
-| `crates/nessa-sdk/src/infrastructure/session_storage/record_changes.rs` | `RecordChanges` | Wakes in-process subscribers after a commit. |
-| `crates/nessa-sdk/src/infrastructure/session_storage/transcript.rs` | `TranscriptFold::apply`, `downloaded`, `applied` | Semantic fold and the two cursors. |
+| `crates/nessa-session-store/src/record_writer.rs` | `RecordWriter` | Semantic save owner. Units stay private until a durable completion. |
+| `crates/nessa-session-store/src/record.rs` | `append_encoded_batch` | Physical append of encoded records. |
+| `crates/nessa-session-store/src/record_source.rs` | `NessaRecordSource::head`, `page` | `RecordSource` over committed frames. Worker commands `Head` and `Page`. |
+| `crates/nessa-session-store/src/record_changes.rs` | `RecordChanges` | Wakes in-process subscribers after a commit. |
+| `crates/nessa-session-store/src/transcript.rs` | `TranscriptFold::apply`, `downloaded`, `applied` | Semantic fold and the two cursors. |
 | `crates/nessa-conversation/src/infrastructure/catalogue_source.rs` | `NessaCatalogueSource` | `CatalogueSource` over conversation metadata. |
 | `crates/nessa-conversation/src/application/record_read/read.rs` | record read use case | Admission and the tracked physical read for a receiver. |
 | `crates/nessa-gateway/src/product/record_read/dispatch.rs` | product dispatch | `conversation.recordsHead` and `conversation.recordsPage`. |
@@ -87,8 +87,8 @@ A host calls the library. The library calls `ScopeAuthorizer`, `RecordSource` or
 ## Open questions
 
 - `crates/nessa-server` composition wires the gateway readers and the peer poller. The exact constructor that mounts `RetainedCache` for a peer was traced through `poller.rs` and `retained.rs`, and the server root's full dependency list was not re-walked for this map.
-- Tests under `crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs` drive `begin_pass` against a loopback. That probe is test-only. It is not a second production follower.
+- Tests under `crates/nessa-session-store/src/record_source.rs` drive `begin_pass` against a loopback. That probe is test-only. It is not a second production follower.
 
 ## Further reading
 
-[Workspace pin](../../../../Cargo.toml) · [Read-only module](../../../../crates/nessa-client-core/src/read_only_sync/mod.rs) · [SDK record source](../../../../crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs)
+[Workspace pin](../../../../Cargo.toml) · [Read-only module](../../../../crates/nessa-client-core/src/read_only_sync/mod.rs) · [SDK record source](../../../../crates/nessa-session-store/src/record_source.rs)

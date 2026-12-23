@@ -9,7 +9,7 @@ sources:
   - "crates/nessa-mcp-authorization/src/infrastructure/records.rs"
   - "crates/nessa-mcp-authorization/src/infrastructure/audit.rs"
   - "crates/nessa-local-storage/src/physical_operation.rs"
-  - "crates/nessa-sdk/src/infrastructure/mcp/servers.rs"
+  - "crates/nessa-mcp-client/src/servers.rs"
   - "crates/nessa-conversation/src/mcp_servers/infrastructure/grants.rs"
   - "crates/nessa-mcp/src/shell/application/service.rs"
 diagramLinks:

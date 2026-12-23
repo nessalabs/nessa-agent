@@ -19,7 +19,6 @@ use nessa_sdk::domain::{
         permissions::PermissionOfferPolicy,
     },
     common::value_objects::TokenLimits,
-    model_metadata::entities::ModelMetadata,
 };
 use nessa_sdk::infrastructure::{
     acp::binding::AcpBinding,
@@ -94,7 +93,15 @@ impl HarnessHost for ActualHost {
     fn start(&self, launch: HarnessLaunch) -> Result<HarnessProcess, AgentError> {
         self.state.launches.fetch_add(1, Ordering::SeqCst);
         let mut command = tokio::process::Command::new("/usr/bin/python3");
-        command.arg(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../nessa-sdk/tests/infrastructure/acp/contracts/fixtures/claude_acp_test_handler.py")).arg("questions-disabled").current_dir(&self.workspace).env_clear().envs(launch.environment);
+        command
+            .arg(
+                PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("../nessa-acp/tests/acp/contracts/fixtures/claude_acp_test_handler.py"),
+            )
+            .arg("questions-disabled")
+            .current_dir(&self.workspace)
+            .env_clear()
+            .envs(launch.environment);
         let process = SupervisedHarness::start(command)?;
         *self.state.control.lock().unwrap() =
             Some(Arc::new(tokio::sync::Mutex::new(process.control)));
@@ -224,7 +231,7 @@ fn provider(workspace: &Path, executable: ExecutableUseSnapshot) -> AcpBinding<C
         image: false,
         audio: false,
     };
-    let model = ModelMetadata::from_dto(
+    let model = ModelMetadataDto::into_metadata(
         ModelMetadataDto {
             provider: "anthropic".into(),
             model_id: "test".into(),

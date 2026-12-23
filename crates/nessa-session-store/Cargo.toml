@@ -1,0 +1,48 @@
+[package]
+name = "nessa-session-store"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+description = "Session records in SQLite and Postgres, and who owns a session"
+publish = false
+
+[package.metadata.nessa]
+adapter = true
+
+[features]
+# Unmarked session-record bytes and the append that plants them. Production
+# builds leave this off. This crate's own tests compile the same items.
+test-support = []
+# The shared Postgres record store of a hosted deployment (ADR 1705).
+postgres = ["event-stream/postgres"]
+
+[dependencies]
+async-trait = "=0.1.92"
+base64 = "0.22"
+data-encoding = "2.11"
+event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "6fd3752517f5ddb7492fa897bf0e415ff20cf6b1", default-features = false, features = ["codec", "sqlite"] }
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-agent-engine = { path = "../nessa-agent-engine" }
+nessa-local-database = { path = "../nessa-local-database" }
+nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
+nessa-sync.workspace = true
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+nessa-types = { path = "../nessa-types" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt", "macros", "sync", "time"] }
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+# Terminal discovery tests move a stream's retention floor.
+event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "6fd3752517f5ddb7492fa897bf0e415ff20cf6b1", default-features = false, features = ["codec", "sqlite", "retention"] }
+nessa-agent-domain = { path = "../nessa-agent-domain", features = ["test-support"] }
+nessa-agent-engine = { path = "../nessa-agent-engine", features = ["test-support"] }
+nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
+rusqlite = { version = "0.40", default-features = false, features = ["bundled"] }
+tempfile = "3"
+tokio = { version = "1", features = ["test-util", "rt-multi-thread"] }
+
+[lints]
+workspace = true

@@ -48,7 +48,7 @@ renames or removes an existing field.
   and `AdmitAll`. Seam B calls the gate before every process start. Here the
   gate is always `AdmitAll`; the accounts work swaps in the real one.
 
-### 3. Binding (`crates/nessa-sdk/src/infrastructure/acp/vendors/mod.rs`)
+### 3. Binding (`crates/nessa-acp/src/vendors/mod.rs`)
 
 - `BindingRequest { config, model, limits, audit, prompt: Option<SystemPrompt>, approval_mode, native_hooks, state_directory }`.
   It is `Clone`, so a credential wrapper can bind again for each launch.
@@ -152,9 +152,9 @@ The plan's `binding` and `errors` commits, plus `ModelProvider`.
 
 **Owns:**
 
-- `crates/nessa-sdk/src/infrastructure/acp/**`
-- `crates/nessa-sdk/src/application/agent_execution/agents/**`
-- `crates/nessa-sdk/src/domain/model_metadata/**`
+- `crates/nessa-acp/src/**`
+- `crates/nessa-agent-engine/src/agent_execution/agents/**`
+- `crates/nessa-agent-domain/src/model_metadata/**`
 - the nessa-sdk tests for these
 
 **Does:**

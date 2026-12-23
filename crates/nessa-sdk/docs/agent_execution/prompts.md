@@ -67,8 +67,8 @@ of its retry identity, and both are saved with it. An app a message names must
 be an MCP tool call this session recorded before it; the rule, how contexts
 reach the agent, and how they are saved are in
 [An app in its conversation](../../../../docs/design/mcp-app-calls.md#an-app-in-its-conversation-390).
-The types are in [`app_message.rs`](../../src/domain/agent_execution/prompts/value_objects/app_message.rs)
-and [`user_message.rs`](../../src/domain/agent_execution/prompts/value_objects/user_message.rs).
+The types are in [`app_message.rs`](../../../nessa-agent-domain/src/agent_execution/prompts/value_objects/app_message.rs)
+and [`user_message.rs`](../../../nessa-agent-domain/src/agent_execution/prompts/value_objects/user_message.rs).
 
 A `LinkedFile` is the other half, and it is carried in the opposite way. It holds
 one absolute path and nothing else — no digest, no media type, no size, because
@@ -141,7 +141,7 @@ queued nothing, and sent nothing.
 | the model or the binding offers no image input | `ImageInputRefused(NotOffered)` |
 | an image's encoding is not one the model lists | `ImageInputRefused(MediaType(..))` |
 | an image is larger than the model's `max_raw_bytes()` | `ImageInputRefused(ImageTooLarge { .. })` |
-| an app the message names is no earlier recorded MCP tool call to the same server and tool | [`UnknownApp(..)`](../../src/application/agent_execution/sessions/app_sources.rs) |
+| an app the message names is no earlier recorded MCP tool call to the same server and tool | [`UnknownApp(..)`](../../../nessa-agent-engine/src/agent_execution/sessions/app_sources.rs) |
 | the message carries app contexts and the model takes no text input | `InvalidInput(..)` |
 
 The connected agent's image answer, and whether the encoded message fits one

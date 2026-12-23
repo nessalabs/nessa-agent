@@ -9,7 +9,7 @@ summary: A turn handle gives its turn's events in order from the first, says so
 sources:
   - docs/state/tla/services/sdk/TurnEvents.tla
   - design/features/agents/agent-api.md
-  - crates/nessa-sdk/src/application/agent_execution/agents/agent.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/agent.rs
 diagramLinks: {}
 model:
   spec: tla/services/sdk/TurnEvents.tla

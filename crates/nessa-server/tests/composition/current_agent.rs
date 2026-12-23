@@ -883,9 +883,8 @@ fn configured_set_and_default_share_the_deferred_agent_authority() {
 }
 
 fn fixture_wrapper(root: &Path, name: &str, expected_model: &str) -> PathBuf {
-    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
-        "../nessa-sdk/tests/infrastructure/acp/contracts/fixtures/opencode_acp_test_handler.py",
-    );
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../nessa-acp/tests/acp/contracts/fixtures/opencode_acp_test_handler.py");
     let wrapper = root.join(name);
     let source = format!(
         r#"#!/usr/bin/env python3
@@ -1963,7 +1962,7 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
     use nessa_catalog::domain::OverrideState;
     use nessa_catalog::infrastructure::CompiledBaseline;
     use nessa_sdk::application::agent_execution::permissions::ActionContext;
-    use nessa_sdk::application::model_catalog::ModelChoices;
+    use nessa_sdk::infrastructure::acp::vendors::discovery::read_model_choices;
 
     let agent = AgentId::CODEX;
     let root = tempfile::tempdir().unwrap();
@@ -1984,7 +1983,7 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
         "currentValue":"global.openai.gpt-6-astra","options":[
         {"value":"global.openai.gpt-6-astra","name":"GPT-6-Astra"}
     ]}]});
-    let choices = ModelChoices::read(agent, &session, true, None).unwrap();
+    let choices = read_model_choices(agent, &session, true, None).unwrap();
     let sources = CatalogSources {
         discovery: [(agent, choices)].into(),
         ..Default::default()

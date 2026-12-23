@@ -9,6 +9,7 @@ use nessa_sdk::application::agent_execution::permissions::{
 };
 use nessa_sdk::application::agent_execution::providers::ExecutableUseSnapshot;
 use nessa_sdk::application::agent_execution::sessions::{SessionManager, SessionStorage};
+use nessa_sdk::application::dto::ModelMetadataDto;
 use nessa_sdk::domain::agent_execution::executions::{ExecutionId, MessageKind};
 use nessa_sdk::domain::agent_execution::permissions::{
     PermissionCancellationReasonView, PermissionDecision, PermissionEffect, PermissionOfferPolicy,
@@ -19,7 +20,6 @@ use nessa_sdk::domain::agent_execution::prompts::{
 };
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use nessa_sdk::domain::common::value_objects::TokenLimits;
-use nessa_sdk::domain::model_metadata::entities::ModelMetadata;
 use nessa_sdk::infrastructure::acp::binding::AcpBinding;
 use nessa_sdk::infrastructure::acp::vendors::claude::Claude;
 use nessa_sdk::infrastructure::model_metadata_json::load_catalog;
@@ -215,7 +215,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
     }
     let utf8 = |i: usize| args[i].to_str().ok_or("argument must be UTF-8");
     let registry = std::sync::Arc::new(nessa_types::agents::AgentRegistry::compiled());
-    let model = ModelMetadata::from_dto(
+    let model = ModelMetadataDto::into_metadata(
         load_catalog(File::open(&args[0])?, registry.clone())?.select("anthropic", utf8(4)?)?,
         &registry,
     )?;

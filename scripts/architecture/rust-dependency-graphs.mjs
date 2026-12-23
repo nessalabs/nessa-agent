@@ -1,3 +1,5 @@
+import { SDK_CRATES } from "../sdk-crates.mjs"
+
 /**
  * The Rust packages that must remain reusable without a desktop framework.
  *
@@ -14,7 +16,7 @@ export const PORTABLE_RUST_PACKAGES = Object.freeze([
   "nessa-product-values",
   "nessa-client-core",
   "nessa-device-client",
-  "nessa-sdk",
+  ...SDK_CRATES,
   "nessa-auth",
   "nessa-local-storage",
   "nessa-local-database",
@@ -50,11 +52,11 @@ export const PACKAGE_DENYLISTS = Object.freeze({
     "tungstenite",
     "tokio-tungstenite",
     "tower",
-    "nessa-sdk",
+    ...SDK_CRATES,
   ]),
-  "nessa-types": Object.freeze(["nessa-sdk", "nessa-protocol", "tokio"]),
+  "nessa-types": Object.freeze([...SDK_CRATES, "nessa-protocol", "tokio"]),
   "nessa-product-values": Object.freeze([
-    "nessa-sdk",
+    ...SDK_CRATES,
     "nessa-protocol",
     "nessa-types",
     "tokio",

@@ -2,7 +2,7 @@
   {
     "id": "S4",
     "item": "`conversations/sessions/records.sqlite3`",
-    "sites": ["crates/nessa-sdk/src/infrastructure/session_storage/record.rs"],
+    "sites": ["crates/nessa-session-store/src/record.rs"],
     "parts": [
       {
         "outcome": "port",
@@ -205,7 +205,7 @@
   {
     "id": "N1",
     "item": "SDK command streams read with raw rusqlite on event-stream tables",
-    "sites": ["crates/nessa-sdk/src/infrastructure/session_storage/creation.rs"],
+    "sites": ["crates/nessa-session-store/src/creation.rs"],
     "parts": [
       {
         "outcome": "port",
@@ -329,7 +329,7 @@
   {
     "id": "A3",
     "item": "SDK writer lease `HashSet<String>`",
-    "sites": ["crates/nessa-sdk/src/infrastructure/session_storage/record_lifecycle.rs"],
+    "sites": ["crates/nessa-session-store/src/record_lifecycle.rs"],
     "parts": [
       {
         "outcome": "leader",
@@ -343,8 +343,8 @@
     "id": "A4",
     "item": "`RecordChanges`, `committed_views`, runtime `observed_tail`/`generation`",
     "sites": [
-      "crates/nessa-sdk/src/infrastructure/session_storage/record_changes.rs",
-      "crates/nessa-sdk/src/infrastructure/session_storage/record.rs"
+      "crates/nessa-session-store/src/record_changes.rs",
+      "crates/nessa-session-store/src/record.rs"
     ],
     "parts": [
       {
@@ -427,7 +427,7 @@
     "sites": [
       "crates/nessa-conversation/src/application/service.rs",
       "crates/nessa-gateway/src/product/operational_limits.rs",
-      "crates/nessa-sdk/src/application/agent_execution/subagents/memory.rs"
+      "crates/nessa-agent-engine/src/agent_execution/subagents/memory.rs"
     ],
     "parts": [
       {
@@ -645,10 +645,10 @@
     "id": "A32",
     "item": "SDK in-memory turn authority: pending permissions/questions, `dispatched`, `DeclineAttempts`, creation `receipts` **[new]**",
     "sites": [
-      "crates/nessa-sdk/src/domain/agent_execution/permissions/authority.rs",
-      "crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs",
-      "crates/nessa-sdk/src/application/agent_execution/agents/resumption.rs",
-      "crates/nessa-sdk/src/infrastructure/session_storage/creation.rs"
+      "crates/nessa-agent-domain/src/agent_execution/permissions/authority.rs",
+      "crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs",
+      "crates/nessa-agent-engine/src/agent_execution/agents/resumption.rs",
+      "crates/nessa-session-store/src/creation.rs"
     ],
     "parts": [
       {

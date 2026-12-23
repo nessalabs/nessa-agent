@@ -14,9 +14,9 @@ sources:
   - crates/nessa-server/src/composition/host_adapter.rs
   - crates/nessa-server/src/composition/current_agent.rs
   - crates/nessa-gateway/src/agents/application/local_host_runtimes.rs
-  - crates/nessa-sdk/src/infrastructure/acp/executions/worker.rs
-  - crates/nessa-sdk/src/infrastructure/acp/sessions/binding.rs
-  - crates/nessa-sdk/src/application/agent_execution/providers/executable_use.rs
+  - crates/nessa-acp/src/executions/worker.rs
+  - crates/nessa-acp/src/sessions/binding.rs
+  - crates/nessa-agent-engine/src/agent_execution/providers/executable_use.rs
 sourceRevision: "5f9b6d46f9d6eef603e2c8973c83344d7689377a"
 diagramLinks: {}
 model:

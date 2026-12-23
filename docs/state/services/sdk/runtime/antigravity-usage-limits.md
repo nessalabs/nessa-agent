@@ -18,9 +18,9 @@ sources:
   - docs/state/tla/services/sdk/AntigravityLimit.tla
   - design/features/agents/antigravity.md
   - docs/design/usage-limit-continuation.md
-  - crates/nessa-sdk/src/infrastructure/acp/vendors/antigravity/mod.rs
-  - crates/nessa-sdk/src/infrastructure/acp/executions/worker.rs
-  - crates/nessa-sdk/src/application/agent_execution/agents/usage_limit.rs
+  - crates/nessa-acp/src/vendors/antigravity/mod.rs
+  - crates/nessa-acp/src/executions/worker.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/usage_limit.rs
 diagramLinks: {}
 model:
   spec: tla/services/sdk/AntigravityLimit.tla

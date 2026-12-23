@@ -18,12 +18,12 @@ sources:
   - crates/nessa-catalog/src/application/snapshot.rs
   - crates/nessa-server/src/composition/host_adapter.rs
   - crates/nessa-types/src/agents/vendors/mod.rs
-  - crates/nessa-sdk/src/infrastructure/acp/vendors/mod.rs
-  - crates/nessa-sdk/src/infrastructure/acp/vendors/fixture/mod.rs
+  - crates/nessa-acp/src/vendors/mod.rs
+  - crates/nessa-acp/src/vendors/fixture/mod.rs
   - crates/nessa-gateway/src/product/agents_describe.rs
   - crates/nessa-types/src/agents/launch.rs
   - crates/nessa-types/src/agents/standard.rs
-  - crates/nessa-sdk/src/infrastructure/acp/vendors/standard/mod.rs
+  - crates/nessa-acp/src/vendors/standard/mod.rs
   - crates/nessa-server/src/composition/current_agent.rs
   - crates/nessa-conversation/src/application/service/parking.rs
 sourceRevision: "eec81cfd1e1e9b174188ce0f02e7d389fb5cbc04"
