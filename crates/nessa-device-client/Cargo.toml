@@ -23,18 +23,20 @@ nessa-session-view = { path = "../nessa-session-view" }
 nessa-timer = { path = "../nessa-timer" }
 nessa-client-core = { path = "../nessa-client-core", default-features = false }
 nessa-auth = { path = "../nessa-auth" }
+nessa-cloud-client = { path = "../nessa-cloud-client", features = ["http"] }
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-sync = { workspace = true }
 uuid = "1"
 serde = "1"
 serde_json = "1"
-tokio = { version = "1", features = ["rt", "sync", "time", "net"] }
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "time", "net"] }
 uniffi = { version = "=0.32.2", default-features = false }
+url = "2"
 zeroize = "=1.9.0"
 [dev-dependencies]
+nessa-cloud-client = { path = "../nessa-cloud-client", features = ["http", "stand-in"] }
 tempfile = "3"
-url = "2"
 
 [lints]
 workspace = true

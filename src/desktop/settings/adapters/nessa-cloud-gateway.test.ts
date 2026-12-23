@@ -1,14 +1,12 @@
 import { describe, expect, it, vi } from "vitest"
 import {
   NessaCloudErrorCode,
-  NessaCloudProvider,
   NessaCloudSignInCause,
   NessaCloudTier,
   type NessaCloudStatus,
 } from "@nessa/client/internal"
 import { answeringClient } from "@nessa/client/testing"
 import {
-  NESSA_CLOUD_PROVIDERS,
   accountLabel,
   nessaCloudDetail,
   nessaCloudErrorText,
@@ -18,7 +16,7 @@ import {
 } from "./nessa-cloud-gateway"
 
 describe("nessaCloudGateway and presentation mappings", () => {
-  it("forwards status, provider-scoped signIn, cancelSignIn, disconnect, and external open", async () => {
+  it("forwards status, signIn, cancelSignIn, disconnect, and external open", async () => {
     const disconnected: NessaCloudStatus = { state: "disconnected" }
     const answered = () => disconnected
     const { calls, asked } = answeringClient({
@@ -32,54 +30,37 @@ describe("nessaCloudGateway and presentation mappings", () => {
 
     expect(gateway.pollMs).toBe(1500)
     await gateway.read()
-    await gateway.signIn("apple")
     await gateway.signIn()
     await gateway.cancelSignIn()
     await gateway.disconnect()
-    gateway.open("https://cloud.nessalabs.ai/desktop/enroll?state=1")
+    gateway.open("https://cloud.nessalabs.ai/device?state=1")
 
     expect(asked).toEqual([
       { method: "nessaCloud.status", params: {} },
-      { method: "nessaCloud.signIn", params: { provider: "apple" } },
       { method: "nessaCloud.signIn", params: {} },
       { method: "nessaCloud.cancelSignIn", params: {} },
       { method: "nessaCloud.disconnect", params: {} },
     ])
-    expect(open).toHaveBeenCalledWith("https://cloud.nessalabs.ai/desktop/enroll?state=1")
+    expect(open).toHaveBeenCalledWith("https://cloud.nessalabs.ai/device?state=1")
   })
 
-  it("lists Google, Apple, GitHub, and email sign-in providers in order", () => {
-    expect(NESSA_CLOUD_PROVIDERS.map((entry) => entry.id)).toEqual([
-      NessaCloudProvider.Google,
-      NessaCloudProvider.Apple,
-      NessaCloudProvider.Github,
-      NessaCloudProvider.Email,
-    ])
-  })
-
-  it("formats connected account labels preferring username, then email, then userId", () => {
+  it("formats connected account labels preferring the name, then the email, then the account", () => {
     expect(
       accountLabel({
-        userId: "user_1",
-        username: "octo",
+        account: "user_1",
+        name: "octo",
         email: "octo@example.com",
-        tier: NessaCloudTier.Pro,
-        expiresAt: 1_900_000_000,
       }),
     ).toBe("octo")
     expect(
       accountLabel({
-        userId: "user_1",
+        account: "user_1",
         email: "octo@example.com",
-        tier: NessaCloudTier.Free,
-        expiresAt: 1_900_000_000,
       }),
     ).toBe("octo@example.com")
     expect(
       accountLabel({
-        userId: "user_1",
-        tier: NessaCloudTier.Max,
-        expiresAt: 1_900_000_000,
+        account: "user_1",
       }),
     ).toBe("user_1")
     expect(tierLabel(NessaCloudTier.Custom)).toBe("Custom")
@@ -96,19 +77,18 @@ describe("nessaCloudGateway and presentation mappings", () => {
           state: "disconnected",
           signIn: {
             state: "waiting",
-            url: "https://cloud.nessalabs.ai/desktop/enroll?state=abc",
-            provider: NessaCloudProvider.Google,
+            url: "https://cloud.nessalabs.ai/device?state=abc",
           },
         },
         false,
         fallback,
       ),
-    ).toBe("Finish signing in with Google in your browser.")
+    ).toBe("Finish in your browser.")
     expect(
       nessaCloudDetail(
         {
           state: "disconnected",
-          signIn: { state: "waiting", provider: NessaCloudProvider.Google },
+          signIn: { state: "waiting" },
         },
         false,
         fallback,
@@ -119,10 +99,8 @@ describe("nessaCloudGateway and presentation mappings", () => {
         {
           state: "connected",
           account: {
-            userId: "user_1",
+            account: "user_1",
             email: "dev@nessalabs.ai",
-            tier: NessaCloudTier.Pro,
-            expiresAt: 1_900_000_000,
           },
         },
         false,

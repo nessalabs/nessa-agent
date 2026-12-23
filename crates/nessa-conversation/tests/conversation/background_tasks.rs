@@ -915,6 +915,7 @@ async fn a_running_background_command_is_reported_until_its_end_is_settled() {
     let running = || {
         service
             .inner
+            .sending
             .background_tasks
             .get()
             .unwrap()
@@ -934,6 +935,7 @@ async fn a_running_background_command_is_reported_until_its_end_is_settled() {
     assert!(running(), "the command runs");
     assert!(!service
         .inner
+        .sending
         .background_tasks
         .get()
         .unwrap()

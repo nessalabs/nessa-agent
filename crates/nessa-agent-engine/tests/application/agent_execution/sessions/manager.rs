@@ -446,6 +446,7 @@ async fn manager_asked(
         .await
         .unwrap();
     let manager = SessionManager {
+        tasks: tokio::sync::watch::Sender::new(()),
         id,
         host: Arc::new(NoHostContext),
         message_commit_clock: Arc::new(

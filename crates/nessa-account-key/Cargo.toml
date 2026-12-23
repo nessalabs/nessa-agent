@@ -8,27 +8,25 @@ description = "The person's account key on this device: making it, letting devic
 
 [features]
 # An in-memory key service that follows the contract and can fail on demand.
-stand-in = []
+stand-in = ["nessa-cloud-client/stand-in"]
 
 [dependencies]
 nessa-account-key-core = { path = "../nessa-account-key-core" }
+nessa-cloud-client = { path = "../nessa-cloud-client" }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
 nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
 nessa-local-storage = { path = "../nessa-local-storage" }
-nessa-telemetry = { path = "../nessa-telemetry", features = ["http"] }
+nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-vault = { path = "../nessa-vault" }
 async-trait = "0.1"
 fs2 = "0.4"
 getrandom = "0.3"
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "stream", "json"] }
 ring = "=0.17.14"
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt", "sync"] }
-url = "2"
 zeroize = "=1.9.0"
 
 [dev-dependencies]

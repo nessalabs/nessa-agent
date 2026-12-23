@@ -63,10 +63,7 @@ export function cloudBox(box: CloudBoxSummary): void {
 }
 
 function cloudSignIn(signIn: NessaCloudSignInState): boolean {
-  if (signIn.state === "failed")
-    return (
-      Boolean(signIn.cause) && signIn.url === undefined && signIn.provider === undefined
-    )
+  if (signIn.state === "failed") return Boolean(signIn.cause) && signIn.url === undefined
   if (signIn.cause !== undefined || signIn.runId !== undefined) return false
   return signIn.url === undefined || webAddress(signIn.url)
 }

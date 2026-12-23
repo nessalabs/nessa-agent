@@ -156,6 +156,25 @@ impl BackgroundTasks {
 }
 
 impl ConversationService {
+    pub(in crate::application::service) fn background_task_runs_for(
+        &self,
+        id: &ConversationId,
+    ) -> bool {
+        self.inner
+            .sending
+            .background_tasks
+            .get()
+            .is_some_and(|tasks| tasks.running_for(id))
+    }
+
+    pub(in crate::application::service) fn background_tasks_running(&self) -> usize {
+        self.inner
+            .sending
+            .background_tasks
+            .get()
+            .map_or(0, |tasks| tasks.running_count())
+    }
+
     #[cfg(any(unix, test, feature = "test-support"))]
     pub fn bind_background_tasks(
         &self,
@@ -164,21 +183,25 @@ impl ConversationService {
         matcher: Arc<dyn BackgroundCallMatcher>,
         timer: Arc<dyn Timer>,
     ) {
-        let _ = self.inner.background_tasks.set(Arc::new(BackgroundTasks {
-            store,
-            runner,
-            matcher,
-            timer,
-            writes: Mutex::new(()),
-            owners: StdMutex::new(HashMap::new()),
-            starts: StdMutex::new(Starts::default()),
-            ready: AtomicBool::new(false),
-        }));
+        let _ = self
+            .inner
+            .sending
+            .background_tasks
+            .set(Arc::new(BackgroundTasks {
+                store,
+                runner,
+                matcher,
+                timer,
+                writes: Mutex::new(()),
+                owners: StdMutex::new(HashMap::new()),
+                starts: StdMutex::new(Starts::default()),
+                ready: AtomicBool::new(false),
+            }));
     }
 
     /// Recover saved work without ever repeating a command from an earlier host.
     pub async fn resume_background_tasks(&self) -> Result<usize, BackgroundTaskError> {
-        let Some(tasks) = self.inner.background_tasks.get() else {
+        let Some(tasks) = self.inner.sending.background_tasks.get() else {
             return Ok(0);
         };
         let _writes = tasks.writes.lock().await;
@@ -222,6 +245,7 @@ impl ConversationService {
     ) -> Result<BackgroundRecord, BackgroundTaskError> {
         let tasks = self
             .inner
+            .sending
             .background_tasks
             .get()
             .cloned()
@@ -230,9 +254,7 @@ impl ConversationService {
             return Err(BackgroundTaskError::Unavailable);
         }
         let physical = self
-            .inner
-            .agent_tool_admissions
-            .try_acquire(&conversation)
+            .take_agent_tool_place(&conversation)
             .ok_or(BackgroundTaskError::Unavailable)?;
         let service = self.clone();
         let starting = Starting::begin(tasks.clone(), conversation.clone());
@@ -400,6 +422,7 @@ impl ConversationService {
     ) -> Result<BackgroundRecord, BackgroundTaskError> {
         let tasks = self
             .inner
+            .sending
             .background_tasks
             .get()
             .ok_or(BackgroundTaskError::Unavailable)?;
@@ -418,6 +441,7 @@ impl ConversationService {
     ) -> Result<BackgroundRecord, BackgroundTaskError> {
         let tasks = self
             .inner
+            .sending
             .background_tasks
             .get()
             .ok_or(BackgroundTaskError::Unavailable)?;
@@ -713,7 +737,7 @@ impl ConversationService {
         id: &ConversationId,
         mut view: ConversationView,
     ) -> Result<ConversationView, ConversationError> {
-        let Some(tasks) = self.inner.background_tasks.get() else {
+        let Some(tasks) = self.inner.sending.background_tasks.get() else {
             return Ok(view);
         };
         let calls = view
@@ -774,7 +798,7 @@ impl ConversationService {
 
     #[cfg(any(target_os = "macos", target_os = "linux", test))]
     pub(in crate::application::service) async fn background_resources_unreleased(&self) -> bool {
-        let Some(tasks) = self.inner.background_tasks.get() else {
+        let Some(tasks) = self.inner.sending.background_tasks.get() else {
             return false;
         };
         if !tasks.owners().is_empty() {
@@ -794,6 +818,7 @@ impl ConversationService {
         conversation: &ConversationId,
     ) -> bool {
         self.inner
+            .sending
             .background_tasks
             .get()
             .is_some_and(|tasks| tasks.running_for(conversation))
@@ -817,7 +842,7 @@ impl ConversationService {
         scope: CommandStop<'_>,
         actor: &nessa_agent_ports::agent_execution::permissions::ActionContext,
     ) -> Result<(), BackgroundTaskError> {
-        let Some(tasks) = self.inner.background_tasks.get() else {
+        let Some(tasks) = self.inner.sending.background_tasks.get() else {
             return Ok(());
         };
         let mut failures = Vec::new();

@@ -47,6 +47,7 @@ export interface ArtifactVersion {
   readonly artifactId: string
   readonly version: number
   readonly name: string
+  readonly title?: string
   readonly digest: string
   readonly mimeType: string
   readonly size: number
@@ -208,8 +209,12 @@ export function artifactNamed(
   return { name }
 }
 
-export function artifactTitleOf(name: string): string {
-  return name
+export function artifactTitleOf(file: {
+  readonly name: string
+  readonly title?: string
+}): string {
+  if (file.title !== undefined) return file.title
+  return file.name
     .replace(extensions, "")
     .replace(/[-_]+/g, " ")
     .replace(/^./, (first) => first.toUpperCase())

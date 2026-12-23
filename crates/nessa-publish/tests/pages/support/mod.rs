@@ -2,7 +2,6 @@ mod served;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_cloud_contract::{KeyRef, PageAccess, PageOptions, PageStanding};
@@ -172,13 +171,6 @@ impl Entropy for Counting {
     }
 }
 
-pub struct NoWait;
-
-#[async_trait]
-impl Pauses for NoWait {
-    async fn pause(&self, _time: Duration) {}
-}
-
 pub struct Fixture {
     pub cloud: Arc<PagesStandIn>,
     pub artifacts: Arc<Artifacts>,
@@ -239,6 +231,7 @@ pub fn fixture_with(service: impl FnOnce(Arc<PagesStandIn>) -> Arc<dyn PagesServ
             account: Account {
                 id: ACCOUNT.to_owned(),
                 username: Some("saurav".to_owned()),
+                needs_username: false,
                 badge: true,
             },
             pages: service(cloud.clone()),
@@ -254,7 +247,6 @@ pub fn fixture_with(service: impl FnOnce(Arc<PagesStandIn>) -> Arc<dyn PagesServ
         shared: Arc::new(AppsStay),
         ledger: Arc::new(ledger(&folder)),
         audit: audit.clone(),
-        pauses: Arc::new(NoWait),
         entropy: Arc::new(Counting(Mutex::new(0))),
     };
     Fixture {

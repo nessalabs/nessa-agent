@@ -1,4 +1,4 @@
-use crate::domain::Place;
+use crate::domain::{shown_title, Heading, Place};
 use nessa_agent_domain::common::value_objects::MediaType;
 use nessa_agent_ports::agent_execution::{
     permissions::ActionContext,
@@ -32,6 +32,7 @@ pub struct ArtifactVersion {
     pub recorded_at_ms: u64,
     pub replaced: Option<ArtifactReplacement>,
     pub comment: Option<ArtifactId>,
+    pub heading: Option<Heading>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,12 +40,19 @@ pub struct Artifact {
     pub id: ArtifactId,
     pub owner: ArtifactOwner,
     pub name: ArtifactName,
+    pub renamed: bool,
     pub place: Place,
     pub made_in: Option<ConversationId>,
     pub created_at_ms: u64,
     pub change: u64,
     pub held: u64,
     pub newest: ArtifactVersion,
+}
+
+impl Artifact {
+    pub fn title(&self) -> Option<&Heading> {
+        shown_title(self.renamed, self.newest.heading.as_ref())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

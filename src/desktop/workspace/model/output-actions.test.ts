@@ -165,6 +165,22 @@ describe("pins", () => {
       }
   })
 
+  it("[LIBRARY-029|test|a-pin-follows-its-title] calls a pin what its chat calls the file now", () => {
+    const doc = { ...file(0), name: "doc.md" }
+    const pins = pinOutput([], "a", { ...doc, title: "Q3 plan" })
+    const listing = (published: (typeof doc & { title?: string })[]) =>
+      keptPins(
+        pins,
+        () => false,
+        () => ({ published, publishedTotal: published.length }),
+      )
+    expect(listing([{ ...doc, title: "Q3 plan" }])).toBe(pins)
+    expect(listing([{ ...doc, title: "Q4 plan" }])[0]?.title).toBe("Q4 plan")
+    const [given] = listing([{ ...doc, name: "Lisbon.md" }])
+    expect(given).toEqual({ ...pinOutput([], "a", doc)[0], name: "Lisbon.md" })
+    expect(parsePins(serializePins(pins))).toEqual(pins)
+  })
+
   it("reads back only well-formed pins from storage", () => {
     for (const text of [null, "", "{", "{}", "[1]", '[{"sessionId":""}]', "[null]"])
       expect(parsePins(text)).toEqual([])

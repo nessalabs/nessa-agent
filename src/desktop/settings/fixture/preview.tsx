@@ -109,7 +109,7 @@ const directoryFixture: NessaCloudStatus["directory"] =
       : undefined
 const signInElsewhere: NessaCloudStatus = {
   state: "disconnected",
-  signIn: { state: "waiting", provider: "google" },
+  signIn: { state: "waiting" },
 }
 let isOvertaken = params.get("signIn") === "elsewhere"
 const nessaCloudFixture: NessaCloudGateway = {
@@ -119,18 +119,16 @@ const nessaCloudFixture: NessaCloudGateway = {
       ? {
           state: "connected",
           account: {
-            userId: "user_preview",
-            username: "saurav",
-            email: "saurav@example.com",
-            tier: "max",
-            expiresAt: 1_900_000_000,
+            account: "account_preview",
+            name: "Sam Rivera",
+            email: "sam@example.com",
           },
           directory: directoryFixture,
         }
       : isOvertaken
         ? signInElsewhere
         : { state: "disconnected" },
-  signIn: async (provider) => {
+  signIn: async () => {
     isOvertaken = params.get("signIn") === "overtaken"
     return isOvertaken
       ? signInElsewhere
@@ -138,8 +136,7 @@ const nessaCloudFixture: NessaCloudGateway = {
           state: "disconnected",
           signIn: {
             state: "waiting",
-            url: `https://cloud.nessalabs.ai/desktop/enroll?state=preview${provider ? `&provider=${provider}` : ""}`,
-            ...(provider ? { provider } : {}),
+            url: "https://cloud.nessalabs.ai/device?state=preview",
           },
         }
   },

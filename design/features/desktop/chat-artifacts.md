@@ -54,11 +54,11 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: agent-patch-keeps-person-edit
 - **ARTIFACT-004**: `publish_file` over an artifact whose newest version is markdown or HTML is a whole replacement: it needs the newest version as its base and `replace: true` (`stale_version`, `replace_required`), whatever type its file's extension gives it (PUBLISH-003), except that a Markdown document stays Markdown (`not_a_document`), and it is audited as a replacement.
   Required scenarios: replacement-needs-replace
-- **ARTIFACT-005**: A person's edits autosave to a local draft and become a version on Done, close, switching file, or every five minutes while the draft differs from the version it is built on; a retry resends its request id and makes one version.
+- **ARTIFACT-005**: While a document can't be live, or a draft on this device is finished first ([LIVEUI-001 and LIVEUI-003](live-doc-view.md)), a person's edits autosave to a local draft and become a version on Done, close, switching file, or every five minutes while the draft differs from the version it is built on; a retry resends its request id and makes one version. A live document's versions are made by the gateway ([LIVEDOC-008](../gateway/live-docs.md)).
   Required scenarios: edit-done-new-version
-- **ARTIFACT-006**: A stale commit on the desktop merges block by block with the newest version: clean blocks merge, deletions included, conflicting blocks are shown inline, and "Keep mine" replaces only those blocks, audited. A draft starts from the version its open editor was loaded with, however late the typing starts, so an agent's version that arrives in between is merged and never saved over.
+- **ARTIFACT-006**: In that same way of editing, a stale commit on the desktop merges block by block with the newest version: clean blocks merge, deletions included, conflicting blocks are shown inline, and "Keep mine" replaces only those blocks, audited. A draft starts from the version its open editor was loaded with, however late the typing starts, so an agent's version that arrives in between is merged and never saved over.
   Required scenarios: stale-merges-and-shows-conflicts, typing-after-an-agents-edit-keeps-both
-- **ARTIFACT-007**: An artifact holding 200 versions refuses another with `version_cap`, and the window says so.
+- **ARTIFACT-007**: An artifact holding 200 versions refuses another with `version_cap`, and the window says so when it saves a document edited that way.
   Required scenarios: version-cap
 - **ARTIFACT-008**: Deleting an artifact names it by id and removes every version of it and nothing of another artifact, even one with the same bytes, from every chat that shows it; its comments go with it, and a comment racing the delete is refused or goes with it.
   Required scenarios: unpublish-takes-only-its-artifact, unpublish-racing-comment
@@ -90,6 +90,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: soft-breaks-flow-to-the-page-width
 - **ARTIFACT-023**: An open artifact follows what other windows and agents do to it, also when it is in no chat or its chat is not shown. Whatever kind of change it hears of, it reads again what it shows from before that change. It is followed once however many places show it, and let go with the last. After a lost connection it is followed again ([FOLLOW-011](../gateway/following.md)), and read again when it changed meanwhile. A window that was refused, or whose connection was closed, asks again, waiting longer each time up to a minute, so that it hears again after signing in or once the gateway allows it. Once it is gone it is not followed again. A guest may not follow an artifact; they hear of its changes through the shared chat. What changed while their connection was lost they see at the next change, or when they open it again.
   Required scenarios: one-follow-for-all-who-look, made-in-a-chat, followed-again, refused-and-asked-again, left-while-it-connects, gone, heard-through-its-chat, renamed, renamed-while-open
+- **ARTIFACT-024**: An artifact with as many versions as one can have opens, however long its names and titles are. Its versions are read a page at a time, and each page fits in one message. The check of ARTIFACT-007 reads all 200 back, with a long name and title.
+  Required scenarios: reads-every-page
 
 ## Plan
 

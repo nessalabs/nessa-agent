@@ -223,6 +223,34 @@ pub fn reach_statement(reach: ReachStatement<'_>) -> Vec<u8> {
     ])
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct IntroductionStatement<'a> {
+    pub account: &'a str,
+    pub device: &'a str,
+    pub sign_in: &'a str,
+    pub native_key: &'a [u8; 32],
+    pub pairing_key: &'a [u8; 32],
+    pub attempt: &'a [u8; 16],
+    pub issued_at_ms: u64,
+    pub name: &'a str,
+    pub platform: &'a str,
+}
+
+pub fn introduction_statement(introduction: IntroductionStatement<'_>) -> Vec<u8> {
+    bound(&[
+        Field::Text("nessa-device-introduction/v1"),
+        Field::Text(introduction.account),
+        Field::Text(introduction.device),
+        Field::Text(introduction.sign_in),
+        Field::Bytes(introduction.native_key),
+        Field::Bytes(introduction.pairing_key),
+        Field::Bytes(introduction.attempt),
+        Field::Number(introduction.issued_at_ms),
+        Field::Text(introduction.name),
+        Field::Text(introduction.platform),
+    ])
+}
+
 fn holder_fields(held: &LockedKey) -> Result<Vec<u8>, SealingProblem> {
     let locked = from_text(&held.locked)?;
     Ok(match &held.holder {

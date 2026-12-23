@@ -1056,7 +1056,7 @@ pub(super) async fn product_state(
     }
     let publishing = nessa_cloud
         .as_ref()
-        .map(|cloud| (cloud.held.clone(), cloud.pages_url.clone()));
+        .map(|cloud| (cloud.accounts.clone(), cloud.pages_url.clone()));
     let nessa_cloud_hooks_admitter = nessa_cloud
         .as_ref()
         .map(|nc| (nc.admitter.clone(), nc.webhooks.clone()));
@@ -1067,19 +1067,13 @@ pub(super) async fn product_state(
     if let Some(nessa_cloud) = nessa_cloud {
         product = product
             .with_nessa_cloud(nessa_cloud.connections)
-            .with_nessa_cloud_hooks(nessa_cloud.webhooks);
-        if let Some(account_key) = nessa_cloud.account_key {
-            product = product.with_account_key(account_key.routes.clone());
-            shared_account = Some(account_key);
-        }
+            .with_nessa_cloud_hooks(nessa_cloud.webhooks)
+            .with_nessa_cloud_directory(nessa_cloud.directory)
+            .with_nessa_cloud_usage(nessa_cloud.usage)
+            .with_account_key(nessa_cloud.account_key.routes.clone());
+        shared_account = Some(nessa_cloud.account_key);
         if let Some(copies) = nessa_cloud.copies {
             product = product.with_copies(copies);
-        }
-        if let Some(directory) = nessa_cloud.directory {
-            product = product.with_nessa_cloud_directory(directory);
-        }
-        if let Some(usage) = nessa_cloud.usage {
-            product = product.with_nessa_cloud_usage(usage);
         }
     }
     product = product.with_remote_gateways(remote_gateways);
@@ -1467,11 +1461,11 @@ pub(super) async fn product_state(
         }
         #[cfg(not(unix))]
         drop(shared_account);
-        if let Some((connections, pages_url)) = publishing {
+        if let Some((accounts, pages_url)) = publishing {
             if let Some(composed) = super::pages::compose(
                 super::pages::Inputs {
                     directory,
-                    connections,
+                    accounts,
                     account_key: product.accounts.account_key.as_deref(),
                     pages_url,
                     conversations: shared_service.clone(),

@@ -219,8 +219,8 @@ happened the first time.
   Required scenarios: approve-in-the-window
 - **ACCOUNTKEY-008**: Every state, change and refusal of the gateway's `accountKey.*` has one meaning here. While keys are being replaced the servers count as able to unlock things. A failure that may have happened is never shown as refused, and a recovery code the gateway can't read is a wrong code.
   Required scenarios: every-state, every-page, every-change, every-refusal
-- **ACCOUNTKEY-009**: The screens hear of a computer that asks, an approval and a sign-out without anyone pressing anything, and hear nothing when nothing changed. A window that is hidden or shows none of this asks nothing. An older answer never counts over a newer one.
-  Required scenarios: a-computer-asks, asking-looks-often, signed-out, hidden-window, page-shown, late-read, keys-changed, failing-reads
+- **ACCOUNTKEY-009**: The screens hear of a computer that asks, an approval and a sign-out without anyone pressing anything, and hear nothing when nothing changed. A window that is hidden or shows none of this asks nothing. An older answer never counts over a newer one. While a computer asks, also before its number is known, the window looks every 3 seconds instead of every 30.
+  Required scenarios: a-computer-asks, number-pending, asking-looks-often, signed-out, hidden-window, page-shown, late-read, keys-changed, failing-reads
 - **ACCOUNTKEY-010**: In the app's window with a real gateway, the recovery code opens things here, and Nessa's servers can be let in and locked out.
   Required scenarios: through-the-gateway
 - **ACCOUNTKEY-011** [property]: The step makes at most one key on its own, and ends as ready only when this computer holds the key. A lost answer is sent again under the same id. It always has a way on or a reason, and ends once.

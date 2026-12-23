@@ -2,11 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import {
-  NessaRpcError,
-  type NessaCloudProvider as ProviderId,
-  type NessaCloudStatus,
-} from "@nessa/client/internal"
+import { NessaRpcError, type NessaCloudStatus } from "@nessa/client/internal"
 import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
 import {
   NessaCloudRow,
@@ -31,8 +27,7 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
-const enrollUrl = (provider: ProviderId) =>
-  `https://cloud.nessalabs.ai/desktop/enroll?state=s123&provider=${provider}`
+const signInUrl = "https://cloud.nessalabs.ai/device?state=s123"
 
 function makeFixture(reads: NessaCloudStatus[]) {
   const calls: string[] = []
@@ -43,15 +38,13 @@ function makeFixture(reads: NessaCloudStatus[]) {
       current = reads.shift() ?? current
       return current
     },
-    signIn: async (provider) => {
-      calls.push(`signIn:${provider ?? "none"}`)
-      const chosen = provider ?? "google"
+    signIn: async () => {
+      calls.push("signIn")
       current = {
         state: "disconnected",
         signIn: {
           state: "waiting",
-          url: enrollUrl(chosen),
-          provider: chosen,
+          url: signInUrl,
         },
       }
       return current
@@ -85,7 +78,7 @@ const findButton = (selector: string) =>
   document.querySelector<HTMLButtonElement>(selector)
 
 describe("NessaCloudRow and native sign-in modal", () => {
-  it("[NCLOUD-003|test|modal-launches-provider-in-external-browser] opens native Nessa modal with Google, Apple, GitHub, and email and launches chosen provider in external browser", async () => {
+  it("[NCLOUD-003|test|modal-opens-the-sign-in-page-in-the-browser] opens a dialog whose one button opens the sign-in page in the browser", async () => {
     const { gateway, calls } = makeFixture([{ state: "disconnected" }])
     await act(async () =>
       root.render(
@@ -103,39 +96,30 @@ describe("NessaCloudRow and native sign-in modal", () => {
     })
 
     expect(document.querySelector('[data-nessa-cloud="dialog"]')).not.toBeNull()
-    expect(findButton('[data-nessa-cloud-provider="google"]')?.textContent).toContain(
-      "Continue with Google",
-    )
-    expect(findButton('[data-nessa-cloud-provider="apple"]')?.textContent).toContain(
-      "Continue with Apple",
-    )
-    expect(findButton('[data-nessa-cloud-provider="github"]')?.textContent).toContain(
-      "Continue with GitHub",
-    )
-    expect(findButton('[data-nessa-cloud-provider="email"]')?.textContent).toContain(
-      "Continue with email",
+    expect(findButton('[data-nessa-cloud="continue"]')?.textContent).toBe(
+      "Continue in browser",
     )
 
     await act(async () => {
-      findButton('[data-nessa-cloud-provider="google"]')?.click()
+      findButton('[data-nessa-cloud="continue"]')?.click()
     })
 
-    expect(calls).toEqual(["read", "signIn:google", `open:${enrollUrl("google")}`])
+    expect(calls).toEqual(["read", "signIn", `open:${signInUrl}`])
     expect(document.querySelector('[data-nessa-cloud="waiting"]')?.textContent).toContain(
-      "Finish signing in with Google",
+      "Finish in your browser",
     )
-    expect(rowText()).toContain("Finish signing in with Google in your browser.")
+    expect(rowText()).toContain("Finish in your browser.")
 
     await act(async () => {
       findButton('[data-nessa-cloud="reopen"]')?.click()
     })
-    expect(calls.at(-1)).toBe(`open:${enrollUrl("google")}`)
+    expect(calls.at(-1)).toBe(`open:${signInUrl}`)
 
     await act(async () => {
-      findButton('[data-nessa-cloud="switch-method"]')?.click()
+      findButton('[data-nessa-cloud="cancel-sign-in"]')?.click()
     })
     expect(calls.at(-1)).toBe("cancel")
-    expect(document.querySelector('[data-nessa-cloud="providers"]')).not.toBeNull()
+    expect(findButton('[data-nessa-cloud="continue"]')).not.toBeNull()
   })
 
   it("[NCLOUD-003|test|waiting-polls-to-connected-and-disconnects] polls while waiting, auto-closes modal when connected, and disconnects cleanly", async () => {
@@ -153,18 +137,16 @@ describe("NessaCloudRow and native sign-in modal", () => {
       findButton('[data-nessa-cloud="sign-in"]')?.click()
     })
     await act(async () => {
-      findButton('[data-nessa-cloud-provider="github"]')?.click()
+      findButton('[data-nessa-cloud="continue"]')?.click()
     })
     expect(document.querySelector('[data-nessa-cloud="waiting"]')).not.toBeNull()
 
     pushRead({
       state: "connected",
       account: {
-        userId: "user_99",
-        username: "octo",
+        account: "user_99",
+        name: "octo",
         email: "octo@example.com",
-        tier: "max",
-        expiresAt: 1_900_000_000,
       },
     })
 
@@ -205,7 +187,7 @@ describe("NessaCloudRow and native sign-in modal", () => {
       findButton('[data-nessa-cloud="sign-in"]')?.click()
     })
     await act(async () => {
-      findButton('[data-nessa-cloud-provider="apple"]')?.click()
+      findButton('[data-nessa-cloud="continue"]')?.click()
     })
     expect(
       document.querySelector('[data-nessa-cloud="dialog-error"]')?.textContent,
@@ -244,7 +226,7 @@ describe("NessaCloudRow and native sign-in modal", () => {
       )
       await act(async () => findButton('[data-nessa-cloud="sign-in"]')?.click())
       expect(codes()).toEqual([])
-      await act(async () => findButton('[data-nessa-cloud-provider="apple"]')?.click())
+      await act(async () => findButton('[data-nessa-cloud="continue"]')?.click())
       expect(codes()).toEqual(shown ? [shown] : [])
       await act(async () =>
         document.dispatchEvent(
@@ -304,8 +286,8 @@ describe("NessaCloudRow and native sign-in modal", () => {
         calls.push("read")
         return { state: "disconnected" }
       },
-      signIn: (provider) => {
-        calls.push(`signIn:${provider ?? "none"}`)
+      signIn: () => {
+        calls.push("signIn")
         return new Promise<NessaCloudStatus>((resolve) => {
           resolveSignIn = resolve
         })
@@ -327,23 +309,22 @@ describe("NessaCloudRow and native sign-in modal", () => {
       findButton('[data-nessa-cloud="sign-in"]')?.click()
     })
     await act(async () => {
-      const button = findButton('[data-nessa-cloud-provider="google"]')
+      const button = findButton('[data-nessa-cloud="continue"]')
       button?.click()
       button?.click()
     })
-    expect(calls).toEqual(["read", "signIn:google"])
+    expect(calls).toEqual(["read", "signIn"])
 
     await act(async () => {
       resolveSignIn?.({
         state: "disconnected",
         signIn: {
           state: "waiting",
-          url: enrollUrl("google"),
-          provider: "google",
+          url: signInUrl,
         },
       })
     })
-    expect(calls).toEqual(["read", "signIn:google", `open:${enrollUrl("google")}`])
+    expect(calls).toEqual(["read", "signIn", `open:${signInUrl}`])
   })
 
   it("does not launch the browser if unmounted or if the gateway owner changes while signIn is in flight", async () => {
@@ -384,7 +365,7 @@ describe("NessaCloudRow and native sign-in modal", () => {
       findButton('[data-nessa-cloud="sign-in"]')?.click()
     })
     await act(async () => {
-      findButton('[data-nessa-cloud-provider="google"]')?.click()
+      findButton('[data-nessa-cloud="continue"]')?.click()
     })
 
     await act(async () =>
@@ -402,8 +383,7 @@ describe("NessaCloudRow and native sign-in modal", () => {
         state: "disconnected",
         signIn: {
           state: "waiting",
-          url: enrollUrl("google"),
-          provider: "google",
+          url: signInUrl,
         },
       })
     })
@@ -429,19 +409,16 @@ describe("NessaCloudRow and native sign-in modal", () => {
         return Promise.resolve({
           state: "connected",
           account: {
-            userId: "user_after_overlap",
-            username: "octo",
-            tier: "pro",
-            expiresAt: 1_900_000_000,
+            account: "user_after_overlap",
+            name: "octo",
           },
         })
       },
-      signIn: async (provider) => ({
+      signIn: async () => ({
         state: "disconnected",
         signIn: {
           state: "waiting",
-          url: enrollUrl(provider ?? "google"),
-          provider: provider ?? "google",
+          url: signInUrl,
         },
       }),
       cancelSignIn: async () => ({ state: "disconnected" }),
@@ -461,7 +438,7 @@ describe("NessaCloudRow and native sign-in modal", () => {
       findButton('[data-nessa-cloud="sign-in"]')?.click()
     })
     await act(async () => {
-      findButton('[data-nessa-cloud-provider="google"]')?.click()
+      findButton('[data-nessa-cloud="continue"]')?.click()
     })
 
     await act(async () => {
@@ -470,20 +447,19 @@ describe("NessaCloudRow and native sign-in modal", () => {
     expect(readCount).toBe(2)
 
     await act(async () => {
-      findButton('[data-nessa-cloud="switch-method"]')?.click()
+      findButton('[data-nessa-cloud="cancel-sign-in"]')?.click()
     })
     await act(async () => {
       resolveSlowRead?.({
         state: "disconnected",
         signIn: {
           state: "waiting",
-          url: enrollUrl("google"),
-          provider: "google",
+          url: signInUrl,
         },
       })
     })
     await act(async () => {
-      findButton('[data-nessa-cloud-provider="github"]')?.click()
+      findButton('[data-nessa-cloud="continue"]')?.click()
     })
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000)
@@ -496,11 +472,9 @@ describe("NessaCloudRow and native sign-in modal", () => {
 describe("NessaCloudRow device list line", () => {
   it("[NINTRO-006|test|nessa-cloud-directory-line] says one line for each directory state, and nothing while pending or unsaid", async () => {
     const account = {
-      userId: "user_99",
-      username: "octo",
+      account: "user_99",
+      name: "octo",
       email: "octo@example.com",
-      tier: "max" as const,
-      expiresAt: 1_900_000_000,
     }
     const cases: [NessaCloudStatus, string | null][] = [
       [

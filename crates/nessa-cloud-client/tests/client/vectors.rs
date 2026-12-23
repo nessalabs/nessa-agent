@@ -79,6 +79,22 @@ fn spec_cloudcall_001_a_token_is_read_as_the_contract_says() {
     }
 }
 
+#[test]
+fn spec_cloudcall_001_a_token_names_nothing_that_is_no_id() {
+    let named = |account: &str| {
+        let claims = serde_json::json!({
+            "account": account, "device": "device_1", "signIn": "signin_1", "issuedAtMs": 1
+        });
+        let claims = nessa_cloud_sealing::to_text(claims.to_string().as_bytes());
+        DeviceToken::read(format!("{claims}.{}", "A".repeat(86)))
+    };
+    assert_eq!(named("account_1").unwrap().account(), "account_1");
+    assert!(named(&"x".repeat(128)).is_ok());
+    for broken in ["", " maya ", "ma\nya", &"x".repeat(129)] {
+        assert!(named(broken).is_err(), "{broken:?}");
+    }
+}
+
 fn card_of(shown: &FinishSignInRequest) -> DeviceCard {
     DeviceCard {
         device: shown.device.clone(),

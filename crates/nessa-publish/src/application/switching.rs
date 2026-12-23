@@ -16,7 +16,7 @@ impl Pages {
         let mut after: Option<String> = None;
         for _ in 0..MOST_RELEASE_PAGES {
             let listed = self
-                .read(|| session.pages.list_releases(page, after.as_deref()))
+                .read(session.pages.list_releases(page, after.as_deref()))
                 .await?;
             if let Some(found) = listed
                 .items
@@ -63,9 +63,7 @@ impl Pages {
             from_draft: switch.from_draft,
         };
         let sent = self
-            .answered(sent_before, || {
-                session.pages.switch_page(&switch.page, &call)
-            })
+            .answered(sent_before, session.pages.switch_page(&switch.page, &call))
             .await?;
         let published = RequestRecord {
             state: Request::Published(switch.clone()),
