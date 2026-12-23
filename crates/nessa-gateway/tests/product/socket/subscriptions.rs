@@ -1389,6 +1389,26 @@ async fn no_frame_follows_an_unsubscribe_reply() {
     client.close().await;
 }
 
+#[tokio::test]
+async fn each_unsubscribe_stops_only_its_own_kind() {
+    let fixture = SubscriptionFixture::new().await;
+    let mut client = fixture.connect();
+    let id = client.subscribe("subscribe", &fixture.id).await;
+    client.next().await;
+    for (method, stops) in [
+        ("issue.unsubscribe", false),
+        ("conversation.unsubscribe", true),
+    ] {
+        client.send(method, method, json!({"subscriptionId": id}));
+        let (reply, _) = client.reply(method).await;
+        assert_eq!(reply["ok"], stops, "{reply}");
+        if !stops {
+            assert_eq!(reply["error"]["code"], "unknown_subscription", "{reply}");
+        }
+    }
+    client.close().await;
+}
+
 /// Row S17.
 #[tokio::test]
 async fn subscriptions_past_the_published_limit_are_refused() {

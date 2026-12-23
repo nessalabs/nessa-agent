@@ -248,8 +248,6 @@ impl ConnectionSubscriptions {
                 };
                 params.subscription_id
             };
-            // Each unsubscribe stops only what the subscribe beside it made,
-            // whose grant it asks (row AC7).
             let Some(position) = self.entries.iter().position(|entry| {
                 entry.id == subscription_id && entry.target.stopped_by() == frame.method
             }) else {

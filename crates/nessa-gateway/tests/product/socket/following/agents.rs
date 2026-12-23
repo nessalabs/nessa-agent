@@ -258,6 +258,15 @@ async fn spec_follow_022_agents_that_can_not_be_listed_now_are_asked_for_again()
 }
 
 #[tokio::test]
+async fn spec_follow_022_a_gateway_without_agents_says_so_for_good() {
+    let mut fixture = AgentsFixture::new().await;
+    fixture.inner.state.agents.catalog = None;
+    let mut client = fixture.inner.connect();
+    assert_eq!(client.follow("agents").await["ok"], true);
+    assert_eq!(refusal(&client.told("agents").await), "unknown_method");
+}
+
+#[tokio::test]
 async fn spec_follow_022_many_followers_read_the_agents_in_turn() {
     let fixture = AgentsFixture::new().await;
     let turns = fixture.inner.state.admission.requests().clone();

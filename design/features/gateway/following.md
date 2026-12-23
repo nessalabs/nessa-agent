@@ -190,7 +190,7 @@ peer's chat stays with the window's focus owner, which already counts who shows 
 
 | Followed thing | Kind | Where it is today |
 |---|---|---|
-| The agents | picture | `target.rs` |
+| The agents | picture | done: `product/following/agents.rs` |
 | One artifact | picture | `artifacts.rs` |
 | Issues of a project, or of all | log, plus source, counts and GitHub work | `issues.rs` |
 | Grants of a paired gateway | log | `grants.rs` |
@@ -323,8 +323,8 @@ retires the page and its model, or cuts them down to what is left.
 - **FOLLOW-021**: In every order of changes, ended access and a lost frame around each step of a read, the caller gets no gap, no repeat and nothing from after its access ended, and ends with the newest change or an ending.
   Required scenarios: any-order-of-changes-refusals-and-lost-frames
   Tier: pr
-- **FOLLOW-022**: Whoever may list the agents can follow them, and no one else. They are told as `agents.list` answers them, and again only when that answer changes, also across cut connections and gateway restarts. A gateway that lists no agents says so for good; one that can't list them just now asks to follow again.
-  Required scenarios: the-agents-keep-what-every-source-promises, as-they-are-listed-and-again-only-when-they-change, changed-agents-leave-the-chat-list-alone, whoever-may-list-the-agents-may-follow-them, access-that-is-taken-away-ends-the-follow, read-as-they-are-listed, agents-that-can-not-be-listed-now-are-asked-for-again, many-followers-read-the-agents-in-turn, agents-across-cuts-and-restarts
+- **FOLLOW-022**: Whoever may list the agents can follow them, and no one else. They are told as `agents.list` answers them, and again when that answer changes, also after cut connections and gateway restarts. Each open begins with the whole answer, so a caller hears an unchanged one again only when it had to open again. A gateway that lists no agents says so for good; one that can't list them just now asks to follow again.
+  Required scenarios: the-agents-keep-what-every-source-promises, as-they-are-listed-and-again-only-when-they-change, changed-agents-leave-the-chat-list-alone, whoever-may-list-the-agents-may-follow-them, access-that-is-taken-away-ends-the-follow, read-as-they-are-listed, agents-that-can-not-be-listed-now-are-asked-for-again, a-gateway-without-agents-says-so-for-good, many-followers-read-the-agents-in-turn, agents-across-cuts-and-restarts
   Tier: pr
 - **FOLLOW-023**: On a real connection, follows share the writer and the event numbers with everything else. An ask is answered without a request slot. A slow client gets the newest instead of each step, one that takes nothing is told to follow again, and one that asks without listening loses its connection.
   Required scenarios: review-notices-and-follows-share-one-numbering, a-stopped-follow-says-nothing-more, a-slow-client-gets-the-newest, a-client-that-takes-nothing-follows-again, a-follow-ends-with-its-connection, a-bad-ask-and-one-follow-too-many-are-refused, who-asks-and-never-listens-loses-the-connection
