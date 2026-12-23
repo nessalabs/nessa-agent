@@ -1,10 +1,3 @@
-//! The gateway's one way to tell a caller what changes
-//! (`design/features/gateway/following.md`).
-//!
-//! A thing implements [`Followed`]. [`Follows`] serves the follows of one
-//! connection: it asks who may read, reads, sends one change at a time and
-//! says when it ends. Nothing here knows a socket, a store or a method.
-
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
 mod application;

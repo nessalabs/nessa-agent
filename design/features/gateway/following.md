@@ -153,6 +153,11 @@ pub trait Followed: Send {
 This port and the engine are the crate `nessa-gateway-follows`. It names no socket, store
 or method. `Access` asks who may read, and `Writer` writes a frame and says whether it did.
 
+A source watches from the moment it is made. `changed` returns once something may have
+changed since it last returned, dropping the wait loses no notice, and only `changed`
+takes one, so a change during a read leads to another read. A place that no longer counts
+gets a start, never an error.
+
 `read` answers what it found, and the engine makes the frames of it, so no source can give
 a wrong `whole` or `more`:
 
@@ -169,6 +174,12 @@ differs from the last one told, and so are the facts. So a change holds nothing 
 differs at every read, such as the time now. A place that moves without a change to tell,
 as when a chat's events are filtered, is told once a minute. A read may also renew
 what the source watches, as the list does when a person joins a group.
+
+Beside the sources, the engine asks this of the socket. A write says whether the frame was
+written, was not in time, or fits no frame. An outlet that is dropped takes back what was
+not begun. An id may be used again while its last outlet is still ending, so the two are
+told apart. A stop may let a frame that is on its way through; the client drops it by its
+id. A source that panics still ends its follow, with `again`.
 
 The engine owns the rest once: the request slot, asking who may read before and
 after, one change on its way, the time limit for writing it, the timer for

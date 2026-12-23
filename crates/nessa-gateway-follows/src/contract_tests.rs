@@ -1,6 +1,3 @@
-//! What every followed thing promises, run on each implementation
-//! (`docs/design/port-tests.md`).
-
 use crate::{Followed, Place, Read, Then, Woken};
 use async_trait::async_trait;
 use nessa_timer::clock::timeout;
@@ -13,35 +10,24 @@ use std::{
 
 const SOON: Duration = Duration::from_secs(5);
 
-/// Makes a followed thing, and changes what it shows.
 #[async_trait]
 pub trait SourceHarness: Sync {
     type Source: Followed;
 
-    /// A new follow of the same thing.
     async fn follow(&self) -> Self::Source;
     fn caller(&self) -> <Self::Source as Followed>::Caller;
-    /// Makes one change that no later change replaces, and returns a text that
-    /// only its row has in JSON, such as the title of a new issue.
     async fn change(&self) -> String;
 }
 
-/// A harness of a thing with places.
 #[async_trait]
 pub trait LogHarness: SourceHarness {
-    /// Makes every place given before stop counting: the store was replaced.
     async fn replace_the_store(&self);
-    /// The same, because the caller may read other things now. `false` when
-    /// that can't happen to this thing.
     async fn change_the_reach(&self) -> bool;
-    /// `false` when a place counts only in the follow that gave it, and any
-    /// other starts afresh.
     fn places_outlive_a_follow(&self) -> bool {
         true
     }
 }
 
-/// A thing whose follower goes on from a place.
 pub async fn log_contract<H: LogHarness>(harness: &H) {
     wakes_for_every_change(harness).await;
     starts_with_a_place(harness).await;
@@ -57,7 +43,6 @@ pub async fn log_contract<H: LogHarness>(harness: &H) {
     }
 }
 
-/// A thing without places: a newest state, or a list told whole.
 pub async fn whole_contract<H: SourceHarness>(harness: &H) {
     wakes_for_every_change(harness).await;
     let mut source = harness.follow().await;
@@ -105,7 +90,6 @@ async fn read<H: SourceHarness>(
     }
 }
 
-/// Reads until there is no more, as the engine does.
 async fn told<H: SourceHarness>(harness: &H, source: &mut H::Source, after: Option<Place>) -> Seen {
     let mut seen = Seen {
         rows: Vec::new(),
@@ -143,7 +127,6 @@ async fn told<H: SourceHarness>(harness: &H, source: &mut H::Source, after: Opti
                 "a place is short"
             );
         }
-        // The engine gives the last row the place of its whole read.
         if let (true, Some((_, last))) = (seen.rows.len() > before, seen.rows.last_mut()) {
             last.clone_from(&place);
         }
@@ -167,8 +150,6 @@ async fn woken<S: Followed>(source: &mut S, why: &str) {
     assert_eq!(woken, Ok(Woken::Changed), "{why}");
 }
 
-/// Only `changed` takes a notice. A source that let `read` take it would lose
-/// the change made between its read of the store and its return.
 async fn wakes_for_every_change<H: SourceHarness>(harness: &H) {
     let mut source = harness.follow().await;
     harness.change().await;
@@ -179,7 +160,6 @@ async fn wakes_for_every_change<H: SourceHarness>(harness: &H) {
     woken(&mut source, "a change after a dropped wait wakes").await;
 }
 
-/// Waits, and drops the wait, once every notice was taken.
 async fn settles<S: Followed>(source: &mut S) {
     for _ in 0..100 {
         let mut wait = pin!(source.changed());

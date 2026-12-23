@@ -27,8 +27,6 @@ pub(super) struct Serving<S, A, O: Outlet> {
     pub limits: Limits,
 }
 
-/// The turns of one connection's follows. A question who may read never waits
-/// for a slow read.
 pub(super) struct Turns {
     read: Semaphore,
     ask: Semaphore,
@@ -43,21 +41,15 @@ impl Turns {
     }
 }
 
-/// What the caller was told so far.
 struct Caller {
-    /// It has everything the last read found.
     level: bool,
-    /// The last place it was told.
     place: Option<Place>,
-    /// The whole thing it was told last, for a thing without places.
     whole: Option<Fingerprint>,
     facts: Option<Fingerprint>,
     asked_at: Instant,
-    /// Since when it is behind a place that nothing was told for.
     behind_since: Option<Instant>,
 }
 
-/// A read in JSON, as it is told.
 struct Found {
     start: bool,
     rows: Vec<(String, Option<Place>)>,
@@ -102,7 +94,6 @@ where
         let (reads_on, look_again) = (found.reads_on, found.look_again);
         self.after = found.place.clone();
         let parts = found.tell(caller);
-        // What a level caller lacks is only a place while nothing is told.
         caller.level = !reads_on || (caller.level && parts.is_empty());
         for told in parts {
             self.ask_when_due(caller).await?;
@@ -119,8 +110,6 @@ where
         self.rest(caller, look_again).await
     }
 
-    /// One read, with the question who may read before and after it. What was
-    /// read is dropped when the answer changed meanwhile.
     async fn read(&mut self) -> Result<Read<S::Change>, NotRead> {
         let (access, source, after) = (&self.access, &mut self.source, self.after.as_ref());
         in_turn(&self.turns.read, self.limits.read, async {
@@ -132,8 +121,6 @@ where
         .await
     }
 
-    /// Nobody announces that access ended, so a follow that is quiet, or busy
-    /// writing a long start, asks now and then.
     async fn ask_when_due(&mut self, caller: &mut Caller) -> Result<(), Ended> {
         if clock::now() < caller.asked_at + self.limits.ask_again {
             return Ok(());
@@ -160,7 +147,6 @@ where
         }
     }
 
-    /// Waits for the next reason to read.
     async fn rest(
         &mut self,
         caller: &mut Caller,
@@ -186,14 +172,11 @@ where
         }
     }
 
-    /// What is due once a minute, however busy the follow is.
     async fn keep_up(&mut self, caller: &mut Caller) -> Result<(), Ended> {
         self.ask_when_due(caller).await?;
         self.tell_how_far(caller).await
     }
 
-    /// Tells the place that changes nobody follows led to, so an open after a
-    /// long quiet time does not read them all again.
     async fn tell_how_far(&mut self, caller: &mut Caller) -> Result<(), Ended> {
         let due = |since| clock::now() >= since + self.limits.ask_again;
         if !caller.behind_since.is_some_and(due) {
@@ -247,7 +230,6 @@ where
 }
 
 impl Found {
-    /// The parts to tell a caller who was told `caller` before.
     fn tell(self, caller: &mut Caller) -> Vec<Told> {
         let Self {
             start,
@@ -305,8 +287,6 @@ impl Found {
     }
 }
 
-/// Runs `work` when it is this follow's turn, so a connection with many
-/// follows reaches the stores a few at a time.
 async fn in_turn<T>(
     turns: &Semaphore,
     within: Duration,
@@ -334,8 +314,6 @@ fn fingerprint<'a>(changes: impl IntoIterator<Item = &'a String>) -> Fingerprint
     hash.finalize().into()
 }
 
-/// A follow whose task panicked still ends, so its caller opens it again
-/// instead of waiting for changes that never come.
 pub(super) struct LastWord<O: Outlet>(Option<O>);
 
 impl<O: Outlet> LastWord<O> {

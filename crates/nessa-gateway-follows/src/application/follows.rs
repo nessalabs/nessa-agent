@@ -6,27 +6,20 @@ use crate::domain::{limits::Limits, place::GatewayName};
 use std::{collections::HashMap, sync::Arc};
 use tokio::task::AbortHandle;
 
-/// Why an open was turned down.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotOpened {
-    /// The id is empty, too long, or names a follow that is still open.
     BadId,
-    /// The connection follows as much as it may.
     TooMany,
-    /// The connection closed.
     Closed,
 }
 
-/// One open: what to follow, for whom, and from where.
 pub struct Opening<S, A> {
     pub follow_id: String,
-    /// The place the client sent, as it sent it.
     pub after: Option<String>,
     pub source: S,
     pub access: A,
 }
 
-/// The follows of one connection. They end with it.
 pub struct Follows<W> {
     writer: W,
     name: Arc<GatewayName>,
@@ -46,8 +39,6 @@ impl<W: Writer> Follows<W> {
         }
     }
 
-    /// Takes the follow on, before any read. What it reads, and whether the
-    /// caller may, comes through the writer.
     pub fn open<S, A>(&mut self, opening: Opening<S, A>) -> Result<(), NotOpened>
     where
         S: Followed,
@@ -85,9 +76,6 @@ impl<W: Writer> Follows<W> {
         Ok(())
     }
 
-    /// Ends its work and frees its place. A frame that is on its way may still
-    /// be written; the client drops it by its id. Stopping one that is not open
-    /// does nothing.
     pub fn stop(&mut self, follow_id: &str) {
         if let Some(task) = self.open.remove(follow_id) {
             task.abort();
