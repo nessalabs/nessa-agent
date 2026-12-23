@@ -12,7 +12,7 @@ sources:
   - crates/nessa-publish/src/application/changes.rs
   - crates/nessa-publish/src/application/taking_in.rs
   - crates/nessa-publish/src/domain/record.rs
-sourceRevision: "e766a1a8625db5fd5c8d7c8a3293b4cc6e04f713"
+sourceRevision: "47d65e863975710ede3bccb50076bfa674f6d1f7"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/PageAccess.tla

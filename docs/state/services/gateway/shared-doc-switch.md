@@ -7,7 +7,7 @@ parent: gateway
 summary: Each mode has a room of its own; the owner's gateway reads the old room
   to its end, makes a new key when the page goes private, and fills the new room
   before anyone gets in.
-sourceRevision: "a82e70482c019a854d6e919b14b2dd9d0e9b3c0b"
+sourceRevision: "47d65e863975710ede3bccb50076bfa674f6d1f7"
 sources:
   - design/features/gateway/shared-docs.md
   - crates/nessa-shared-docs-core/src/switch.rs
