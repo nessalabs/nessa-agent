@@ -8,16 +8,16 @@ summary: A send or steer can name an artifact; the ask is kept on the turn as
   sent and rendered from what the chat lists each time the turn is given to the
   agent, which reads, lists comments and replies through its own tools.
 sources:
-  - crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/artifact_ask.rs
-  - crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs
-  - crates/nessa-sdk/src/application/agent_execution/agents/agent.rs
-  - crates/nessa-sdk/src/application/agent_execution/agents/scheduling.rs
-  - crates/nessa-sdk/src/infrastructure/acp/executions/prompt_content.rs
+  - crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/artifact_ask.rs
+  - crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/agent.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/scheduling.rs
+  - crates/nessa-acp/src/executions/prompt_content.rs
   - crates/nessa-conversation/src/application/service/artifact_reads.rs
   - crates/nessa-conversation/src/application/service/artifact_comments.rs
   - crates/nessa-conversation/src/application/service/artifacts.rs
   - crates/nessa-conversation/src/application/service/publish_file.rs
-  - crates/nessa-sdk/src/application/agent_execution/sessions/artifacts.rs
+  - crates/nessa-agent-engine/src/agent_execution/sessions/artifacts.rs
   - crates/nessa-conversation/src/mcp_servers/artifact_tools.rs
   - src/desktop/workspace/ui/artifacts/artifact-document.tsx
   - src/desktop/workspace/ui/artifacts/artifact-comments.tsx

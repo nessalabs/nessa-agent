@@ -60,8 +60,8 @@
     "id": "S5",
     "item": "`conversations/ownership.sqlite3` (whole subagent graph, one JSON row)",
     "sites": [
-      "crates/nessa-sdk/src/infrastructure/session_storage/ownership.rs",
-      "crates/nessa-sdk/src/application/agent_execution/subagents/ports.rs"
+      "crates/nessa-session-store/src/ownership.rs",
+      "crates/nessa-agent-engine/src/agent_execution/subagents/ports.rs"
     ],
     "parts": [
       {

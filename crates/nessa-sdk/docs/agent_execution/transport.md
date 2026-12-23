@@ -232,7 +232,7 @@ port migration remains separate work.
 | Spends the cooperative budget and returns success | Reached in the same poll | Success; operation is polled first |
 | Still pending when its caller is dropped | Not reached | Drop the audit future; no acknowledged audit |
 
-Regression owner: `tests/infrastructure/acp/executions/worker/audit_deadlines.rs`.
+Regression owner: `nessa-acp/tests/acp/executions/worker/audit_deadlines.rs`.
 
 Cooperative shutdown starts one `shutdown_grace` deadline. Initial cancellation,
 fallback cancellation after failure, and waiting for process exit consume that same

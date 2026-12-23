@@ -658,26 +658,29 @@ patterns for actual backend integrations without adding a service locator.
 
 ## Agent SDK foundation
 
-`crates/nessa-sdk` groups source and tests by layer, then feature. The
+`crates/nessa-sdk` is the front of five crates, one per layer or adapter, and
+re-exports them under one set of paths. Each groups its source and tests by feature. The
 [crate module map](../crates/nessa-sdk/README.md#ddd-layers) is the detailed source
 index; the [execution guides](../crates/nessa-sdk/docs/agent_execution/README.md)
 own current lifecycle and API contracts.
 
-| Location within the SDK | Responsibility |
+| Location under `crates/` | Responsibility |
 | --- | --- |
-| `domain/common/value_objects/` | Shared validated dates, URLs, and token limits. |
-| `domain/model_metadata/`, `domain/effective_capabilities/` | Model catalog invariants and immutable admission capabilities. |
-| `domain/agent_execution/` | Sessions, execution ordering, tools, permissions, prompts, and the subagent lifetime graph; DDD roles beneath each feature. |
-| `application/agent_execution/agents/` | Public Agent, scheduling, submission retry recovery, and one lifecycle owner for work generations, active work, and shutdown. Resumption saves `InvocationRecord::resumed_from` atomically with admitted successor input; persistence validates its preceding resumable source and exact binding through that same resumption owner before publication or restoration. The retained admission fact is independent of current eligibility; observation, submission retry following and live/historical owed supersession consume the canonical-link decision. Ordinary input never supplies that owner fact; `conformance/resumption/canonical_admission.rs` exercises actual caller-created collisions and restoration. An installed owned lifetime seals descendant admission; `Agent::close` stays attachment-only. |
-| `application/agent_execution/subagents/` | Ownership coordinator for admitted child attempts, retained cleanup owners and tree drains. `publication.rs` owns audit eligibility and durable projection through the write fence; `root.rs` owns admission through ID delivery and unclaimed-result reconciliation. Domain graph and actual Agent gates own lifecycle and runnable admission. Stage-specific publication semantics live in the [ADR329 audit-eligibility table](adr/todo/329-subagents.md#sdk-audit-eligibility-and-owned-root-delivery-628). `supervision.rs` contains injected effect phases after Ready capture; first-owner drain generations and bounded debt follow the [owned settlement table](adr/todo/329-subagents.md#owned-settlement-and-supervision-625-646-649). |
-| `application/agent_execution/providers/`, `hooks/` | Injected execution ports, operation capabilities, and typed invocation callbacks. |
-| `application/agent_execution/sessions/` | Local session identity, exclusive storage lease, backend-issued load/save bindings and immutable semantic units in `storage/save.rs`, retained attachment resources, snapshot evidence mapped through domain history rules, agreement between an agent turn's initiation and message sender (`authorship.rs`, at admission, incremental input folding and restoration), which apps a message may name (`app_sources.rs`: an MCP tool call of an earlier turn, asked at admission and of restored history), where a steered message stands in its target turn (`steering_position.rs`: target and offset taken at admission and read from saved history in one place), the validated committed transcript state/fold and retained allocation accounting, and the injected streaming commit clock port. |
-| `application/agent_execution/executions/`, `permissions/`, `tools/` | Domain coordination, weak permission authority carriers, attributed decisions, and observation/review projections. |
-| `infrastructure/acp/`, `claude_acp/`, `codex_acp/`, `opencode_acp/` | Shared transport lifecycle, and one module per provider for its own configuration and tool translation. Verification shared by more than one provider moves up into `acp/`, as ordered session configuration did once Codex and Opencode both needed it. |
-| `infrastructure/session_storage/` | Memory snapshots, SQLite semantic record persistence, shared unpublished-unit/completion lineage codec in `save_group.rs`, explicit evidence serialization, physical source identity/construction, shared framing validation and bounded terminal-discovery progress for sync-engine, chunked semantic checkpoints, shared read/write admission and shutdown ownership, the Tokio streaming commit clock adapter, and the ownership snapshot file `ownership.sqlite3`: `nessa-local-storage::physical_operation` owns physical admission and captured cleanup, with an independent Worker per adapter; sibling `ownership/tests.rs` holds queue, cancellation, poison and runtime watchdog regressions; `ownership/settlement.rs` owns the strict typed close-proof/Completion codec and `ownership/tests/settlement.rs` its real reopen and contradiction cases. |
-| `infrastructure/json_rpc/`, `process.rs`, `model_metadata_json.rs` | Framing, process supervision, and model catalog parsing. |
-| `infrastructure/clock.rs` | The clock every ACP protocol deadline is measured on: `RuntimeClock` from composition, and `tests/infrastructure/manual_clock.rs` in tests, which moves only when the test moves it. |
-| `tests/{domain,application,infrastructure}/` | Matching invariant, public orchestration, and storage boundaries. SDK ownership publication interleavings use independent audit gates in `tests/application/agent_execution/subagents/publication.rs`; pure targeted-discard and absence-token correlation cases remain in `tests/domain/agent_execution/ownership.rs`, with `ownership/{settlement,settlement_relationships}.rs` children for bounded debt, Completion and retained-history refusals. Public `subagents/{supervision,effects,transfers,settlement,inflight_absence,gate_waiters}.rs` children cover effect faults, Ready capture, immutable generations, live admission exclusion and participation-gate notifications. Public ownership SQLite proof/Completion refusal lives in `tests/infrastructure/session_storage/ownership_settlement.rs`. Public memory binding/retry/reset observations live in `tests/infrastructure/session_storage/memory.rs`; `record.rs` owns public writer/watch/interruption/retry cases, `record_source.rs` owns publication/restored-extension cases, `discovery.rs` owns bounded query ordering/physical faults, and `save_group.rs` owns emitted checkpoint contradictions. Their boundary fixture module constructs exported immutable data and obtains actual producer receipts. All are rooted from the external public storage integration module; the inherited internal discovery fixture remains separate. ACP tests live in `tests/infrastructure/acp/` and are included by the library through a test-only path declaration to exercise crate-private controls; Python handlers stay beside those contracts under `fixtures/`. |
+| `nessa-agent-domain/src/common/value_objects/` | Shared validated dates, URLs, and token limits. |
+| `nessa-agent-domain/src/model_metadata/`, `nessa-agent-domain/src/effective_capabilities/` | Model catalog invariants and immutable admission capabilities. |
+| `nessa-agent-domain/src/agent_execution/` | Sessions, execution ordering, tools, permissions, prompts, and the subagent lifetime graph; DDD roles beneath each feature. |
+| `nessa-agent-engine/src/agent_execution/agents/` | Public Agent, scheduling, submission retry recovery, and one lifecycle owner for work generations, active work, and shutdown. Resumption saves `InvocationRecord::resumed_from` atomically with admitted successor input; persistence validates its preceding resumable source and exact binding through that same resumption owner before publication or restoration. The retained admission fact is independent of current eligibility; observation, submission retry following and live/historical owed supersession consume the canonical-link decision. Ordinary input never supplies that owner fact; `conformance/resumption/canonical_admission.rs` exercises actual caller-created collisions and restoration. An installed owned lifetime seals descendant admission; `Agent::close` stays attachment-only. |
+| `nessa-agent-engine/src/agent_execution/subagents/` | Ownership coordinator for admitted child attempts, retained cleanup owners and tree drains. `publication.rs` owns audit eligibility and durable projection through the write fence; `root.rs` owns admission through ID delivery and unclaimed-result reconciliation. Domain graph and actual Agent gates own lifecycle and runnable admission. Stage-specific publication semantics live in the [ADR329 audit-eligibility table](adr/todo/329-subagents.md#sdk-audit-eligibility-and-owned-root-delivery-628). `supervision.rs` contains injected effect phases after Ready capture; first-owner drain generations and bounded debt follow the [owned settlement table](adr/todo/329-subagents.md#owned-settlement-and-supervision-625-646-649). |
+| `nessa-agent-engine/src/agent_execution/providers/`, `hooks/` | Injected execution ports, operation capabilities, and typed invocation callbacks. |
+| `nessa-agent-engine/src/agent_execution/sessions/` | Local session identity, exclusive storage lease, backend-issued load/save bindings and immutable semantic units in `storage/save.rs`, retained attachment resources, snapshot evidence mapped through domain history rules, agreement between an agent turn's initiation and message sender (`authorship.rs`, at admission, incremental input folding and restoration), which apps a message may name (`app_sources.rs`: an MCP tool call of an earlier turn, asked at admission and of restored history), where a steered message stands in its target turn (`steering_position.rs`: target and offset taken at admission and read from saved history in one place), the validated committed transcript state/fold and retained allocation accounting, and the injected streaming commit clock port. |
+| `nessa-agent-engine/src/agent_execution/executions/`, `permissions/`, `tools/` | Domain coordination, weak permission authority carriers, attributed decisions, and observation/review projections. |
+| `nessa-acp/src/`, and `vendors/` in it | Shared transport lifecycle, and one module per provider for its own configuration and tool translation. Verification shared by more than one provider moves up out of `vendors/`, as ordered session configuration did once Codex and Opencode both needed it. |
+| `nessa-mcp-client/src/` | The MCP client: server connections over stdio and HTTP, stand-ins for the tools a harness calls, skills and app resources. |
+| `nessa-agent-engine/src/agent_execution/mcp_servers/` | What the ACP and MCP adapters both say about MCP servers, below both of them. |
+| `nessa-session-store/src/` | Memory snapshots, SQLite semantic record persistence, shared unpublished-unit/completion lineage codec in `save_group.rs`, explicit evidence serialization, physical source identity/construction, shared framing validation and bounded terminal-discovery progress for sync-engine, chunked semantic checkpoints, shared read/write admission and shutdown ownership, the Tokio streaming commit clock adapter, and the ownership snapshot file `ownership.sqlite3`: `nessa-local-storage::physical_operation` owns physical admission and captured cleanup, with an independent Worker per adapter; sibling `ownership/tests.rs` holds queue, cancellation, poison and runtime watchdog regressions; `ownership/settlement.rs` owns the strict typed close-proof/Completion codec and `ownership/tests/settlement.rs` its real reopen and contradiction cases. |
+| `nessa-acp/src/json_rpc/`, `nessa-acp/src/process.rs`, `nessa-agent-engine/src/model_metadata_json.rs` | Framing, process supervision, and model catalog parsing. |
+| `nessa-agent-engine/src/clock.rs` | The clock every ACP protocol deadline is measured on: `RuntimeClock` from composition, and `clock/manual.rs` (feature `test-support`) in tests, which moves only when the test moves it. |
+| `tests/` in each crate | Matching invariant, public orchestration, and storage boundaries. SDK ownership publication interleavings use independent audit gates in `nessa-agent-engine/tests/application/agent_execution/subagents/publication.rs`; pure targeted-discard and absence-token correlation cases remain in `nessa-agent-domain/tests/domain/agent_execution/ownership.rs`, with `ownership/{settlement,settlement_relationships}.rs` children for bounded debt, Completion and retained-history refusals. Public `subagents/{supervision,effects,transfers,settlement,inflight_absence,gate_waiters}.rs` children cover effect faults, Ready capture, immutable generations, live admission exclusion and participation-gate notifications. Public ownership SQLite proof/Completion refusal lives in `nessa-session-store/tests/session_storage/ownership_settlement.rs`. Public memory binding/retry/reset observations live in `nessa-session-store/tests/session_storage/memory.rs`; `record.rs` owns public writer/watch/interruption/retry cases, `record_source.rs` owns publication/restored-extension cases, `discovery.rs` owns bounded query ordering/physical faults, and `save_group.rs` owns emitted checkpoint contradictions. Their boundary fixture module constructs exported immutable data and obtains actual producer receipts. All are rooted from the external public storage integration module; the inherited internal discovery fixture remains separate. ACP tests live in `nessa-acp/tests/acp/` and are included by the library through a test-only path declaration to exercise crate-private controls; Python handlers stay beside those contracts under `fixtures/`. |
 
 Composition chooses models, provider configuration, storage, and the required
 permission audit sink. Agent owns admitted work; UI adapters and gateway code call
@@ -1987,7 +1990,10 @@ the crate's `tests/infrastructure/outbox.rs`, with shared reset ownership cases 
 `composition/webhooks.rs` loads private registration configuration;
 the server's `webhooks/infrastructure/runtime.rs` owns public issue/revoke/grant commands and shutdown.
 `runtime/delivery.rs` composes canonical principal reads, contiguous durable
-queueing, fresh dispatch admission and signed HTTPS. `composition/root.rs` starts
+queueing, fresh dispatch admission and signed HTTPS. It finds the chats a
+registration may deliver through `ShareGrants::principal_conversations`, a
+bounded list of candidates and not permission to read them: each one is admitted
+afresh before its records are read. `composition/root.rs` starts
 that worker after fallible startup and joins it through product cleanup.
 The server's `tests/webhooks/infrastructure/product{,_delivery}.rs` exercises public product
 commands with disposable authorities and an isolated TLS recipient. Whole-feature
@@ -2154,7 +2160,7 @@ retained-handle placement in `input_files/unix.rs`. The selected shared workspac
 root is acquired by `nessa-local-storage::PrivateDirectory::open_shared_root`;
 its locator ancestry stays caller trust, while root ownership and binding remain
 checked. Private delivery-copy tests live in
-`crates/nessa-sdk/tests/domain/agent_execution/uploaded_delivery.rs`.
+`crates/nessa-agent-domain/tests/domain/agent_execution/uploaded_delivery.rs`.
 
 `crates/nessa-app-package/` validates held static app packages and owns the
 portable manifest contract. The JSON reader is in `infrastructure/manifest.rs`.
@@ -2738,7 +2744,7 @@ modify the conversation semantic record writer. The host consumers live under
 the existing creation helper, metadata/deletion authority and admission guard.
 The socket admits `conversation.create`, `conversation.send`, `conversation.steer`,
 `conversation.stop` and read-only `conversation.receipt` through that store.
-Tests mirror those owners under `nessa-sdk/tests/infrastructure/session_storage/creation.rs`,
+Tests mirror those owners under `nessa-session-store/tests/session_storage/creation.rs`,
 `nessa-conversation/tests/conversation/creation_commands.rs` and
 `nessa-conversation/tests/conversation/mutation_commands.rs`. The state table is in
 [command creation](design/command-creation.md). The phone send both sides share
@@ -2790,8 +2796,8 @@ variant. Generic provider errors keep their numeric code and diagnostic.
 outcomes; without a report, the primary typed terminal startup cause survives
 queue audit/storage wrappers. Independent failure notices remain separate. SDK
 new/resume contracts and public Agent queue/storage restoration live in
-`crates/nessa-sdk/tests/infrastructure/acp/contracts/{codex,agents}.rs` and
-`crates/nessa-sdk/tests/application/agent_execution/agents/initialization.rs`.
+`crates/nessa-acp/tests/acp/contracts/{codex,agents}.rs` and
+`crates/nessa-agent-engine/tests/application/agent_execution/agents/initialization.rs`.
 Live/restored projection regressions live in
 `crates/nessa-protocol/tests/conversation/projection.rs`. The desktop
 maps the refused execution identity and latest published input across dispatched
@@ -2834,7 +2840,7 @@ Linux PID-namespace acceptance harness: pinned runtime image, direct-child
 supervisor, four-case Docker orchestration and its substitute-runner tests.
 The [cleanup state](state/services/sdk/runtime/stop-cancels-owned-work-and-confirms-process-cleanup.md#linux-container-acceptance-630)
 owns its ordering table. Production SDK cleanup remains in
-`crates/nessa-sdk/src/infrastructure/process.rs`.
+`crates/nessa-acp/src/process.rs`.
 
 ## Native device foreign adapter (in development)
 
@@ -2994,7 +3000,7 @@ command reader, then holds the original command lease while the coordinator
 records verified pre-initialization absence. `owned_recovery.rs` exercises the
 actual Accepted/Attempted crash prefixes and rejected discovery evidence.
 SDK recovery/quota boundaries live under
-`nessa-sdk/tests/application/agent_execution/subagents/capacity/preparation_recovery.rs`.
+`nessa-agent-engine/tests/application/agent_execution/subagents/capacity/preparation_recovery.rs`.
 `conversation/infrastructure/ownership_audit.rs` persists coordinator transition
 evidence through the ordinary durable audit owner. Namespace
 `composition/runtime_config.rs` owns `subagents.stopChildrenOnParentStop` and

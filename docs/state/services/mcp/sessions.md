@@ -7,10 +7,10 @@ summary: "An agent and its app need to talk to the same configured tool server."
 parent: "mcp"
 sources:
   - "crates/nessa-conversation/src/mcp_servers/infrastructure/grants.rs"
-  - "crates/nessa-sdk/src/infrastructure/mcp/servers.rs"
-  - "crates/nessa-sdk/src/infrastructure/mcp/stand_in.rs"
+  - "crates/nessa-mcp-client/src/servers.rs"
+  - "crates/nessa-mcp-client/src/stand_in.rs"
   - "crates/nessa-conversation/tests/mcp_servers/mod.rs"
-  - "crates/nessa-sdk/tests/infrastructure/mcp/sessions.rs"
+  - "crates/nessa-mcp-client/tests/mcp/sessions.rs"
 diagramLinks: {}
 model:
   spec: tla/services/mcp/Sessions.tla
@@ -63,7 +63,7 @@ stateDiagram-v2
 
 ## Further reading
 
-[Source](../../../../crates/nessa-conversation/src/mcp_servers/infrastructure/grants.rs) · [Related source](../../../../crates/nessa-sdk/src/infrastructure/mcp/servers.rs) · [Related tests](../../../../crates/nessa-conversation/tests/mcp_servers/mod.rs)
+[Source](../../../../crates/nessa-conversation/src/mcp_servers/infrastructure/grants.rs) · [Related source](../../../../crates/nessa-mcp-client/src/servers.rs) · [Related tests](../../../../crates/nessa-conversation/tests/mcp_servers/mod.rs)
 
 ## Model coverage
 

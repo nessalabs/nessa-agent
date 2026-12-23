@@ -124,3 +124,16 @@ five-second readiness fixture expire under load; the other selection was still
 running when the 45-minute step deadline fired. The separate runners and the
 shared creation hang ceiling address those observed failures;
 current-head Windows CI must establish the actual reduction before it is claimed.
+
+## Threads and doctests
+
+libtest's thread count is left alone. The ACP process-contract tests share a
+process-local two-slot semaphore (`PROCESS_TEST_SLOTS` in
+`crates/nessa-acp/tests/acp/contracts/support.rs`). That bound
+holds only while those tests share a process. cargo-nextest runs each test in
+its own process, so the semaphore would admit every contract test at once,
+and doctests would need a second mechanism. Doctests are not part of
+`--no-run`'s executable list; they run here with `cargo test --doc` after the
+binaries, once cargo is no longer writing the target directory. Windows may
+select server-conversation, server-other or remaining after the same full build; remaining owns
+doctests.

@@ -51,7 +51,7 @@ def main():
     # A container-local file avoids output-pipe capacity blocking the child.
     with open('/tmp/libtest-output', 'w+', encoding='utf-8') as output:
         child = subprocess.Popen(
-            ['/probe/nessa-sdk-tests', '--exact', test_name, '--nocapture', '--test-threads=1'],
+            ['/probe/nessa-acp-tests', '--exact', test_name, '--nocapture', '--test-threads=1'],
             stdout=output,
             stderr=subprocess.STDOUT,
         )

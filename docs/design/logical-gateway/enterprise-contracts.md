@@ -255,10 +255,10 @@ Deleted from the plans: `BudgetKey`, `BudgetScope::{Shared, TeamLimit}`, `Outcom
 ### 1.4 Turn facts (P2-5)
 
 ```rust
-// crates/nessa-sdk/src/domain/agent_execution/executions/value_objects/host_turn_facts.rs (new)
+// crates/nessa-agent-domain/src/agent_execution/executions/value_objects/host_turn_facts.rs (new)
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct HostTurnFacts(Box<[u8]>);        // opaque to the SDK; written once at admission; retries and successors carry it unchanged
-// InvocationRecord (crates/nessa-sdk/src/application/agent_execution/sessions/storage.rs:745) gains:
+// InvocationRecord (crates/nessa-agent-engine/src/agent_execution/sessions/storage.rs:745) gains:
 //     pub host_facts: Option<HostTurnFacts>,
 
 // crates/nessa-conversation/src/application/team_turn.rs (new); ProfileId in src/domain/profile_id.rs
@@ -1253,7 +1253,7 @@ In Rust (P2-6.0) the channel is two enums, `RunnerFrame` (runner -> leader) and 
 
 ## 10. Successor turns
 
-On adoption, P2-6 kills runs below the new epoch, and `resume_owed` queues a successor turn (`resume_turn` and `resume_turn_at`, `nessa-sdk/src/application/agent_execution/agents/resumption.rs:672-768`). `resume_turn_at` copies the predecessor's `InvocationRecord.host_facts` into the successor's record unchanged. Admission never recomputes facts for a turn whose `Resumption` names a predecessor: payer, accounts, initiator and origin kind stay the same (m4). The successor mints a new token under the new term.
+On adoption, P2-6 kills runs below the new epoch, and `resume_owed` queues a successor turn (`resume_turn` and `resume_turn_at`, `nessa-agent-engine/src/agent_execution/agents/resumption.rs:672-768`). `resume_turn_at` copies the predecessor's `InvocationRecord.host_facts` into the successor's record unchanged. Admission never recomputes facts for a turn whose `Resumption` names a predecessor: payer, accounts, initiator and origin kind stay the same (m4). The successor mints a new token under the new term.
 
 A `Continued` turn (a usage-limit continuation, `scheduled_messages.rs`) is not a successor: it is a new turn, admitted afresh with facts of its own, so it pays whoever pays at its admission.
 

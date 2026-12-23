@@ -32,7 +32,7 @@
     "id": "A21",
     "item": "Running agent processes; `OwnershipCoordinator`",
     "sites": [
-      "crates/nessa-sdk/src/application/agent_execution/subagents/coordinator.rs"
+      "crates/nessa-agent-engine/src/agent_execution/subagents/coordinator.rs"
     ],
     "parts": [
       {

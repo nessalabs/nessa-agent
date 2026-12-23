@@ -6,11 +6,11 @@ status: "implemented"
 summary: "An agent can pause to ask whether a tool action is allowed."
 parent: "sdk"
 sources:
-  - "crates/nessa-sdk/src/domain/agent_execution/permissions/entities/permissio\
+  - "crates/nessa-agent-domain/src/agent_execution/permissions/entities/permissio\
     n_request.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/permissions/answer.rs"
-  - "crates/nessa-sdk/src/infrastructure/acp/executions/worker.rs"
-  - "crates/nessa-sdk/tests/infrastructure/acp/contracts/permissions/answers.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/permissions/answer.rs"
+  - "crates/nessa-acp/src/executions/worker.rs"
+  - "crates/nessa-acp/tests/acp/contracts/permissions/answers.rs"
 diagramLinks: {}
 model:
   spec: tla/services/sdk/Reviews.tla
@@ -61,7 +61,7 @@ stateDiagram-v2
 
 ## Further reading
 
-[Source](../../../../crates/nessa-sdk/src/domain/agent_execution/permissions/entities/permission_request.rs) · [Related source](../../../../crates/nessa-sdk/src/application/agent_execution/permissions/answer.rs) · [Related tests](../../../../crates/nessa-sdk/tests/infrastructure/acp/contracts/permissions/answers.rs)
+[Source](../../../../crates/nessa-agent-domain/src/agent_execution/permissions/entities/permission_request.rs) · [Related source](../../../../crates/nessa-agent-engine/src/agent_execution/permissions/answer.rs) · [Related tests](../../../../crates/nessa-acp/tests/acp/contracts/permissions/answers.rs)
 
 ## Model coverage
 

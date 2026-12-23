@@ -1403,7 +1403,8 @@ pub(super) async fn product_state(
         .map_err(|error| RunError::Agent(format!("review-notice audit unavailable: {error:?}")))?;
         if product.accounts.webhooks.is_some() {
             webhook_delivery = Some(DeliveryDependencies {
-                metadata: metadata.clone(),
+                grants: metadata.clone(),
+                conversations: metadata.clone(),
                 source: reader.clone(),
                 policy: access_policy.clone(),
                 capacity: product.admission.record_reads().clone(),

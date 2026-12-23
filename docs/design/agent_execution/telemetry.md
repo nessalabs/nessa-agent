@@ -53,7 +53,7 @@ richer than the usual "turn started, tool started" sketch in places and thinner 
 | `ReviewDeclined(ReviewDeclineObservation)` | `SessionClosed`, `Cancelled`, `Answered`, `ReviewDeclined` |
 | `Finished(ExecutionOutcome)` terminal | |
 
-Sources: `crates/nessa-sdk/src/application/agent_execution/executions/events.rs:170-198`,
+Sources: `crates/nessa-agent-engine/src/agent_execution/executions/events.rs:170-198`,
 `executions/audit.rs:460-499`.
 
 Facts that matter for the design:
@@ -93,7 +93,8 @@ Facts that matter for the design:
 ### 2.2 The gateway logs to one file and streams nothing
 
 - One `tracing_subscriber::fmt` on stderr with `RUST_LOG` or the default:
-  `info` for the gateway and each crate split out of it, `nessa_sdk=warn`,
+  `info` for the gateway and each crate split out of it, `warn` for `nessa_sdk`
+  and the crates it is the front of,
   `nessa_gateway_endpoint=error`, and every other Nessa library off
   (`crates/nessa-gateway/src/core/logging.rs:15-30`). Plain text. Under launchd
   stderr is `<data>/logs/gateway.log`, truncated once at start
@@ -596,7 +597,7 @@ Where the design would be re-cut if the pressure arrives:
 | later | `gen_ai.usage.*` when a binding reports tokens; `traceparent` in `frames.json`; shell timing; `MetricsLayer` if a meter is ever needed. | |
 
 Four code slices instead of seven, zero new crates, zero new public SDK
-types. CI: the new tests run in the existing `cargo test -p nessa-sdk` and
+types. CI: the new tests run in the existing SDK (`pnpm sdk:test`) and
 server suites; no new job (`CODING_STANDARDS.md:714-740`).
 
 ## 6. Claims and their enforcers

@@ -16,7 +16,7 @@ sources:
   - crates/nessa-server/src/composition/host_adapter/discovery.rs
   - crates/nessa-server/src/composition/host_adapter/installed_models.rs
   - crates/nessa-gateway/src/agents/infrastructure/launched_provider.rs
-  - crates/nessa-sdk/src/infrastructure/acp/vendors/discovery.rs
+  - crates/nessa-acp/src/vendors/discovery.rs
   - crates/nessa-catalog/src/application/catalog.rs
   - crates/nessa-catalog/src/infrastructure/baseline.rs
   - crates/nessa-catalog/src/infrastructure/files.rs
@@ -25,7 +25,7 @@ sources:
   - crates/nessa-server/src/composition/agent.rs
   - crates/nessa-server/src/composition/local_auth.rs
   - crates/nessa-gateway/src/product/state.rs
-  - crates/nessa-sdk/src/infrastructure/acp/vendors/mod.rs
+  - crates/nessa-acp/src/vendors/mod.rs
   - crates/nessa-catalog/src/infrastructure/catalog_agents.rs
   - crates/nessa-gateway/src/agents/application/enablement.rs
 diagramLinks: {}

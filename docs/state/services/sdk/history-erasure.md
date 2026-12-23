@@ -8,8 +8,8 @@ summary: "One retained erase operation identity and incarnation; physical reset
   retired-content cleanup before access."
 parent: sdk
 sources:
-  - crates/nessa-sdk/src/infrastructure/session_storage/record.rs
-  - crates/nessa-sdk/src/application/agent_execution/sessions/storage.rs
+  - crates/nessa-session-store/src/record.rs
+  - crates/nessa-agent-engine/src/agent_execution/sessions/storage.rs
 model:
   spec: tla/services/sdk/HistoryErasure.tla
   config: tla/services/sdk/HistoryErasure.cfg

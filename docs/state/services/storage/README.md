@@ -9,7 +9,7 @@ sources:
   - crates/nessa-local-storage/README.md
   - crates/nessa-local-database/README.md
   - docs/design/bounded-physical-persistence.md
-  - crates/nessa-sdk/src/infrastructure/session_storage/ownership.rs
+  - crates/nessa-session-store/src/ownership.rs
   - crates/nessa-local-storage/src/physical_operation.rs
   - crates/nessa-mcp-authorization/src/infrastructure/records.rs
   - crates/nessa-mcp-authorization/src/infrastructure/audit.rs
@@ -103,8 +103,8 @@ reply and settlement decisions retain their existing application authority.
 
 - [Physical persistence design and evidence](../../../design/bounded-physical-persistence.md)
 - [Shared physical lifetime mechanism](../../../../crates/nessa-local-storage/src/physical_operation.rs)
-- [SQLite ownership adapter](../../../../crates/nessa-sdk/src/infrastructure/session_storage/ownership.rs)
-- [Actual cancellation and cleanup tests](../../../../crates/nessa-sdk/src/infrastructure/session_storage/ownership/tests.rs)
+- [SQLite ownership adapter](../../../../crates/nessa-session-store/src/ownership.rs)
+- [Actual cancellation and cleanup tests](../../../../crates/nessa-session-store/src/ownership/tests.rs)
 
 ## Model coverage
 
