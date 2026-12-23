@@ -36,6 +36,7 @@
 //! and a deletion that did not finish is finished from its tombstone when the
 //! gateway starts.
 pub mod application;
+pub mod asks_wire;
 pub mod attachments;
 pub mod changes_wire;
 pub mod desktop_runtime;

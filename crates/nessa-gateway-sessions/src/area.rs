@@ -5,12 +5,16 @@ use nessa_conversation::application::{ConversationService, PermissionRuleCatalog
 use nessa_gateway_frame::Routes;
 
 use crate::conversation_service::{
-    CatalogRules, ServiceDecisions, ServiceReplyStyles, ServiceUpkeep,
+    CatalogRules, ServiceDecisions, ServiceProjectRules, ServiceReplyStyles, ServiceRunning,
+    ServiceUpkeep,
 };
+use crate::decisions::DecisionsArea;
 use crate::door::ChatDoor;
 use crate::no_conversations::NoConversations;
 use crate::permission_rules::{KeptRules, PermissionRulesArea};
+use crate::project_rules::{ProjectRulesArea, RulesOfProjects};
 use crate::reply_styles::{ReplyStyleArea, ReplyStyleChoices};
+use crate::running::RunningArea;
 use crate::upkeep::{ChatUpkeep, UpkeepArea};
 use crate::voice::application::{AutoPickPause, VoiceCalls};
 use crate::voice::{CallDoor, VoiceArea, WaitingDecisions};
@@ -57,6 +61,54 @@ impl SessionsArea {
         }
     }
 
+    pub fn decisions(&self) -> DecisionsArea {
+        let door = self.door.clone();
+        match &self.service {
+            Some(service) => {
+                let decisions = Arc::new(ServiceDecisions(service.clone()));
+                DecisionsArea {
+                    door,
+                    chats: decisions.clone(),
+                    history: decisions.clone(),
+                    helper: decisions,
+                }
+            }
+            None => DecisionsArea {
+                door,
+                chats: Arc::new(NoConversations),
+                history: Arc::new(NoConversations),
+                helper: Arc::new(NoConversations),
+            },
+        }
+    }
+
+    pub fn project_rules(&self) -> ProjectRulesArea {
+        let rules: Arc<dyn RulesOfProjects> = match &self.service {
+            Some(service) => Arc::new(ServiceProjectRules(service.clone())),
+            None => Arc::new(NoConversations),
+        };
+        ProjectRulesArea { rules }
+    }
+
+    pub fn running(&self) -> RunningArea {
+        let door = self.door.clone();
+        match &self.service {
+            Some(service) => {
+                let running = Arc::new(ServiceRunning(service.clone()));
+                RunningArea {
+                    door,
+                    runs: running.clone(),
+                    turns: running,
+                }
+            }
+            None => RunningArea {
+                door,
+                runs: Arc::new(NoConversations),
+                turns: Arc::new(NoConversations),
+            },
+        }
+    }
+
     pub fn voice(&self) -> VoiceArea {
         let (decisions, pause): (Arc<dyn WaitingDecisions>, Arc<dyn AutoPickPause>) =
             match &self.service {
@@ -82,6 +134,9 @@ impl SessionsArea {
             .routes()
             .join(self.reply_styles().routes())
             .join(self.permission_rules().routes())
+            .join(self.decisions().routes())
+            .join(self.project_rules().routes())
+            .join(self.running().routes())
             .join(self.voice().routes())
     }
 }

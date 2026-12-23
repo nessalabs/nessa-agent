@@ -26,9 +26,14 @@ fn refused_before_acting(command: ProductMethod, error: &ConversationError) -> b
             ConversationError::PermissionAnswer { selection, .. },
         ) => return *selection == PermissionSelectionState::Pending,
         (
-            ProductMethod::ConversationSend | ProductMethod::ConversationSteer,
+            ProductMethod::ConversationSend
+            | ProductMethod::ConversationSteer
+            | ProductMethod::DecisionShowAnyway,
             ConversationError::AskChanged,
         ) => return true,
+        (ProductMethod::ConversationResetSandbox, ConversationError::RevisionChanged) => {
+            return true
+        }
         (
             ProductMethod::ConversationClose,
             ConversationError::Agent(_) | ConversationError::CloseIncomplete { .. },
@@ -49,6 +54,7 @@ fn refused_before_acting(command: ProductMethod, error: &ConversationError) -> b
         | ProductMethod::ConversationSwitchAgent
         | ProductMethod::ConversationSetApprovalMode
         | ProductMethod::ConversationStartFresh
+        | ProductMethod::ConversationResetSandbox
         | ProductMethod::ConversationReorder
         | ProductMethod::ConversationRemove
         | ProductMethod::ConversationAnswer
@@ -60,6 +66,12 @@ fn refused_before_acting(command: ProductMethod, error: &ConversationError) -> b
         | ProductMethod::ConversationUnarchive
         | ProductMethod::ConversationShare
         | ProductMethod::ConversationUnshare
+        | ProductMethod::ConversationPauseAutoPick
+        | ProductMethod::DecisionExplain
+        | ProductMethod::DecisionSetHelper
+        | ProductMethod::DecisionShowAnyway
+        | ProductMethod::DecisionForgetNote
+        | ProductMethod::RuleChange
         | ProductMethod::McpCallTool
         | ProductMethod::McpReadResource
         | ProductMethod::McpSendMessage

@@ -72,7 +72,7 @@
   {
     "edit": "a sessions handler",
     "crate": "nessa-gateway-sessions",
-    "most": 49000,
+    "most": 54000,
     "goal": {
       "crate": "nessa-gateway-sessions",
       "most": 70000,
@@ -112,7 +112,7 @@
   {
     "edit": "the gateway's socket",
     "crate": "nessa-gateway",
-    "most": 213000,
+    "most": 155000,
     "goal": {
       "crate": "nessa-gateway",
       "most": 115000,

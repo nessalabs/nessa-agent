@@ -1,3 +1,4 @@
+import { flatShape } from "./error-details.mjs"
 import { errorEnumsByMethod } from "./method-errors.mjs"
 import { rustTimeLimit } from "./time-limits.mjs"
 
@@ -32,6 +33,8 @@ export function rustMethodTypes({
   const path = (name) =>
     Object.hasOwn(externalTypes, name) ? externalTypes[name] : `dto::${name}`
   const errorPath = (name) => `${sharedEnums.has(name) ? "outcomes" : "dto"}::${name}`
+  const beside = (shape, error) =>
+    shape === undefined ? error : `WithDetails<${error}, dto::${shape}>`
   let unions = ""
   const markers = names.map((method) => {
     const { params, result, lane, grant } = methods[method]
@@ -55,14 +58,14 @@ impl Method for ${name} {
     const ANSWERED_WITHIN: TimeLimit = ${rustTimeLimit(facts[method].answeredWithin)};
     type Params = ${params === null ? "NoParams" : path(params)};
     type Answer = ${answer};
-    type Error = ${listed.includes(method) ? `${name}Error` : error === null ? "UnlistedCode" : errorPath(error)};
+    type Error = ${beside(facts[method].anyErrorDetails, listed.includes(method) ? `${name}Error` : error === null ? "UnlistedCode" : errorPath(error))};
 }
 `
   })
   return `#![allow(clippy::enum_variant_names)]
 use std::time::Duration;
 
-use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane, TimeLimit};
+use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane, ReadBack, TimeLimit, WithDetails};
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -77,8 +80,19 @@ impl ErrorCode for UnlistedCode {
     }
 }
 ${used.map((name) => `impl ErrorCode for ${errorPath(name)} { fn code(&self) -> &'static str { self.as_str() } }`).join("\n")}
-${unions}${listed.map((method) => methodErrorType(`${methodTypeName(method)}Error`, facts[method].errors, detailsOf(facts[method].errors, enums[method], errorDetails))).join("\n")}${markers.join("")}`
+${unions}${listed
+    .map((method) =>
+      methodErrorType(
+        `${methodTypeName(method)}Error`,
+        facts[method].errors,
+        detailsOf(facts[method].errors, enums[method], errorDetails),
+        enums[method].some((name) => READ_BACK.has(name)),
+      ),
+    )
+    .join("\n")}${markers.join("")}`
 }
+
+const READ_BACK = new Set(["ConversationErrorCode"])
 
 const variantName = (code) => methodTypeName(code.replaceAll("_", "."))
 
@@ -92,21 +106,18 @@ export function ownErrorDetails(details, defs, enums) {
     const { shape, always, ...rest } = said
     if (typeof always !== "boolean" || Object.keys(rest).length > 0)
       throw new Error(`Details of ${code} must be { shape, always }`)
-    if (!Object.hasOwn(defs, shape) || !defs[shape].properties)
-      throw new Error(`Details of ${code}: ${shape} is not a shape of the schema`)
-    if (defs[shape]["x-rust-type"])
-      throw new Error(`Details of ${code}: ${shape} is written by hand in Rust`)
-    for (const [, inner] of JSON.stringify(defs[shape].properties).matchAll(
-      /"#\/\$defs\/([^"]+)"/g,
-    ))
-      if (defs[inner].properties)
-        throw new Error(`Details of ${code}: ${shape} holds ${inner}, so it is not flat`)
+    flatShape(shape, defs, (reason) => {
+      throw new Error(`Details of ${code}: ${reason}`)
+    })
   }
   return details
 }
 
-export function errorDetailShapes(details) {
-  return new Set(Object.values(details).map(({ shape }) => shape))
+export function errorDetailShapes(details, facts) {
+  return new Set([
+    ...Object.values(details).map(({ shape }) => shape),
+    ...Object.values(facts).flatMap(({ anyErrorDetails }) => anyErrorDetails ?? []),
+  ])
 }
 
 function detailsOf(codes, enums, details) {
@@ -122,7 +133,7 @@ function detailsOf(codes, enums, details) {
   )
 }
 
-function methodErrorType(name, codes, details) {
+function methodErrorType(name, codes, details, readBack) {
   if (new Set(codes.map(variantName)).size !== codes.length)
     throw new Error(`Two codes of ${name} have the same Rust name`)
   const variant = (code) => {
@@ -144,10 +155,21 @@ function methodErrorType(name, codes, details) {
     ? `
 fn details(&self) -> Option<Value> { match self { ${said.join(",")} } }`
     : ""
+  const again = (code) => {
+    if (!details.has(code)) return `Some(Self::${variantName(code)})`
+    const read = "details.and_then(|details| serde_json::from_value(details).ok())"
+    return details.get(code).always
+      ? `${read}.map(Self::${variantName(code)})`
+      : `Some(Self::${variantName(code)}(${read}))`
+  }
+  const read = readBack
+    ? `impl ReadBack for ${name} { fn from_wire(code: &str, ${said.length ? "" : "_"}details: Option<Value>) -> Option<Self> { match code { ${codes.map((code) => `${JSON.stringify(code)} => ${again(code)}`).join(",")}, _ => None } } }
+`
+    : ""
   return `#[derive(Debug, Clone, ${said.length ? "" : "Copy, "}PartialEq, Eq)]
 pub enum ${name} { ${codes.map(variant).join(",")} }
 impl ErrorCode for ${name} { fn code(&self) -> &'static str { match ${self} { ${arms.join(",")} } }${detailed} }
-`
+${read}`
 }
 
 export function typescriptMethodMap(methods, facts) {

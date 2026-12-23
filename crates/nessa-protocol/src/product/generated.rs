@@ -1162,7 +1162,7 @@ pub struct ConversationStartupFailure {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit: Option<ConversationAgentExit>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationAgentExit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3535,7 +3535,7 @@ pub struct ConversationReceiptResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<ConversationCommandOutcome>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationSelectionErrorDetails {
     pub selection_outcome: ConversationSelectionOutcome,
@@ -3570,7 +3570,7 @@ impl ConversationPermissionSelectionState {
         }
     }
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationPermissionAnswerErrorDetails {
     pub selection_state: ConversationPermissionSelectionState,
@@ -19885,7 +19885,13 @@ impl ProductMethod {
             }
             ProductMethod::ConversationSend => TimeLimit::Always(Duration::from_millis(363000)),
             ProductMethod::ConversationSteer => TimeLimit::Always(Duration::from_millis(363000)),
+            ProductMethod::ConversationRemove => TimeLimit::Always(Duration::from_millis(363000)),
+            ProductMethod::ConversationClose => TimeLimit::Always(Duration::from_millis(363000)),
             ProductMethod::ConversationDelete => TimeLimit::Always(Duration::from_millis(243000)),
+            ProductMethod::ConversationReorder => TimeLimit::Always(Duration::from_millis(363000)),
+            ProductMethod::ConversationSetApprovalMode => {
+                TimeLimit::Always(Duration::from_millis(363000))
+            }
             ProductMethod::ConversationCatalogueHead => {
                 TimeLimit::Always(Duration::from_millis(40000))
             }
@@ -19925,6 +19931,13 @@ impl ProductMethod {
                 TimeLimit::Always(Duration::from_millis(40000))
             }
             ProductMethod::ConversationPeek => TimeLimit::Always(Duration::from_millis(40000)),
+            ProductMethod::ConversationSetModel => TimeLimit::Always(Duration::from_millis(363000)),
+            ProductMethod::ConversationSwitchAgent => {
+                TimeLimit::Always(Duration::from_millis(363000))
+            }
+            ProductMethod::ConversationStartFresh => {
+                TimeLimit::Always(Duration::from_millis(363000))
+            }
             ProductMethod::CloudBoxesCreate => TimeLimit::Always(Duration::from_millis(240000)),
             ProductMethod::CloudBoxesEnsure => TimeLimit::Always(Duration::from_millis(240000)),
             ProductMethod::CloudBoxesWake => TimeLimit::Always(Duration::from_millis(150000)),

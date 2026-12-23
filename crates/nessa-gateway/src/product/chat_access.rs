@@ -1,13 +1,17 @@
-use nessa_gateway_frame::Caller;
+use nessa_agent_domain::agent_execution::executions::SharedInitiator;
+use nessa_gateway_frame::{AdmittedAs, Caller};
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_session_view::domain::ConversationId;
 
+use super::acting::ActsAs;
 use super::call_access::as_owner;
 use super::conversation::trace_refusal_causes;
-use super::read_access::admit_command_target;
+use super::read_access::{admit_command_target, shared_use};
 use super::shared_chat::refuse_write;
 use super::state::ProductRouteState;
-use crate::conversation::application::{error_code, AccessAction, ConversationCaller};
+use crate::conversation::application::{
+    error_code, AccessAction, ConversationCaller, ConversationError,
+};
 
 pub struct ChatAccess(ProductRouteState);
 
@@ -30,16 +34,28 @@ impl ChatAccess {
     ) -> Result<ConversationCaller, &'static str> {
         let state = self.state();
         let session = caller.session();
-        if state.conversation.service.is_none() {
+        let Some(service) = state.conversation.service.as_deref() else {
             return Err(ConversationErrorCode::ConversationsNotConfigured.as_str());
-        }
-        as_owner(caller)?;
-        admit_command_target(state, session, chat, when_deleted).await?;
-        refuse_write(state, session, chat).await.map_err(|error| {
+        };
+        let told = |error: ConversationError| {
             trace_refusal_causes(method, &error);
             error_code(&error).as_str()
-        })?;
-        Ok(ConversationCaller::signed_in(session, request_id))
+        };
+        let acts_as = match caller.admitted_as() {
+            AdmittedAs::Share { person } if shared_use(method).is_some() => {
+                let person = SharedInitiator::new(person.as_str()).map_err(|_| "forbidden")?;
+                ActsAs::through_a_share(service, chat, person)
+                    .await
+                    .map_err(told)?
+            }
+            _ => {
+                as_owner(caller)?;
+                ActsAs::Themselves
+            }
+        };
+        admit_command_target(state, session, chat, when_deleted).await?;
+        refuse_write(state, session, chat).await.map_err(told)?;
+        Ok(acts_as.opens(ConversationCaller::signed_in(session, request_id)))
     }
 }
 

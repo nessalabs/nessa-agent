@@ -5202,9 +5202,12 @@ name = "nessa-gateway-sessions"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "nessa-agent-domain",
+ "nessa-agent-ports",
  "nessa-artifacts",
  "nessa-auth",
  "nessa-conversation",
+ "nessa-conversation-core",
  "nessa-conversation-stores",
  "nessa-gateway-frame",
  "nessa-gateway-frame-core",

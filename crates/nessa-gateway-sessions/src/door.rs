@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use nessa_conversation::application::{AccessAction, ConversationCaller};
 use nessa_gateway_frame::{Caller, Refused};
-use nessa_product_values::{ErrorCode, Method, SharedRefusal};
+use nessa_product_values::{ErrorCode, Method, ReadBack, SharedRefusal};
 use nessa_protocol::product::methods::UnlistedCode;
 use nessa_session_view::domain::ConversationId;
 
@@ -76,18 +76,44 @@ pub(crate) fn themselves(caller: &Caller, action_id: String) -> ConversationCall
     ConversationCaller::signed_in(caller.session(), action_id)
 }
 
+pub(crate) fn this_request(caller: &Caller) -> ConversationCaller {
+    themselves(caller, caller.frame().to_owned())
+}
+
+pub(crate) enum NotOpened {
+    BadId,
+    Shut(Shut),
+}
+
+impl From<NotOpened> for Refused<UnlistedCode> {
+    fn from(not_opened: NotOpened) -> Self {
+        match not_opened {
+            NotOpened::BadId => Refused::Shared(SharedRefusal::InvalidRequest),
+            NotOpened::Shut(shut) => shut.into(),
+        }
+    }
+}
+
+impl NotOpened {
+    pub(crate) fn told<E: ReadBack>(self) -> Refused<E> {
+        match self {
+            Self::BadId => Refused::Shared(SharedRefusal::InvalidRequest),
+            Self::Shut(shut) => shut.refused(|code| E::from_wire(code, None)),
+        }
+    }
+}
+
 pub(crate) async fn open<M: Method>(
     door: &dyn ChatDoor,
     caller: &Caller,
     chat: &str,
     request_id: &str,
     when_deleted: AccessAction,
-) -> Result<Opened, Refused<UnlistedCode>> {
-    let chat =
-        ConversationId::new(chat).map_err(|_| Refused::Shared(SharedRefusal::InvalidRequest))?;
-    Ok(door
-        .open(M::NAME, caller, chat, request_id.to_owned(), when_deleted)
-        .await?)
+) -> Result<Opened, NotOpened> {
+    let chat = ConversationId::new(chat).map_err(|_| NotOpened::BadId)?;
+    door.open(M::NAME, caller, chat, request_id.to_owned(), when_deleted)
+        .await
+        .map_err(NotOpened::Shut)
 }
 
 #[cfg(test)]

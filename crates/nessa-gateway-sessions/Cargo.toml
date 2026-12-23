@@ -7,18 +7,21 @@ publish = false
 description = "The gateway's handlers for sessions and the projects they are in"
 
 [features]
-contract-tests = []
+contract-tests = ["dep:nessa-conversation-core"]
 
 [dependencies]
 nessa-session-view = { path = "../nessa-session-view" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-conversation = { path = "../nessa-conversation" }
+nessa-conversation-core = { path = "../nessa-conversation-core", optional = true }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-https-archives = { path = "../nessa-https-archives" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+nessa-types = { path = "../nessa-types" }
 nessa-vault = { path = "../nessa-vault" }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-protocol = { path = "../nessa-protocol" }
@@ -33,6 +36,7 @@ uuid = { version = "1", features = ["v4"] }
 zeroize = "=1.9.0"
 
 [dev-dependencies]
+nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-conversation = { path = "../nessa-conversation", features = [
     "contract-tests",
     "test-support",
@@ -41,7 +45,6 @@ nessa-conversation-stores = { path = "../nessa-conversation-stores", features = 
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-gateway-frame-core = { path = "../nessa-gateway-frame-core" }
 nessa-gateway-sessions = { path = ".", features = ["contract-tests"] }
-nessa-types = { path = "../nessa-types" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
 tempfile = "3"

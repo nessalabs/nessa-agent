@@ -289,7 +289,7 @@ pub use environment::{
 pub use error::{
     ConversationError, DeletionFailures, LibraryRefusal, RuleBasisRefusal, StopFailure,
 };
-pub use error_code::error_code;
+pub use error_code::{agent_exit, error_code};
 pub use error_timing::comes_before_the_work;
 pub use live_changes::{LiveChangePublisher, LiveChanges};
 pub use mcp_apps::{

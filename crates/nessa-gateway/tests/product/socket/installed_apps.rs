@@ -3603,7 +3603,8 @@ mod admission {
     async fn spec_appright_012_an_app_that_sees_its_project_sees_no_other_and_changes_none() {
         let gateway = with_an_app_that(AppRight::ProjectsRead).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
-        let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
+        let state = crate::product::chat_access::tests::with_sessions_area(&board.state);
+        let (mut peer, ready) = gateway.sign_in_to(state).await;
         assert_eq!(ready["ok"], true, "{ready}");
         let listed = asked_of(&mut peer, "list", "channel.list", json!({})).await;
         let channels = listed["payload"]["channels"].as_array().unwrap();

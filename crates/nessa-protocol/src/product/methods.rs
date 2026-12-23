@@ -1,7 +1,9 @@
 #![allow(clippy::enum_variant_names)]
 use std::time::Duration;
 
-use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane, TimeLimit};
+use nessa_product_values::{
+    ErrorCode, Method, NoParams, ProductLane, ReadBack, TimeLimit, WithDetails,
+};
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -556,6 +558,348 @@ impl ErrorCode for BrowserLoginCodeError {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConversationRemoveError {
+    ConversationsNotConfigured,
+    ConversationNotFound,
+    ConversationDeleted,
+    CapabilitiesRefused,
+    ConversationStateUnreadable,
+    ConversationStorageUnavailable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+    ConversationCapacity,
+    ConversationClosed,
+    ConversationConfigurationChanged,
+    AuditUnavailable,
+    ContextNotRestored,
+    AgentNotConfigured,
+    AgentUnsupported,
+    AgentUnavailable,
+    AgentSignInRequired,
+    AgentStartupDeadline,
+    AgentExited(Option<dto::ConversationAgentExit>),
+    AgentOperationFailed,
+    SandboxUnavailable,
+    EnvironmentNotConfigured,
+    EnvironmentUnavailable,
+    ModelUnavailable,
+    ModelNotOfferedByProvider,
+    ApprovalModeUnavailable,
+    ApprovalModeUncertain,
+    ApprovalRequestConflict,
+    ModelChangeUncertain,
+}
+impl ErrorCode for ConversationRemoveError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::ConversationStateUnreadable => "conversation_state_unreadable",
+            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+            Self::ConversationCapacity => "conversation_capacity",
+            Self::ConversationClosed => "conversation_closed",
+            Self::ConversationConfigurationChanged => "conversation_configuration_changed",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::ContextNotRestored => "context_not_restored",
+            Self::AgentNotConfigured => "agent_not_configured",
+            Self::AgentUnsupported => "agent_unsupported",
+            Self::AgentUnavailable => "agent_unavailable",
+            Self::AgentSignInRequired => "agent_sign_in_required",
+            Self::AgentStartupDeadline => "agent_startup_deadline",
+            Self::AgentExited(_) => "agent_exited",
+            Self::AgentOperationFailed => "agent_operation_failed",
+            Self::SandboxUnavailable => "sandbox_unavailable",
+            Self::EnvironmentNotConfigured => "environment_not_configured",
+            Self::EnvironmentUnavailable => "environment_unavailable",
+            Self::ModelUnavailable => "model_unavailable",
+            Self::ModelNotOfferedByProvider => "model_not_offered_by_provider",
+            Self::ApprovalModeUnavailable => "approval_mode_unavailable",
+            Self::ApprovalModeUncertain => "approval_mode_uncertain",
+            Self::ApprovalRequestConflict => "approval_request_conflict",
+            Self::ModelChangeUncertain => "model_change_uncertain",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::AgentExited(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for ConversationRemoveError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversations_not_configured" => Some(Self::ConversationsNotConfigured),
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "conversation_deleted" => Some(Self::ConversationDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "conversation_state_unreadable" => Some(Self::ConversationStateUnreadable),
+            "conversation_storage_unavailable" => Some(Self::ConversationStorageUnavailable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            "conversation_capacity" => Some(Self::ConversationCapacity),
+            "conversation_closed" => Some(Self::ConversationClosed),
+            "conversation_configuration_changed" => Some(Self::ConversationConfigurationChanged),
+            "audit_unavailable" => Some(Self::AuditUnavailable),
+            "context_not_restored" => Some(Self::ContextNotRestored),
+            "agent_not_configured" => Some(Self::AgentNotConfigured),
+            "agent_unsupported" => Some(Self::AgentUnsupported),
+            "agent_unavailable" => Some(Self::AgentUnavailable),
+            "agent_sign_in_required" => Some(Self::AgentSignInRequired),
+            "agent_startup_deadline" => Some(Self::AgentStartupDeadline),
+            "agent_exited" => Some(Self::AgentExited(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "agent_operation_failed" => Some(Self::AgentOperationFailed),
+            "sandbox_unavailable" => Some(Self::SandboxUnavailable),
+            "environment_not_configured" => Some(Self::EnvironmentNotConfigured),
+            "environment_unavailable" => Some(Self::EnvironmentUnavailable),
+            "model_unavailable" => Some(Self::ModelUnavailable),
+            "model_not_offered_by_provider" => Some(Self::ModelNotOfferedByProvider),
+            "approval_mode_unavailable" => Some(Self::ApprovalModeUnavailable),
+            "approval_mode_uncertain" => Some(Self::ApprovalModeUncertain),
+            "approval_request_conflict" => Some(Self::ApprovalRequestConflict),
+            "model_change_uncertain" => Some(Self::ModelChangeUncertain),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConversationCloseError {
+    ConversationsNotConfigured,
+    ConversationNotFound,
+    ConversationDeleted,
+    CapabilitiesRefused,
+    ConversationStateUnreadable,
+    ConversationStorageUnavailable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+    ConversationCapacity,
+    ConversationClosed,
+    ConversationConfigurationChanged,
+    AuditUnavailable,
+    ContextNotRestored,
+    AgentNotConfigured,
+    AgentUnsupported,
+    AgentUnavailable,
+    AgentSignInRequired,
+    AgentStartupDeadline,
+    AgentExited(Option<dto::ConversationAgentExit>),
+    AgentOperationFailed,
+    SandboxUnavailable,
+    EnvironmentNotConfigured,
+    EnvironmentUnavailable,
+    ModelUnavailable,
+    ModelNotOfferedByProvider,
+    ApprovalModeUnavailable,
+    ApprovalModeUncertain,
+    ApprovalRequestConflict,
+    ModelChangeUncertain,
+    AttachmentCleanupUnavailable,
+}
+impl ErrorCode for ConversationCloseError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::ConversationStateUnreadable => "conversation_state_unreadable",
+            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+            Self::ConversationCapacity => "conversation_capacity",
+            Self::ConversationClosed => "conversation_closed",
+            Self::ConversationConfigurationChanged => "conversation_configuration_changed",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::ContextNotRestored => "context_not_restored",
+            Self::AgentNotConfigured => "agent_not_configured",
+            Self::AgentUnsupported => "agent_unsupported",
+            Self::AgentUnavailable => "agent_unavailable",
+            Self::AgentSignInRequired => "agent_sign_in_required",
+            Self::AgentStartupDeadline => "agent_startup_deadline",
+            Self::AgentExited(_) => "agent_exited",
+            Self::AgentOperationFailed => "agent_operation_failed",
+            Self::SandboxUnavailable => "sandbox_unavailable",
+            Self::EnvironmentNotConfigured => "environment_not_configured",
+            Self::EnvironmentUnavailable => "environment_unavailable",
+            Self::ModelUnavailable => "model_unavailable",
+            Self::ModelNotOfferedByProvider => "model_not_offered_by_provider",
+            Self::ApprovalModeUnavailable => "approval_mode_unavailable",
+            Self::ApprovalModeUncertain => "approval_mode_uncertain",
+            Self::ApprovalRequestConflict => "approval_request_conflict",
+            Self::ModelChangeUncertain => "model_change_uncertain",
+            Self::AttachmentCleanupUnavailable => "attachment_cleanup_unavailable",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::AgentExited(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for ConversationCloseError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversations_not_configured" => Some(Self::ConversationsNotConfigured),
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "conversation_deleted" => Some(Self::ConversationDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "conversation_state_unreadable" => Some(Self::ConversationStateUnreadable),
+            "conversation_storage_unavailable" => Some(Self::ConversationStorageUnavailable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            "conversation_capacity" => Some(Self::ConversationCapacity),
+            "conversation_closed" => Some(Self::ConversationClosed),
+            "conversation_configuration_changed" => Some(Self::ConversationConfigurationChanged),
+            "audit_unavailable" => Some(Self::AuditUnavailable),
+            "context_not_restored" => Some(Self::ContextNotRestored),
+            "agent_not_configured" => Some(Self::AgentNotConfigured),
+            "agent_unsupported" => Some(Self::AgentUnsupported),
+            "agent_unavailable" => Some(Self::AgentUnavailable),
+            "agent_sign_in_required" => Some(Self::AgentSignInRequired),
+            "agent_startup_deadline" => Some(Self::AgentStartupDeadline),
+            "agent_exited" => Some(Self::AgentExited(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "agent_operation_failed" => Some(Self::AgentOperationFailed),
+            "sandbox_unavailable" => Some(Self::SandboxUnavailable),
+            "environment_not_configured" => Some(Self::EnvironmentNotConfigured),
+            "environment_unavailable" => Some(Self::EnvironmentUnavailable),
+            "model_unavailable" => Some(Self::ModelUnavailable),
+            "model_not_offered_by_provider" => Some(Self::ModelNotOfferedByProvider),
+            "approval_mode_unavailable" => Some(Self::ApprovalModeUnavailable),
+            "approval_mode_uncertain" => Some(Self::ApprovalModeUncertain),
+            "approval_request_conflict" => Some(Self::ApprovalRequestConflict),
+            "model_change_uncertain" => Some(Self::ModelChangeUncertain),
+            "attachment_cleanup_unavailable" => Some(Self::AttachmentCleanupUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConversationReorderError {
+    ConversationsNotConfigured,
+    ConversationNotFound,
+    ConversationDeleted,
+    CapabilitiesRefused,
+    ConversationStateUnreadable,
+    ConversationStorageUnavailable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+    ConversationCapacity,
+    ConversationClosed,
+    ConversationConfigurationChanged,
+    AuditUnavailable,
+    ContextNotRestored,
+    AgentNotConfigured,
+    AgentUnsupported,
+    AgentUnavailable,
+    AgentSignInRequired,
+    AgentStartupDeadline,
+    AgentExited(Option<dto::ConversationAgentExit>),
+    AgentOperationFailed,
+    SandboxUnavailable,
+    EnvironmentNotConfigured,
+    EnvironmentUnavailable,
+    ModelUnavailable,
+    ModelNotOfferedByProvider,
+    ApprovalModeUnavailable,
+    ApprovalModeUncertain,
+    ApprovalRequestConflict,
+    ModelChangeUncertain,
+    SubmissionUnresolved,
+}
+impl ErrorCode for ConversationReorderError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::ConversationStateUnreadable => "conversation_state_unreadable",
+            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+            Self::ConversationCapacity => "conversation_capacity",
+            Self::ConversationClosed => "conversation_closed",
+            Self::ConversationConfigurationChanged => "conversation_configuration_changed",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::ContextNotRestored => "context_not_restored",
+            Self::AgentNotConfigured => "agent_not_configured",
+            Self::AgentUnsupported => "agent_unsupported",
+            Self::AgentUnavailable => "agent_unavailable",
+            Self::AgentSignInRequired => "agent_sign_in_required",
+            Self::AgentStartupDeadline => "agent_startup_deadline",
+            Self::AgentExited(_) => "agent_exited",
+            Self::AgentOperationFailed => "agent_operation_failed",
+            Self::SandboxUnavailable => "sandbox_unavailable",
+            Self::EnvironmentNotConfigured => "environment_not_configured",
+            Self::EnvironmentUnavailable => "environment_unavailable",
+            Self::ModelUnavailable => "model_unavailable",
+            Self::ModelNotOfferedByProvider => "model_not_offered_by_provider",
+            Self::ApprovalModeUnavailable => "approval_mode_unavailable",
+            Self::ApprovalModeUncertain => "approval_mode_uncertain",
+            Self::ApprovalRequestConflict => "approval_request_conflict",
+            Self::ModelChangeUncertain => "model_change_uncertain",
+            Self::SubmissionUnresolved => "submission_unresolved",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::AgentExited(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for ConversationReorderError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversations_not_configured" => Some(Self::ConversationsNotConfigured),
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "conversation_deleted" => Some(Self::ConversationDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "conversation_state_unreadable" => Some(Self::ConversationStateUnreadable),
+            "conversation_storage_unavailable" => Some(Self::ConversationStorageUnavailable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            "conversation_capacity" => Some(Self::ConversationCapacity),
+            "conversation_closed" => Some(Self::ConversationClosed),
+            "conversation_configuration_changed" => Some(Self::ConversationConfigurationChanged),
+            "audit_unavailable" => Some(Self::AuditUnavailable),
+            "context_not_restored" => Some(Self::ContextNotRestored),
+            "agent_not_configured" => Some(Self::AgentNotConfigured),
+            "agent_unsupported" => Some(Self::AgentUnsupported),
+            "agent_unavailable" => Some(Self::AgentUnavailable),
+            "agent_sign_in_required" => Some(Self::AgentSignInRequired),
+            "agent_startup_deadline" => Some(Self::AgentStartupDeadline),
+            "agent_exited" => Some(Self::AgentExited(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "agent_operation_failed" => Some(Self::AgentOperationFailed),
+            "sandbox_unavailable" => Some(Self::SandboxUnavailable),
+            "environment_not_configured" => Some(Self::EnvironmentNotConfigured),
+            "environment_unavailable" => Some(Self::EnvironmentUnavailable),
+            "model_unavailable" => Some(Self::ModelUnavailable),
+            "model_not_offered_by_provider" => Some(Self::ModelNotOfferedByProvider),
+            "approval_mode_unavailable" => Some(Self::ApprovalModeUnavailable),
+            "approval_mode_uncertain" => Some(Self::ApprovalModeUncertain),
+            "approval_request_conflict" => Some(Self::ApprovalRequestConflict),
+            "model_change_uncertain" => Some(Self::ModelChangeUncertain),
+            "submission_unresolved" => Some(Self::SubmissionUnresolved),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecordListError {
     AppNotInstalled,
@@ -647,6 +991,124 @@ pub enum FollowsStopError {}
 impl ErrorCode for FollowsStopError {
     fn code(&self) -> &'static str {
         match *self {}
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConversationSetApprovalModeError {
+    ConversationsNotConfigured,
+    ConversationNotFound,
+    ConversationDeleted,
+    CapabilitiesRefused,
+    ConversationStateUnreadable,
+    ConversationStorageUnavailable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+    ConversationCapacity,
+    ConversationClosed,
+    ConversationConfigurationChanged,
+    AuditUnavailable,
+    ContextNotRestored,
+    AgentNotConfigured,
+    AgentUnsupported,
+    AgentUnavailable,
+    AgentSignInRequired,
+    AgentStartupDeadline,
+    AgentExited(Option<dto::ConversationAgentExit>),
+    AgentOperationFailed,
+    SandboxUnavailable,
+    EnvironmentNotConfigured,
+    EnvironmentUnavailable,
+    ModelUnavailable,
+    ModelNotOfferedByProvider,
+    ApprovalModeUnavailable,
+    ApprovalModeUncertain,
+    ApprovalRequestConflict,
+    ModelChangeUncertain,
+    ApprovalModeNotApplied,
+    ModelChangeNotApplied,
+}
+impl ErrorCode for ConversationSetApprovalModeError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::ConversationStateUnreadable => "conversation_state_unreadable",
+            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+            Self::ConversationCapacity => "conversation_capacity",
+            Self::ConversationClosed => "conversation_closed",
+            Self::ConversationConfigurationChanged => "conversation_configuration_changed",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::ContextNotRestored => "context_not_restored",
+            Self::AgentNotConfigured => "agent_not_configured",
+            Self::AgentUnsupported => "agent_unsupported",
+            Self::AgentUnavailable => "agent_unavailable",
+            Self::AgentSignInRequired => "agent_sign_in_required",
+            Self::AgentStartupDeadline => "agent_startup_deadline",
+            Self::AgentExited(_) => "agent_exited",
+            Self::AgentOperationFailed => "agent_operation_failed",
+            Self::SandboxUnavailable => "sandbox_unavailable",
+            Self::EnvironmentNotConfigured => "environment_not_configured",
+            Self::EnvironmentUnavailable => "environment_unavailable",
+            Self::ModelUnavailable => "model_unavailable",
+            Self::ModelNotOfferedByProvider => "model_not_offered_by_provider",
+            Self::ApprovalModeUnavailable => "approval_mode_unavailable",
+            Self::ApprovalModeUncertain => "approval_mode_uncertain",
+            Self::ApprovalRequestConflict => "approval_request_conflict",
+            Self::ModelChangeUncertain => "model_change_uncertain",
+            Self::ApprovalModeNotApplied => "approval_mode_not_applied",
+            Self::ModelChangeNotApplied => "model_change_not_applied",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::AgentExited(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for ConversationSetApprovalModeError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversations_not_configured" => Some(Self::ConversationsNotConfigured),
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "conversation_deleted" => Some(Self::ConversationDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "conversation_state_unreadable" => Some(Self::ConversationStateUnreadable),
+            "conversation_storage_unavailable" => Some(Self::ConversationStorageUnavailable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            "conversation_capacity" => Some(Self::ConversationCapacity),
+            "conversation_closed" => Some(Self::ConversationClosed),
+            "conversation_configuration_changed" => Some(Self::ConversationConfigurationChanged),
+            "audit_unavailable" => Some(Self::AuditUnavailable),
+            "context_not_restored" => Some(Self::ContextNotRestored),
+            "agent_not_configured" => Some(Self::AgentNotConfigured),
+            "agent_unsupported" => Some(Self::AgentUnsupported),
+            "agent_unavailable" => Some(Self::AgentUnavailable),
+            "agent_sign_in_required" => Some(Self::AgentSignInRequired),
+            "agent_startup_deadline" => Some(Self::AgentStartupDeadline),
+            "agent_exited" => Some(Self::AgentExited(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "agent_operation_failed" => Some(Self::AgentOperationFailed),
+            "sandbox_unavailable" => Some(Self::SandboxUnavailable),
+            "environment_not_configured" => Some(Self::EnvironmentNotConfigured),
+            "environment_unavailable" => Some(Self::EnvironmentUnavailable),
+            "model_unavailable" => Some(Self::ModelUnavailable),
+            "model_not_offered_by_provider" => Some(Self::ModelNotOfferedByProvider),
+            "approval_mode_unavailable" => Some(Self::ApprovalModeUnavailable),
+            "approval_mode_uncertain" => Some(Self::ApprovalModeUncertain),
+            "approval_request_conflict" => Some(Self::ApprovalRequestConflict),
+            "model_change_uncertain" => Some(Self::ModelChangeUncertain),
+            "approval_mode_not_applied" => Some(Self::ApprovalModeNotApplied),
+            "model_change_not_applied" => Some(Self::ModelChangeNotApplied),
+            _ => None,
+        }
     }
 }
 
@@ -1139,6 +1601,419 @@ impl ErrorCode for OwnerPeopleError {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConversationSetModelError {
+    ConversationsNotConfigured,
+    ConversationNotFound,
+    ConversationDeleted,
+    CapabilitiesRefused,
+    ConversationStateUnreadable,
+    ConversationStorageUnavailable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+    ConversationCapacity,
+    ConversationClosed,
+    ConversationConfigurationChanged,
+    AuditUnavailable,
+    ContextNotRestored,
+    AgentNotConfigured,
+    AgentUnsupported,
+    AgentUnavailable,
+    AgentSignInRequired,
+    AgentStartupDeadline,
+    AgentExited(Option<dto::ConversationAgentExit>),
+    AgentOperationFailed,
+    SandboxUnavailable,
+    EnvironmentNotConfigured,
+    EnvironmentUnavailable,
+    ModelUnavailable,
+    ModelNotOfferedByProvider,
+    ApprovalModeUnavailable,
+    ApprovalModeUncertain,
+    ApprovalRequestConflict,
+    ModelChangeUncertain,
+    SelectionChanged,
+    ModelChangeNotApplied,
+    TurnRunning,
+    ProfileNotUsable,
+}
+impl ErrorCode for ConversationSetModelError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::ConversationStateUnreadable => "conversation_state_unreadable",
+            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+            Self::ConversationCapacity => "conversation_capacity",
+            Self::ConversationClosed => "conversation_closed",
+            Self::ConversationConfigurationChanged => "conversation_configuration_changed",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::ContextNotRestored => "context_not_restored",
+            Self::AgentNotConfigured => "agent_not_configured",
+            Self::AgentUnsupported => "agent_unsupported",
+            Self::AgentUnavailable => "agent_unavailable",
+            Self::AgentSignInRequired => "agent_sign_in_required",
+            Self::AgentStartupDeadline => "agent_startup_deadline",
+            Self::AgentExited(_) => "agent_exited",
+            Self::AgentOperationFailed => "agent_operation_failed",
+            Self::SandboxUnavailable => "sandbox_unavailable",
+            Self::EnvironmentNotConfigured => "environment_not_configured",
+            Self::EnvironmentUnavailable => "environment_unavailable",
+            Self::ModelUnavailable => "model_unavailable",
+            Self::ModelNotOfferedByProvider => "model_not_offered_by_provider",
+            Self::ApprovalModeUnavailable => "approval_mode_unavailable",
+            Self::ApprovalModeUncertain => "approval_mode_uncertain",
+            Self::ApprovalRequestConflict => "approval_request_conflict",
+            Self::ModelChangeUncertain => "model_change_uncertain",
+            Self::SelectionChanged => "selection_changed",
+            Self::ModelChangeNotApplied => "model_change_not_applied",
+            Self::TurnRunning => "turn_running",
+            Self::ProfileNotUsable => "profile_not_usable",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::AgentExited(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for ConversationSetModelError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversations_not_configured" => Some(Self::ConversationsNotConfigured),
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "conversation_deleted" => Some(Self::ConversationDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "conversation_state_unreadable" => Some(Self::ConversationStateUnreadable),
+            "conversation_storage_unavailable" => Some(Self::ConversationStorageUnavailable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            "conversation_capacity" => Some(Self::ConversationCapacity),
+            "conversation_closed" => Some(Self::ConversationClosed),
+            "conversation_configuration_changed" => Some(Self::ConversationConfigurationChanged),
+            "audit_unavailable" => Some(Self::AuditUnavailable),
+            "context_not_restored" => Some(Self::ContextNotRestored),
+            "agent_not_configured" => Some(Self::AgentNotConfigured),
+            "agent_unsupported" => Some(Self::AgentUnsupported),
+            "agent_unavailable" => Some(Self::AgentUnavailable),
+            "agent_sign_in_required" => Some(Self::AgentSignInRequired),
+            "agent_startup_deadline" => Some(Self::AgentStartupDeadline),
+            "agent_exited" => Some(Self::AgentExited(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "agent_operation_failed" => Some(Self::AgentOperationFailed),
+            "sandbox_unavailable" => Some(Self::SandboxUnavailable),
+            "environment_not_configured" => Some(Self::EnvironmentNotConfigured),
+            "environment_unavailable" => Some(Self::EnvironmentUnavailable),
+            "model_unavailable" => Some(Self::ModelUnavailable),
+            "model_not_offered_by_provider" => Some(Self::ModelNotOfferedByProvider),
+            "approval_mode_unavailable" => Some(Self::ApprovalModeUnavailable),
+            "approval_mode_uncertain" => Some(Self::ApprovalModeUncertain),
+            "approval_request_conflict" => Some(Self::ApprovalRequestConflict),
+            "model_change_uncertain" => Some(Self::ModelChangeUncertain),
+            "selection_changed" => Some(Self::SelectionChanged),
+            "model_change_not_applied" => Some(Self::ModelChangeNotApplied),
+            "turn_running" => Some(Self::TurnRunning),
+            "profile_not_usable" => Some(Self::ProfileNotUsable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConversationSwitchAgentError {
+    ConversationsNotConfigured,
+    ConversationNotFound,
+    ConversationDeleted,
+    CapabilitiesRefused,
+    ConversationStateUnreadable,
+    ConversationStorageUnavailable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+    ConversationCapacity,
+    ConversationClosed,
+    ConversationConfigurationChanged,
+    AuditUnavailable,
+    ContextNotRestored,
+    AgentNotConfigured,
+    AgentUnsupported,
+    AgentUnavailable,
+    AgentSignInRequired,
+    AgentStartupDeadline,
+    AgentExited(Option<dto::ConversationAgentExit>),
+    AgentOperationFailed,
+    SandboxUnavailable,
+    EnvironmentNotConfigured,
+    EnvironmentUnavailable,
+    ModelUnavailable,
+    ModelNotOfferedByProvider,
+    ApprovalModeUnavailable,
+    ApprovalModeUncertain,
+    ApprovalRequestConflict,
+    ModelChangeUncertain,
+    ModelChangeNotApplied,
+    TurnRunning,
+    ProfileNotUsable,
+}
+impl ErrorCode for ConversationSwitchAgentError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::ConversationStateUnreadable => "conversation_state_unreadable",
+            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+            Self::ConversationCapacity => "conversation_capacity",
+            Self::ConversationClosed => "conversation_closed",
+            Self::ConversationConfigurationChanged => "conversation_configuration_changed",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::ContextNotRestored => "context_not_restored",
+            Self::AgentNotConfigured => "agent_not_configured",
+            Self::AgentUnsupported => "agent_unsupported",
+            Self::AgentUnavailable => "agent_unavailable",
+            Self::AgentSignInRequired => "agent_sign_in_required",
+            Self::AgentStartupDeadline => "agent_startup_deadline",
+            Self::AgentExited(_) => "agent_exited",
+            Self::AgentOperationFailed => "agent_operation_failed",
+            Self::SandboxUnavailable => "sandbox_unavailable",
+            Self::EnvironmentNotConfigured => "environment_not_configured",
+            Self::EnvironmentUnavailable => "environment_unavailable",
+            Self::ModelUnavailable => "model_unavailable",
+            Self::ModelNotOfferedByProvider => "model_not_offered_by_provider",
+            Self::ApprovalModeUnavailable => "approval_mode_unavailable",
+            Self::ApprovalModeUncertain => "approval_mode_uncertain",
+            Self::ApprovalRequestConflict => "approval_request_conflict",
+            Self::ModelChangeUncertain => "model_change_uncertain",
+            Self::ModelChangeNotApplied => "model_change_not_applied",
+            Self::TurnRunning => "turn_running",
+            Self::ProfileNotUsable => "profile_not_usable",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::AgentExited(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for ConversationSwitchAgentError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversations_not_configured" => Some(Self::ConversationsNotConfigured),
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "conversation_deleted" => Some(Self::ConversationDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "conversation_state_unreadable" => Some(Self::ConversationStateUnreadable),
+            "conversation_storage_unavailable" => Some(Self::ConversationStorageUnavailable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            "conversation_capacity" => Some(Self::ConversationCapacity),
+            "conversation_closed" => Some(Self::ConversationClosed),
+            "conversation_configuration_changed" => Some(Self::ConversationConfigurationChanged),
+            "audit_unavailable" => Some(Self::AuditUnavailable),
+            "context_not_restored" => Some(Self::ContextNotRestored),
+            "agent_not_configured" => Some(Self::AgentNotConfigured),
+            "agent_unsupported" => Some(Self::AgentUnsupported),
+            "agent_unavailable" => Some(Self::AgentUnavailable),
+            "agent_sign_in_required" => Some(Self::AgentSignInRequired),
+            "agent_startup_deadline" => Some(Self::AgentStartupDeadline),
+            "agent_exited" => Some(Self::AgentExited(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "agent_operation_failed" => Some(Self::AgentOperationFailed),
+            "sandbox_unavailable" => Some(Self::SandboxUnavailable),
+            "environment_not_configured" => Some(Self::EnvironmentNotConfigured),
+            "environment_unavailable" => Some(Self::EnvironmentUnavailable),
+            "model_unavailable" => Some(Self::ModelUnavailable),
+            "model_not_offered_by_provider" => Some(Self::ModelNotOfferedByProvider),
+            "approval_mode_unavailable" => Some(Self::ApprovalModeUnavailable),
+            "approval_mode_uncertain" => Some(Self::ApprovalModeUncertain),
+            "approval_request_conflict" => Some(Self::ApprovalRequestConflict),
+            "model_change_uncertain" => Some(Self::ModelChangeUncertain),
+            "model_change_not_applied" => Some(Self::ModelChangeNotApplied),
+            "turn_running" => Some(Self::TurnRunning),
+            "profile_not_usable" => Some(Self::ProfileNotUsable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConversationStartFreshError {
+    ConversationsNotConfigured,
+    ConversationNotFound,
+    ConversationDeleted,
+    CapabilitiesRefused,
+    ConversationStateUnreadable,
+    ConversationStorageUnavailable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+    ConversationCapacity,
+    ConversationClosed,
+    ConversationConfigurationChanged,
+    AuditUnavailable,
+    ContextNotRestored,
+    AgentNotConfigured,
+    AgentUnsupported,
+    AgentUnavailable,
+    AgentSignInRequired,
+    AgentStartupDeadline,
+    AgentExited(Option<dto::ConversationAgentExit>),
+    AgentOperationFailed,
+    SandboxUnavailable,
+    EnvironmentNotConfigured,
+    EnvironmentUnavailable,
+    ModelUnavailable,
+    ModelNotOfferedByProvider,
+    ApprovalModeUnavailable,
+    ApprovalModeUncertain,
+    ApprovalRequestConflict,
+    ModelChangeUncertain,
+}
+impl ErrorCode for ConversationStartFreshError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::ConversationStateUnreadable => "conversation_state_unreadable",
+            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+            Self::ConversationCapacity => "conversation_capacity",
+            Self::ConversationClosed => "conversation_closed",
+            Self::ConversationConfigurationChanged => "conversation_configuration_changed",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::ContextNotRestored => "context_not_restored",
+            Self::AgentNotConfigured => "agent_not_configured",
+            Self::AgentUnsupported => "agent_unsupported",
+            Self::AgentUnavailable => "agent_unavailable",
+            Self::AgentSignInRequired => "agent_sign_in_required",
+            Self::AgentStartupDeadline => "agent_startup_deadline",
+            Self::AgentExited(_) => "agent_exited",
+            Self::AgentOperationFailed => "agent_operation_failed",
+            Self::SandboxUnavailable => "sandbox_unavailable",
+            Self::EnvironmentNotConfigured => "environment_not_configured",
+            Self::EnvironmentUnavailable => "environment_unavailable",
+            Self::ModelUnavailable => "model_unavailable",
+            Self::ModelNotOfferedByProvider => "model_not_offered_by_provider",
+            Self::ApprovalModeUnavailable => "approval_mode_unavailable",
+            Self::ApprovalModeUncertain => "approval_mode_uncertain",
+            Self::ApprovalRequestConflict => "approval_request_conflict",
+            Self::ModelChangeUncertain => "model_change_uncertain",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::AgentExited(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for ConversationStartFreshError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversations_not_configured" => Some(Self::ConversationsNotConfigured),
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "conversation_deleted" => Some(Self::ConversationDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "conversation_state_unreadable" => Some(Self::ConversationStateUnreadable),
+            "conversation_storage_unavailable" => Some(Self::ConversationStorageUnavailable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            "conversation_capacity" => Some(Self::ConversationCapacity),
+            "conversation_closed" => Some(Self::ConversationClosed),
+            "conversation_configuration_changed" => Some(Self::ConversationConfigurationChanged),
+            "audit_unavailable" => Some(Self::AuditUnavailable),
+            "context_not_restored" => Some(Self::ContextNotRestored),
+            "agent_not_configured" => Some(Self::AgentNotConfigured),
+            "agent_unsupported" => Some(Self::AgentUnsupported),
+            "agent_unavailable" => Some(Self::AgentUnavailable),
+            "agent_sign_in_required" => Some(Self::AgentSignInRequired),
+            "agent_startup_deadline" => Some(Self::AgentStartupDeadline),
+            "agent_exited" => Some(Self::AgentExited(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "agent_operation_failed" => Some(Self::AgentOperationFailed),
+            "sandbox_unavailable" => Some(Self::SandboxUnavailable),
+            "environment_not_configured" => Some(Self::EnvironmentNotConfigured),
+            "environment_unavailable" => Some(Self::EnvironmentUnavailable),
+            "model_unavailable" => Some(Self::ModelUnavailable),
+            "model_not_offered_by_provider" => Some(Self::ModelNotOfferedByProvider),
+            "approval_mode_unavailable" => Some(Self::ApprovalModeUnavailable),
+            "approval_mode_uncertain" => Some(Self::ApprovalModeUncertain),
+            "approval_request_conflict" => Some(Self::ApprovalRequestConflict),
+            "model_change_uncertain" => Some(Self::ModelChangeUncertain),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationResetSandboxError {
+    ConversationsNotConfigured,
+    ConversationNotFound,
+    ConversationDeleted,
+    CapabilitiesRefused,
+    ConversationStateUnreadable,
+    ConversationStorageUnavailable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+    AgentUnsupported,
+    SandboxResetDenied,
+    EnvironmentNotConfigured,
+    TurnRunning,
+    ConversationConfigurationChanged,
+}
+impl ErrorCode for ConversationResetSandboxError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::ConversationStateUnreadable => "conversation_state_unreadable",
+            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+            Self::AgentUnsupported => "agent_unsupported",
+            Self::SandboxResetDenied => "sandbox_reset_denied",
+            Self::EnvironmentNotConfigured => "environment_not_configured",
+            Self::TurnRunning => "turn_running",
+            Self::ConversationConfigurationChanged => "conversation_configuration_changed",
+        }
+    }
+}
+impl ReadBack for ConversationResetSandboxError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversations_not_configured" => Some(Self::ConversationsNotConfigured),
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "conversation_deleted" => Some(Self::ConversationDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "conversation_state_unreadable" => Some(Self::ConversationStateUnreadable),
+            "conversation_storage_unavailable" => Some(Self::ConversationStorageUnavailable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            "agent_unsupported" => Some(Self::AgentUnsupported),
+            "sandbox_reset_denied" => Some(Self::SandboxResetDenied),
+            "environment_not_configured" => Some(Self::EnvironmentNotConfigured),
+            "turn_running" => Some(Self::TurnRunning),
+            "conversation_configuration_changed" => Some(Self::ConversationConfigurationChanged),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VoiceStatusError {
     VoiceNotConfigured,
@@ -1220,6 +2095,23 @@ impl ErrorCode for VoiceStartCallError {
         }
     }
 }
+impl ReadBack for VoiceStartCallError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "voice_not_configured" => Some(Self::VoiceNotConfigured),
+            "conversations_not_configured" => Some(Self::ConversationsNotConfigured),
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "conversation_deleted" => Some(Self::ConversationDeleted),
+            "vault_locked" => Some(Self::VaultLocked),
+            "voice_key_missing" => Some(Self::VoiceKeyMissing),
+            "voice_key_rejected" => Some(Self::VoiceKeyRejected),
+            "voice_unreachable" => Some(Self::VoiceUnreachable),
+            "voice_storage_unavailable" => Some(Self::VoiceStorageUnavailable),
+            "voice_audit_unavailable" => Some(Self::VoiceAuditUnavailable),
+            _ => None,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VoiceReadError {
@@ -1239,6 +2131,19 @@ impl ErrorCode for VoiceReadError {
             Self::ConversationDeleted => "conversation_deleted",
             Self::DecisionNotWaiting => "decision_not_waiting",
             Self::VoiceAuditUnavailable => "voice_audit_unavailable",
+        }
+    }
+}
+impl ReadBack for VoiceReadError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "voice_not_configured" => Some(Self::VoiceNotConfigured),
+            "voice_grant_unknown" => Some(Self::VoiceGrantUnknown),
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "conversation_deleted" => Some(Self::ConversationDeleted),
+            "decision_not_waiting" => Some(Self::DecisionNotWaiting),
+            "voice_audit_unavailable" => Some(Self::VoiceAuditUnavailable),
+            _ => None,
         }
     }
 }
@@ -2514,10 +3419,10 @@ impl Method for ConversationRemove {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("sessions.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(363000));
     type Params = dto::ConversationRemoveParams;
     type Answer = dto::ConversationMutationResult;
-    type Error = UnlistedCode;
+    type Error = ConversationRemoveError;
 }
 pub struct ConversationStop;
 impl Method for ConversationStop {
@@ -2624,10 +3529,10 @@ impl Method for ConversationClose {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("sessions.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(363000));
     type Params = dto::ConversationCloseParams;
     type Answer = dto::ConversationMutationResult;
-    type Error = UnlistedCode;
+    type Error = ConversationCloseError;
 }
 pub struct ConversationArchive;
 impl Method for ConversationArchive {
@@ -2811,10 +3716,10 @@ impl Method for ConversationReorder {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("sessions.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(363000));
     type Params = dto::ConversationReorderParams;
     type Answer = dto::ConversationReorderResult;
-    type Error = UnlistedCode;
+    type Error = ConversationReorderError;
 }
 pub struct ArtifactRead;
 impl Method for ArtifactRead {
@@ -3240,10 +4145,13 @@ impl Method for ConversationSetApprovalMode {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sessions.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(363000));
     type Params = dto::ConversationSetApprovalModeParams;
     type Answer = dto::ConversationSetApprovalModeResult;
-    type Error = UnlistedCode;
+    type Error = WithDetails<
+        ConversationSetApprovalModeError,
+        dto::ConversationPermissionAnswerErrorDetails,
+    >;
 }
 pub struct ConversationSetUsageLimitAutoContinue;
 impl Method for ConversationSetUsageLimitAutoContinue {
@@ -4439,10 +5347,10 @@ impl Method for ConversationSetModel {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sessions.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(363000));
     type Params = dto::ConversationSetModelParams;
     type Answer = dto::ConversationSetModelResult;
-    type Error = UnlistedCode;
+    type Error = WithDetails<ConversationSetModelError, dto::ConversationSelectionErrorDetails>;
 }
 pub struct ConversationSwitchAgent;
 impl Method for ConversationSwitchAgent {
@@ -4450,10 +5358,10 @@ impl Method for ConversationSwitchAgent {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sessions.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(363000));
     type Params = dto::ConversationSwitchAgentParams;
     type Answer = dto::ConversationSwitchAgentResult;
-    type Error = UnlistedCode;
+    type Error = WithDetails<ConversationSwitchAgentError, dto::ConversationSelectionErrorDetails>;
 }
 pub struct ConversationStartFresh;
 impl Method for ConversationStartFresh {
@@ -4461,10 +5369,10 @@ impl Method for ConversationStartFresh {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sessions.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(363000));
     type Params = dto::ConversationStartFreshParams;
     type Answer = dto::ConversationMutationResult;
-    type Error = UnlistedCode;
+    type Error = ConversationStartFreshError;
 }
 pub struct ConversationFork;
 impl Method for ConversationFork {
@@ -4905,7 +5813,7 @@ impl Method for ConversationResetSandbox {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ConversationResetSandboxParams;
     type Answer = dto::ConversationResetSandboxResult;
-    type Error = UnlistedCode;
+    type Error = ConversationResetSandboxError;
 }
 pub struct VoiceStatus;
 impl Method for VoiceStatus {

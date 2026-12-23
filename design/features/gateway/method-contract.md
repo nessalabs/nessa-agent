@@ -106,8 +106,8 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: only-a-changes-own-id
 - **CONTRACT-017**: A refusal because the revision moved says the revision there is now, in its type.
   Required scenarios: a-moved-revision-says-the-new-one, details-are-declared
-- **CONTRACT-018**: A method that lists its errors has a type with exactly those codes, on both sides. A shared refusal, or a code outside its handler's enums, is not accepted there. When every method of an enum has its list, each code of the enum is on one of them.
-  Required scenarios: only-its-own-codes, both-sides-have-the-codes, no-codes-of-its-own, every-code-is-given, two-codes-one-name
+- **CONTRACT-018**: A method that lists its errors has a type with exactly those codes, on both sides. A shared refusal, or a code outside its handler's enums, is not accepted there. When every method of an enum has its list, each code of the enum is on one of them. Codes that several methods meet for one reason, such as opening a chat, are written once as a group that each of them lists.
+  Required scenarios: only-its-own-codes, codes-in-a-group, both-sides-have-the-codes, no-codes-of-its-own, every-code-is-given, two-codes-one-name
 - **CONTRACT-019**: Every refusal on the wire says `applied`: `no` when nothing happened, `unknown` when it may have. One that nobody says it of is `unknown`.
   Required scenarios: a-refusal-says-whether-it-may-have-happened, the-schema-spells-the-same-two-answers
 - **CONTRACT-020**: What a refusal says follows [GWCALL-002](gateway-call.md): `no` when the method changes nothing, when its handler was not reached, or when the handler knows; `unknown` otherwise. It holds the same for a person, for an installed app, for a visitor and for the bridge to a person's own gateway. A call made before signing in did nothing; a refused sign-in is `unknown`.
@@ -116,11 +116,14 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: what-a-code-says-is-in-its-type, details-may-be-missing, one-code-of-two-enums, details-are-flat, details-of-a-code-nobody-gives-are-refused
 - **CONTRACT-022**: How long the gateway may work on a call is said once for each method, in `method-facts.json`, and a method that says nothing has the ordinary time. The gateway's one way in stops waiting then, and every client that reads the table waits that long and the travel time, so an answer the gateway still gives is not missed. A limit that somebody else owns, such as a chat's deletion, is named there and not written again. A call's params may decide it. A method whose work is stopped at the limit must say one.
   Required scenarios: a-limit-with-an-owner-is-named, only-a-real-limit, both-sides-have-the-limits, the-params-decide, the-way-in-waits-for-the-methods-own-limit, a-client-waits-longer-than-the-gateway-works, nessa-call-waits-as-long-as-the-method-says
+- **CONTRACT-025**: A method that may say one more thing beside any of its reasons, such as that the chosen model was not taken, names that shape once, as `anyErrorDetails` in its row. Its error type holds it as an option, and it goes before what the reason says itself. It may stand beside a refusal every method shares too.
+  Required scenarios: details-beside-any-reason, beside-listed-errors-only
 
 ## Checks
 
 | Rule | Check |
 | --- | --- |
+| CONTRACT-025 | `crates/nessa-product-values/tests/values.rs`, `scripts/product-protocol/method-facts.test.mjs` |
 | CONTRACT-006, 010 to 018, 021 | `scripts/product-protocol/method-facts.test.mjs` |
 | CONTRACT-001, 006, 007, 008, 010 | `scripts/product-protocol/method-types.test.mjs` |
 | CONTRACT-001, 002 | `crates/nessa-protocol/tests/product_methods.rs` |

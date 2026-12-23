@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_conversation::application::AccessAction;
 use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::{Applied, Method, SharedRefusal};
+use nessa_product_values::{Method, SharedRefusal};
 use nessa_protocol::product::generated::{
     ConversationArchiveParams, ConversationDeleteParams, ConversationMutationResult,
     ConversationRenameParams,
@@ -13,20 +13,11 @@ use nessa_protocol::product::methods::{
 };
 use nessa_session_view::domain::ConversationTitle;
 
-use super::{Failed, UpkeepArea};
+use super::UpkeepArea;
 use crate::door::open;
+use crate::failed::Failed;
 
 type Changed = Result<ConversationMutationResult, Refused<UnlistedCode>>;
-
-impl From<Failed> for Refused<UnlistedCode> {
-    fn from(Failed { code, applied }: Failed) -> Self {
-        let code = UnlistedCode(code.as_str());
-        match applied {
-            Applied::No => Self::Because(code),
-            Applied::Unknown => Self::Unknown(code),
-        }
-    }
-}
 
 fn answer(request_id: String, changed: Result<bool, Failed>) -> Changed {
     Ok(ConversationMutationResult {

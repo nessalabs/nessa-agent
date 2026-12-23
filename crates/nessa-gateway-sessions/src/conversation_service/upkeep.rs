@@ -1,23 +1,15 @@
 use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
-use nessa_conversation::application::{ConversationError, ConversationService};
-use nessa_conversation::refused_command::applied;
-use nessa_product_values::Applied;
+use nessa_conversation::application::ConversationService;
 use nessa_protocol::product::generated::ProductMethod;
 use nessa_session_view::domain::ConversationTitle;
 
-use super::told;
+use super::{not_changed, not_read};
 use crate::door::Opened;
-use crate::upkeep::{ChatUpkeep, Failed};
+use crate::failed::Failed;
+use crate::upkeep::ChatUpkeep;
 
 pub struct ServiceUpkeep(pub ConversationService);
-
-fn failed(command: ProductMethod, error: &ConversationError) -> Failed {
-    Failed {
-        code: told(command.as_str(), error),
-        applied: applied(command, error),
-    }
-}
 
 #[async_trait]
 impl ChatUpkeep for ServiceUpkeep {
@@ -25,7 +17,7 @@ impl ChatUpkeep for ServiceUpkeep {
         self.0
             .rename(chat.chat, chat.acting, title)
             .await
-            .map_err(|error| failed(ProductMethod::ConversationRename, &error))
+            .map_err(not_changed(ProductMethod::ConversationRename))
     }
 
     async fn archive(&self, chat: Opened, archived: bool) -> Result<bool, Failed> {
@@ -37,42 +29,30 @@ impl ChatUpkeep for ServiceUpkeep {
         self.0
             .archive(chat.chat, chat.acting, archived)
             .await
-            .map_err(|error| failed(command, &error))
+            .map_err(not_changed(command))
     }
 
     async fn delete(&self, chat: Opened, artifacts: ChatArtifacts) -> Result<bool, Failed> {
-        chat.acting.actor().map_err(|error| Failed {
-            code: told(ProductMethod::ConversationDelete.as_str(), &error),
-            applied: Applied::No,
-        })?;
+        let actor = chat.acting.actor();
+        actor.map_err(not_read(ProductMethod::ConversationDelete))?;
         self.0
             .delete_with(chat.chat, chat.acting, artifacts)
             .await
-            .map_err(|error| failed(ProductMethod::ConversationDelete, &error))
+            .map_err(not_changed(ProductMethod::ConversationDelete))
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use nessa_conversation::application::ConversationError;
+    use nessa_product_values::Applied;
+
     use super::*;
 
     #[test]
     fn spec_sessarea_003_late_bad_request() {
-        assert_eq!(
-            failed(
-                ProductMethod::ConversationDelete,
-                &ConversationError::InvalidInput
-            )
-            .applied,
-            Applied::Unknown
-        );
-        assert_eq!(
-            failed(
-                ProductMethod::ConversationDelete,
-                &ConversationError::NotFound
-            )
-            .applied,
-            Applied::No
-        );
+        let refused = |error| not_changed(ProductMethod::ConversationDelete)(error).applied;
+        assert_eq!(refused(ConversationError::InvalidInput), Applied::Unknown);
+        assert_eq!(refused(ConversationError::NotFound), Applied::No);
     }
 }

@@ -7,8 +7,15 @@ use nessa_gateway_frame::{Handle, Refused};
 use nessa_gateway_sessions::{
     voice::application::VoiceCalls, CallDoor, ChatDoor, Opened, SessionsArea, Shut,
 };
-use nessa_protocol::product::generated::{ConversationDeleteParams, ConversationMutationResult};
-use nessa_protocol::product::methods::{ConversationDelete, UnlistedCode};
+use nessa_product_values::Method;
+use nessa_protocol::product::generated::{
+    ConversationCloseParams, ConversationDeleteParams, ConversationMutationResult,
+    ConversationSetModelParams, ConversationSetModelResult,
+};
+use nessa_protocol::product::methods::{
+    ConversationClose, ConversationCloseError, ConversationDelete, ConversationSetModel,
+    UnlistedCode,
+};
 
 use super::*;
 use crate::conversation::application::PermissionRuleCatalog;
@@ -88,6 +95,44 @@ pub(crate) async fn delete_chat(
     };
     Handle::<ConversationDelete>::handle(
         &area(state, None).upkeep(),
+        &owner(session.clone()),
+        params,
+    )
+    .await
+}
+
+pub(crate) async fn close_chat(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    chat: &str,
+    request_id: &str,
+) -> Result<ConversationMutationResult, Refused<ConversationCloseError>> {
+    let params = ConversationCloseParams {
+        conversation_id: chat.to_owned(),
+        request_id: request_id.to_owned(),
+    };
+    Handle::<ConversationClose>::handle(
+        &area(state, None).running(),
+        &owner(session.clone()),
+        params,
+    )
+    .await
+}
+
+pub(crate) async fn set_model(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    chat: &str,
+    request_id: &str,
+) -> Result<ConversationSetModelResult, Refused<<ConversationSetModel as Method>::Error>> {
+    let params = ConversationSetModelParams {
+        conversation_id: chat.to_owned(),
+        request_id: request_id.to_owned(),
+        model: "second-model".to_owned(),
+        agent: None,
+    };
+    Handle::<ConversationSetModel>::handle(
+        &area(state, None).running(),
         &owner(session.clone()),
         params,
     )

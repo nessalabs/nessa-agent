@@ -564,16 +564,6 @@ async fn dispatch(
             | ProductMethod::ChangesFile
             | ProductMethod::ChangesGuideRead
             | ProductMethod::ChangesGuideSet => super::changes::dispatch(state, app, frame).await,
-            ProductMethod::ProjectRules => {
-                super::conversation::dispatch_from(
-                    state,
-                    app,
-                    frame,
-                    Initiation::owner(),
-                    Some(client),
-                )
-                .await
-            }
             _ => super::channel::dispatch(state, app, frame).await,
         },
         AppRightGroup::Usage if method == ProductMethod::UsageSummary => {

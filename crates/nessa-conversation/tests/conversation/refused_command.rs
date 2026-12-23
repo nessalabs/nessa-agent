@@ -7,7 +7,7 @@ use nessa_product_values::Applied;
 use nessa_protocol::product::generated::ProductMethod;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 
-const CHAT_CHANGES: [ProductMethod; 21] = [
+const CHAT_CHANGES: [ProductMethod; 28] = [
     ProductMethod::ConversationCreate,
     ProductMethod::ConversationFork,
     ProductMethod::ConversationSend,
@@ -17,6 +17,7 @@ const CHAT_CHANGES: [ProductMethod; 21] = [
     ProductMethod::ConversationSwitchAgent,
     ProductMethod::ConversationSetApprovalMode,
     ProductMethod::ConversationStartFresh,
+    ProductMethod::ConversationResetSandbox,
     ProductMethod::ConversationReorder,
     ProductMethod::ConversationRemove,
     ProductMethod::ConversationAnswer,
@@ -29,6 +30,12 @@ const CHAT_CHANGES: [ProductMethod; 21] = [
     ProductMethod::ConversationUnarchive,
     ProductMethod::ConversationShare,
     ProductMethod::ConversationDelete,
+    ProductMethod::ConversationPauseAutoPick,
+    ProductMethod::DecisionExplain,
+    ProductMethod::DecisionSetHelper,
+    ProductMethod::DecisionShowAnyway,
+    ProductMethod::DecisionForgetNote,
+    ProductMethod::RuleChange,
 ];
 
 fn certain(error: &ConversationError) -> Vec<ProductMethod> {
@@ -61,6 +68,27 @@ fn spec_sessarea_016_refused_before_the_work() {
         all_but(&[ProductMethod::ConversationDelete])
     );
     assert_eq!(certain(&ConversationError::NotFound), CHAT_CHANGES);
+    for error in [
+        ConversationError::AskNotSettled,
+        ConversationError::ExplainWindowExpired,
+        ConversationError::AskNotReturned,
+        ConversationError::RuleNotFound,
+        ConversationError::RuleStale,
+        ConversationError::RuleLimitReached,
+        ConversationError::RuleQuestionNotAllowed,
+        ConversationError::ChannelNotFound,
+        ConversationError::ModelUnavailable,
+    ] {
+        assert_eq!(certain(&error), not_those, "{error:?}");
+    }
+    assert_eq!(
+        certain(&ConversationError::AskChanged),
+        [
+            ProductMethod::ConversationSend,
+            ProductMethod::ConversationSteer,
+            ProductMethod::DecisionShowAnyway,
+        ]
+    );
 }
 
 #[test]
@@ -142,12 +170,17 @@ fn spec_sessarea_016_said_by_the_work_itself() {
 }
 
 #[test]
+fn spec_sessarea_016_an_old_lease_resets_no_sandbox() {
+    assert_eq!(
+        certain(&ConversationError::RevisionChanged),
+        [ProductMethod::ConversationResetSandbox]
+    );
+}
+
+#[test]
 fn spec_sessarea_016_a_method_that_is_not_listed_cannot_tell() {
     assert_eq!(
-        applied(
-            ProductMethod::ConversationResetSandbox,
-            &ConversationError::NotFound
-        ),
+        applied(ProductMethod::GroupCreate, &ConversationError::NotFound),
         Applied::Unknown
     );
 }

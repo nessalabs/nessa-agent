@@ -2,6 +2,7 @@
   "timeLimits": { "ordinarySeconds": 25, "travelSeconds": 5 },
   "sharedErrorDetails": { "revision_moved": "GroupRevisionConflictDetails" },
   "errorDetails": {
+    "agent_exited": { "shape": "ConversationAgentExit", "always": false },
     "app_record_conflict": { "shape": "AppRecordConflict", "always": true },
     "enterprise_refused": { "shape": "EnterpriseRefusedDetails", "always": true },
     "mcp_servers_invalid": { "shape": "McpServersInvalidDetails", "always": true },
@@ -26,6 +27,41 @@
       "always": true
     },
     "mcp_server_remote_error": { "shape": "McpRemoteErrorDetails", "always": false }
+  },
+  "errorGroups": {
+    "reachingAChat": [
+      "conversations_not_configured",
+      "conversation_not_found",
+      "conversation_deleted",
+      "capabilities_refused",
+      "conversation_state_unreadable",
+      "conversation_storage_unavailable",
+      "deferred_source_unavailable",
+      "deferred_source_changed"
+    ],
+    "openingAChat": [
+      "conversation_capacity",
+      "conversation_closed",
+      "conversation_configuration_changed",
+      "audit_unavailable",
+      "context_not_restored",
+      "agent_not_configured",
+      "agent_unsupported",
+      "agent_unavailable",
+      "agent_sign_in_required",
+      "agent_startup_deadline",
+      "agent_exited",
+      "agent_operation_failed",
+      "sandbox_unavailable",
+      "environment_not_configured",
+      "environment_unavailable",
+      "model_unavailable",
+      "model_not_offered_by_provider",
+      "approval_mode_unavailable",
+      "approval_mode_uncertain",
+      "approval_request_conflict",
+      "model_change_uncertain"
+    ]
   },
   "methods": {
     "session.authenticate": { "changes": true, "repeat": "once" },
@@ -274,7 +310,12 @@
       "repeat": "once",
       "answeredWithin": "workspaceStart"
     },
-    "conversation.remove": { "changes": true, "repeat": "once" },
+    "conversation.remove": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [{ "group": "reachingAChat" }, { "group": "openingAChat" }],
+      "answeredWithin": "workspaceStart"
+    },
     "conversation.stop": { "changes": true, "repeat": "once" },
     "conversation.receipt": { "changes": false, "repeat": "safe" },
     "conversation.message": {
@@ -290,7 +331,16 @@
     "conversation.questionReview": { "changes": false, "repeat": "safe" },
     "conversation.answerQuestion": { "changes": true, "repeat": "once" },
     "conversation.cancel": { "changes": true, "repeat": "once" },
-    "conversation.close": { "changes": true, "repeat": "once" },
+    "conversation.close": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        { "group": "reachingAChat" },
+        { "group": "openingAChat" },
+        "attachment_cleanup_unavailable"
+      ],
+      "answeredWithin": "workspaceStart"
+    },
     "conversation.archive": { "changes": true, "repeat": "once" },
     "conversation.unarchive": { "changes": true, "repeat": "once" },
     "conversation.rename": { "changes": true, "repeat": "once" },
@@ -312,7 +362,16 @@
       "ends": "conversationId",
       "answeredWithin": "chatDeletion"
     },
-    "conversation.reorder": { "changes": true, "repeat": "once" },
+    "conversation.reorder": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        { "group": "reachingAChat" },
+        { "group": "openingAChat" },
+        "submission_unresolved"
+      ],
+      "answeredWithin": "workspaceStart"
+    },
     "artifact.read": { "changes": false, "repeat": "safe" },
     "artifact.get": { "changes": false, "repeat": "safe" },
     "artifact.versions": { "changes": false, "repeat": "safe" },
@@ -407,7 +466,18 @@
     "agents.recheckRuntimes": { "changes": true, "repeat": "once" },
     "agents.setExecutablePath": { "changes": true, "repeat": "once" },
     "agents.setEnabled": { "changes": true, "repeat": "once" },
-    "conversation.setApprovalMode": { "changes": true, "repeat": "once" },
+    "conversation.setApprovalMode": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        { "group": "reachingAChat" },
+        { "group": "openingAChat" },
+        "approval_mode_not_applied",
+        "model_change_not_applied"
+      ],
+      "answeredWithin": "workspaceStart",
+      "anyErrorDetails": "ConversationPermissionAnswerErrorDetails"
+    },
     "conversation.setUsageLimitAutoContinue": { "changes": true, "repeat": "once" },
     "conversation.catalogueHead": {
       "changes": false,
@@ -776,9 +846,39 @@
       "repeat": "safe",
       "answeredWithin": "passiveRead"
     },
-    "conversation.setModel": { "changes": true, "repeat": "once" },
-    "conversation.switchAgent": { "changes": true, "repeat": "once" },
-    "conversation.startFresh": { "changes": true, "repeat": "once" },
+    "conversation.setModel": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        { "group": "reachingAChat" },
+        { "group": "openingAChat" },
+        "selection_changed",
+        "model_change_not_applied",
+        "turn_running",
+        "profile_not_usable"
+      ],
+      "anyErrorDetails": "ConversationSelectionErrorDetails",
+      "answeredWithin": "workspaceStart"
+    },
+    "conversation.switchAgent": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        { "group": "reachingAChat" },
+        { "group": "openingAChat" },
+        "model_change_not_applied",
+        "turn_running",
+        "profile_not_usable"
+      ],
+      "anyErrorDetails": "ConversationSelectionErrorDetails",
+      "answeredWithin": "workspaceStart"
+    },
+    "conversation.startFresh": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [{ "group": "reachingAChat" }, { "group": "openingAChat" }],
+      "answeredWithin": "workspaceStart"
+    },
     "conversation.fork": { "changes": true, "repeat": "once" },
     "vault.status": { "changes": false, "repeat": "safe" },
     "vault.setup": { "changes": true, "repeat": "once" },
@@ -826,7 +926,18 @@
       "repeat": "once",
       "requestIdOf": "the frozen capture that conversation.webhook.cursor answered with"
     },
-    "conversation.resetSandbox": { "changes": true, "repeat": "once" },
+    "conversation.resetSandbox": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        { "group": "reachingAChat" },
+        "agent_unsupported",
+        "sandbox_reset_denied",
+        "environment_not_configured",
+        "turn_running",
+        "conversation_configuration_changed"
+      ]
+    },
     "voice.status": {
       "changes": false,
       "repeat": "safe",

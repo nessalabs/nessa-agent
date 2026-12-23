@@ -346,6 +346,7 @@ async fn gateway_child() {
         )
         .with_catalogue_source(source)
         .with_conversations(Arc::new(service));
+    state = crate::product::chat_access::tests::with_sessions_area(&state);
     let capacity = state.admission.record_reads().clone();
     let (commands, mut received) = tokio::sync::mpsc::channel::<Value>(8);
     std::thread::spawn(move || {
