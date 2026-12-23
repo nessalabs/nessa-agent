@@ -1,7 +1,7 @@
 //! Admission and full storage shutdown share one owner.
 
-use nessa_agent_engine::agent_execution::caller_wake::contain_caller_wake;
-use nessa_agent_engine::agent_execution::sessions::{StorageError, StorageShutdownFailure};
+use nessa_agent_ports::agent_execution::caller_wake::contain_caller_wake;
+use nessa_agent_ports::agent_execution::sessions::{StorageError, StorageShutdownFailure};
 use std::{
     collections::HashSet,
     sync::{Arc, Mutex, PoisonError},

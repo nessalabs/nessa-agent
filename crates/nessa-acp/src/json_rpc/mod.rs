@@ -17,7 +17,7 @@ mod transport;
 pub(crate) use envelope::{
     notification, parse_within, request, success, unsupported, Envelope, RpcError, RpcId,
 };
-pub(crate) use nessa_agent_engine::{
+pub(crate) use nessa_agent_ports::{
     agent_execution::provider_fields::protocol, bounded_json::json_fits,
 };
 pub(crate) use transport::{encode, large_frame_allowance, send_encoded, write_allowance, Reader};

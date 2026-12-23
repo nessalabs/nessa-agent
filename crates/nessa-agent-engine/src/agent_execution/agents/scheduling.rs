@@ -17,8 +17,8 @@ use crate::agent_execution::{
     },
     permissions::ActionContext,
     providers::{
-        validate_configured_input, AgentProvider, CloseOutcome, ProviderOperationFailure,
-        ProviderOperationStage, ProviderSessionState, SessionCloseRequest, SteeringOutcome,
+        AgentProvider, CloseOutcome, ProviderOperationFailure, ProviderOperationStage,
+        ProviderSessionState, SessionCloseRequest, SteeringOutcome,
     },
     sessions::{
         InvocationSchedulingEvent, NoteCandidates, NoteIntake, SteeringFailure, StorageError,
@@ -29,6 +29,9 @@ use nessa_agent_domain::agent_execution::executions::{
     ExecutionId, ExecutionOutcome, InvocationKind, InvocationQueue, InvocationStage, QueueMutation,
     QueueOrderChange, QueueOrderError, QueueRemovalCause, SchedulingCause, SchedulingInitiator,
     SchedulingTransition,
+};
+use nessa_agent_ports::runner::{
+    admitted_with, validate_configured_input, ProviderSessionControls as _,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -1018,17 +1021,18 @@ impl Agent {
         let notice = submitter.admission.clone();
         let receipt =
             Self::accept_pending(&mut scheduler, input, submitter, index, kind, None, work);
-        let audit_record = ExecutionAuditRecord::QueueAdmitted(
+        let audit_record = ExecutionAuditRecord::QueueAdmitted(admitted_with(
             QueueAdmissionRecord::submitted(
                 self.inner.manager.id().clone(),
                 id.clone(),
                 mode,
                 audit_actor.clone(),
-            )
-            .with_approval_context(approval_mode, admission_generation)
-            .with_effort_level(effort_level)
-            .with_model(self.provider_identity()),
-        );
+            ),
+            approval_mode,
+            admission_generation,
+            effort_level,
+            self.provider_identity(),
+        ));
         let audit = self
             .record_scheduling_audit(audit_record, "queue_admission")
             .await
@@ -1855,17 +1859,18 @@ impl Agent {
                     target,
                     work_owner.take().expect("admitted steering owner"),
                 );
-                let audit_record = ExecutionAuditRecord::QueueAdmitted(
+                let audit_record = ExecutionAuditRecord::QueueAdmitted(admitted_with(
                     QueueAdmissionRecord::submitted(
                         self.inner.manager.id().clone(),
                         id.clone(),
                         SubmissionMode::Steering,
                         audit_actor.clone(),
-                    )
-                    .with_approval_context(configured.approval_mode(), admission_generation)
-                    .with_effort_level(effort_level)
-                    .with_model(configured.identity()),
-                );
+                    ),
+                    configured.approval_mode(),
+                    admission_generation,
+                    effort_level,
+                    configured.identity(),
+                ));
                 let audit = self
                     .record_scheduling_audit(audit_record, "steering_queue_admission")
                     .await

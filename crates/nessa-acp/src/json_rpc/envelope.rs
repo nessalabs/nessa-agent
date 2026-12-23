@@ -1,5 +1,5 @@
 use super::protocol;
-use nessa_agent_engine::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use serde::{
     de::{DeserializeSeed, Error, MapAccess, SeqAccess, Visitor},
     Deserialize, Deserializer,

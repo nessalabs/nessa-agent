@@ -378,6 +378,82 @@ describe("the calls a plugin's page has by topic", () => {
       expect(nessa.refusal(cause)).toBe("app_record_conflict")
     },
   )
+
+  describe("when the plugin's session with the gateway closes", () => {
+    const lost = { code: "app_session_closed", applied: "unknown" }
+    const unsent = { code: "app_session_closed", applied: "no" }
+
+    it("[PAGECLIENT-010|test|lost-read-asked-again] ask again for a read, as a new call", async () => {
+      const { nessa, said, answer, refuse } = page()
+      const listed = {
+        records: [],
+        cursor: { revision: 0, deletions: 0 },
+        more: false,
+        restarted: false,
+      }
+      const read = nessa.client.records.list()
+      refuse(0, lost)
+      expect(said).toHaveLength(2)
+      expect(said[1]?.params).toEqual(said[0]?.params)
+      expect(said[1]?.id).not.toBe(said[0]?.id)
+      answer(1, listed)
+      await expect(read).resolves.toEqual(listed)
+    })
+
+    it("[PAGECLIENT-010|test|remembered-keeps-its-id] ask again for a change the gateway remembers, under its first request ID", async () => {
+      const { nessa, said, refuse } = page()
+      const sent = failed(
+        nessa.client.sessions.send({
+          conversationId: chat,
+          executionId: chat,
+          text: "Hello",
+          attachments: [],
+          files: [],
+        }),
+      )
+      refuse(0, lost)
+      expect(said[1]?.params).toEqual(said[0]?.params)
+      refuse(1, { code: "conversation_not_found", applied: "no" })
+      expect(await sent).toMatchObject({ name: "Refusal", applied: "unknown" })
+    })
+
+    it("[PAGECLIENT-010|test|other-change-asked-once] do not ask again for any other change, and say it may have happened", async () => {
+      const { nessa, said, refuse } = page()
+      const write = failed(nessa.client.records.set({ key: "a", json: "1" }))
+      refuse(0, lost)
+      const cause = await write
+      expect(cause).toMatchObject({
+        name: "CallFailed",
+        reason: "lost",
+        applied: "unknown",
+      })
+      expect(nessa.refusal(cause)).toBe("app_session_closed")
+      expect(said).toHaveLength(1)
+    })
+
+    it("[PAGECLIENT-010|test|never-sent-fails-at-once] fail at once when the first was never sent on", async () => {
+      const { nessa, said, refuse } = page()
+      const read = failed(nessa.client.records.list())
+      refuse(0, unsent)
+      const cause = await read
+      expect(cause).toMatchObject({ reason: "not_connected", applied: "no" })
+      expect(nessa.refusal(cause)).toBe("app_session_closed")
+      expect(said).toHaveLength(1)
+    })
+
+    it.each([[lost], [unsent]])(
+      "[PAGECLIENT-010|test|asks-end] stop after three, also told %o",
+      async (told) => {
+        const { nessa, said, refuse } = page()
+        const read = failed(nessa.client.records.list())
+        refuse(0, lost)
+        refuse(1, told)
+        refuse(2, told)
+        expect(await read).toMatchObject({ reason: "lost", applied: "no" })
+        expect(said).toHaveLength(3)
+      },
+    )
+  })
 })
 
 lastingConnectionContract("The page's connection", () => {

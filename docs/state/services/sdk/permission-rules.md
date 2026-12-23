@@ -8,7 +8,7 @@ summary: "One host-authorized remembered choice atomically commits its rule and
   retains the rule."
 parent: sdk
 sources:
-  - crates/nessa-agent-engine/src/agent_execution/permissions/rules.rs
+  - crates/nessa-agent-ports/src/agent_execution/permissions/rules.rs
   - crates/nessa-acp/src/executions/worker.rs
   - crates/nessa-acp/tests/acp/contracts/permissions/answers.rs
 diagramLinks: {}

@@ -5,9 +5,9 @@ use crate::domain::{
     override_sha256, CatalogSource, CliVersion, OverrideState, PriceBook, RuntimeRules,
     RuntimeRulesError, RuntimeTightening,
 };
-use nessa_agent_engine::dto::ModelMetadataDto;
-use nessa_agent_engine::model_metadata_json::CatalogDocument;
 use nessa_agent_launch::spec::EgressProvider;
+use nessa_agent_ports::dto::ModelMetadataDto;
+use nessa_agent_ports::model_metadata_json::CatalogDocument;
 use nessa_model_egress::infrastructure::price_book;
 use nessa_types::agents::runtimes::CatalogRevision;
 use nessa_types::agents::StandardAcpFacts;

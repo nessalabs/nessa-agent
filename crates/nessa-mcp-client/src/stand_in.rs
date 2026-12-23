@@ -17,8 +17,8 @@ use super::connection::{Connection, Reply};
 use super::framing::{self, Frames, MAX_FRAME_BYTES};
 use super::{wire, McpError};
 use nessa_agent_domain::agent_execution::tools::ToolCallId;
-use nessa_agent_engine::agent_execution::mcp_servers::{structured_result, ForwardedResults};
-use nessa_agent_engine::agent_execution::provider_fields::identifier;
+use nessa_agent_ports::agent_execution::mcp_servers::{structured_result, ForwardedResults};
+use nessa_agent_ports::agent_execution::provider_fields::identifier;
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,

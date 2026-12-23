@@ -7,12 +7,12 @@ use crate::agent_execution::{
         StorageFuture,
     },
 };
-use crate::in_memory_storage::InMemoryStorage;
 use nessa_agent_domain::agent_execution::{
     executions::{Initiation, InvocationKind, InvocationStage, MessageChunk},
     prompts::{PromptText, UserMessage},
     sessions::ExecutionSessionId,
 };
+use nessa_session_store::InMemoryStorage;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::{Barrier, Semaphore};
 

@@ -63,9 +63,9 @@ use crate::{
     profile::AcpProfile,
 };
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
-use nessa_agent_engine::agent_execution::agents::AgentError;
-use nessa_agent_engine::agent_execution::providers::{ProviderCleanup, ReportedVersion};
-use nessa_agent_engine::clock::ClockInstant;
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::providers::{ProviderCleanup, ReportedVersion};
+use nessa_agent_ports::clock::ClockInstant;
 use nessa_timer::clock::timeout;
 use serde_json::{json, Value};
 use std::sync::{
@@ -90,7 +90,7 @@ pub(crate) enum AcpSessionDeletion {
 
 /// Launch the agent, ask it to delete `session` if it offers that, and stop
 /// it. The contract is
-/// [`ProviderSessionDeleter::delete_session`](nessa_agent_engine::agent_execution::providers::ProviderSessionDeleter::delete_session)'s.
+/// [`ProviderSessionDeleter::delete_session`](nessa_agent_ports::agent_execution::providers::ProviderSessionDeleter::delete_session)'s.
 ///
 /// The exchange and the process it launched are owned by a task of their own,
 /// not by the caller's future: a caller that stops waiting ends the exchange

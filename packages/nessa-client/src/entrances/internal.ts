@@ -37,6 +37,7 @@ export {
 } from "../presentation/index.js"
 export {
   pageMessages,
+  pageSessionClosed,
   pageTokensCss,
   pageTokensStyleId,
   type PageHostContext,
