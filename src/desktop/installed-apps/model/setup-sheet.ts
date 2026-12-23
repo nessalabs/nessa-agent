@@ -80,7 +80,7 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
   },
   "agents.change.everywhere": everywhere(
     "Change your agents",
-    "It can turn agents on and off, have them run any program on this computer, let their own hooks approve actions without asking you, and restart the gateway, which stops running turns",
+    "It can turn agents on and off, have them run any program on this computer, let their own hooks approve actions without asking you, and restart the gateway, stopping all turns",
   ),
   "chats.read.everywhere": everywhere("Read all your chats"),
   "chats.change.everywhere": everywhere(
