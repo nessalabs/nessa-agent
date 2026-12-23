@@ -1,4 +1,5 @@
 use nessa_sdk::domain::agent_execution::prompts::ArtifactId;
+use nessa_types::app_identity::ExtensionAppId;
 use std::fmt;
 
 pub struct ArtifactCommentLimits;
@@ -165,6 +166,32 @@ pub struct CommentAuthor {
     pub person: String,
     pub surface: String,
     pub execution: Option<String>,
+}
+
+const APP_SURFACE_PREFIX: &str = "app:";
+
+impl CommentAuthor {
+    pub fn for_app(person: &str, app: &ExtensionAppId) -> Self {
+        Self {
+            kind: CommentAuthorKind::Person,
+            person: person.to_owned(),
+            surface: format!("{APP_SURFACE_PREFIX}{}", app.as_str()),
+            execution: None,
+        }
+    }
+
+    pub fn app(&self) -> Option<ExtensionAppId> {
+        self.surface
+            .strip_prefix(APP_SURFACE_PREFIX)
+            .and_then(|app| ExtensionAppId::new(app).ok())
+    }
+
+    pub fn budget(&self) -> String {
+        match self.app() {
+            Some(app) => format!("{APP_SURFACE_PREFIX}{}:{}", app.as_str(), self.person),
+            None => self.person.clone(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

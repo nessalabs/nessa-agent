@@ -510,16 +510,17 @@ fn apply(tx: &mut dyn Tx, write: &CommentWrite) -> Result<CommentWritten, Failur
             answered_reply.as_deref(),
         );
     }
-    hold_author(tx, &write.author.person)?;
+    let budget = write.author.budget();
+    hold_author(tx, &budget)?;
     let window_start = write.at_ms.saturating_sub(ArtifactCommentLimits::WINDOW_MS);
     tx.execute(
         "DELETE FROM author_writes WHERE principal = ? AND at <= ?",
-        params![write.author.person, window_start],
+        params![budget, window_start],
     )?;
     let recent = count(
         tx,
         "SELECT COUNT(*) FROM author_writes WHERE principal = ?",
-        params![write.author.person],
+        params![budget],
     )?;
     let threads_now = count(
         tx,

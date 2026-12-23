@@ -161,6 +161,28 @@ impl ConversationService {
         }
     }
 
+    pub(super) fn writing_app(
+        &self,
+        caller: &ConversationCaller,
+    ) -> Result<Option<AppReach>, ConversationError> {
+        if !is_app_principal(&caller.principal_id) {
+            return Ok(None);
+        }
+        self.app_reach(caller)?
+            .map(Some)
+            .ok_or(ConversationError::NotFound)
+    }
+
+    pub(super) fn opener(
+        record: &Conversation,
+        caller: &ConversationCaller,
+    ) -> Result<ConversationCaller, ConversationError> {
+        if !is_app_principal(&caller.principal_id) {
+            return Ok(caller.clone());
+        }
+        ConversationCaller::owner_of(record, &caller.surface_id, &caller.action_id)
+    }
+
     fn listed_for_app(
         &self,
         caller: &ConversationCaller,

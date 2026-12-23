@@ -289,8 +289,40 @@ the window answers these:
 | `app_unavailable` | Unknown for a call already out. The plugin was removed or blocked. |
 | `unavailable` | Unknown. It may have run out of time and still run. |
 
-Events, subscriptions, uploads and `productSession` do not work in a page: the
-gateway pushes nothing to a plugin's session, and the page has no network. Read
+`artifacts` reads and changes artifacts as far as the plugin's permissions reach:
+its project's with `artifacts.read` or `artifacts.change`, all the person's with
+`….everywhere`. To write a new version, upload it into the chat that holds the
+artifact, then name the stored file. A page has no network, so `attachments.upload`
+sends the bytes over the plugin's session, 32 KiB at a time.
+
+```ts
+const text = new Blob(["# Plan\n\nShip it.\n"], { type: "text/markdown" })
+const bytes = await crypto.subtle.digest("SHA-256", await text.arrayBuffer())
+const digest = `sha256:${Array.from(new Uint8Array(bytes), (byte) =>
+  byte.toString(16).padStart(2, "0"),
+).join("")}`
+const file = { digest, mimeType: text.type, size: text.size }
+const { attachments, artifacts } = nessa.client
+const begun = await attachments.begin(conversationId, file)
+const upload =
+  begun.state === "stored"
+    ? begun.stored
+    : await attachments.upload(begun.ticket, { mimeType: text.type, bytes: text })
+await artifacts.revise({
+  conversationId,
+  requestId,
+  artifactId,
+  baseVersion,
+  upload: { digest: upload.digest, size: upload.size },
+  replace: false,
+})
+```
+
+`artifacts.opened` is refused `forbidden`: opening an artifact is what the person
+does.
+
+Events, subscriptions and `productSession` do not work in a page: the gateway
+pushes nothing to a plugin's session. Read
 again to see what changed. `stopThread` needs an `executionId` in a page, because
 finding the running turn uses `conversation.peek`, which no plugin may call yet.
 

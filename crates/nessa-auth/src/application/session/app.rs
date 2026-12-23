@@ -130,6 +130,7 @@ pub enum AppCallAsk {
     /// A new conversation in `full` approval mode.
     FullAccess,
     StartLead,
+    StartChat,
     /// A new conversation in a named environment.
     Environment,
     /// A message linking files or uploads from this computer.
@@ -142,6 +143,7 @@ impl AppCallAsk {
         match self {
             Self::FullAccess => "fullAccess",
             Self::StartLead => "startLead",
+            Self::StartChat => "startChat",
             Self::Environment => "environment",
             Self::LinkedFiles => "linkedFiles",
         }

@@ -31,7 +31,7 @@ impl ConversationService {
             .attachments
             .clone()
             .ok_or(ConversationError::ArtifactNotFound)?;
-        let live = self.resolve(&id, &caller).await?;
+        let live = self.resolve(&id, &Self::opener(&record, &caller)?).await?;
         let release = AttachmentRelease {
             organization_id: caller.organization_id.clone(),
             conversation_id: id.clone(),

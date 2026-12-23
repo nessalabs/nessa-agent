@@ -58,6 +58,24 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   (`AppRight::included`, `appRightsIncluded`). The policy table holds the Cedar
   permit to it, and `setup-sheet.test.ts` the window's table, since a model does
   not import the client.
+- Artifacts have rights of their own (Saurav, 2026-12-23: "Artifacts also why
+  not"). A right to chats gives nothing of their artifacts, and the other way
+  round, so the setup sheet can say each in one line. The library, opened by a
+  plugin, is only the artifacts it could read one by one.
+- What a plugin writes is recorded as the person's with the plugin beside it, as
+  a saved artifact already was: a version by its source, a comment by its
+  author's surface (`app:<id>`), so no store changed shape. The same action id
+  from two plugins, or from the person, is two actions. A plugin's comments count
+  against a limit of its own, never the person's.
+- `artifacts.change` includes deleting. A plugin that held it only to save can
+  now edit, comment on and delete what is in its own project, and nothing else.
+- Saving into another project starts a chat there, so it needs both rights that
+  change everywhere, artifacts and chats. Nothing is saved without a chat.
+- `artifact.opened` stays the person's: it says what they looked at.
+- Whose chat an upload is kept in is one question, `attachment.keep`, asked of
+  the conversation policy for a person and a plugin alike. A plugin's page has no
+  network, so its upload goes over its own session in pieces (`attachment.write`),
+  the way a phone's does.
 - Every right that reaches everywhere is a critical card of its own and is off
   until the person turns it on. A right to the plugin's own work is an ordinary
   line.
@@ -135,6 +153,23 @@ authorizes by, so it is never handed to that one.
   off, records each rewrite in the apps audit once, and lets the next version
   ask for what the old names did not cover.
   Required scenarios: store-upgraded, off-stays-off, rewrite-audited, update-asks-for-the-rest
+- **APPRIGHT-007**: With `artifacts.read` a plugin lists, reads and follows the
+  versions and comments of the artifacts in chats made for it; with
+  `artifacts.read.everywhere`, of those in every live chat its person owns. It
+  finds no other artifact, in the library or by name: not another person's, not a
+  group's, not the decision helper's. The right is read from the credential as it
+  stands at the call.
+  Required scenarios: own-artifacts-read, persons-artifacts-read, library-lists-what-it-reads, chat-rights-read-no-artifact, page-works-with-artifacts
+- **APPRIGHT-008**: With `artifacts.change`, at the same two reaches, a plugin
+  uploads and records a new version, deletes an artifact, and comments, replies
+  and resolves. Each is recorded, and shown, as the person's with the plugin
+  named. A retry is answered once, two plugins never meet in one retry, and a
+  plugin's comments never use up its person's.
+  Required scenarios: own-artifacts-changed, persons-artifacts-changed, named-with-its-person, retry-is-per-plugin, separate-comment-limit, page-works-with-artifacts
+- **APPRIGHT-009**: A plugin saves a new artifact in its own project with
+  `artifacts.change`, and in another of the person's projects only with
+  `artifacts.change.everywhere` and `chats.change.everywhere` together.
+  Required scenarios: save-elsewhere-needs-both
 
 ## Verification
 
@@ -158,3 +193,11 @@ authorizes by, so it is never handed to that one.
   `crates/nessa-app-package/tests/installed_store.rs`, from a stored version 8
   database, and in `crates/nessa-gateway/tests/installed_apps/mod.rs`
   (rewrite-audited, update-asks-for-the-rest).
+- APPRIGHT-007, 008: `spec_appright_007_*` and `spec_appright_008_*` in
+  `crates/nessa-conversation/tests/conversation/app_artifacts.rs` and
+  `artifact_comments_rules.rs`; `artifacts-gateway.test.ts` (named-with-its-person
+  in the window); and eval story `verification/eval/desktop/stories/app-artifacts.ts`,
+  a plugin's page that reads, rewrites and comments on the person's artifact, and
+  is refused once the person turns its right off.
+- APPRIGHT-009: `spec_appright_009_*` in the policy table, and in
+  `crates/nessa-gateway/tests/product/app_session.rs`.

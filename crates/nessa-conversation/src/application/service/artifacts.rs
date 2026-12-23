@@ -8,9 +8,11 @@ use crate::application::{
     ConversationError, HeldRange, RequestedConversation, WrittenFile,
 };
 use crate::domain::{artifact_change, ArtifactEdit, ArtifactEditRefusal, ArtifactEdits, CommentId};
+use nessa_auth::application::app_credential::AppReach;
 use nessa_auth::domain::PrincipalId;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::commands::CreationFailure;
+use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::sessions::{
     is_document, published_files, ArtifactId, ArtifactName, ArtifactRecord, ArtifactRecordError,
     ArtifactRecorded, ArtifactReplacement, ArtifactSource, ArtifactWrite, NewArtifact,
@@ -97,11 +99,42 @@ impl EditArtifactError {
     }
 }
 
-fn app_save_request(action: &str) -> String {
+fn app_request(method: &str, action: &str) -> String {
     use sha2::Digest;
     let digest = sha2::Sha256::digest(action.as_bytes());
     let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
-    format!("artifact.save {hex}")
+    format!("{method} {hex}")
+}
+
+struct Revision {
+    source: ArtifactSource,
+    actor: ActionContext,
+    request: String,
+}
+
+impl Revision {
+    fn by(caller: &ConversationCaller, app: Option<AppReach>) -> Result<Self, ConversationError> {
+        let Some(app) = app else {
+            return Ok(Self {
+                source: ArtifactSource::Person,
+                actor: caller.actor()?,
+                request: caller.action_id.clone(),
+            });
+        };
+        let request = app_request(
+            "artifact.revise",
+            &format!("{}\n{}", app.app.as_str(), caller.action_id),
+        );
+        let person = ConversationCaller {
+            principal_id: app.acts_for,
+            ..caller.clone()
+        };
+        Ok(Self {
+            source: ArtifactSource::App { app: app.app },
+            actor: person.actor()?,
+            request,
+        })
+    }
 }
 
 fn record_refusal(error: ArtifactRecordError) -> ConversationError {
@@ -216,7 +249,7 @@ impl ConversationService {
         caller: ConversationCaller,
         ask: ArtifactRevise,
     ) -> Result<ArtifactWritten, ConversationError> {
-        let actor = caller.actor()?;
+        caller.actor()?;
         let _admission = self.admit().await?;
         let record = load_conversation(self.inner.metadata.as_ref(), &id)
             .await?
@@ -227,13 +260,14 @@ impl ConversationService {
             &caller.organization_id,
             &caller.principal_id,
         )?;
+        let revision = Revision::by(&caller, self.writing_app(&caller)?)?;
         let attachments = self
             .inner
             .attachments
             .clone()
             .ok_or(ConversationError::Unavailable)?;
         let owner = ConversationCaller::owner_of(&record, "revise", "revise")?.principal_id;
-        let live = self.resolve(&id, &caller).await?;
+        let live = self.resolve(&id, &Self::opener(&record, &caller)?).await?;
         let _slot = self.inner.records.publishes().lock(&id).await;
         let manager = live.agent.session_manager();
         let versions = manager
@@ -241,7 +275,7 @@ impl ConversationService {
             .await
             .ok_or(ConversationError::Unavailable)?;
         let receipt = manager
-            .artifact_receipt(caller.principal_id.as_str(), &caller.action_id)
+            .artifact_receipt(revision.actor.principal_id(), &revision.request)
             .await;
         let Some(listed) = newest(&versions) else {
             return match receipt {
@@ -309,10 +343,10 @@ impl ConversationService {
             manager
                 .record_artifact(
                     NewArtifact {
-                        source: ArtifactSource::Person,
+                        source: revision.source,
                         name,
                         file: file.clone(),
-                        actor,
+                        actor: revision.actor,
                         recorded_at_ms: unix_ms(nessa_timer::clock::wall_now()),
                         fresh: fresh_id().ok_or(ConversationError::Unavailable)?,
                         write: ArtifactWrite::Whole {
@@ -321,7 +355,7 @@ impl ConversationService {
                             by: WholeWriter::Person,
                             replace,
                         },
-                        request: Some(caller.action_id.clone().into()),
+                        request: Some(revision.request.into()),
                     },
                     held,
                 )
@@ -424,7 +458,7 @@ impl ConversationService {
         let live = self.resolve(&id, &caller).await?;
         let _slot = self.inner.records.publishes().lock(&id).await;
         let manager = live.agent.session_manager();
-        let request = app_save_request(&caller.action_id);
+        let request = app_request("artifact.save", &caller.action_id);
         let receipt = manager
             .artifact_receipt(person.principal_id.as_str(), &request)
             .await;

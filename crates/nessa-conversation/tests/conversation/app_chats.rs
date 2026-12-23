@@ -1175,3 +1175,7 @@ async fn spec_appchats_003_an_agent_in_an_apps_own_chat_keeps_its_tools() {
         finish.send(()).unwrap();
     }
 }
+
+#[cfg(unix)]
+#[path = "app_artifacts.rs"]
+mod app_artifacts;

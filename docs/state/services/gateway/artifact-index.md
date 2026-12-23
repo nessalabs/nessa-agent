@@ -210,9 +210,10 @@ and list as other.
 `artifact.library` walks rows newest first by `seq`. Its cursor is the file's
 incarnation and the last row's `seq`; a cursor from another incarnation (the
 file was made again since) is refused with `invalid_request`, and the reader
-starts from the top. Only a person's own window may call it: any other reader
-(an agent, an outside app, a guest) is refused, because the read spans every
-chat the caller can open. A gateway with no listing bound (a shared store)
+starts from the top. A person's own window may call it, and a plugin
+with a right to artifacts, which is given only the rows that right reaches. Any
+other reader (an agent, a guest) is refused, because the read spans every chat
+the caller can open. A gateway with no listing bound (a shared store)
 answers `method_unavailable`.
 
 As the walk meets a row of a chat it has not seen in this request, it admits

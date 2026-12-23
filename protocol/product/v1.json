@@ -3083,7 +3083,7 @@
     "ArtifactSourceKind": {
       "type": "string",
       "enum": ["lease", "person", "app"],
-      "description": "lease: published by the conversation's agent, or a command, under a lease. person: written by a person from a surface of theirs (artifact.revise). app: saved by an installed app for the person who set it up (artifact.save on the app's own session); the actor is that person and the app is named beside them."
+      "description": "lease: published by the conversation's agent, or a command, under a lease. person: written by a person from a surface of theirs (artifact.revise). app: written by an installed app for the person who set it up (artifact.save or artifact.revise on the app's own session); the actor is that person and the app is named beside them."
     },
     "ArtifactSource": {
       "type": "object",
@@ -3152,6 +3152,13 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
           "description": "The turn the agent acted in, when kind is agent and a turn was running."
+        },
+        "app": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The installed app that wrote it for that person, by app id. Only on a comment or a reply; a version names its app in source."
         }
       },
       "required": ["kind", "person", "surface"]
@@ -3544,7 +3551,7 @@
     "ArtifactReviseParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Record a person's new version of a markdown or HTML artifact. baseVersion must be the newest version (stale_version otherwise). replace is true only when the person chose to keep their own text over blocks someone else changed since their base; the gateway records such a version as an audited replacement listing the blocks it overrides. Bytes equal to the newest add no version.",
+      "description": "Record a new version of a markdown or HTML artifact, by a person or by an installed app with artifacts.change for its person. baseVersion must be the newest version (stale_version otherwise). replace is true only when the person chose to keep their own text over blocks someone else changed since their base; the gateway records such a version as an audited replacement listing the blocks it overrides. Bytes equal to the newest add no version.",
       "properties": {
         "conversationId": {
           "type": "string",
@@ -3611,14 +3618,14 @@
     "ArtifactSaveParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Save a small text file as a new artifact, from an installed app's own session only: the gateway starts a chat in the app's own project for it, owned by the person who set the app up and made for the app, and records the file there as version 1, written by the app for that person. Admitted by the app_call.right policy while the person leaves artifacts.change on, and only for the app's own project (app_call.shape). A person's session is refused forbidden.",
+      "description": "Save a small text file as a new artifact, from an installed app's own session only: the gateway starts a chat in the named project for it, owned by the person who set the app up, and records the file there as version 1, written by the app for that person. Admitted by the app_call.right policy while the person leaves artifacts.change on. In a project that is not the app's own it needs artifacts.change.everywhere, and chats.change.everywhere for the chat it starts (app_call.shape). A person's session is refused forbidden.",
       "properties": {
         "projectId": {
           "type": "string",
           "minLength": 7,
           "maxLength": 13,
           "pattern": "^(default|ch_[a-z2-7]{10})$",
-          "description": "The app's own project, as nessa/app-context names it."
+          "description": "The project it is saved in: the app's own, as nessa/app-context names it, or another of the person's."
         },
         "requestId": {
           "type": "string",
@@ -3676,7 +3683,7 @@
     "ArtifactUnpublishParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Delete one artifact for the conversation's owner: every version of it leaves the conversation's view, and nothing of another artifact, even with the same bytes. Each removed version's held bytes are erased unless a message the person sent or another artifact's version shows the same bytes. An artifact no version records is refused artifact_not_found; when the versions are gone and erasing the bytes did not complete, the answer is attachment_cleanup_unavailable, and asking again finishes it.",
+      "description": "Delete one artifact for the conversation's owner: every version of it leaves the conversation's view, and nothing of another artifact, even with the same bytes. An installed app may ask it for the artifacts its artifacts.change reaches. Each removed version's held bytes are erased unless a message the person sent or another artifact's version shows the same bytes. An artifact no version records is refused artifact_not_found; when the versions are gone and erasing the bytes did not complete, the answer is attachment_cleanup_unavailable, and asking again finishes it.",
       "properties": {
         "conversationId": {
           "type": "string",
@@ -11159,7 +11166,7 @@
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
           "items": { "$ref": "#/$defs/AppRight" },
-          "maxItems": 12,
+          "maxItems": 15,
           "uniqueItems": true,
           "description": "What the app asks to do in Nessa, in a fixed order. Empty for an app that asks for nothing. Installing the app approves exactly these: apps.issueCredential issues a credential that holds them and nothing else."
         },
@@ -11248,7 +11255,10 @@
         "issues.change",
         "issues.read.everywhere",
         "issues.change.everywhere",
+        "artifacts.read",
         "artifacts.change",
+        "artifacts.read.everywhere",
+        "artifacts.change.everywhere",
         "records.read",
         "records.change",
         "workspace.change"
@@ -11616,7 +11626,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 15,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts. Absent turns nothing off."
@@ -11766,7 +11776,7 @@
         "requested": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 15,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "What the installed package asks for, in a fixed order. Empty for an app that asks for nothing."
@@ -11774,7 +11784,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 15,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "Which of those the person turned off."
@@ -11828,7 +11838,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 15,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "Every permission now turned off."
         }
@@ -11897,7 +11907,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 15,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts. Absent turns nothing off. Without reviewedDigest it is refused as invalid_request: what was off stays off."
@@ -11922,7 +11932,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 15,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "When the version asks again, what the person has turned off now that it still requests."
@@ -11930,7 +11940,7 @@
         "added": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 15,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "When the version asks again, what it requests that the installed version did not."
@@ -12015,7 +12025,7 @@
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
           "items": { "$ref": "#/$defs/AppRight" },
-          "maxItems": 12,
+          "maxItems": 15,
           "uniqueItems": true,
           "description": "What the version asks to do in Nessa, in a fixed order."
         },
@@ -12325,7 +12335,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AppRight" },
           "minItems": 1,
-          "maxItems": 12,
+          "maxItems": 15,
           "uniqueItems": true,
           "description": "What the credential lets the app do, in a fixed order."
         }
