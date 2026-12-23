@@ -1587,6 +1587,32 @@ async fn spec_acctkey_032_a_links_key_stays_the_same_and_goes_to_no_server() {
 }
 
 #[tokio::test]
+async fn spec_acctkey_032_a_removed_device_can_not_choose_a_links_key() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let thief = cloud.next_device(&laptop, 2).await;
+    let id = format!("{LINK_KEY_START}{}", "0".repeat(28));
+    let theirs = thief
+        .keys()
+        .artifact_key_for(order(thief.keys()), &id, KeyUse::Page)
+        .await
+        .unwrap();
+    let forged = cloud.service.versions(&id);
+    cloud.service.replace_key(&id, Vec::new());
+    let keys = laptop.keys();
+    keys.remove_device(order(keys), &thief.name, Some("code 1"))
+        .await
+        .unwrap();
+    assert_eq!(keys.keep_up().await, Ok(Upkept::Resting));
+    cloud.service.replace_key(&id, forged);
+    let made = async || keys.artifact_key_for(order(keys), &id, KeyUse::Page).await;
+    assert_eq!(made().await.err(), Some(AccountKeyProblem::KeyChanging));
+    assert_eq!(keys.keep_up().await, Ok(Upkept::Resting));
+    let mine = made().await.unwrap();
+    assert_ne!(mine.secret.expose(), theirs.secret.expose());
+}
+
+#[tokio::test]
 async fn spec_acctkey_019_open_work_is_told_when_its_key_is_replaced_on_every_device() {
     let cloud = Cloud::new();
     let laptop = cloud.first_device(1, 1, 1).await;

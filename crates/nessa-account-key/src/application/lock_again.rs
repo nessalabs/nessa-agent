@@ -233,9 +233,16 @@ impl AccountKeys {
         let is_planned = |list: &List| list.record().key == planned.key;
         let gone = KeyServiceProblem::Unavailable;
         match step {
-            Step::ReplaceKey => {
+            Step::ReplaceKey | Step::SignKeyAgain => {
                 let newest = self.own_newest_to_change(here, key).await?;
                 let newest = newest.filter(|list| is_planned(list)).ok_or(gone)?;
+                if matches!(step, Step::SignKeyAgain) && newest.signer_counts() {
+                    let people = self.people_who_stay(here, &newest).await?;
+                    let signed = self.sign_again(on, here, &newest, &people).await?;
+                    versions.pop();
+                    versions.push(owned(&signed)?);
+                    return Ok(true);
+                }
                 let people = if newest.can_be_opened() {
                     self.people_who_stay(here, &newest).await?
                 } else {
@@ -246,14 +253,6 @@ impl AccountKeys {
                     .await?;
                 versions.push(owned(&made)?);
                 self.tells_replaced();
-            }
-            Step::SignKeyAgain => {
-                let newest = self.own_newest_to_change(here, key).await?;
-                let newest = newest.filter(|list| is_planned(list)).ok_or(gone)?;
-                let people = self.people_who_stay(here, &newest).await?;
-                let signed = self.sign_again(on, here, &newest, &people).await?;
-                versions.pop();
-                versions.push(owned(&signed)?);
             }
             Step::SealCopyAgain { artifact, from } => {
                 let newest = self.own_newest(here, key).await?;

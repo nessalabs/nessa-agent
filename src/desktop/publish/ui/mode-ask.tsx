@@ -51,7 +51,9 @@ function NewLink({ sharing, page, onDone }: Omit<ModeAskProps, "people">) {
   const { pageId, name, change: over } = page
   const link = linkToSend(page)
   const [before] = useState({ link, over })
-  const isReplaced = link === undefined ? over !== before.over : link !== before.link
+  const [isSent, setIsSent] = useState(false)
+  const isAnswered = isSent && sharing.change.kind === "none" && over !== before.over
+  const isReplaced = link === undefined ? isAnswered : link !== before.link
   useEffect(() => {
     if (isReplaced) onDone()
   }, [isReplaced, onDone])
@@ -70,7 +72,10 @@ function NewLink({ sharing, page, onDone }: Omit<ModeAskProps, "people">) {
             variant="inverse"
             size="30"
             disabled={isBusy(sharing)}
-            onClick={() => sharing.send({ kind: "renew_link", pageId, over })}
+            onClick={() => {
+              setIsSent(true)
+              void sharing.send({ kind: "renew_link", pageId, over })
+            }}
           >
             {isMoving(sharing) ? "Making a new link…" : "Make new link"}
           </Button>
