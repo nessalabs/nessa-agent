@@ -1,5 +1,3 @@
-//! Session storage that keeps nothing after an agent's report on its turn, as if
-//! the process had died there.
 use nessa_sdk::application::agent_execution::sessions::{
     CommittedSession, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
     SessionSaveUnit, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
