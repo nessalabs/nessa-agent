@@ -40,6 +40,9 @@ mod events;
 #[path = "subscriptions/paired_lists.rs"]
 mod paired_lists;
 
+#[path = "subscriptions/artifacts.rs"]
+mod artifacts;
+
 #[path = "subscriptions/issues.rs"]
 mod issues;
 #[cfg(unix)]
@@ -2147,11 +2150,15 @@ impl SubscriptionFixture {
     /// `actions`: a principal other than the owner of the conversations its
     /// binding reads, as a peer gateway signs in. Grants are written before,
     /// by the owner.
-    async fn signed_in_as_peer(mut self, actions: &[&str]) -> Self {
+    async fn signed_in_as_peer(self, actions: &[&str]) -> Self {
+        self.signed_in_as("gateway:peer", actions).await
+    }
+
+    async fn signed_in_as(mut self, principal: &str, actions: &[&str]) -> Self {
         grants(&self.authority, actions);
         {
             let mut snapshot = self.authority.snapshot.lock().unwrap();
-            let peer = PrincipalId::new("gateway:peer").unwrap();
+            let peer = PrincipalId::new(principal).unwrap();
             let named = snapshot.credential.clone();
             snapshot.credential = Credential::new(
                 named.id().clone(),

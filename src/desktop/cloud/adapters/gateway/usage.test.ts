@@ -35,6 +35,14 @@ const refusedWith = async (cause: unknown) =>
   )
 
 describe("usage read through the gateway", () => {
+  it("[DEVRUN-008|test|usage] an outage keeps its run", async () => {
+    const outage = new NessaRpcError("nessa_cloud_upstream_unavailable", "No.", {}, "R1")
+    expect(await refusedWith(new NessaCloudUsageError(outage))).toEqual({
+      kind: "unavailable",
+      runId: "R1",
+    })
+  })
+
   it("[CLOUDPLAN-007|test|gateway-answer] keeps the cloud's numbers, plan and pause", async () => {
     expect(await source(async () => answered).usage("user_sam")).toEqual({
       tier: "pro",

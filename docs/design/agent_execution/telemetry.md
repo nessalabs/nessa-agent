@@ -125,12 +125,13 @@ Facts that matter for the design:
   credential-save audit are JSON files under the config root.
 - Shell: `console.warn/error` with a `[nessa]` prefix; a dev-only bridge
   forwards warn/error to the terminal (`src-tauri/src/diagnostics.rs`,
-  `src/diagnostics/dev-console.ts`). A part of the desktop window that stops
-  working is the exception: its error, stack and component stack go to
-  `host.log` in every build through the `record_window_failure` command
-  (`src-tauri/src/diagnostics.rs`, one escaped line, desktop window only), and
-  its card offers the same text to copy. The log stays on the machine; an error
-  message can hold what the page was showing. The shell has no timing of its own.
+  `src/diagnostics/dev-console.ts`). An error
+  nothing in the desktop window handled is the exception: its name, its frames
+  and where it was drawn go to `host.log` in every build
+  (`src/diagnostics/window-failures.ts`, through the `record_window_failure`
+  command in `src-tauri/src/diagnostics.rs`, one escaped line, desktop window
+  only). Its words stay out, because they can hold what the page was showing.
+  A part that stops working also shows a card that copies the whole error. The shell has no timing of its own.
   Host startup durations are the `nessa.timing` lines in `host.log`. The last
   few launch-to-gateway-ready and message-to-first-token samples are also files
   beside that log. `nessa doctor` reads them. They stay on the machine.

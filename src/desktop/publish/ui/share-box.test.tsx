@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { CloudRefused } from "../../cloud/model/refusal"
+import { CloudRefused, inRun } from "../../cloud/model/refusal"
 import {
   sampleCloud,
   sampleCloudScene,
@@ -395,7 +395,8 @@ describe("the Share box", () => {
       window_.replace({
         change: () =>
           new Promise((_, reject) => {
-            lose = () => reject(new CloudRefused({ kind: "unanswered" }))
+            lose = () =>
+              reject(new CloudRefused({ kind: "unanswered", runId: "7K2MQ4RT9XWB" }))
           }),
       })
       await press("switch", "Let others make their own copy")
@@ -404,7 +405,8 @@ describe("the Share box", () => {
       expect(window_.told()).toEqual([
         expect.objectContaining({
           title: "Look at Trip planner again",
-          body: "Nessa Cloud didn’t answer, so a changed rule may have gone through.",
+          body: "Nessa Cloud didn’t answer, so a changed rule may have gone through. Error code 7K2M-Q4RT-9XWB.",
+          details: "7K2M-Q4RT-9XWB",
         }),
       ])
     })
@@ -741,6 +743,25 @@ describe("the Share box", () => {
     await opened("build-merge")
     expect(said()).toContain("Two versions need merging")
     expect(maybe("button", "Update")).toBeUndefined()
+  })
+
+  it("[DEVRUN-008|test|code-beside-the-error] shows the code of an outage beside it", async () => {
+    await opened("publish-live")
+    window_.replace({
+      change: () =>
+        Promise.reject(new CloudRefused({ kind: "unavailable", runId: "7K2MQ4RT9XWB" })),
+    })
+    await press("switch", "Let others make their own copy")
+    expect(said()).toContain("Error code 7K2M-Q4RT-9XWB")
+  })
+
+  it("[DEVRUN-008|test|no-code-for-a-refusal] shows no code beside a refusal", async () => {
+    await opened("publish-live")
+    const refusal = inRun({ kind: "not_allowed" }, "7K2MQ4RT9XWB")
+    window_.replace({ change: () => Promise.reject(new CloudRefused(refusal)) })
+    await press("switch", "Let others make their own copy")
+    expect(said()).toContain("You can’t do this here.")
+    expect(said()).not.toContain("Error code")
   })
 
   it("[PAGEUI-005|test|failed-reread] says when what is shown could not be read again", async () => {

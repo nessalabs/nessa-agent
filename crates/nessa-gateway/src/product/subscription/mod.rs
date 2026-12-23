@@ -9,6 +9,7 @@
 //! row I10). A project's issues (`issue.subscribe`) are one more, woken by
 //! the issues service's per-project wake (`issues.rs`).
 
+mod artifacts;
 mod connection;
 mod delivery;
 mod events;

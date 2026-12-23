@@ -1,3 +1,4 @@
+import { failedRun } from "../application/failed-run.js"
 import { NessaRpcError } from "../application/rpc-error.js"
 import type { RpcRequester } from "../application/session-port.js"
 import {
@@ -65,6 +66,7 @@ export class NessaCloudAccountError extends Error {
 
 export class NessaCloudUsageError extends Error {
   readonly refusal: CloudUsageErrorCode | undefined
+  readonly runId: string | undefined
 
   constructor(cause: unknown) {
     const code = cause instanceof NessaRpcError ? cause.code : undefined
@@ -76,6 +78,7 @@ export class NessaCloudUsageError extends Error {
     )
     this.name = "NessaCloudUsageError"
     this.refusal = refusal
+    this.runId = failedRun(cause)
   }
 }
 

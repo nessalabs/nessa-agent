@@ -69,6 +69,21 @@ p.publish-problem {
   flex: 1 1 100%;
 }
 
+.publish-problem > .publish-error-code {
+  flex: 1 1 100%;
+}
+.publish-error-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+.publish-error-code > code {
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+  -webkit-user-select: text;
+}
 .publish-problem > .publish-text {
   margin-inline-start: -6px;
   color: var(--foreground);

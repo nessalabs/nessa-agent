@@ -313,7 +313,7 @@ describe("the gateway's copies", () => {
     ["a_code_from_later", "unanswered"],
   ])("[CLOUDUI-014|test|gateway-refusals] %s is %s", async (code, kind) => {
     const request = async () => {
-      throw new NessaRpcError(code, "No.")
+      throw new NessaRpcError(code, "No.", undefined, "R1")
     }
     const connect = async () => ({ copies: createCopiesApi({ request }) })
     const copies = gatewayCopies({
@@ -322,7 +322,10 @@ describe("the gateway's copies", () => {
       changes: [],
       after: () => () => {},
     })
-    expect(await refusalFrom(copies.standing())).toEqual({ kind })
+    const isOutage = kind === "unavailable" || kind === "unanswered"
+    expect(await refusalFrom(copies.standing())).toEqual(
+      isOutage ? { kind, runId: "R1" } : { kind },
+    )
   })
 
   it("[CLOUDUI-014|test|gateway-refusals] every code the gateway has is told apart from a lost answer", async () => {

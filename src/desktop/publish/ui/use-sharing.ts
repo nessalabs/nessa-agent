@@ -8,6 +8,7 @@ import { readSharing, type SharingSubject } from "../application/sharing"
 import { sharingPress, type SharingPress } from "../application/sharing-press"
 import type { PageChange } from "../model/page-change"
 import { pageAwaits, type GoingPrivate, type ShareRead } from "../model/share"
+import { codeOf } from "./error-code"
 import { unseenWords } from "./refusal-words"
 
 type HeldSharing = HeldControls<ShareRead, PageChange>
@@ -41,7 +42,20 @@ export function useSharing(source: PublishSource, subject: SharingSubject): Shar
   const raise = useRaiseFailure()
   useEffect(
     () =>
-      press.tellUnseen((end) => raise({ key: `sharing:${key}`, ...unseenWords(end) })),
+      press.tellUnseen((end) => {
+        const details = codeOf(end.refusal)
+        const { title, body } = unseenWords(end)
+        raise(
+          details === undefined
+            ? { key: `sharing:${key}`, title, body }
+            : {
+                key: `sharing:${key}`,
+                title,
+                body: `${body} Error code ${details}.`,
+                details,
+              },
+        )
+      }),
     [press, raise, key],
   )
   const isAnswered =

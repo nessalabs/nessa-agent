@@ -8,6 +8,7 @@ import {
 } from "../generated/product.js"
 import type {
   AgentsListResult,
+  ArtifactSubscribeResult,
   IssueChanged,
   IssueSourceChanged,
   IssueCounts,
@@ -128,6 +129,14 @@ export interface Subscription {
   close(): Promise<void>
 }
 
+export type ArtifactSubscriptionHandlers = {
+  ended(end: SubscriptionEnd): void
+}
+
+export interface ArtifactSubscription extends Subscription {
+  readonly change: number
+}
+
 /** An issue feed, with where it opened: frames follow `head`, or the
  * `after` it was opened with when `resumed`. */
 export interface IssueFeedSubscription extends Subscription {
@@ -176,6 +185,11 @@ export interface SubscriptionApi {
     handlers: AgentsSubscriptionHandlers,
     options?: { signal?: AbortSignal },
   ): Promise<Subscription>
+  artifact(
+    artifactId: string,
+    handlers: ArtifactSubscriptionHandlers,
+    options?: { signal?: AbortSignal },
+  ): Promise<ArtifactSubscription>
   /** Follow one project's issues, or every project's when `projectId` is
    * null: the change feed from its head, or from `after` when that still
    * resumes. Page the snapshot with `issues.page` on the subscription this
@@ -258,6 +272,7 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
     subscriptionLimits.conversationTargets +
     subscriptionLimits.listTargets +
     subscriptionLimits.issueTargets +
+    subscriptionLimits.artifactTargets +
     1
   let unclaimedBatches = 0
   let openingFailure: SubscriptionEnd | undefined
@@ -559,6 +574,24 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
             ended: (end) => handlers.ended(end),
           },
           options.signal,
+        ),
+      ),
+    artifact: (artifactId, handlers, options = {}) =>
+      gated(`artifact:${artifactId}`, options.signal, () =>
+        open(
+          ProductMethod.ArtifactSubscribe,
+          { artifactId },
+          {
+            event: ProductEvent.ArtifactChanged,
+            stop: ProductMethod.ArtifactUnsubscribe,
+            check: () => () => undefined,
+            ended: (end) => handlers.ended(end),
+          },
+          options.signal,
+          (value) => {
+            const { subscriptionId, change } = value as ArtifactSubscribeResult
+            return { subscriptionId, change }
+          },
         ),
       ),
     issues: (projectId, handlers, options = {}) => {

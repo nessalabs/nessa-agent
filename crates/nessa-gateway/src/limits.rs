@@ -38,8 +38,9 @@ use nessa_peer_gateways::infrastructure::{
     WITHDRAWN_PER_READ,
 };
 use nessa_protocol::product::generated::{
-    LIBRARY_PAGE_BYTES, MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS,
-    MAX_CONNECTION_GRANT_SUBSCRIPTIONS, MAX_CONNECTION_LIST_SUBSCRIPTIONS, MAX_LIBRARY_PAGE,
+    LIBRARY_PAGE_BYTES, MAX_CONNECTION_ARTIFACT_SUBSCRIPTIONS,
+    MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_CONNECTION_GRANT_SUBSCRIPTIONS,
+    MAX_CONNECTION_ISSUE_SUBSCRIPTIONS, MAX_CONNECTION_LIST_SUBSCRIPTIONS, MAX_LIBRARY_PAGE,
     MAX_LIBRARY_QUERY_CHARS, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
     MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MAX_RECORD_RESPONSE_BYTES, MAX_SHARE_PAGE,
     SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
@@ -241,6 +242,18 @@ fn catalogue() -> &'static [Limit] {
             tier: "fixed",
             owner: "protocol/product/v1.json x-subscriptionLimits.grantTargets",
             meaning: "a grant subscription past this on one socket is refused, and it does not take a conversation subscription slot",
+        },
+        Limit {
+            id: "socket.issue_subscriptions",
+            tier: "fixed",
+            owner: "protocol/product/v1.json x-subscriptionLimits.issueTargets",
+            meaning: "an issue subscription past this on one socket is refused",
+        },
+        Limit {
+            id: "socket.artifact_subscriptions",
+            tier: "fixed",
+            owner: "protocol/product/v1.json x-subscriptionLimits.artifactTargets",
+            meaning: "an artifact followed past this on one socket is refused",
         },
         Limit {
             id: "grant.log_retained",
@@ -762,6 +775,14 @@ pub fn effective_json(
     put(
         "socket.grant_subscriptions",
         count(MAX_CONNECTION_GRANT_SUBSCRIPTIONS),
+    );
+    put(
+        "socket.issue_subscriptions",
+        count(MAX_CONNECTION_ISSUE_SUBSCRIPTIONS),
+    );
+    put(
+        "socket.artifact_subscriptions",
+        count(MAX_CONNECTION_ARTIFACT_SUBSCRIPTIONS),
     );
     put(
         "grant.log_retained",

@@ -43,7 +43,7 @@ export function applyArtifactNews(
       return {
         ...shown,
         versionChange: news.change,
-        version: news.version,
+        version: sameVersion(shown.version, news.version) ? shown.version : news.version,
         edits: news.edits,
       }
     case "comments":
@@ -54,13 +54,22 @@ export function applyArtifactNews(
   }
 }
 
+function sameVersion(shown: ArtifactVersion | undefined, news: ArtifactVersion): boolean {
+  return (
+    shown !== undefined &&
+    shown.artifactId === news.artifactId &&
+    shown.version === news.version &&
+    shown.name === news.name
+  )
+}
+
 export function artifactReadsWanted(
   shown: ArtifactShown,
-  announced: { readonly kind: "version" | "comments"; readonly change: number },
+  change: number,
 ): { readonly version: boolean; readonly comments: boolean } {
   if (shown.gone) return { version: false, comments: false }
   return {
-    version: announced.kind === "version" && announced.change > shown.versionChange,
-    comments: announced.change > shown.commentsChange,
+    version: change > shown.versionChange,
+    comments: change > shown.commentsChange,
   }
 }

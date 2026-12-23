@@ -249,6 +249,7 @@ import {
   outputsGateway,
   heldFilesGateway,
   artifactChangeHub,
+  type ArtifactChangeHub,
   artifactsGateway,
   asArtifactsClient,
   createArtifactDrafts,
@@ -481,7 +482,11 @@ export function createDesktopDependencies(
       ? sampleParts(options.sample, { now, elapsed, after })
       : undefined
   const subagents = samples?.subagents ?? unreadSubagentSource()
-  const artifactChangesHere = artifactChangeHub()
+  const artifactChangesHere = artifactChangeHub({
+    clientOf: async (gatewayId) => (await clientOf(gatewayId)) as WindowGatewayClient,
+    after,
+    retryMs: defaultGatewayTiming.retryMs,
+  })
   const widgets = widgetRegistry(options.widgets, samples, apps)
   // The servers are managed on the gateway's own source's client, beside
   // its conversations; a source composition names has no client to give.
@@ -618,6 +623,7 @@ export function createDesktopDependencies(
           now,
           after,
           newId,
+          onArtifactChanged: artifactChangesHere.take,
         })
       : undefined
   /** A reached gateway's client, by the id the window's chats route to it under. */
@@ -1082,7 +1088,12 @@ function windowReached(
   source: GatewaySource<WindowGatewayClient>,
   ports: OrgLinkPorts,
   bridged: BridgedConnect,
-  clock: { now: () => number; after: Timers["after"]; newId: () => string },
+  parts: {
+    now: () => number
+    after: Timers["after"]
+    newId: () => string
+    onArtifactChanged: ArtifactChangeHub["take"]
+  },
 ): ReachedGateways<GatewaySource<NessaClient>> {
   return reachedGateways(
     reachedPorts({
@@ -1099,13 +1110,14 @@ function windowReached(
       bridged,
       onGateways: ports.onOrganizations,
       organizationIds: () => ports.organizations().map(({ gatewayId }) => gatewayId),
-      source: (_gatewayKey, connect) =>
+      source: (gatewayId, connect) =>
         gatewaySource<NessaClient>({
           connect,
-          clock: { now: clock.now, after: clock.after },
+          clock: { now: parts.now, after: parts.after },
           listed: false,
+          onArtifactChanged: (change) => parts.onArtifactChanged(gatewayId, change),
         }),
-      newId: clock.newId,
+      newId: parts.newId,
     }),
   )
 }

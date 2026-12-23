@@ -19,7 +19,13 @@ import type {
   CopyState,
   OpenedCopy,
 } from "../../model/copies"
-import { CloudRefused, refusalOf, type CloudRefusalKind } from "../../model/refusal"
+import {
+  CloudRefused,
+  inRun,
+  refusalOf,
+  type CloudRefusal,
+  type CloudRefusalKind,
+} from "../../model/refusal"
 import { cloudChangesMs, type Follow } from "./follow"
 
 export interface CopiesClient {
@@ -263,12 +269,16 @@ function isSomebodyElses(cause: unknown): boolean {
   return cause instanceof NessaCopiesError && cause.code === "forbidden"
 }
 
-function refusalFrom(cause: unknown) {
-  if (!(cause instanceof NessaCopiesError)) return refusalOf(cause)
-  if (isSomebodyElses(cause)) return { kind: "not_allowed" } as const
+function kindOf(cause: NessaCopiesError): CloudRefusal {
+  if (isSomebodyElses(cause)) return { kind: "not_allowed" }
   if (cause.refusal === undefined)
-    return { kind: cause.isMalformed ? "malformed" : "unanswered" } as const
-  return { kind: refusals[cause.refusal] } as ReturnType<typeof refusalOf>
+    return { kind: cause.isMalformed ? "malformed" : "unanswered" }
+  return { kind: refusals[cause.refusal] } as CloudRefusal
+}
+
+function refusalFrom(cause: unknown): CloudRefusal {
+  if (!(cause instanceof NessaCopiesError)) return refusalOf(cause)
+  return inRun(kindOf(cause), cause.runId)
 }
 
 async function answered<Answer>(ask: () => Promise<Answer>): Promise<Answer> {

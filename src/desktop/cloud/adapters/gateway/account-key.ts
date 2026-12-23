@@ -11,6 +11,7 @@ import type { AccountKeySource, UsageSource } from "../../application/ports"
 import type { AccountKeyStanding, KeyDevice, KeyRequest } from "../../model/account-key"
 import {
   CloudRefused,
+  inRun,
   mayHaveHappened,
   refusalOf,
   type CloudRefusal,
@@ -209,7 +210,9 @@ function pollAfterMs({ awaits, same, failures }: Pace): number {
 }
 
 function said(answer: Answer): string {
-  return JSON.stringify(answer instanceof CloudRefused ? answer.refusal : answer)
+  return JSON.stringify(
+    answer instanceof CloudRefused ? { ...answer.refusal, runId: undefined } : answer,
+  )
 }
 
 async function standingOf(api: Api): Promise<AccountKeyStanding> {
@@ -323,9 +326,12 @@ const refusals: Readonly<
 }
 
 function refusalFrom(cause: unknown, invalid: CloudRefusal): CloudRefusal {
-  if (cause instanceof NessaAccountKeyError && cause.code === "forbidden")
-    return { kind: "not_allowed" }
-  const code = cause instanceof NessaAccountKeyError ? cause.refusal : undefined
-  if (code === undefined) return { kind: "unanswered" }
-  return code === AccountKeyErrorCode.InvalidRequest ? invalid : refusals[code]
+  if (!(cause instanceof NessaAccountKeyError)) return { kind: "unanswered" }
+  const { refusal: code, runId } = cause
+  if (cause.code === "forbidden") return inRun({ kind: "not_allowed" }, runId)
+  if (code === undefined) return inRun({ kind: "unanswered" }, runId)
+  return inRun(
+    code === AccountKeyErrorCode.InvalidRequest ? invalid : refusals[code],
+    runId,
+  )
 }

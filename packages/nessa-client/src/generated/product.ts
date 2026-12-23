@@ -1622,18 +1622,20 @@ export interface ArtifactCommentResult {
   /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A write's answer acknowledges the write, the retry of one included; it is not merged into a view. A reader whose shown number is lower lists the threads again. */
   change: number
 }
-/** version: a new version was recorded. comments: a comment thread changed. unpublished: this chat no longer shows the artifact. It was deleted, or only taken out of this chat; read the artifact to know which. */
+/** version: a new version was recorded. comments: a comment thread changed. renamed: it has another name. moved: it is in another folder or project. unpublished: this chat no longer shows the artifact. It was deleted, or only taken out of this chat; read the artifact to know which. */
 export const ArtifactChangeKind = {
   Version: "version",
   Comments: "comments",
+  Renamed: "renamed",
+  Moved: "moved",
   Unpublished: "unpublished",
 } as const
 export type ArtifactChangeKind =
   (typeof ArtifactChangeKind)[keyof typeof ArtifactChangeKind]
-/** One change to an artifact of a conversation the session follows: a new version, a comment change, or that it left the conversation, with the artifact's change number. */
+/** One change to an artifact the session follows, by itself or in a conversation, with the artifact's change number. Several changes made close together may come as one event of each kind. */
 export interface ArtifactChanged {
-  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  /** The followed conversation that holds the artifact, as a canonical lowercase hyphenated UUID. Absent when the artifact is followed by itself. */
+  conversationId?: string
   /** The artifact. */
   artifactId: ArtifactId
   /** What changed. */
@@ -12240,6 +12242,7 @@ export const subscriptionLimits = {
   listTargets: 2,
   grantTargets: 1,
   issueTargets: 4,
+  artifactTargets: 8,
   deliveryTimeoutMs: 10000,
 } as const
 export const conversationSubscriptionIdPattern = "^[1-9][0-9]{0,19}$" as const
