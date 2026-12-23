@@ -7,7 +7,7 @@
 use super::tools::corrupt;
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::{
     HostTurnOutcome, StorageError, TurnOutcomeRecord,
 };
 use serde::{Deserialize, Serialize};
@@ -49,7 +49,7 @@ mod tests {
         decode::preflight_checkpoint,
         semantic::{decode_batch, encode_batch},
     };
-    use nessa_agent_engine::agent_execution::sessions::{
+    use nessa_agent_ports::agent_execution::sessions::{
         ProviderContext, SessionChange, SessionSnapshot,
     };
 

@@ -1,4 +1,4 @@
-use nessa_agent_engine::dto::ModelMetadataDto;
+use nessa_agent_ports::dto::ModelMetadataDto;
 use nessa_types::agents::standard::{
     ENABLED_CONTEXT_TOKENS, ENABLED_OUTPUT_TOKENS, MAX_ARGUMENTS, MAX_ARGUMENT_BYTES,
     MAX_TEXT_BYTES,

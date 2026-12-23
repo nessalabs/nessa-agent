@@ -7,7 +7,7 @@ the gateway answers `conversation.read` with and a device shows offline.
 nessa-server ──▶ nessa-projection ◀── nessa-client-core
                    │          │
                    ▼          ▼
-      nessa-session-view   nessa-agent-engine, nessa-agent-domain
+      nessa-session-view   nessa-agent-ports, nessa-agent-domain
 ```
 
 Arrows are compile-time dependencies.

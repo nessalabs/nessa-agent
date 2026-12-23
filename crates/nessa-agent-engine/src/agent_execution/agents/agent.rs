@@ -1,10 +1,7 @@
 #![deny(missing_docs)]
 
 use super::{
-    attachment::{
-        AttachmentAuthorization, AttachmentFailureCode, AttachmentPhase, AttachmentRequest,
-        AttachmentStatus, AttachmentWait,
-    },
+    attachment::{AttachmentAuthorization, AttachmentRequest, AttachmentWait},
     attachment_evidence::{
         AttachmentAttemptFailure, AttachmentEvidenceTransition, AttachmentFailureSource,
     },
@@ -13,29 +10,30 @@ use super::{
     scheduling::{ActiveInvocation, CloseMode, Scheduler},
 };
 use crate::agent_execution::agents::{
-    AgentCloseReport, AgentError, AgentFuture, AgentInitializationError, OwnedLifetime,
+    AgentCloseReport, AgentError, AgentFuture, AgentInitializationError, AttachmentFailureCode,
+    AttachmentPhase, AttachmentStatus, OwnedLifetime,
 };
 use crate::agent_execution::caller_wake::{contain_caller_wake, CallerWaiter};
 use crate::agent_execution::executions::{
-    limits::MAX_RETAINED_OUTPUT_EVENTS, ConfigurationControl, ConfigurationControlRequest,
-    EffortChangeOutcome, EffortLevelChange, EffortLevelChangeRecord, ExecutionAudit,
-    ExecutionAuditRecord, ExecutionEvent, ExecutionRequest, ExecutionUpdate, Submitter,
+    limits::MAX_RETAINED_OUTPUT_EVENTS, ConfigurationControlRequest, EffortChangeOutcome,
+    EffortLevelChange, EffortLevelChangeRecord, ExecutionAudit, ExecutionAuditRecord,
+    ExecutionEvent, ExecutionRequest, ExecutionUpdate, Submitter,
 };
 use crate::agent_execution::hooks::{
     EvaluationSuffix, HookFailureKind, HookRegistration, InvocationHook, InvocationHooks,
     PermissionHookThreadGuard, PermissionReviewDecision, ToolVerdict, PRE_TOOL_HOOK_DEADLINE,
 };
 use crate::agent_execution::permissions::{
-    ActionContext, ApprovalAttribution, HookRefusal, PermissionAnswer, PermissionAnswerFailure,
-    PermissionAnswerFuture, PermissionCancellation, PermissionCancellationRequest,
-    PermissionSelectionState, QuestionAnswer,
+    ActionContext, ApprovalAttribution, PermissionAnswer, PermissionAnswerFuture,
+    PermissionCancellation, PermissionCancellationRequest, PermissionSelectionState,
+    QuestionAnswer,
 };
 use crate::agent_execution::providers::{
-    validate_configured_input, AgentProvider, ApprovalMode, CleanupReport, CloseOutcome,
-    ExecutionEventStream, ExecutionReportSource, ModelConfiguration, ObservationFailure,
-    ObservationFailureCause, OperationCapabilities, ProviderExecutionReply, ProviderIdentity,
-    ProviderOperationFailure, ProviderOperationResult, ProviderSession, ProviderSessionState,
-    SessionCloseRequest, SessionConfigurationKind,
+    AgentProvider, ApprovalMode, CleanupReport, CloseOutcome, ExecutionEventStream,
+    ExecutionReportSource, ModelConfiguration, ObservationFailure, ObservationFailureCause,
+    OperationCapabilities, ProviderExecutionReply, ProviderIdentity, ProviderOperationFailure,
+    ProviderOperationResult, ProviderSession, ProviderSessionState, SessionCloseRequest,
+    SessionConfigurationKind,
 };
 use crate::agent_execution::sessions::{
     AttachmentOpenFailureSource, HandoffId, InvocationCancellationEvent, MessageCommitSleep,
@@ -58,6 +56,10 @@ use nessa_agent_domain::{
         sessions::{ExecutionSessionId, SessionId},
     },
     effective_capabilities::value_objects::EffectiveCapabilities,
+};
+use nessa_agent_ports::runner::{
+    answer_failure, applied_refusal, validate_configured_input, ConfigurationControl,
+    ProviderSessionControls as _,
 };
 use std::{
     future::{poll_fn, Future},
@@ -361,7 +363,7 @@ fn hook_attribution(
             "permission-review hook refusal has no review".into(),
         ));
     };
-    let refusal = HookRefusal::applied(index, reason, outcome);
+    let refusal = applied_refusal(index, reason, outcome);
     let explanation = refusal.reason().to_owned();
     let attribution = ApprovalAttribution::hook(id, refusal)?;
     Ok((id.clone(), attribution, explanation))
@@ -2952,13 +2954,13 @@ impl Agent {
     /// controls and interrupts pending response waits with `Closed`. A received
     /// receipt still completes local evidence validation. Admitted provider effects
     /// and mandatory audit remain owned by the adapter and settled by cleanup.
-    /// Failure returns [`PermissionAnswerFailure`](PermissionAnswerFailure),
+    /// Failure returns [`PermissionAnswerFailure`](crate::agent_execution::permissions::PermissionAnswerFailure),
     /// whose selection state distinguishes a still-pending review from a consumed
     /// decision and from an interrupted outcome that must be reloaded.
     ///
     /// A caller's hook basis always records continue: only the runner, which
     /// cancels the turn or closes the session itself, can record end-turn or
-    /// close-session (see [`HookRefusal::new`]).
+    /// close-session (see [`HookRefusal::new`](crate::agent_execution::permissions::HookRefusal::new)).
     ///
     /// The caller's `Waker` is woken when the operation's own task finishes;
     /// a panic from it is logged and does not affect the operation. See
@@ -2967,20 +2969,14 @@ impl Agent {
         let agent = self.clone();
         Box::pin(async move {
             let admission = agent.accept_control().map_err(|error| {
-                PermissionAnswerFailure::new(
-                    without_review(error),
-                    PermissionSelectionState::Pending,
-                )
+                answer_failure(without_review(error), PermissionSelectionState::Pending)
             })?;
             let attached = agent
                 .inner
                 .lifecycle
                 .attached_provider(&admission)
                 .map_err(|error| {
-                    PermissionAnswerFailure::new(
-                        without_review(error),
-                        PermissionSelectionState::Pending,
-                    )
+                    answer_failure(without_review(error), PermissionSelectionState::Pending)
                 })?;
             let supervisor = agent.clone();
             let control_origin = admission.control_origin();
@@ -2997,7 +2993,7 @@ impl Agent {
                             let selection = failure
                                 .permission_selection()
                                 .unwrap_or(PermissionSelectionState::Unknown);
-                            PermissionAnswerFailure::new(failure.into_error(), selection)
+                            answer_failure(failure.into_error(), selection)
                         })?;
                     agent
                         .validate_permission_receipt(
@@ -3007,7 +3003,7 @@ impl Agent {
                         )
                         .await
                         .map_err(|error| {
-                            PermissionAnswerFailure::new(error, PermissionSelectionState::Consumed)
+                            answer_failure(error, PermissionSelectionState::Consumed)
                         })?;
                     Ok(resolution)
                 }),
@@ -3015,7 +3011,7 @@ impl Agent {
             .await
             .map_err(|_| {
                 supervisor.inner.lifecycle.block_control(control_origin);
-                PermissionAnswerFailure::new(
+                answer_failure(
                     AgentError::CleanupUncertain,
                     PermissionSelectionState::Unknown,
                 )

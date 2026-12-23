@@ -8,7 +8,7 @@
  */
 import type {
   ConversationSummary as ConversationRow,
-  ShareApi,
+  ShareOffersResult,
 } from "@nessa/client/internal"
 import type { GuestChat } from "../../workspace"
 import {
@@ -31,8 +31,6 @@ import {
   type Candidates,
   type SharesRead,
 } from "../model/shares"
-
-type ShareOffersResult = Awaited<ReturnType<ShareApi["offers"]>>
 
 /** One reach's view, as `guestReaches` tells it. */
 export interface ReachView<S> {

@@ -141,7 +141,7 @@ queued nothing, and sent nothing.
 | the model or the binding offers no image input | `ImageInputRefused(NotOffered)` |
 | an image's encoding is not one the model lists | `ImageInputRefused(MediaType(..))` |
 | an image is larger than the model's `max_raw_bytes()` | `ImageInputRefused(ImageTooLarge { .. })` |
-| an app the message names is no earlier recorded MCP tool call to the same server and tool | [`UnknownApp(..)`](../../../nessa-agent-engine/src/agent_execution/sessions/app_sources.rs) |
+| an app the message names is no earlier recorded MCP tool call to the same server and tool | [`UnknownApp(..)`](../../../nessa-agent-ports/src/agent_execution/sessions/app_sources.rs) |
 | the message carries app contexts and the model takes no text input | `InvalidInput(..)` |
 
 The connected agent's image answer, and whether the encoded message fits one

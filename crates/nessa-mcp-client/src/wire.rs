@@ -10,7 +10,7 @@ use nessa_agent_domain::mcp_apps::{
     ListedTool, McpAppError, ToolHints, ToolUi, UiCsp, UiPermissions, UiResource, UiResourceUri,
     UiVisibility, APP_MIME_TYPE, EXTENSION,
 };
-use nessa_agent_engine::bounded_json::json_fits;
+use nessa_agent_ports::bounded_json::json_fits;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 

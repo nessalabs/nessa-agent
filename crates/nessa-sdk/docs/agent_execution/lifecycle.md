@@ -306,7 +306,7 @@ panicked. Tokio also drops the wakers it has not reached yet when one unwinds,
 so other tasks waiting on the same receipt could sleep forever.
 
 **Owner.** One primitive, `contain_caller_wake` in
-`nessa-agent-engine/src/agent_execution/caller_wake.rs`, owns caller-waker faults. A
+`nessa-agent-ports/src/agent_execution/caller_wake.rs`, owns caller-waker faults. A
 public wait passes it the caller's waker and its own identity. It polls the
 wait with a waker of its own, which calls the caller's waker inside
 `catch_unwind`. A panic is logged with the wait's identity and goes no further. A

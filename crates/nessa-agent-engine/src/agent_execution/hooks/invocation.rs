@@ -1,9 +1,9 @@
 #![deny(missing_docs)]
 
 use super::observations::{EvaluationSuffix, InvocationObservationWindow, ProposedToolCall};
+use super::{HookError, HookFailure};
 use crate::agent_execution::agents::AgentError;
 use crate::agent_execution::executions::ExecutionRequest;
-use crate::agent_execution::permissions::cap_hook_reason;
 use crate::agent_execution::tools::ToolReviewInput;
 use nessa_agent_domain::agent_execution::{
     executions::{ExecutionOutcome, Initiation},
@@ -11,6 +11,7 @@ use nessa_agent_domain::agent_execution::{
     sessions::ExecutionSessionId,
     tools::ToolCallId,
 };
+use nessa_agent_ports::runner::cap_hook_reason;
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},
     sync::{
@@ -79,24 +80,6 @@ pub struct InvocationContext<'a> {
     /// Who started the turn, as its saved record says; `None` when the
     /// record could not be read.
     pub initiation: Option<&'a Initiation>,
-}
-
-/// Callback failure reported without replacing the underlying execution evidence.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum HookError {
-    /// Callback rejected with its explanation.
-    Failed(String),
-    /// A callback panic was caught at the invocation boundary.
-    Panicked,
-}
-
-/// Registration index identifies the failing hook in the immutable hook list.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct HookFailure {
-    /// Zero-based position in this invocation's frozen registration list.
-    pub index: usize,
-    /// Explicit failure or caught panic from that callback.
-    pub error: HookError,
 }
 
 /// What a permission-review hook decides about the proposed call.

@@ -6,7 +6,7 @@ use crate::read_only_sync::{
     },
     domain::CacheReset,
 };
-use nessa_agent_engine::agent_execution::sessions::CommittedTranscript;
+use nessa_agent_ports::agent_execution::sessions::CommittedTranscript;
 use nessa_auth::application::ports::Clock;
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use nessa_session_records::TranscriptFold;

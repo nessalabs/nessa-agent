@@ -20,23 +20,23 @@ use nessa_agent_domain::effective_capabilities::value_objects::{
     BindingRestrictions, EffectiveCapabilities,
 };
 use nessa_agent_domain::model_metadata::value_objects::{EffortLevel, Modalities, ModelFeatures};
-use nessa_agent_engine::agent_execution::agents::{AgentError, AgentFuture};
-use nessa_agent_engine::agent_execution::executions::{
+use nessa_agent_ports::agent_execution::agents::{AgentError, AgentFuture};
+use nessa_agent_ports::agent_execution::executions::{
     ExecutionAudit, ExecutionAuditRecord, ExecutionRequest, ExecutionUpdate,
 };
-use nessa_agent_engine::agent_execution::permissions::{
+use nessa_agent_ports::agent_execution::permissions::{
     ActionContext, ApprovalAttribution, ApprovalBasis, CancellationOrigin, PermissionAnswer,
 };
-use nessa_agent_engine::agent_execution::providers::ProviderSessionControls as _;
-use nessa_agent_engine::agent_execution::providers::{
+use nessa_agent_ports::agent_execution::providers::{
     AgentProvider, ApprovalMode, ExecutableUse, ExecutableUseAdmissionFailure, ExecutableUseError,
     ExecutableUseGuard, ExecutableUseSnapshot, OpenedProviderSession, ProviderOpenControl,
     ProviderOpenError, ProviderOpenRequest, ProviderOperationCapabilities, ProviderSessionState,
     ResourceCleanup, SessionCloseOwnership, SessionCloseRequest, TurnStopCleanup,
 };
-use nessa_agent_engine::agent_execution::tools::ToolReviewInput;
-use nessa_agent_engine::agent_execution::traces::LocalTraceStore;
-use nessa_agent_engine::dto::{ModalitiesDto, ModelMetadataDto};
+use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
+use nessa_agent_ports::agent_execution::traces::LocalTraceStore;
+use nessa_agent_ports::dto::{ModalitiesDto, ModelMetadataDto};
+use nessa_agent_ports::runner::ProviderSessionControls as _;
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
@@ -706,7 +706,7 @@ pub(crate) fn profile_setup() -> (tempfile::TempDir, AcpConfig, EffectiveCapabil
         mcp_servers: crate::sessions::McpServerList::none(),
         stand_ins: crate::sessions::StandInSessions::none(),
         permissions: PermissionOfferPolicy::once_only(),
-        refusal: nessa_agent_engine::agent_execution::permissions::ConfiguredRefusal::continue_turn(
+        refusal: nessa_agent_ports::agent_execution::permissions::ConfiguredRefusal::continue_turn(
         ),
         permission_deadlines:
             nessa_agent_domain::agent_execution::permissions::PermissionDeadlinePolicy::standard(),
@@ -719,13 +719,13 @@ pub(crate) fn profile_setup() -> (tempfile::TempDir, AcpConfig, EffectiveCapabil
         max_frame_bytes: 4096,
         max_incoming_frame_bytes: 4096,
         images: None,
-        clock: Arc::new(nessa_agent_engine::clock::RuntimeClock::new()),
+        clock: Arc::new(nessa_agent_ports::clock::RuntimeClock::new()),
         workspace_paths: Arc::new(crate::workspace_paths::FilesystemPaths),
         permission_rules: std::sync::Arc::new(
-            nessa_agent_engine::agent_execution::permissions::IdlePermissionRules,
+            nessa_agent_ports::agent_execution::permissions::IdlePermissionRules,
         ),
         review_notices: std::sync::Arc::new(
-            nessa_agent_engine::agent_execution::permissions::IdleReviewNotices,
+            nessa_agent_ports::agent_execution::permissions::IdleReviewNotices,
         ),
     };
     config.validate().unwrap();
@@ -1003,7 +1003,7 @@ async fn assert_pending_once<F: Future>(mut future: std::pin::Pin<&mut F>) {
 }
 
 async fn stop_initial_generation(
-    opened: &mut nessa_agent_engine::agent_execution::providers::OpenedProviderSession,
+    opened: &mut nessa_agent_ports::agent_execution::providers::OpenedProviderSession,
     root: &tempfile::TempDir,
 ) {
     let pid = read_process_id(root);

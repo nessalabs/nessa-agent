@@ -1,10 +1,10 @@
 use crate::json_rpc;
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     agents::AgentError,
     providers::{ProviderOperationResult, SteeringOutcome},
 };
-use nessa_agent_engine::clock::ClockInstant;
+use nessa_agent_ports::clock::ClockInstant;
 use serde_json::Value;
 use std::time::Duration;
 use tokio::sync::oneshot;

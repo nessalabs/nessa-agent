@@ -15,23 +15,23 @@ use super::{cleanup::ProcessCleanup, AcpConfig, StandInGrant};
 use nessa_agent_domain::agent_execution::permissions::{
     PermissionAuthority, PermissionAuthorityError, PermissionId,
 };
-use nessa_agent_engine::agent_execution::agents::AgentError;
-use nessa_agent_engine::agent_execution::executions::{
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::executions::{
     ExecutionAudit, ExecutionEvent, ExecutionRequest, NativeHooksLaunchCause,
     PermissionAuthoritySource,
 };
-use nessa_agent_engine::agent_execution::traces::LocalTraceStore;
+use nessa_agent_ports::agent_execution::traces::LocalTraceStore;
 
 use crate::process::{ProcessScope, ProcessStartFailure};
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::prompts::UserMessage;
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_agent_domain::effective_capabilities::value_objects::EffectiveCapabilities;
-use nessa_agent_engine::agent_execution::permissions::{
+use nessa_agent_ports::agent_execution::permissions::{
     PermissionAnswer, PermissionCancellation, PermissionCancellationRequest, PermissionResolution,
     PermissionSelectionState, QuestionAnswer,
 };
-use nessa_agent_engine::agent_execution::providers::{
+use nessa_agent_ports::agent_execution::providers::{
     ApprovalMode, CleanupFuture, CleanupReport, ExecutionEventStream, ExecutionReport,
     ExecutionReportSource, FailedOpenCauseSource, FailedOpenCleanup, ImageInputRefusal,
     ModelChange, ModelChangeCause, ModelChangeEffect, NativeExecutionHandoff, ObservationFailure,
@@ -42,8 +42,8 @@ use nessa_agent_engine::agent_execution::providers::{
     ProviderSessionBackend, ProviderSessionState, ResourceCleanup, SessionCloseRequest,
     SteeringOutcome,
 };
-use nessa_agent_engine::agent_execution::sessions::RuntimeMessageCommitClock;
-use nessa_agent_engine::clock::{within, ClockInstant};
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_agent_ports::clock::{within, ClockInstant};
 use std::{
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},

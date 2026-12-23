@@ -7,7 +7,7 @@ summary: "The agent's tool result can contain text and information about an inte
 parent: "extensions-ui"
 sources:
   - "docs/design/mcp-connections.md"
-  - "crates/nessa-agent-engine/src/agent_execution/mcp_servers/forwarded.rs"
+  - "crates/nessa-agent-ports/src/agent_execution/mcp_servers/forwarded.rs"
   - "crates/nessa-gateway/src/mcp_servers/mod.rs"
   - "crates/nessa-conversation/src/mcp_servers/infrastructure/tool_uis.rs"
   - "crates/nessa-agent-domain/src/mcp_apps/value_objects/tool_ui.rs"

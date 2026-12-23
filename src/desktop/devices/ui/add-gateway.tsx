@@ -1,7 +1,3 @@
-/** PeerRead invitations. Choice precedes code creation; every later label comes
- * from the saved owner status. The separate Human session is owned by this page,
- * with scheduled teardown and no automatic mutation replay. See gateway pairing
- * orderings in docs/design/access-grants.md and add-gateway.test.tsx. */
 import { Button } from "@nessa-ui/react/button"
 import { PageHeader } from "@nessa-ui/react/page-header"
 import { useEffect, useReducer, useRef, useState } from "react"

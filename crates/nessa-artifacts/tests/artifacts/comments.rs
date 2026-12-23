@@ -1,5 +1,5 @@
 use crate::support::*;
-use nessa_agent_engine::agent_execution::{permissions::ActionContext, sessions::ArtifactId};
+use nessa_agent_ports::agent_execution::{permissions::ActionContext, sessions::ArtifactId};
 use nessa_artifacts::{
     application::{
         ArtifactStoreError, ArtifactWrite, AuditAction, CommentWrite, RecordsError, VersionAsk,

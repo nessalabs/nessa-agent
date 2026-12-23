@@ -24,9 +24,7 @@
 #![deny(missing_docs)]
 
 mod coordinator;
-mod failure;
 mod memory;
-mod ports;
 mod publication;
 mod root;
 mod supervision;
@@ -34,10 +32,9 @@ mod supervision;
 pub use coordinator::{
     CloseCommand, OwnershipCoordinator, OwnershipDependencies, SpawnCommand, SpawnReceipt,
 };
-pub use failure::OwnershipFailure;
 pub use memory::{LiveCapacity, MemoryOwnershipStore};
-pub use ports::{
+pub use nessa_agent_ports::agent_execution::subagents::{
     BindResourcesFailure, BindResourcesRefusal, ChildFactory, ChildResources, InitialSubmit,
-    LiveRoom, OwnershipAudit, OwnershipStore, PortFailure, PrepareFailure, PrepareRequest,
-    PreparedChild, ResourceReport,
+    LiveRoom, OwnershipAudit, OwnershipFailure, OwnershipStore, PortFailure, PrepareFailure,
+    PrepareRequest, PreparedChild, ResourceReport,
 };

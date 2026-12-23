@@ -26,7 +26,7 @@ use nessa_agent_domain::{
     },
     common::value_objects::{ImageMediaType, MediaType, Sha256Digest},
 };
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     executions::{
         limits::validate_observation_id, ExecutionEvent, ExecutionRequest, ExecutionUpdate,
         PlanProgress, SubmissionMode,
@@ -516,8 +516,8 @@ pub(super) struct SavedDecline {
     event: super::scheduling::SchedulingEvent,
     acknowledged: bool,
 }
-impl From<&nessa_agent_engine::agent_execution::sessions::DeclineDecision> for SavedDecline {
-    fn from(value: &nessa_agent_engine::agent_execution::sessions::DeclineDecision) -> Self {
+impl From<&nessa_agent_ports::agent_execution::sessions::DeclineDecision> for SavedDecline {
+    fn from(value: &nessa_agent_ports::agent_execution::sessions::DeclineDecision) -> Self {
         Self {
             event: value.event().clone().into(),
             acknowledged: value.acknowledged(),
@@ -527,9 +527,9 @@ impl From<&nessa_agent_engine::agent_execution::sessions::DeclineDecision> for S
 impl SavedDecline {
     pub(super) fn decode(
         self,
-    ) -> Result<nessa_agent_engine::agent_execution::sessions::DeclineDecision, StorageError> {
+    ) -> Result<nessa_agent_ports::agent_execution::sessions::DeclineDecision, StorageError> {
         Ok(
-            nessa_agent_engine::agent_execution::sessions::DeclineDecision::new(
+            nessa_agent_ports::agent_execution::sessions::DeclineDecision::new(
                 self.event.decode()?,
                 self.acknowledged,
             ),
@@ -542,10 +542,10 @@ pub(super) struct SavedCancellation {
     event: super::scheduling::SchedulingEvent,
     acknowledged: bool,
 }
-impl From<&nessa_agent_engine::agent_execution::sessions::CancellationDecision>
+impl From<&nessa_agent_ports::agent_execution::sessions::CancellationDecision>
     for SavedCancellation
 {
-    fn from(value: &nessa_agent_engine::agent_execution::sessions::CancellationDecision) -> Self {
+    fn from(value: &nessa_agent_ports::agent_execution::sessions::CancellationDecision) -> Self {
         Self {
             event: value.event().clone().into(),
             acknowledged: value.acknowledged(),
@@ -555,10 +555,10 @@ impl From<&nessa_agent_engine::agent_execution::sessions::CancellationDecision>
 impl SavedCancellation {
     pub(super) fn decode(
         self,
-    ) -> Result<nessa_agent_engine::agent_execution::sessions::CancellationDecision, StorageError>
+    ) -> Result<nessa_agent_ports::agent_execution::sessions::CancellationDecision, StorageError>
     {
         Ok(
-            nessa_agent_engine::agent_execution::sessions::CancellationDecision::new(
+            nessa_agent_ports::agent_execution::sessions::CancellationDecision::new(
                 self.event.decode()?,
                 self.acknowledged,
             ),
@@ -1285,7 +1285,7 @@ mod borrowed_event_tests {
             STANDARD_STOP_REASON,
         };
         use nessa_agent_domain::agent_execution::tools::{ToolCallId, ToolObservation};
-        use nessa_agent_engine::agent_execution::tools::ToolReviewInput;
+        use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
         use std::time::Duration;
 
         let deadline = PermissionReviewDeadline::new(
@@ -1424,7 +1424,7 @@ mod asked_artifact_tests {
         checkpoint::{history_fixture, Snapshot, SnapshotRef},
         decode::preflight_checkpoint,
     };
-    use nessa_agent_engine::agent_execution::sessions::SessionSnapshot;
+    use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
 
     fn checkpoint(snapshot: &SessionSnapshot) -> String {
         serde_json::to_string(&SnapshotRef(snapshot)).unwrap()

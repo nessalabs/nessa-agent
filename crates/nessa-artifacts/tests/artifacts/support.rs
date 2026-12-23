@@ -1,5 +1,5 @@
 use nessa_agent_domain::{agent_execution::leases::LeaseId, common::value_objects::MediaType};
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource},
 };

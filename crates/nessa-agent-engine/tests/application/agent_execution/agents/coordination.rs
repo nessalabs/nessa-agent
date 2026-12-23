@@ -313,7 +313,6 @@ async fn attached_agent_with_audit(
     Ok(agent)
 }
 use crate::agent_execution::sessions::RuntimeMessageCommitClock;
-use crate::in_memory_storage::InMemoryStorage;
 use nessa_agent_domain::{
     agent_execution::{
         executions::{ExecutionId, ExecutionOutcome, InvocationStage, SchedulingCause},
@@ -323,6 +322,7 @@ use nessa_agent_domain::{
     effective_capabilities::value_objects::{BindingRestrictions, EffectiveCapabilities},
     model_metadata::value_objects::{Modalities, ModelFeatures},
 };
+use nessa_session_store::InMemoryStorage;
 use std::{
     future::Future,
     pin::Pin,

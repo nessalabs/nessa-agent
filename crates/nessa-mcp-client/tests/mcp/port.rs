@@ -13,11 +13,11 @@ use nessa_agent_domain::agent_execution::tools::McpTool;
 use nessa_agent_domain::mcp_apps::{
     ListedTool, ToolUi, UiCsp, UiPermissions, UiResource, UiResourceUri, UiVisibility,
 };
-use nessa_agent_engine::agent_execution::mcp_servers::fake::{
+use nessa_agent_ports::agent_execution::mcp_servers::fake::{
     FakeAnswer, FakeMcpServer, FakeMcpServers,
 };
-use nessa_agent_engine::agent_execution::mcp_servers::StdioMcpServer;
-use nessa_agent_engine::clock::{manual::ManualClock, Clock, RuntimeClock};
+use nessa_agent_ports::agent_execution::mcp_servers::StdioMcpServer;
+use nessa_agent_ports::clock::{manual::ManualClock, Clock, RuntimeClock};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
