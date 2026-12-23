@@ -1,10 +1,10 @@
 use super::super::application::{LinkStateStore, PersistedLinkState};
+use crate::application::Answer;
+use crate::domain::{Digest, EnterpriseId, PinnedKeys};
+use crate::infrastructure::wire::{decode_response, encode_response, Response};
 use base64::Engine as _;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::OrganizationId;
-use nessa_enterprise::application::Answer;
-use nessa_enterprise::domain::{Digest, EnterpriseId, PinnedKeys};
-use nessa_enterprise::infrastructure::wire::{decode_response, encode_response, Response};
 use nessa_sql::{params, SqlSchema, SqlStore};
 use serde::{Deserialize, Serialize};
 
