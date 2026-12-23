@@ -18,7 +18,7 @@ fn spec_appright_001_every_method_open_to_an_app_is_a_real_product_method() {
         .map(|method| method.as_str())
         .filter(|method| right_of(method).is_some())
         .collect();
-    assert_eq!(open.len(), 75);
+    assert_eq!(open.len(), 80);
     for method in open {
         assert!(action_for_method(method).is_some(), "{method}");
     }
@@ -489,4 +489,28 @@ fn spec_appright_015_a_change_a_computer_or_box_refuses_is_journaled() {
         assert!(refused_a_change(method, &response), "{method} {code}");
         assert!(!refused_a_change("cloud.read", &response), "{code}");
     }
+}
+
+#[test]
+fn spec_appright_016_a_share_refused_for_its_work_or_its_person_is_journaled() {
+    let share = |method: &str| {
+        serde_json::from_value::<RequestFrame>(serde_json::json!({
+            "type": "req", "id": "1", "method": method,
+            "params": { "resource": { "kind": "conversation", "id": "chat-1" } },
+        }))
+        .unwrap()
+    };
+    for method in ["share.grant", "share.revoke"] {
+        assert_eq!(target(&share(method)).as_deref(), Some("chat-1"));
+        for code in ["share_not_found", "share_subject_not_found"] {
+            assert!(
+                refused_a_change(method, &failure("1", code)),
+                "{method} {code}"
+            );
+        }
+    }
+    assert!(!refused_a_change(
+        "share.list",
+        &failure("1", "share_not_found")
+    ));
 }

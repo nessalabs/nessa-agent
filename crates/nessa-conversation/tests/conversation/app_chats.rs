@@ -1043,13 +1043,21 @@ fn spec_appchats_002_the_decision_helpers_chat_is_not_there_for_an_app() {
         AccessAction, AccessAsk, AccessDecision, AccessResource, AccessSubject,
         ConversationAccessPolicyEvaluator,
     };
-    let policy = policy(&Arc::new(Credentials(Mutex::new(Credential::Live(
-        AppRights::new(AppRight::ChatsChangeEverywhere, &[]),
-    )))));
+    let credentials = Arc::new(Credentials(Mutex::new(Credential::Gone)));
+    let policy = policy(&credentials);
     let app = caller(APP, "ask");
     let person = caller("person", "ask").owner();
     let namespace = nessa_auth::domain::AppNamespace::DEFAULT;
-    for action in [AccessAction::Locate, AccessAction::Act, AccessAction::Read] {
+    let grantee = nessa_auth::domain::OwnerRef::Person(PrincipalId::new("kai").unwrap());
+    for (right, action) in [
+        (AppRight::ChatsChangeEverywhere, AccessAction::Locate),
+        (AppRight::ChatsChangeEverywhere, AccessAction::Act),
+        (AppRight::ChatsChangeEverywhere, AccessAction::Read),
+        (AppRight::SharingChangeEverywhere, AccessAction::ShareGrant),
+        (AppRight::SharingChangeEverywhere, AccessAction::ShareManage),
+        (AppRight::SharingChangeEverywhere, AccessAction::ShareList),
+    ] {
+        *credentials.0.lock().unwrap() = Credential::Live(AppRights::new(right, &[]));
         for decision_helper in [false, true] {
             let decision = policy.evaluate(&AccessAsk {
                 subject: AccessSubject::Person {
@@ -1071,7 +1079,10 @@ fn spec_appchats_002_the_decision_helpers_chat_is_not_there_for_an_app() {
                     decision_helper,
                 },
                 held: None,
-                request: Default::default(),
+                request: crate::application::RequestShape {
+                    grantee: Some(&grantee),
+                    ..Default::default()
+                },
                 target: None,
             });
             assert_eq!(
@@ -1178,6 +1189,157 @@ async fn spec_appchats_003_an_agent_in_an_apps_own_chat_keeps_its_tools() {
         }
         finish.send(()).unwrap();
     }
+}
+
+#[derive(Default)]
+struct Shares(Mutex<Vec<crate::application::ResourceShareChange>>);
+
+impl crate::application::ResourceShares for Shares {
+    fn change_share(
+        &self,
+        change: crate::application::ResourceShareChange,
+    ) -> crate::application::ConversationFuture<'_, crate::application::ResourceShareReceipt> {
+        self.0.lock().unwrap().push(change);
+        Box::pin(async {
+            Ok(crate::application::ResourceShareReceipt {
+                applied: true,
+                revision: Some(1),
+            })
+        })
+    }
+
+    fn replayed<'a>(
+        &'a self,
+        _: &'a crate::application::SharedTarget,
+        _: &'a PrincipalId,
+        _: &'a str,
+    ) -> crate::application::ConversationFuture<'a, Option<crate::application::ResourceShareReceipt>>
+    {
+        Box::pin(async { Ok(None) })
+    }
+
+    fn shares_of<'a>(
+        &'a self,
+        _: &'a crate::application::SharedTarget,
+    ) -> crate::application::ConversationFuture<'a, Vec<crate::application::ResourceShare>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn shared_with<'a>(
+        &'a self,
+        _: &'a OrganizationId,
+        _: &'a [nessa_auth::domain::OwnerRef],
+        _: Option<&'a crate::application::ReceivedCursor>,
+        _: usize,
+    ) -> crate::application::ConversationFuture<'a, Vec<crate::application::ResourceShare>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn live_org_qualified_subjects<'a>(
+        &'a self,
+        _: &'a OrganizationId,
+        _: u64,
+    ) -> crate::application::ConversationFuture<'a, Vec<crate::application::OrgQualifiedShareSubject>>
+    {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+}
+
+#[tokio::test]
+async fn spec_appright_016_an_app_shares_its_own_work_or_its_persons_as_its_right_says() {
+    use crate::application::{ResourceShareTransition, ShareAsk};
+    use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
+    use nessa_auth::domain::OwnerRef;
+
+    let chats = Chats::with(AppRight::ChatsChange);
+    let auto = ConversationApprovalMode::Auto;
+    let shares = Arc::new(Shares::default());
+    let service = &chats.fixture.service;
+    service.bind_resource_shares(shares.clone());
+    let own = chats.project_of(APP).await;
+    let other_app = chats.project_of("app:person:other").await;
+    let mine = chats.fixture.channel("project", None).await;
+    let in_own = chats.started("person", Some(&own), auto).await.unwrap();
+    let in_mine = chats.started("person", Some(&mine), auto).await.unwrap();
+    let removed = chats.persons_said(auto).await;
+    let someones = chats.started("someone", None, auto).await.unwrap();
+    let work = [
+        (SharedKind::Channel, own.id().to_string(), 0),
+        (SharedKind::Conversation, in_own.to_string(), 0),
+        (SharedKind::Channel, mine.id().to_string(), 1),
+        (SharedKind::Channel, other_app.id().to_string(), 1),
+        (SharedKind::Conversation, in_mine.to_string(), 1),
+        (SharedKind::Conversation, someones.to_string(), 2),
+    ];
+    let change = |kind, id: &str, who: &str, revoke| {
+        let ask = ShareAsk {
+            kind,
+            id: id.to_owned(),
+            subject: OwnerRef::Person(PrincipalId::new(who).unwrap()),
+            transition: if revoke {
+                ResourceShareTransition::Revoke
+            } else {
+                ResourceShareTransition::Grant {
+                    role: ShareRole::Read,
+                    ends_at_ms: None,
+                }
+            },
+            expected_revision: None,
+            enterprise_subject: false,
+        };
+        async move {
+            service
+                .share_change(&caller(APP, "share"), ask, 1, async { Ok(true) })
+                .await
+                .is_ok()
+        }
+    };
+    for held in AppRight::ALL {
+        chats.now(Credential::Live(AppRights::new(held, &[])));
+        let (changes, reads) = match held {
+            AppRight::SharingChangeEverywhere | AppRight::Everything => (2, 2),
+            AppRight::SharingReadEverywhere => (0, 2),
+            AppRight::SharingChange => (1, 1),
+            AppRight::SharingRead => (0, 1),
+            _ => (0, 0),
+        };
+        for (kind, id, distance) in &work {
+            let listed = service
+                .shares_on(&caller(APP, "list"), *kind, id.clone())
+                .await;
+            assert_eq!(listed.is_ok(), *distance < reads, "{held:?} {id}");
+            for revoke in [false, true] {
+                let done = change(*kind, id, "kai", revoke).await;
+                assert_eq!(done, *distance < changes, "{held:?} {id} {revoke}");
+            }
+            assert!(!change(*kind, id, "person", false).await, "{held:?} {id}");
+            let outside = nessa_auth::domain::org_statement::org_qualified(
+                &OrganizationId::new("elsewhere").unwrap(),
+                "kai",
+            )
+            .unwrap();
+            assert!(!change(*kind, id, &outside, false).await, "{held:?} {id}");
+        }
+    }
+    {
+        let made = shares.0.lock().unwrap();
+        assert!(!made.is_empty());
+        assert!(made.iter().all(|change| change.initiator.as_str() == APP));
+    }
+
+    chats.now(Credential::Live(AppRights::new(
+        AppRight::SharingChangeEverywhere,
+        &[],
+    )));
+    service
+        .delete(removed.clone(), caller("person", "delete"))
+        .await
+        .unwrap();
+    let id = removed.to_string();
+    assert!(!change(SharedKind::Conversation, &id, "kai", false).await);
+    assert!(change(SharedKind::Conversation, &id, "kai", true).await);
+    chats.now(Credential::Gone);
+    assert!(!change(SharedKind::Channel, own.id().as_str(), "kai", true).await);
 }
 
 #[derive(Default)]

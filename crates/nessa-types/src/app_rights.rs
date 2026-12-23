@@ -16,6 +16,8 @@ pub enum AppRightGroup {
     Workspace,
     /// `devices`
     Devices,
+    /// `sharing`
+    Sharing,
     /// `usage`
     Usage,
     /// `agents`
@@ -34,6 +36,7 @@ impl AppRightGroup {
             Self::Records => "records",
             Self::Workspace => "workspace",
             Self::Devices => "devices",
+            Self::Sharing => "sharing",
             Self::Usage => "usage",
             Self::Agents => "agents",
             Self::Projects => "projects",
@@ -132,6 +135,14 @@ pub enum AppRight {
     DevicesReadEverywhere,
     /// `devices.change.everywhere`
     DevicesChangeEverywhere,
+    /// `sharing.read`
+    SharingRead,
+    /// `sharing.change`
+    SharingChange,
+    /// `sharing.read.everywhere`
+    SharingReadEverywhere,
+    /// `sharing.change.everywhere`
+    SharingChangeEverywhere,
     /// `usage.read.everywhere`
     UsageReadEverywhere,
     /// `usage.change.everywhere`
@@ -154,7 +165,7 @@ pub enum AppRight {
 
 impl AppRight {
     /// Every right, in manifest order.
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 32] = [
         Self::ChatsRead,
         Self::ChatsChange,
         Self::ChatsReadEverywhere,
@@ -174,6 +185,10 @@ impl AppRight {
         Self::WorkspaceChangeEverywhere,
         Self::DevicesReadEverywhere,
         Self::DevicesChangeEverywhere,
+        Self::SharingRead,
+        Self::SharingChange,
+        Self::SharingReadEverywhere,
+        Self::SharingChangeEverywhere,
         Self::UsageReadEverywhere,
         Self::UsageChangeEverywhere,
         Self::AgentsRead,
@@ -212,6 +227,10 @@ impl AppRight {
             Self::WorkspaceChangeEverywhere => "workspace.change.everywhere",
             Self::DevicesReadEverywhere => "devices.read.everywhere",
             Self::DevicesChangeEverywhere => "devices.change.everywhere",
+            Self::SharingRead => "sharing.read",
+            Self::SharingChange => "sharing.change",
+            Self::SharingReadEverywhere => "sharing.read.everywhere",
+            Self::SharingChangeEverywhere => "sharing.change.everywhere",
             Self::UsageReadEverywhere => "usage.read.everywhere",
             Self::UsageChangeEverywhere => "usage.change.everywhere",
             Self::AgentsRead => "agents.read",
@@ -323,6 +342,26 @@ impl AppRight {
                 access: AppRightAccess::Change,
                 reach: AppRightReach::Everywhere,
             }),
+            Self::SharingRead => Some(AppMethodRight {
+                group: AppRightGroup::Sharing,
+                access: AppRightAccess::Read,
+                reach: AppRightReach::Own,
+            }),
+            Self::SharingChange => Some(AppMethodRight {
+                group: AppRightGroup::Sharing,
+                access: AppRightAccess::Change,
+                reach: AppRightReach::Own,
+            }),
+            Self::SharingReadEverywhere => Some(AppMethodRight {
+                group: AppRightGroup::Sharing,
+                access: AppRightAccess::Read,
+                reach: AppRightReach::Everywhere,
+            }),
+            Self::SharingChangeEverywhere => Some(AppMethodRight {
+                group: AppRightGroup::Sharing,
+                access: AppRightAccess::Change,
+                reach: AppRightReach::Everywhere,
+            }),
             Self::UsageReadEverywhere => Some(AppMethodRight {
                 group: AppRightGroup::Usage,
                 access: AppRightAccess::Read,
@@ -411,6 +450,15 @@ impl AppRight {
             Self::DevicesChangeEverywhere => {
                 &[Self::DevicesReadEverywhere, Self::DevicesChangeEverywhere]
             }
+            Self::SharingRead => &[Self::SharingRead],
+            Self::SharingChange => &[Self::SharingRead, Self::SharingChange],
+            Self::SharingReadEverywhere => &[Self::SharingRead, Self::SharingReadEverywhere],
+            Self::SharingChangeEverywhere => &[
+                Self::SharingRead,
+                Self::SharingChange,
+                Self::SharingReadEverywhere,
+                Self::SharingChangeEverywhere,
+            ],
             Self::UsageReadEverywhere => &[Self::UsageReadEverywhere],
             Self::UsageChangeEverywhere => {
                 &[Self::UsageReadEverywhere, Self::UsageChangeEverywhere]
@@ -446,6 +494,10 @@ impl AppRight {
                 Self::WorkspaceChangeEverywhere,
                 Self::DevicesReadEverywhere,
                 Self::DevicesChangeEverywhere,
+                Self::SharingRead,
+                Self::SharingChange,
+                Self::SharingReadEverywhere,
+                Self::SharingChangeEverywhere,
                 Self::UsageReadEverywhere,
                 Self::UsageChangeEverywhere,
                 Self::AgentsRead,

@@ -205,8 +205,8 @@ pub enum AccessAction {
     DecisionFollowUp,
     /// Share a conversation or channel with a person or a team.
     ShareGrant,
-    /// Change, revoke or list the shares of a conversation or channel.
     ShareManage,
+    ShareList,
     ProfileRead,
     ProfileManage,
     ConnectorAttach,
@@ -229,7 +229,7 @@ pub enum AccessAction {
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 64] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -277,6 +277,7 @@ impl AccessAction {
         Self::DecisionFollowUp,
         Self::ShareGrant,
         Self::ShareManage,
+        Self::ShareList,
         Self::ProfileRead,
         Self::ProfileManage,
         Self::ConnectorAttach,
@@ -345,6 +346,7 @@ impl AccessAction {
             Self::DecisionFollowUp => "decision.follow_up",
             Self::ShareGrant => "share.grant",
             Self::ShareManage => "share.manage",
+            Self::ShareList => "share.list",
             Self::ProfileRead => "profile.read",
             Self::ProfileManage => "profile.manage",
             Self::ConnectorAttach => "connector.attach",

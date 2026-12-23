@@ -58,6 +58,15 @@
               "id": {
                 "type": "String",
                 "required": true
+              },
+              "owner": {
+                "type": "Entity",
+                "name": "Owner",
+                "required": true
+              },
+              "outside": {
+                "type": "Boolean",
+                "required": true
               }
             },
             "required": false
@@ -763,6 +772,15 @@
         }
       },
       "share.manage": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation", "Channel"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "share.list": {
         "appliesTo": {
           "principalTypes": ["Person"],
           "resourceTypes": ["Conversation", "Channel"],

@@ -149,7 +149,10 @@ forbid (
         NessaConversation::Action::"artifact.revise",
         NessaConversation::Action::"artifact.unpublish",
         NessaConversation::Action::"artifact.comment",
-        NessaConversation::Action::"attachment.keep"
+        NessaConversation::Action::"attachment.keep",
+        NessaConversation::Action::"share.grant",
+        NessaConversation::Action::"share.manage",
+        NessaConversation::Action::"share.list"
     ],
     resource is NessaConversation::Conversation
 )
@@ -1148,4 +1151,217 @@ when {
     !principal.app.rights.contains("projects.change.everywhere") &&
     !(resource has madeFor && resource.madeFor == principal.id &&
         principal.app.rights.contains("projects.change"))
+};
+
+@id("app.own_share_grant")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"share.grant",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny([
+        "sharing.change",
+        "sharing.change.everywhere"
+    ]) &&
+    context.request has grantee &&
+    context.request.grantee.owner != resource.owner &&
+    !context.request.grantee.outside &&
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    !resource.deleted
+};
+
+@id("app.own_share_manage")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"share.manage",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny([
+        "sharing.change",
+        "sharing.change.everywhere"
+    ]) &&
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization
+};
+
+@id("app.own_share_list")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"share.list",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny([
+        "sharing.read",
+        "sharing.change",
+        "sharing.read.everywhere",
+        "sharing.change.everywhere"
+    ]) &&
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization
+};
+
+@id("app.person_share_grant")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"share.grant",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.rights.contains("sharing.change.everywhere") &&
+    context.request has grantee &&
+    context.request.grantee.owner != resource.owner &&
+    !context.request.grantee.outside &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
+@id("app.person_share_manage")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"share.manage",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.rights.contains("sharing.change.everywhere") &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace
+};
+
+@id("app.person_share_list")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"share.list",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny([
+        "sharing.read.everywhere",
+        "sharing.change.everywhere"
+    ]) &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace
+};
+
+@id("app.own_share_grant_channel")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"share.grant",
+    resource is NessaConversation::Channel
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny([
+        "sharing.change",
+        "sharing.change.everywhere"
+    ]) &&
+    context.request has grantee &&
+    context.request.grantee.owner != resource.owner &&
+    !context.request.grantee.outside &&
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization
+};
+
+@id("app.own_share_manage_channel")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"share.manage",
+    resource is NessaConversation::Channel
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny([
+        "sharing.change",
+        "sharing.change.everywhere"
+    ]) &&
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization
+};
+
+@id("app.own_share_list_channel")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"share.list",
+    resource is NessaConversation::Channel
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny([
+        "sharing.read",
+        "sharing.change",
+        "sharing.read.everywhere",
+        "sharing.change.everywhere"
+    ]) &&
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization
+};
+
+@id("app.person_share_grant_channel")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"share.grant",
+    resource is NessaConversation::Channel
+)
+when {
+    principal has app &&
+    principal.app.rights.contains("sharing.change.everywhere") &&
+    context.request has grantee &&
+    context.request.grantee.owner != resource.owner &&
+    !context.request.grantee.outside &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization
+};
+
+@id("app.person_share_manage_channel")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"share.manage",
+    resource is NessaConversation::Channel
+)
+when {
+    principal has app &&
+    principal.app.rights.contains("sharing.change.everywhere") &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization
+};
+
+@id("app.person_share_list_channel")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"share.list",
+    resource is NessaConversation::Channel
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny([
+        "sharing.read.everywhere",
+        "sharing.change.everywhere"
+    ]) &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization
 };

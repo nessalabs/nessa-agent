@@ -12,7 +12,7 @@ use nessa_auth::application::session::{
 };
 use nessa_protocol::product::generated::{
     AgentRuntimeCommandErrorCode, ApprovalMode, AppsErrorCode, ChannelErrorCode,
-    ConversationCreateParams, ProductMethod,
+    ConversationCreateParams, ProductMethod, ShareErrorCode,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_sdk::domain::agent_execution::executions::Initiation;
@@ -395,6 +395,7 @@ fn target(frame: &RequestFrame) -> Option<String> {
         "cloud.boxes.wake" | "cloud.boxes.sleep" | "cloud.boxes.rename" | "cloud.boxes.delete" => {
             frame.params.get("boxId")
         }
+        "share.grant" | "share.revoke" | "share.list" => frame.params.pointer("/resource/id"),
         "workspace.arrange" => frame.params.pointer("/action/conversationId"),
         method if method.starts_with("agents.") => frame.params.get("agent"),
         "channel.create" => frame
@@ -466,6 +467,14 @@ fn refused_a_change(method: &str, response: &OutgoingMessage) -> bool {
             "remote_not_configured",
             "vault_locked",
         ],
+        Some(AppMethodRight {
+            group: AppRightGroup::Sharing,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
+            ShareErrorCode::ShareNotFound.as_str(),
+            ShareErrorCode::ShareSubjectNotFound.as_str(),
+        ],
         _ => &[],
     };
     codes.iter().any(|code| refused_with(response, code))
@@ -512,6 +521,10 @@ async fn dispatch(
             | ProductMethod::DevicesList => super::socket::server_facts(state, method, frame).await,
             _ => super::cloud_boxes::dispatch(state, app, frame).await,
         },
+        AppRightGroup::Sharing => {
+            let person = session.binding().person();
+            super::shares::dispatch(state, app, Some(person), frame).await
+        }
         AppRightGroup::Workspace if method == ProductMethod::ReferenceOpen => {
             super::app_references::open(state, session, frame).await
         }

@@ -4381,6 +4381,14 @@ pub enum AppRight {
     DevicesReadEverywhere,
     #[serde(rename = "devices.change.everywhere")]
     DevicesChangeEverywhere,
+    #[serde(rename = "sharing.read")]
+    SharingRead,
+    #[serde(rename = "sharing.change")]
+    SharingChange,
+    #[serde(rename = "sharing.read.everywhere")]
+    SharingReadEverywhere,
+    #[serde(rename = "sharing.change.everywhere")]
+    SharingChangeEverywhere,
     #[serde(rename = "usage.read.everywhere")]
     UsageReadEverywhere,
     #[serde(rename = "usage.change.everywhere")]
@@ -4422,6 +4430,10 @@ impl AppRight {
             Self::WorkspaceChangeEverywhere => "workspace.change.everywhere",
             Self::DevicesReadEverywhere => "devices.read.everywhere",
             Self::DevicesChangeEverywhere => "devices.change.everywhere",
+            Self::SharingRead => "sharing.read",
+            Self::SharingChange => "sharing.change",
+            Self::SharingReadEverywhere => "sharing.read.everywhere",
+            Self::SharingChangeEverywhere => "sharing.change.everywhere",
             Self::UsageReadEverywhere => "usage.read.everywhere",
             Self::UsageChangeEverywhere => "usage.change.everywhere",
             Self::AgentsRead => "agents.read",
@@ -16023,12 +16035,32 @@ impl ProductMethod {
             ProductMethod::IssueSubscribe => None,
             ProductMethod::IssuePage => None,
             ProductMethod::IssueUnsubscribe => None,
-            ProductMethod::ShareGrant => None,
-            ProductMethod::ShareRevoke => None,
-            ProductMethod::ShareList => None,
-            ProductMethod::ShareReceived => None,
+            ProductMethod::ShareGrant => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Sharing,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
+            ProductMethod::ShareRevoke => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Sharing,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
+            ProductMethod::ShareList => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Sharing,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
+            ProductMethod::ShareReceived => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Sharing,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::ShareChats => None,
-            ProductMethod::ShareCandidates => None,
+            ProductMethod::ShareCandidates => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Sharing,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::OrgKeys => None,
             ProductMethod::OrgAttestGateway => None,
             ProductMethod::OrgAttestSession => None,
@@ -19439,6 +19471,12 @@ impl From<nessa_types::app_rights::AppRight> for AppRight {
             nessa_types::app_rights::AppRight::DevicesChangeEverywhere => {
                 Self::DevicesChangeEverywhere
             }
+            nessa_types::app_rights::AppRight::SharingRead => Self::SharingRead,
+            nessa_types::app_rights::AppRight::SharingChange => Self::SharingChange,
+            nessa_types::app_rights::AppRight::SharingReadEverywhere => Self::SharingReadEverywhere,
+            nessa_types::app_rights::AppRight::SharingChangeEverywhere => {
+                Self::SharingChangeEverywhere
+            }
             nessa_types::app_rights::AppRight::UsageReadEverywhere => Self::UsageReadEverywhere,
             nessa_types::app_rights::AppRight::UsageChangeEverywhere => Self::UsageChangeEverywhere,
             nessa_types::app_rights::AppRight::AgentsRead => Self::AgentsRead,
@@ -19479,6 +19517,10 @@ impl From<AppRight> for nessa_types::app_rights::AppRight {
             AppRight::WorkspaceChangeEverywhere => Self::WorkspaceChangeEverywhere,
             AppRight::DevicesReadEverywhere => Self::DevicesReadEverywhere,
             AppRight::DevicesChangeEverywhere => Self::DevicesChangeEverywhere,
+            AppRight::SharingRead => Self::SharingRead,
+            AppRight::SharingChange => Self::SharingChange,
+            AppRight::SharingReadEverywhere => Self::SharingReadEverywhere,
+            AppRight::SharingChangeEverywhere => Self::SharingChangeEverywhere,
             AppRight::UsageReadEverywhere => Self::UsageReadEverywhere,
             AppRight::UsageChangeEverywhere => Self::UsageChangeEverywhere,
             AppRight::AgentsRead => Self::AgentsRead,
