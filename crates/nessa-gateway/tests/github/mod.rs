@@ -193,6 +193,7 @@ impl GithubApi for ScriptedGithub {
 
 #[derive(Default)]
 struct MemoryStore {
+    saved_in: Mutex<Option<nessa_telemetry::RunId>>,
     held: Mutex<Option<GithubSignIn>>,
     hold_load: Mutex<Option<Arc<Notify>>>,
     load_started: Notify,
@@ -224,6 +225,7 @@ impl GithubTokenStore for MemoryStore {
             return Err(StoreUnavailable);
         }
         *self.held.lock().unwrap() = Some(sign_in.clone());
+        *self.saved_in.lock().unwrap() = nessa_telemetry::Run::current().map(|run| run.id());
         if *self.fails_after_writing.lock().unwrap() {
             return Err(StoreUnavailable);
         }
@@ -413,6 +415,24 @@ async fn a_kept_sign_in_is_held_again_and_an_unreadable_store_says_so() {
         signed_out(Some(ConnectEnd::StoreUnavailable))
     );
     assert_eq!(connections.token(), None);
+}
+
+#[tokio::test]
+async fn spec_devrun_010_a_sign_in_is_saved_in_the_run_that_asked_for_it() {
+    let fixture = Fixture::new();
+    let connections = fixture.connections().await;
+    let run = nessa_telemetry::Run::here();
+    run.carry(connections.connect(caller("panel")))
+        .await
+        .unwrap();
+    fixture
+        .github
+        .answer([Ok(PollAnswer::Granted(token("ghu_new")))]);
+    fixture.next_poll().await;
+    fixture
+        .settled(&connections, |status| *status == connected())
+        .await;
+    assert_eq!(*fixture.store.saved_in.lock().unwrap(), Some(run.id()));
 }
 
 #[tokio::test]

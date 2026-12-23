@@ -18,7 +18,7 @@ pub async fn read_machine(probe: &Arc<dyn MachineProbe>) -> Option<MachineReport
     let probe = probe.clone();
     nessa_timer::clock::timeout(
         MACHINE_READ_LIMIT,
-        tokio::task::spawn_blocking(move || probe.read()),
+        nessa_telemetry::blocking(move || probe.read()),
     )
     .await
     .ok()?

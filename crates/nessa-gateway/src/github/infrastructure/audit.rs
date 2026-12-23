@@ -56,7 +56,7 @@ impl GithubAudit for DurableGithubAudit {
     async fn record(&self, record: &GithubAuditRecord) -> Result<(), AuditUnavailable> {
         let audit = Self::new(self.directory.clone(), self.clock.clone());
         let record = record.clone();
-        tokio::task::spawn_blocking(move || audit.write(&record))
+        nessa_telemetry::blocking(move || audit.write(&record))
             .await
             .map_err(|_| AuditUnavailable)?
     }

@@ -2937,7 +2937,7 @@ async fn set_launch_source(
         surface_id: caller.surface_id,
         caller_kind: caller.caller_kind,
     };
-    match tokio::task::spawn_blocking(move || sources.set(change)).await {
+    match nessa_telemetry::blocking(move || sources.set(change)).await {
         Ok(Ok(applied)) => success(&frame.id, &AgentsSetLaunchSourceResult { applied }),
         Ok(Err(LaunchSourceError::NotOffered | LaunchSourceError::RequestReused)) => {
             failure(&frame.id, "invalid_request")
@@ -3062,7 +3062,7 @@ async fn apply_launch_sources(
     let requested = {
         let sources = sources.clone();
         let record = record.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             sources.record_restart(&record, LaunchSourceRestartPhase::Requested)
         })
         .await
@@ -3096,7 +3096,7 @@ async fn apply_launch_sources(
             );
         }
         Scheduled::Refused => {
-            let ended = tokio::task::spawn_blocking(move || {
+            let ended = nessa_telemetry::blocking(move || {
                 sources.record_restart(&record, LaunchSourceRestartPhase::Cancelled)
             })
             .await;

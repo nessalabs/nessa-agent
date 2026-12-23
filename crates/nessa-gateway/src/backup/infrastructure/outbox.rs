@@ -61,7 +61,7 @@ impl ExportSource for OutboxDirectory {
     async fn pin(&self) -> Result<Box<dyn PinnedStore>, ()> {
         let kind = self.kind;
         let root = self.root.clone();
-        let cut = tokio::task::spawn_blocking(move || read_outbox(kind, &root))
+        let cut = nessa_telemetry::blocking(move || read_outbox(kind, &root))
             .await
             .map_err(|_| ())??;
         Ok(Box::new(CopiedStore::new(cut)))

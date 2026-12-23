@@ -238,7 +238,7 @@ impl nessa_gateway::nessa_cloud::webhooks::application::WebhookTargetResolver
         let org = creator.organization_id.clone();
         let principal = creator.principal_id.clone();
         let owned_refs = refs.to_vec();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             for item in &owned_refs {
                 if let Ok(Some(thread)) = store.lead_thread_for_github_ref(
                     &org,

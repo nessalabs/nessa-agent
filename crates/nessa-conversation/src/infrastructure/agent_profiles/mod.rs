@@ -98,7 +98,7 @@ impl TeamProfileStore {
             .await
             .map_err(|_| TeamStoreError::Unavailable("closed".into()))?;
         let store = self.store.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let _permit = permit;
             work(&store)
         })

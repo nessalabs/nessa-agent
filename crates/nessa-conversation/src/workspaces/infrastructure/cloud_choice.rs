@@ -12,7 +12,7 @@ pub struct FileCloudChoice(pub PathBuf);
 impl CloudChoice for FileCloudChoice {
     async fn read(&self) -> Result<Cloud, Failure> {
         let path = self.0.clone();
-        tokio::task::spawn_blocking(move || match std::fs::read(&path) {
+        nessa_telemetry::blocking(move || match std::fs::read(&path) {
             Ok(bytes) => match bytes.as_slice() {
                 b"boat" => Ok(Cloud::Boat),
                 b"agent37" => Ok(Cloud::Agent37),
@@ -26,7 +26,7 @@ impl CloudChoice for FileCloudChoice {
     }
     async fn save(&self, cloud: Cloud) -> Result<(), Failure> {
         let path = self.0.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let next = path.with_extension("next");
             let _ = std::fs::remove_file(&next);
             let mut file = std::fs::OpenOptions::new()

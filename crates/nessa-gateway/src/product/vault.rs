@@ -36,7 +36,7 @@ async fn takes_short_password(routes: &VaultRoutes) -> bool {
     let vault = routes.vault.clone();
     let asked = async {
         let permit = routes.key_store.0.clone().acquire_owned().await.ok()?;
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let answer = vault.takes_short_password();
             drop(permit);
             answer
@@ -110,7 +110,7 @@ pub(super) async fn dispatch(
     let opens = operation.opens();
     let asks = matches!(operation, Operation::Status);
     let vault = routes.clone();
-    let (result, sealed) = tokio::task::spawn_blocking(move || {
+    let (result, sealed) = nessa_telemetry::blocking(move || {
         let result = run(&vault, &lease, operation);
         (result, !asks && !vault.vault.is_unlocked())
     })
@@ -177,7 +177,7 @@ async fn change_passphrase(
         Err(problem) => return failure(&frame.id, code(problem)),
     };
     let github = state.accounts.github.clone();
-    let result = tokio::task::spawn_blocking(move || {
+    let result = nessa_telemetry::blocking(move || {
         let changed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             routes.vault.change_passphrase(&lease, passphrase)
         }));

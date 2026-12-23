@@ -45,7 +45,7 @@ impl<W: AsyncWrite + Unpin, R: AsyncRead + Unpin> Session<'_, '_, W, R> {
     pub(super) async fn close(&mut self, intent: &Intent) -> Result<Outcome, CallError> {
         let host = self.probe.host.clone();
         let operation = intent.token.clone();
-        let pending = tokio::task::spawn_blocking(move || host.pending(&operation))
+        let pending = nessa_telemetry::blocking(move || host.pending(&operation))
             .await
             .map_err(|_| Unavailable)??;
         if pending {

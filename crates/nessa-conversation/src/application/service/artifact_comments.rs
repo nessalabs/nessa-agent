@@ -343,7 +343,7 @@ impl ConversationService {
 async fn off_the_runtime<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, ConversationError> {
-    tokio::task::spawn_blocking(work)
+    nessa_telemetry::blocking(work)
         .await
         .map_err(|_| ConversationError::Unavailable)
 }

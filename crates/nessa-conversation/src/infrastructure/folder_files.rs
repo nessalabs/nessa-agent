@@ -22,7 +22,7 @@ impl FolderFiles for LocalFolderFiles {
         let folder = folder.to_path_buf();
         let path = path.to_owned();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || open_inside(&folder, &path))
+            nessa_telemetry::blocking(move || open_inside(&folder, &path))
                 .await
                 .map_err(|_| FolderFileRefusal::Unreadable)?
         })
@@ -36,7 +36,7 @@ impl FolderFiles for LocalFolderFiles {
         let folder = folder.to_path_buf();
         let path = path.to_owned();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || folder_path(&folder, &path))
+            nessa_telemetry::blocking(move || folder_path(&folder, &path))
                 .await
                 .map_err(|_| FolderFileRefusal::Unreadable)?
         })
@@ -202,7 +202,7 @@ impl FileChunks for LocalChunks {
             let Some(mut file) = self.file.take() else {
                 return Ok(None);
             };
-            let (file, chunk) = tokio::task::spawn_blocking(move || {
+            let (file, chunk) = nessa_telemetry::blocking(move || {
                 let mut buffer = vec![0_u8; CHUNK_BYTES];
                 let read = file.read(&mut buffer);
                 (

@@ -329,7 +329,7 @@ impl FactsCache {
         let path = self.path.clone();
         let grants = self.grants_path.clone();
         let opened =
-            tokio::task::spawn_blocking(move || MetadataSnapshot::open_with_grants(&path, &grants))
+            nessa_telemetry::blocking(move || MetadataSnapshot::open_with_grants(&path, &grants))
                 .await
                 .map_err(|_| ())?;
         let mut guard = self.state.lock().map_err(|_| ())?;
@@ -375,7 +375,7 @@ impl FactsCache {
                 }
             }
         };
-        let (snapshot, fences) = tokio::task::spawn_blocking(move || {
+        let (snapshot, fences) = nessa_telemetry::blocking(move || {
             let fences = snapshot.fences();
             (snapshot, fences)
         })
@@ -410,7 +410,7 @@ impl FactsCache {
                 }
             }
         };
-        let facts = tokio::task::spawn_blocking(move || snapshot.facts())
+        let facts = nessa_telemetry::blocking(move || snapshot.facts())
             .await
             .map_err(|_| ())?
             .map_err(|_| ())?;
@@ -468,7 +468,7 @@ impl SessionFiles {
             return Ok(());
         }
         let path = self.path.clone();
-        let opened = tokio::task::spawn_blocking(move || match SqliteSnapshot::open(&path) {
+        let opened = nessa_telemetry::blocking(move || match SqliteSnapshot::open(&path) {
             Ok(snapshot) => SessionState::Open(snapshot),
             Err(()) => match read_capped(&path, SESSION_EXPORT_LIMIT) {
                 CappedFile::Bytes(bytes) => SessionState::Bytes(Arc::new(bytes), Vec::new()),
@@ -515,7 +515,7 @@ impl SessionFiles {
             }
         };
         let ids = snapshot.active_ids();
-        let copied = tokio::task::spawn_blocking(move || snapshot.backup_bytes())
+        let copied = nessa_telemetry::blocking(move || snapshot.backup_bytes())
             .await
             .map_err(|_| ())?;
         match copied {
@@ -773,7 +773,7 @@ impl DatabasePin {
             }
             Ok(_) => {
                 let path = path.to_path_buf();
-                let opened = tokio::task::spawn_blocking(move || SqliteSnapshot::open(&path))
+                let opened = nessa_telemetry::blocking(move || SqliteSnapshot::open(&path))
                     .await
                     .map_err(|_| ())?;
                 match opened {
@@ -795,7 +795,7 @@ impl PinnedStore for DatabasePin {
             DatabasePinState::Absent => absent(kind),
             DatabasePinState::Failed => skipped_file(kind, name),
             DatabasePinState::Open(snapshot) => {
-                let copied = tokio::task::spawn_blocking(move || snapshot.database_image())
+                let copied = nessa_telemetry::blocking(move || snapshot.database_image())
                     .await
                     .map_err(|_| ())?;
                 match copied {
@@ -991,7 +991,7 @@ impl ExportSource for DirectoryStore {
         }
         let roots = self.roots.clone();
         let extra_files = self.extra_files.clone();
-        let frozen = tokio::task::spawn_blocking(move || freeze_directory(&roots, &extra_files))
+        let frozen = nessa_telemetry::blocking(move || freeze_directory(&roots, &extra_files))
             .await
             .map_err(|_| ())?;
         Ok(Box::new(DirectoryPin {
@@ -1017,7 +1017,7 @@ impl PinnedStore for DirectoryPin {
         let present = self.present;
         let files = std::mem::take(&mut self.files);
         let grants = self.grants.clone();
-        tokio::task::spawn_blocking(move || assemble_directory(kind, present, files, grants))
+        nessa_telemetry::blocking(move || assemble_directory(kind, present, files, grants))
             .await
             .map_err(|_| ())?
     }
@@ -1081,7 +1081,7 @@ impl GrantFiles {
             return Ok(());
         }
         let directory = self.directory.clone();
-        let snapshot = tokio::task::spawn_blocking(move || snapshot_grants(&directory))
+        let snapshot = nessa_telemetry::blocking(move || snapshot_grants(&directory))
             .await
             .map_err(|_| ())?;
         let mut guard = self.state.lock().map_err(|_| ())?;
@@ -1199,7 +1199,7 @@ impl ExportSource for RelayStore {
 
     async fn pin(&self) -> Result<Box<dyn PinnedStore>, ()> {
         let namespace = self.namespace.clone();
-        let pinned = tokio::task::spawn_blocking(move || pin_relay(&namespace))
+        let pinned = nessa_telemetry::blocking(move || pin_relay(&namespace))
             .await
             .map_err(|_| ())?;
         Ok(Box::new(RelayPin { pinned }))
@@ -1231,7 +1231,7 @@ impl PinnedStore for RelayPin {
                 peers_unreadable: false,
             },
         );
-        tokio::task::spawn_blocking(move || read_relay(pinned))
+        nessa_telemetry::blocking(move || read_relay(pinned))
             .await
             .map_err(|_| ())?
     }
@@ -1382,7 +1382,7 @@ impl ExportSource for CredentialStore {
         let kind = self.kind;
         let credentials = self.credentials.clone();
         let wanted = self.wanted;
-        let cut = tokio::task::spawn_blocking(move || {
+        let cut = nessa_telemetry::blocking(move || {
             CredentialStore {
                 kind,
                 credentials,
@@ -1465,7 +1465,7 @@ impl ExportSource for Receivers {
 
     async fn pin(&self) -> Result<Box<dyn PinnedStore>, ()> {
         let credentials = self.credentials.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let _state = credentials.load();
         })
         .await
@@ -1498,7 +1498,7 @@ impl PinnedStore for ReceiverPin {
                 ReceiverState::Cold => return Err(()),
             }
         };
-        let read = tokio::task::spawn_blocking(move || snapshot.read())
+        let read = nessa_telemetry::blocking(move || snapshot.read())
             .await
             .map_err(|_| ())?;
         let (watermark, rows, skipped_ids) = read.map_err(|_| ())?;

@@ -26,7 +26,7 @@ pub(super) fn commit_evidence(
     max_bytes: usize,
 ) -> ConversationFuture<'static, ()> {
     Box::pin(async move {
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let destination = directory.join(format!("{id}.json"));
             // Reading first is the common path and gives the better
             // failure — "this contradicts what is stored" rather than "the

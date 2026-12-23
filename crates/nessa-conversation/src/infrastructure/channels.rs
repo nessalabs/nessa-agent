@@ -59,7 +59,7 @@ impl LocalChannelStore {
     ) -> ConversationFuture<'_, T> {
         let connection = self.connection.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 let mut connection = connection.lock().unwrap_or_else(PoisonError::into_inner);
                 work(&mut connection)
             })
@@ -1389,7 +1389,7 @@ impl nessa_changes::application::GuideStore for LocalChannelStore {
         let connection = self.connection.clone();
         Box::pin(async move {
             let root = root.ok_or(nessa_changes::application::StoreError::Unavailable)?;
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 let connection = connection.lock().unwrap_or_else(PoisonError::into_inner);
                 let row = connection
                     .query_row(
@@ -1438,7 +1438,7 @@ impl nessa_changes::application::GuideStore for LocalChannelStore {
         let connection = self.connection.clone();
         Box::pin(async move {
             let root = root.ok_or(nessa_changes::application::StoreError::Unavailable)?;
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 let connection = connection.lock().unwrap_or_else(PoisonError::into_inner);
                 connection
                     .execute(
@@ -1464,7 +1464,7 @@ impl nessa_changes::application::GuideStore for LocalChannelStore {
         let conversation = conversation.to_owned();
         let connection = self.connection.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 let connection = connection.lock().unwrap_or_else(PoisonError::into_inner);
                 connection
                     .execute(

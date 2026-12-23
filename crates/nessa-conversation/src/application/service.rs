@@ -4161,7 +4161,7 @@ impl ConversationService {
         };
         let conversation_id = id.to_string();
         let prepare = Arc::clone(prepare);
-        tokio::task::spawn_blocking(move || prepare.prepare(&conversation_id))
+        nessa_telemetry::blocking(move || prepare.prepare(&conversation_id))
             .await
             .map_err(|_| ConversationError::Unavailable)?
     }

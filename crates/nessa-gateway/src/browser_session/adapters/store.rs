@@ -446,7 +446,7 @@ impl PersistentSessions {
                 .acquire_owned()
                 .await
                 .map_err(|_| AccessError::Unavailable)?;
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 let _permit = permit;
                 let mut state = shared.lock().map_err(|_| AccessError::Unavailable)?;
                 if !state.healthy {

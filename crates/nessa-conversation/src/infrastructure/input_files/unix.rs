@@ -19,7 +19,7 @@ pub(super) fn place(
 ) -> EnvironmentFuture<'static, Result<String, UserFileError>> {
     let runtime = tokio::runtime::Handle::current();
     Box::pin(async move {
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let workspace = Path::new(&request.workspace);
             let directory = PrivateDirectory::open_shared_root(workspace);
             let directory = directory.map_err(|_| UserFileError::Unavailable)?;

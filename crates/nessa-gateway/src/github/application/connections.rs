@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
+use nessa_telemetry::Run;
 use serde_json::Value;
 use tokio::{sync::watch, task::AbortHandle};
 use uuid::Uuid;
@@ -681,13 +682,13 @@ impl GithubConnections {
         let published = inner
             .in_generation(generation, |state| {
                 let expires_at = inner.timer.now() + authorization.expires_in;
-                let poll = tokio::spawn(poll(
+                let poll = tokio::spawn(Run::here().carry(poll(
                     Arc::downgrade(inner),
                     operation_id.clone(),
                     authorization.device_code,
                     authorization.interval,
                     expires_at,
-                ))
+                )))
                 .abort_handle();
                 *state = State::Connecting(Attempt {
                     generation,
@@ -872,12 +873,12 @@ impl Inner {
     ) -> tokio::sync::oneshot::Receiver<Option<AccessToken>> {
         let (tx, rx) = tokio::sync::oneshot::channel();
         let inner = self.clone();
-        tokio::spawn(async move {
+        tokio::spawn(Run::here().carry(async move {
             let outcome = inner
                 .refresh_after_unauthorized(generation, serial, &failed_token)
                 .await;
             let _ = tx.send(outcome);
-        });
+        }));
         rx
     }
 

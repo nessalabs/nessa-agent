@@ -401,7 +401,7 @@ impl LocalConversationStore {
             .map_err(|_| ConversationError::Metadata);
         Box::pin(async move {
             let links = links?;
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 if let Some(links) = links {
                     if links.with_current(|| Ok(())).is_err() {
                         tracing::warn!("person attribution reconciliation remains owed");

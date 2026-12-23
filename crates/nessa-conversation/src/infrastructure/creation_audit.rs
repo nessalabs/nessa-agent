@@ -54,7 +54,7 @@ impl ConversationCreationAudit for DurableConversationCreationAudit {
         });
         let directory = self.directory.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 let _span = tracing::error_span!("creation_audit", record_id = %id).entered();
                 let destination = directory.join(format!("{id}.json"));
                 if initial {

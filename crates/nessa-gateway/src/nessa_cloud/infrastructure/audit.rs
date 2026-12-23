@@ -3,6 +3,7 @@ use std::{io::Write, path::PathBuf, sync::Arc};
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 
 use crate::nessa_cloud::application::{
@@ -48,10 +49,86 @@ impl DurableNessaCloudAudit {
 impl CloudAudit for DurableNessaCloudAudit {
     async fn record(&self, record: &CloudAuditRecord) -> Result<(), AuditUnavailable> {
         let writer = Self::new(self.directory.clone(), self.clock.clone());
-        let record = record.clone();
-        tokio::task::spawn_blocking(move || writer.write_sync(&record))
+        let written = record.clone();
+        nessa_telemetry::blocking(move || writer.write_sync(&written))
             .await
             .map_err(|_| AuditUnavailable)?
+            .inspect_err(|_| {
+                tracing::error!("a record of the Nessa Cloud account could not be written");
+            })?;
+        Run::here().raise(fact(record));
+        Ok(())
+    }
+}
+
+const OPERATIONS: [&str; 4] = [
+    "introduce-refused-",
+    "introduce-",
+    "directory-list-",
+    "directory-remove-",
+];
+
+fn fact(record: &CloudAuditRecord) -> Fact {
+    let fact = Fact::new("cloud.event")
+        .word("act", event_slug(&record.event))
+        .word("cause", cause_slug(&record.event))
+        .id_some("hook", hook(&record.event));
+    let fact = match &record.event {
+        CloudAuditEvent::HookDeliveryAdmitted { seq, .. }
+        | CloudAuditEvent::HookDeliveryDeadLettered { seq, .. } => fact.number("seq", *seq),
+        _ => {
+            let operation = record.operation_id.as_str();
+            let request = OPERATIONS
+                .iter()
+                .find_map(|kind| operation.strip_prefix(kind))
+                .unwrap_or(operation);
+            fact.id("request", request)
+        }
+    };
+    match failure(&record.event) {
+        Some(failure) => fact.word("failure", failure),
+        None => fact,
+    }
+}
+
+const ENOUGH_OF_A_HOOK: usize = 12;
+
+fn hook(event: &CloudAuditEvent) -> Option<&str> {
+    let (CloudAuditEvent::HookCreated { hook_id, .. }
+    | CloudAuditEvent::HookRevokeRequested { hook_id }
+    | CloudAuditEvent::HookRevoked { hook_id }
+    | CloudAuditEvent::HookRevokeFailed { hook_id, .. }
+    | CloudAuditEvent::HookDeliveryAdmitted { hook_id, .. }
+    | CloudAuditEvent::HookDeliveryDeadLettered { hook_id, .. }) = event
+    else {
+        return None;
+    };
+    Some(hook_id.get(..ENOUGH_OF_A_HOOK).unwrap_or(hook_id))
+}
+
+fn failure(event: &CloudAuditEvent) -> Option<&'static str> {
+    match event {
+        CloudAuditEvent::ConnectEnded { end, .. } => Some(end.as_str()),
+        CloudAuditEvent::HookCreateFailed { cause, .. }
+        | CloudAuditEvent::HookRevokeFailed { cause, .. }
+        | CloudAuditEvent::PhoneIntroductionRefused { cause }
+        | CloudAuditEvent::DirectoryListFailed { cause }
+        | CloudAuditEvent::DirectoryRemoveFailed { cause } => Some(cause),
+        CloudAuditEvent::HookDeliveryDeadLettered { reason, .. } => Some(reason.as_str()),
+        CloudAuditEvent::ConnectRequested { .. }
+        | CloudAuditEvent::Connected { .. }
+        | CloudAuditEvent::ConnectCancelled { .. }
+        | CloudAuditEvent::DisconnectRequested { .. }
+        | CloudAuditEvent::Disconnected
+        | CloudAuditEvent::DisconnectFailed
+        | CloudAuditEvent::HookCreateRequested { .. }
+        | CloudAuditEvent::HookCreated { .. }
+        | CloudAuditEvent::HookRevokeRequested { .. }
+        | CloudAuditEvent::HookRevoked { .. }
+        | CloudAuditEvent::HookDeliveryAdmitted { .. }
+        | CloudAuditEvent::PhoneIntroduced { .. }
+        | CloudAuditEvent::DirectoryListed { .. }
+        | CloudAuditEvent::DirectoryRemoved => None,
     }
 }
 
@@ -227,4 +304,96 @@ fn serialize_record(record: &CloudAuditRecord) -> Value {
         "initiator": caller_json(&record.caller),
         "detail": detail,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::nessa_cloud::domain::ConnectEnd;
+    use crate::nessa_cloud::webhooks::domain::{DeadLetterReason, HookId};
+    use crate::told_facts::told_in;
+
+    fn record(operation_id: &str, event: CloudAuditEvent) -> CloudAuditRecord {
+        CloudAuditRecord {
+            operation_id: operation_id.into(),
+            caller: CloudCaller {
+                organization_id: "org".into(),
+                principal_id: "sam".into(),
+                credential_id: "credential".into(),
+            },
+            event,
+        }
+    }
+
+    #[test]
+    fn spec_devrun_010_a_sign_in_tells_what_happened_and_not_who() {
+        let ended = CloudAuditEvent::ConnectEnded {
+            end: ConnectEnd::Expired,
+            cause: CloudEndCause::DeadlinePassed,
+        };
+        assert_eq!(
+            fact(&record("q3XvT0b9Zr1mWc5sKd8yLw", ended)),
+            Fact::new("cloud.event")
+                .word("act", "connect-ended")
+                .word("cause", "deadline_passed")
+                .id("request", "q3XvT0b9Zr1mWc5sKd8yLw")
+                .word("failure", "expired")
+        );
+    }
+
+    #[test]
+    fn spec_devrun_010_an_operation_of_the_cloud_is_told_by_a_readable_id() {
+        let hex = "0123456789abcdef0123456789abcdef";
+        let numbers = format!("1766466000000-{}", u64::MAX);
+        for (operation, request) in [
+            (format!("introduce-{hex}"), hex),
+            (format!("introduce-refused-{hex}"), hex),
+            (format!("directory-list-{numbers}"), numbers.as_str()),
+            (format!("directory-remove-{numbers}"), numbers.as_str()),
+        ] {
+            let told = fact(&record(&operation, CloudAuditEvent::Disconnected));
+            let expected = Fact::new("cloud.event")
+                .word("act", "disconnected")
+                .word("cause", "caller_requested")
+                .id("request", request);
+            assert_eq!(told, expected, "{operation}");
+        }
+    }
+
+    #[test]
+    fn spec_devrun_010_a_delivery_tells_its_number_and_only_the_start_of_its_hook() {
+        let hook_id = format!("whk_{}", "a1B2".repeat(15));
+        assert!(HookId::new(hook_id.clone()).is_ok());
+        let operation = format!("deadletter-{hook_id}-{}", u64::MAX);
+        let refused = CloudAuditEvent::HookDeliveryDeadLettered {
+            hook_id,
+            seq: 9_007_199_254_740_991,
+            reason: DeadLetterReason::MissingSignature,
+        };
+        assert_eq!(
+            fact(&record(&operation, refused)),
+            Fact::new("cloud.event")
+                .word("act", "hook-delivery-dead-lettered")
+                .word("cause", "webhook_delivered")
+                .id("hook", "whk_a1B2a1B2")
+                .number("seq", 9_007_199_254_740_991)
+                .word("failure", "missing_signature")
+        );
+    }
+
+    #[tokio::test]
+    async fn spec_devrun_010_a_sign_in_is_told_once_its_record_is_kept() {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("file");
+        std::fs::write(&file, "").unwrap();
+        let clock: Arc<dyn Clock> = Arc::new(crate::told_facts::Stopped);
+        let kept = DurableNessaCloudAudit::new(home.path().join("audit"), clock.clone());
+        let lost = DurableNessaCloudAudit::new(file.join("audit"), clock);
+        let done = record("q3XvT0b9Zr1mWc5sKd8yLw", CloudAuditEvent::Disconnected);
+        let told = told_in(async {
+            assert!(lost.record(&done).await.is_err());
+            assert!(kept.record(&done).await.is_ok());
+        });
+        assert_eq!(told.await, ["cloud.event"]);
+    }
 }

@@ -56,7 +56,8 @@ Nessa's cloud has the same thing with the same ids
 **To raise a fact:** `Run::here().raise(Fact::new("page.changed").id("page", id))`,
 after it is true and after its audit record is written. The run is found by
 itself. `tokio::spawn` starts without one, so give it one:
-`tokio::spawn(run.carry(work))`.
+`tokio::spawn(run.carry(work))`. For work that blocks, use
+`nessa_telemetry::blocking(work)` instead of `spawn_blocking`.
 
 Whoever begins runs is given a `Runs` by the composition: the requests in
 `ProductRouteState::with_runs`, the agent tools in `Relay::with_runs`. An error
@@ -75,7 +76,7 @@ records. A fact may be lost and never stops anything.
 | ID | Rule | Check |
 | --- | --- | --- |
 | DEVRUN-001 | A failure names its run, what started it, the part, the step, the problem and the latest 30 steps before it. An answer that refuses is no failure. An answer that is an outage is one, told once, also when a full lane gives it. | `spec_devrun_001_*` |
-| DEVRUN-002 | Work belongs to the run it was given, and to no other. Work without one gets its own. A request that names its run by a well-formed id keeps that id. | `spec_devrun_002_*` |
+| DEVRUN-002 | Work belongs to the run it was given, and to no other. Work without one gets its own. A request that names its run by a well-formed id keeps that id. | `spec_devrun_002_*`; `pnpm architecture` refuses `spawn_blocking` (`blocking-runs.mjs`) |
 | DEVRUN-003 | Every call to our cloud carries the run's id as `x-request-id`. A service that isn't reached, is too slow, breaks off or answers 500 or above is a failure of the run. So is a call its caller stopped waiting for after two seconds or more. A call fails once at most. | `spec_devrun_003_*` |
 | DEVRUN-004 | No document or message text, key, password, code, sign-in or link is in a record. A word is written in the program. An id is told only when it looks like one and is shorter than a key. In a path only plain words are told. An error line tells its place in the program, not its words. | `spec_devrun_004_*` |
 | DEVRUN-005 | The records are one private file and the one before it, 4 MiB each. The newest lines are there and whole after any order of short and long lines, restarts and lines cut off. | `spec_devrun_005_*`, every order of 6 steps |
@@ -83,6 +84,21 @@ records. A fact may be lost and never stops anything.
 | DEVRUN-007 | Nothing leaves this computer. The records never slow or stop the work: a full queue or a full disk loses them. | `a_full_queue_drops_and_counts`, `a_run_log_keeps_no_spans`, composition tests |
 | DEVRUN-008 | An outage of our cloud told in the share box, a page's settings or the toast of either has its run as a code, `7K2M-Q4RT-9XWB`, which a button copies. A refusal has none. | `[DEVRUN-008]`, the story `share-box-error-code` |
 | DEVRUN-009 | An error the window did not handle is one line in `host.log`: its name, the files and lines it came from and where it was drawn, never its words. Each kind is told once per window, and at most 50. | `[DEVRUN-009]` |
+| DEVRUN-010 | A change of a page, the sign-in, the account key or the vault is a fact of the run that made it, told once its audit record is kept. It says what and why. It never says who, or the name of what is in the vault. | `spec_devrun_010_*`, the story `run-log-lost-answer` |
+
+## Events
+
+| Event | Raised when | Details |
+| --- | --- | --- |
+| `page.change_requested`, `page.changed`, `page.change_failed`, `page.person_asked`, `page.person_answered` | a page is published, changed or deleted | `act`, `request`, `page`, `change`, `cause` |
+| `cloud.event` | the sign-in to Nessa Cloud, a webhook, a phone's introduction or the list of gateways changes | `act`, `cause` (what started it), `failure`, `request`, `hook` (its first 12 characters), `seq` |
+| `account_key.change_requested`, `account_key.changed`, `account_key.change_failed` | the account key, its devices or an artifact's key changes | `act`, `request`, `cause` |
+| `vault.event` | the vault opens, locks or changes | `act`, `cause`, `result`, `after` |
+
+`request` is the `operationId` of the audit records, without the word in front of
+it. They have the rest. The vault's journal is in order and has no such id.
+A webhook delivery has its hook and number instead. A sign-out that failed has
+no `failure`: its audit record doesn't say why either.
 
 ## Reading the records
 
@@ -105,8 +121,12 @@ grep 7K2MQ4RT9XWB ~/.nessa/logs/runs.log
 
 - Named runs for background work. Until then its failures are told as
   `background`.
-- Facts for private links, shared docs, copies, sign-in and the vault, then for
-  the rest of the gateway.
+- What the sign-in and the account key save in the vault still has a run of its
+  own: the files in `NOT_YET` of `scripts/architecture/blocking-runs.mjs`.
+- An account key change whose audit record could not be kept at once is told in
+  the run that keeps it later, often a background one. Both runs' facts carry the
+  same `request`.
+- Facts for shared docs and copies, then for the rest of the gateway.
 - The code on the other screens that can show an outage: the account key, the
   copies in the Library, sign-in and usage. Their adapters carry the run
   already, except sign-in's.

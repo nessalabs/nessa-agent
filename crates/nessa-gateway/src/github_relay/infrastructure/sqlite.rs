@@ -39,7 +39,7 @@ impl SqliteRelayStore {
         let path = self.path.clone();
         let now = (self.now)();
         let key = self.key.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let parent = path.parent().ok_or(Failure::Storage)?;
             nessa_local_storage::create_directory(parent).map_err(|_| Failure::Storage)?;
             let schema = Schema::new(include_str!("schema.sql")).map_err(|_| Failure::Storage)?;

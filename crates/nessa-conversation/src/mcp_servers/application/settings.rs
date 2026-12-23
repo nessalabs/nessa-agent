@@ -1104,5 +1104,5 @@ fn operation_id() -> String {
 
 /// `work` on the blocking pool; `None` when it panicked.
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
-    tokio::task::spawn_blocking(work).await.ok()
+    nessa_telemetry::blocking(work).await.ok()
 }

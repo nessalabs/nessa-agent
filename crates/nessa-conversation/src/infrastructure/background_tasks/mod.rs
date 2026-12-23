@@ -57,7 +57,7 @@ impl LocalBackgroundTasks {
     ) -> BackgroundRun<'_, Result<T, BackgroundTaskError>> {
         let connection = self.connection.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 work(&mut connection.lock().unwrap_or_else(PoisonError::into_inner))
             })
             .await

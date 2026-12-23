@@ -550,7 +550,7 @@ impl ConversationService {
         let checking = folders.clone();
         let asked = request.clone();
         let retry = kept.is_some();
-        let (folder, resources) = tokio::task::spawn_blocking(move || {
+        let (folder, resources) = nessa_telemetry::blocking(move || {
             let folder = asked
                 .folder
                 .as_ref()
@@ -598,7 +598,7 @@ impl ConversationService {
             None => {
                 let making = folders.clone();
                 let named = id.clone();
-                let path = tokio::task::spawn_blocking(move || making.make(&named))
+                let path = nessa_telemetry::blocking(move || making.make(&named))
                     .await
                     .map_err(|_| ChannelError::Unavailable)?
                     .map_err(|refusal| match refusal {

@@ -162,7 +162,7 @@ impl NativeHooksPreferences {
         let gate = self.gate.clone();
         let sync = self.sync;
         let changes = self.changes.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let _guard = gate.lock().unwrap_or_else(|error| error.into_inner());
             let result = set_blocking(directory, flags, audit, sync, change);
             // Inside the task, so a caller that stops waiting still wakes

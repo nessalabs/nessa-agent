@@ -504,7 +504,7 @@ impl AtCapture {
                 .await
                 .map_err(|_| ConversationError::Unavailable)?;
             let source = self.clone();
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 let _permit = permit;
                 let Some(built) = source.host_provider(agent, &model, mode)? else {
                     return Ok(None);
@@ -719,7 +719,7 @@ impl AtCapture {
                 .map_err(|_| ConversationError::Unavailable)?;
             let source = self.clone();
             let requested = model.clone();
-            let observation = tokio::task::spawn_blocking(move || {
+            let observation = nessa_telemetry::blocking(move || {
                 let _permit = permit;
                 source.observe_keyed(agent, requested.as_deref()).provider
             })
@@ -839,7 +839,7 @@ impl CurrentAgentResolver {
             let requested = model.clone();
             let observed = nessa_timer::clock::timeout(
                 RESOLUTION_DEADLINE,
-                tokio::task::spawn_blocking(move || {
+                nessa_telemetry::blocking(move || {
                     let _permit = permit;
                     source.observe_keyed(agent, Some(&requested)).provider
                 }),
@@ -876,7 +876,7 @@ impl CurrentAgentResolver {
             .expect("configured fixed agent")
             .readiness
             .clone();
-        let mut configured = tokio::task::spawn_blocking(move || {
+        let mut configured = nessa_telemetry::blocking(move || {
             agent::provider_for_fixed(agent, &self.config, &model, selected, &self.provider)
         })
         .await
@@ -918,7 +918,7 @@ impl CurrentAgentResolver {
         let observed_at_ms = self.provider.clock.unix_milliseconds();
         let model = model.to_owned();
         Some(Box::pin(async move {
-            let recorded = tokio::task::spawn_blocking(move || {
+            let recorded = nessa_telemetry::blocking(move || {
                 super::model_offer_audit::record_refusal(
                     &directory,
                     &snapshot,
@@ -1016,7 +1016,7 @@ impl CurrentAgentResolver {
                 .acquire_owned()
                 .await
                 .map_err(|_| ConversationError::Unavailable)?;
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 let _permit = permit;
                 let command = source.standard_command(&facts)?;
                 agent::provider_for_standard(
@@ -1116,7 +1116,7 @@ impl CurrentAgentResolver {
         let model = model.to_owned();
         let readiness = default.readiness.clone();
         Box::pin(async move {
-            let mut configured = tokio::task::spawn_blocking(move || {
+            let mut configured = nessa_telemetry::blocking(move || {
                 agent::provider_for_fixed(agent, &source.config, &model, selected, &source.provider)
             })
             .await
@@ -1606,7 +1606,7 @@ impl CurrentAgentEraser {
             .acquire_owned()
             .await
             .map_err(|_| ConversationError::Unavailable)?;
-        let eraser = tokio::task::spawn_blocking(move || {
+        let eraser = nessa_telemetry::blocking(move || {
             let _permit = permit;
             if let Some(facts) = standard {
                 resolver.standard_session_eraser(facts).map(Some)

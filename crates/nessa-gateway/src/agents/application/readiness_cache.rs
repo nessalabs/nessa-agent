@@ -157,7 +157,7 @@ async fn probe_until_settled(
             .map_or_else(AgentRegistry::compiled, |catalog| {
                 catalog.current().agents().clone()
             });
-        let answers = tokio::task::spawn_blocking(move || {
+        let answers = nessa_telemetry::blocking(move || {
             ReadAgentReadiness {
                 probe: reading.as_ref(),
             }

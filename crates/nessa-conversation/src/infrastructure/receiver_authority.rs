@@ -111,7 +111,7 @@ impl LocalReceiverAuthority {
         request_id: String,
     ) -> Result<ReceiverBinding, ReceiverChangeError> {
         let authority = self.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             authority.pair_now(
                 credential_id,
                 organization_id,
@@ -295,7 +295,7 @@ impl LocalReceiverAuthority {
         let observed_at_ms = i64::try_from(self.clock.unix_milliseconds())
             .map_err(|_| ReceiverChangeError::Exhausted)?;
         let connection = self.connection.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let mut connection = connection.lock().map_err(|_| ReceiverChangeError::Unavailable)?;
             let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)
                 .map_err(|_| ReceiverChangeError::Unavailable)?;
@@ -692,7 +692,7 @@ impl ReceiverAuthority for LocalReceiverAuthority {
         let connection = self.connection.clone();
         let credential_id = credential_id.as_str().to_owned();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 let connection = connection.lock().map_err(|_| ReadRefusal::Unverifiable)?;
                 connection.query_row(
                     "SELECT receiver_id, credential_id, organization_id, owner_id, access_epoch, active FROM receivers WHERE credential_id = ?1",
@@ -857,12 +857,10 @@ impl crate::application::OwnerPhoneReceiverAuthority for LocalReceiverAuthority 
         };
         let authority = self.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
-                LocalReceiverAuthority::holding(&authority, &paired)
-            })
-            .await
-            .map_err(|_| ReadRefusal::Unverifiable)?
-            .map_err(|_| ReadRefusal::Unverifiable)
+            nessa_telemetry::blocking(move || LocalReceiverAuthority::holding(&authority, &paired))
+                .await
+                .map_err(|_| ReadRefusal::Unverifiable)?
+                .map_err(|_| ReadRefusal::Unverifiable)
         })
     }
 }

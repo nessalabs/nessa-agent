@@ -71,7 +71,7 @@ impl ConversationService {
         let (folder, _) = self.copied_folder(caller, id).await?;
         let folders = self.copy_folders()?;
         let key = copy_key(caller, id);
-        tokio::task::spawn_blocking(move || folders.pack(&key, &folder))
+        nessa_telemetry::blocking(move || folders.pack(&key, &folder))
             .await
             .map_err(|_| ChannelError::Unavailable)?
             .map_err(ChannelError::Copy)
@@ -88,7 +88,7 @@ impl ConversationService {
         self.copied_folder(caller, id).await?;
         let folders = self.copy_folders()?;
         let key = copy_key(caller, id);
-        tokio::task::spawn_blocking(move || folders.read_pack(&key, &digest, offset))
+        nessa_telemetry::blocking(move || folders.read_pack(&key, &digest, offset))
             .await
             .map_err(|_| ChannelError::Unavailable)?
             .map_err(ChannelError::Copy)
@@ -108,7 +108,7 @@ impl ConversationService {
         let folders = self.copy_folders()?;
         let key = copy_key(caller, id);
         let _one_at_a_time = self.inner.channel_switches.lock().await;
-        tokio::task::spawn_blocking(move || folders.receive(&key, &folder, &chunk))
+        nessa_telemetry::blocking(move || folders.receive(&key, &folder, &chunk))
             .await
             .map_err(|_| ChannelError::Unavailable)?
             .map_err(|refusal| match refusal {
@@ -130,7 +130,7 @@ impl ConversationService {
         let _admission = self.admit().await.map_err(|_| ChannelError::Unavailable)?;
         let roots = self.icon_roots(caller, id).await?;
         let folders = self.copy_folders()?;
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             crate::domain::find_icon(
                 &roots,
                 |index, root| folders.icon_candidates(index, root),

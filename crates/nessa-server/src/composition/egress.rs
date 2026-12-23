@@ -321,7 +321,7 @@ type Secrets = (
 );
 
 async fn secrets(config: Environment) -> Result<Secrets, RunError> {
-    let reader = tokio::task::spawn_blocking(move || super::stores::secrets::reader(&config))
+    let reader = nessa_telemetry::blocking(move || super::stores::secrets::reader(&config))
         .await
         .map_err(|error| failed("deployment secrets")(&error))??;
     Ok((
@@ -444,7 +444,7 @@ impl Place {
 
     async fn ledger(&self) -> Result<Ledger, RunError> {
         let path = gateway_env::egress_ledger(&self.namespace);
-        tokio::task::spawn_blocking(move || -> Result<Ledger, RunError> {
+        nessa_telemetry::blocking(move || -> Result<Ledger, RunError> {
             let directory = path.parent().unwrap_or_else(|| Path::new("."));
             nessa_local_storage::create_directory(directory)
                 .map_err(|error| failed("ledger")(&error))?;

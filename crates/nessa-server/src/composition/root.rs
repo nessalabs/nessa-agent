@@ -193,12 +193,12 @@ impl CompositionRoot {
                 super::relay_command::execute(&listen, org).await
             }
             Command::Service(invocation) => {
-                tokio::task::spawn_blocking(move || super::host_service::execute(invocation))
+                nessa_telemetry::blocking(move || super::host_service::execute(invocation))
                     .await
                     .map_err(|error| RunError::Runtime(error.to_string()))?
             }
             Command::Host(invocation) => {
-                tokio::task::spawn_blocking(move || super::host_command::execute(invocation))
+                nessa_telemetry::blocking(move || super::host_command::execute(invocation))
                     .await
                     .map_err(|error| RunError::Runtime(error.to_string()))?
             }
@@ -298,7 +298,7 @@ impl CompositionRoot {
                     })?
                     .vault
                     .clone();
-                let session = tokio::task::spawn_blocking(move || {
+                let session = nessa_telemetry::blocking(move || {
                     super::vault::bootstrap_headless(
                         &vault,
                         &super::vault::FilePassphraseSource(passphrase_file),
@@ -477,7 +477,7 @@ impl CompositionRoot {
             let publication = FileEndpointPublication::new(endpoint_root, endpoint_directory);
             let advertisement = GatewayEndpointAdvertisement::new(endpoint.clone(), managed)
                 .map_err(|error| RunError::Runtime(error.into()))?;
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 PublishGatewayEndpoint::new(&publication).execute(&advertisement)
             })
             .await
@@ -501,7 +501,7 @@ impl CompositionRoot {
                 ),
             };
             let path = path.clone();
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 crate::server::listen_record::publish(&path, &record)
             })
             .await
@@ -573,7 +573,7 @@ impl CompositionRoot {
             "nessa server listening",
         );
         if should_announce_web_sign_in(serves_window, loopback_window, &config) {
-            tokio::task::spawn_blocking(|| {
+            nessa_telemetry::blocking(|| {
                 super::cli::announce_sign_in(&super::cli::Stderr, || super::cli::sign_in_link(None))
             });
         }
@@ -2615,7 +2615,7 @@ mod review_notice_shutdown_tests;
 async fn blocking(
     work: impl FnOnce() -> Result<(), RunError> + Send + 'static,
 ) -> Result<(), RunError> {
-    tokio::task::spawn_blocking(work)
+    nessa_telemetry::blocking(work)
         .await
         .map_err(|error| RunError::Runtime(error.to_string()))?
 }

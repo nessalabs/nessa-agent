@@ -42,7 +42,7 @@ impl Runtime {
             return None;
         };
         let permit = reads.clone().try_acquire_owned().ok()?;
-        let read = tokio::task::spawn_blocking(move || {
+        let read = nessa_telemetry::blocking(move || {
             let _permit = permit;
             probe.sign_in_version(agent)
         });
@@ -70,7 +70,7 @@ impl Discovery {
     async fn publish(&self, choices: Option<ModelChoices>) -> bool {
         let catalog = self.catalog.clone();
         let agent = self.agent;
-        match tokio::task::spawn_blocking(move || catalog.replace_choices(agent, choices)).await {
+        match nessa_telemetry::blocking(move || catalog.replace_choices(agent, choices)).await {
             Ok(Ok(_)) => return true,
             Ok(Err(error)) => {
                 tracing::warn!(agent=agent.name(),%error,"model discovery publication refused")

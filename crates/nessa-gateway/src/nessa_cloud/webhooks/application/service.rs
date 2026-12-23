@@ -1304,9 +1304,9 @@ impl CloudConnectionWatcher for NessaCloudWebhooks {
         self.wake.notify_one();
         if let Some(this) = self.self_weak.upgrade() {
             if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                handle.spawn(async move {
+                handle.spawn(nessa_telemetry::Run::here().carry(async move {
                     let _ = this.list_hooks().await;
-                });
+                }));
             }
         }
     }
