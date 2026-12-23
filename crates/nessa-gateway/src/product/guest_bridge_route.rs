@@ -155,8 +155,7 @@ where
                                 return Some(SessionCloseReason::GuestRetry);
                             }
                         }
-                        Err(id) => {
-                            let refusal = nothing_done(&id, "invalid_request");
+                        Err(refusal) => {
                             let Ok(text) = refusal.to_wire_text() else {
                                 return Some(SessionCloseReason::GuestRetry);
                             };
@@ -334,7 +333,7 @@ where
     }
 }
 
-fn from_window(text: &str) -> Result<(), String> {
+fn from_window(text: &str) -> Result<(), nessa_protocol::protocol::OutgoingMessage> {
     let Ok(frame) = serde_json::from_str::<Value>(text) else {
         return Ok(());
     };
@@ -347,7 +346,7 @@ fn from_window(text: &str) -> Result<(), String> {
         || method.starts_with("session.")
         || method.starts_with("guest.")
     {
-        return Err(id.to_owned());
+        return Err(nothing_done(id, "invalid_request"));
     }
     Ok(())
 }

@@ -82,7 +82,8 @@
           "description": "Server-provided explanation of the rejection."
         },
         "applied": {
-          "$ref": "#/$defs/Applied"
+          "$ref": "#/$defs/Applied",
+          "description": "Whether the refused call may have happened: no when nothing did, unknown when it may have."
         },
         "details": {
           "description": "Optional structured context; its shape depends on the error code.",

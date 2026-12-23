@@ -1,4 +1,4 @@
-use nessa_gateway_frame_core::{happened, Does, Failed, Happened, Said};
+use nessa_gateway_frame::{happened, Does, Failed, Happened, Said};
 use nessa_product_values::Applied;
 use nessa_protocol::product::generated::ProductMethod;
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame};
@@ -37,6 +37,22 @@ const fn on_the_wire(happened: Happened) -> Applied {
 mod tests {
     use super::*;
     use crate::product::socket::failure;
+    use crate::product::subscription::ConnectionSubscriptions;
+    use nessa_product_values::ProductLane;
+
+    #[test]
+    fn spec_contract_020_reads_answered_outside_the_router_change_nothing() {
+        let mut found = 0;
+        for method in ProductMethod::ALL {
+            if method.lane() == ProductLane::RecordReads
+                || ConnectionSubscriptions::method(method.as_str())
+            {
+                found += 1;
+                assert!(!method.changes(), "{}", method.as_str());
+            }
+        }
+        assert!(found > 12, "{found}");
+    }
 
     fn applied(message: OutgoingMessage) -> Applied {
         let OutgoingMessage::Response(frame) = message else {

@@ -53,6 +53,7 @@ pub struct GatewayError {
     pub code: String,
     /// Server-provided explanation of the rejection.
     pub message: String,
+    /// Whether the refused call may have happened: no when nothing did, unknown when it may have.
     pub applied: Applied,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     /// Optional structured context; its shape depends on the error code.

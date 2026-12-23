@@ -17,8 +17,8 @@ of the wire, and the compiler should tell them when they disagree.
 - `protocol/product/manifest.json` is the only list of methods and
   `protocol/product/v1.json` the only owner of their shapes. Everything here is
   generated from those two, `method-facts.json` and `names.json`.
-- One thing on the wire changes: a refusal carries `applied`. A shared refusal has its new name in code and is
-  spelled as today's answers spell it, so `busy` and `unavailable` are still one
+- One field is new on the wire: `applied` on a refusal. Codes keep their
+  spelling. A shared refusal has its new name in code and is still spelled as today's answers spell it, so `busy` and `unavailable` are still one
   code on the wire. Handlers spell some of them in other ways: a reused
   request id is, for example, also `invalid_request`, `idempotency_conflict`,
   `request_conflict` or `channel_request_conflict`, and a moved revision also
@@ -104,7 +104,7 @@ of the wire, and the compiler should tell them when they disagree.
 - **CONTRACT-019**: Every refusal on the wire says `applied`: `no` when nothing happened, `unknown` when it may have. One that nobody says it of is `unknown`.
   Required scenarios: a-refusal-says-whether-it-may-have-happened, the-schema-spells-the-same-two-answers
 - **CONTRACT-020**: What a refusal says follows [GWCALL-002](gateway-call.md): `no` when the method changes nothing, when its handler was not reached, or when the handler knows; `unknown` otherwise. It holds the same for a person, for an installed app and for a visitor's bridge. A call made before signing in did nothing; a refused sign-in is `unknown`.
-  Required scenarios: a-change-that-reached-its-handler-may-have-happened, a-handler-that-cannot-tell-leaves-a-change-unknown, an-app-is-told-whether-a-refused-call-may-have-happened, a-call-before-sign-in-did-nothing-and-a-refused-sign-in-may-have
+  Required scenarios: a-change-that-reached-its-handler-may-have-happened, a-handler-that-cannot-tell-leaves-a-change-unknown, an-app-is-told-whether-a-refused-call-may-have-happened, a-call-before-sign-in-did-nothing-and-a-refused-sign-in-may-have, the-window-cannot-send-session-or-guest-methods-or-the-bridge-ids, reads-answered-outside-the-router-change-nothing, a-method-that-is-not-built-yet-did-nothing
 
 ## Checks
 
@@ -114,6 +114,6 @@ of the wire, and the compiler should tell them when they disagree.
 | CONTRACT-001, 006, 007, 008, 010 | `scripts/product-protocol/method-types.test.mjs` |
 | CONTRACT-001, 002 | `crates/nessa-protocol/tests/product_methods.rs` |
 | CONTRACT-019 | `crates/nessa-protocol/src/protocol/frames.rs` |
-| CONTRACT-020 | `crates/nessa-gateway/src/product/refusals.rs`, `socket.rs`, `tests/product/socket/installed_apps.rs`, `tests/product/socket/session_journal.rs`, `tests/product/socket/writer.rs`, `tests/product/socket/subscriptions.rs` |
+| CONTRACT-020 | `crates/nessa-gateway/src/product/refusals.rs`, `socket.rs`, `not_available.rs`, `tests/product/socket/installed_apps.rs`, `tests/product/socket/session_journal.rs`, `tests/product/socket/writer.rs`, `tests/product/socket/subscriptions.rs`, `subscriptions/close.rs`, `subscriptions/binding.rs`, `src/product/guest_bridge_route_tests.rs` |
 | CONTRACT-003, 004, 005, 017 | `crates/nessa-product-values/tests/values.rs` |
 | CONTRACT-004, 009 | `scripts/product-protocol/method-types.test.mjs`, `protocol-generation.test.mjs` |

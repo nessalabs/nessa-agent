@@ -54,9 +54,8 @@ export interface GatewayError {
   /** Server-provided explanation of the rejection. */
 
   message: string
-  /**
-   * What a refused call may have done. After no, nothing happened and calling again is safe. After unknown, it may have happened, so read the state first.
-   */
+  /** Whether the refused call may have happened: no when nothing did, unknown when it may have. */
+
   applied: "no" | "unknown"
   /** Optional structured context; its shape depends on the error code. */
 
