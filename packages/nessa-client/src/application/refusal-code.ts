@@ -1,8 +1,9 @@
 import { NessaRpcError } from "../ports/rpc-error.js"
+import { Refusal } from "./call-errors.js"
 
-function refusedBy(error: unknown): NessaRpcError | undefined {
+function refusedBy(error: unknown): NessaRpcError | Refusal | undefined {
   for (let at = error; at instanceof Error; at = at.cause)
-    if (at instanceof NessaRpcError) return at
+    if (at instanceof NessaRpcError || at instanceof Refusal) return at
   return undefined
 }
 

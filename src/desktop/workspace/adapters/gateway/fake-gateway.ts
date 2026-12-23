@@ -70,19 +70,12 @@ export type FakeGatewayClient = {
       event: "pairing.waiting",
       handler: (payload: import("@nessa/client/internal").PairingWaiting) => void,
     ): () => void
+    on(
+      event: "rule.changed",
+      handler: (payload: import("@nessa/client/internal").RuleChanged) => void,
+    ): () => void
     readonly conversation: GatewayClient["conversation"] &
-      Pick<
-        ConversationApi,
-        | "permissionRules"
-        | "revokePermissionRule"
-        | "decisionHelperSettings"
-        | "explainDecision"
-        | "decisionLog"
-        | "decisionOverview"
-        | "projectRules"
-        | "changeRule"
-        | "setDecisionHelper"
-      >
+      Pick<ConversationApi, "permissionRules" | "revokePermissionRule">
   }
 
 /** The default channel, as the gateway lists it first. */
@@ -140,13 +133,6 @@ type Method =
   | "delete"
   | "permissionRules"
   | "revokePermissionRule"
-  | "decisionHelperSettings"
-  | "explainDecision"
-  | "decisionLog"
-  | "decisionOverview"
-  | "projectRules"
-  | "changeRule"
-  | "setDecisionHelper"
   | "listChannels"
   | "createChannel"
   | "listAgents"
@@ -187,13 +173,6 @@ export const fakeCallMethods = {
   delete: "conversation.delete",
   permissionRules: "conversation.permissionRules",
   revokePermissionRule: "conversation.revokePermissionRule",
-  decisionHelperSettings: "decision.helperSettings",
-  explainDecision: "decision.explain",
-  decisionLog: "decision.log",
-  decisionOverview: "decision.overview",
-  projectRules: "project.rules",
-  changeRule: "rule.change",
-  setDecisionHelper: "decision.setHelper",
   listChannels: "channel.list",
   createChannel: "channel.create",
   listAgents: "agents.list",
@@ -593,17 +572,6 @@ export function fakeGateway(
   let state: ConnectionState = { status: "connected" }
   let closed = false
   let ids = 0
-  let helper = {
-    defaults: {
-      screen: true,
-      sendBack: false,
-      easyChoices: "wait",
-      easyAfterSeconds: 300,
-      askWhy: true,
-      ruleQuestions: true,
-    },
-    rev: 1,
-  }
   const fake = {
     incarnation: "history-1",
     // `null` omits the field. An array, including an empty one, is the
@@ -1076,56 +1044,6 @@ export function fakeGateway(
           requestId: "revoke",
           applied: false,
         })) as never,
-      decisionHelperSettings: (...args) =>
-        answer("decisionHelperSettings", args, () => helper) as never,
-      explainDecision: (...args) =>
-        answer("explainDecision", args, () => ({
-          askId: args[0],
-          reason: args[1],
-          explainedAtMs: 0,
-        })) as never,
-      decisionLog: (...args) =>
-        answer("decisionLog", args, () => ({ rows: [] })) as never,
-      decisionOverview: (...args) =>
-        answer("decisionOverview", args, () => ({
-          ...(args[0] === undefined ? {} : { projectId: args[0] }),
-          days: [],
-          totals: {
-            decided: 0,
-            byYou: 0,
-            byHelper: 0,
-            against: 0,
-            sentBack: 0,
-            guessed: 0,
-            predicted: 0,
-            rules: 0,
-          },
-          projects: [],
-          recent: [],
-          proposals: [],
-          guesses: [],
-          helper,
-          truncated: false,
-        })) as never,
-      projectRules: (...args) =>
-        answer("projectRules", args, () => ({
-          projectId: args[0],
-          rules: [],
-          proposals: [],
-          truncated: false,
-        })) as never,
-      changeRule: (...args) =>
-        answer("changeRule", args, () => ({
-          projectId: args[0].projectId,
-          truncated: false,
-        })) as never,
-      setDecisionHelper: (...args) =>
-        answer("setDecisionHelper", args, () => {
-          const { kind: _kind, key, value, ...rest } = args[0].change
-          const changed = key === undefined ? rest : { [key]: value }
-          helper = { defaults: { ...helper.defaults, ...changed }, rev: helper.rev + 1 }
-          return { helper }
-        }) as never,
     },
     agents: {
       list: () => answer("listAgents", [], () => fake.agentsCatalog) as never,

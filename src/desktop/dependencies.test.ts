@@ -59,6 +59,7 @@ const settingsParts = {
   remote: {} as import("@nessa/client/internal").RemoteApi,
   replyStyle: {} as import("@nessa/client/internal").ReplyStyleApi,
   apps: {} as import("@nessa/client/internal").AppsApi,
+  artifacts: {} as import("@nessa/client/internal").NessaClient["artifacts"],
   // Read back only for a file a view names; none here does.
   attachments: {} as AttachmentApi,
   agents: {

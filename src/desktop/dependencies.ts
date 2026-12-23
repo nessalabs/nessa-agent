@@ -227,7 +227,6 @@ import {
   type ArtifactFollowClient,
   type ArtifactChangeHub,
   artifactsGateway,
-  type ArtifactsClient,
   createArtifactDrafts,
   draftStoreHere,
   sharingGateway,
@@ -456,8 +455,7 @@ export function createDesktopDependencies(
       : undefined
   const subagents = samples?.subagents ?? unreadSubagentSource()
   const artifactChangesHere = artifactChangeHub({
-    clientOf: async (gatewayId) =>
-      (await clientOf(gatewayId)) as unknown as ArtifactFollowClient,
+    clientOf: async (gatewayId) => (await clientOf(gatewayId)) as WindowGatewayClient,
     after,
     retryMs: defaultGatewayTiming.retryMs,
   })
@@ -695,7 +693,7 @@ export function createDesktopDependencies(
       }
   const artifacts = source
     ? artifactsGateway(
-        async (gatewayId) => (await clientOf(gatewayId)) as unknown as ArtifactsClient,
+        async (gatewayId) => (await clientOf(gatewayId)) as WindowGatewayClient,
         (ms) => new Promise((resolve) => after(ms, resolve)),
       )
     : sampleArtifacts
@@ -753,8 +751,7 @@ export function createDesktopDependencies(
     ? installedAppsGateway(callsOf(source))
     : samples?.installedApps
   const gatewayInsights = decisionInsightsGateway({
-    connected: async (gatewayId) =>
-      (await clientOf(gatewayId)) as unknown as DecisionInsightsClient,
+    connected: async (gatewayId) => (await clientOf(gatewayId)) as WindowGatewayClient,
     activeWorkspaceId: () =>
       activeWorkspace?.snapshot().activeWorkspaceId ?? LOCAL_GATEWAY_ID,
     workspaceGatewayIds:
@@ -1129,7 +1126,9 @@ type WindowGatewayClient = {
   WindowPublishClient &
   WindowCommandClient &
   TerminalClient &
-  IssueClient & {
+  IssueClient &
+  ArtifactFollowClient &
+  Required<Pick<DecisionInsightsClient, "on">> & {
     readonly agents: AgentsApi
     readonly mcpApps: McpAppsApi
     readonly attachments: AttachmentApi

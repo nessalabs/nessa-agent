@@ -1,5 +1,11 @@
-import type { Issue, IssueSourceResult, ProviderBoard } from "@nessa/client/internal"
-import { answeringClient } from "@nessa/client/testing"
+import {
+  issueRefusal,
+  refusalCode,
+  type Issue,
+  type IssueSourceResult,
+  type ProviderBoard,
+} from "@nessa/client/internal"
+import { answeringClient, refusing } from "@nessa/client/testing"
 import { describe, expect, it, vi } from "vitest"
 import { qualifyEntityId } from "../../../workspace/model/gateway-id"
 import { gatewayChannel } from "../../../workspace/adapters/gateway/gateway-views"
@@ -73,7 +79,7 @@ describe("the issue port on a gateway client", () => {
       },
       {
         method: "issue.create",
-        params: { requestId: expect.any(String), projectId: "default", title: "T" },
+        params: { projectId: "default", title: "T" },
       },
       {
         method: "issue.setSource",
@@ -118,6 +124,29 @@ describe("the issue port on a gateway client", () => {
     held = bytes.map((byte) => byte ^ 1)
     await expect(port.slot!(issue.issueId)).rejects.toThrow("Invalid transfer response")
     expect(asked.at(-1)).toEqual({ method: "issue.slotClose", params: { page: pageId } })
+  })
+
+  it("hands on why the gateway refused, in the words' own codes", async () => {
+    const refuses = (code: string) => () => {
+      throw refusing(code)
+    }
+    const { calls } = answeringClient({
+      "issue.setStatus": refuses("issue_stale"),
+      "issue.comment": refuses("issue_closed"),
+      "issue.readGithub": refuses("issue_source_not_connected"),
+      "github.repositories": refuses("github_not_connected"),
+    })
+    const port = issueGateway(async () => ({ calls }) as unknown as IssueClient, "local")
+    const why = (asked: Promise<unknown>) => asked.catch((error: unknown) => error)
+    const moved = await why(
+      port.setStatus({ issue: issue.issueId, version: 1, action: "close" }),
+    )
+    expect(issueRefusal(moved)).toBe("issue_stale")
+    const said = await why(port.comment({ issue: issue.issueId, body: "Done" }))
+    expect(issueRefusal(said)).toBe("issue_closed")
+    const read = await why(port.readGithub(issue.issueId, "cached"))
+    expect(refusalCode(read)).toBe("issue_source_not_connected")
+    expect(refusalCode(await why(port.repositories()))).toBe("github_not_connected")
   })
 
   it("spec_provider_014_provider_board pins personal sync and read to one source version", async () => {
