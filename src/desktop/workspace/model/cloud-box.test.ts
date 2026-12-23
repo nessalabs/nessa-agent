@@ -62,6 +62,16 @@ describe("spec_boxmachine_007 what a box's row says", () => {
     expect(said).toContain("may hold your work")
   })
 
+  it("says of a refused machine without its label only what the person can do", () => {
+    const said = cloudBoxNote(
+      { ...box, state: "refused", refusedFor: "lost_its_label", lostItsLabel: true },
+      "Boat",
+    )
+    expect(said).toContain("Delete it on Boat’s site")
+    expect(said).toMatch(costs)
+    expect(said).not.toContain("no longer has its machine")
+  })
+
   it("names every extra machine, also on a box that works", () => {
     const said = cloudBoxNote({ ...box, extraMachines: ["vm-2", "vm-3"] }, "Boat")
     expect(said).toContain("vm-2, vm-3")

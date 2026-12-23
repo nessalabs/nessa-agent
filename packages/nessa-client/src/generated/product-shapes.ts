@@ -1699,7 +1699,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   CloudBoxDeleteResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"boxId":{"type":["string"]},"deleted":{"type":["boolean"]}},"required":["boxId","deleted"]}',
   CloudBoxRefusedFor:
-    '{"type":["string"],"enum":["gone","another_machine","not_as_agreed"]}',
+    '{"type":["string"],"enum":["gone","another_machine","not_as_agreed","lost_its_label"]}',
   CloudBoxRemoveResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"boxId":{"type":["string"]}},"required":["requestId","boxId"]}',
   CloudBoxResult:

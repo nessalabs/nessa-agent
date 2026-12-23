@@ -1,6 +1,6 @@
 use super::world::{box_id, signed_in, World, WHO};
 use crate::workspaces::domain::{Cloud, CloudBoxState};
-use std::time::Duration;
+use std::{sync::atomic::Ordering, time::Duration};
 use workspace_sdk::{
     domain::machines::MachineKey,
     ports::IRetiredKeys,
@@ -21,7 +21,7 @@ async fn spec_boxmachine_004_a_late_machine_of_a_removed_box_is_swept() {
     let asked = world.event("sweep_requested");
     assert_eq!(asked.initiator, "nessa");
     assert_eq!(asked.key.as_deref(), Some(&*format!("box-{id}-1")));
-    assert_eq!(world.event("swept").machine, asked.machine);
+    assert_eq!(world.event("swept").key, asked.key);
 }
 
 #[tokio::test]
@@ -104,6 +104,44 @@ async fn spec_boxmachine_006_a_sweep_that_fails_is_recorded() {
     assert!(world.event("sweep_failed").failure.is_some());
     assert!(world.boxes.sweep().await);
     assert!(world.billed().is_empty());
+}
+
+#[tokio::test]
+async fn spec_boxmachine_006_a_sweep_says_deleted_only_once_it_is() {
+    let world = World::new();
+    let key = MachineKey::new("box-old-1").unwrap();
+    world.clouds.retired.retire(&key).await.unwrap();
+    world.clouds.boat.inner.plant(Some(&key));
+    let deletes_later = &world.clouds.boat.deletes_later;
+    deletes_later.store(true, Ordering::SeqCst);
+    assert!(!world.boxes.sweep().await);
+    assert_eq!(world.actions(), ["sweep_requested", "sweep_pending"]);
+    deletes_later.store(false, Ordering::SeqCst);
+    assert!(world.boxes.sweep().await);
+    assert_eq!(world.actions().last(), Some(&"swept"));
+}
+
+#[tokio::test]
+async fn spec_boxmachine_013_a_look_in_between_keeps_the_one_after_a_removal() {
+    let (mut world, id) = World::made().await;
+    world.restart_with(Duration::from_secs(600));
+    let sweeping = tokio::spawn(world.boxes.clone().sweep_from_time_to_time());
+    let saurav = signed_in("saurav");
+    let read = || async { world.boxes.list().await.unwrap().unread.is_empty() };
+    while !read().await {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    let key = world.record(&id).key().unwrap();
+    world.boxes.delete(&id, WHO).await.unwrap();
+    tokio::task::yield_now().await;
+    world.connect(signed_in("someone-else"));
+    while !read().await {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    world.connect(saurav);
+    world.clouds.boat.inner.plant(Some(&key));
+    until(|| world.billed().is_empty()).await;
+    sweeping.abort();
 }
 
 #[tokio::test]

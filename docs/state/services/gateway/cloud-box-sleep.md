@@ -9,12 +9,15 @@ summary: "Sleep drains the box's gateway, records Stopping, asks the cloud to
 parent: "gateway"
 sourceRevision: "c13cd2150e999a51b526ed9c2210d367f37aac8f"
 sources:
-  - "crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/sleep.rs"
-  - "crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/bring_up.rs"
+  - "crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/sleep\
+    .rs"
+  - "crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/bring\
+    _up.rs"
   - "crates/nessa-gateway-machines/src/workspaces/infrastructure/box_setup.rs"
   - "crates/nessa-gateway-machines/src/workspaces/infrastructure/agent37.rs"
   - "crates/nessa-gateway-machines/src/workspaces/infrastructure/boat.rs"
-  - "crates/nessa-gateway-machines/src/workspaces/infrastructure/local_box_host.rs"
+  - "crates/nessa-gateway-machines/src/workspaces/infrastructure/local_box_host\
+    .rs"
   - "docs/guides/headless-gateway/nessa-gateway-bootstrap"
   - "crates/nessa-conversation/src/application/service/activity.rs"
   - "crates/nessa-gateway-desk/src/terminal/hub.rs"
@@ -41,14 +44,18 @@ model:
     ReopenLost: The reopen is lost and the gateway stays drained.
     Crash: The box service restarts mid-operation.
     Resume: A Stopping receipt is settled first.
-    Wake: Wake succeeds and saves a running receipt.
+    Wake: A wake saves that the VM may run.
+    Start: The cloud starts the VM.
+    Woken: The gateway answers and admits work.
+    NotStarted: The wake fails and the VM reads at rest.
+    WakeFails: The wake fails after the VM may have started.
 modelCheck:
   sourceRevision: "c13cd2150e999a51b526ed9c2210d367f37aac8f"
   checker: tlc-1.7.4
-  date: 2026-12-02T09:52:01.956Z
+  date: 2026-12-23T17:14:29.839Z
   config: tla/services/gateway/CloudBoxSleep.cfg
-  modelDigest: 6d185709effc02dbd71f56845ea561ce04c38fd0c8627bf9b1d761ec2835939b
-  states: 43
+  modelDigest: 545a7a34d41127af62821e32e34fedc49656a1048e421a2ee8cb117124b68b69
+  states: 64
   held:
     - TypeOK
     - NoWorkAtStop
@@ -74,7 +81,8 @@ stateDiagram-v2
     Stopping --> Sleeping: VM reads resting or gone
     Stopping --> Running: VM still runs past the deadline, gateway reopened
     Stopping --> Stopping: Anything else, cloud_box_stopping
-    Sleeping --> Running: Wake starts and reopens the gateway
+    Sleeping --> Running: Wake saves that the VM may run, then starts it
+    Running --> Sleeping: The wake failed and the VM still rests
 ~~~
 
 | Step | What happens |
@@ -82,8 +90,8 @@ stateDiagram-v2
 | Drain | The box's helper runs `server.drain`. Busy, or any failure to ask, is not drained and nothing changes. A drain whose answer is lost is followed by a reopen. The gateway runs one `server.drain` or `server.reopen` at a time, so that reopen waits for the drain still under way and then undoes it. |
 | Stopping receipt | Saved before the stop is asked for, so a restart of the box service finds the stop and settles it before anything wakes the box. |
 | Stop | Boat archives the VM and Agent37 stops its instance. An error from the stop call is not trusted either way. |
-| Settle | The service reads the VM every 2 seconds. Resting or gone records Sleeping. A VM that is gone is found out by the next wake, which says so. Running past the 3-minute deadline, measured on the monotonic clock from when the stop was asked, records Running and reopens the gateway. Anything else past the deadline leaves Stopping and answers `cloud_box_stopping`. |
-| Wake | A wake of a Stopping box settles it first, waiting a whole deadline again because a restored receipt has no monotonic start. It never starts a VM whose earlier stop could still take effect. The helper's `status` starts a stopped gateway, or reopens a drained one that kept running. |
+| Settle | The service reads the VM every 2 seconds. Resting or gone records Sleeping. A VM that carries another key, or none, isn't gone: it counts as running. A VM that is gone is found out by the next wake, which says so. Running past the 3-minute deadline, measured on the monotonic clock from when the stop was asked, records Running and reopens the gateway. Anything else past the deadline leaves Stopping and answers `cloud_box_stopping`. |
+| Wake | "May run" is saved before the cloud is asked to start the VM. So a wake that fails halfway leaves a box that says it may run, and that can be put to sleep again. If the VM still reads at rest after a failed wake, the box is recorded asleep again. A wake of a Stopping box settles it first, waiting a whole deadline again because a restored receipt has no monotonic start. It never starts a VM whose earlier stop could still take effect. The helper's `status` starts a stopped gateway, or reopens a drained one that kept running. |
 
 Only the helper starts the box's gateway, and only when the box service asks it to under the box's lock. So the drain lives in the gateway's memory. A gateway whose process ends while drained stays down until the next wake starts it. The negative control "Start the box gateway again outside the box service" shows what would break if anything else, such as an init system, restarted it.
 
@@ -96,6 +104,7 @@ The model covers one box, one sleep, and at most one wake, through one box servi
 - receipt failures
 - a stop that takes effect or dies past its deadline
 - the gateway process ending
+- a wake that fails before or after the VM started
 - box-service restarts mid-operation, resumed from the Stopping receipt
 
 It assumes that a stop request does not take effect after its deadline. The deadline is set well past how long Boat and Agent37 take to stop a VM. Deadlock checking is disabled so a run may end after its last event. The rules are safety rules within those bounds.
@@ -114,9 +123,10 @@ Negative controls (`scripts/state-docs/probes/gateway-host.mjs`) each break the 
 - wake a box whose stop has not settled
 - record sleep when the provider answers
 - settle a stop before its deadline
+- say that the VM runs only once the wake is over
 
 The code is tested in three places:
 
-- the `sleep` tests of `cloud_boxes` cover asleep-only-at-rest, busy refusal, the reopen past the deadline, a wake waiting on an unsettled stop, and a lost stop answer.
+- the `sleep` tests of `cloud_boxes` cover asleep-only-at-rest, busy refusal, the reopen past the deadline, a wake waiting on an unsettled stop, a lost stop answer, and a wake that failed halfway.
 - `drain.rs` covers admission held while drained, a busy refusal, and retirement releasing a drain.
 - The terminal hub and `server.drain` socket tests cover terminals and the administrator-only grant.

@@ -250,6 +250,7 @@ fn wire_summary(summary: CloudBoxSummary) -> WireCloudBoxSummary {
             RefusedFor::Gone => CloudBoxRefusedFor::Gone,
             RefusedFor::AnotherMachine => CloudBoxRefusedFor::AnotherMachine,
             RefusedFor::NotAsAgreed => CloudBoxRefusedFor::NotAsAgreed,
+            RefusedFor::LostItsLabel => CloudBoxRefusedFor::LostItsLabel,
         }),
         extra_machines: summary.extra_machines,
         lost_its_label: summary.lost_its_label,
@@ -291,6 +292,7 @@ fn code(error: &CloudBoxError) -> &'static str {
         CloudBoxError::ImageMissing => "cloud_box_image_missing",
         CloudBoxError::MachineGone => "cloud_box_machine_gone",
         CloudBoxError::AnotherMachine => "cloud_box_another_machine",
+        CloudBoxError::LostItsLabel => "cloud_box_lost_its_label",
         CloudBoxError::Machine(error) => machine_code(error),
         CloudBoxError::SetupFailed(_) => "cloud_box_bootstrap_failed",
         CloudBoxError::RecordUnavailable(_) | CloudBoxError::AuditDeliveryFailed { .. } => {
@@ -389,6 +391,10 @@ mod tests {
             (
                 CloudBoxError::AnotherMachine,
                 ("cloud_box_another_machine", false),
+            ),
+            (
+                CloudBoxError::LostItsLabel,
+                ("cloud_box_lost_its_label", false),
             ),
             (
                 CloudBoxError::SetupFailed("x".into()),

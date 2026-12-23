@@ -1,5 +1,5 @@
 use super::world::{World, WHO};
-use crate::workspaces::domain::{CloudBoxError, CloudBoxState};
+use crate::workspaces::domain::{CloudBoxError, CloudBoxState, Power};
 use std::sync::atomic::Ordering;
 use workspace_sdk::{
     domain::machines::MachineState,
@@ -91,4 +91,49 @@ async fn a_box_the_cloud_already_stopped_is_asleep_without_a_drain() {
     assert_eq!(slept.state, CloudBoxState::Sleeping);
     assert_eq!(world.clouds.boat.stops.load(Ordering::SeqCst), stops);
     assert_eq!(world.billed().len(), 1);
+}
+
+#[tokio::test]
+async fn spec_boxmachine_007_a_wake_that_failed_halfway_leaves_a_box_that_can_be_put_to_sleep() {
+    let (world, id) = World::made().await;
+    world.boxes.sleep(&id, WHO).await.unwrap();
+    world.helper.start_fails.store(true, Ordering::SeqCst);
+    world.boxes.wake(&id, WHO).await.unwrap_err();
+    assert_eq!(world.state(&id), CloudBoxState::Running);
+    assert!(world.boxes.list().await.unwrap().boxes[0].may_run);
+    let stops = world.clouds.boat.stops.load(Ordering::SeqCst);
+    let slept = world.boxes.sleep(&id, WHO).await.unwrap();
+    assert_eq!(slept.state, CloudBoxState::Sleeping);
+    assert_eq!(world.clouds.boat.stops.load(Ordering::SeqCst), stops + 1);
+}
+
+#[tokio::test]
+async fn spec_boxmachine_007_a_machine_that_never_started_is_not_said_to_run() {
+    let (world, id) = World::made().await;
+    world.boxes.sleep(&id, WHO).await.unwrap();
+    world.trouble(Step::Start, Trouble::Offline);
+    world.boxes.wake(&id, WHO).await.unwrap_err();
+    assert_eq!(world.state(&id), CloudBoxState::Sleeping);
+    assert_eq!(world.actions().last(), Some(&"not_started"));
+}
+
+#[tokio::test]
+async fn spec_boxmachine_007_a_box_started_elsewhere_is_put_to_sleep() {
+    let (world, id) = World::made().await;
+    let mut record = world.record(&id);
+    record.power = Power::Rests;
+    crate::workspaces::application::CloudBoxStore::save(world.store.as_ref(), &record).unwrap();
+    world.boxes.sleep(&id, WHO).await.unwrap();
+    assert_eq!(world.clouds.boat.stops.load(Ordering::SeqCst), 1);
+    assert!(world.actions().contains(&"found_running"));
+}
+
+#[tokio::test]
+async fn spec_boxmachine_007_a_machine_without_its_label_is_never_said_to_sleep() {
+    let (world, id) = World::made().await;
+    world.lose_label(&world.own(&id));
+    world.boxes.sleep(&id, WHO).await.unwrap_err();
+    let listed = world.boxes.list().await.unwrap();
+    assert!(listed.boxes[0].may_run);
+    assert!(listed.boxes[0].lost_its_label);
 }

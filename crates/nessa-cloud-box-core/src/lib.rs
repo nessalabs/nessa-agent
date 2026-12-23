@@ -10,5 +10,5 @@ mod life_proofs;
 #[path = "whose_proofs.rs"]
 mod whose_proofs;
 
-pub use life::{Answer, Event, Found, Gone, Life, Phase, Refusal, Why};
+pub use life::{Answer, Event, Found, Gone, Life, Phase, Refusal, RefusedFor, Why};
 pub use whose::{whose, Claims, Saved, Whose};

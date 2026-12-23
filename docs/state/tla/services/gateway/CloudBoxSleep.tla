@@ -77,16 +77,26 @@ Crash == /\ phase \in {"Drained", "Recorded", "Settling", "Reopening"}
 Resume == /\ phase = "Ended" /\ receipt = "Stopping" /\ phase' = "Settling"
           /\ UNCHANGED <<gw, work, lost, vm, req, receipt, woke>>
 
-\* Wake never starts while a stop is unsettled. The helper's status starts
-\* a gateway that is not running, and reopens one that is.
+\* Wake never starts while a stop is unsettled. It saves that the VM may run
+\* before it asks for that, so a wake that fails halfway never leaves a
+\* running VM recorded as asleep. The helper's status starts a gateway that
+\* is not running, and reopens one that is.
 Wake == /\ phase = "Ended" /\ ~woke /\ receipt # "Stopping"
-        /\ woke' = TRUE /\ phase' = "Woke" /\ receipt' = "Running"
-        /\ vm' = "Running" /\ gw' = "Open"
-        /\ UNCHANGED <<work, lost, req>>
+        /\ woke' = TRUE /\ phase' = "Waking" /\ receipt' = "Running"
+        /\ UNCHANGED <<gw, work, lost, vm, req>>
+Start == /\ phase = "Waking" /\ vm = "Stopped" /\ vm' = "Running"
+         /\ UNCHANGED <<phase, gw, work, lost, req, receipt, woke>>
+Woken == /\ phase = "Waking" /\ vm = "Running" /\ gw' = "Open" /\ phase' = "Woke"
+         /\ UNCHANGED <<work, lost, vm, req, receipt, woke>>
+NotStarted == /\ phase = "Waking" /\ vm = "Stopped"
+              /\ receipt' = "Sleeping" /\ phase' = "Halted"
+              /\ UNCHANGED <<gw, work, lost, vm, req, woke>>
+WakeFails == /\ phase = "Waking" /\ phase' = "Halted"
+             /\ UNCHANGED <<gw, work, lost, vm, req, receipt, woke>>
 
 Next == StartWork \/ EndWork \/ Drain \/ DrainLost \/ Record \/ RecordFails
         \/ Request \/ Apply \/ Die \/ Exit \/ Settle \/ Reopen \/ ReopenLost
-        \/ Crash \/ Resume \/ Wake
+        \/ Crash \/ Resume \/ Wake \/ Start \/ Woken \/ NotStarted \/ WakeFails
 Spec == Init /\ [][Next]_vars
 
 TypeOK == /\ gw \in {"Open", "Drained", "Down"} /\ vm \in {"Running", "Stopped"}
@@ -95,5 +105,5 @@ TypeOK == /\ gw \in {"Open", "Drained", "Down"} /\ vm \in {"Running", "Stopped"}
 NoWorkAtStop == ~lost
 StopOnlyWhileDrained == req = "Live" => gw \in {"Drained", "Down"}
 PhysicalStopBeforeReceipt == receipt = "Sleeping" => vm = "Stopped"
-NoEarlierStopAfterWake == woke => vm = "Running"
+NoEarlierStopAfterWake == phase = "Woke" => vm = "Running"
 =============================================================================

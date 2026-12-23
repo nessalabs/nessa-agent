@@ -60,10 +60,15 @@ export function pretendBoxCloud(): PretendBoxCloud {
   mkdirSync(path("vms"))
   mkdirSync(path("bin"))
   mkdirSync(path("bundle"))
+  mkdirSync(path("control"))
   put("bin/zstd", UNPACK, 0o755)
   put("env", `PATH=${[path("bin"), process.env.PATH].join(delimiter)}\n`)
   const nessa = gatewayExecutable(undefined, process.env, repoRoot, "eval")
-  put("bundle/nessa", `#!/bin/sh\nexec '${nessa}' "$@"\n`, 0o755)
+  put(
+    "bundle/nessa",
+    `#!/bin/sh\nNESSA_EVAL_CONTROL='${path("control")}' exec '${nessa}' "$@"\n`,
+    0o755,
+  )
   const packed = systemProcesses().run(
     "tar",
     ["-cf", path("bundle.tar"), "-C", path("bundle"), "nessa"],

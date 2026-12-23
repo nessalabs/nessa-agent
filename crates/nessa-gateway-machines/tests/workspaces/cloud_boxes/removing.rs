@@ -1,8 +1,8 @@
 use super::world::{Home, World, WHO};
 use crate::workspaces::domain::{CloudBoxError, CloudBoxState};
-use std::sync::Arc;
+use std::sync::{atomic::Ordering, Arc};
 use workspace_sdk::{
-    domain::machines::MachineError,
+    domain::machines::{MachineError, MachineKey},
     testing::{IContractCloud, Step, Trouble},
 };
 
@@ -104,4 +104,55 @@ async fn spec_boxmachine_008_a_projects_box_is_not_removed() {
     assert_eq!(error, CloudBoxError::InUse);
     assert_eq!(world.billed().len(), 1);
     assert!(world.boxes.hold_for_home(&id).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn spec_boxmachine_007_a_refused_box_on_its_way_out_gives_no_reason() {
+    let (world, id) = World::made().await;
+    world.clouds.boat.inner.replace_template(&world.own(&id));
+    world.boxes.wake(&id, WHO).await.unwrap_err();
+    let deletes_later = &world.clouds.boat.deletes_later;
+    deletes_later.store(true, Ordering::SeqCst);
+    assert!(!world.boxes.delete(&id, WHO).await.unwrap());
+    let listed = world.boxes.list().await.unwrap();
+    assert_eq!(listed.boxes[0].state, CloudBoxState::Removing);
+    assert_eq!(listed.boxes[0].refused_for, None);
+    assert!(listed.boxes[0].may_run);
+}
+
+#[tokio::test]
+async fn spec_boxmachine_006_no_box_leaves_the_list_without_a_record() {
+    let (world, id) = World::made().await;
+    *world.audit.refuses.lock().unwrap() = Some("removed");
+    world.boxes.delete(&id, WHO).await.unwrap_err();
+    assert_eq!(world.state(&id), CloudBoxState::Removing);
+    *world.audit.refuses.lock().unwrap() = None;
+    assert!(world.boxes.delete(&id, WHO).await.unwrap());
+    assert_eq!(world.event("removed").initiator, WHO);
+
+    let (world, id) = World::made().await;
+    world.connect(super::world::signed_in("someone-else"));
+    *world.audit.refuses.lock().unwrap() = Some("taken_off_the_list");
+    let off = world.boxes.take_off_the_list(&id, "ask-1", WHO).await;
+    assert!(matches!(
+        off,
+        Err(CloudBoxError::AuditDeliveryFailed { .. })
+    ));
+    assert_eq!(world.state(&id), CloudBoxState::Running);
+}
+
+#[tokio::test]
+async fn spec_boxmachine_003_a_person_can_remove_a_box_whose_first_machine_is_going() {
+    let world = World::new();
+    let id = super::world::box_id(1);
+    let key = MachineKey::new(format!("box-{id}-1")).unwrap();
+    world.clouds.boat.inner.plant_other(&key);
+    let deletes_later = &world.clouds.boat.deletes_later;
+    deletes_later.store(true, Ordering::SeqCst);
+    world.create(&id).await.unwrap_err();
+    assert!(!world.boxes.delete(&id, WHO).await.unwrap());
+    deletes_later.store(false, Ordering::SeqCst);
+    world.boxes.sweep().await;
+    assert_eq!(world.state(&id), CloudBoxState::Removed);
+    assert!(world.billed().is_empty());
 }

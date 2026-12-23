@@ -1,5 +1,6 @@
 use super::{AccountName, Cloud, MadeFrom};
-use nessa_cloud_box_core::{Found, Life, Phase, Refusal};
+pub use nessa_cloud_box_core::RefusedFor;
+use nessa_cloud_box_core::{Event, Found, Life, Phase, Refusal, Why};
 use std::fmt;
 use workspace_sdk::domain::machines::{MachineError, MachineKey, MachineRef, Proven};
 use zeroize::Zeroizing;
@@ -27,6 +28,7 @@ pub enum CloudBoxError {
     ImageMissing,
     MachineGone,
     AnotherMachine,
+    LostItsLabel,
     Machine(MachineError),
     SetupFailed(String),
     RecordUnavailable(String),
@@ -73,6 +75,7 @@ impl CloudBoxError {
             Self::ImageMissing => "image_missing",
             Self::MachineGone => "machine_gone",
             Self::AnotherMachine => "another_machine",
+            Self::LostItsLabel => "lost_its_label",
             Self::Machine(error) => machine_word(error),
             Self::SetupFailed(_) => "setup_failed",
             Self::RecordUnavailable(_) => "record_unavailable",
@@ -130,6 +133,7 @@ impl fmt::Display for CloudBoxError {
             Self::AnotherMachine => {
                 f.write_str("the box's machine is gone and another one carries its key")
             }
+            Self::LostItsLabel => f.write_str("the box's machine no longer carries its key"),
             Self::Machine(error) => write!(f, "cloud machine: {error}"),
             Self::SetupFailed(detail) => write!(f, "gateway setup failed: {detail}"),
             Self::RecordUnavailable(detail) => write!(f, "cloud box record error: {detail}"),
@@ -272,13 +276,6 @@ pub enum Power {
     Rests,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RefusedFor {
-    Gone,
-    AnotherMachine,
-    NotAsAgreed,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BoxMachine {
     pub id: String,
@@ -295,7 +292,6 @@ pub struct CloudBoxRecord {
     pub life: Life<BoxMachine>,
     pub url: Option<CloudBoxUrl>,
     pub power: Power,
-    pub refused_for: Option<RefusedFor>,
     pub created_at_ms: u64,
     pub updated_at_ms: u64,
 }
@@ -326,7 +322,7 @@ impl CloudBoxRecord {
             (Phase::Ready(_), Power::MayRun) => CloudBoxState::Running,
             (Phase::Ready(_), Power::Stopping) => CloudBoxState::Stopping,
             (Phase::Ready(_), Power::Rests) => CloudBoxState::Sleeping,
-            (Phase::Refused(_), _) => CloudBoxState::Refused,
+            (Phase::Refused(..), _) => CloudBoxState::Refused,
             (Phase::Removing { .. }, _) => CloudBoxState::Removing,
             (Phase::Failed, _) => CloudBoxState::Failed,
             (Phase::Removed, _) => CloudBoxState::Removed,
@@ -338,37 +334,59 @@ impl CloudBoxRecord {
     }
 
     pub fn stays(&self) -> bool {
-        !matches!(self.life.phase(), Phase::Removed | Phase::Removing { .. })
+        !matches!(
+            self.life.phase(),
+            Phase::Removed
+                | Phase::Removing {
+                    why: Why::PersonAsked,
+                    ..
+                }
+        )
     }
 
     pub fn may_have_a_machine(&self) -> bool {
         !matches!(self.life.phase(), Phase::Failed | Phase::Removed)
     }
 
+    pub fn refused_for(&self) -> Option<RefusedFor> {
+        match self.life.phase() {
+            Phase::Refused(_, why) => Some(*why),
+            _ => None,
+        }
+    }
+
     pub fn refused(&self, why: RefusedFor) -> Result<Self, CloudBoxError> {
-        let found = match why {
-            RefusedFor::NotAsAgreed => Found::RefusedForGood,
-            RefusedFor::Gone | RefusedFor::AnotherMachine => Found::Nothing,
-        };
         Ok(Self {
-            life: self.life.after(nessa_cloud_box_core::Event::Woke(found))?,
+            life: self.life.after(Event::Woke(Found::Refused(why)))?,
             power: match why {
                 RefusedFor::Gone => Power::Rests,
-                RefusedFor::NotAsAgreed | RefusedFor::AnotherMachine => Power::MayRun,
+                RefusedFor::NotAsAgreed | RefusedFor::AnotherMachine | RefusedFor::LostItsLabel => {
+                    Power::MayRun
+                }
             },
-            refused_for: Some(why),
+            ..self.clone()
+        })
+    }
+
+    pub fn seen_again(&self, power: Power) -> Result<Self, CloudBoxError> {
+        let set_up = self.url.is_some();
+        Ok(Self {
+            life: match self.refused_for() {
+                Some(RefusedFor::NotAsAgreed) => self.life.clone(),
+                _ => self.life.after(Event::SeenAgain { set_up })?,
+            },
+            power,
             ..self.clone()
         })
     }
 
     pub fn ready_at(&self, url: CloudBoxUrl) -> Result<Self, CloudBoxError> {
         let machine = self.life.machine().ok_or(CloudBoxError::NotActive)?;
-        let woke = nessa_cloud_box_core::Event::Woke(Found::Machine(machine.clone()));
+        let woke = Event::Woke(Found::Machine(machine.clone()));
         Ok(Self {
             life: self.life.after(woke)?,
             url: Some(url),
             power: Power::MayRun,
-            refused_for: None,
             ..self.clone()
         })
     }
@@ -412,7 +430,6 @@ pub struct CloudBoxList {
     pub unread: Vec<Cloud>,
 }
 
-/// Returned once when creating a cloud box so the caller can enroll it into
 #[derive(Debug)]
 pub struct CloudBoxEnrollment {
     pub summary: CloudBoxSummary,

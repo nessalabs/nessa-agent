@@ -24,7 +24,7 @@ export interface CloudBox {
   readonly machine?: string
   readonly state: CloudBoxState
   readonly mayRun: boolean
-  readonly refusedFor?: "gone" | "another_machine" | "not_as_agreed"
+  readonly refusedFor?: "gone" | "another_machine" | "not_as_agreed" | "lost_its_label"
   readonly extraMachines: readonly string[]
   readonly lostItsLabel: boolean
   readonly onAnotherAccount: boolean
@@ -64,12 +64,14 @@ function costs(box: CloudBox): string {
   return box.mayRun ? " It may still run and cost money." : ""
 }
 
-function refusedNote(box: CloudBox, cloud: string): string {
+function refusedNote(box: CloudBox, cloud: string): string | undefined {
   switch (box.refusedFor) {
     case "another_machine":
       return `Its own machine is gone, and ${cloud} has another one under its name.${costs(box)}`
     case "not_as_agreed":
       return `Its machine isn’t what Nessa asked for. It’s kept, because it may hold your work.${costs(box)}`
+    case "lost_its_label":
+      return undefined
     default:
       return `${cloud} no longer has its machine.`
   }
@@ -164,6 +166,8 @@ const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   cloud_box_machine_gone: "The cloud no longer has this box’s machine.",
   cloud_box_another_machine:
     "This box’s own machine is gone, and the cloud has another one under its name.",
+  cloud_box_lost_its_label:
+    "This box’s machine no longer carries Nessa’s label, so Nessa can’t use or delete it. Delete it on the cloud’s site; it costs money until then.",
   cloud_box_image_missing:
     "The cloud no longer has the system Nessa starts boxes from. Update Nessa.",
   cloud_box_bootstrap_failed:
@@ -198,6 +202,10 @@ export function cloudBoxRefusalWords(error: unknown): string | undefined {
   return refusal === "cloud_box_not_offered" && unchanged
     ? `${words} Nothing was changed.`
     : words
+}
+
+export function hasNoCloudBoxes(error: unknown): boolean {
+  return refusalOf(error) === "cloud_not_configured"
 }
 
 export function cloudBoxRefusalIsFinal(error: unknown): boolean {

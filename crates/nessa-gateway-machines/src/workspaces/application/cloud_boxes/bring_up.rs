@@ -1,13 +1,13 @@
-use super::{meets, now_ms, request, CloudBoxes, Placed, ENSURED_BOX_NAME, NESSA};
+use super::{meets, now_ms, request, seen::Seen, CloudBoxes, Placed, ENSURED_BOX_NAME, NESSA};
 use crate::workspaces::domain::{
     BoxMachine, Cloud, CloudBoxEndpoint, CloudBoxEnrollment, CloudBoxError, CloudBoxId,
     CloudBoxName, CloudBoxRecord, Power, RefusedFor,
 };
-use nessa_cloud_box_core::{Answer, Event, Life, Phase};
+use nessa_cloud_box_core::{Answer, Event, Life, Phase, Why};
 use nessa_timer::clock;
 use std::{collections::VecDeque, sync::Arc};
 use workspace_sdk::{
-    domain::machines::{MachineError, Made, RefusalCause, StopReason},
+    domain::machines::{MachineError, MachineRef, Made, RefusalCause, StopReason},
     ports::IConnection,
 };
 
@@ -60,9 +60,24 @@ impl CloudBoxes {
             Some(record) if record.cloud != cloud => return Err(CloudBoxError::AlreadyExists),
             Some(record) => match record.life.phase() {
                 Phase::Removed => return Err(CloudBoxError::NotActive),
-                Phase::Removing { .. } => return Err(CloudBoxError::BeingRemoved),
+                Phase::Removing {
+                    why: Why::PersonAsked,
+                    ..
+                } => return Err(CloudBoxError::BeingRemoved),
+                Phase::Removing {
+                    why: Why::NeverGood,
+                    ..
+                } => {
+                    let placed = self.placed(record).await?;
+                    let left = self.removed(placed, who).await?;
+                    self.look_again();
+                    if !matches!(left.life.phase(), Phase::Failed) {
+                        return Err(CloudBoxError::Machine(MachineError::ProvisioningUncertain));
+                    }
+                    self.begin_again(left, who).await?
+                }
                 Phase::Failed => self.begin_again(record, who).await?,
-                Phase::Asking | Phase::SettingUp(_) | Phase::Ready(_) | Phase::Refused(_) => {
+                Phase::Asking | Phase::SettingUp(_) | Phase::Ready(_) | Phase::Refused(..) => {
                     self.placed(record).await?
                 }
             },
@@ -95,7 +110,7 @@ impl CloudBoxes {
             "client_wake".into(),
             who,
         ))?;
-        let connection = self.reached(&placed, who).await?;
+        let (placed, connection) = self.reached(placed, who).await?;
         let started = match self.setup.start(connection.as_ref()).await {
             Ok(url) => url,
             Err(error) => {
@@ -135,13 +150,10 @@ impl CloudBoxes {
             life: Life::begun(),
             url: None,
             power: Power::MayRun,
-            refused_for: None,
             created_at_ms: now,
             updated_at_ms: now,
         };
-        let placed = self.placed(record).await?;
-        meets(placed.machines.as_ref(), &request(&placed.record)?)
-            .map_err(CloudBoxError::Machine)?;
+        let placed = self.offered(record).await?;
         self.store.save(&placed.record)?;
         self.record(super::event(
             None,
@@ -166,11 +178,24 @@ impl CloudBoxes {
             life: failed.life.after(Event::TriedAgain)?,
             url: None,
             power: Power::MayRun,
-            refused_for: None,
             ..failed.clone()
         };
-        let again = self.change(&failed, again, "create_requested", "tried_again", who)?;
-        self.placed(again).await
+        let mut placed = self.offered(again).await?;
+        placed.record = self.change(
+            &failed,
+            placed.record,
+            "create_requested",
+            "tried_again",
+            who,
+        )?;
+        Ok(placed)
+    }
+
+    async fn offered(&self, record: CloudBoxRecord) -> Result<Placed<'_>, CloudBoxError> {
+        let placed = self.placed(record).await?;
+        meets(placed.machines.as_ref(), &request(&placed.record)?)
+            .map_err(CloudBoxError::Machine)?;
+        Ok(placed)
     }
 
     async fn asked<'a>(
@@ -209,13 +234,7 @@ impl CloudBoxes {
                     .cloned()
                     .ok_or(CloudBoxError::Machine(MachineError::Provider))?;
                 if refused.cause == RefusalCause::Pending {
-                    if let Err(error) = placed
-                        .machines
-                        .stop(made.machine(), StopReason::NotAdmitted)
-                        .await
-                    {
-                        tracing::warn!(%error, "a machine still being set up was not stopped");
-                    }
+                    self.stop_unused(&placed, made.machine()).await;
                 }
                 MachineError::AdmissionRejected(refused)
             }
@@ -226,11 +245,12 @@ impl CloudBoxes {
                 Some(Answer::RefusedForGood)
             }
             MachineError::Ambiguous => Some(Answer::Several),
+            MachineError::KeyRetired => Some(Answer::RefusedForGood),
             _ => None,
         };
         let told = match &error {
             MachineError::Missing => CloudBoxError::ImageMissing,
-            MachineError::KeyRetired => CloudBoxError::BeingRemoved,
+            MachineError::KeyRetired => CloudBoxError::Machine(MachineError::ProvisioningUncertain),
             other => CloudBoxError::Machine(other.clone()),
         };
         let told = self.failed(
@@ -275,7 +295,7 @@ impl CloudBoxes {
         placed: Placed<'_>,
         who: &str,
     ) -> Result<CloudBoxEnrollment, CloudBoxError> {
-        let connection = self.reached(&placed, who).await?;
+        let (placed, connection) = self.reached(placed, who).await?;
         let new = placed.record.url.is_none();
         let set_up = async {
             if new {
@@ -311,58 +331,69 @@ impl CloudBoxes {
         })
     }
 
-    async fn reached(
+    async fn reached<'a>(
         &self,
-        placed: &Placed<'_>,
+        mut placed: Placed<'a>,
         who: &str,
-    ) -> Result<Arc<dyn IConnection>, CloudBoxError> {
-        self.own_machine(placed, who).await?;
+    ) -> Result<(Placed<'a>, Arc<dyn IConnection>), CloudBoxError> {
+        self.own_machine(&placed, who).await?;
+        let rested = placed.record.power == Power::Rests;
+        if rested {
+            placed.record =
+                self.powered(&placed.record, Power::MayRun, "starting", "asked", who)?;
+        }
         let (own, machine) = placed.record.owned()?;
         let asked = request(&placed.record)?;
         if let Err(error) = placed.machines.ready(&asked, &machine, &own.proven).await {
-            return Err(self.not_ready(placed, error, who).await);
+            let told = self.not_ready(&placed, error, who).await;
+            if rested {
+                self.still_at_rest(&placed, who).await;
+            }
+            return Err(told);
         }
-        self.own_machine(placed, who).await?;
-        placed
-            .machines
-            .connect(&machine, None)
-            .await
-            .map_err(|error| {
-                self.failed(
-                    &placed.record,
-                    "not_reached",
-                    error.to_string(),
-                    about_the_box(error),
-                    who,
-                )
-            })
+        self.own_machine(&placed, who).await?;
+        match placed.machines.connect(&machine, None).await {
+            Ok(connection) => Ok((placed, connection)),
+            Err(error) => Err(self.failed(
+                &placed.record,
+                "not_reached",
+                error.to_string(),
+                about_the_box(error),
+                who,
+            )),
+        }
+    }
+
+    async fn still_at_rest(&self, placed: &Placed<'_>, who: &str) {
+        let looked = async {
+            if self.store.read(&placed.record.box_id)?.as_ref() == Some(&placed.record)
+                && self.standing(placed).await? == Power::Rests
+            {
+                self.powered(&placed.record, Power::Rests, "not_started", "read", who)?;
+            }
+            Ok::<_, CloudBoxError>(())
+        };
+        if let Err(error) = looked.await {
+            tracing::warn!(%error, box_id = %placed.record.box_id, "a cloud box that did not start is kept as one that may run");
+        }
     }
 
     async fn own_machine(&self, placed: &Placed<'_>, who: &str) -> Result<(), CloudBoxError> {
-        let (own, machine) = placed.record.owned()?;
-        let seen = match placed.machines.state(&machine).await {
+        let seen = match self.seen(placed).await {
             Ok(seen) => seen,
-            Err(MachineError::Ambiguous) => {
-                return Err(self.not_its_own(placed, RefusedFor::AnotherMachine, who))
-            }
             Err(error) => {
-                return Err(self.failed(
-                    &placed.record,
-                    "not_read",
-                    error.to_string(),
-                    about_the_box(error),
-                    who,
-                ));
+                let cause = error.to_string();
+                return Err(self.failed(&placed.record, "not_read", cause, error, who));
             }
         };
-        match seen {
-            None => Err(self.not_its_own(placed, RefusedFor::Gone, who)),
-            Some(seen) if seen.retired => Err(CloudBoxError::BeingRemoved),
-            Some(seen) if seen.machine.id() != Some(own.id.as_str()) => {
-                Err(self.not_its_own(placed, RefusedFor::AnotherMachine, who))
-            }
-            Some(_) => Ok(()),
-        }
+        let why = match seen {
+            Seen::Own(_) => return Ok(()),
+            Seen::GivenUp => return Err(CloudBoxError::BeingRemoved),
+            Seen::Another => RefusedFor::AnotherMachine,
+            Seen::LostItsLabel => RefusedFor::LostItsLabel,
+            Seen::Nothing => RefusedFor::Gone,
+        };
+        Err(self.not_its_own(placed, why, who))
     }
 
     async fn not_ready(
@@ -397,6 +428,7 @@ impl CloudBoxes {
     fn not_its_own(&self, placed: &Placed<'_>, why: RefusedFor, who: &str) -> CloudBoxError {
         let told = match why {
             RefusedFor::Gone => CloudBoxError::MachineGone,
+            RefusedFor::LostItsLabel => CloudBoxError::LostItsLabel,
             RefusedFor::AnotherMachine | RefusedFor::NotAsAgreed => CloudBoxError::AnotherMachine,
         };
         self.look_again();
@@ -442,20 +474,21 @@ impl CloudBoxes {
     }
 
     pub(super) async fn stop_refused(&self, placed: &Placed<'_>) {
-        let stopped = match placed.record.owned() {
-            Ok((_, machine)) => {
-                placed
-                    .machines
-                    .stop(&machine, StopReason::NotAdmitted)
-                    .await
-            }
-            Err(_) => return,
-        };
+        if let Ok((_, machine)) = placed.record.owned() {
+            self.stop_unused(placed, &machine).await;
+        }
+    }
+
+    async fn stop_unused(&self, placed: &Placed<'_>, machine: &MachineRef) {
+        let stopped = placed.machines.stop(machine, StopReason::NotAdmitted).await;
         if let Err(error) = stopped {
-            let cause = error.to_string();
+            let cause = match machine.id() {
+                Some(id) => format!("{error}; machine={id}"),
+                None => error.to_string(),
+            };
             let error = CloudBoxError::Machine(error);
             let told = self.failed(&placed.record, "stop_refused_failed", cause, error, NESSA);
-            tracing::warn!(error = %told, box_id = %placed.record.box_id, "a refused machine was not stopped; it is asked again with the next listing");
+            tracing::warn!(error = %told, box_id = %placed.record.box_id, "a machine that is not used was not stopped; it may cost money");
         }
     }
 }

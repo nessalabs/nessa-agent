@@ -1,6 +1,7 @@
 mod bring_up;
 mod ports;
 mod remove;
+mod seen;
 mod sleep;
 mod sweep;
 mod telling;
@@ -12,7 +13,7 @@ pub use ports::{
 
 use crate::workspaces::domain::{
     AccountName, Cloud, CloudBoxError, CloudBoxId, CloudBoxList, CloudBoxName, CloudBoxRecord,
-    CloudBoxSummary, CloudBoxUrl, CloudConnection, Failure, Power,
+    CloudBoxSummary, CloudBoxUrl, CloudConnection, Failure, Power, RefusedFor,
 };
 use nessa_timer::clock;
 use std::{
@@ -329,6 +330,28 @@ impl CloudBoxes {
         Ok(after)
     }
 
+    fn end(
+        &self,
+        before: &CloudBoxRecord,
+        after: CloudBoxRecord,
+        action: &'static str,
+        cause: &str,
+        who: &str,
+    ) -> Result<CloudBoxRecord, CloudBoxError> {
+        self.record(event(Some(before), &after, action, cause.to_owned(), who))?;
+        let after = CloudBoxRecord {
+            updated_at_ms: now_ms(),
+            ..after
+        };
+        match self.store.save(&after) {
+            Ok(()) => Ok(after),
+            Err(error) => {
+                let cause = format!("{action}: {error}");
+                Err(self.failed(before, "remove_not_saved", cause, error, who))
+            }
+        }
+    }
+
     fn save(
         &self,
         before: &CloudBoxRecord,
@@ -422,9 +445,10 @@ fn summary(record: &CloudBoxRecord, listing: Option<&Listing>) -> CloudBoxSummar
         url: record.url.clone(),
         state,
         may_run: record.power != Power::Rests && record.may_have_a_machine(),
-        refused_for: record.refused_for,
+        refused_for: record.refused_for(),
         extra_machines: listing.map_or_else(Vec::new, |listing| listing.extras(&record.box_id)),
-        lost_its_label: listing.is_some_and(|listing| listing.lost_its_label(&record.box_id)),
+        lost_its_label: record.refused_for() == Some(RefusedFor::LostItsLabel)
+            || listing.is_some_and(|listing| listing.lost_its_label(&record.box_id)),
         on_another_account: false,
         created_at_ms: record.created_at_ms,
         updated_at_ms: record.updated_at_ms,

@@ -44,6 +44,7 @@ enum StoredPhase {
     },
     Refused {
         machine: StoredMachine,
+        why: StoredRefusedFor,
     },
     Removing {
         machine: Option<StoredMachine>,
@@ -67,6 +68,7 @@ enum StoredRefusedFor {
     Gone,
     AnotherMachine,
     NotAsAgreed,
+    LostItsLabel,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -82,7 +84,6 @@ struct StoredBox {
     life: StoredPhase,
     url: Option<String>,
     power: StoredPower,
-    refused_for: Option<StoredRefusedFor>,
     created_at_ms: u64,
     updated_at_ms: u64,
 }
@@ -111,8 +112,14 @@ impl From<&CloudBoxRecord> for StoredBox {
             Phase::Ready(machine) => StoredPhase::Ready {
                 machine: stored_machine(machine),
             },
-            Phase::Refused(machine) => StoredPhase::Refused {
+            Phase::Refused(machine, why) => StoredPhase::Refused {
                 machine: stored_machine(machine),
+                why: match why {
+                    RefusedFor::Gone => StoredRefusedFor::Gone,
+                    RefusedFor::AnotherMachine => StoredRefusedFor::AnotherMachine,
+                    RefusedFor::NotAsAgreed => StoredRefusedFor::NotAsAgreed,
+                    RefusedFor::LostItsLabel => StoredRefusedFor::LostItsLabel,
+                },
             },
             Phase::Removing { machine, why } => StoredPhase::Removing {
                 machine: machine.as_ref().map(stored_machine),
@@ -139,11 +146,6 @@ impl From<&CloudBoxRecord> for StoredBox {
                 Power::Stopping => StoredPower::Stopping,
                 Power::Rests => StoredPower::Rests,
             },
-            refused_for: record.refused_for.map(|why| match why {
-                RefusedFor::Gone => StoredRefusedFor::Gone,
-                RefusedFor::AnotherMachine => StoredRefusedFor::AnotherMachine,
-                RefusedFor::NotAsAgreed => StoredRefusedFor::NotAsAgreed,
-            }),
             created_at_ms: record.created_at_ms,
             updated_at_ms: record.updated_at_ms,
         }
@@ -157,7 +159,15 @@ impl TryFrom<StoredBox> for CloudBoxRecord {
             StoredPhase::Asking => Phase::Asking,
             StoredPhase::SettingUp { machine } => Phase::SettingUp(box_machine(machine)),
             StoredPhase::Ready { machine } => Phase::Ready(box_machine(machine)),
-            StoredPhase::Refused { machine } => Phase::Refused(box_machine(machine)),
+            StoredPhase::Refused { machine, why } => Phase::Refused(
+                box_machine(machine),
+                match why {
+                    StoredRefusedFor::Gone => RefusedFor::Gone,
+                    StoredRefusedFor::AnotherMachine => RefusedFor::AnotherMachine,
+                    StoredRefusedFor::NotAsAgreed => RefusedFor::NotAsAgreed,
+                    StoredRefusedFor::LostItsLabel => RefusedFor::LostItsLabel,
+                },
+            ),
             StoredPhase::Removing { machine, why } => Phase::Removing {
                 machine: machine.map(box_machine),
                 why: match why {
@@ -187,11 +197,6 @@ impl TryFrom<StoredBox> for CloudBoxRecord {
                 StoredPower::Stopping => Power::Stopping,
                 StoredPower::Rests => Power::Rests,
             },
-            refused_for: stored.refused_for.map(|why| match why {
-                StoredRefusedFor::Gone => RefusedFor::Gone,
-                StoredRefusedFor::AnotherMachine => RefusedFor::AnotherMachine,
-                StoredRefusedFor::NotAsAgreed => RefusedFor::NotAsAgreed,
-            }),
             created_at_ms: stored.created_at_ms,
             updated_at_ms: stored.updated_at_ms,
         })

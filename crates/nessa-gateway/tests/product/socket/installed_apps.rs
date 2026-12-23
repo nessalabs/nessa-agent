@@ -3408,7 +3408,6 @@ mod admission {
                 life: Life::begun(),
                 url: None,
                 power: Power::MayRun,
-                refused_for: None,
                 created_at_ms: 1,
                 updated_at_ms: 1,
             })

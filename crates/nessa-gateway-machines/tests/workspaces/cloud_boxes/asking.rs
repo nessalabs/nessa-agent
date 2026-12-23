@@ -69,7 +69,7 @@ async fn spec_boxmachine_002_only_the_saved_machine_is_used() {
     assert_eq!(error, CloudBoxError::AnotherMachine);
     assert_eq!(world.state(&id), CloudBoxState::Refused);
     assert_eq!(
-        world.record(&id).refused_for,
+        world.record(&id).refused_for(),
         Some(RefusedFor::AnotherMachine)
     );
     assert!(!world.clouds.boat.inner.dialed().contains(&extra));
@@ -214,6 +214,71 @@ async fn spec_boxmachine_012_a_cloud_that_cannot_connect_is_asked_for_nothing() 
 }
 
 #[tokio::test]
+async fn spec_boxmachine_012_the_limits_are_read_again_before_a_second_try() {
+    let world = World::new();
+    let id = box_id(1);
+    world.clouds.boat.inner.plant_other(&nessa_first_key(&id));
+    world.create(&id).await.unwrap_err();
+    let failed = world.record(&id);
+    let limits = Limits::new(Backstop::HardLifetime, Idempotency::Native);
+    *world.clouds.boat.limits.lock().unwrap() = Some(limits);
+    let error = world.create(&id).await.unwrap_err();
+    assert_eq!(
+        error,
+        CloudBoxError::Machine(MachineError::NotOffered(Need::Connections))
+    );
+    assert_eq!(world.record(&id), failed);
+}
+
+#[tokio::test]
+async fn spec_boxmachine_011_try_again_while_the_first_machine_goes_makes_no_second_box() {
+    let world = World::new();
+    let id = box_id(1);
+    world.clouds.boat.inner.plant_other(&nessa_first_key(&id));
+    world
+        .clouds
+        .boat
+        .deletes_later
+        .store(true, Ordering::SeqCst);
+    world.create(&id).await.unwrap_err();
+    assert_eq!(world.state(&id), CloudBoxState::Removing);
+    assert!(world.boxes.hold_for_home(&id).await.unwrap().is_some());
+    let error = world.boxes.ensure(Cloud::Boat, WHO).await.unwrap_err();
+    let unclear = CloudBoxError::Machine(MachineError::ProvisioningUncertain);
+    assert_eq!(error, unclear);
+    assert_eq!(world.store.records.lock().unwrap().len(), 1);
+    world
+        .clouds
+        .boat
+        .deletes_later
+        .store(false, Ordering::SeqCst);
+    let made = world.boxes.ensure(Cloud::Boat, WHO).await.unwrap();
+    assert_eq!(made.summary.box_id, id);
+    assert_eq!(world.billed().len(), 1);
+}
+
+#[tokio::test]
+async fn spec_boxmachine_007_a_machine_without_its_label_is_not_called_gone() {
+    let (world, id) = World::made().await;
+    let own = world.own(&id);
+    world.lose_label(&own);
+    let error = world.boxes.wake(&id, WHO).await.unwrap_err();
+    assert_eq!(error, CloudBoxError::LostItsLabel);
+    world.boxes.sweep().await;
+    let listed = world.boxes.list().await.unwrap();
+    assert_eq!(listed.boxes[0].refused_for, Some(RefusedFor::LostItsLabel));
+    assert!(listed.boxes[0].may_run);
+    assert!(listed.boxes[0].lost_its_label);
+    assert!(listed.others.is_empty());
+    world.clouds.boat.unlabelled.lock().unwrap().clear();
+    world.boxes.sweep().await;
+    let listed = world.boxes.list().await.unwrap();
+    assert_eq!(listed.boxes[0].state, CloudBoxState::Running);
+    assert!(!listed.boxes[0].lost_its_label);
+    world.boxes.wake(&id, WHO).await.unwrap();
+}
+
+#[tokio::test]
 async fn a_build_without_a_release_makes_nothing() {
     let world = World::new();
     world.helper.no_release.store(true, Ordering::SeqCst);
@@ -307,8 +372,12 @@ async fn a_key_given_up_elsewhere_makes_no_machine() {
         .await
         .unwrap();
     let error = world.create(&id).await.unwrap_err();
-    assert_eq!(error, CloudBoxError::BeingRemoved);
+    let unclear = CloudBoxError::Machine(MachineError::ProvisioningUncertain);
+    assert_eq!(error, unclear);
     assert!(world.billed().is_empty());
+    assert_eq!(world.state(&id), CloudBoxState::Failed);
+    world.create(&id).await.unwrap();
+    assert_eq!(world.billed().len(), 1);
 }
 
 fn nessa_first_key(

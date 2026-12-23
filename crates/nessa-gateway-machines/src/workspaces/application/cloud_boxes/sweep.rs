@@ -1,4 +1,7 @@
-use super::{sleep::power_of, CloudBoxAuditEvent, CloudBoxes, NESSA};
+use super::{
+    seen::{power_of, seen_in, Seen},
+    CloudBoxAuditEvent, CloudBoxes, NESSA,
+};
 use crate::workspaces::domain::{
     AccountName, Cloud, CloudBoxError, CloudBoxId, CloudBoxRecord, CloudBoxState, OtherMachine,
     Power, RefusedFor,
@@ -11,7 +14,7 @@ use std::{
     time::Duration,
 };
 use workspace_sdk::{
-    domain::machines::{Inventory, Labels, MachineKey, MachineView},
+    domain::machines::{Inventory, Labels, MachineKey, MachineView, Removal},
     ports::IMachines,
 };
 
@@ -46,15 +49,20 @@ impl Listing {
 impl CloudBoxes {
     pub async fn sweep_from_time_to_time(self: Arc<Self>) {
         let mut in_a_row = 0u32;
+        let mut after_a_removal: Option<clock::Instant> = None;
         loop {
+            after_a_removal = after_a_removal.filter(|due| *due > clock::now());
             in_a_row = if self.sweep().await { 0 } else { in_a_row + 1 };
-            tokio::select! {
-                () = clock::sleep(self.next_sweep(in_a_row)) => {}
-                () = self.sweep_now.notified() => {}
-                () = async {
-                    self.sweep_soon.notified().await;
-                    clock::sleep(self.timing.after_removal).await;
-                } => {}
+            let regular = clock::now() + self.next_sweep(in_a_row);
+            loop {
+                let due = after_a_removal.map_or(regular, |due| due.min(regular));
+                tokio::select! {
+                    () = clock::sleep_until(due) => break,
+                    () = self.sweep_now.notified() => break,
+                    () = self.sweep_soon.notified() => {
+                        after_a_removal = Some(clock::now() + self.timing.after_removal);
+                    }
+                }
             }
         }
     }
@@ -115,7 +123,10 @@ impl CloudBoxes {
         self.listings().insert(cloud, listing);
         for view in inventory.machines.iter().filter(|view| view.retired) {
             let swept = self.swept(cloud, view, machines.as_ref(), &boxes).await;
-            settled &= self.went(cloud, swept);
+            settled &= match swept {
+                Ok(gone) => gone,
+                Err(error) => self.went(cloud, Err(error)),
+            };
         }
         for record in &boxes {
             if record.account != account {
@@ -170,7 +181,10 @@ impl CloudBoxes {
     pub(super) fn mark_unlabelled(&self, record: &CloudBoxRecord) {
         self.listings()
             .entry(record.cloud)
-            .or_default()
+            .or_insert_with(|| Listing {
+                account: Some(record.account.clone()),
+                ..Listing::default()
+            })
             .unlabelled
             .insert(record.box_id.as_str().to_owned());
     }
@@ -215,7 +229,7 @@ impl CloudBoxes {
         view: &MachineView,
         machines: &dyn IMachines,
         boxes: &[CloudBoxRecord],
-    ) -> Result<(), CloudBoxError> {
+    ) -> Result<bool, CloudBoxError> {
         let held = match named(boxes, view.machine.key()) {
             Some(record) => Some(self.box_lock(&record.box_id).await.lock_owned().await),
             None => None,
@@ -236,7 +250,16 @@ impl CloudBoxes {
         let answer = machines.remove(&view.machine).await;
         drop(held);
         match answer {
-            Ok(removal) => self.record(told("swept", format!("{removal:?}"))),
+            Ok(removal) => {
+                let action = match removal {
+                    Removal::Removed => "swept",
+                    Removal::NotFound => "sweep_found_nothing",
+                    Removal::Pending => "sweep_pending",
+                    Removal::Unkeyed => "sweep_lost_its_label",
+                };
+                self.record(told(action, "cloud_answered".into()))?;
+                Ok(matches!(removal, Removal::Removed | Removal::NotFound))
+            }
             Err(error) => {
                 let cause = error.to_string();
                 let error = CloudBoxError::Machine(error);
@@ -254,12 +277,6 @@ impl CloudBoxes {
         record: &CloudBoxRecord,
         inventory: &Inventory,
     ) -> Result<(), CloudBoxError> {
-        let Some(own) = record.life.machine() else {
-            return Ok(());
-        };
-        if inventory.unkeyed.contains(&own.id) {
-            return Ok(());
-        }
         let lock = self.box_lock(&record.box_id).await;
         let _held = lock.lock().await;
         if self.store.read(&record.box_id)?.as_ref() != Some(record) {
@@ -270,31 +287,24 @@ impl CloudBoxes {
             Err(CloudBoxError::OnAnotherAccount) => return Ok(()),
             Err(error) => return Err(error),
         };
-        let seen = inventory
-            .machines
-            .iter()
-            .find(|view| view.machine.id() == Some(own.id.as_str()));
-        let another = inventory
-            .machines
-            .iter()
-            .any(|view| Some(view.machine.key()) == record.key().ok().as_ref());
-        let (power, why) = match seen {
-            Some(view) => (power_of(view.state), record.refused_for),
-            None if another => (Power::MayRun, Some(RefusedFor::AnotherMachine)),
-            None => (Power::Rests, Some(RefusedFor::Gone)),
+        let record = &placed.record;
+        let after = match seen_in(record, inventory)? {
+            Seen::GivenUp => return Ok(()),
+            Seen::Own(state) => record.seen_again(power_of(state))?,
+            Seen::Another => record.refused(RefusedFor::AnotherMachine)?,
+            Seen::LostItsLabel => record.refused(RefusedFor::LostItsLabel)?,
+            Seen::Nothing => record.refused(RefusedFor::Gone)?,
         };
-        if seen.is_some() && power == Power::MayRun {
+        if after.state() == CloudBoxState::Refused
+            && after.refused_for() == Some(RefusedFor::NotAsAgreed)
+            && after.power == Power::MayRun
+        {
             self.stop_refused(&placed).await;
         }
-        if (power, why) == (record.power, record.refused_for) {
+        if after == *record {
             return Ok(());
         }
-        let after = CloudBoxRecord {
-            power,
-            refused_for: why,
-            ..placed.record.clone()
-        };
-        self.change(&placed.record, after, "refused_seen", "listed", NESSA)
+        self.change(record, after, "refused_seen", "listed", NESSA)
             .map(|_| ())
     }
 }
@@ -322,7 +332,16 @@ fn listed(inventory: &Inventory, boxes: &[CloudBoxRecord]) -> Listing {
             Whose::Unknown => {
                 listing.others.insert(id.to_owned());
             }
-            Whose::NobodysAnyMore | Whose::Boxs => {}
+            Whose::Boxs => {
+                let lost = boxes
+                    .iter()
+                    .filter(|record| has_id(record, id))
+                    .filter(|record| record.key().ok().as_ref() != Some(view.machine.key()));
+                listing
+                    .unlabelled
+                    .extend(lost.map(|record| record.box_id.as_str().to_owned()));
+            }
+            Whose::NobodysAnyMore => {}
         }
     }
     for id in &inventory.unkeyed {

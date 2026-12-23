@@ -5490,6 +5490,7 @@
       "cloud_box_still_being_set_up": "box_still_being_set_up",
       "cloud_box_machine_gone": "box_machine_gone",
       "cloud_box_another_machine": "box_another_machine",
+      "cloud_box_lost_its_label": "box_lost_its_label",
       "cloud_box_image_missing": "box_image_missing",
       "cloud_box_storage_unavailable": "unavailable"
     },

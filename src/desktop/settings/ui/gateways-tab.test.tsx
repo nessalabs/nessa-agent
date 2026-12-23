@@ -309,6 +309,33 @@ describe("GatewaysTab", () => {
     )
   })
 
+  it("never shows a list that wasn't read as no boxes", async () => {
+    await show(
+      {},
+      {
+        list: vi.fn(async () => {
+          throw Object.assign(new Error("refused"), {
+            refusal: "cloud_box_storage_unavailable",
+          })
+        }),
+      },
+    )
+    expect(host.textContent).toContain("Nessa couldn’t read your Cloud Boxes.")
+    expect(host.textContent).toContain("may cost money")
+  })
+
+  it("says nothing of boxes where this Nessa has none", async () => {
+    await show(
+      {},
+      {
+        list: vi.fn(async () => {
+          throw Object.assign(new Error("refused"), { refusal: "cloud_not_configured" })
+        }),
+      },
+    )
+    expect(host.textContent).not.toContain("Cloud Boxes. Some")
+  })
+
   it("takes a box of an account that isn't connected off the list", async () => {
     const port = await show({ boxes: [{ ...studio, onAnotherAccount: true }] })
     await press("takeOff")

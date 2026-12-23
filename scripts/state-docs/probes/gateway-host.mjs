@@ -349,6 +349,16 @@ export const probes = [
   },
   {
     document: "gateway-cloud-box-sleep",
+    name: "Say that the VM runs only once the wake is over",
+    expectedRules: ["PhysicalStopBeforeReceipt"],
+    mutate: (spec) =>
+      spec.replace(
+        'phase\' = "Waking" /\\ receipt\' = "Running"\n        /\\ UNCHANGED <<gw, work, lost, vm, req>>',
+        'phase\' = "Waking"\n        /\\ UNCHANGED <<gw, work, lost, vm, req, receipt>>',
+      ),
+  },
+  {
+    document: "gateway-cloud-box-sleep",
     name: "Settle a stop before its deadline",
     expectedRules: ["StopOnlyWhileDrained", "NoEarlierStopAfterWake"],
     mutate: (spec) =>

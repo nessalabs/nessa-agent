@@ -1,6 +1,3 @@
-//! Cloud accounts: the saved connection to each cloud a Cloud Box can be
-//! its own agents, so no conversation runs in a VM through this gateway; a
-//! Cloud Box runs a gateway of its own.
 use crate::workspaces::domain::{
     BoatConnection, Cloud, CloudConnection, Failure, MadeFrom, PublicOrigin,
 };

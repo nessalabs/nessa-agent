@@ -1,4 +1,4 @@
-use crate::{Answer, Event, Found, Gone, Life, Phase, Refusal, Why};
+use crate::{Answer, Event, Found, Gone, Life, Phase, Refusal, RefusedFor, Why};
 
 fn why() -> Why {
     if kani::any() {
@@ -8,12 +8,21 @@ fn why() -> Why {
     }
 }
 
+fn refused_for() -> RefusedFor {
+    match kani::any::<u8>() {
+        0 => RefusedFor::Gone,
+        1 => RefusedFor::AnotherMachine,
+        2 => RefusedFor::NotAsAgreed,
+        _ => RefusedFor::LostItsLabel,
+    }
+}
+
 fn life() -> Life<u8> {
     let phase = match kani::any::<u8>() {
         0 => Phase::Asking,
         1 => Phase::SettingUp(kani::any()),
         2 => Phase::Ready(kani::any()),
-        3 => Phase::Refused(kani::any()),
+        3 => Phase::Refused(kani::any(), refused_for()),
         4 => Phase::Removing {
             machine: kani::any(),
             why: why(),
@@ -37,8 +46,7 @@ fn event() -> Event<u8> {
         }),
         1 => Event::Woke(match kani::any::<u8>() {
             0 => Found::Machine(kani::any()),
-            1 => Found::Nothing,
-            _ => Found::RefusedForGood,
+            _ => Found::Refused(refused_for()),
         }),
         2 => Event::PersonRemoves,
         3 => Event::RemovalAnswered(match kani::any::<u8>() {
@@ -48,6 +56,9 @@ fn event() -> Event<u8> {
             _ => Gone::LostItsLabel,
         }),
         4 => Event::TriedAgain,
+        5 => Event::SeenAgain {
+            set_up: kani::any(),
+        },
         _ => Event::TakenOff,
     }
 }
@@ -74,7 +85,13 @@ fn proof_boxmachine_002_only_the_saved_machine_is_the_box_and_only_a_person_give
         if let Phase::Ready(machine) = after.phase() {
             kani::cover!(true);
             assert!(before.machine() == Some(machine));
-            assert!(event == Event::Woke(Found::Machine(*machine)));
+            let seen_again = event == Event::SeenAgain { set_up: true };
+            kani::cover!(seen_again);
+            assert!(seen_again || event == Event::Woke(Found::Machine(*machine)));
+            assert!(
+                !seen_again
+                    || !matches!(before.phase(), Phase::Refused(_, RefusedFor::NotAsAgreed))
+            );
         }
         if let Phase::Removing { why, machine } = after.phase() {
             let begins = !matches!(before.phase(), Phase::Removing { .. });
@@ -88,7 +105,7 @@ fn proof_boxmachine_002_only_the_saved_machine_is_the_box_and_only_a_person_give
         }
         if matches!(
             before.phase(),
-            Phase::SettingUp(_) | Phase::Ready(_) | Phase::Refused(_)
+            Phase::SettingUp(_) | Phase::Ready(_) | Phase::Refused(..)
         ) && event != Event::TakenOff
         {
             assert!(before.machine() == after.machine());
@@ -111,8 +128,11 @@ fn proof_boxmachine_003_a_removal_ends_only_when_nothing_has_the_key() {
             assert!(taken_off || matches!(before.phase(), Phase::Removing { .. }));
         }
         if matches!(before.phase(), Phase::Removing { .. }) && !ended {
-            kani::cover!(true);
-            assert!(after == before);
+            let asked_too = event == Event::PersonRemoves;
+            kani::cover!(asked_too);
+            kani::cover!(!asked_too);
+            assert!(asked_too || after == before);
+            assert!(after.machine() == before.machine());
         }
         assert!(*before.phase() != Phase::Removed);
     }

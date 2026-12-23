@@ -218,6 +218,7 @@ export {
   cloudBoxNote,
   connectedBoxDetail,
   cloudBoxRefusalWords,
+  hasNoCloudBoxes,
   recordedStateOf,
   type CloudBox,
   type CloudBoxAction,

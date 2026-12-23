@@ -49,6 +49,8 @@ fn names(event: &CloudBoxAuditEvent) -> [Option<&'static str>; 2] {
         | "sleep_unsettled"
         | "remove_failed"
         | "sweep_failed"
+        | "sweep_pending"
+        | "sweep_lost_its_label"
         | "removal_lost_its_label"
         | "taken_off_the_list"
         | "stop_refused_failed" => true,

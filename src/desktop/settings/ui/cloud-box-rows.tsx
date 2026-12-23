@@ -4,6 +4,7 @@ import {
   cloudBoxActions,
   cloudBoxNote,
   cloudBoxRefusalWords,
+  hasNoCloudBoxes,
   type CloudBox,
   type CloudBoxAction,
   type CloudBoxesPort,
@@ -34,6 +35,7 @@ export function useCloudBoxes(
   port: CloudBoxesPort | undefined,
   gateways: readonly GatewaySnapshot[],
 ): CloudBoxListing & {
+  readonly notRead: boolean
   readonly act: Act
   readonly tryAgain: (box: CloudBox) => Promise<void>
 } {
@@ -43,11 +45,14 @@ export function useCloudBoxes(
       (() =>
         port.list().then(
           (value) => ({ ok: true, value }) as const,
-          () => ({ ok: false, refused: {} }) as const,
+          (error: unknown) =>
+            hasNoCloudBoxes(error)
+              ? ({ ok: true, value: nothing } as const)
+              : ({ ok: false, refused: {} } as const),
         )),
     [port],
   )
-  const { value, look } = useNewestRead(ask)
+  const { value, refused, look } = useNewestRead(ask)
   const connected = gateways
     .flatMap(({ cloudBox, status }) => (cloudBox ? [`${cloudBox.boxId} ${status}`] : []))
     .join()
@@ -70,7 +75,7 @@ export function useCloudBoxes(
     act(box, "tryAgain").catch((error: unknown) => {
       throw new Error(wordsOf(error))
     })
-  return { ...(value ?? nothing), act, tryAgain }
+  return { ...(value ?? nothing), notRead: refused !== undefined, act, tryAgain }
 }
 
 const actionNames: Record<CloudBoxAction, string> = {
@@ -156,11 +161,13 @@ function CloudSites({ clouds }: { clouds: readonly Cloud[] }) {
 export function OtherMachinesGroup({
   machines,
   unread,
+  notRead,
 }: {
   machines: readonly CloudMachine[]
   unread: readonly Cloud[]
+  notRead: boolean
 }) {
-  if (machines.length === 0 && unread.length === 0) return null
+  if (machines.length === 0 && unread.length === 0 && !notRead) return null
   const clouds = [...new Set(machines.map(({ cloud }) => cloud))]
   return (
     <Group
@@ -174,6 +181,12 @@ export function OtherMachinesGroup({
               Nessa. They may cost money. Delete the ones you don’t need on{" "}
               <CloudSites clouds={clouds} />.{" "}
             </>
+          ) : null}
+          {notRead ? (
+            <span role="status">
+              Nessa couldn’t read your Cloud Boxes. Some may be missing here, and may cost
+              money.{" "}
+            </span>
           ) : null}
           {unread.length > 0
             ? `Nessa couldn’t list your machines on ${unread

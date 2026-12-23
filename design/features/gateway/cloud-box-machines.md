@@ -27,9 +27,9 @@ Nobody has an older version of Nessa to keep working (Saurav, 2026-12-22).
 - **BOXMACHINE-005**: A box keeps the cloud account it was made with. With another account connected, or none, nothing is asked about it, and it reads "made with an account that isn't connected", never gone. Where a cloud's key names no account, the [state page](../../../docs/state/services/gateway/cloud-box-machine.md#another-account) says what counts.
   Required scenarios: nothing-is-asked-on-another-account, disconnected-is-not-gone, a-new-key-of-the-same-account-is-recognised, a-box-not-found-by-a-new-key-is-never-gone, an-entry-is-taken-off-without-giving-up-the-key
 - **BOXMACHINE-006**: Every removal is recorded with the key, the cloud, why, and who began it (the person, or Nessa), before the key is given up, and again with how it ended. That holds for the sweep too, and for a removal that fails.
-  Required scenarios: a-removal-is-recorded-before-and-after, a-removal-that-fails-is-recorded, a-sweep-that-fails-is-recorded, nothing-is-given-up-without-a-record
-- **BOXMACHINE-007**: A refused machine is asked to stop. Until the cloud says that it rests, the box says that it may still run and cost money.
-  Required scenarios: a-refused-machine-is-stopped-and-says-so
+  Required scenarios: a-removal-is-recorded-before-and-after, a-removal-that-fails-is-recorded, a-sweep-that-fails-is-recorded, nothing-is-given-up-without-a-record, no-box-leaves-the-list-without-a-record, a-sweep-says-deleted-only-once-it-is
+- **BOXMACHINE-007**: A refused machine is asked to stop. Until the cloud says that it rests, the box says that it may still run and cost money. "May run" is saved before a machine is started. A machine that lost its key is never called gone or asleep.
+  Required scenarios: a-refused-machine-is-stopped-and-says-so, a-wake-that-failed-halfway-leaves-a-box-that-can-be-put-to-sleep, a-machine-that-never-started-is-not-said-to-run, a-box-started-elsewhere-is-put-to-sleep, a-machine-without-its-label-is-never-said-to-sleep, a-machine-without-its-label-is-not-called-gone, a-refused-box-on-its-way-out-gives-no-reason
 - **BOXMACHINE-008**: A person can't remove a box that a project lives on. When Nessa gives up a machine for which no good answer was saved, the box keeps its name and its project, and "Try again" gets it a new machine.
   Required scenarios: a-projects-box-is-not-removed
 - **BOXMACHINE-009**: Every answer of a cloud has one code and one meaning on the screen, from the table below. "Nothing was changed" is said only where `applied()` is `No`.
@@ -37,11 +37,11 @@ Nobody has an older version of Nessa to keep working (Saurav, 2026-12-22).
 - **BOXMACHINE-010**: A box whose machine is refused or gone, or was never settled, stays on the list with its state, its cloud's name for the machine, and what it may hold. So do machines that Nessa can't place.
   Required scenarios: a-machine-that-is-gone-keeps-its-entry, what-costs-money-stays-on-the-screen
 - **BOXMACHINE-011**: An answer that isn't clear is asked for again with the same key a few times. Then the person is told, and "Try again" goes on with the same key.
-  Required scenarios: lost-answers-make-one-machine, try-again-goes-on-with-the-same-key, one-machine-however-the-cloud-answers
+  Required scenarios: lost-answers-make-one-machine, try-again-goes-on-with-the-same-key, try-again-while-the-first-machine-goes-makes-no-second-box, one-machine-however-the-cloud-answers
 - **BOXMACHINE-012**: Before Nessa saves a key or asks for anything, it reads the cloud's `limits()`. A cloud that can't connect, or can't make the size a box asks for, is asked for nothing. The person reads that nothing was changed.
-  Required scenarios: a-cloud-that-cannot-connect-is-asked-for-nothing
-- **BOXMACHINE-013**: The account is listed at the start, 2 minutes after a removal, and every 30 minutes while the cloud is connected. After a failed list it waits longer each time, up to 30 minutes. A failed list is never read as an empty account, and the person sees that machines may be missing.
-  Required scenarios: the-account-is-listed-again-after-a-removal-and-from-time-to-time, a-failed-list-is-never-an-empty-account, the-list-of-another-account-is-not-shown
+  Required scenarios: a-cloud-that-cannot-connect-is-asked-for-nothing, the-limits-are-read-again-before-a-second-try
+- **BOXMACHINE-013**: The account is listed at the start, 2 minutes after a removal, and every 30 minutes while the cloud is connected. After a failed list it waits longer each time, up to 30 minutes. A failed list is never read as an empty account, and the person sees that machines may be missing. The same holds when Nessa can't read its own list of boxes.
+  Required scenarios: the-account-is-listed-again-after-a-removal-and-from-time-to-time, a-failed-list-is-never-an-empty-account, the-list-of-another-account-is-not-shown, a-look-in-between-keeps-the-one-after-a-removal
 - **BOXMACHINE-014**: Each machine on an account gets one row of [the state page's table](../../../docs/state/services/gateway/cloud-box-machine.md#each-machine-on-the-account-is-somebodys). An extra machine is told on its box.
   Required scenarios: an-extra-machine-is-told-on-its-box
 
@@ -50,8 +50,8 @@ Nobody has an older version of Nessa to keep working (Saurav, 2026-12-22).
 | Answer | Nothing changed? | Words, and what they can do |
 |---|---|---|
 | `InvalidInput`, `NotOffered` | Yes | This cloud can't make that box. Nothing was changed |
-| `NotRunning` | Yes | The box isn't running yet. Try again |
-| `Held`, `MoveEnded` | Yes | The box is being moved. Try again later |
+| `NotRunning` | Not said | The box isn't running yet. Try again |
+| `Held`, `MoveEnded` | Not said | The box is being moved. Try again later |
 | `Unauthorized` | Not said | The cloud no longer accepts this sign-in. A box that was running may still run and cost money. Sign in again |
 | `Funds` | Not said | The cloud account has no money or room left for this. A box that was running may still run. Open the cloud's site |
 | `EnvironmentUnavailable` | Not said | The cloud account isn't ready to make boxes. Try again |
@@ -61,9 +61,14 @@ Nobody has an older version of Nessa to keep working (Saurav, 2026-12-22).
 | `AdmissionRejected`, for good | Not said | The machine isn't what Nessa asked for. If a good answer was saved, it is kept and may hold work: try again or remove it. If not, Nessa removes it |
 | `Missing`, about a box's machine | Not said | The cloud no longer has this machine. Remove the entry |
 | `Missing`, before one is made | Not said | The cloud no longer has the system Nessa starts boxes from. Update Nessa |
-| `KeyRetired` | Not said | This box is being removed |
+| `KeyRetired` | Not said | While the box is removed: it is being removed. When a first machine is asked for: no clear answer, and "Try again" gets a new key |
+| Nessa finds the machine without its key | Not said | The machine no longer carries Nessa's label. Delete it on the cloud's site; it costs money until then |
 | `Records` | Not said | Nessa couldn't read its own records. A machine may exist. Try again |
 | `KeyTaken`, `TooLarge` | Not said | Only snapshots answer these, and a box takes none. They read as an unclear answer |
+
+The SDK says `applied()` is `No` for `NotRunning`, `Held` and `MoveEnded` too, but
+only about its last request. A wake that gets one of them has already recorded and
+asked for more, so Nessa doesn't say that nothing changed.
 
 What the cloud answers to a removal:
 

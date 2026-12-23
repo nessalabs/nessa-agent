@@ -11,7 +11,7 @@ use crate::workspaces::{
 };
 use async_trait::async_trait;
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc, Mutex,
@@ -81,6 +81,7 @@ impl CloudBoxAudit for Audit {
 pub(crate) struct Helper {
     pub(crate) no_release: AtomicBool,
     pub(crate) install_fails: AtomicBool,
+    pub(crate) start_fails: AtomicBool,
     pub(crate) busy: AtomicBool,
     pub(crate) installed: AtomicUsize,
     pub(crate) enrolled: AtomicUsize,
@@ -111,6 +112,9 @@ impl BoxSetup for Helper {
         })
     }
     async fn start(&self, _machine: &dyn IConnection) -> Result<CloudBoxUrl, CloudBoxError> {
+        if self.start_fails.load(Ordering::SeqCst) {
+            return Err(CloudBoxError::SetupFailed("no answer".into()));
+        }
         self.started.fetch_add(1, Ordering::SeqCst);
         CloudBoxUrl::new(TUNNEL)
     }
@@ -146,6 +150,17 @@ pub(crate) struct Boat {
     pub(crate) reads_as: Arc<Mutex<VecDeque<MachineState>>>,
     pub(crate) stops: Arc<AtomicUsize>,
     pub(crate) limits: Arc<Mutex<Option<Limits>>>,
+    pub(crate) unlabelled: Arc<Mutex<BTreeSet<String>>>,
+    pub(crate) deletes_later: Arc<AtomicBool>,
+}
+
+impl Boat {
+    fn as_labelled(&self, mut seen: Seen) -> Seen {
+        if self.unlabelled.lock().unwrap().contains(&seen.id) {
+            seen.key = None;
+        }
+        seen
+    }
 }
 
 #[async_trait]
@@ -158,17 +173,22 @@ impl IMachineCloud for Boat {
         self.inner.prepare(request).await
     }
     async fn find(&self, key: &MachineKey) -> Result<Vec<Seen>, MachineError> {
-        self.inner.find(key).await
+        let seen = self.inner.find(key).await?.into_iter();
+        Ok(seen
+            .map(|seen| self.as_labelled(seen))
+            .filter(|seen| seen.key.is_some())
+            .collect())
     }
     async fn read(&self, id: &str) -> Result<Option<Seen>, MachineError> {
         let mut seen = self.inner.read(id).await?;
         if let (Some(seen), Some(state)) = (&mut seen, self.reads_as.lock().unwrap().pop_front()) {
             seen.state = state;
         }
-        Ok(seen)
+        Ok(seen.map(|seen| self.as_labelled(seen)))
     }
     async fn list(&self) -> Result<Vec<Seen>, MachineError> {
-        self.inner.list().await
+        let seen = self.inner.list().await?.into_iter();
+        Ok(seen.map(|seen| self.as_labelled(seen)).collect())
     }
     async fn submit(
         &self,
@@ -198,6 +218,9 @@ impl IMachineCloud for Boat {
         self.inner.stop(id, reason).await
     }
     async fn delete(&self, id: &str) -> Result<(), MachineError> {
+        if self.deletes_later.load(Ordering::SeqCst) {
+            return Ok(());
+        }
         self.inner.delete(id).await
     }
     async fn connect(
@@ -293,6 +316,8 @@ impl World {
                 reads_as: Arc::default(),
                 stops: Arc::default(),
                 limits: Arc::default(),
+                unlabelled: Arc::default(),
+                deletes_later: Arc::default(),
             },
             retired: Arc::default(),
             address: Mutex::default(),
@@ -320,6 +345,10 @@ impl World {
     }
 
     pub(crate) fn restart(&mut self) {
+        self.restart_with(Duration::from_millis(80));
+    }
+
+    pub(crate) fn restart_with(&mut self, between_sweeps: Duration) {
         let backend = CloudBoxBackend {
             cloud: Cloud::Boat,
             settings: self.vault.clone(),
@@ -338,7 +367,7 @@ impl World {
                 settle_poll: Duration::from_millis(1),
                 ask_again: Duration::from_millis(1),
                 after_removal: Duration::from_millis(20),
-                between_sweeps: Duration::from_millis(80),
+                between_sweeps,
             }),
         );
     }
@@ -378,6 +407,15 @@ impl World {
 
     pub(crate) fn record(&self, id: &CloudBoxId) -> CloudBoxRecord {
         self.store.read(id).unwrap().unwrap()
+    }
+
+    pub(crate) fn own(&self, id: &CloudBoxId) -> String {
+        self.record(id).life.machine().unwrap().id.clone()
+    }
+
+    pub(crate) fn lose_label(&self, machine: &str) {
+        let unlabelled = &self.clouds.boat.unlabelled;
+        unlabelled.lock().unwrap().insert(machine.to_owned());
     }
 
     pub(crate) fn state(&self, id: &CloudBoxId) -> CloudBoxState {

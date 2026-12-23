@@ -22,9 +22,9 @@ model:
   config: tla/services/gateway/CloudBoxMachine.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T13:38:11.135Z
+  date: 2026-12-23T17:14:28.026Z
   config: tla/services/gateway/CloudBoxMachine.cfg
-  modelDigest: d3353b2c11ff23b6f786c60497be0a39d45ca404d9308018cd50feff08d17310
+  modelDigest: 5426b7378923f42c0388acde4117ca3427a9087ea1e10a00818cbe6415e0e729
   states: 639
   held:
     - TypeOK
@@ -65,12 +65,13 @@ stateDiagram-v2
     SettingUp --> Ready: the gateway answers
     SettingUp --> Refused: the machine isn't what was agreed
     Ready --> Refused: a wake is refused
-    Refused --> Ready: tried again, and it passes
+    Refused --> Ready: tried again and it passes, or seen again
+    Refused --> SettingUp: seen again, before it was set up
     Ready --> Removing: the person removes it
     Refused --> Removing: the person removes it
     SettingUp --> Removing: the person removes it
     Asking --> Removing: the person removes it
-    Removing --> Removing: not gone yet
+    Removing --> Removing: not gone yet, or the person removes it too
     Removing --> Failed: gone, and nobody asked for that
     Removing --> Removed: gone, the person asked
     Failed --> Asking: tried again, with a new key
@@ -83,8 +84,8 @@ stateDiagram-v2
 | Asking | Maybe | Try again, remove |
 | SettingUp | Yes | Try again, remove |
 | Ready | Yes, unless it sleeps | Open, put to sleep, remove |
-| Refused | Yes, until it is stopped, and it may hold work. No, if the cloud no longer has it | Try again, remove |
-| Removing | Maybe, until the cloud says it is gone | Wait |
+| Refused, with the reason | Yes, until it is stopped, and it may hold work. No, if the cloud no longer has it | Try again, remove |
+| Removing | Maybe, until the cloud says it is gone | Wait. If nobody asked for the removal, try again goes on with it and then gets a new key |
 | Failed | No. One that still turns up is removed | Try again, remove the entry |
 | Removed | No. One that still turns up is removed | |
 
@@ -130,6 +131,12 @@ has the key. That one is empty, and must not pass for the box. So the box
 compares the id before each wake, and a box that was ready also compares which
 gateway answers. It is never set up a second time. If they differ, it says that
 its machine is gone and that another one exists.
+
+"Nothing has the key" isn't yet "gone". A machine can lose its label, or get
+another one, and still cost money. So before a box says that its machine is gone,
+it looks for the saved id among all machines of the account. If it is there, the
+box says that the machine lost its label. Nessa can neither use nor delete it, and
+the person does that on the cloud's site. When the label is back, so is the box.
 
 The listing also goes on with every box at Removing. It holds the box's lock
 while it does, and also while it deletes a machine whose key a box still names,

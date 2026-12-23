@@ -340,6 +340,7 @@ export function GatewaysTab() {
       <OtherMachinesGroup
         machines={cloudBoxes.otherMachines}
         unread={cloudBoxes.unread}
+        notRead={cloudBoxes.notRead}
       />
 
       <SshHostsGroup />

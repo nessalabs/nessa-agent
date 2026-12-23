@@ -3,7 +3,7 @@ use crate::workspaces::domain::{
     CloudBoxError, CloudBoxId, CloudBoxRecord, CloudBoxState, CloudBoxSummary, Power,
 };
 use nessa_timer::clock;
-use workspace_sdk::domain::machines::{MachineError, MachineState, StopReason};
+use workspace_sdk::domain::machines::StopReason;
 
 impl CloudBoxes {
     pub async fn sleep(
@@ -16,11 +16,14 @@ impl CloudBoxes {
         let placed = self.placed(self.known(box_id)?).await?;
         let mut placed = self.settled(placed, who).await?;
         match placed.record.state() {
-            CloudBoxState::Sleeping => return Ok(self.summary(&placed.record)),
-            CloudBoxState::Running => {}
+            CloudBoxState::Sleeping | CloudBoxState::Running => {}
             _ => return Err(CloudBoxError::NotActive),
         }
-        if self.standing(&placed).await? == Power::Rests {
+        let rests = self.standing(&placed).await? == Power::Rests;
+        if rests && placed.record.power == Power::Rests {
+            return Ok(self.summary(&placed.record));
+        }
+        if rests {
             placed.record = self.powered(
                 &placed.record,
                 Power::Rests,
@@ -29,6 +32,10 @@ impl CloudBoxes {
                 who,
             )?;
             return Ok(self.summary(&placed.record));
+        }
+        if placed.record.power == Power::Rests {
+            placed.record =
+                self.powered(&placed.record, Power::MayRun, "found_running", "read", who)?;
         }
         self.record(super::event(
             Some(&placed.record),
@@ -138,21 +145,7 @@ impl CloudBoxes {
         Ok(placed)
     }
 
-    async fn standing(&self, placed: &Placed<'_>) -> Result<Power, CloudBoxError> {
-        let (own, machine) = placed.record.owned()?;
-        let seen = match placed.machines.state(&machine).await {
-            Ok(seen) => seen,
-            Err(MachineError::Ambiguous) => return Ok(Power::Rests),
-            Err(error) => return Err(CloudBoxError::Machine(error)),
-        };
-        Ok(match seen {
-            None => Power::Rests,
-            Some(seen) if seen.machine.id() != Some(own.id.as_str()) => Power::Rests,
-            Some(seen) => power_of(seen.state),
-        })
-    }
-
-    fn powered(
+    pub(super) fn powered(
         &self,
         record: &CloudBoxRecord,
         power: Power,
@@ -180,13 +173,5 @@ impl CloudBoxes {
         if let Err(error) = reopened.await {
             tracing::warn!(%error, box_id = %placed.record.box_id, "a drained cloud box gateway was not reopened; its next wake reopens it");
         }
-    }
-}
-
-pub(super) fn power_of(state: MachineState) -> Power {
-    match state {
-        MachineState::Starting | MachineState::Running | MachineState::Failed => Power::MayRun,
-        MachineState::Stopping => Power::Stopping,
-        MachineState::Stopped | MachineState::Removing => Power::Rests,
     }
 }

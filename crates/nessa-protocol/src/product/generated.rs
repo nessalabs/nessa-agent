@@ -8889,6 +8889,8 @@ pub enum CloudBoxRefusedFor {
     AnotherMachine,
     #[serde(rename = "not_as_agreed")]
     NotAsAgreed,
+    #[serde(rename = "lost_its_label")]
+    LostItsLabel,
 }
 impl CloudBoxRefusedFor {
     pub fn as_str(self) -> &'static str {
@@ -8896,6 +8898,7 @@ impl CloudBoxRefusedFor {
             Self::Gone => "gone",
             Self::AnotherMachine => "another_machine",
             Self::NotAsAgreed => "not_as_agreed",
+            Self::LostItsLabel => "lost_its_label",
         }
     }
 }
@@ -9023,6 +9026,8 @@ pub enum CloudBoxErrorCode {
     CloudBoxMachineGone,
     #[serde(rename = "cloud_box_another_machine")]
     CloudBoxAnotherMachine,
+    #[serde(rename = "cloud_box_lost_its_label")]
+    CloudBoxLostItsLabel,
     #[serde(rename = "cloud_box_image_missing")]
     CloudBoxImageMissing,
     #[serde(rename = "cloud_box_bootstrap_failed")]
@@ -9058,6 +9063,7 @@ impl CloudBoxErrorCode {
             Self::CloudBoxAdmissionRefused => "cloud_box_admission_refused",
             Self::CloudBoxMachineGone => "cloud_box_machine_gone",
             Self::CloudBoxAnotherMachine => "cloud_box_another_machine",
+            Self::CloudBoxLostItsLabel => "cloud_box_lost_its_label",
             Self::CloudBoxImageMissing => "cloud_box_image_missing",
             Self::CloudBoxBootstrapFailed => "cloud_box_bootstrap_failed",
             Self::CloudBoxStorageUnavailable => "cloud_box_storage_unavailable",

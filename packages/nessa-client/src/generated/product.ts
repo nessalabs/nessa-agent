@@ -8122,11 +8122,12 @@ export interface CloudBoxSummary {
   /** Unix epoch timestamp in milliseconds of the latest state transition. */
   updatedAtMs: number
 }
-/** Why a Cloud Box's machine is not used. gone: its cloud no longer has it. another_machine: its own machine is gone and another one carries its key. not_as_agreed: the machine is not what Nessa asked for; it is kept, because it may hold work. */
+/** Why a Cloud Box's machine is not used. gone: its cloud no longer has it. another_machine: its own machine is gone and another one carries its key. not_as_agreed: the machine is not what Nessa asked for; it is kept, because it may hold work. lost_its_label: the machine exists and no longer carries its key, so Nessa can neither use nor delete it. */
 export const CloudBoxRefusedFor = {
   Gone: "gone",
   AnotherMachine: "another_machine",
   NotAsAgreed: "not_as_agreed",
+  LostItsLabel: "lost_its_label",
 } as const
 export type CloudBoxRefusedFor =
   (typeof CloudBoxRefusedFor)[keyof typeof CloudBoxRefusedFor]
@@ -8165,7 +8166,7 @@ export interface CloudBoxRenameParams {
 }
 /** Every Cloud Box, and what else the connected cloud accounts have. */
 export interface CloudBoxesListResult {
-  /** Every box is included. */
+  /** Every box, machine and unread cloud is included. */
   complete: true
   /** Every box that has not been removed, whatever became of its machine, ordered by creation time. */
   boxes: CloudBoxSummary[]
@@ -8214,7 +8215,7 @@ export interface CloudBoxRemoveResult {
   /** UUID of the box. */
   boxId: string
 }
-/** Typed refusal codes for persistent cloud gateway VM lifecycle operations. cloud_box_in_use: cloud.boxes.delete named a box some channel's new sessions start on (channel.setHome); nothing was deleted. cloud_box_stopping: the box was asked to stop and its cloud does not yet say whether it did; asking again shortly settles it. cloud_box_still_running: its cloud did not stop it. cloud_box_being_removed: the box is being removed and can only go. cloud_box_on_another_account: the box was made with another account of its cloud; nothing was asked about it. cloud_box_on_this_account: cloud.boxes.remove named a box whose own account is connected; cloud.boxes.delete removes it. cloud_box_not_offered: the cloud cannot make such a box. cloud_box_not_running: the box's machine does not run yet. cloud_box_held: the machine is being moved. cloud_box_sign_in_refused: the cloud no longer accepts the saved sign-in. cloud_box_no_funds: the cloud account has no money or room left for this. cloud_box_account_not_ready: the cloud account is not ready to make boxes. cloud_box_no_clear_answer: the cloud did not answer clearly, so a machine may exist; asking again with the same box id never makes a second one. cloud_box_several_machines: the cloud has more than one machine for this box. cloud_box_still_being_set_up: the machine is not finished yet. cloud_box_admission_refused: the machine is not what Nessa asked for. cloud_box_machine_gone: the cloud no longer has the machine. cloud_box_another_machine: the box's own machine is gone and another one carries its key. cloud_box_image_missing: the cloud no longer has the system Nessa starts boxes from. Whether anything changed is said by the refusal's applied field, never by its code. */
+/** Typed refusal codes for persistent cloud gateway VM lifecycle operations. cloud_box_in_use: cloud.boxes.delete named a box some channel's new sessions start on (channel.setHome); nothing was deleted. cloud_box_stopping: the box was asked to stop and its cloud does not yet say whether it did; asking again shortly settles it. cloud_box_still_running: its cloud did not stop it. cloud_box_being_removed: the box is being removed and can only go. cloud_box_on_another_account: the box was made with another account of its cloud; nothing was asked about it. cloud_box_on_this_account: cloud.boxes.remove named a box whose own account is connected; cloud.boxes.delete removes it. cloud_box_not_offered: the cloud cannot make such a box. cloud_box_not_running: the box's machine does not run yet. cloud_box_held: the machine is being moved. cloud_box_sign_in_refused: the cloud no longer accepts the saved sign-in. cloud_box_no_funds: the cloud account has no money or room left for this. cloud_box_account_not_ready: the cloud account is not ready to make boxes. cloud_box_no_clear_answer: the cloud did not answer clearly, so a machine may exist; asking again with the same box id never makes a second one. cloud_box_several_machines: the cloud has more than one machine for this box. cloud_box_still_being_set_up: the machine is not finished yet. cloud_box_admission_refused: the machine is not what Nessa asked for. cloud_box_machine_gone: the cloud no longer has the machine. cloud_box_another_machine: the box's own machine is gone and another one carries its key. cloud_box_lost_its_label: the box's machine exists and no longer carries its key. cloud_box_image_missing: the cloud no longer has the system Nessa starts boxes from. Whether anything changed is said by the refusal's applied field, never by its code. */
 export const CloudBoxErrorCode = {
   InvalidRequest: "invalid_request",
   VaultLocked: "vault_locked",
@@ -8241,6 +8242,7 @@ export const CloudBoxErrorCode = {
   CloudBoxAdmissionRefused: "cloud_box_admission_refused",
   CloudBoxMachineGone: "cloud_box_machine_gone",
   CloudBoxAnotherMachine: "cloud_box_another_machine",
+  CloudBoxLostItsLabel: "cloud_box_lost_its_label",
   CloudBoxImageMissing: "cloud_box_image_missing",
   CloudBoxBootstrapFailed: "cloud_box_bootstrap_failed",
   CloudBoxStorageUnavailable: "cloud_box_storage_unavailable",

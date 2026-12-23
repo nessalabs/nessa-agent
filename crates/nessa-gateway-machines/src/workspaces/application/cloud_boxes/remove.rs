@@ -18,9 +18,10 @@ impl CloudBoxes {
             return Ok(true);
         }
         let placed = if record.stays() {
-            let _home = self.home_lock.lock().await;
             self.not_a_home(&record, who).await?;
             let mut placed = self.placed(record).await?;
+            let _home = self.home_lock.lock().await;
+            self.not_a_home(&placed.record, who).await?;
             let life = placed.record.life.after(Event::PersonRemoves)?;
             placed.record = self.given_up(&placed.record, life, "person_asked", who)?;
             placed
@@ -53,7 +54,7 @@ impl CloudBoxes {
             ..record.clone()
         };
         let cause = format!("not_checked; request={request:?}");
-        self.change(&record, off, "taken_off_the_list", &cause, who)?;
+        self.end(&record, off, "taken_off_the_list", &cause, who)?;
         Ok(())
     }
 
@@ -97,17 +98,7 @@ impl CloudBoxes {
             life,
             ..record.clone()
         };
-        self.record(super::event(
-            Some(record),
-            &removing,
-            "remove_requested",
-            why.to_owned(),
-            who,
-        ))?;
-        if let Err(error) = self.store.save(&removing) {
-            return Err(self.failed(record, "remove_not_saved", error.to_string(), error, who));
-        }
-        Ok(removing)
+        self.end(record, removing, "remove_requested", why, who)
     }
 
     pub(super) async fn removed(
@@ -148,7 +139,7 @@ impl CloudBoxes {
                         life,
                         ..record.clone()
                     };
-                    return self.change(&record, after, action, cause, who);
+                    return self.end(&record, after, action, cause, who);
                 }
                 Gone::Deleted | Gone::NotYet | Gone::LostItsLabel => {
                     self.record(super::event(
