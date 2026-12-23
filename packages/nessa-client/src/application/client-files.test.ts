@@ -187,6 +187,11 @@ it("[GROUPS-009|test|app-page-as-described] hands an app's page over only when i
     await outcome(200, changed),
   ])
     expect(error).toMatchObject({ name: "CallFailed", reason: "unreadable" })
+  const longer = { ...described, size: described.size + 1 }
+  expect(await failure(answering(200, page).readAppResource(longer))).toMatchObject({
+    name: "CallFailed",
+    reason: "unreadable",
+  })
 })
 
 it("[GROUPS-009|test|app-page-as-described] gives up on a page when its ticket has run out", async () => {
@@ -291,4 +296,17 @@ it("[GROUPS-009|test|busy-range-asked-again] stops waiting when the caller leave
   expect(readRange).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
     signal: caller.signal,
   })
+})
+
+it("[GROUPS-009|test|held-file-as-named] hands over nothing to a caller who left as the last range came", async () => {
+  const value = content(10)
+  const held = holding(value)
+  const caller = new AbortController()
+  const readRange = (range: ArtifactReadParams) => {
+    caller.abort()
+    return held(range)
+  }
+  expect(
+    await failure(files({ readRange }).files.read(named(value), caller)),
+  ).toMatchObject({ reason: "cancelled" })
 })
