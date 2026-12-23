@@ -1,4 +1,12 @@
+import type { Applied } from "../domain/model/call.js"
+
 const MAX_REMEMBERED = 1_000
+
+type FailedRequest = Error &
+  ({ readonly uncertain: boolean } | { readonly applied: Applied })
+
+const mayHaveHappened = (error: FailedRequest): boolean =>
+  "applied" in error ? error.applied !== "no" : error.uncertain
 
 export class RequestsInDoubt {
   private readonly keys = new Set<string>()
@@ -10,10 +18,7 @@ export class RequestsInDoubt {
       readonly messageId?: string
     },
     send: () => Promise<T>,
-    failure: (
-      cause: unknown,
-      inDoubt: boolean,
-    ) => Error & { readonly uncertain: boolean },
+    failure: (cause: unknown, inDoubt: boolean) => FailedRequest,
   ): Promise<T> {
     const { conversationId, requestId, messageId } = request
     const keys = [JSON.stringify([conversationId, "request", requestId])]
@@ -28,7 +33,7 @@ export class RequestsInDoubt {
         cause,
         keys.some((key) => this.keys.has(key)),
       )
-      if (error.uncertain) this.remember(keys)
+      if (mayHaveHappened(error)) this.remember(keys)
       else this.forget(keys)
       throw error
     }

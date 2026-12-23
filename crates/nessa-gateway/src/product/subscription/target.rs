@@ -32,16 +32,18 @@ use nessa_agent_ports::agent_execution::sessions::{
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::Owner;
-use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
-use nessa_projection::CommittedCursor;
-use nessa_protocol::product::generated::{
-    product_event, product_method, ConversationListed, ConversationSubscribeResult,
-    ConversationSubscriptionEndReason, ConversationSubscriptionEnded,
-    ConversationSubscriptionErrorCode, ConversationView, ConversationViewCursor,
-    ConversationViewed, MAX_PAYLOAD_BYTES, SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
+use nessa_contract_sessions::shapes::{ConversationListed, ConversationView, ConversationViewed};
+use nessa_contract_sessions::shapes::{
+    ConversationSubscribeResult, ConversationSubscriptionEndReason, ConversationSubscriptionEnded,
 };
+use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
+use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::{
+    limits::{MAX_PAYLOAD_BYTES, SUBSCRIPTION_DELIVERY_TIMEOUT_MS},
+    shapes::{ConversationSubscriptionErrorCode, ConversationViewCursor},
+};
+use nessa_projection::CommittedCursor;
 use nessa_protocol::product::passive_read::decimal_u64;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use nessa_session_view::domain::ConversationId;
 use nessa_timer::clock::{timeout_at, Instant};
@@ -64,9 +66,9 @@ pub(super) fn envelope_bytes() -> usize {
     static BYTES: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     *BYTES.get_or_init(|| {
         [
-            product_event::CONVERSATION_VIEW,
-            product_event::CONVERSATION_LISTED,
-            product_event::FOLLOWS_CHANGED,
+            nessa_contract_sessions::events::CONVERSATION_VIEW,
+            nessa_contract_sessions::events::CONVERSATION_LISTED,
+            nessa_contract_desk::events::FOLLOWS_CHANGED,
         ]
         .into_iter()
         .map(|name| {
@@ -143,11 +145,6 @@ pub(in crate::product) enum Target {
     List {
         archived: bool,
     },
-    /// This connection's paired receiver's grant log.
-    Grants {
-        after: Option<Cursor>,
-        request_live_page: bool,
-    },
 }
 
 impl Target {
@@ -170,30 +167,19 @@ impl Target {
                 },
             ) => conversation == other,
             (Self::List { archived }, Self::List { archived: other }) => archived == other,
-            // One grant subscription is the connection's capacity, checked
-            // before this, so a second is not reported as a duplicate.
-            (Self::Grants { .. }, Self::Grants { .. }) => false,
             _ => false,
         }
     }
 
     fn method(&self) -> &'static str {
         match self {
-            Self::Events { .. } => product_method::CONVERSATION_SUBSCRIBE_EVENTS,
-            Self::View { .. } => product_method::CONVERSATION_SUBSCRIBE,
-            Self::List { .. } => product_method::CONVERSATION_SUBSCRIBE_LIST,
-            Self::Grants { .. } => product_method::GRANTS_SUBSCRIBE,
-        }
-    }
-
-    /// The method that stops a subscription to this: the one beside the
-    /// method that made it, which asks the same grant.
-    pub fn stopped_by(&self) -> &'static str {
-        match self {
-            Self::View { .. } | Self::List { .. } | Self::Events { .. } => {
-                product_method::CONVERSATION_UNSUBSCRIBE
+            Self::Events { .. } => {
+                nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE_EVENTS
             }
-            Self::Grants { .. } => product_method::GRANTS_UNSUBSCRIBE,
+            Self::View { .. } => nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE,
+            Self::List { .. } => {
+                nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE_LIST
+            }
         }
     }
 }
@@ -330,13 +316,6 @@ impl Sources {
                         .map(|peers| peers.shared_chat_changes()),
                 }
             }
-            Target::Grants { .. } => Self {
-                records: None,
-                catalogue: Vec::new(),
-                catalogue_owners: Vec::new(),
-                live: None,
-                shared_chats: None,
-            },
         })
     }
 
@@ -427,7 +406,6 @@ pub(super) async fn authorize_batch(
             (None, admitted)
         }
         Target::List { .. } => (Some(read_access::admit_list(state, &current).await?), None),
-        Target::Grants { .. } => (None, None),
     };
     Ok(BatchAdmission {
         session: current,
@@ -533,9 +511,7 @@ async fn read_batch(
             },
         };
         let read = match (target, service) {
-            (Target::Events { .. } | Target::Grants { .. }, _) => {
-                return Err("invalid_request".to_owned())
-            }
+            (Target::Events { .. }, _) => return Err("invalid_request".to_owned()),
             (_, None) => {
                 drop(permit);
                 return Err(not_configured());
@@ -653,8 +629,6 @@ pub(super) struct Run {
     /// The reply is written by here or the socket closes (row S31): within
     /// the passive delivery budget, which a client's call outlasts.
     pub reply_by: Instant,
-    /// `grants.page` for a grant subscription. Other targets leave it `None`.
-    pub pages: Option<tokio::sync::mpsc::Receiver<super::grants::GrantPage>>,
     focus: Option<WindowFocus>,
 }
 
@@ -671,7 +645,6 @@ impl Run {
         deliveries: Arc<SubscriptionDeliveries>,
         slot: Arc<OwnedSemaphorePermit>,
         received_at: Instant,
-        pages: Option<tokio::sync::mpsc::Receiver<super::grants::GrantPage>>,
         focus: Option<WindowFocus>,
     ) -> Self {
         Self {
@@ -685,7 +658,6 @@ impl Run {
             slot,
             read_by: received_at + PASSIVE_READ_TIMEOUT,
             reply_by: received_at + RECORD_SEND_TIMEOUT,
-            pages,
             focus,
         }
     }
@@ -778,7 +750,10 @@ impl Sent {
         };
         for changed in super::artifacts::changes(conversation, &before, &now) {
             let payload = serde_json::to_value(changed).expect("generated payload serializes");
-            if !self.write(product_event::ARTIFACT_CHANGED, payload).await {
+            if !self
+                .write(nessa_contract_work::events::ARTIFACT_CHANGED, payload)
+                .await
+            {
                 return false;
             }
         }
@@ -799,7 +774,7 @@ impl Sent {
         drop(self.deliveries.offer(
             &self.id,
             Outgoing::Event {
-                name: product_event::CONVERSATION_SUBSCRIPTION_ENDED,
+                name: nessa_contract_sessions::events::CONVERSATION_SUBSCRIPTION_ENDED,
                 payload,
             },
             Deadline::Last(clock::now() + DELIVERY_TIMEOUT),
@@ -816,7 +791,7 @@ impl Sent {
                 self.frames += 1;
                 let payload = serde_json::to_value(frame).expect("generated payload serializes");
                 self.deliver_frame(Frame {
-                    name: product_event::CONVERSATION_LISTED,
+                    name: nessa_contract_sessions::events::CONVERSATION_LISTED,
                     payload,
                     cursor: None,
                     key: Value::from(self.frames),
@@ -892,7 +867,7 @@ impl Sent {
                     );
                 }
                 Framed::Frame(Frame {
-                    name: product_event::CONVERSATION_VIEW,
+                    name: nessa_contract_sessions::events::CONVERSATION_VIEW,
                     payload,
                     cursor: Some(cursor),
                     key,
@@ -982,9 +957,6 @@ pub(super) async fn run(mut run: Run) {
     if matches!(run.target, Target::Events { .. }) {
         return super::events::run(run).await;
     }
-    if matches!(run.target, Target::Grants { .. }) {
-        return super::grants::run(run).await;
-    }
     let live = match (&run.target, run.focus.take(), &run.state.linking.peers) {
         (Target::View { conversation, .. }, Some(focus), Some(peers))
             if peers.live_records_enabled() =>
@@ -1024,7 +996,6 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
         slot,
         read_by,
         reply_by,
-        pages: _,
         focus: _,
     } = run;
     let refuse = |code: &str, slot: Arc<OwnedSemaphorePermit>| {
@@ -1054,7 +1025,7 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
     drop(initial_scope);
     let after = match &target {
         Target::View { after, .. } => after.clone(),
-        Target::List { .. } | Target::Events { .. } | Target::Grants { .. } => None,
+        Target::List { .. } | Target::Events { .. } => None,
     };
     let mut sent = Sent::new(deliveries.clone(), id.clone(), after.clone());
     let mut feed = ListFeed::new(id.clone());
@@ -1290,7 +1261,10 @@ mod tests {
         let OutgoingMessage::Event(event) = frame.message else {
             panic!("an event")
         };
-        assert_eq!(event.event, product_event::CONVERSATION_SUBSCRIPTION_ENDED);
+        assert_eq!(
+            event.event,
+            nessa_contract_sessions::events::CONVERSATION_SUBSCRIPTION_ENDED
+        );
         event.payload
     }
 
@@ -1304,7 +1278,7 @@ mod tests {
         let mut sent = sent(&deliveries);
         let view = Value::from("x".repeat(MAX_PAYLOAD_BYTES as usize));
         let frame = Frame {
-            name: product_event::CONVERSATION_VIEW,
+            name: nessa_contract_sessions::events::CONVERSATION_VIEW,
             payload: serde_json::json!({ "subscriptionId": "1", "view": view.clone() }),
             cursor: Some(Cursor {
                 incarnation: "i".into(),
@@ -1326,9 +1300,9 @@ mod tests {
         assert!(fits(&largest));
         assert!(!fits(&Value::from("x".repeat(room + 1))));
         for name in [
-            product_event::CONVERSATION_VIEW,
-            product_event::CONVERSATION_LISTED,
-            product_event::FOLLOWS_CHANGED,
+            nessa_contract_sessions::events::CONVERSATION_VIEW,
+            nessa_contract_sessions::events::CONVERSATION_LISTED,
+            nessa_contract_desk::events::FOLLOWS_CHANGED,
         ] {
             let frame = EventFrame::push(name, &largest, u64::MAX, u64::MAX).unwrap();
             let text = OutgoingMessage::Event(frame).to_wire_text().unwrap();
@@ -1350,7 +1324,7 @@ mod tests {
             position: 7,
         });
         let offered = sent.offer(
-            product_event::CONVERSATION_VIEW,
+            nessa_contract_sessions::events::CONVERSATION_VIEW,
             Value::from(1),
             Some(Cursor {
                 incarnation: "i".into(),
@@ -1375,7 +1349,7 @@ mod tests {
         let mut sent = sent(&deliveries);
         {
             let offered = sent.offer(
-                product_event::CONVERSATION_VIEW,
+                nessa_contract_sessions::events::CONVERSATION_VIEW,
                 Value::from(1),
                 Some(Cursor {
                     incarnation: "i".into(),

@@ -4,7 +4,7 @@ use super::state::ProductRouteState;
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AppCallAsk, ScopedAppSession};
 use nessa_browser_contracts::page::PageUrl;
-use nessa_protocol::product::generated::{TabErrorCode, TabKind, TabOpenParams, TabOpenResult};
+use nessa_contract_desk::shapes::{TabErrorCode, TabKind, TabOpenParams, TabOpenResult};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_session_view::domain::ConversationId;
 use nessa_types::app_rights::{AppMethodRight, AppRightReach};

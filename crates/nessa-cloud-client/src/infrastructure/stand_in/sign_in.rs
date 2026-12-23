@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use tokio::sync::watch;
 
 use crate::{
-    application::{DeviceKey, KeyUnavailable, NotKept, SignIn},
+    application::{CallMemory, DeviceKey, KeyUnavailable, NotKept, SignIn},
     domain::DeviceToken,
     SeedKey,
 };
@@ -12,6 +12,7 @@ use crate::{
 struct Held {
     token: Mutex<DeviceToken>,
     key: SwitchableKey,
+    memory: CallMemory,
     counts: watch::Sender<bool>,
     refusals: Mutex<u32>,
     keeps: Mutex<bool>,
@@ -43,6 +44,7 @@ impl StandInSignIn {
                 key,
                 is_there: Mutex::new(true),
             },
+            memory: CallMemory::default(),
             counts: watch::Sender::new(true),
             refusals: Mutex::new(0),
             keeps: Mutex::new(true),
@@ -78,6 +80,10 @@ impl SignIn for StandInSignIn {
 
     fn key(&self) -> &dyn DeviceKey {
         &self.0.key
+    }
+
+    fn memory(&self) -> &CallMemory {
+        &self.0.memory
     }
 
     fn still_counts(&self) -> bool {

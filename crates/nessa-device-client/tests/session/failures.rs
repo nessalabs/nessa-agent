@@ -1,6 +1,6 @@
 //! Foreign immutable failure views retain the original typed payload meaning.
 use super::*;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 #[test]
 fn private_acknowledgement_uncertainty_is_not_no_publication() {
     let failure = NativeEnrollmentFailure {

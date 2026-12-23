@@ -4,16 +4,16 @@ use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::application::Written;
 use nessa_artifacts::domain::CommentId;
+use nessa_contract_work::methods::{
+    ArtifactComment, ArtifactComments, ArtifactReplies, ArtifactReply, ArtifactResolve,
+    ArtifactRevise, ArtifactVersions,
+};
 use nessa_conversation::application::{
     comes_before_the_work, error_code, trace_refusal_causes, ArtifactCommentsView, ArtifactListing,
     ArtifactReach, ArtifactRepliesView, ArtifactRevise as Revision, CommentAnswer, CommentAsk,
     ConversationCaller, ConversationError, ConversationService,
 };
 use nessa_product_values::Method;
-use nessa_protocol::product::methods::{
-    ArtifactComment, ArtifactComments, ArtifactReplies, ArtifactReply, ArtifactResolve,
-    ArtifactRevise, ArtifactVersions,
-};
 use nessa_session_view::domain::ConversationId;
 
 use super::{Commenting, ContentRule, Contents, Failed};

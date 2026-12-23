@@ -5,7 +5,7 @@ import {
   openChat,
   readText,
   runTurn,
-  openArtifactInWindow,
+  openArtifactWithoutLiveText,
 } from "../artifacts.ts"
 import { editArtifact, publish, writeFile } from "../steps/artifacts.ts"
 
@@ -42,7 +42,7 @@ export default story(
     assert.ok(plan)
     const window = await people.owner.window("chromium")
     const page = window.page
-    await openArtifactInWindow(page, chat, "plan.md", abort)
+    await openArtifactWithoutLiveText(page, chat, "plan.md", abort)
     const artifact = page.locator("[data-artifact-view]")
     await artifact.locator('[data-artifact-action="edit"]').click()
     const body = artifact.locator('[contenteditable="true"]')

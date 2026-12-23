@@ -10,6 +10,10 @@ use nessa_artifacts::infrastructure::{MemoryBytes, MemoryRecords};
 use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest};
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::domain::{OrganizationId, PersonName, PrincipalId};
+use nessa_contract_work::methods::{
+    ArtifactComment, ArtifactComments, ArtifactGet, ArtifactReplies, ArtifactReply,
+    ArtifactResolve, ArtifactRevise as Revise, ArtifactVersions,
+};
 use nessa_conversation::application::{
     ArtifactCommentsView, ArtifactListing, ArtifactReach, ArtifactRepliesView, ArtifactRevise,
     CommentAnswer, CommentAsk, CommentReader, ConversationCaller, ConversationLimits,
@@ -23,10 +27,6 @@ use nessa_gateway_work::artifacts::{
     ContentsFailed as Failed, ServiceContents,
 };
 use nessa_product_values::{ErrorCode, Method, SharedRefusal};
-use nessa_protocol::product::methods::{
-    ArtifactComment, ArtifactComments, ArtifactGet, ArtifactReplies, ArtifactReply,
-    ArtifactResolve, ArtifactRevise as Revise, ArtifactVersions,
-};
 use nessa_session_view::domain::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
 use serde::de::DeserializeOwned;
@@ -350,6 +350,9 @@ async fn spec_workarea_024_an_artifact_is_read_and_talked_about_without_a_chat()
     };
     let versions = asked("artifact.versions", json!({})).await.unwrap();
     assert_eq!(versions["versions"].as_array().unwrap().len(), 1);
+    assert_eq!(versions["more"], false);
+    let later = asked("artifact.versions", json!({"after": 1}));
+    assert_eq!(later.await.unwrap()["versions"], json!([]));
     let newest = asked("artifact.get", json!({})).await.unwrap();
     assert_eq!(newest["artifact"], versions["versions"][0]);
     assert_eq!(newest["artifact"]["name"], "Plan.md");

@@ -1,7 +1,7 @@
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_builders::application::{PersonHere, PersonState};
 use nessa_cloud_contract::{InviteRole, PageRole as CloudPageRole};
-use nessa_protocol::product::generated::{
+use nessa_contract_cloud::shapes::{
     PageErrorCode, PageInviteParams, PageInviteRole, PagePeopleParams, PagePeopleResult,
     PagePerson, PagePersonResult, PagePersonState, PageRemovePersonParams, PageRemovePersonResult,
     PageRole, PageSetRoleParams,
@@ -58,7 +58,7 @@ pub(super) async fn dispatch(
     session: &AuthenticatedSession,
     frame: RequestFrame,
 ) -> OutgoingMessage {
-    let Some(routes) = state.accounts.page_builders.clone() else {
+    let Some(building) = state.accounts.page_builders.clone() else {
         return refuse(
             frame,
             PageErrorCode::InvalidRequest.as_str(),
@@ -67,7 +67,7 @@ pub(super) async fn dispatch(
     };
     let id = frame.id.clone();
     let caller = caller(session);
-    let builders = routes.builders.for_one_sign_in().await;
+    let builders = building.for_one_sign_in().await.builders;
     let answered = match frame.method.as_str() {
         "page.people" => {
             asked::<PagePeopleParams>(frame.params, async |params| {

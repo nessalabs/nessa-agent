@@ -987,17 +987,10 @@
       "permission": "sharing.change",
       "right": null
     },
-    "grants.subscribe": {
+    "grants.follow": {
       "name": "grants.follow",
       "area": "people",
       "client": "sharing.followGrants",
-      "permission": "sharing.read",
-      "right": null
-    },
-    "grants.page": {
-      "name": "grants.getFollowPage",
-      "area": "people",
-      "client": "sharing.getGrantFollowPage",
       "permission": "sharing.read",
       "right": null
     },
@@ -1020,13 +1013,6 @@
       "area": "people",
       "client": "sharing.setGrant",
       "permission": "sharing.manage",
-      "right": null
-    },
-    "grants.unsubscribe": {
-      "name": "grants.unfollow",
-      "area": "people",
-      "client": "sharing.unfollowGrants",
-      "permission": "sharing.read",
       "right": null
     },
     "directory.grants": {
@@ -3706,8 +3692,6 @@
     },
     "follows.changed": { "name": "follows.changed", "area": "desk" },
     "follows.ended": { "name": "follows.ended", "area": "desk" },
-    "grants.changed": { "name": "grants.changed", "area": "people" },
-    "grants.subscriptionEnded": { "name": "grants.followEnded", "area": "people" },
     "permission.reviewWaiting": { "name": "reviews.waitingChanged", "area": "sessions" },
     "pairing.waiting": { "name": "pairings.waitingChanged", "area": "machines" },
     "workspace.command": { "name": "window.asked", "area": "desk" },
@@ -3723,15 +3707,11 @@
     "browser.agent": { "name": "window.agentTabsChanged", "area": "desk" }
   },
   "moving": {
-    "grants.page": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
-    "grants.unsubscribe": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "conversation.unsubscribe": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "conversation.view": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "conversation.listed": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "conversation.events": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "conversation.subscriptionEnded": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
-    "grants.changed": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
-    "grants.subscriptionEnded": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "artifact.changed": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "tab.open": "Gone from main: a page opens its own tabs through window.nessa.",
     "copies.computers": "The cloud area gets one noun, devices.",
@@ -3920,9 +3900,7 @@
       "conversation.observe",
       "conversation.subscribeList",
       "conversation.unsubscribe",
-      "grants.subscribe",
-      "grants.page",
-      "grants.unsubscribe"
+      "grants.follow"
     ],
     "commands": [
       "conversation.send",
@@ -4331,10 +4309,6 @@
     "ConversationListed": "SessionListed",
     "ConversationSubscriptionEndReason": "FollowEndReason",
     "ConversationSubscriptionEnded": "FollowEnded",
-    "GrantsSubscribeParams": "GrantsFollowParams",
-    "GrantsSubscribeResult": "GrantsFollowResult",
-    "GrantsPageParams": "GrantsGetFollowPageParams",
-    "GrantsUnsubscribeParams": "GrantsUnfollowParams",
     "ConversationSubscriptionErrorCode": "SessionFollowErrorCode",
     "ConversationMessageDelivery": "SessionMessageDelivery",
     "ConversationMessageState": "SessionMessageState",
@@ -4534,7 +4508,6 @@
     "ProfileSaveParams": "AgentProfilesSaveParams",
     "UsageSummaryParams": "UsageGetSummaryParams",
     "UsageSummaryResult": "UsageGetSummaryResult",
-    "NessaCloudSignInParams": "CloudSignInParams",
     "NessaCloudHookCreateParams": "WebhooksCreateParams",
     "NessaCloudHookCreateResult": "WebhooksCreateResult",
     "NessaCloudHookRevokeParams": "WebhooksRevokeParams",
@@ -4939,11 +4912,6 @@
       "subscriptionId": "followId",
       "lastEventCursor": "lastPlace"
     },
-    "GrantsSubscribeResult": { "subscriptionId": "followId" },
-    "GrantsPageParams": { "subscriptionId": "followId" },
-    "GrantsUnsubscribeParams": { "subscriptionId": "followId" },
-    "GrantFrameEntry": { "conversationId": "sessionId", "policyRevision": "revision" },
-    "GrantsChanged": { "subscriptionId": "followId", "cursor": "place" },
     "ConversationAgentPlan": { "executionId": "turnId" },
     "ConversationUnreadable": { "afterExecutionId": "afterTurnId" },
     "ConversationNote": { "executionId": "turnId", "afterExecutionId": "afterTurnId" },
@@ -5076,6 +5044,8 @@
     "IssueChildrenResult": { "issues": "items", "cursor": "next" },
     "IssueReadGithubParams": { "issue": "issueId" },
     "IssueReadGithubResult": { "readAt": "readAtMs", "retryAt": "retryAtMs" },
+    "GrantHeld": { "policyRevision": "revision" },
+    "GrantFollowed": { "conversationId": "sessionId" },
     "PreviewOpenParams": { "conversationId": "sessionId" },
     "DirectoryGrantsResult": { "grants": "items" },
     "RemoteGateway": { "id": "remoteGatewayId", "addedAt": "addedAtSeconds" },
@@ -5112,7 +5082,6 @@
     "ProfileSaveParams": { "revision": "ifRevision" },
     "UsageRow": { "chatsActive": "sessionsActive", "chatsCreated": "sessionsCreated" },
     "UsageSummaryParams": { "cursor": "after" },
-    "NessaCloudAccount": { "expiresAt": "expiresAtSeconds" },
     "NessaCloudHookSummary": {
       "conversationId": "sessionId",
       "createdAt": "createdAtSeconds",

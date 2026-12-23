@@ -6,25 +6,28 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::tools::MAX_MCP_NAME_BYTES;
 use nessa_agent_domain::mcp_apps::{APP_MIME_TYPE, MAX_UI_URI_BYTES};
-use nessa_conversation::application::{
-    ConversationCaller, McpAppCall, McpAppContextUpdate, McpAppMessage, McpAppRead, McpAppRef,
-    McpAppResource, RESOURCE_TICKET_LIFETIME_MS,
-};
-use nessa_conversation::mcp_apps_wire::{named_app, ui_csp, ui_permissions};
-use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
-    ConversationMutationResult, McpAppReference, McpCallToolParams, McpCallToolResult,
-    McpReadResourceParams, McpReadResourceResult, McpReleaseAppParams, McpSendMessageParams,
-    McpSendMessageResult, McpUpdateModelContextParams, MAX_MCP_CONTEXT_BYTES,
-    MIN_MCP_MESSAGE_CHARACTERS,
-};
-use nessa_protocol::product::methods::{
+use nessa_contract_work::methods::{
     McpCallTool, McpCallToolError, McpReadResource, McpReadResourceError, McpReleaseApp,
     McpReleaseAppError, McpSendMessage, McpSendMessageError, McpUpdateModelContext,
     McpUpdateModelContextError,
 };
-use nessa_protocol::product_contract::generated::MAX_MCP_MESSAGE_BYTES;
+use nessa_contract_work::{
+    limits::{MAX_MCP_CONTEXT_BYTES, MIN_MCP_MESSAGE_CHARACTERS},
+    shapes::{
+        McpAppReference, McpCallToolParams, McpCallToolResult, McpReadResourceParams,
+        McpReadResourceResult, McpReleaseAppParams, McpSendMessageParams, McpSendMessageResult,
+        McpUpdateModelContextParams,
+    },
+};
+use nessa_conversation::application::{
+    ConversationCaller, McpAppCall, McpAppContextUpdate, McpAppMessage, McpAppRead, McpAppRef,
+    McpAppResource, RESOURCE_TICKET_LIFETIME_MS,
+};
+use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
+use nessa_product_codecs::mcp_apps::{names_an_app, ui_csp, ui_permissions};
+use nessa_product_values::limits::MAX_MCP_MESSAGE_BYTES;
+use nessa_product_values::shapes::ConversationMutationResult;
+use nessa_product_values::SharedRefusal;
 use nessa_session_view::domain::ConversationId;
 
 use crate::chat_refusals::{refused, ChatFailed};
@@ -103,9 +106,14 @@ fn asked<E>(
     app: McpAppReference,
     request_id: String,
 ) -> Result<Asked, Refused<E>> {
+    within(names_an_app(&app))?;
     Ok(Asked {
         chat: ConversationId::new(chat).map_err(|_| malformed())?,
-        app: named_app(app).ok_or_else(malformed)?,
+        app: McpAppRef {
+            execution_id: app.execution_id,
+            tool_id: app.tool_id,
+            instance_id: app.instance_id,
+        },
         by: ConversationCaller::signed_in(caller.session(), request_id),
     })
 }

@@ -1,12 +1,7 @@
+import { answeringClient, refusing } from "@nessa/client/testing"
 import { executionTargets } from "@nessa/client/internal"
 import { permissionTargets } from "@nessa/client/internal"
-import {
-  ConversationErrorCode,
-  NessaConversationControlError,
-  NessaConversationMutationError,
-  NessaRpcError,
-  type NessaClient,
-} from "@nessa/client/internal"
+import { ConversationErrorCode, type NessaClient } from "@nessa/client/internal"
 import { expect, it } from "vitest"
 import { makeStore } from "../../../store"
 import { createDependencies } from "../../../composition/dependencies"
@@ -31,6 +26,7 @@ import { bindConversation, controlConversation, sendDraft } from "./slice"
  * the tab in the panel's own words, and the sentence shown is one that is true
  * of what actually happened.
  */
+const conversationId = "00000000-0000-4000-8000-000000000001"
 const CLIENT_CONSTANT =
   "Conversation control did not return a trustworthy acknowledgement"
 
@@ -135,24 +131,11 @@ it("carries a refused creation's reason through the control that asked for it", 
   // nothing sent and no failed turn. The whole path runs, through the real
   // adapter: the gateway's code, the client's error, the translation, the notice.
   const client = {
-    conversation: {
-      create: () =>
-        Promise.reject(
-          new NessaConversationMutationError(
-            "server",
-            "action",
-            undefined,
-            new NessaRpcError(
-              ConversationErrorCode.AgentStartupDeadline,
-              "agent_startup_deadline",
-              undefined,
-              undefined,
-              "no",
-            ),
-            async () => undefined,
-          ),
-        ),
-    },
+    ...answeringClient({
+      "conversation.create": () => {
+        throw refusing(ConversationErrorCode.AgentStartupDeadline)
+      },
+    }),
     // The read the control runs before reporting has nothing to read.
     subscriptions: { view: () => Promise.reject(new Error("no conversation")) },
   } as unknown as NessaClient
@@ -166,7 +149,7 @@ it("carries a refused creation's reason through the control that asked for it", 
     }),
   )
   // Bound but never sent into, so no failed turn can be what answers below.
-  store.dispatch(bindConversation({ id: "c0", serverId: "server" }))
+  store.dispatch(bindConversation({ id: "c0", serverId: conversationId }))
   await store.dispatch(controlConversation({ id: "c0", control: { kind: "close" } }))
   const tab = store.getState().conversation.conversations[0]!
   expect(tab.turns).toEqual([])
@@ -192,28 +175,12 @@ it.each([
     // The whole path: the gateway's answer, the client's typed error with its
     // selection state, the adapter's translation, the store, and the notice.
     const client = {
-      conversation: {
-        create: async () => ({ conversationId: "server" }),
-        // Exactly what the client's own `mutate` builds for a failed permission
-        // answer: a control error flagged as one, so it reads the gateway's
-        // selection state out of the details.
-        answer: () =>
-          Promise.reject(
-            new NessaConversationControlError(
-              "server",
-              "action",
-              "execution",
-              new NessaRpcError(
-                code,
-                "answer failed",
-                { selectionState: "pending" },
-                undefined,
-                "no",
-              ),
-              true,
-            ),
-          ),
-      },
+      ...answeringClient({
+        "conversation.create": ({ conversationId }) => ({ conversationId }),
+        "conversation.answer": () => {
+          throw refusing(code, { details: { selectionState: "pending" } })
+        },
+      }),
       subscriptions: { view: () => Promise.reject(new Error("no conversation")) },
     } as unknown as NessaClient
     const store = makeStore(
@@ -225,13 +192,13 @@ it.each([
         ),
       }),
     )
-    store.dispatch(bindConversation({ id: "c0", serverId: "server" }))
+    store.dispatch(bindConversation({ id: "c0", serverId: conversationId }))
     await store.dispatch(
       controlConversation({
         id: "c0",
         control: {
           kind: "answer",
-          target: reviewTarget("server"),
+          target: reviewTarget(conversationId),
           optionId: "deny",
         },
       }),

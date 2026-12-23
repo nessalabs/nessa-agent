@@ -5,9 +5,8 @@ use nessa_conversation::application::{
     ConversationCaller, ConversationError, ConversationService, McpAppCall, McpAppContextUpdate,
     McpAppMessage, McpAppRead, McpAppRef, McpAppResource,
 };
-use nessa_conversation::refused_command::applied;
+use nessa_conversation::refused_command::{applied, ChatCommand};
 use nessa_product_values::Applied;
-use nessa_protocol::product::generated::ProductMethod;
 use nessa_session_view::domain::ConversationId;
 
 use super::AppCalls;
@@ -15,8 +14,8 @@ use crate::chat_refusals::ChatFailed;
 
 pub struct ServiceAppCalls(pub Arc<ConversationService>);
 
-fn failed(command: ProductMethod) -> impl Fn(ConversationError) -> ChatFailed {
-    move |error| ChatFailed::of(&error, applied(command, &error) == Applied::No)
+fn failed(error: ConversationError) -> ChatFailed {
+    ChatFailed::of(&error, applied(ChatCommand::Other, &error) == Applied::No)
 }
 
 #[async_trait]
@@ -28,7 +27,7 @@ impl AppCalls for ServiceAppCalls {
         call: McpAppCall,
     ) -> Result<String, ChatFailed> {
         let answer = self.0.call_app_tool(chat, by, call).await;
-        answer.map_err(failed(ProductMethod::McpCallTool))
+        answer.map_err(failed)
     }
 
     async fn read_resource(
@@ -38,7 +37,7 @@ impl AppCalls for ServiceAppCalls {
         read: McpAppRead,
     ) -> Result<McpAppResource, ChatFailed> {
         let resource = self.0.read_app_resource(chat, by, read).await;
-        resource.map_err(failed(ProductMethod::McpReadResource))
+        resource.map_err(failed)
     }
 
     async fn send_message(
@@ -48,7 +47,7 @@ impl AppCalls for ServiceAppCalls {
         message: McpAppMessage,
     ) -> Result<String, ChatFailed> {
         let sent = self.0.send_app_message(chat, by, message).await;
-        sent.map_err(failed(ProductMethod::McpSendMessage))
+        sent.map_err(failed)
     }
 
     async fn set_context(
@@ -58,7 +57,7 @@ impl AppCalls for ServiceAppCalls {
         update: McpAppContextUpdate,
     ) -> Result<(), ChatFailed> {
         let held = self.0.update_app_model_context(chat, by, update).await;
-        held.map_err(failed(ProductMethod::McpUpdateModelContext))
+        held.map_err(failed)
     }
 
     async fn release(
@@ -68,20 +67,20 @@ impl AppCalls for ServiceAppCalls {
         app: McpAppRef,
     ) -> Result<(), ChatFailed> {
         let released = self.0.release_app(chat, by, app).await;
-        released.map_err(failed(ProductMethod::McpReleaseApp))
+        released.map_err(failed)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use nessa_conversation::application::McpAppError;
-    use nessa_conversation::mcp_apps_wire::remote_details;
+    use nessa_product_codecs::mcp_apps::remote_details;
 
     use super::*;
 
     #[test]
     fn spec_workarea_036_the_service_says_why_and_whether_anything_happened() {
-        use nessa_protocol::product_contract::generated::ConversationErrorCode as Code;
+        use nessa_product_values::shapes::ConversationErrorCode as Code;
         let app = ConversationError::McpApp;
         for (error, code, nothing_happened) in [
             (
@@ -107,25 +106,17 @@ mod tests {
                 false,
             ),
         ] {
-            for command in [
-                ProductMethod::McpCallTool,
-                ProductMethod::McpReadResource,
-                ProductMethod::McpSendMessage,
-                ProductMethod::McpUpdateModelContext,
-                ProductMethod::McpReleaseApp,
-            ] {
-                let expected = ChatFailed {
-                    code,
-                    remote: None,
-                    exit: None,
-                    nothing_happened,
-                };
-                assert_eq!(failed(command)(error.clone()), expected);
-            }
+            let expected = ChatFailed {
+                code,
+                remote: None,
+                exit: None,
+                nothing_happened,
+            };
+            assert_eq!(failed(error), expected);
         }
         let remote = |code| {
             let error = app(McpAppError::Remote(Some((code, "gone".into()))));
-            failed(ProductMethod::McpCallTool)(error)
+            failed(error)
         };
         let answered = remote(-32_000);
         assert_eq!(answered.code, Code::McpRemoteError);

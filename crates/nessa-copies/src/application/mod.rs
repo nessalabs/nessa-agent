@@ -6,6 +6,7 @@ mod lock_again;
 mod ports;
 mod reading;
 mod sealing;
+mod signed_in;
 mod status;
 
 pub use control::ChangeProblem;
@@ -19,4 +20,5 @@ pub use ports::{
 };
 pub use reading::{CopyComputer, CopyReader, CopyRow, CopyRows, ReadProblem, MOST_READ_BYTES};
 pub use sealing::{contents_digest, digest_of};
+pub use signed_in::{SignedIn, Span};
 pub use status::{ArtifactCopyState, CopiesState, CopiesStatus, StatusProblem};

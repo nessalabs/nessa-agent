@@ -1,9 +1,8 @@
 use nessa_issues::application::IssueError;
 use nessa_issues::domain::IssueRefusal;
-use nessa_protocol::product::generated as wire;
 
-pub fn error_code(error: &IssueError) -> wire::IssueErrorCode {
-    use wire::IssueErrorCode as Code;
+pub fn error_code(error: &IssueError) -> nessa_contract_work::shapes::IssueErrorCode {
+    use nessa_contract_work::shapes::IssueErrorCode as Code;
     match error {
         IssueError::NotFound => Code::IssueNotFound,
         IssueError::Stale => Code::IssueStale,

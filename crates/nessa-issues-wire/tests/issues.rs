@@ -6,7 +6,7 @@ use nessa_issues::domain::{
     Label, Labels, Priority, ProjectId, Status, ThreadId, Title,
 };
 use nessa_issues_wire::*;
-use nessa_protocol::product::generated as wire;
+
 use serde_json::json;
 
 #[test]
@@ -187,7 +187,7 @@ fn labels_and_links_out_of_bounds_are_invalid() {
         labels((0..17).map(|n| n.to_string()).collect()),
         Err(Malformed)
     ));
-    let bad = wire::IssueExternal {
+    let bad = nessa_contract_work::shapes::IssueExternal {
         source: "github".to_owned(),
         reference: "nope".to_owned(),
     };
@@ -341,7 +341,7 @@ fn a_description_edit_with_two_full_sides_reads_cut_beside_a_small_issue_too() {
 
 #[test]
 fn a_comment_is_answered_by_an_ack_that_carries_no_body() {
-    let ack = wire::IssueEntryAck {
+    let ack = nessa_contract_work::shapes::IssueEntryAck {
         entry_id: "ent_0123456789abcdef0123456789abcdef".to_owned(),
         issue_id: "iss_0123456789abcdef0123456789abcdef".to_owned(),
         at: 1 << 52,
@@ -360,11 +360,11 @@ fn a_card_is_the_issue_without_its_description() {
     assert_eq!(card["childCount"], 2);
     let largest = largest_issue();
     let cards: Vec<_> = (0..256).map(|_| wire_card(&largest)).collect();
-    let list = wire::IssueListResult {
+    let list = nessa_contract_work::shapes::IssueListResult {
         provider_board: None,
         issues: Vec::new(),
         before: None,
-        head: wire::IssueCursor {
+        head: nessa_contract_work::shapes::IssueCursor {
             incarnation: "a".repeat(32),
             change_seq: 1,
         },

@@ -220,10 +220,9 @@ async fn phone_existing_socket_revocation_cannot_commit_a_saved_signed_original(
         let close = client
             .call_response_or_close("phone.authorize", params)
             .expect_err("revocation closes the socket");
-        let reason =
-            nessa_protocol::product_contract::generated::SessionCloseReason::CredentialRevoked;
+        let reason = nessa_product_values::shapes::SessionCloseReason::CredentialRevoked;
         assert_eq!(u16::from(close.code), reason.web_socket_code());
-        let termination: nessa_protocol::product::generated::SessionTermination =
+        let termination: nessa_product_values::shapes::SessionTermination =
             serde_json::from_str(&close.reason).unwrap();
         assert_eq!(termination.code, reason);
         assert!(!termination.retryable);

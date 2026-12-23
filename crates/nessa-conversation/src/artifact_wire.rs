@@ -4,10 +4,8 @@ use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::application::{Artifact, ArtifactVersion};
 use nessa_artifacts::domain::{CommentAuthor, CommentAuthorKind, CommentReply, CommentThread};
 use nessa_auth::domain::{PersonName, PrincipalId};
-use nessa_protocol::product::generated::{
-    ArtifactActor, ArtifactActorKind, ArtifactAnchor, ArtifactComment, ArtifactCommentReply,
-    ConversationArtifact,
-};
+use nessa_product_values::shapes::{ArtifactActor, ArtifactActorKind, ConversationArtifact};
+use nessa_product_values::shapes::{ArtifactAnchor, ArtifactComment, ArtifactCommentReply};
 
 use crate::application::{artifact_view, ShownThread};
 

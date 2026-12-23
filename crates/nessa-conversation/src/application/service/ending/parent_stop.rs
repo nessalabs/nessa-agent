@@ -349,8 +349,11 @@ impl ConversationService {
             }
         }
         if effect {
-            if let Some(store) = self.inner.thread_reports.store.get() {
-                let pending = store.pending().await.map_err(MutationFailure::Target)?;
+            if let Some(pending) = self
+                .pending_thread_reports()
+                .await
+                .map_err(MutationFailure::Target)?
+            {
                 let live = self
                     .resolve(id, access)
                     .await

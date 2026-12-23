@@ -11,7 +11,7 @@ use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
 use nessa_auth::application::ports::Clock;
 use nessa_local_database::rusqlite::{params, Connection};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};

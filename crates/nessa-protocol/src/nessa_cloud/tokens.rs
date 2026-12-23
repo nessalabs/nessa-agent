@@ -61,22 +61,6 @@ pub struct SignedPurgeClaimsWire {
     pub exp: u64,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub struct PhoneCallbackBundleWire {
-    pub user_id: String,
-    pub username: Option<String>,
-    pub email: Option<String>,
-    pub tier: String,
-    pub expires_at: u64,
-    pub devices_url: String,
-    pub phone_token: String,
-}
-
-pub fn decode_phone_callback_bundle(bytes: &[u8]) -> Result<PhoneCallbackBundleWire, TokenProblem> {
-    serde_json::from_slice(bytes).map_err(|_| TokenProblem::MalformedJson)
-}
-
 pub fn open_signed_token(
     token: &str,
     context: &[u8],

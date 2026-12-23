@@ -4,9 +4,9 @@ mod owner_phone;
 use super::owner_admission::{OwnerAdmission, OwnerAdmissionRefusal, OwnerLease};
 use super::{RegistrationError, RegistrationWorker};
 use crate::application::{
-    Approval, CleanupError, DeviceStatusError, FreshStage, IntroducePhone, IntroductionAudit,
-    IntroductionVerifier, OwnerError, PairingOwner, PairingReceivers, ReadDevicePairing,
-    ReadOwnerPhoneRecovery, ReceiverError, SettleCleanup,
+    Approval, CleanupError, DeviceStatusError, FreshStage, IntroducePhone, Introducing,
+    IntroductionAudit, IntroductionVerifier, OwnerError, PairingOwner, PairingReceivers,
+    ReadDevicePairing, ReadOwnerPhoneRecovery, ReceiverError, SettleCleanup,
 };
 use nessa_auth::{
     adapters::pairing::{
@@ -32,7 +32,7 @@ use nessa_auth::{
     },
 };
 use nessa_protocol::pairing::socket::worker_fault;
-use nessa_protocol::pairing::{wire::AccountIntroduction, DevicePairingStatus};
+use nessa_protocol::pairing::DevicePairingStatus;
 use nessa_session_view::fence_capture::FenceCapture;
 pub use owner_phone::PhoneAuthorization;
 use std::{
@@ -248,7 +248,7 @@ impl GatewayPairing {
     pub async fn introduce<S: Read + Write>(
         &self,
         channel: &NativeTransport<S>,
-        wire: &AccountIntroduction,
+        introducing: Introducing<'_>,
         entropy: &mut (impl RngCore + CryptoRng),
     ) -> Result<(PublicIntent, DevicePairingStatus), IntroductionRefusal> {
         self.verify_channel(channel)
@@ -276,7 +276,7 @@ impl GatewayPairing {
             clock: dependencies.clock.as_ref(),
         }
         .execute(
-            wire,
+            introducing,
             dependencies.identity.public_key(),
             device,
             (InvitationId::new(invitation), ConsentIntentId::new(consent)),

@@ -81,6 +81,7 @@ impl AttachmentCancellation {
 }
 
 /// Join handle for one Agent-owned attachment attempt.
+#[derive(Clone)]
 #[must_use = "inspect attachment settlement or intentionally leave it Agent-owned"]
 pub struct AttachmentWait {
     pub(super) generation: u64,

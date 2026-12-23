@@ -1,4 +1,4 @@
-import { NessaRpcError, type ArtifactsApi } from "@nessa/client/internal"
+import { refusalCode, type ClientGroups } from "@nessa/client/internal"
 import {
   AttachmentStagingError,
   sha256Digest,
@@ -27,19 +27,28 @@ import { readAllComments } from "./artifact-comment-pages"
 import { withOrWithoutChat } from "./without-chat"
 import { channelIdFrom, gatewayChannelRef } from "./gateway-views"
 
-type ConversationArtifact = Awaited<ReturnType<ArtifactsApi["get"]>>["artifact"]
-type WireComment = Awaited<ReturnType<ArtifactsApi["comment"]>>["comment"]
+type ConversationArtifact = Awaited<
+  ReturnType<ClientGroups["artifacts"]["get"]>
+>["artifact"]
+type WireComment = Awaited<ReturnType<ClientGroups["artifacts"]["addComment"]>>["comment"]
 type ArtifactActor = WireComment["author"]
 
-export interface ArtifactsClient extends UploadingClient {
-  readonly artifacts: ArtifactsApi
-}
+type ArtifactCalls = Pick<
+  ClientGroups["artifacts"],
+  | "listVersions"
+  | "listComments"
+  | "listReplies"
+  | "addComment"
+  | "addReply"
+  | "resolveComment"
+  | "list"
+  | "markOpened"
+  | "addVersion"
+>
 
-export function asArtifactsClient(client: object): ArtifactsClient {
-  const candidate = client as Partial<ArtifactsClient>
-  if (!candidate.artifacts || !candidate.calls || !candidate.files)
-    throw new ArtifactRefused("unavailable")
-  return candidate as ArtifactsClient
+export interface ArtifactsClient {
+  readonly calls: UploadingClient["calls"] & { readonly artifacts: ArtifactCalls }
+  readonly files: UploadingClient["files"]
 }
 
 const refusals: Readonly<Record<string, ArtifactRefusal>> = {
@@ -59,8 +68,8 @@ const refusals: Readonly<Record<string, ArtifactRefusal>> = {
 }
 
 function refusalOf(error: unknown): ArtifactRefusal | undefined {
-  if (!(error instanceof NessaRpcError)) return undefined
-  return Object.hasOwn(refusals, error.code) ? refusals[error.code] : undefined
+  const code = refusalCode(error)
+  return code !== undefined && Object.hasOwn(refusals, code) ? refusals[code] : undefined
 }
 
 const stagingRefusals: Readonly<
@@ -85,11 +94,10 @@ const libraryRefusals: Readonly<Record<string, LibraryRefusal>> = {
 
 function libraryRefusalOf(error: unknown, ask: LibraryAsk): LibraryRefusal {
   if (error instanceof LibraryRefused) return error.refusal
-  if (error instanceof ArtifactRefused) return "unavailable"
-  if (!(error instanceof NessaRpcError)) return "failed"
-  if (error.code === "invalid_request") return ask.cursor ? "stale-cursor" : "failed"
-  return Object.hasOwn(libraryRefusals, error.code)
-    ? libraryRefusals[error.code]
+  const code = refusalCode(error)
+  if (code === "invalid_request") return ask.cursor ? "stale-cursor" : "failed"
+  return code !== undefined && Object.hasOwn(libraryRefusals, code)
+    ? libraryRefusals[code]
     : "failed"
 }
 
@@ -99,10 +107,10 @@ function wireAskOf(ask: LibraryAsk): LibraryAsk {
     : { ...ask, channelId: gatewayChannelRef(ask.channelId) }
 }
 
-function stagingRefusalOf(error: unknown): ArtifactRefusal | undefined {
-  if (error instanceof ArtifactRefused) return error.refusal
-  if (error instanceof AttachmentStagingError) return stagingRefusals[error.reason]
-  return undefined
+function revisingRefusalOf(error: unknown): ArtifactRefusal | undefined {
+  return error instanceof AttachmentStagingError
+    ? stagingRefusals[error.reason]
+    : refusalOf(error)
 }
 
 function authorOf(actor: ArtifactActor): ArtifactAuthor {
@@ -120,6 +128,7 @@ export function artifactVersionOf(record: ConversationArtifact): ArtifactVersion
     artifactId: record.artifactId,
     version: record.version,
     name: record.name,
+    ...(record.title === undefined ? {} : { title: record.title }),
     digest: record.digest,
     mimeType: record.mimeType,
     size: record.size,
@@ -162,9 +171,9 @@ export function artifactsGateway(
 ): ArtifactSource {
   const through = async <T>(
     key: ArtifactKey,
-    run: (artifacts: ArtifactsApi, target: ArtifactTarget) => Promise<T>,
+    run: (artifacts: ArtifactCalls, target: ArtifactTarget) => Promise<T>,
   ): Promise<T> => {
-    const { artifacts } = await client(key.gatewayId)
+    const { artifacts } = (await client(key.gatewayId)).calls
     const { artifactId } = key
     return withOrWithoutChat(
       key,
@@ -195,7 +204,7 @@ export function artifactsGateway(
     newest: (key) =>
       reading(() =>
         through(key, async (artifacts, target) => {
-          const answer = await artifacts.versions(target)
+          const answer = await everyVersion(artifacts, target)
           const versions = answer.versions.map(artifactVersionOf)
           const version = versions.at(-1)
           if (!version) throw new ArtifactRefused("not-found")
@@ -212,12 +221,12 @@ export function artifactsGateway(
         through(key, async (artifacts, target) => {
           const listed = await readAllComments({
             threads: (cursor) =>
-              artifacts.comments({
+              artifacts.listComments({
                 ...target,
                 ...(cursor === undefined ? {} : { cursor }),
               }),
             replies: (commentId, before) =>
-              artifacts.replies({ ...target, commentId, before }),
+              artifacts.listReplies({ ...target, commentId, before }),
           })
           return { comments: listed.comments.map(commentOf), change: listed.change }
         }),
@@ -225,31 +234,28 @@ export function artifactsGateway(
     comment: (key, requestId, { version, anchor, text }) =>
       commentWrite(() =>
         through(key, (artifacts, target) =>
-          artifacts.comment({
-            ...target,
-            requestId,
-            version,
-            ...(anchor ? { anchor } : {}),
-            text,
-          }),
+          artifacts.addComment(
+            { ...target, version, ...(anchor ? { anchor } : {}), text },
+            { requestId },
+          ),
         ),
       ),
     reply: (key, requestId, commentId, text) =>
       commentWrite(() =>
         through(key, (artifacts, target) =>
-          artifacts.reply({ ...target, requestId, commentId, text }),
+          artifacts.addReply({ ...target, commentId, text }, { requestId }),
         ),
       ),
     resolve: (key, requestId, commentId, resolved) =>
       commentWrite(() =>
         through(key, (artifacts, target) =>
-          artifacts.resolve({ ...target, requestId, commentId, resolved }),
+          artifacts.resolveComment({ ...target, commentId, resolved }, { requestId }),
         ),
       ),
     async library(gatewayId, ask) {
       try {
-        const api = await client(gatewayId)
-        const page = await api.artifacts.library(wireAskOf(ask))
+        const { calls } = await client(gatewayId)
+        const page = await calls.artifacts.list(wireAskOf(ask))
         if (ask.sort === "recent" && page.rows.some((row) => row.recentAt === undefined))
           throw new LibraryRefused("failed")
         return {
@@ -265,12 +271,12 @@ export function artifactsGateway(
           ...(page.apps ? { apps: page.apps } : {}),
         }
       } catch (error) {
-        throw new LibraryRefused(libraryRefusalOf(error, ask))
+        throw new LibraryRefused(libraryRefusalOf(error, ask), { cause: error })
       }
     },
     async opened(key) {
       try {
-        await through(key, (artifacts, target) => artifacts.opened(target))
+        await through(key, (artifacts, target) => artifacts.markOpened(target))
       } catch {
         return
       }
@@ -294,21 +300,42 @@ export function artifactsGateway(
           { signal: new AbortController().signal, wait },
         )
         const upload = { digest: stored.digest, size: stored.size }
-        const answer = await api.artifacts.revise({
-          conversationId,
-          requestId: commit.requestId,
-          artifactId: key.artifactId,
-          baseVersion: commit.baseVersion,
-          upload,
-          replace: commit.replace,
-        })
+        const answer = await api.calls.artifacts.addVersion(
+          {
+            conversationId,
+            artifactId: key.artifactId,
+            baseVersion: commit.baseVersion,
+            upload,
+            replace: commit.replace,
+          },
+          { requestId: commit.requestId },
+        )
         return { kind: "committed", version: answer.version, change: answer.change }
       } catch (error) {
-        const refusal = refusalOf(error) ?? stagingRefusalOf(error)
+        const refusal = revisingRefusalOf(error)
         if (refusal === "stale-version") return { kind: "stale" }
         if (refusal) return { kind: "refused", refusal }
         return { kind: "lost" }
       }
     },
+  }
+}
+
+async function everyVersion(
+  artifacts: Pick<ArtifactCalls, "listVersions">,
+  target: ArtifactTarget,
+): Promise<{
+  readonly versions: readonly ConversationArtifact[]
+  readonly change: number
+}> {
+  const versions: ConversationArtifact[] = []
+  for (;;) {
+    const after = versions.at(-1)?.version
+    const page = await artifacts.listVersions({
+      ...target,
+      ...(after === undefined ? {} : { after }),
+    })
+    versions.push(...page.versions)
+    if (!page.more || page.versions.length === 0) return { versions, change: page.change }
   }
 }

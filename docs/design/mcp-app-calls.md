@@ -53,7 +53,8 @@ the gateway does with it (#348, part b).
   [below](#an-app-in-its-conversation-the-gateway-390).
 - **The client** (`packages/nessa-client`, `client.mcpApps`).
 - **The desktop** (`src/desktop/widgets/app/`): the `ui/*` bridge, the
-  server and conversation ports over `client.mcpApps`, and the review and
+  server and conversation ports over `client.calls.plugins`, a page's bytes
+  over `client.files`, and the review and
   the label in the transcript (#390,
   [below](#an-app-in-its-conversation-the-desktop-390)).
 
@@ -876,7 +877,7 @@ All in `packages/nessa-client/src/presentation/mcp-apps-api.test.ts`, under
 The window carries an app's `ui/message` and `ui/update-model-context` to
 the gateway through the app's conversation port (`McpAppConversation`,
 `src/desktop/widgets/app/application/ports.ts`), implemented over
-`client.mcpApps` by `app/adapters/gateway/app-messages.ts`. The bridge
+`client.calls.plugins` by `app/adapters/gateway/app-messages.ts`. The bridge
 answers the app; the transcript says which app wrote a message; the review
 says what it asks. Whether the app may — consent, a turn running, the
 bounds — stays the gateway's and the client's to say.
@@ -893,7 +894,7 @@ bounds — stays the gateway's and the client's to say.
   `ServerAnswer` when the client is certain of it; `invalid` with the
   client's words when `mcpAppRequestProblem.message` / `.context` refuse it
   before anything is sent; or `uncertain`. Whether the gateway may have taken
-  the request is the gateway's to say (`NessaMcpAppError.uncertain`), and the
+  the request is the gateway's to say (`applied` on the client's `Refusal` and `CallFailed`), and the
   adapter asks it first: an uncertain error that the table would read as
   refused, busy or server-gone is `{kind: "uncertain", serverGone}`, never a
   refusal, so an app does not send again a message that may already be the

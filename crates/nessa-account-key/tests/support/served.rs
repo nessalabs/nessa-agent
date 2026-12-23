@@ -3,19 +3,21 @@ use std::sync::Arc;
 
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
-use nessa_account_key::application::{KeyDirectory, KeyServices, Session};
+use nessa_account_key::application::{KeyDirectory, KeyServices, SignIn};
 use nessa_account_key::domain::KeyServiceProblem;
-use nessa_account_key::infrastructure::http::HttpKeyServices;
-use nessa_account_key::infrastructure::stand_in::StandInDirectory;
+use nessa_account_key::infrastructure::cloud::CloudCalls;
+use nessa_account_key::infrastructure::stand_in::{signs_in_at, StandInDirectory};
+use nessa_cloud_client::stand_in::StandInCloud;
+use nessa_cloud_client::{CloudClient, ServiceAddress};
 use nessa_cloud_contract::{ApprovalPage, KeyRef};
 use serde::Serialize;
 use serde_json::json;
 
-pub const TOKEN: &str = "stand-in-account-token";
+use super::{account, device, holding};
 
 type Served = State<Arc<StandInDirectory>>;
 type Asked = Query<HashMap<String, String>>;
@@ -101,18 +103,6 @@ async fn approval_step(
     }
 }
 
-async fn signed_in(
-    headers: HeaderMap,
-    request: axum::extract::Request,
-    next: axum::middleware::Next,
-) -> Response {
-    let sent = headers.get("authorization").map(|value| value.as_bytes());
-    if sent != Some(format!("Bearer {TOKEN}").as_bytes()) {
-        return refused(&KeyServiceProblem::SignInRequired);
-    }
-    next.run(request).await
-}
-
 pub fn router(directory: Arc<StandInDirectory>) -> Router {
     let keys = Router::new()
         .route(
@@ -192,30 +182,29 @@ pub fn router(directory: Arc<StandInDirectory>) -> Router {
                 answered(to.lock_for_servers(&body!(bytes)).await)
             }),
         )
-        .layer(axum::middleware::from_fn(signed_in))
         .with_state(directory);
     Router::new().nest("/_api/v1/keys", keys)
 }
 
-pub fn signed_in_as() -> Session {
-    Session {
-        account: super::account(1),
-        device: super::device(1),
-    }
+pub fn cloud(directory: Arc<StandInDirectory>) -> StandInCloud {
+    StandInCloud::routed(address(), router(directory))
 }
 
-pub fn over_http(base: &str, token: &str) -> Arc<dyn KeyDirectory> {
-    let services = HttpKeyServices::new(base.parse().unwrap()).unwrap();
-    services.of(&super::holding(signed_in_as(), token))
+fn address() -> ServiceAddress {
+    ServiceAddress::read("https://cloud.example").unwrap()
 }
 
-pub async fn serve(router: Router) -> String {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    format!("http://{address}")
+pub fn over(cloud: &StandInCloud, sign_in: SignIn) -> Arc<dyn KeyDirectory> {
+    let client = CloudClient::builder(address(), cloud.clone())
+        .tries(1)
+        .build()
+        .unwrap();
+    let calls: Arc<dyn KeyServices> = Arc::new(CloudCalls::new(client));
+    calls.of(&holding(sign_in))
 }
 
-pub async fn served(directory: Arc<StandInDirectory>) -> Arc<dyn KeyDirectory> {
-    over_http(&serve(router(directory)).await, TOKEN)
+pub fn served(directory: Arc<StandInDirectory>) -> Arc<dyn KeyDirectory> {
+    let cloud = cloud(directory);
+    let sign_in = signs_in_at(&cloud, &account(1), &device(1));
+    over(&cloud, sign_in)
 }

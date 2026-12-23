@@ -12,10 +12,9 @@ use nessa_agent_ports::agent_execution::{
     sessions::{ProviderContext, SessionChange, SessionSaveUnit, SessionStorage},
 };
 use nessa_auth::application::credential_admin::CredentialAdmin;
+use nessa_contract_sessions::limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS};
 use nessa_conversation_stores::infrastructure::{NessaRecordReadSource, TestReadGate};
-use nessa_protocol::product::generated::{
-    MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS,
-};
+use nessa_product_values::limits::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
 use nessa_session_store::RecordStorage;
 use nessa_sync::replication::domain::{Id, Limits, PageRequest, Scope};
 use nessa_webhooks::application::{
@@ -874,7 +873,7 @@ async fn canonical_principal_page_uses_the_existing_durable_registration_scope_c
     struct WirePage {
         records: Vec<Box<serde_json::value::RawValue>>,
     }
-    let encoded = nessa_protocol::product::record_read::encode_page(
+    let encoded = nessa_product_codecs::record_read::encode_page(
         "synthetic",
         &value.request,
         nessa_sync::replication::domain::Page {

@@ -79,7 +79,7 @@ fn a_github_source_paging_its_first_read_names_its_repo_id_and_how_far_it_read()
 
 #[test]
 fn a_wire_source_names_nessa_alone_or_github_with_its_repository() {
-    let source = |kind: &str, repository: Option<&str>| wire::IssueSource {
+    let source = |kind: &str, repository: Option<&str>| nessa_product_values::shapes::IssueSource {
         kind: kind.to_owned(),
         provider_id: None,
         repository: repository.map(str::to_owned),
@@ -95,7 +95,7 @@ fn a_wire_source_names_nessa_alone_or_github_with_its_repository() {
         source("github", Some("not a repo")),
         source("linear", Some("a/b")),
     ] {
-        assert_eq!(repository(&bad), Err(wire::IssueErrorCode::InvalidRequest));
+        assert_eq!(repository(&bad), Err(Code::InvalidRequest));
     }
 }
 

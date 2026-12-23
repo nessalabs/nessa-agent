@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use crate::product::method_list::{action_for_method, ProductMethod};
 use nessa_auth::application::authorization::AuthorizeAction;
 use nessa_auth::application::ports::{
     AccessError, AccessRefusal, AccessSnapshot, Decision, SessionEvidence,
@@ -9,8 +10,7 @@ use nessa_auth::application::session::{
     GUEST_CREDENTIAL_PREFIX,
 };
 use nessa_auth::domain::Action;
-use nessa_protocol::product::generated::{action_for_method, ProductMethod};
-use nessa_protocol::product_contract::generated::SessionCloseReason;
+use nessa_product_values::shapes::SessionCloseReason;
 use nessa_timer::clock::timeout;
 
 use crate::browser_session::application::{
@@ -191,8 +191,16 @@ pub(in crate::product) async fn admit_now(
             Err(_) => Err("temporarily_unavailable"),
         };
     }
-    if !crate::product::read_access::admit_paired_read(state, &current, method).await? {
-        admit_action(state, &current, method).await?;
+    let phone = crate::product::owner_phone::admit_method(state, &current, method).await?;
+    if phone.is_some()
+        || !crate::product::read_access::admit_paired_read(state, &current, method).await?
+    {
+        admit_grant(
+            state,
+            &current,
+            action_for_method(method).ok_or("unknown_method")?,
+        )
+        .await?;
     }
     Ok(current)
 }

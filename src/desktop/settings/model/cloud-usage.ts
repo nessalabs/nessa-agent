@@ -1,6 +1,6 @@
 import { meterFull, type CloudUsage, type Meter } from "../../cloud/model/usage"
 
-export type UsageFigureId = "published" | "live" | "synced"
+export type UsageFigureId = "published" | "live" | "stored"
 
 export interface UsageFigure {
   readonly id: UsageFigureId
@@ -20,7 +20,7 @@ const gibibyte = 1024 ** 3
 export const usageLabels: Readonly<Record<UsageFigureId, string>> = {
   published: "Published",
   live: "Live time",
-  synced: "Synced",
+  stored: "Storage",
 }
 
 export function planText(usage: CloudUsage, tierName: string): string {
@@ -28,14 +28,14 @@ export function planText(usage: CloudUsage, tierName: string): string {
 }
 
 export function usageFigures(usage: CloudUsage): readonly UsageFigure[] {
-  const { copiedBytes, liveSeconds, publishedPages } = usage
-  const gigabytes = (copiedBytes.most ?? copiedBytes.used) >= gibibyte
+  const { storedBytes, liveSeconds, publishedPages } = usage
+  const gigabytes = (storedBytes.most ?? storedBytes.used) >= gibibyte
   return [
     figure("published", publishedPages, 1),
     figure("live", liveSeconds, hour, "hours", "hour"),
     figure(
-      "synced",
-      copiedBytes,
+      "stored",
+      storedBytes,
       gigabytes ? gibibyte : mebibyte,
       gigabytes ? "GB" : "MB",
     ),

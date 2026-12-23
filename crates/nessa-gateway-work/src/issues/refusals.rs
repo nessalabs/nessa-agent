@@ -1,13 +1,13 @@
-use nessa_gateway_frame::Refused;
-use nessa_issues::application::IssueError;
-use nessa_issues_wire::{error_code, Malformed};
-use nessa_product_values::{ErrorCode, SharedRefusal};
-use nessa_protocol::product::generated::IssueErrorCode;
-use nessa_protocol::product::methods::{
+use nessa_contract_work::methods::{
     IssueChildrenError, IssueCommentError, IssueHandOffError, IssueLinkExternalError,
     IssueReadGithubError, IssueReadTextError, IssueSetHelperError, IssueSetStatusError,
     IssueUpdateError,
 };
+use nessa_contract_work::shapes::IssueErrorCode;
+use nessa_gateway_frame::Refused;
+use nessa_issues::application::IssueError;
+use nessa_issues_wire::{error_code, Malformed};
+use nessa_product_values::{ErrorCode, SharedRefusal};
 
 pub(super) trait Told: ErrorCode + Sized {
     const UNAVAILABLE: Self;

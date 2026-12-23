@@ -1,4 +1,4 @@
-use nessa_protocol::product::methods::{
+use nessa_contract_work::methods::{
     McpCallToolError, McpReadResourceError, McpReleaseAppError, McpSendMessageError,
     McpUpdateModelContextError,
 };

@@ -1,9 +1,9 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
+use nessa_contract_cloud::shapes::{
+    DocChanged, DocEndReason, DocEnded, DocPerson, DocPersonKind, DocPresence,
+};
 use nessa_docs::application::LiveEvent;
 use nessa_docs::domain::ConnectionEnd;
-use nessa_protocol::product::generated::{
-    product_event, DocChanged, DocEndReason, DocEnded, DocPerson, DocPersonKind, DocPresence,
-};
 use serde::Serialize;
 use std::sync::Arc;
 
@@ -51,7 +51,7 @@ fn changed(live_id: &str, seq: u64, change: Arc<[u8]>, by: Told) -> Signals {
             more: (at + 1 < count).then_some(true),
             by: by.wire(),
         };
-        signal(product_event::DOC_CHANGED, &changed)
+        signal(nessa_contract_cloud::events::DOC_CHANGED, &changed)
     }))
 }
 
@@ -73,7 +73,7 @@ pub(super) fn signals(live_id: &str, event: LiveEvent, by: Option<Told>) -> Sign
                 here,
                 data: data.map(|data| STANDARD.encode(data)),
             };
-            signal(product_event::DOC_PRESENCE, &presence)
+            signal(nessa_contract_cloud::events::DOC_PRESENCE, &presence)
         }
         (LiveEvent::Ended(reason), _) => {
             let reason = match reason {
@@ -87,7 +87,7 @@ pub(super) fn signals(live_id: &str, event: LiveEvent, by: Option<Told>) -> Sign
                 live_id: live_id.to_owned(),
                 reason,
             };
-            signal(product_event::DOC_ENDED, &ended)
+            signal(nessa_contract_cloud::events::DOC_ENDED, &ended)
         }
         (LiveEvent::Changed { .. } | LiveEvent::Presence { .. }, None) => None,
     };

@@ -11,7 +11,11 @@
         "owner_phone_test_support",
         "catalogue_receiver_store"
       ],
-      "files": 63
+      "files": 62
+    },
+    {
+      "from": "crates/nessa-gateway/tests/product/socket/cloud_computer.rs",
+      "to": "crates/nessa-copies/tests/copies/served.rs"
     },
     {
       "from": "crates/nessa-mcp-authorization/src/infrastructure/mod.rs",

@@ -3,21 +3,22 @@ use std::collections::BTreeSet;
 use async_trait::async_trait;
 use nessa_artifacts::domain::{ArtifactCommentLimits, CommentId};
 use nessa_auth::domain::PrincipalId;
+use nessa_contract_work::methods::{
+    ArtifactComments, ArtifactCommentsError, ArtifactGet, ArtifactGetError, ArtifactReplies,
+    ArtifactRepliesError, ArtifactVersions, ArtifactVersionsError,
+};
+use nessa_contract_work::shapes::{
+    ArtifactCommentsParams, ArtifactCommentsResult, ArtifactGetParams, ArtifactGetResult,
+    ArtifactRepliesParams, ArtifactRepliesResult, ArtifactVersionsParams, ArtifactVersionsResult,
+};
 use nessa_conversation::application::ArtifactListing;
 use nessa_conversation::artifact_wire::{
     artifact_people, name_artifacts, people_in, reply_told, thread_told, version_told,
 };
-use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_gateway_frame::{fit, Caller, Handle, Refused};
+use nessa_product_values::shapes::ConversationArtifact;
 use nessa_product_values::{Method, SharedRefusal};
-use nessa_protocol::product::generated::{
-    ArtifactCommentsParams, ArtifactCommentsResult, ArtifactGetParams, ArtifactGetResult,
-    ArtifactRepliesParams, ArtifactRepliesResult, ArtifactVersionsParams, ArtifactVersionsResult,
-    ConversationArtifact,
-};
-use nessa_protocol::product::methods::{
-    ArtifactComments, ArtifactCommentsError, ArtifactGet, ArtifactGetError, ArtifactReplies,
-    ArtifactRepliesError, ArtifactVersions, ArtifactVersionsError,
-};
+use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
 use super::super::{artifact, malformed};
 use super::refusals::{unread, Told};
@@ -36,7 +37,7 @@ impl ContentsArea {
         &self,
         caller: &Caller,
         chat: Option<&str>,
-        id: &str,
+        (id, after): (&str, u64),
     ) -> Result<(Vec<ConversationArtifact>, u64), Refused<M::Error>> {
         let contents = self.contents()?;
         let id = artifact(id)?;
@@ -47,6 +48,7 @@ impl ContentsArea {
             .map_err(unread)?;
         let mut told = versions
             .iter()
+            .filter(|version| u64::from(version.number) > after)
             .map(|version| version_told(&artifact, version))
             .collect::<Option<Vec<_>>>()
             .ok_or(Refused::Shared(SharedRefusal::Unavailable))?;
@@ -70,7 +72,7 @@ impl Handle<ArtifactGet> for ContentsArea {
             .listed::<ArtifactGet>(
                 caller,
                 params.conversation_id.as_deref(),
-                &params.artifact_id,
+                (&params.artifact_id, 0),
             )
             .await?;
         let artifact = versions
@@ -92,12 +94,14 @@ impl Handle<ArtifactVersions> for ContentsArea {
             .listed::<ArtifactVersions>(
                 caller,
                 params.conversation_id.as_deref(),
-                &params.artifact_id,
+                (&params.artifact_id, params.after.unwrap_or(0)),
             )
             .await?;
+        let (versions, complete) = fit(versions, usize::MAX, LISTED_ROOM_BYTES);
         Ok(ArtifactVersionsResult {
             artifact_id: params.artifact_id,
             versions,
+            more: !complete,
             change,
         })
     }

@@ -8,7 +8,7 @@ export interface CloudUsage {
   readonly publishing: "on" | "paused"
   readonly publishedPages: Meter
   readonly liveSeconds: Meter
-  readonly copiedBytes: Meter
+  readonly storedBytes: Meter
   readonly readAt: number
 }
 

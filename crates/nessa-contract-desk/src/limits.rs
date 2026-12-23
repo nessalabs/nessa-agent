@@ -1,0 +1,1 @@
+pub const MAX_SAVED_TERMINAL_PROGRAMS: usize = 64;

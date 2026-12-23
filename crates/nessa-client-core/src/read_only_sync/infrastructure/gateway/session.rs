@@ -12,6 +12,7 @@
 //! response never counts them as unexpected events. That includes a view that
 //! arrives in the same turn as the subscribe reply, before that reply has
 //! named the subscription.
+use super::grant_follow::{GrantDelivery, GrantFollow, GRANT_FOLLOW_ID};
 use crate::protected::{io_cause, Channel, DeadlineStream, Link};
 use crate::read_only_sync::application::{
     follow::{Ended, SubscriptionEnd, ViewCursor, Wait},
@@ -20,6 +21,31 @@ use crate::read_only_sync::application::{
     HeldFileRefusal, SubscriptionCode, SubscriptionRefusal,
 };
 use nessa_auth::adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport};
+use nessa_contract_desk::shapes::{FollowsChanged, FollowsEnded};
+use nessa_contract_people::shapes::GrantsFollowParams;
+use nessa_contract_sessions::shapes::{CatalogueReadErrorCode, RecordReadErrorCode};
+use nessa_contract_sessions::shapes::{
+    ConversationSubscribeResult, ConversationSubscriptionEndReason, ConversationSubscriptionEnded,
+};
+use nessa_contract_sessions::{
+    limits::TRANSCRIPT_STATES,
+    shapes::{ConversationSubscribeParams, ConversationUnsubscribeParams, ConversationViewed},
+};
+use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::{
+    limits::{
+        CONVERSATION_SUBSCRIPTION_ID_PATTERN, MAX_AUTH_CREDENTIAL_CHARACTERS,
+        MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
+        MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS,
+        PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION,
+    },
+    shapes::{
+        wire_shape_product_session_ready, wire_shape_session_authenticate_params,
+        wire_shape_session_challenge, ConversationViewCursor, EmptyResult, ProductClientMetadata,
+        ProductSessionReady, ProductSurface, ProductSurfaceKind, SessionAuthenticateParams,
+        SessionChallenge,
+    },
+};
 use nessa_protocol::clock::Clock;
 use nessa_protocol::pairing::{
     wire::{
@@ -27,27 +53,11 @@ use nessa_protocol::pairing::{
     },
     EnrollmentChannel, FrameReader, MAX_PROTECTED_RESPONSE_BYTES,
 };
-use nessa_protocol::product::generated::{
-    product_event, product_method, wire_shape_product_session_ready,
-    wire_shape_session_authenticate_params, wire_shape_session_challenge,
-    ConversationSubscribeParams, ConversationSubscribeResult, ConversationSubscriptionEndReason,
-    ConversationSubscriptionEnded, ConversationUnsubscribeParams, ConversationViewCursor,
-    ConversationViewed, GrantsChanged, GrantsSubscribeParams, GrantsSubscribeResult,
-    ProductClientMetadata, ProductSessionReady, ProductSurface, ProductSurfaceKind,
-    SessionAuthenticateParams, SessionChallenge, CONVERSATION_SUBSCRIPTION_ID_PATTERN,
-    MAX_AUTH_CREDENTIAL_CHARACTERS, MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS,
-    MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS,
-    MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS, PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION,
-    TRANSCRIPT_STATES,
-};
 use nessa_protocol::product::handshake::{
     accepted_termination, authentication_close_reason, supports_product_version,
 };
 use nessa_protocol::product::passive_read::{
     conforming_view_cursor, encode_request, view_cursor_behind, ReadEncodeError,
-};
-use nessa_protocol::product_contract::generated::{
-    CatalogueReadErrorCode, ConversationErrorCode, RecordReadErrorCode,
 };
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage, ResponseFrame};
 use serde::de::DeserializeOwned;
@@ -195,13 +205,6 @@ pub(super) enum RpcKind {
 /// shows, so a burst past [`QUEUED_VIEWS`] drops the oldest and keeps the
 /// newest in arrival order.
 const QUEUED_VIEWS: usize = 4;
-/// Grant frames kept while a record read shares this connection. A further
-/// frame closes it. Dropping one would skip an incremental page; the follow
-/// retries from the cursor it has committed.
-const QUEUED_GRANT_FRAMES: usize = 8;
-/// Bytes of those queued frames, measured as the event payload's JSON.
-const QUEUED_GRANT_BYTES: usize = 512 * 1024;
-
 struct Parked {
     views: Vec<ConversationViewed>,
     ended: Option<ConversationSubscriptionEnded>,
@@ -233,12 +236,6 @@ struct SubscriptionInbox {
     closed: bool,
 }
 
-/// One grant-subscription delivery.
-pub(crate) enum GrantDelivery {
-    Changed(GrantsChanged),
-    Ended(ConversationSubscriptionEnded),
-}
-
 /// One delivery from the subscription feed, in arrival order.
 pub(crate) enum SubscriptionDelivery {
     View(Box<ConversationViewed>),
@@ -262,15 +259,7 @@ struct Events {
     /// No kept view in this incarnation may sit behind this cursor. It starts
     /// as `conversation.subscribe`'s `after` and moves to each view kept.
     floor: Option<ConversationViewCursor>,
-    /// Grant frames for this connection's one `grants.subscribe`, with the
-    /// payload bytes counted toward [`QUEUED_GRANT_BYTES`].
-    grants: Vec<(usize, GrantsChanged)>,
-    grant_bytes: usize,
-    grant_ended: Option<ConversationSubscriptionEnded>,
-    grant_id: Option<String>,
-    /// Set while `grants.subscribe` is unanswered, so a frame that arrives
-    /// with the reply is kept.
-    grant_opening: bool,
+    grants: Option<GrantFollow>,
 }
 impl Events {
     fn new(policy: GatewayPolicy) -> Self {
@@ -281,11 +270,7 @@ impl Events {
             opening: None,
             opening_conversation: None,
             floor: None,
-            grants: Vec::new(),
-            grant_bytes: 0,
-            grant_ended: None,
-            grant_id: None,
-            grant_opening: false,
+            grants: None,
         }
     }
     /// `session.terminated` is this connection's close, the same acceptance
@@ -293,16 +278,18 @@ impl Events {
     /// unexpected. A malformed termination is a protocol failure.
     fn observe(&mut self, event: EventFrame) -> Result<(), GatewayError> {
         match event.event.as_str() {
-            product_event::SESSION_TERMINATED => match accepted_termination(&event.payload) {
-                Some(termination) => Err(GatewayError::Closed(Some(termination.code))),
-                None => Err(GatewayError::Protocol),
-            },
-            product_event::CONVERSATION_VIEW => self.observe_view(event.payload),
-            product_event::CONVERSATION_SUBSCRIPTION_ENDED => {
+            nessa_product_values::events::SESSION_TERMINATED => {
+                match accepted_termination(&event.payload) {
+                    Some(termination) => Err(GatewayError::Closed(Some(termination.code))),
+                    None => Err(GatewayError::Protocol),
+                }
+            }
+            nessa_contract_sessions::events::CONVERSATION_VIEW => self.observe_view(event.payload),
+            nessa_contract_sessions::events::CONVERSATION_SUBSCRIPTION_ENDED => {
                 self.observe_subscription_end(event.payload)
             }
-            product_event::GRANTS_CHANGED => self.observe_grants(event.payload),
-            product_event::GRANTS_SUBSCRIPTION_ENDED => self.observe_grant_end(event.payload),
+            nessa_contract_desk::events::FOLLOWS_CHANGED => self.observe_change(event.payload),
+            nessa_contract_desk::events::FOLLOWS_ENDED => self.observe_end(event.payload),
             _ => self.count_unexpected(),
         }
     }
@@ -416,56 +403,28 @@ impl Events {
         parked.ended.get_or_insert(ended);
         Ok(())
     }
-    fn observe_grants(&mut self, payload: serde_json::Value) -> Result<(), GatewayError> {
-        let changed = match strict_decode::<GrantsChanged>(payload) {
-            Ok(changed) if conforming_subscription_id(&changed.subscription_id) => changed,
-            _ => return Ok(()),
-        };
-        if let Some(id) = &self.grant_id {
-            if changed.subscription_id != *id {
-                return Err(GatewayError::Protocol);
-            }
-        } else if !self.grant_opening {
-            return self.count_unexpected();
+    fn observe_change(&mut self, payload: Value) -> Result<(), GatewayError> {
+        let told = strict_decode::<FollowsChanged>(payload)?;
+        match self.followed(&told.follow_id)? {
+            Some(grants) => grants.changed(told),
+            None => self.count_unexpected(),
         }
-        let bytes = serde_json::to_string(&changed)
-            .map(|text| text.len())
-            .unwrap_or(usize::MAX);
-        if self.grants.len() >= QUEUED_GRANT_FRAMES
-            || self.grant_bytes.saturating_add(bytes) > QUEUED_GRANT_BYTES
-        {
-            tracing::warn!(
-                limit = "client.grant_frames",
-                "product session hit an operational limit"
-            );
+    }
+    fn observe_end(&mut self, payload: Value) -> Result<(), GatewayError> {
+        let ended = strict_decode::<FollowsEnded>(payload)?;
+        match self.followed(&ended.follow_id)? {
+            Some(grants) => {
+                grants.ended(ended);
+                Ok(())
+            }
+            None => self.count_unexpected(),
+        }
+    }
+    fn followed(&mut self, id: &str) -> Result<Option<&mut GrantFollow>, GatewayError> {
+        if id != GRANT_FOLLOW_ID {
             return Err(GatewayError::Protocol);
         }
-        self.grant_bytes = self.grant_bytes.saturating_add(bytes);
-        self.grants.push((bytes, changed));
-        Ok(())
-    }
-    fn pop_grant(&mut self) -> Option<GrantsChanged> {
-        if self.grants.is_empty() {
-            return None;
-        }
-        let (bytes, changed) = self.grants.remove(0);
-        self.grant_bytes = self.grant_bytes.saturating_sub(bytes);
-        Some(changed)
-    }
-    fn observe_grant_end(&mut self, payload: serde_json::Value) -> Result<(), GatewayError> {
-        let ended = match strict_decode::<ConversationSubscriptionEnded>(payload) {
-            Ok(ended) if conforming_subscription_id(&ended.subscription_id) => ended,
-            _ => return Ok(()),
-        };
-        if let Some(id) = &self.grant_id {
-            if ended.subscription_id != *id {
-                return Err(GatewayError::Protocol);
-            }
-        } else if !self.grant_opening {
-            return self.count_unexpected();
-        }
-        self.grant_ended.get_or_insert(ended);
-        Ok(())
+        Ok(self.grants.as_mut())
     }
     fn count_unexpected(&mut self) -> Result<(), GatewayError> {
         if self.unexpected >= self.policy.unexpected_events() {
@@ -634,7 +593,7 @@ impl Session {
             let challenge = loop {
                 match message {
                     OutgoingMessage::Event(event)
-                        if event.event == product_event::SESSION_CHALLENGE =>
+                        if event.event == nessa_product_values::events::SESSION_CHALLENGE =>
                     {
                         break shape_decode::<SessionChallenge>(
                             event.payload,
@@ -788,7 +747,7 @@ impl Session {
             ended: None,
         });
         let value = match self.rpc(
-            product_method::CONVERSATION_SUBSCRIBE,
+            nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE,
             params,
             RpcKind::Subscribe,
         ) {
@@ -835,54 +794,29 @@ impl Session {
         });
         Ok(result.subscription_id)
     }
-    /// Open this connection's grant subscription. A frame that arrived with
-    /// the reply is kept and comes out of [`Self::next_grant`] first.
-    pub(crate) fn subscribe_grants(
-        &mut self,
-        params: &GrantsSubscribeParams,
-    ) -> Result<bool, GatewayError> {
-        if self.events.grant_id.is_some() || self.events.grant_opening {
+    pub(crate) fn follow_grants(&mut self, after: Option<String>) -> Result<(), GatewayError> {
+        if self.events.grants.is_some() {
             return Err(self.fail(GatewayError::Busy));
         }
-        self.events.grant_opening = true;
-        let value = match self.rpc(product_method::GRANTS_SUBSCRIBE, params, RpcKind::Subscribe) {
-            Ok(value) => value,
-            Err(error) => {
-                self.events.grant_opening = false;
-                self.events.grants.clear();
-                self.events.grant_bytes = 0;
-                self.events.grant_ended = None;
-                return Err(error);
-            }
+        self.events.grants = Some(GrantFollow::default());
+        let params = GrantsFollowParams {
+            follow_id: GRANT_FOLLOW_ID.to_owned(),
+            after,
         };
-        let result = match strict_decode::<GrantsSubscribeResult>(value) {
-            Ok(result) if conforming_subscription_id(&result.subscription_id) => result,
-            _ => {
-                self.events.grant_opening = false;
-                return Err(self.fail(GatewayError::Protocol));
-            }
-        };
-        self.events.grant_opening = false;
-        self.events.grant_id = Some(result.subscription_id);
-        Ok(params.request_live_page == Some(true) && result.live_page == Some(true))
-    }
-    pub(crate) fn grant_subscription(&self) -> Option<String> {
-        self.events.grant_id.clone()
-    }
-    pub(crate) fn grant_page(
-        &mut self,
-        params: &nessa_protocol::product::generated::GrantsPageParams,
-    ) -> Result<(), GatewayError> {
-        let value = self.rpc(product_method::GRANTS_PAGE, params, RpcKind::Subscribe)?;
-        let result = strict_decode::<ConversationSubscribeResult>(value)?;
-        if result.subscription_id != params.subscription_id {
-            return Err(self.fail(GatewayError::Protocol));
+        let opened = self
+            .rpc(
+                nessa_contract_people::methods::names::GRANTS_FOLLOW,
+                &params,
+                RpcKind::Subscribe,
+            )
+            .and_then(|answer| {
+                strict_decode::<EmptyResult>(answer).map_err(|error| self.fail(error))
+            });
+        if opened.is_err() {
+            self.events.grants = None;
         }
-        Ok(())
+        opened.map(|_| ())
     }
-    /// The next grant frame already queued, or one frame of socket progress.
-    /// An idle tick is `Ok(None)` and leaves the socket up. A timeout of a
-    /// blocking read is not used here: that path closes the connection.
     pub(crate) fn poll_grant(
         &mut self,
         wait_ms: u64,
@@ -891,26 +825,17 @@ impl Session {
             return Err(error);
         }
         loop {
-            if let Some(delivery) = self.take_grant()? {
+            let grants = self.events.grants.as_mut().ok_or(GatewayError::Busy)?;
+            if let Some(delivery) = grants.take() {
+                if !matches!(delivery, GrantDelivery::Changed(_)) {
+                    self.events.grants = None;
+                }
                 return Ok(Some(delivery));
             }
             if !self.poll_socket(wait_ms)? {
                 return Ok(None);
             }
         }
-    }
-    fn take_grant(&mut self) -> Result<Option<GrantDelivery>, GatewayError> {
-        if self.events.grant_id.is_none() {
-            return Err(GatewayError::Busy);
-        }
-        if let Some(changed) = self.events.pop_grant() {
-            return Ok(Some(GrantDelivery::Changed(changed)));
-        }
-        if let Some(ended) = self.events.grant_ended.take() {
-            self.events.grant_id = None;
-            return Ok(Some(GrantDelivery::Ended(ended)));
-        }
-        Ok(None)
     }
     /// The next view already queued, or one frame of socket progress. An idle
     /// tick is `Ok(None)` and leaves the socket up.
@@ -1101,7 +1026,7 @@ impl Session {
             .map(|inbox| inbox.id.clone())
             .ok_or(GatewayError::Busy)?;
         let value = self.rpc(
-            product_method::CONVERSATION_UNSUBSCRIBE,
+            nessa_contract_sessions::methods::names::CONVERSATION_UNSUBSCRIBE,
             &ConversationUnsubscribeParams {
                 subscription_id: id.clone(),
             },
@@ -1285,9 +1210,7 @@ pub(crate) fn subscription_refusal(code: String) -> GatewayError {
         "subscription_capacity" => SubscriptionRefusal::Subscription(SubscriptionCode::Capacity),
         "subscription_duplicate" => SubscriptionRefusal::Subscription(SubscriptionCode::Duplicate),
         "unknown_subscription" => SubscriptionRefusal::Subscription(SubscriptionCode::Unknown),
-        "cursor_ahead" | "incarnation_changed" | "grant_log_floor" => {
-            SubscriptionRefusal::Subscription(SubscriptionCode::CursorAhead)
-        }
+        "cursor_ahead" => SubscriptionRefusal::Subscription(SubscriptionCode::CursorAhead),
         _ => match serde_json::from_value::<ConversationErrorCode>(serde_json::Value::String(code))
         {
             Ok(code) => SubscriptionRefusal::Conversation(code),
@@ -1339,77 +1262,4 @@ fn conforming_subscription_id(id: &str) -> bool {
                     .expect("generated pattern compiles")
             })
             .is_match(id)
-}
-
-#[cfg(test)]
-mod grant_inbox_tests {
-    use super::{Events, QUEUED_GRANT_BYTES, QUEUED_GRANT_FRAMES};
-    use crate::read_only_sync::application::GatewayPolicy;
-    use nessa_protocol::product::generated::{product_event, GrantStreamCursor, GrantsChanged};
-    use nessa_protocol::protocol::EventFrame;
-    fn events() -> Events {
-        let mut events = Events::new(GatewayPolicy::new(1_000, 1_000, 4).unwrap());
-        events.grant_opening = true;
-        events
-    }
-
-    fn frame(id: &str, marker: &str) -> GrantsChanged {
-        GrantsChanged {
-            subscription_id: id.to_owned(),
-            cursor: GrantStreamCursor {
-                incarnation: "inc".to_owned(),
-                position: "1".to_owned(),
-            },
-            complete: true,
-            replaces: false,
-            snapshot_id: None,
-            grants: vec![nessa_protocol::product::generated::GrantFrameEntry {
-                conversation_id: marker.to_owned(),
-                absent: false,
-                capabilities: Some("read".to_owned()),
-                policy_revision: Some("1".to_owned()),
-            }],
-        }
-    }
-
-    fn push(
-        events: &mut Events,
-        changed: &GrantsChanged,
-    ) -> Result<(), crate::read_only_sync::application::GatewayError> {
-        let event = EventFrame::push(product_event::GRANTS_CHANGED, changed, 1, 1).unwrap();
-        events.observe(event)
-    }
-
-    #[test]
-    fn one_grant_frame_past_the_count_closes_the_inbox() {
-        let mut events = events();
-        for index in 0..QUEUED_GRANT_FRAMES {
-            push(&mut events, &frame("1", &index.to_string())).unwrap();
-        }
-        let extra = push(&mut events, &frame("1", "extra"));
-        assert!(extra.is_err());
-        assert_eq!(events.grants.len(), QUEUED_GRANT_FRAMES);
-        let first = events.pop_grant().unwrap();
-        assert_eq!(first.grants[0].conversation_id, "0");
-        push(&mut events, &frame("1", "after")).unwrap();
-    }
-
-    #[test]
-    fn one_grant_frame_past_the_byte_bound_is_not_kept() {
-        let mut events = events();
-        let mut heavy = frame("1", "heavy");
-        heavy.grants[0].capabilities = Some("x".repeat(QUEUED_GRANT_BYTES));
-        assert!(push(&mut events, &heavy).is_err());
-        assert!(events.grants.is_empty());
-        push(&mut events, &frame("1", "small")).unwrap();
-        assert_eq!(events.grants.len(), 1);
-    }
-
-    #[test]
-    fn a_grant_frame_for_no_subscription_is_not_queued() {
-        let mut events = events();
-        events.grant_opening = false;
-        push(&mut events, &frame("1", "stray")).unwrap();
-        assert!(events.grants.is_empty());
-    }
 }

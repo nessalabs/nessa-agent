@@ -34,11 +34,11 @@ describe("which reads an artifact change calls for", () => {
       author: { kind: "person", person: "" },
       recordedAt: 0,
     }
-    const read = (before: ArtifactShown, change: number, name: string) =>
+    const read = (before: ArtifactShown, change: number, name: string, title?: string) =>
       applyArtifactNews(before, {
         kind: "version",
         change,
-        version: { ...version, name },
+        version: { ...version, name, ...(title === undefined ? {} : { title }) },
         edits: [],
       })
     const first = read(nothingShown, 1, "plan.md")
@@ -46,5 +46,8 @@ describe("which reads an artifact change calls for", () => {
     expect(commented.versionChange).toBe(2)
     expect(commented.version).toBe(first.version)
     expect(read(commented, 3, "trip.md").version?.name).toBe("trip.md")
+    const titled = read(commented, 3, "plan.md", "The plan")
+    expect(titled.version?.title).toBe("The plan")
+    expect(read(titled, 4, "plan.md").version).not.toHaveProperty("title")
   })
 })

@@ -8,6 +8,7 @@ use nessa_agent_ports::agent_execution::agents::{
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::application::Written;
 use nessa_auth::domain::PrincipalId;
+use nessa_contract_work::shapes::ArtifactSaveParams;
 use nessa_conversation::application::{ConversationError, MAX_APP_ARTIFACT_BYTES};
 use nessa_conversation::domain::Conversation;
 use nessa_gateway_frame::testing::{person, KeptEnds, StandInGate, StandInWire, Told};
@@ -15,8 +16,7 @@ use nessa_gateway_frame::{AdmittedAs, LaneSizes, Lanes, Refusal, WayIn};
 use nessa_gateway_frame_core::Happened;
 use nessa_gateway_work::artifacts::{AppSaves, SavedArea, SavedFile};
 use nessa_gateway_work::chat_refusals::ChatFailed;
-use nessa_protocol::product::generated::ArtifactSaveParams;
-use nessa_protocol::product_contract::generated::ConversationErrorCode as Code;
+use nessa_product_values::shapes::ConversationErrorCode as Code;
 use nessa_protocol::protocol::{RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_types::app_identity::ExtensionAppId;
 use serde_json::{json, Value};

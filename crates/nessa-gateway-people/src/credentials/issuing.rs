@@ -3,24 +3,30 @@ use nessa_auth::application::credential_admin::{
     CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest, IssueWindowRequest,
     ListCredentialsRequest,
 };
-use nessa_auth::application::dto::{CredentialMetadataDto, MembershipStateDto, PrincipalKindDto};
 use nessa_auth::domain::CredentialId;
+use nessa_contract_people::methods::{
+    CredentialIssue, CredentialIssueAnswer, CredentialIssueWindow, CredentialList,
+};
+use nessa_contract_people::methods::{
+    CredentialIssueError, CredentialIssueWindowError, CredentialListError,
+};
+use nessa_contract_people::{
+    limits::MAX_LISTED_CREDENTIALS,
+    shapes::{
+        CredentialIssueParams, CredentialIssueWindowParams, CredentialListParams,
+        CredentialListResult, ExistingCredentialResult, IssuedCredentialResult, MembershipState,
+        PrincipalKind, ProductCredentialMetadata,
+    },
+};
 use nessa_gateway_frame::{page, Caller, Handle, Refused};
 use nessa_host_core::client::{host_client_credential_prefix, valid_client_key};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
-    CredentialIssueParams, CredentialIssueWindowParams, CredentialListParams, CredentialListResult,
-    ExistingCredentialResult, IssuedCredentialResult, MAX_LISTED_CREDENTIALS,
-};
-use nessa_protocol::product::methods::{
-    CredentialIssue, CredentialIssueAnswer, CredentialIssueError, CredentialIssueWindow,
-    CredentialIssueWindowError, CredentialList, CredentialListError,
-};
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use serde::Serialize;
 use uuid::Uuid;
 
 use super::refusals::FromCredentials;
+use super::shapes::{credential_metadata, grant_input, membership_input, principal_input};
 use super::{invalid, CredentialsArea, MOST_REQUEST_ID_BYTES};
 
 const LAST_SAFE_SECOND: u64 = 9_007_199_254_740_991;
@@ -39,30 +45,30 @@ impl Handle<CredentialIssue> for CredentialsArea {
             || params.request_id.len() > MOST_REQUEST_ID_BYTES
             || params.membership.organization_id != caller.organization().as_str()
             || params.membership.principal_id != params.principal.id
-            || params.membership.state != MembershipStateDto::Active
+            || params.membership.state != MembershipState::Active
             || ends.is_some_and(|ends| ends <= now || ends > LAST_SAFE_SECOND)
             || params.grants.is_empty()
         {
             return Err(invalid());
         }
-        let is_a_person = params.principal.kind == PrincipalKindDto::Human;
+        let is_a_person = params.principal.kind == PrincipalKind::Human;
         let request = IssueCredentialRequest {
             purpose: CredentialIssuePurpose::Product,
             request_id: params.request_id,
             issuer_principal_id: caller.principal().as_str().to_owned(),
             credential_id: format!("credential-{}", Uuid::new_v4()),
-            principal: params.principal,
-            membership: params.membership,
+            principal: principal_input(params.principal),
+            membership: membership_input(params.membership),
             audience_id: self.audience.as_str().to_owned(),
             issued_at: now,
             expires_at: ends,
-            grants: params.grants,
+            grants: params.grants.into_iter().map(grant_input).collect(),
         };
         let issued = admin.issue(request).await;
         match issued.map_err(CredentialIssueError::asked)? {
             IssueCredentialOutcome::ExistingSecretUnavailable { metadata, .. } => {
                 let existing = ExistingCredentialResult {
-                    credential: metadata,
+                    credential: credential_metadata(metadata),
                     secret_unavailable: true,
                 };
                 Ok(CredentialIssueAnswer::ExistingCredentialResult(existing))
@@ -112,7 +118,7 @@ fn delivered<E: FromCredentials>(
     };
     let secret = String::from_utf8(evidence.expose_bytes().to_vec());
     Ok(IssuedCredentialResult {
-        credential: metadata,
+        credential: credential_metadata(metadata),
         secret: secret.map_err(|_| Refused::Unknown(E::UNAVAILABLE))?,
     })
 }
@@ -120,7 +126,7 @@ fn delivered<E: FromCredentials>(
 #[derive(Serialize)]
 struct Row {
     #[serde(flatten)]
-    credential: CredentialMetadataDto,
+    credential: ProductCredentialMetadata,
     #[serde(skip_serializing_if = "Option::is_none")]
     outdated: Option<String>,
 }
@@ -148,7 +154,7 @@ impl Handle<CredentialList> for CredentialsArea {
             (
                 id,
                 Row {
-                    credential,
+                    credential: credential_metadata(credential),
                     outdated,
                 },
             )

@@ -3,22 +3,21 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::tools::MAX_MCP_NAME_BYTES;
 use nessa_agent_domain::mcp_apps::{UiCsp, UiPermissions, MAX_UI_URI_BYTES};
+use nessa_contract_work::{
+    limits::MAX_MCP_CONTEXT_BYTES,
+    shapes::{McpReadResourceResult, McpUiCsp, McpUiPermissions},
+};
 use nessa_conversation::application::{
     ConversationCaller, McpAppCall, McpAppContextUpdate, McpAppMessage, McpAppRead, McpAppRef,
     McpAppResource, MAX_RESOURCE_META_BYTES,
 };
-use nessa_conversation::mcp_apps_wire::remote_details;
 use nessa_gateway_frame::testing::{person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{LaneSizes, Lanes, NotAdmitted, Refusal, WayIn};
 use nessa_gateway_frame_core::Happened;
 use nessa_gateway_work::chat_refusals::ChatFailed;
 use nessa_gateway_work::mcp_apps::{AppCalls, McpAppsArea};
-use nessa_protocol::product::generated::{
-    McpReadResourceResult, McpUiCsp, McpUiPermissions, MAX_MCP_CONTEXT_BYTES,
-};
-use nessa_protocol::product_contract::generated::{
-    ConversationErrorCode as Code, MAX_MCP_MESSAGE_BYTES,
-};
+use nessa_product_codecs::mcp_apps::remote_details;
+use nessa_product_values::{limits::MAX_MCP_MESSAGE_BYTES, shapes::ConversationErrorCode as Code};
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES};
 use nessa_session_view::domain::ConversationId;
 use serde_json::{json, Value};

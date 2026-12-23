@@ -625,7 +625,8 @@ Unknown launchctl output fails closed; legacy headerless health additionally
 requires a sole matching listening PID.
 For a managed update, `crates/nessa-conversation/src/desktop_runtime/` validates the
 correlated request, closes conversation admission, joins admitted commands,
-attempts owner cleanup, and persists upgrade audit evidence. Only a successful
+attempts owner cleanup, and persists upgrade audit evidence through
+`crates/nessa-conversation-local/src/desktop_runtime/`. Only a successful
 private result, correlated to that runtime instance and synced with its directory,
 authorizes the host to unload the old service. A failed result,
 an unavailable loaded service, or a foreign listener preserves the process.
@@ -1013,12 +1014,13 @@ and folding committed records into it is `nessa-projection`. The gateway depends
 and so does the device client; it depends on neither
 ([ADR 483](adr/done/483-protocol-and-client-core-crates.md)).
 
-`nessa-protocol/src/product_contract/generated.rs` contains pure schema-derived
-product outcome values and close policy. Product DTOs/socket, read-only sync
-application ports and the gateway's conversation service (its one mapping of
-errors to `ConversationErrorCode`, which the wire answers by and MCP app audit
-records) consume that publication. The product schema owns its vocabulary; this
-contract contains no routing or IO and is separate from generic protocol frames.
+The product contract's shapes, methods, events and bounds are six generated crates,
+`nessa-contract-<area>`, with what two areas share in `nessa-product-values`
+([codebase structure](codebase-structure.md#the-product-contract-by-area)). Product
+DTOs/socket, read-only sync application ports and the gateway's conversation service
+(its one mapping of errors to `ConversationErrorCode`, which the wire answers by and
+MCP app audit records) consume them. The product schema owns their vocabulary; they
+contain no routing or IO and are separate from generic protocol frames.
 
 **Device client core** (`crates/nessa-client-core`) — reusable Rust library and
 standalone retained-sync example. Owns device enrollment, private profile/cache,
@@ -1119,7 +1121,8 @@ configuration. The gateway holds the connection to each configured MCP server
 for each harness session (ADR 344): each provider open gets a stand-in in the
 place of each server configured then — `McpServers` owns that live set, which
 can be replaced while conversations run — (`nessa mcp-relay`,
-`crates/nessa-conversation/src/mcp_servers/`);
+`crates/nessa-conversation/src/mcp_servers/`, its socket in
+`crates/nessa-conversation-local/src/mcp_servers/relay_socket.rs`);
 when a harness starts it, the SDK's `nessa_sdk::mcp::McpServers` opens a
 session of its own — the server process and the one connection to it — lists
 its tools with their MCP Apps `_meta.ui`, reads `ui://` resources, and

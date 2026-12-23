@@ -2,37 +2,36 @@ use nessa_issues::application::IssueCursor;
 use nessa_issues::domain::{
     Actor, Assignment, ExternalIssue, Intent, Issue, Labels, Priority, Status,
 };
-use nessa_protocol::product::generated as wire;
 
-pub fn wire_status(value: Status) -> wire::IssueStatus {
+pub fn wire_status(value: Status) -> nessa_contract_work::shapes::IssueStatus {
     match value {
-        Status::Backlog => wire::IssueStatus::Backlog,
-        Status::Todo => wire::IssueStatus::Todo,
-        Status::Working => wire::IssueStatus::Working,
-        Status::Review => wire::IssueStatus::Review,
-        Status::Done => wire::IssueStatus::Done,
-        Status::Canceled => wire::IssueStatus::Canceled,
+        Status::Backlog => nessa_contract_work::shapes::IssueStatus::Backlog,
+        Status::Todo => nessa_contract_work::shapes::IssueStatus::Todo,
+        Status::Working => nessa_contract_work::shapes::IssueStatus::Working,
+        Status::Review => nessa_contract_work::shapes::IssueStatus::Review,
+        Status::Done => nessa_contract_work::shapes::IssueStatus::Done,
+        Status::Canceled => nessa_contract_work::shapes::IssueStatus::Canceled,
     }
 }
 
-pub fn wire_priority(value: Priority) -> wire::IssuePriority {
+pub fn wire_priority(value: Priority) -> nessa_contract_work::shapes::IssuePriority {
     match value {
-        Priority::None => wire::IssuePriority::None,
-        Priority::Urgent => wire::IssuePriority::Urgent,
-        Priority::High => wire::IssuePriority::High,
-        Priority::Medium => wire::IssuePriority::Medium,
-        Priority::Low => wire::IssuePriority::Low,
+        Priority::None => nessa_contract_work::shapes::IssuePriority::None,
+        Priority::Urgent => nessa_contract_work::shapes::IssuePriority::Urgent,
+        Priority::High => nessa_contract_work::shapes::IssuePriority::High,
+        Priority::Medium => nessa_contract_work::shapes::IssuePriority::Medium,
+        Priority::Low => nessa_contract_work::shapes::IssuePriority::Low,
     }
 }
 
-pub(super) fn wire_intent(value: Intent) -> wire::IssueIntent {
+pub(super) fn wire_intent(value: Intent) -> nessa_contract_work::shapes::IssueIntent {
     match value {
-        Intent::Note => wire::IssueIntent::Note,
-        Intent::Plan => wire::IssueIntent::Plan,
-        Intent::Update => wire::IssueIntent::Update,
-        Intent::Question => wire::IssueIntent::Question,
-        Intent::Review => wire::IssueIntent::Review,
-        Intent::Done => wire::IssueIntent::Done,
+        Intent::Note => nessa_contract_work::shapes::IssueIntent::Note,
+        Intent::Plan => nessa_contract_work::shapes::IssueIntent::Plan,
+        Intent::Update => nessa_contract_work::shapes::IssueIntent::Update,
+        Intent::Question => nessa_contract_work::shapes::IssueIntent::Question,
+        Intent::Review => nessa_contract_work::shapes::IssueIntent::Review,
+        Intent::Done => nessa_contract_work::shapes::IssueIntent::Done,
     }
 }
 
@@ -44,24 +43,24 @@ pub fn bytes(text: &str) -> u64 {
     u64::try_from(text.len()).unwrap_or(u64::MAX)
 }
 
-pub fn wire_actor(actor: &Actor) -> wire::IssueActor {
+pub fn wire_actor(actor: &Actor) -> nessa_contract_work::shapes::IssueActor {
     match actor {
-        Actor::Person(person) => wire::IssueActor {
+        Actor::Person(person) => nessa_contract_work::shapes::IssueActor {
             kind: "person".to_owned(),
             id: person.as_str().to_owned(),
             person: None,
         },
-        Actor::App { app, person } => wire::IssueActor {
+        Actor::App { app, person } => nessa_contract_work::shapes::IssueActor {
             kind: "app".to_owned(),
             id: app.as_str().to_owned(),
             person: Some(person.as_str().to_owned()),
         },
-        Actor::Thread(thread) => wire::IssueActor {
+        Actor::Thread(thread) => nessa_contract_work::shapes::IssueActor {
             kind: "thread".to_owned(),
             id: thread.as_str().to_owned(),
             person: None,
         },
-        Actor::Tracker(source) => wire::IssueActor {
+        Actor::Tracker(source) => nessa_contract_work::shapes::IssueActor {
             kind: "tracker".to_owned(),
             id: source.as_str().to_owned(),
             person: None,
@@ -69,15 +68,15 @@ pub fn wire_actor(actor: &Actor) -> wire::IssueActor {
     }
 }
 
-pub fn wire_external(link: &ExternalIssue) -> wire::IssueExternal {
-    wire::IssueExternal {
+pub fn wire_external(link: &ExternalIssue) -> nessa_contract_work::shapes::IssueExternal {
+    nessa_contract_work::shapes::IssueExternal {
         source: link.source().as_str().to_owned(),
         reference: link.reference(),
     }
 }
 
-fn wire_assignment(assignment: &Assignment) -> wire::IssueAssignment {
-    wire::IssueAssignment {
+fn wire_assignment(assignment: &Assignment) -> nessa_contract_work::shapes::IssueAssignment {
+    nessa_contract_work::shapes::IssueAssignment {
         thread_id: assignment.thread.as_str().to_owned(),
         started_at: millis(assignment.started_at),
     }
@@ -91,8 +90,8 @@ pub(super) fn names(labels: &Labels) -> Vec<String> {
         .collect()
 }
 
-pub fn wire_issue(issue: &Issue) -> wire::Issue {
-    wire::Issue {
+pub fn wire_issue(issue: &Issue) -> nessa_contract_work::shapes::Issue {
+    nessa_contract_work::shapes::Issue {
         issue_id: issue.id.as_str().to_owned(),
         number: u64::from(issue.number.get()),
         project_id: issue.project.as_str().to_owned(),
@@ -120,8 +119,8 @@ pub fn wire_issue(issue: &Issue) -> wire::Issue {
     }
 }
 
-pub fn wire_card(issue: &Issue) -> wire::IssueCard {
-    wire::IssueCard {
+pub fn wire_card(issue: &Issue) -> nessa_contract_work::shapes::IssueCard {
+    nessa_contract_work::shapes::IssueCard {
         issue_id: issue.id.as_str().to_owned(),
         number: u64::from(issue.number.get()),
         project_id: issue.project.as_str().to_owned(),
@@ -148,8 +147,8 @@ pub fn wire_card(issue: &Issue) -> wire::IssueCard {
     }
 }
 
-pub fn wire_cursor(cursor: &IssueCursor) -> wire::IssueCursor {
-    wire::IssueCursor {
+pub fn wire_cursor(cursor: &IssueCursor) -> nessa_contract_work::shapes::IssueCursor {
+    nessa_contract_work::shapes::IssueCursor {
         incarnation: cursor.incarnation.clone(),
         change_seq: cursor.change_seq,
     }

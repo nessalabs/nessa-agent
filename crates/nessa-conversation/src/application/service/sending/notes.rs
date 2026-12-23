@@ -38,7 +38,7 @@ impl ConversationService {
     /// Bind the share grants a waiting note's author is checked against
     /// before a turn takes it (row J23). A second bind is ignored.
     pub fn bind_note_authors(&self, grants: Arc<dyn ShareGrants>) {
-        let _ = self.inner.note_authors.set(grants);
+        let _ = self.inner.sending.note_authors.set(grants);
     }
 
     /// The verdict on each note waiting in `live`'s committed records for a
@@ -82,7 +82,7 @@ impl ConversationService {
                 .collect(),
             revoked: Vec::new(),
         };
-        let Some(grants) = self.inner.note_authors.get() else {
+        let Some(grants) = self.inner.sending.note_authors.get() else {
             return owners_only();
         };
         note_candidates(

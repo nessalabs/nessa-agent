@@ -198,14 +198,6 @@ pub fn request_message(
     message
 }
 
-pub fn valid_nonce(nonce: &str) -> bool {
-    !nonce.is_empty()
-        && nonce.len() <= NONCE_BYTES_MAX
-        && nonce
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct IntroductionMessage<'a> {
     pub native_key: [u8; 32],

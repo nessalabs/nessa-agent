@@ -1,18 +1,8 @@
-/**
- * Real servers' apps, through the gateway (#384): for each MCP server a
- * conversation's view names with a UI, one app plugin (`mcp:` its name) is
- * registered while the window runs, its server port over `client.mcpApps`
- * (`mcp-app-server.ts`), its conversation's too (`app-messages.ts`, #390),
- * and its calls read from the views (`app-calls.ts`).
- * The workspace's gateway source (#248) hands each view's tools to `observe`,
- * as it makes the transcript's widget parts from them, and a deleted
- * conversation to `forget`.
- */
-import type { McpAppsApi } from "@nessa/client/internal"
 import type { DesktopWidgetRegistry } from "../../../ui/plugin"
 import type { McpAppPorts } from "../../application/ports"
 import { appPluginId } from "../../model/app-ref"
 import { appPlugin } from "../../ui/app-plugin"
+import type { AppGateway } from "./app-gateway"
 import { gatewayAppCalls, type AppCallsView } from "./app-calls"
 import { lazyServerPorts } from "./lazy-server-ports"
 
@@ -31,12 +21,12 @@ export interface GatewayApps {
 
 export function gatewayApps(options: {
   readonly registry: DesktopWidgetRegistry
-  readonly mcpApps: McpAppsApi
+  readonly gateway: AppGateway
   readonly ports: SharedAppPorts
 }): GatewayApps {
   const calls = gatewayAppCalls()
   const { server, conversation } = lazyServerPorts(
-    options.mcpApps,
+    options.gateway,
     options.ports.timers,
     options.ports.newId,
   )

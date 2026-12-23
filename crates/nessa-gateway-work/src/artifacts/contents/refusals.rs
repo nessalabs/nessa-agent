@@ -1,9 +1,9 @@
-use nessa_gateway_frame::Refused;
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::methods::{
+use nessa_contract_work::methods::{
     ArtifactCommentError, ArtifactCommentsError, ArtifactGetError, ArtifactRepliesError,
     ArtifactReplyError, ArtifactResolveError, ArtifactReviseError, ArtifactVersionsError,
 };
+use nessa_gateway_frame::Refused;
+use nessa_product_values::SharedRefusal;
 
 use super::super::malformed;
 use super::{Closed, ContentRule, Failed};

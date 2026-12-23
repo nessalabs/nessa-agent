@@ -6,11 +6,11 @@ use crate::outbox::{
 };
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
-use nessa_protocol::product::generated::{
+use nessa_contract_sessions::shapes::{
     ConversationCommandOperation, ConversationCommandOutcome, ConversationCommandStage,
     ConversationDisposition, ConversationReceipt, ConversationReceiptResult,
 };
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 
 fn intent() -> PhoneIntent {
     let image = PhoneImage::new(

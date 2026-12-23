@@ -11,15 +11,15 @@ use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::{ArtifactId, ArtifactName};
 use nessa_artifacts::application::{Arranged, Artifact};
 use nessa_artifacts::domain::Place;
+use nessa_contract_work::methods::{
+    ArtifactChats, ArtifactCreate, ArtifactDelete, ArtifactLibrary, ArtifactLink, ArtifactMove,
+    ArtifactOpened, ArtifactRename, ArtifactUnlink,
+};
 use nessa_conversation::application::{
     ArtifactChatsPage, ArtifactReach, ConversationCaller, LibraryAsk, LibraryChange, LibraryPage,
 };
 use nessa_gateway_frame::{Caller, Refused, Routes};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::methods::{
-    ArtifactChats, ArtifactCreate, ArtifactDelete, ArtifactLibrary, ArtifactLink, ArtifactMove,
-    ArtifactOpened, ArtifactRename, ArtifactUnlink,
-};
 use nessa_session_view::domain::ConversationId;
 
 use crate::folders::LibraryDoor;

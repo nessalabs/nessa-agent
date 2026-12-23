@@ -1,5 +1,5 @@
 use nessa_gateway_frame::{AdmittedAs, Caller};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_session_view::domain::ConversationId;
 
 use super::read_access::admit_command_target;

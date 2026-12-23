@@ -1037,7 +1037,7 @@ export const screens = [
       "src/desktop/seeded-window.ts",
       "src/desktop/workspace/ui/transcript/message.tsx",
       "src/desktop/workspace/ui/transcript/chat-pill.css",
-      "src/desktop/workspace/model/named-file-nudge.ts",
+      "src/conversation/model/named-file-nudge.ts",
       "nessa-ui-revision",
     ],
   },
@@ -1409,7 +1409,9 @@ export const screens = [
     size: { width: 700, height: 800 },
     open: async (page) => {
       await page.locator('[data-setting="auto-pick"] [data-choice-trigger]').click()
-      await page.getByRole("menuitemradio", { name: "On", exact: true }).click()
+      await page
+        .getByRole("menuitemradio", { name: "Pick after a wait", exact: true })
+        .click()
       await page.getByText("Acme missed this change.").first().waitFor()
     },
     sources: [
@@ -2264,7 +2266,7 @@ export const screens = [
     size: { width: 1440, height: 900 },
     open: async (page) => {
       await page.locator('[data-nessa-cloud="sign-in"]').click()
-      await page.locator('[data-nessa-cloud-provider="google"]').click()
+      await page.locator('[data-nessa-cloud="continue"]').click()
       await page.locator('[data-nessa-cloud="waiting"]').waitFor()
     },
     sources: ["src/desktop/settings/ui/nessa-cloud-sign-in-dialog.tsx"],

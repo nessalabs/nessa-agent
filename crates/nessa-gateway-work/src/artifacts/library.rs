@@ -1,6 +1,17 @@
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::ArtifactSource;
 use nessa_artifacts::{application::LibraryPlace, domain::FolderId};
+use nessa_contract_work::methods::{
+    ArtifactChats, ArtifactChatsError, ArtifactLibrary, ArtifactLibraryError,
+};
+use nessa_contract_work::{
+    limits::{DEFAULT_LIBRARY_PAGE, LIBRARY_PAGE_BYTES, MAX_LIBRARY_PAGE, MAX_LIBRARY_QUERY_CHARS},
+    shapes::{
+        ArtifactChat, ArtifactChatsParams, ArtifactChatsResult, ArtifactLibraryCursor,
+        ArtifactLibraryParams, ArtifactLibraryResult, ArtifactLibraryRow, ArtifactLibrarySort,
+        ArtifactReach,
+    },
+};
 use nessa_conversation::application::{
     ArtifactChatRow, ArtifactKind as Kind, LibraryAsk, LibraryCursor, LibraryPage, LibraryReach,
     LibraryRow, LibrarySort,
@@ -8,16 +19,8 @@ use nessa_conversation::application::{
 use nessa_conversation::domain::ChannelId;
 use nessa_conversation::library_wire::{kind_told, place_told};
 use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::shapes::{ArtifactActorKind, ArtifactKind};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
-    ArtifactActorKind, ArtifactChat, ArtifactChatsParams, ArtifactChatsResult, ArtifactKind,
-    ArtifactLibraryCursor, ArtifactLibraryParams, ArtifactLibraryResult, ArtifactLibraryRow,
-    ArtifactLibrarySort, ArtifactReach, DEFAULT_LIBRARY_PAGE, LIBRARY_PAGE_BYTES, MAX_LIBRARY_PAGE,
-    MAX_LIBRARY_QUERY_CHARS,
-};
-use nessa_protocol::product::methods::{
-    ArtifactChats, ArtifactChatsError, ArtifactLibrary, ArtifactLibraryError,
-};
 use nessa_types::app_identity::ExtensionAppId;
 
 use super::refusals::unread;
@@ -176,6 +179,7 @@ fn wire_row(sort: LibrarySort, row: LibraryRow) -> ArtifactLibraryRow {
         conversation_id: row.conversation.map(|chat| chat.to_string()),
         artifact_id: row.artifact.id.to_string(),
         name: row.artifact.name.as_str().to_owned(),
+        title: row.artifact.title.map(|title| title.as_str().to_owned()),
         mime_type: row.artifact.file.media_type().as_str().to_owned(),
         kind: kind_told(row.kind),
         size: row.artifact.file.size(),

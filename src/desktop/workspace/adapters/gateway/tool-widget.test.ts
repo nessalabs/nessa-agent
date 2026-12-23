@@ -1,4 +1,4 @@
-import type { ConversationTool, McpAppsApi } from "@nessa/client/internal"
+import type { ConversationTool } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import { createWidgetRegistry, gatewayApps, type WidgetPlugin } from "../../../widgets"
 import { gatewayToolWidget } from "./tool-widget"
@@ -57,7 +57,7 @@ describe("a gateway tool call as a widget part", () => {
     const registry = createWidgetRegistry<WidgetPlugin>([])
     gatewayApps({
       registry,
-      mcpApps: {} as McpAppsApi,
+      gateway: {} as Parameters<typeof gatewayApps>[0]["gateway"],
       ports: {
         timers: { after: () => () => {} },
         newId: () => crypto.randomUUID(),

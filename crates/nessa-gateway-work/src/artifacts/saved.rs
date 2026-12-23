@@ -2,6 +2,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_artifacts::application::Written;
+use nessa_contract_work::methods::{ArtifactSave, ArtifactSaveError};
+use nessa_contract_work::shapes::{ArtifactSaveParams, ArtifactSaveResult};
 use nessa_conversation::application::{
     AppArtifactSave, ConversationCaller, ConversationError, ConversationService,
     RequestedConversation,
@@ -9,8 +11,6 @@ use nessa_conversation::application::{
 use nessa_conversation::domain::ChannelId;
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused, Routes};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{ArtifactSaveParams, ArtifactSaveResult};
-use nessa_protocol::product::methods::{ArtifactSave, ArtifactSaveError};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;

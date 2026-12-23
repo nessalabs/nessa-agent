@@ -32,52 +32,61 @@ use nessa_agent_ports::agent_execution::{
 use nessa_auth::application::ports::AccessSnapshot;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
 use nessa_auth::domain::{GroupId, MembershipRole, OwnerRef, PrincipalId, Resource};
-use nessa_conversation::artifact_wire::{artifact_people, name_artifacts};
-use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
-use nessa_projection::CommittedCursor;
-use nessa_protocol::product::generated::{
-    ApprovalMode as WireApprovalMode, ApprovalModeChoice, ConversationAnswerParams,
-    ConversationAnswerQuestionParams, ConversationCancelParams, ConversationCloseParams,
-    ConversationCommandOperation, ConversationCommandOutcome, ConversationCommandReceipt,
-    ConversationCommandStage, ConversationCreateParams, ConversationCreateResult,
-    ConversationDecisionsParams, ConversationDecisionsResult, ConversationForkParams,
-    ConversationListParams, ConversationListResult, ConversationMutationResult,
-    ConversationObserveCursor, ConversationObserveParams, ConversationObserveResult,
-    ConversationPauseAutoPickParams, ConversationPauseAutoPickResult,
-    ConversationPermissionAnswerErrorDetails, ConversationPermissionReviewParams,
-    ConversationPermissionReviewResult, ConversationPermissionSelectionState,
-    ConversationPlanProgress, ConversationQuestionReviewParams, ConversationQuestionReviewResult,
-    ConversationReadAttachmentParams, ConversationReadEarlierParams, ConversationReadParams,
-    ConversationReadTranscriptParams, ConversationReceiptParams, ConversationReceiptResult,
-    ConversationRemoveParams, ConversationReorderParams, ConversationResetSandboxParams,
-    ConversationResetSandboxResult, ConversationSandbox, ConversationSearchTranscriptParams,
-    ConversationSelectionErrorDetails, ConversationSelectionOutcome, ConversationSendParams,
-    ConversationSetApprovalModeParams, ConversationSetApprovalModeResult,
-    ConversationSetModelParams, ConversationSetModelResult, ConversationSetProfileParams,
+use nessa_contract_desk::shapes::{
     ConversationSetUsageLimitAutoContinueParams, ConversationSetUsageLimitAutoContinueResult,
-    ConversationStartFreshParams, ConversationStopParams, ConversationSummary,
-    ConversationSwitchAgentParams, ConversationSwitchAgentResult,
-    ConversationView as WireConversationView, DecisionAgentGuess, DecisionChangeNote,
-    DecisionDayBucket, DecisionExplainParams, DecisionExplainResult, DecisionForgetNoteParams,
-    DecisionForgetNoteResult, DecisionHelperAnswered, DecisionHelperFlags, DecisionHelperNote,
-    DecisionHelperQueueParams, DecisionHelperQueueResult, DecisionHelperReturn,
-    DecisionHelperSettingsParams, DecisionHelperSettingsState, DecisionLogParams,
-    DecisionLogResult, DecisionLogRow, DecisionOverviewParams, DecisionOverviewResult,
-    DecisionOverviewTotals, DecisionProjectSummary, DecisionRecentActor, DecisionRecentRow,
-    DecisionRuleQuestion, DecisionSetHelperParams, DecisionSetHelperResult,
-    DecisionShowAnywayParams, DecisionShowAnywayResult, ModelChangeEffect, OwnerAsk,
-    OwnerAskAccess, OwnerAskChoice, OwnerAskRuleRef, OwnerDecision, OwnerDecisionOutcome,
-    OwnerDecisionState, ProjectRuleHistoryEntry, ProjectRuleProposal, ProjectRuleRecord,
-    ProjectRuleSource, ProjectRulesParams, ProjectRulesResult, RuleChangeAction, RuleChangeParams,
-    RuleChangeResult, MAX_REVIEW_RANGE_BYTES,
 };
-use nessa_protocol::product::generated::{
+use nessa_contract_sessions::shapes::{
     ConversationMessageDelivery, ConversationMessageParams, ConversationMessageReceipt,
     ConversationMessageRetiredReason, ConversationMessageState, ConversationMessageStatusParams,
-    ConversationMessageStatusResult, OwnerAskAssumption, WorkOwner,
+    ConversationMessageStatusResult,
 };
+use nessa_contract_sessions::{
+    limits::MAX_REVIEW_RANGE_BYTES,
+    shapes::{
+        ConversationAnswerParams, ConversationAnswerQuestionParams, ConversationCancelParams,
+        ConversationCloseParams, ConversationCommandOperation, ConversationCommandOutcome,
+        ConversationCommandReceipt, ConversationCommandStage, ConversationCreateParams,
+        ConversationCreateResult, ConversationDecisionsParams, ConversationDecisionsResult,
+        ConversationForkParams, ConversationListParams, ConversationListResult,
+        ConversationObserveCursor, ConversationObserveParams, ConversationObserveResult,
+        ConversationPauseAutoPickParams, ConversationPauseAutoPickResult,
+        ConversationPermissionAnswerErrorDetails, ConversationPermissionReviewParams,
+        ConversationPermissionReviewResult, ConversationPermissionSelectionState,
+        ConversationQuestionReviewParams, ConversationQuestionReviewResult,
+        ConversationReadAttachmentParams, ConversationReadEarlierParams, ConversationReadParams,
+        ConversationReadTranscriptParams, ConversationReceiptParams, ConversationReceiptResult,
+        ConversationRemoveParams, ConversationReorderParams, ConversationResetSandboxParams,
+        ConversationResetSandboxResult, ConversationSandbox, ConversationSearchTranscriptParams,
+        ConversationSelectionErrorDetails, ConversationSelectionOutcome, ConversationSendParams,
+        ConversationSetApprovalModeParams, ConversationSetApprovalModeResult,
+        ConversationSetModelParams, ConversationSetModelResult, ConversationSetProfileParams,
+        ConversationStartFreshParams, ConversationStopParams, ConversationSwitchAgentParams,
+        ConversationSwitchAgentResult, ConversationView as WireConversationView,
+        DecisionAgentGuess, DecisionChangeNote, DecisionDayBucket, DecisionExplainParams,
+        DecisionExplainResult, DecisionForgetNoteParams, DecisionForgetNoteResult,
+        DecisionHelperAnswered, DecisionHelperFlags, DecisionHelperNote, DecisionHelperQueueParams,
+        DecisionHelperQueueResult, DecisionHelperReturn, DecisionHelperSettingsParams,
+        DecisionHelperSettingsState, DecisionLogParams, DecisionLogResult, DecisionLogRow,
+        DecisionOverviewParams, DecisionOverviewResult, DecisionOverviewTotals,
+        DecisionProjectSummary, DecisionRecentActor, DecisionRecentRow, DecisionRuleQuestion,
+        DecisionSetHelperParams, DecisionSetHelperResult, DecisionShowAnywayParams,
+        DecisionShowAnywayResult, ModelChangeEffect, OwnerDecision, OwnerDecisionOutcome,
+        OwnerDecisionState, ProjectRuleHistoryEntry, ProjectRuleProposal, ProjectRuleRecord,
+        ProjectRuleSource, ProjectRulesParams, ProjectRulesResult, RuleChangeAction,
+        RuleChangeParams, RuleChangeResult,
+    },
+};
+use nessa_conversation::artifact_wire::{artifact_people, name_artifacts};
+use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
+use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::{
+    ApprovalMode as WireApprovalMode, ApprovalModeChoice, ConversationMutationResult,
+    ConversationPlanProgress, ConversationSummary, OwnerAsk, OwnerAskAccess, OwnerAskChoice,
+    OwnerAskRuleRef,
+};
+use nessa_product_values::shapes::{OwnerAskAssumption, WorkOwner};
+use nessa_projection::CommittedCursor;
 use nessa_protocol::product::passive_read::decimal_u64;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame, MAX_PAYLOAD_BYTES};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{
@@ -316,7 +325,7 @@ async fn answer(
                 ))
             }
             "conversation.whoami" => {
-                let params = params!(nessa_protocol::product::generated::ConversationWhoamiParams);
+                let params = params!(nessa_contract_sessions::shapes::ConversationWhoamiParams);
                 let id = conversation_id(&params.conversation_id)?;
                 if let Err(code) = super::read_access::admit_conversation(state, session, &id).await
                 {
@@ -1646,7 +1655,7 @@ async fn person_names<'a>(
 /// `you` on the notes `reader` left; a note whose author `names` does not
 /// hold carries no name.
 fn name_notes(
-    notes: &mut [nessa_protocol::product::generated::ConversationNote],
+    notes: &mut [nessa_contract_sessions::shapes::ConversationNote],
     names: &std::collections::BTreeMap<PrincipalId, nessa_auth::domain::PersonName>,
     reader: &PrincipalId,
 ) {
@@ -1923,7 +1932,7 @@ fn approval_mode(mode: WireApprovalMode) -> ConversationApprovalMode {
     }
 }
 fn submitted_artifact(
-    artifact: Option<&nessa_protocol::product::generated::ConversationArtifactReference>,
+    artifact: Option<&nessa_contract_sessions::shapes::ConversationArtifactReference>,
 ) -> Option<SubmittedArtifact> {
     artifact.map(|artifact| SubmittedArtifact {
         artifact: artifact.artifact_id.clone(),
@@ -2161,7 +2170,7 @@ fn earlier_bounds(
 
 /// A point in a conversation's history, as a reader names it.
 fn point(
-    value: nessa_protocol::product::generated::ConversationPoint,
+    value: nessa_contract_sessions::shapes::ConversationPoint,
 ) -> Result<ConversationPoint, ConversationError> {
     let place = |value: u64| usize::try_from(value).map_err(|_| ConversationError::InvalidInput);
     Ok(ConversationPoint {
@@ -2502,12 +2511,12 @@ pub(super) fn wire_summary(
 /// The questions a row lists, on the wire only when there are some.
 fn wire_questions(
     questions: Vec<nessa_session_view::view::ConversationQuestionEntry>,
-) -> Option<Vec<nessa_protocol::product::generated::ConversationQuestionEntry>> {
+) -> Option<Vec<nessa_product_values::shapes::ConversationQuestionEntry>> {
     (!questions.is_empty()).then(|| {
         questions
             .into_iter()
             .map(
-                |entry| nessa_protocol::product::generated::ConversationQuestionEntry {
+                |entry| nessa_product_values::shapes::ConversationQuestionEntry {
                     question: entry.question,
                     message: entry.message,
                 },
@@ -2870,9 +2879,9 @@ fn wire_helper_settings(helper: StoredHelperSettings) -> DecisionHelperSettingsS
 }
 
 fn parse_helper_change(
-    change: nessa_protocol::product::generated::DecisionHelperChange,
+    change: nessa_contract_sessions::shapes::DecisionHelperChange,
 ) -> Result<HelperSettingsChange, ConversationError> {
-    let nessa_protocol::product::generated::DecisionHelperChange {
+    let nessa_contract_sessions::shapes::DecisionHelperChange {
         kind,
         key,
         value,
@@ -3636,7 +3645,7 @@ mod wire_observe_room;
 #[cfg(test)]
 mod sent_from {
     use super::submitted_message;
-    use nessa_protocol::product::generated::ConversationSendParams;
+    use nessa_contract_sessions::shapes::ConversationSendParams;
 
     fn params(spoken: Option<bool>) -> ConversationSendParams {
         serde_json::from_value(serde_json::json!({
@@ -3704,10 +3713,11 @@ mod sent_from {
 mod note_names {
     use super::{artifact_people, name_artifacts, name_notes};
     use nessa_auth::domain::{PersonName, PrincipalId};
-    use nessa_protocol::product::generated::{
-        ConversationArtifact, ConversationMessageDelivery, ConversationMessageState,
-        ConversationNote, ConversationNoteAuthor, ConversationNoteAuthorKind,
+    use nessa_contract_sessions::shapes::{
+        ConversationMessageDelivery, ConversationMessageState, ConversationNote,
+        ConversationNoteAuthor, ConversationNoteAuthorKind,
     };
+    use nessa_product_values::shapes::ConversationArtifact;
     use std::collections::BTreeMap;
 
     fn note(person: Option<&str>, stale: Option<&str>) -> ConversationNote {
@@ -3808,11 +3818,10 @@ mod decision_frame_fit {
     use crate::conversation::application::{
         DecisionLogEntry, DecisionLogPageResult, StoredDecisionLogRow,
     };
-    use nessa_protocol::product::generated::{
-        product_event, DecisionDayBucket, DecisionOverviewResult, DecisionOverviewTotals,
-        DecisionProjectSummary, DecisionRecentActor, DecisionRecentRow, ProjectRuleHistoryEntry,
-        ProjectRuleProposal, ProjectRuleRecord, ProjectRuleSource, ProjectRulesResult,
-        RuleChangeResult, RuleChanged,
+    use nessa_contract_sessions::shapes::{
+        DecisionDayBucket, DecisionOverviewResult, DecisionOverviewTotals, DecisionProjectSummary,
+        DecisionRecentActor, DecisionRecentRow, ProjectRuleHistoryEntry, ProjectRuleProposal,
+        ProjectRuleRecord, ProjectRuleSource, ProjectRulesResult, RuleChangeResult, RuleChanged,
     };
     use nessa_protocol::protocol::{EventFrame, OutgoingMessage, MAX_PAYLOAD_BYTES};
     use nessa_session_view::domain::ConversationId;
@@ -4656,7 +4665,7 @@ mod decision_frame_fit {
     #[test]
     fn rule_changed_push_event_stays_bounded_within_frame() {
         let worst_event = EventFrame::push(
-            product_event::RULE_CHANGED,
+            nessa_contract_sessions::events::RULE_CHANGED,
             &RuleChanged {
                 project_id: "\"".repeat(128),
                 rule_id: Some("\"".repeat(64)),

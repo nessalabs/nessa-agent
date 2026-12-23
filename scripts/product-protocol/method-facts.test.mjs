@@ -17,6 +17,7 @@ import {
   sharedErrorFields,
 } from "./method-types.mjs"
 import { productOutputs } from "./outputs.mjs"
+import { publishedMethodTypes } from "./published-contract.mjs"
 import { commonTimeLimits, ownedTimeLimits } from "./time-limits.mjs"
 
 const at = (path) => new URL(`../../${path}`, import.meta.url)
@@ -46,7 +47,7 @@ const real = {
 }
 const facts = methodFacts(real)
 
-const METHODS_WITHOUT_LISTED_ERRORS = 337
+const METHODS_WITHOUT_LISTED_ERRORS = 334
 const CHANGES_WITHOUT_REQUEST_ID = 169
 
 const small = (fact, { hint, name = "things.rename", requestId = {} } = {}) =>
@@ -263,7 +264,7 @@ test("[CONTRACT-018|test|only-its-own-codes] a method lists codes of its handler
 })
 
 test("[CONTRACT-018|test|both-sides-have-the-codes] Rust and TypeScript name exactly the listed codes", () => {
-  const rust = read(productOutputs.rustMethods)
+  const rust = publishedMethodTypes()
   const map = read(productOutputs.methodMap)
   const codesIn = (text) => [...text.matchAll(/"([a-z0-9_]+)"/g)].map(([, code]) => code)
   const listed = Object.keys(facts).filter((method) => facts[method].errors)
@@ -289,11 +290,9 @@ test("[CONTRACT-018|test|no-codes-of-its-own] an empty list is a type without va
   const rust = rustMethodTypes({
     methods: { "a.b": { params: null, result: null, lane: "requests", grant: null } },
     facts: { "a.b": { changes: false, errors: [] } },
-    defs: real.defs,
-    sharedEnums: new Set(),
-    externalTypes: {},
-    errorTable: {},
+    enums: { "a.b": [] },
     errorDetails: {},
+    path: (name) => `dto::${name}`,
   })
   assert.match(rust, /pub enum ABError \{ {2}\}/)
   assert.match(rust, /type Error = ABError;/)
@@ -325,11 +324,9 @@ test("[CONTRACT-018|test|two-codes-one-name] codes that read the same in Rust ar
     rustMethodTypes({
       methods: { "a.b": { params: null, result: null, lane: "requests", grant: null } },
       facts: { "a.b": { changes: false, errors } },
-      defs,
-      sharedEnums: new Set(),
-      externalTypes: {},
-      errorTable: {},
+      enums: { "a.b": [] },
       errorDetails: {},
+      path: (name) => `dto::${name}`,
     })
   assert.match(types(["a_1", "a_2"]), /pub enum ABError \{ A1,A2 \}/)
   assert.throws(() => types(["a_1", "a1"]), /same Rust name/)
@@ -380,7 +377,7 @@ test("[CONTRACT-017|test|details-are-declared] details of a shared refusal are a
 })
 
 test("[CONTRACT-021|test|what-a-code-says-is-in-its-type] a method's own refusal says what the table names", () => {
-  const rust = read(productOutputs.rustMethods)
+  const rust = publishedMethodTypes()
   const { errorDetails } = json("method-facts.json")
   const variants = (method) => {
     const type = `${methodTypeName(method)}Error`
@@ -388,7 +385,8 @@ test("[CONTRACT-021|test|what-a-code-says-is-in-its-type] a method's own refusal
   }
   for (const [key, { shape, always }] of Object.entries(errorDetails)) {
     const [code, of] = key.split(".").reverse()
-    const holds = always ? `(dto::${shape})` : `(Option<dto::${shape}>)`
+    const path = `(?:nessa_product_values::)?shapes::${shape}`
+    const holds = always ? path : `Option<${path}>`
     const giving = Object.keys(facts).filter(
       (method) =>
         facts[method].errors?.includes(code) &&
@@ -398,16 +396,18 @@ test("[CONTRACT-021|test|what-a-code-says-is-in-its-type] a method's own refusal
     )
     assert.ok(giving.length > 0, key)
     for (const method of giving)
-      assert.ok(
-        variants(method).includes(
-          `${methodTypeName(code.replaceAll("_", "."))}${holds},`,
-        ),
+      assert.match(
+        variants(method),
+        new RegExp(`${methodTypeName(code.replaceAll("_", "."))}\\(${holds}\\),`),
         `${method} ${code}`,
       )
   }
 })
 
-const typesOf = (errorDetails, errorTable = { AErrorCode: ["a."], BErrorCode: ["b."] }) =>
+const typesOf = (
+  errorDetails,
+  enums = { "a.x": ["AErrorCode"], "b.x": ["BErrorCode"] },
+) =>
   rustMethodTypes({
     methods: Object.fromEntries(
       ["a.x", "b.x"].map((name) => [
@@ -419,11 +419,9 @@ const typesOf = (errorDetails, errorTable = { AErrorCode: ["a."], BErrorCode: ["
       "a.x": { changes: true, errors: ["held", "gone"] },
       "b.x": { changes: true, errors: ["held"] },
     },
-    defs: { AErrorCode: { enum: ["held", "gone"] }, BErrorCode: { enum: ["held"] } },
-    sharedEnums: new Set(),
-    externalTypes: {},
-    errorTable,
+    enums,
     errorDetails,
+    path: (name) => `dto::${name}`,
   })
 
 test("[CONTRACT-021|test|details-may-be-missing] a refusal that cannot always say it holds an option", () => {
@@ -455,7 +453,7 @@ test("[CONTRACT-021|test|one-code-of-two-enums] an entry that names its enum is 
     () =>
       typesOf(
         { "AErrorCode.held": said, "BErrorCode.held": said },
-        { AErrorCode: ["a.x"], BErrorCode: ["a.x"] },
+        { "a.x": ["AErrorCode", "BErrorCode"], "b.x": [] },
       ),
     /are for one method/,
   )
@@ -476,10 +474,6 @@ test("[CONTRACT-021|test|details-are-flat] details hold no other shape and are g
   const holding = ($ref) => ({ Why: { properties: { of: { items: { $ref } } } } })
   assert.ok(details(holding("#/$defs/Word")))
   assert.throws(() => details(holding("#/$defs/Inner")), /holds Inner/)
-  assert.throws(
-    () => details({ Why: { properties: {}, "x-rust-type": "Why" } }),
-    /written by hand/,
-  )
 })
 
 test("[CONTRACT-021|test|details-of-a-code-nobody-gives-are-refused] details name a code and a shape", () => {

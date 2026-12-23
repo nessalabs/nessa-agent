@@ -2,12 +2,14 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_contract_sessions::methods::ConversationDelete;
+use nessa_contract_sessions::shapes::ConversationDeleteParams;
 use nessa_gateway_frame::testing::owner;
 use nessa_gateway_frame::{Handle, Refused};
 use nessa_gateway_sessions::{ChatDoor, Opened, SessionsArea, Shut};
 use nessa_gateway_work::mcp_apps::{AppCalls, McpAppsArea, ServiceAppCalls};
-use nessa_protocol::product::generated::{ConversationDeleteParams, ConversationMutationResult};
-use nessa_protocol::product::methods::{ConversationDelete, UnlistedCode};
+use nessa_product_values::shapes::ConversationMutationResult;
+use nessa_product_values::UnlistedCode;
 
 use super::*;
 use crate::conversation::application::PermissionRuleCatalog;

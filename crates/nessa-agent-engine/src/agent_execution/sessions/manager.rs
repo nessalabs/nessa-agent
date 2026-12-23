@@ -13,7 +13,7 @@ use super::{
     SessionSaveUnit, SessionSnapshot, SessionStorage, SessionStorageLease, StorageError,
     StorageFuture, SubmissionAcknowledgement,
 };
-use crate::agent_execution::agents::OwnedCleanupScope;
+use crate::agent_execution::agents::{MessageRecord, OwnedCleanupScope};
 use crate::agent_execution::{
     agents::AgentError,
     caller_wake::{contain_caller_wake, CallerWaiter},
@@ -30,6 +30,7 @@ use crate::agent_execution::{
     },
     tools::ToolReviewInput,
 };
+use nessa_agent_core::fate::Applied;
 use nessa_agent_domain::agent_execution::{
     executions::{
         ExecutionId, ExecutionOutcome, Initiation, InvocationKind, InvocationStage, QueueMutation,
@@ -40,6 +41,7 @@ use nessa_agent_domain::agent_execution::{
     sessions::SessionId,
 };
 use nessa_agent_ports::{
+    agent_execution::agents::{saved_resumption::resumed_turn_id, saved_turns},
     host_context::{carried, HostContext, NoHostContext},
     runner::checked_load,
 };
@@ -55,7 +57,7 @@ use std::{
     task::Poll,
     time::Duration,
 };
-use tokio::sync::Mutex;
+use tokio::sync::{watch, Mutex};
 use uuid::Uuid;
 
 pub(crate) struct AttachmentOpenError {
@@ -192,6 +194,16 @@ pub(crate) struct NoteIntake {
     pub(crate) takes_notes: bool,
 }
 
+/// What a session holds of one turn.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Held {
+    /// Whether anything of it was seen, or it goes on under another id.
+    pub(crate) began: bool,
+    /// The budgets it was admitted with.
+    pub(crate) estimated_input_tokens: u64,
+    pub(crate) reserved_output_tokens: u32,
+}
+
 /// Owns the local conversation key, its exclusive storage lease, and saved evidence.
 /// Provider-private model/tool state is restored by the selected provider.
 /// Opening acquires storage access; attaching this manager to an Agent loads and
@@ -245,6 +257,7 @@ pub struct SessionManager {
     handoff: std::sync::Mutex<Option<HandoffIntent>>,
     expected: std::sync::Mutex<Option<ExpectedHandoff>>,
     shown_artifacts: std::sync::OnceLock<Arc<dyn ShownArtifacts>>,
+    tasks: watch::Sender<()>,
 }
 /// The handoff selected for the next fresh native-session attachment.
 ///
@@ -408,6 +421,7 @@ impl SessionManager {
             id,
             message_commit_clock,
             host: Arc::new(NoHostContext),
+            tasks: watch::Sender::new(()),
             storage_lease: Arc::from(storage_lease),
             evidence: Arc::new(Mutex::new(Evidence::default())),
             dispatched: RwLock::new(HashMap::new()),
@@ -522,7 +536,21 @@ impl SessionManager {
     }
     /// `work`, to be run in a task of its own, with what the caller holds now.
     pub(crate) fn carried<Work: Future>(&self, work: Work) -> impl Future<Output = Work::Output> {
-        carried(self.host.current(), work)
+        self.tracked(carried(self.host.current(), work))
+    }
+    /// `work`, to be run in a task of its own that [`Self::tasks_ended`] waits for.
+    pub(crate) fn tracked<Work: Future>(&self, work: Work) -> impl Future<Output = Work::Output> {
+        let running = self.tasks.subscribe();
+        async move {
+            let output = work.await;
+            drop(running);
+            output
+        }
+    }
+    /// Wait until none of the tasks started for this session is left, so that
+    /// only its handles keep the storage lease. Not to be called in such a task.
+    pub(crate) async fn tasks_ended(&self) {
+        self.tasks.closed().await;
     }
     /// Start `work` for the caller in a task of its own.
     pub(crate) fn start<Work>(&self, work: Work) -> tokio::task::JoinHandle<Work::Output>
@@ -1555,6 +1583,36 @@ impl SessionManager {
             .enumerate()
             .filter_map(|(index, record)| pick(index, record, &saved))
             .collect()
+    }
+    /// What became of the message `id`, as the session's state and its last save
+    /// tell it. Where the two differ, a restart may read either: it may have been
+    /// applied, and it is owed when either one owes it.
+    pub(crate) async fn message_record(&self, id: &ExecutionId) -> Option<MessageRecord> {
+        let mut evidence = self.evidence.lock().await;
+        let observed = saved_turns::message_record(evidence.observed()?, id)?;
+        let saved = evidence
+            .read_committed(|snapshot| saved_turns::message_record(snapshot, id))
+            .flatten();
+        Some(match saved {
+            Some(saved) if saved == observed => observed,
+            saved => MessageRecord {
+                applied: Applied::Unknown,
+                owed: observed.owed || saved.is_none_or(|saved| saved.owed),
+                ran: observed.ran || saved.is_some_and(|saved| saved.ran),
+                stopped_itself: observed.stopped_itself,
+            },
+        })
+    }
+    /// What the session holds of the turn `id`, saved or not.
+    pub(crate) async fn held(&self, id: &ExecutionId) -> Option<Held> {
+        let evidence = self.evidence.lock().await;
+        let (_, record) = evidence.invocation(id)?;
+        let history = evidence.observed().map_or(&[][..], |it| &it.invocations);
+        Some(Held {
+            began: !record.events.is_empty() || resumed_turn_id(history, id).is_some(),
+            estimated_input_tokens: record.request.estimated_input_tokens,
+            reserved_output_tokens: record.request.reserved_output_tokens,
+        })
     }
     pub(crate) async fn submission(&self, id: &ExecutionId) -> Option<InvocationRecord> {
         self.evidence

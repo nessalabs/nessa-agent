@@ -3,14 +3,15 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth::application::group_admin::{GroupAdmin, OwnerReach, ReachedGroup, ReachingPerson};
 use nessa_auth::domain::{OwnerRef, PrincipalId};
-use nessa_gateway_frame::{fit, Caller, Handle, Refused, Routes};
-use nessa_product_values::{NoParams, SharedRefusal};
-use nessa_protocol::product::generated::{
-    OwnerChoice, OwnerChoicesResult, OwnerPeopleParams, OwnerPeopleResult, OwnerPerson, WorkOwner,
-};
-use nessa_protocol::product::methods::{
+use nessa_contract_people::methods::{
     OwnerChoices, OwnerChoicesError, OwnerPeople, OwnerPeopleError,
 };
+use nessa_contract_people::shapes::{
+    OwnerChoice, OwnerChoicesResult, OwnerPeopleParams, OwnerPeopleResult, OwnerPerson,
+};
+use nessa_gateway_frame::{fit, Caller, Handle, Refused, Routes};
+use nessa_product_values::shapes::WorkOwner;
+use nessa_product_values::{NoParams, SharedRefusal};
 
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 

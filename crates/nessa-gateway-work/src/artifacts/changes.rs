@@ -2,19 +2,20 @@ use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::ArtifactName;
 use nessa_artifacts::application::Arranged;
 use nessa_artifacts::domain::Place;
-use nessa_conversation::application::{ArtifactReach, CommentReader, LibraryChange};
-use nessa_conversation::library_wire::{place_asked, place_told};
-use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_protocol::product::generated::{
-    ArtifactCreateParams, ArtifactDeleteParams, ArtifactLinkParams, ArtifactMoveParams,
-    ArtifactOpenedParams, ArtifactOpenedResult, ArtifactPlace, ArtifactPlacement,
-    ArtifactRenameParams, LibraryChangeResult,
-};
-use nessa_protocol::product::methods::{
+use nessa_contract_work::methods::{
     ArtifactCreate, ArtifactCreateError, ArtifactDelete, ArtifactDeleteError, ArtifactLink,
     ArtifactLinkError, ArtifactMove, ArtifactMoveError, ArtifactOpened, ArtifactOpenedError,
     ArtifactRename, ArtifactRenameError, ArtifactUnlink, ArtifactUnlinkError,
 };
+use nessa_contract_work::shapes::{
+    ArtifactCreateParams, ArtifactDeleteParams, ArtifactLinkParams, ArtifactMoveParams,
+    ArtifactOpenedParams, ArtifactOpenedResult, ArtifactPlacement, ArtifactRenameParams,
+    LibraryChangeResult,
+};
+use nessa_conversation::application::{ArtifactReach, CommentReader, LibraryChange};
+use nessa_conversation::library_wire::{place_asked, place_told};
+use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::shapes::ArtifactPlace;
 
 use super::refusals::unchanged;
 use super::{artifact, chat, malformed, ArtifactsArea};

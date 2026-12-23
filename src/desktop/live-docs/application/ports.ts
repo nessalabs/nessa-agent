@@ -44,6 +44,7 @@ export interface LiveDocHost {
 
 export interface DocName {
   readonly name: string
+  readonly title?: string
   readonly mimeType: string
   readonly size: number
   readonly version: number

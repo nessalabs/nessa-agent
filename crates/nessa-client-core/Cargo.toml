@@ -25,11 +25,21 @@ required-features = ["cli"]
 name = "weak_link_measure"
 
 [dependencies]
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-product-codecs = { path = "../nessa-product-codecs" }
+nessa-contract-desk = { path = "../nessa-contract-desk" }
+nessa-contract-work = { path = "../nessa-contract-work" }
+nessa-contract-sessions = { path = "../nessa-contract-sessions" }
+nessa-contract-machines = { path = "../nessa-contract-machines" }
+nessa-contract-people = { path = "../nessa-contract-people" }
 nessa-session-view = { path = "../nessa-session-view" }
 nessa-routing-core = { path = "../nessa-routing-core" }
 nessa-timer = { path = "../nessa-timer" }
+async-trait = "0.1"
 base64 = "0.22"
 nessa-auth = { path = "../nessa-auth" }
+nessa-cloud-client = { path = "../nessa-cloud-client" }
+nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-projection = { path = "../nessa-projection" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
@@ -39,9 +49,6 @@ nessa-sync = { workspace = true }
 nessa-local-database = { path = "../nessa-local-database" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 regex = "1"
-# The phone's Nessa Cloud account key signs its directory requests, its
-# record and its introductions (`nessa_cloud`).
-ring = "=0.17.14"
 # Blocking HTTP to a hosted gateway and its identity provider (`hosted::http`).
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls-no-provider"] }
 serde = { version = "1", features = ["derive"] }
@@ -60,9 +67,11 @@ tungstenite = "0.29"
 url = "2"
 uuid = { version = "1", features = ["v4"] }
 # Bounded native-only key correlation keeps its temporary seed copy zeroizing.
-zeroize = "=1.9.0"
+zeroize = { version = "=1.9.0", features = ["serde"] }
 
 [dev-dependencies]
+hex = "0.4"
+nessa-cloud-client = { path = "../nessa-cloud-client", features = ["stand-in"] }
 # The unmarked checkpoint fixture. A production build of this crate does not
 # enable it.
 nessa-session-records = { path = "../nessa-session-records", features = ["test-support"] }

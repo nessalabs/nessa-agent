@@ -5,15 +5,16 @@ use super::*;
 use crate::read_only_sync::application::follow::{Ended, SubscriptionEnd, ViewCursor, Wait};
 use crate::read_only_sync::application::{SubscriptionCode, SubscriptionRefusal};
 use crate::read_only_sync::infrastructure::gateway::SubscriptionDelivery;
-use nessa_protocol::product::generated::{
-    ApprovalMode, CompactionReportingSupport, ConversationAgentFeatures, ConversationCapabilities,
+use nessa_contract_sessions::shapes::ConversationSubscriptionEndReason;
+use nessa_contract_sessions::shapes::{
+    CompactionReportingSupport, ConversationAgentFeatures, ConversationCapabilities,
     ConversationLifecycle, ConversationLifecyclePhase, ConversationMessage,
-    ConversationMessageStatus, ConversationSubscribeParams, ConversationSubscriptionEndReason,
-    ConversationView, ConversationViewCursor, ElicitationForwardingSupport,
-    IncomingElicitationSupport, ModelSwitchReportingSupport, NativeHookSuppressionSupport,
-    NativeHooksChoice, PermissionDeferralSupport, PermissionDenialSupport,
+    ConversationMessageStatus, ConversationSubscribeParams, ConversationView,
+    ElicitationForwardingSupport, IncomingElicitationSupport, ModelSwitchReportingSupport,
+    NativeHookSuppressionSupport, PermissionDeferralSupport, PermissionDenialSupport,
     PolicyCloseSessionSupport, PolicyEndTurnSupport, PreToolPolicySupport,
 };
+use nessa_product_values::shapes::{ApprovalMode, ConversationViewCursor, NativeHooksChoice};
 
 fn params(after: Option<ConversationViewCursor>) -> ConversationSubscribeParams {
     ConversationSubscribeParams {
@@ -160,7 +161,13 @@ fn send_state(
     send(
         socket,
         OutgoingMessage::Event(
-            EventFrame::push(product_event::CONVERSATION_VIEW, &value, 1, 0).unwrap(),
+            EventFrame::push(
+                nessa_contract_sessions::events::CONVERSATION_VIEW,
+                &value,
+                1,
+                0,
+            )
+            .unwrap(),
         ),
     );
 }
@@ -169,7 +176,7 @@ fn send_end(socket: &mut PeerSocket, id: &str) {
         socket,
         OutgoingMessage::Event(
             EventFrame::push(
-                product_event::CONVERSATION_SUBSCRIPTION_ENDED,
+                nessa_contract_sessions::events::CONVERSATION_SUBSCRIPTION_ENDED,
                 &json!({
                     "subscriptionId": id,
                     "reason": ConversationSubscriptionEndReason::SourceClosed,
@@ -183,7 +190,10 @@ fn send_end(socket: &mut PeerSocket, id: &str) {
 }
 fn admit(socket: &mut PeerSocket, id: &str) -> RequestFrame {
     let request = request(socket);
-    assert_eq!(request.method, product_method::CONVERSATION_SUBSCRIBE);
+    assert_eq!(
+        request.method,
+        nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE
+    );
     send(
         socket,
         OutgoingMessage::Response(
@@ -199,7 +209,10 @@ fn admit(socket: &mut PeerSocket, id: &str) -> RequestFrame {
 fn a_view_before_the_subscribe_reply_is_delivered_first() {
     let (endpoint, gateway) = peer(|socket| {
         let opened = request(socket);
-        assert_eq!(opened.method, product_method::CONVERSATION_SUBSCRIBE);
+        assert_eq!(
+            opened.method,
+            nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE
+        );
         assert_eq!(opened.params["conversationId"], "conversation");
         assert!(opened.params.get("after").is_none());
         send_view(socket, "1", "4", "before");
@@ -210,7 +223,10 @@ fn a_view_before_the_subscribe_reply_is_delivered_first() {
             ),
         );
         let closing = request(socket);
-        assert_eq!(closing.method, product_method::CONVERSATION_UNSUBSCRIBE);
+        assert_eq!(
+            closing.method,
+            nessa_contract_sessions::methods::names::CONVERSATION_UNSUBSCRIBE
+        );
         send(
             socket,
             OutgoingMessage::Response(
@@ -278,7 +294,7 @@ fn a_malformed_view_is_skipped() {
             socket,
             OutgoingMessage::Event(
                 EventFrame::push(
-                    product_event::CONVERSATION_VIEW,
+                    nessa_contract_sessions::events::CONVERSATION_VIEW,
                     &json!({"subscriptionId": ""}),
                     1,
                     0,
@@ -408,7 +424,10 @@ fn unsubscribe_drops_the_inbox() {
     let (endpoint, gateway) = peer(|socket| {
         admit(socket, "7");
         let closing = request(socket);
-        assert_eq!(closing.method, product_method::CONVERSATION_UNSUBSCRIBE);
+        assert_eq!(
+            closing.method,
+            nessa_contract_sessions::methods::names::CONVERSATION_UNSUBSCRIBE
+        );
         assert_eq!(closing.params["subscriptionId"], "7");
         send(
             socket,
@@ -445,7 +464,10 @@ fn typed_refusals_keep_the_connection() {
             );
         }
         let head = request(socket);
-        assert_eq!(head.method, product_method::CONVERSATION_RECORDS_HEAD);
+        assert_eq!(
+            head.method,
+            nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+        );
         send(
             socket,
             OutgoingMessage::Response(
@@ -463,16 +485,20 @@ fn typed_refusals_keep_the_connection() {
         (
             "conversation_not_found",
             GatewayError::Subscription(SubscriptionRefusal::Conversation(
-                nessa_protocol::product_contract::generated::ConversationErrorCode::ConversationNotFound,
+                nessa_product_values::shapes::ConversationErrorCode::ConversationNotFound,
             )),
         ),
         (
             "cursor_ahead",
-            GatewayError::Subscription(SubscriptionRefusal::Subscription(SubscriptionCode::CursorAhead)),
+            GatewayError::Subscription(SubscriptionRefusal::Subscription(
+                SubscriptionCode::CursorAhead,
+            )),
         ),
         (
             "subscription_duplicate",
-            GatewayError::Subscription(SubscriptionRefusal::Subscription(SubscriptionCode::Duplicate)),
+            GatewayError::Subscription(SubscriptionRefusal::Subscription(
+                SubscriptionCode::Duplicate,
+            )),
         ),
     ];
     for (code, expected) in cases {
@@ -489,7 +515,7 @@ fn typed_refusals_keep_the_connection() {
     session.begin().unwrap();
     session
         .rpc(
-            product_method::CONVERSATION_RECORDS_HEAD,
+            nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
             &json!({}),
             RpcKind::Record,
         )
@@ -667,7 +693,7 @@ fn a_resume_cursor_inside_the_contract_is_kept() {
             socket,
             OutgoingMessage::Event(
                 EventFrame::push(
-                    product_event::CONVERSATION_SUBSCRIPTION_ENDED,
+                    nessa_contract_sessions::events::CONVERSATION_SUBSCRIPTION_ENDED,
                     &json!({
                         "subscriptionId": "1",
                         "reason": ConversationSubscriptionEndReason::Lagging,
@@ -709,7 +735,7 @@ fn a_resume_cursor_outside_the_contract_is_dropped() {
             socket,
             OutgoingMessage::Event(
                 EventFrame::push(
-                    product_event::CONVERSATION_SUBSCRIPTION_ENDED,
+                    nessa_contract_sessions::events::CONVERSATION_SUBSCRIPTION_ENDED,
                     &json!({
                         "subscriptionId": "1",
                         "reason": ConversationSubscriptionEndReason::Lagging,
@@ -817,7 +843,10 @@ fn a_forbidden_unsubscribe_closes_the_socket_and_asks_status() {
         );
         send_view_of(socket, "1", &conversation, "1", "settled");
         let closing = request(socket);
-        assert_eq!(closing.method, product_method::CONVERSATION_UNSUBSCRIBE);
+        assert_eq!(
+            closing.method,
+            nessa_contract_sessions::methods::names::CONVERSATION_UNSUBSCRIBE
+        );
         send(
             socket,
             OutgoingMessage::Response(ResponseFrame::failure(&closing.id, "forbidden", "revoked")),
@@ -936,7 +965,7 @@ fn send_refused_end(socket: &mut PeerSocket, id: &str, code: &str) {
         socket,
         OutgoingMessage::Event(
             EventFrame::push(
-                product_event::CONVERSATION_SUBSCRIPTION_ENDED,
+                nessa_contract_sessions::events::CONVERSATION_SUBSCRIPTION_ENDED,
                 &json!({
                     "subscriptionId": id,
                     "reason": ConversationSubscriptionEndReason::Refused,
@@ -951,7 +980,7 @@ fn send_refused_end(socket: &mut PeerSocket, id: &str, code: &str) {
 }
 fn head(session: &mut Session) -> Result<serde_json::Value, GatewayError> {
     session.rpc(
-        product_method::CONVERSATION_RECORDS_HEAD,
+        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
         &json!({}),
         RpcKind::Record,
     )
@@ -1030,7 +1059,7 @@ fn the_end_comes_first_and_a_refused_end_keeps_its_code() {
             Some("conversation_not_found"),
             Some(GatewayError::Subscription(
                 SubscriptionRefusal::Conversation(
-                    nessa_protocol::product_contract::generated::ConversationErrorCode::ConversationNotFound,
+                    nessa_product_values::shapes::ConversationErrorCode::ConversationNotFound,
                 ),
             )),
         ),
@@ -1179,12 +1208,15 @@ fn completed_grant_churn_does_not_starve_a_ready_product_chat() {
                 while chat.read_text().is_some() {}
             });
 
-            reply_to_grant_subscription(&mut grants);
+            reply_to_grant_follow(&mut grants);
             grant_frame(&mut grants, 1, Some((CHAT, false)));
             let mut heads = 0;
             while let Some(text) = grants.read_text() {
                 let read = RequestFrame::decode(&text).unwrap();
-                assert_eq!(read.method, product_method::CONVERSATION_RECORDS_HEAD);
+                assert_eq!(
+                    read.method,
+                    nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+                );
                 assert_eq!(read.params["conversationId"], CHAT);
                 heads += 1;
                 if heads == HEADS_BEFORE_BURST {
@@ -1193,9 +1225,6 @@ fn completed_grant_churn_does_not_starve_a_ready_product_chat() {
                     for position in 2..=6 {
                         grant_frame(&mut grants, position, Some((UNRELATED, true)));
                     }
-                }
-                if heads == HEADS_BEFORE_BURST + 1 {
-                    served.send(()).unwrap();
                 }
                 send(
                     &mut grants,
@@ -1207,6 +1236,10 @@ fn completed_grant_churn_does_not_starve_a_ready_product_chat() {
                         .unwrap(),
                     ),
                 );
+                if heads == HEADS_BEFORE_BURST + 1 {
+                    served.send(()).unwrap();
+                    grant_frame(&mut grants, 7, Some((UNRELATED, true)));
+                }
             }
         });
     });
@@ -1221,7 +1254,6 @@ fn completed_grant_churn_does_not_starve_a_ready_product_chat() {
     .unwrap();
     let rule = FollowRule::new(vec![CHAT.to_owned()], FOLLOW_KEEP_MAX).unwrap();
     let stop = ReadStop::new();
-    let mut frames = 0;
     let mut ready_was_served = false;
     let result = cache.follow_grants(
         endpoint.reader_access(),
@@ -1232,15 +1264,13 @@ fn completed_grant_churn_does_not_starve_a_ready_product_chat() {
         &mut Vec::new(),
         |_| {},
         |_| {
-            frames += 1;
-            if frames == 6 {
-                ready_was_served = transcript_request.try_recv().is_ok();
+            if transcript_request.try_recv().is_ok() {
+                ready_was_served = true;
                 stop.stop();
             }
         },
     );
     assert_eq!(result.0, Err(ReadFailure::Stopped));
-    assert_eq!(frames, 6);
     assert!(
         ready_was_served,
         "a complete unrelated grant frame must still service one ready chat"
@@ -1311,14 +1341,17 @@ fn a_pending_product_subscribe_does_not_delay_the_next_grant_frame() {
                 }
                 let mut chat = accept();
                 let opened = request(&mut chat);
-                assert_eq!(opened.method, product_method::CONVERSATION_SUBSCRIBE);
+                assert_eq!(
+                    opened.method,
+                    nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE
+                );
                 assert_eq!(opened.params["conversationId"], CHAT);
                 open_parked.send(()).unwrap();
                 observed
                     .send(control_result.recv_timeout(CONTROL_DEADLINE).is_ok())
                     .unwrap();
             });
-            reply_to_grant_subscription(&mut grants);
+            reply_to_grant_follow(&mut grants);
             grant_frame(&mut grants, 1, None);
             initial_synced_at_peer.recv_timeout(TEST_IO_BUDGET).unwrap();
             grant_frame(&mut grants, 2, Some((CHAT, false)));
@@ -1331,7 +1364,10 @@ fn a_pending_product_subscribe_does_not_delay_the_next_grant_frame() {
             grant_frame(&mut grants, 3, Some((UNRELATED, true)));
             while let Some(text) = grants.read_text() {
                 let read = RequestFrame::decode(&text).unwrap();
-                assert_eq!(read.method, product_method::CONVERSATION_RECORDS_HEAD);
+                assert_eq!(
+                    read.method,
+                    nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+                );
                 assert_eq!(read.params["conversationId"], CHAT);
                 answer_empty_records_head(&mut grants, read, &scope);
             }
@@ -1379,7 +1415,10 @@ fn a_pending_product_subscribe_does_not_delay_the_next_grant_frame() {
 
 fn request_for_head(socket: &mut PeerSocket, conversation: &str) -> RequestFrame {
     let read = request(socket);
-    assert_eq!(read.method, product_method::CONVERSATION_RECORDS_HEAD);
+    assert_eq!(
+        read.method,
+        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+    );
     assert_eq!(read.params["conversationId"], conversation);
     read
 }
@@ -1394,47 +1433,21 @@ fn answer_empty_records_head(socket: &mut PeerSocket, read: RequestFrame, scope:
     );
 }
 
-fn reply_to_grant_subscription(socket: &mut PeerSocket) {
-    let opened = request(socket);
-    assert_eq!(opened.method, product_method::GRANTS_SUBSCRIBE);
-    send(
-        socket,
-        OutgoingMessage::Response(
-            ResponseFrame::success(&opened.id, &json!({"subscriptionId": "1"})).unwrap(),
-        ),
-    );
+fn reply_to_grant_follow(socket: &mut PeerSocket) {
+    answer_grant_follow(socket).unwrap();
 }
 
 fn grant_frame(socket: &mut PeerSocket, position: usize, entry: Option<(&str, bool)>) {
+    let revision = position.to_string();
     let grants: Vec<_> = entry
         .into_iter()
-        .map(|(conversation, absent)| {
-            json!({
-                "conversationId": conversation,
-                "absent": absent,
-                "capabilities": "read",
-                "policyRevision": position.to_string(),
-            })
-        })
+        .map(|(conversation, absent)| (conversation, (!absent).then_some(revision.as_str())))
         .collect();
-    send(
+    tell_grants(
         socket,
-        OutgoingMessage::Event(
-            EventFrame::push(
-                product_event::GRANTS_CHANGED,
-                &json!({
-                    "subscriptionId": "1",
-                    "cursor": {"incarnation": "grant-incarnation", "position": position.to_string()},
-                    "complete": true,
-                    "replaces": position == 1,
-                    "snapshotId": "4",
-                    "grants": grants,
-                }),
-                1,
-                0,
-            )
-            .unwrap(),
-        ),
+        &format!("grant-log:{position}"),
+        position == 1,
+        &grants,
     );
 }
 

@@ -1,5 +1,5 @@
 use super::{named_file, names_no_chat};
-use nessa_protocol::product::generated::ArtifactReadParams;
+use nessa_contract_work::shapes::ArtifactReadParams;
 use nessa_protocol::protocol::RequestFrame;
 use serde_json::{json, Value};
 

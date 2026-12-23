@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_contract_work::shapes::{IssueErrorCode, IssueStartLead};
 use nessa_conversation::application::{CommentReader, ConversationCaller};
 use nessa_gateway::product::{
     ArtifactAccess, IssueAccess, IssueBoard, ProductRouteState, WhoseLibrary,
@@ -18,8 +19,8 @@ use nessa_gateway_work::mcp_servers::{McpServersArea, SignIns, StoredServers};
 use nessa_gateway_work::records::RecordsArea;
 use nessa_github_access::GithubAccess;
 use nessa_issues::domain::{Issue, ProjectId, ThreadId};
+use nessa_product_values::shapes::WorkOwner;
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{IssueErrorCode, IssueStartLead, WorkOwner};
 use nessa_session_view::domain::ConversationId;
 
 pub(super) fn work(product: &ProductRouteState, github: Option<Github>) -> Routes {

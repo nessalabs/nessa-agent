@@ -2,11 +2,11 @@ use nessa_agent_ports::agent_execution::agents::{
     AgentError, AttachmentFailureCode, AttachmentPhase,
 };
 use nessa_conversation::application::{error_code, ConversationError, McpAppError};
-use nessa_conversation::mcp_apps_wire::remote_details;
 use nessa_gateway_frame::Refused;
+use nessa_product_codecs::mcp_apps::remote_details;
+use nessa_product_values::shapes::ConversationErrorCode as Code;
+use nessa_product_values::shapes::{ConversationAgentExit, McpRemoteErrorDetails};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{ConversationAgentExit, McpRemoteErrorDetails};
-use nessa_protocol::product_contract::generated::ConversationErrorCode as Code;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChatFailed {
@@ -81,7 +81,7 @@ macro_rules! told {
     ($($error:ident { $($name:ident)* } $(=> [$kept:ident: $detailed:ident])?)*) => {$(
         impl $crate::chat_refusals::Told for $error {
             fn told(failed: &$crate::chat_refusals::ChatFailed) -> Option<Self> {
-                use nessa_protocol::product_contract::generated::ConversationErrorCode as Code;
+                use nessa_product_values::shapes::ConversationErrorCode as Code;
                 match failed.code {
                     $(Code::$name => Some(Self::$name),)*
                     $(Code::$detailed => Some(Self::$detailed(failed.$kept.clone())),)?

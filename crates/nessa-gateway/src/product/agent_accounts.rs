@@ -13,16 +13,17 @@ use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
 use nessa_auth::domain::MembershipRole;
+use nessa_contract_machines::shapes::{
+    AgentAccount as WireAccount, AgentAccountAddParams, AgentAccountKind, AgentAccountListResult,
+    AgentAccountRemoveParams, AgentAccountRenameParams, AgentAccountSetDefaultParams,
+    AgentAccountSetKeyParams, AgentAccountSignIn, AgentAccountSignInCommandParams,
+    AgentAccountSignInCommandResult, AgentAccountState, AgentAccountVariable,
+};
 use nessa_gateway_machines::agents::application::{
     AccountCaller, AccountCommandError, AccountView, AddAccount, SetKey,
 };
 use nessa_gateway_machines::agents::domain::accounts::{AccountState, AgentAccount};
-use nessa_protocol::product::generated::{
-    AgentAccount as WireAccount, AgentAccountAddParams, AgentAccountKind, AgentAccountListResult,
-    AgentAccountRemoveParams, AgentAccountRenameParams, AgentAccountSetDefaultParams,
-    AgentAccountSetKeyParams, AgentAccountSignIn, AgentAccountSignInCommandParams,
-    AgentAccountSignInCommandResult, AgentAccountState, AgentAccountVariable, EmptyResult,
-};
+use nessa_product_values::shapes::EmptyResult;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_types::agents::accounts::AgentAccountId;
 use nessa_types::agents::{AccountKind, AgentId};

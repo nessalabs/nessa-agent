@@ -31,6 +31,7 @@ use nessa_auth::{
     },
     domain::{AudienceId, OrganizationId, Owner, Resource, ResourceId},
 };
+use nessa_contract_machines::shapes::AgentsListResult;
 use nessa_device_pairing::application::NativeLinking;
 use nessa_device_pairing::infrastructure::PairingOwnerCommands;
 use nessa_gateway_machines::agents::application::{AgentProbe, AgentReadinessCache};
@@ -39,7 +40,6 @@ use nessa_mcp_authorization::application::team_owner::TeamConnectorOwner;
 use nessa_mcp_authorization::infrastructure::central_callback::ConsentCallbackHost;
 use nessa_peer_gateways::infrastructure::PeerCommands;
 use nessa_protocol::clock::Clock as UptimeClock;
-use nessa_protocol::product::generated::AgentsListResult;
 use nessa_session_view::fence_capture::FenceCapture;
 use nessa_telemetry::Runs;
 use serde_json::Value;
@@ -334,7 +334,7 @@ pub struct AccountRoutes {
     pub pages: Option<Arc<nessa_publish::application::Pages>>,
     pub nessa_cloud_hooks:
         Option<Arc<crate::nessa_cloud::webhooks::application::NessaCloudWebhooks>>,
-    pub page_builders: Option<Arc<super::PageBuilderRoutes>>,
+    pub page_builders: Option<Arc<dyn super::PageBuilding>>,
     pub account_key: Option<Arc<super::AccountKeyRoutes>>,
     pub copies: Option<Arc<crate::nessa_cloud::copies::application::CopyKeeper>>,
     pub nessa_cloud_usage: Option<Arc<crate::nessa_cloud::usage::CloudUsageReader>>,
@@ -996,7 +996,7 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_page_builders(mut self, builders: Arc<super::PageBuilderRoutes>) -> Self {
+    pub fn with_page_builders(mut self, builders: Arc<dyn super::PageBuilding>) -> Self {
         self.accounts.page_builders = Some(builders);
         self
     }
@@ -1471,7 +1471,7 @@ impl Default for SessionSettings {
 fn native_hooks_value(
     selection: nessa_gateway_machines::agents::application::NativeHooksSelection,
 ) -> Value {
-    use nessa_protocol::product::generated::NativeHooksChoice;
+    use nessa_product_values::shapes::NativeHooksChoice;
     let choice = |enabled| {
         if enabled {
             NativeHooksChoice::On
@@ -1493,8 +1493,8 @@ fn native_hooks_value(
 
 pub fn catalog_status(
     wire: &nessa_gateway_machines::agents::application::CatalogWire,
-) -> nessa_protocol::product::generated::AgentCatalogStatus {
-    nessa_protocol::product::generated::AgentCatalogStatus {
+) -> nessa_contract_machines::shapes::AgentCatalogStatus {
+    nessa_contract_machines::shapes::AgentCatalogStatus {
         revision: wire.revision,
         source: wire.source.into(),
         override_state: wire.override_state.into(),

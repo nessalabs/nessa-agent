@@ -9,16 +9,32 @@ import {
   typescriptMethodMap,
   typescriptSharedErrors,
 } from "./method-types.mjs"
+import { shapeAreas, placedByHand, SHARED } from "./areas.mjs"
 import { productOutputs } from "./outputs.mjs"
+import { publishedMethodTypes } from "./published-contract.mjs"
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8")
-const { methods, sharedErrors } = JSON.parse(read("protocol/product/manifest.json"))
+const { methods, events, sharedErrors } = JSON.parse(
+  read("protocol/product/manifest.json"),
+)
 const { $defs } = JSON.parse(read("protocol/product/v1.json"))
-const facts = JSON.parse(read("protocol/product/method-facts.json")).methods
+const { methods: facts, errorDetails } = JSON.parse(
+  read("protocol/product/method-facts.json"),
+)
 const names = Object.keys(methods)
+const table = JSON.parse(read("protocol/product/names.json"))
+const areas = shapeAreas({
+  defs: $defs,
+  methods,
+  events,
+  names: table,
+  errorEnums: errorEnumsByMethod(names, $defs),
+  errorDetails,
+  declared: placedByHand(JSON.parse(read("protocol/product/areas.json")).shapes, "shape"),
+})
 
 const published = [
-  ...read(productOutputs.rustMethods).matchAll(
+  ...publishedMethodTypes().matchAll(
     /pub struct (\w+);\nimpl Method for (\w+) \{\n([\s\S]*?)\n\}/g,
   ),
 ].map(([, struct, target, body]) => {
@@ -36,13 +52,11 @@ const published = [
   }
 })
 
-const shape = (name) => $defs[name]["x-rust-type"] ?? `dto::${name}`
+const shape = (name) =>
+  `${areas[name] === SHARED ? "nessa_product_values::" : ""}shapes::${name}`
 
 test("[CONTRACT-001|test|every-method-once] each manifest method has one type with its declaration", () => {
-  assert.deepEqual(
-    published.map(({ name }) => name),
-    names,
-  )
+  assert.deepEqual(published.map(({ name }) => name).sort(), [...names].sort())
   for (const method of published) {
     const spec = methods[method.name]
     assert.equal(method.struct, methodTypeName(method.name))
@@ -54,7 +68,7 @@ test("[CONTRACT-001|test|every-method-once] each manifest method has one type wi
     if (spec.result === null) assert.equal(method.answer, "Value")
     if (Array.isArray(spec.result)) {
       assert.equal(method.answer, `${method.struct}Answer`)
-      const union = read(productOutputs.rustMethods).match(
+      const union = publishedMethodTypes().match(
         new RegExp(
           `#\\[serde\\(untagged\\)\\]\\npub enum ${method.answer} \\{([^}]*)\\}`,
         ),
@@ -76,17 +90,13 @@ test("[CONTRACT-001|test|one-of-several-answers] several answers become one unta
       "a.b": { params: null, result: ["One", "Two"], lane: "requests", grant: null },
     },
     facts: { "a.b": { changes: false } },
-    defs: Object.fromEntries(
-      Object.entries($defs).filter(([, def]) => Array.isArray(def.enum)),
-    ),
-    sharedEnums: new Set(),
-    externalTypes: { Two: "other::Two" },
-    errorTable: {},
+    enums: { "a.b": [] },
     errorDetails: {},
+    path: (name) => `dto::${name}`,
   })
   assert.match(
     rust,
-    /#\[serde\(untagged\)\]\npub enum ABAnswer \{ One\(dto::One\),Two\(other::Two\) \}/,
+    /#\[serde\(untagged\)\]\npub enum ABAnswer \{ One\(dto::One\),Two\(dto::Two\) \}/,
   )
   assert.match(rust, /type Answer = ABAnswer;/)
 })
@@ -141,11 +151,9 @@ test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names t
     rustMethodTypes({
       methods: { "a.x": { params: null, result: null, lane: "requests", grant: null } },
       facts: { "a.x": { changes: false } },
-      defs: enums,
-      sharedEnums: new Set(),
-      externalTypes: {},
-      errorTable: several,
+      enums: errorEnumsByMethod(["a.x"], enums, several),
       errorDetails: {},
+      path: (name) => name,
     })
   assert.throws(unlisted, /several enums, so list its errors/)
   const expected = errorEnumsByMethod(names, $defs)
@@ -160,7 +168,7 @@ test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names t
   assert.deepEqual(expected["boat.save"], [])
 })
 
-const UNLISTED_METHODS = 132
+const UNLISTED_METHODS = 129
 
 test("[CONTRACT-010|test|no-enum-is-lost] a method keeps the error type it has", () => {
   const unlisted = published.filter(({ error }) => error === "UnlistedCode").length
