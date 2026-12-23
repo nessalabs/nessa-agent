@@ -1,7 +1,9 @@
 import * as Y from "yjs"
 
 export function typedWords(updates: Uint8Array[]): string {
-  const { structs, ds } = Y.decodeUpdate(Y.mergeUpdates(updates.filter(isReadable)))
+  const readable = updates.filter(isReadable)
+  const { ds } = Y.decodeUpdate(Y.mergeUpdates(readable))
+  const structs = readable.flatMap((update) => Y.decodeUpdate(update).structs)
   let words = ""
   let before: { client: number; clock: number } | undefined
   for (const struct of structs) {

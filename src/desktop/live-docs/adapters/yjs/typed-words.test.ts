@@ -37,3 +37,19 @@ it("[DOCWIRE-010|test|the-words] leaves out only the part that can't be read", (
   const updates = typing((text) => text.insert(text.length, "Still here"))
   expect(typedWords([Uint8Array.of(9, 9, 9), ...updates])).toBe("Still here")
 })
+
+it.each([
+  [5, 6],
+  [6, 5],
+])(
+  "[DOCWIRE-010|test|the-words] keeps the order in which it was typed when the document was joined again (writer %i, then %i)",
+  (first, second) => {
+    const updates = typing((text, doc) => {
+      doc.clientID = first
+      text.insert(text.length, "Meet at nine. ")
+      doc.clientID = second
+      for (const letter of "Bring a coat.") text.insert(text.length, letter)
+    })
+    expect(typedWords(updates)).toBe("Meet at nine. \nBring a coat.")
+  },
+)

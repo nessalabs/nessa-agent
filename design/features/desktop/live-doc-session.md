@@ -168,6 +168,10 @@ cross it.
   sends anything, it asks for the key again. When that is another person's key,
   the session ends and its typing stays on disk. The same connection can come
   back as somebody else, since the tabs of a browser share one sign-in.
+- **Typing behind an open notice waits for it.** The words in a notice and what
+  was typed after them are in one queue of one window. When the document's
+  session has ended, the rest is sent once the notice is closed, or after a
+  restart.
 - **A disk that fails is tried again**, after one second and then less often, up
   to once a minute. Typing goes on meanwhile.
 - **What was typed on a gateway that was removed stays on disk**, locked, and is
