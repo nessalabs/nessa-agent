@@ -1,23 +1,9 @@
 import { useId, type CSSProperties, type ReactNode } from "react"
+import type { LibraryKind } from "../../workspace/model/artifact-library"
+import type { ArtifactKind } from "../../workspace/model/artifacts"
 import "./file-glyph.css"
 
-export type FileKind =
-  | "document"
-  | "page"
-  | "dashboard"
-  | "text"
-  | "word"
-  | "spreadsheet"
-  | "slides"
-  | "pdf"
-  | "image"
-  | "video"
-  | "audio"
-  | "code"
-  | "data"
-  | "archive"
-  | "other"
-  | "file"
+export type FileKind = LibraryKind | ArtifactKind
 
 const sheet =
   "M5.1 1.5h7.4q.9 0 1.5.6l2.9 2.9q.6.6.6 1.5v9.4a2.6 2.6 0 0 1-2.6 2.6h-9.8a2.6 2.6 0 0 1-2.6-2.6v-11.8a2.6 2.6 0 0 1 2.6-2.6Z"

@@ -19,8 +19,7 @@ import { answeredElsewhere, answering } from "../../application/workspace-state"
 import { requestOf, type Request } from "../../model/overview/request"
 import { sessionTime } from "../../model/time-labels"
 import { agentName, agentOf } from "../../model/workspace-index"
-import { AgentTile } from "../chrome/agent-tile"
-import { tileHeight, tileSide } from "../../../ui/app-face/app-face"
+import { AgentTile, agentTileSide } from "../chrome/agent-tile"
 
 const requestTile = 24
 import { failureCopy, readFailureCopy } from "../failure-copy"
@@ -181,7 +180,7 @@ export const RequestRow = memo(function RequestRow({
         className="agents-request"
         style={
           {
-            "--agents-request-tile": `${tileSide(tileHeight(requestTile))}px`,
+            "--agents-request-tile": `${agentTileSide(requestTile)}px`,
           } as CSSProperties
         }
         data-overview-item={sessionId}

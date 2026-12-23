@@ -2,13 +2,13 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { MARKS } from "../../agents/vendors/marks"
-import { TILE_SIDE, tileOf, tiledMarks } from "../../agents/vendors/tiles"
+import { TILE_SIDE, tileOf } from "../../agents/vendors/tiles"
 import { libraryKinds } from "../workspace/model/artifact-library"
 import { AppFace, hueOf, projectFace, tileSide } from "./app-face/app-face"
 import { AgentArt, placed } from "./app-face/agent-art"
 import { fileKinds, FileGlyph } from "./file-glyph/file-glyph"
 import { GlassFolder } from "./folder/glass-folder"
-import { ProjectFolder } from "./folder/project-folder"
+import { folderHue, ProjectFolder } from "./folder/project-folder"
 
 function drawn(node: React.ReactElement): Element {
   const host = document.createElement("div")
@@ -22,8 +22,7 @@ const plainKinds = ["text", "other", "file"]
 
 describe("agent tiles", () => {
   it("[DRAWNICON-001|test|agent-tiles-place-published-logos] centres each published logo, unaltered", () => {
-    expect([...tiledMarks].sort()).toEqual(Object.keys(MARKS).sort())
-    for (const mark of tiledMarks) {
+    for (const mark of Object.keys(MARKS)) {
       const { art } = tileOf(mark)
       if (!art) throw new Error(`${mark} has no logo`)
       const [, tx, ty, scale, x, y] =
@@ -47,6 +46,8 @@ describe("agent tiles", () => {
     for (const mark of [undefined, "quokka", "constructor"])
       expect(tileOf(mark).art).toBeNull()
     const quokka = drawn(<AgentArt agent="quokka" />)
+    expect((quokka as SVGElement).style.width).toBe("100%")
+    expect((quokka as SVGElement).style.height).toBe("100%")
     expect(quokka.querySelector("text")?.textContent).toBe("Q")
     expect(quokka.querySelector("[data-agent-logo]")).toBeNull()
   })
@@ -97,6 +98,11 @@ describe("folders", () => {
     const folder = drawn(<ProjectFolder id="one" name="Release notes" />)
     expect(hue(folder)).toBe(String(hueOf("Release notes")))
     expect(folder.hasAttribute("data-neutral")).toBe(false)
+    expect(folderHue({ src: "data:,", hue: 40 }, "Release notes")).toBe(40)
+    expect(folderHue({ src: "data:,", hue: null }, "Release notes")).toBeNull()
+    expect(folderHue({ src: null, hue: null }, "Release notes")).toBe(
+      hueOf("Release notes"),
+    )
     expect(drawn(<GlassFolder hue={null} />).hasAttribute("data-neutral")).toBe(true)
     expect(hue(drawn(<GlassFolder hue={0} />))).toBe("0")
   })

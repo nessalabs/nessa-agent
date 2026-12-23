@@ -11,12 +11,6 @@
   background: #1d1d1f;
 }
 
-.app-face[data-face="agent"] > svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
 .app-face[data-face="terminal"] {
   background: #26282b;
   box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 14%);

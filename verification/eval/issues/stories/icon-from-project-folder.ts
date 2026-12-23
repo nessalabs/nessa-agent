@@ -8,14 +8,9 @@ import { story, waitFor } from "../../src/index.ts"
 import { asApp } from "../client.ts"
 import { agentWorld, LEAD_AGENT } from "../world.ts"
 import { WITH_WINDOW, chooseLayout, ownerWindow } from "../window/issues-view.ts"
-import {
-  openFromProjects,
-  PROJECT_CARD,
-  PROJECT_TAB,
-  PROJECTS_PLACE,
-} from "../window/projects.ts"
+import { ISSUES_PROJECT_ROW, PROJECT_CARD, PROJECTS_PLACE } from "../window/projects.ts"
 
-const ORANGE = { from: 5, to: 60 }
+const ORANGE = { from: 38, to: 48 }
 
 function chunk(kind: string, data: Buffer): Buffer {
   const head = Buffer.alloc(8)
@@ -91,17 +86,17 @@ export default story(
       abort,
       "the orange icon to tint the project's folder",
     )
-    await openFromProjects(page, name)
     const drawn = await waitFor(
       () =>
         page
-          .locator(`${PROJECT_TAB} .app-face img`)
+          .locator(ISSUES_PROJECT_ROW, { has: page.getByText(name, { exact: true }) })
+          .locator(".app-face img")
           .first()
           .getAttribute("src", { timeout: 1_000 })
           .catch(() => null),
       (src) => src?.startsWith("data:image/png") ?? false,
       abort,
-      "the project's tab to draw the icon the gateway found",
+      "the project's row in the sidebar to draw the icon the gateway found",
     )
     assert.ok(drawn)
     assert.deepEqual(window.errors(), [])

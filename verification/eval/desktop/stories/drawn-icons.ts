@@ -14,7 +14,12 @@ export default story(
     ],
     world: {
       gateway: gateway.local(),
-      agents: { codex: mock.codex(), claude: mock.claude() },
+      agents: {
+        codex: mock.codex(),
+        claude: mock.claude(),
+        opencode: mock.opencode(),
+        kiro: mock.kiro(),
+      },
     },
   },
   (context) => drawnIconsInTheWindow("chromium", context),

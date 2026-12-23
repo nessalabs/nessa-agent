@@ -23,6 +23,8 @@ file icons in full colour, and each agent's logo centred on a coloured tile.
   Codex's cloud and Antigravity's colour drawing come from the same published
   icon set (LobeHub, MIT); Antigravity's is kept as a picture because its many
   blurs are slow to draw in every row.
+- Codex has two published drawings. Tiles show its cloud; the model picker and
+  Settings keep the one-colour knot that the design system ships.
 - The small one-colour icons in menus are a different family and stay as they
   are, the Library's Type menu included (LIBRARY-026).
 
@@ -30,7 +32,7 @@ file icons in full colour, and each agent's logo centred on a coloured tile.
 
 - **DRAWNICON-001**: Every face in tabs, lists and headers is a square tile of one size for one asked size. An agent's face is its provider's published logo, unaltered, with the middle of its ink within 0.25 px of the middle of its tile; an agent with no published logo shows its initial on a grey tile.
   Required scenarios: agent-tiles-place-published-logos, agent-without-a-logo-shows-its-initial
-- **DRAWNICON-002**: A file shows the same icon for its kind in the Library's list and grid. Every kind has a symbol and a colour of its own, except the plain ones, which are grey. Chats' files and open artifacts use the same drawings.
+- **DRAWNICON-002**: Wherever the Library shows a file as an icon (every row of the list, and grid cards of kinds with no sketched preview), it is the icon of the file's kind. Every Library kind has a symbol of its own and, except for the plain ones, which are grey, a colour of its own. A chat's files and an open artifact use the same drawings for the kinds a chat knows: document, page, dashboard, and a blank grey sheet for anything else.
   Required scenarios: every-file-kind-is-told-apart
 - **DRAWNICON-003**: A project's folder is one drawing in the Library and on the Projects page. It glows in the hue of the project's icon, or of its name when it has none, the same in both places; an icon with no colour gives a folder with no glow. It follows the window's dark and light themes.
   Required scenarios: folder-glows-in-the-project-hue

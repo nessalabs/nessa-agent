@@ -1,14 +1,8 @@
 import antigravityColour from "./antigravity-colour.png?url&no-inline"
 import { MARKS } from "./marks"
 
-/** The square an agent's logo is drawn on, in units of a 44-unit side. */
 export const TILE_SIDE = 44
 
-/**
- * A provider's logo and the box its ink fills in its own drawing's units, so the
- * tile centres the ink and not the drawing. `size` is the length of the box's
- * longer side on the tile.
- */
 export type TileArt = {
   readonly x: number
   readonly y: number
@@ -66,13 +60,9 @@ function pathOf(mark: string): string {
   return Object.hasOwn(MARKS, mark) ? (MARKS[mark]?.path ?? "") : ""
 }
 
-/** The tile of a published mark; without one, a grey tile with no logo. */
 export function tileOf(mark: string | undefined): AgentTile {
   const tile = mark !== undefined && Object.hasOwn(TILES, mark) ? TILES[mark] : undefined
   if (tile) return tile
   const path = mark === undefined ? "" : pathOf(mark)
   return { stops: GREY, rim: SHADE, art: path ? { ...WHOLE, path } : null }
 }
-
-/** Every mark that has a tile of its own. */
-export const tiledMarks: readonly string[] = Object.keys(TILES)

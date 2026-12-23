@@ -56,7 +56,7 @@ export function GlassFolder({ hue }: { hue: number | null }) {
         </filter>
       </defs>
       <path d={back} fill={url("back")} />
-      <g className="glass-folder-sheets">
+      <g>
         <Sheet
           x={21}
           y={13}

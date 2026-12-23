@@ -1,7 +1,6 @@
 import { MARKS, type Mark } from "../../agents/vendors/marks"
 import { agentChoice, type AgentId } from "../model/onboarding"
 
-/** The mark the gateway's description names for `id`, if it names one. */
 export function agentMarkId(id: AgentId): string | undefined {
   return agentChoice(id)?.description.mark
 }

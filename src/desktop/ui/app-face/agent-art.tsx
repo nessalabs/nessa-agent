@@ -4,6 +4,7 @@ import type { AgentId } from "../../../onboarding/model/onboarding"
 import { TILE_SIDE, tileOf, type TileArt } from "../../../agents/vendors/tiles"
 
 const middle = TILE_SIDE / 2
+const whole = { display: "block", width: "100%", height: "100%" } as const
 
 export function placed({ x, y, width, height, size }: TileArt): string {
   const scale = size / Math.max(width, height)
@@ -14,7 +15,12 @@ export function AgentArt({ agent }: { agent: AgentId }) {
   const fill = useId()
   const { stops, rim, art } = tileOf(agentMarkId(agent))
   return (
-    <svg viewBox={`0 0 ${TILE_SIDE} ${TILE_SIDE}`} fillRule="evenodd" aria-hidden="true">
+    <svg
+      viewBox={`0 0 ${TILE_SIDE} ${TILE_SIDE}`}
+      fillRule="evenodd"
+      aria-hidden="true"
+      style={whole}
+    >
       <defs>
         <linearGradient id={fill} x1="0" y1="0" x2="0" y2="1">
           {stops.map((colour, at) => (
@@ -22,7 +28,12 @@ export function AgentArt({ agent }: { agent: AgentId }) {
           ))}
         </linearGradient>
       </defs>
-      <rect width={TILE_SIDE} height={TILE_SIDE} rx="12.3" fill={`url(#${fill})`} />
+      <rect
+        width={TILE_SIDE}
+        height={TILE_SIDE}
+        rx="12.3"
+        fill={`url(#${fill}) ${stops[0]}`}
+      />
       <rect
         x=".25"
         y=".25"

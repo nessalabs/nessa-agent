@@ -422,7 +422,7 @@
 .library-folders {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-  gap: 34px 14px;
+  gap: 10px 14px;
   margin-top: 28px;
 }
 
@@ -430,7 +430,11 @@
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  transition: transform var(--desktop-medium) var(--desktop-out);
+  padding: 14px 10px 10px;
+  border-radius: var(--desktop-radius-md);
+  transition:
+    transform var(--desktop-medium) var(--desktop-out),
+    background-color var(--desktop-fast) var(--desktop-ease);
 }
 
 .library-folder-art {
@@ -488,7 +492,8 @@
     background: var(--desktop-hover-strong);
   }
 
-  .library-row:hover {
+  .library-row:hover,
+  .library-folder:hover {
     background: var(--desktop-hover);
   }
 }

@@ -15,6 +15,7 @@ import { publish, writeFile } from "./steps/artifacts.ts"
 import { makeChannel } from "./stores.ts"
 
 const FILES = { "rows.csv": "spreadsheet", "page.html": "page", "plan.md": "document" }
+const AGENTS = ["claude", "opencode", "kiro", "codex"] as const
 
 interface Placed {
   readonly width: number
@@ -79,7 +80,7 @@ export async function drawnIconsInTheWindow(
     (each) => each.channelId === channelId,
   )?.name
   assert.ok(project, "the project has a name")
-  for (const agent of ["claude", "codex"] as const) {
+  for (const agent of AGENTS) {
     const { conversationId } = await owner.conversation.create({
       conversationId: randomUUID(),
       requestId: randomUUID(),
@@ -144,11 +145,11 @@ export async function drawnIconsInTheWindow(
   assert.equal(await hueOf(card), hue, "one project, one colour in both places")
 
   await openFromProjects(page, project)
-  for (const agent of ["claude", "codex"]) {
+  for (const agent of AGENTS) {
     await page.locator(".issues-add").first().click()
     await page.locator(".project-new-tab-field input").fill(`drawn by ${agent}`)
     await page
-      .locator(".project-new-tab-row", { hasText: `drawn by ${agent}` })
+      .locator('.project-new-tab-row[data-row="chat"]', { hasText: `drawn by ${agent}` })
       .first()
       .click()
     const tile = page.locator(`${PROJECT_TAB} .app-face[data-agent="${agent}"]`).first()

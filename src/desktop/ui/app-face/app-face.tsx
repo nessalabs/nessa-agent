@@ -30,7 +30,7 @@ export function tileSide(size: number): number {
   return Math.round(size * 1.125)
 }
 
-export function tileHeight(size: number): number {
+export function listFaceSize(size: number): number {
   return Math.round(size * 0.8)
 }
 
