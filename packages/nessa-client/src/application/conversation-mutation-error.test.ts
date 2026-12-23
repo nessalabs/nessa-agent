@@ -10,6 +10,7 @@ import {
 const rows = [
   {
     wire: "revoked",
+    applied: "no",
     code: ConversationErrorCode.Revoked,
     uncertain: false,
     message:
@@ -17,6 +18,7 @@ const rows = [
   },
   {
     wire: "revoked_after_save",
+    applied: "unknown",
     code: ConversationErrorCode.RevokedAfterSave,
     uncertain: true,
     message:
@@ -24,6 +26,7 @@ const rows = [
   },
   {
     wire: "unavailable_after_save",
+    applied: "unknown",
     code: ConversationErrorCode.UnavailableAfterSave,
     uncertain: true,
     message:
@@ -39,7 +42,7 @@ it("explains a pre-save revoked refusal apart from both refusals after save", as
       "c",
       "r",
       "x",
-      new NessaRpcError(row.wire, "access changed"),
+      new NessaRpcError(row.wire, "access changed", undefined, undefined, row.applied),
       async () => {
         retried += 1
         return row.wire
@@ -63,7 +66,7 @@ it("explains a pre-save revoked refusal apart from both refusals after save", as
       "c",
       "r",
       "x",
-      new NessaRpcError(row.wire, "access changed"),
+      new NessaRpcError(row.wire, "access changed", undefined, undefined, row.applied),
     )
     expect(control.code).toBe(row.code)
     expect(control.uncertain).toBe(row.uncertain)
@@ -92,7 +95,7 @@ it("says how an agent that stopped at start ended, and nothing else", () => {
       "c",
       "r",
       "x",
-      new NessaRpcError("agent_exited", "agent_exited", details),
+      new NessaRpcError("agent_exited", "agent_exited", details, undefined, "no"),
       async () => "no",
     )
   expect(exited({ code: 3 }).message).toBe("Agent stopped at start (exit code 3)")
@@ -108,7 +111,13 @@ it("explains a share_comment_only refusal instead of falling back to the generic
     "c",
     "r",
     "x",
-    new NessaRpcError("share_comment_only", "share_comment_only"),
+    new NessaRpcError(
+      "share_comment_only",
+      "share_comment_only",
+      undefined,
+      undefined,
+      "no",
+    ),
     async () => "no",
   )
   expect(error.code).toBe(ConversationErrorCode.ShareCommentOnly)

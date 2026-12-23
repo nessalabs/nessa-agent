@@ -14,7 +14,9 @@ use nessa_agent_ports::agent_execution::providers::{
     AgentProvider, ApprovalMode, ProviderIdentity, ProviderOpenFuture, ProviderOpenRequest,
 };
 use nessa_agent_ports::agent_execution::traces::LocalTraceStore;
+use nessa_session_view::domain::ConversationModelId;
 use std::sync::atomic::AtomicUsize;
+use uuid::Uuid;
 
 struct AdaptedProvider(Arc<dyn AgentProvider>);
 impl AgentProvider for AdaptedProvider {

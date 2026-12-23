@@ -2979,14 +2979,6 @@ function readHint(error: unknown): {
   return {}
 }
 
-/**
- * The source's reason for a failed call, by the error's type. Whether a
- * refused command may have taken effect is the client's to say (`uncertain`,
- * from `rejectedBeforeDispatch`): one that may have is `unavailable`, sent
- * again under its id. Otherwise the gateway's code says why (`reasonFor`);
- * no answer at all is `unavailable`; and anything else — a fault, such as an
- * answer the client could not read — is passed on as it is.
- */
 export function refusalOf(error: unknown): unknown {
   if (error instanceof WorkspaceSourceError) return error
   if (

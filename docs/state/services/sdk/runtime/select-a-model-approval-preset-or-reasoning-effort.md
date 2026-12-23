@@ -8,6 +8,8 @@ sourceRevision: "aa91831b5331d3461969f6a7be723a6d3325f29b"
 parent: "sdk-runtime"
 sources:
   - "crates/nessa-conversation/src/application/service.rs"
+  - "crates/nessa-conversation/src/application/service/reviewing/approval_mode.rs"
+  - "crates/nessa-conversation/src/application/service/moving/selection.rs"
   - "crates/nessa-conversation/src/application/service/moving/model_changes.rs"
   - "src/desktop/workspace/adapters/store/model-commands.ts"
   - "src/desktop/workspace/adapters/store/session-commands.ts"

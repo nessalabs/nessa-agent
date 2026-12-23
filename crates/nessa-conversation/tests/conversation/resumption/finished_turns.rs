@@ -1,10 +1,13 @@
 use super::super::faulty_storage::{Fault, FaultyStorage};
 use super::super::sending::settled_turns::{in_record, invocation, Found, SettledHistory};
 use super::*;
+use crate::application::session_key::conversation_session;
 use crate::application::{PendingReport, ReportRegistration, ThreadReport, ThreadReportStore};
+use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
 use nessa_agent_domain::agent_execution::executions::Resumption;
 use nessa_agent_ports::agent_execution::commands::MutationOutcome;
 use nessa_session_store::RecordStorage;
+use uuid::Uuid;
 
 #[derive(Default)]
 struct WaitingReports(StdMutex<Vec<PendingReport>>);

@@ -16,6 +16,8 @@ sources:
   - "src/conversation/application/saved-tabs.ts"
   - "crates/nessa-session-view/src/domain/conversation_summary.rs"
   - "crates/nessa-conversation/src/application/service.rs"
+  - "crates/nessa-conversation/src/application/service/reading/summaries.rs"
+  - "crates/nessa-conversation/src/application/service/reading/views.rs"
   - "src/desktop/workspace/adapters/gateway/gateway-source.ts"
   - "verification/eval/desktop/stories/chat-rename.ts"
   - "crates/nessa-session-view/src/catalogue_metadata.rs"
