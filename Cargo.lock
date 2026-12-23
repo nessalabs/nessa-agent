@@ -4996,7 +4996,6 @@ dependencies = [
  "hex",
  "libc",
  "nessa-client-core",
- "nessa-conversation",
  "nessa-gateway-frame",
  "nessa-host-core",
  "nessa-host-release",

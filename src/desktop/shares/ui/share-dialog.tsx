@@ -30,7 +30,7 @@ import {
   type SharesRead,
   type ShareSubject,
 } from "../model/shares"
-import { shareChanged, shareRefusalText } from "./refusal-text"
+import { shareChanged, shareRefusalText } from "../model/share-refusal"
 import { PickDateDialog, ShareRow, type RowChange } from "./share-row"
 import { useFreshShareCandidates, useWorkShares } from "./shares-context"
 import "./shares.css"

@@ -8,8 +8,8 @@
  */
 export {
   devicesGateway,
-  type DevicesClient,
   type DevicesGateway,
+  type PairingNews,
 } from "./adapters/devices-gateway"
 export { browserPhoneNotifier, waitingPhoneNotices } from "./adapters/phone-notices"
 export type { HostedReturnPort } from "./adapters/hosted-return"
