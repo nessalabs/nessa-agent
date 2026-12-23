@@ -54,6 +54,9 @@ pub mod agents_test_support;
 pub use nessa_conversation::conversation_test_support;
 
 #[cfg(test)]
+pub(crate) mod told_facts;
+
+#[cfg(test)]
 pub(crate) use nessa_conversation::app_call_test_support;
 
 #[cfg(test)]

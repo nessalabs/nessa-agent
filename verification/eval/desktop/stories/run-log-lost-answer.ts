@@ -20,10 +20,9 @@ const PRIVATE = [
 
 type Line = {
   readonly run: string
+  readonly by: string
   readonly event: string
-  readonly by?: string
-  readonly act?: string
-  readonly result?: string
+  readonly details?: { readonly act?: string; readonly result?: string }
   readonly part?: string
   readonly step?: string
   readonly before?: readonly (readonly [number, string])[]
@@ -115,18 +114,20 @@ export default story(
         .split("\n")
         .map((line) => JSON.parse(line) as Line)
       const signIn = all.filter(({ event }) => event === "cloud.event")
-      assert.deepEqual(signIn.map(({ act }) => act).slice(0, 2), [
+      assert.deepEqual(signIn.map(({ details }) => details?.act).slice(0, 2), [
         "connect-requested",
         "connected",
       ])
       assert.equal(new Set(signIn.slice(0, 2).map(({ run }) => run)).size, 1)
-      assert.ok(
-        all.some(
-          ({ event, act, result }) =>
-            event === "vault.event" && act === "setup" && result === "published",
-        ),
-        "the vault told that it was set up",
+      const vault = all.filter(({ by }) => by === "vault.setup")
+      assert.deepEqual(
+        vault.map(({ event, details }) => [event, details?.act, details?.result]),
+        [
+          ["vault.event", "setup", "requested"],
+          ["vault.event", "setup", "published"],
+        ],
       )
+      assert.equal(new Set(vault.map(({ run }) => run)).size, 1)
       for (const secret of PRIVATE) assert.ok(!kept.includes(secret), secret)
       assert.equal(statSync(path).mode & 0o777, 0o600)
     } finally {

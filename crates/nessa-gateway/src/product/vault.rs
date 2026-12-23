@@ -110,7 +110,7 @@ pub(super) async fn dispatch(
     let opens = operation.opens();
     let asks = matches!(operation, Operation::Status);
     let vault = routes.clone();
-    let (result, sealed) = blocking(move || {
+    let (result, sealed) = nessa_telemetry::blocking(move || {
         let result = run(&vault, &lease, operation);
         (result, !asks && !vault.vault.is_unlocked())
     })
@@ -143,12 +143,6 @@ pub(super) async fn dispatch(
         }
         Err(problem) => failure(&frame.id, code(problem)),
     }
-}
-fn blocking<Out: Send + 'static>(
-    work: impl FnOnce() -> Out + Send + 'static,
-) -> tokio::task::JoinHandle<Out> {
-    let run = nessa_telemetry::Run::here();
-    tokio::task::spawn_blocking(move || run.within(work))
 }
 fn status(standing: &Standing, short_password: bool) -> VaultStatus {
     VaultStatus {
@@ -183,7 +177,7 @@ async fn change_passphrase(
         Err(problem) => return failure(&frame.id, code(problem)),
     };
     let github = state.accounts.github.clone();
-    let result = blocking(move || {
+    let result = nessa_telemetry::blocking(move || {
         let changed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             routes.vault.change_passphrase(&lease, passphrase)
         }));

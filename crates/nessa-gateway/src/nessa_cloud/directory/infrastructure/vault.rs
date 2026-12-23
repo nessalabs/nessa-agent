@@ -37,7 +37,7 @@ fn map_vault_failure(failure: VaultFailure) -> StoreError {
 impl DirectoryStore for VaultDirectoryStore {
     async fn load(&self, generation: u64) -> Result<Option<DirectoryRecord>, StoreError> {
         let vault = self.0.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let Some(secret) = vault
                 .read_in(generation, &entry_name())
                 .map_err(map_vault_failure)?
@@ -64,7 +64,7 @@ impl DirectoryStore for VaultDirectoryStore {
             listed_at_ms: record.listed_at_ms,
         })
         .map_err(|_| StoreError::Unavailable)?;
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             vault
                 .write_in(generation, &entry_name(), &bytes)
                 .map_err(map_vault_failure)
@@ -75,7 +75,7 @@ impl DirectoryStore for VaultDirectoryStore {
 
     async fn delete(&self, generation: u64) -> Result<(), StoreError> {
         let vault = self.0.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             vault
                 .delete_in(generation, &entry_name())
                 .map_err(map_vault_failure)

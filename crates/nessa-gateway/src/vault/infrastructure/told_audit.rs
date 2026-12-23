@@ -27,20 +27,8 @@ fn fact(record: &AuditRecord) -> Fact {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_telemetry::{Event, Runs, Sink, StartedBy, Telemetry};
+    use crate::told_facts::told_in;
     use nessa_vault::{application::Caller, domain::Status};
-    use std::{
-        sync::{Arc, Mutex},
-        time::Duration,
-    };
-
-    #[derive(Clone, Default)]
-    struct Kept(Arc<Mutex<Vec<String>>>);
-    impl Sink for Kept {
-        fn emit(&self, event: &Event) {
-            self.0.lock().unwrap().push(event.name().to_owned());
-        }
-    }
 
     struct Answers(Result<(), Failure>);
     impl Audit for Answers {
@@ -66,18 +54,17 @@ mod tests {
         }
     }
 
-    #[test]
-    fn spec_devrun_010_the_vault_tells_only_what_it_recorded() {
-        let kept = Kept::default();
-        let telemetry = Telemetry::new(vec![Box::new(kept.clone())], 8).unwrap();
-        let run = Runs::new(telemetry.clone()).begin(None, StartedBy::Request("vault.unlock"));
-        run.within(|| {
-            let refused = ToldAudit(Answers(Err(Failure::AuditUnavailable)));
-            assert!(refused.record(&unlocked()).is_err());
-            assert!(ToldAudit(Answers(Ok(()))).record(&unlocked()).is_ok());
+    #[tokio::test]
+    async fn spec_devrun_010_the_vault_tells_only_what_it_recorded() {
+        let told = told_in(async {
+            let blocked = nessa_telemetry::blocking(|| {
+                let refused = ToldAudit(Answers(Err(Failure::AuditUnavailable)));
+                assert!(refused.record(&unlocked()).is_err());
+                assert!(ToldAudit(Answers(Ok(()))).record(&unlocked()).is_ok());
+            });
+            blocked.await.unwrap();
         });
-        assert!(telemetry.flush(Duration::from_secs(10)));
-        assert_eq!(*kept.0.lock().unwrap(), ["vault.event"]);
+        assert_eq!(told.await, ["vault.event"]);
     }
 
     #[test]

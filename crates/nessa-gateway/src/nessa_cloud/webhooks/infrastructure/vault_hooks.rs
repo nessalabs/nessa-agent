@@ -126,7 +126,7 @@ fn encode_stored_keypair(pair: &InboxKeyPair) -> StoredKeyPair {
 impl HooksVaultStore for VaultCloudWebhooksStore {
     async fn load_keys(&self, generation: u64) -> Result<Option<InboxKeyRing>, StoreError> {
         let vault = self.0.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let Some(secret) = vault
                 .read_in(generation, &keys_entry())
                 .map_err(map_vault_failure)?
@@ -150,7 +150,7 @@ impl HooksVaultStore for VaultCloudWebhooksStore {
     async fn save_keys(&self, generation: u64, keys: &InboxKeyRing) -> Result<(), StoreError> {
         let vault = self.0.clone();
         let keys = keys.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let payload = StoredKeyRing {
                 current: encode_stored_keypair(keys.current()),
                 previous: keys.previous().map(encode_stored_keypair),
@@ -167,7 +167,7 @@ impl HooksVaultStore for VaultCloudWebhooksStore {
 
     async fn load_state(&self, generation: u64) -> Result<HooksStateSnapshot, StoreError> {
         let vault = self.0.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let Some(secret) = vault
                 .read_in(generation, &state_entry())
                 .map_err(map_vault_failure)?
@@ -251,7 +251,7 @@ impl HooksVaultStore for VaultCloudWebhooksStore {
     ) -> Result<(), StoreError> {
         let vault = self.0.clone();
         let state = state.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let hooks = state
                 .hooks
                 .iter()

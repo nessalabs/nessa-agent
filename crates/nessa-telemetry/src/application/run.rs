@@ -8,7 +8,7 @@
 //!
 //! The work finds its run by itself ([`Run::here`]), so no function passes one
 //! on. A spawned task has no run until [`Run::carry`] gives it one, and a
-//! blocking one until [`Run::within`] does. Whoever
+//! blocking one until [`blocking`] or [`Run::within`] does. Whoever
 //! begins runs is given its [`Runs`]. Only what nobody can hand anything to, an
 //! error line, a panic and work without a run, raises through what
 //! [`Runs::serve_process`] set.
@@ -167,6 +167,18 @@ impl Run {
     fn trail(&self) -> std::sync::MutexGuard<'_, Trail> {
         self.0.trail.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// Do `work`, which blocks, off the async threads and as part of the run it is
+/// asked in.
+pub fn blocking<Out: Send + 'static>(
+    work: impl FnOnce() -> Out + Send + 'static,
+) -> tokio::task::JoinHandle<Out> {
+    let run = Run::current();
+    tokio::task::spawn_blocking(move || match run {
+        Some(run) => run.within(work),
+        None => work(),
+    })
 }
 
 /// One call to a service outside this computer, as part of the run it is made

@@ -56,8 +56,8 @@ Nessa's cloud has the same thing with the same ids
 **To raise a fact:** `Run::here().raise(Fact::new("page.changed").id("page", id))`,
 after it is true and after its audit record is written. The run is found by
 itself. `tokio::spawn` starts without one, so give it one:
-`tokio::spawn(run.carry(work))`, or `run.within(work)` inside
-`spawn_blocking`.
+`tokio::spawn(run.carry(work))`. For work that blocks, use
+`nessa_telemetry::blocking(work)` instead of `spawn_blocking`.
 
 Whoever begins runs is given a `Runs` by the composition: the requests in
 `ProductRouteState::with_runs`, the agent tools in `Relay::with_runs`. An error
@@ -84,18 +84,19 @@ records. A fact may be lost and never stops anything.
 | DEVRUN-007 | Nothing leaves this computer. The records never slow or stop the work: a full queue or a full disk loses them. | `a_full_queue_drops_and_counts`, `a_run_log_keeps_no_spans`, composition tests |
 | DEVRUN-008 | An outage of our cloud told in the share box, a page's settings or the toast of either has its run as a code, `7K2M-Q4RT-9XWB`, which a button copies. A refusal has none. | `[DEVRUN-008]`, the story `share-box-error-code` |
 | DEVRUN-009 | An error the window did not handle is one line in `host.log`: its name, the files and lines it came from and where it was drawn, never its words. Each kind is told once per window, and at most 50. | `[DEVRUN-009]` |
-| DEVRUN-010 | A change of a page, the sign-in, the account key or the vault is a fact of the run that made it, told once its audit record is kept. It says what and why, and the id of the record. It never says who, or the name of what is in the vault. | `spec_devrun_010_*`, the story `run-log-lost-answer` |
+| DEVRUN-010 | A change of a page, the sign-in, the account key or the vault is a fact of the run that made it, told once its audit record is kept. It says what and why. It never says who, or the name of what is in the vault. | `spec_devrun_010_*`, the story `run-log-lost-answer` |
 
 ## Events
 
 | Event | Raised when | Details |
 | --- | --- | --- |
 | `page.change_requested`, `page.changed`, `page.change_failed`, `page.person_asked`, `page.person_answered` | a page is published, changed or deleted | `act`, `request`, `page`, `change`, `cause` |
-| `cloud.event` | the sign-in to Nessa Cloud, a webhook, a phone's introduction or the list of gateways changes | `act`, `cause`, `request` |
+| `cloud.event` | the sign-in to Nessa Cloud, a webhook, a phone's introduction or the list of gateways changes | `act`, `cause` (what started it), `failure`, `request` |
 | `account_key.change_requested`, `account_key.changed`, `account_key.change_failed` | the account key, its devices or an artifact's key changes | `act`, `request`, `cause` |
 | `vault.event` | the vault opens, locks or changes | `act`, `cause`, `result`, `after` |
 
-`request` is the id of the audit record, which has the rest.
+`request` is the `operationId` of the audit records, without the word in front of
+it. They have the rest. The vault's journal is in order and has no such id.
 
 ## Reading the records
 
@@ -118,6 +119,8 @@ grep 7K2MQ4RT9XWB ~/.nessa/logs/runs.log
 
 - Named runs for background work. Until then its failures are told as
   `background`.
+- What the sign-in and the account key save in the vault still has a run of its
+  own.
 - Facts for shared docs and copies, then for the rest of the gateway.
 - The code on the other screens that can show an outage: the account key, the
   copies in the Library, sign-in and usage. Their adapters carry the run

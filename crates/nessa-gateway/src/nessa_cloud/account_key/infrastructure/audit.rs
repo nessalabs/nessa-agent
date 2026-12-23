@@ -94,7 +94,13 @@ fn fact(record: &AuditRecord) -> Fact {
     };
     let fact = Fact::new(name)
         .word("act", action_json(&record.action).0)
-        .id("request", &record.operation_id);
+        .id(
+            "request",
+            record
+                .operation_id
+                .strip_prefix("operation_")
+                .unwrap_or(&record.operation_id),
+        );
     match cause {
         Some(cause) => fact.word("cause", cause),
         None => fact,
@@ -174,11 +180,11 @@ fn action_json(action: &Action) -> (&'static str, Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::told_facts::told_in;
 
-    #[test]
-    fn spec_devrun_010_an_account_key_tells_what_happened_and_not_who() {
-        let record = |outcome| AuditRecord {
-            operation_id: "op-1".into(),
+    fn record(outcome: Outcome) -> AuditRecord {
+        AuditRecord {
+            operation_id: "operation_0123456789abcdef0123456789abcdef".into(),
             account: "sam".into(),
             device: "laptop".into(),
             initiator: Initiator::Upkeep,
@@ -187,8 +193,16 @@ mod tests {
                 device: Some("phone".into()),
             },
             outcome,
+        }
+    }
+
+    #[test]
+    fn spec_devrun_010_an_account_key_tells_what_happened_and_not_who() {
+        let told = |name| {
+            Fact::new(name)
+                .word("act", "let-in")
+                .id("request", "0123456789abcdef0123456789abcdef")
         };
-        let told = |name| Fact::new(name).word("act", "let-in").id("request", "op-1");
         for (outcome, expected) in [
             (Outcome::Requested, told("account_key.change_requested")),
             (Outcome::Done, told("account_key.changed")),
@@ -199,5 +213,20 @@ mod tests {
         ] {
             assert_eq!(fact(&record(outcome)), expected);
         }
+    }
+
+    #[tokio::test]
+    async fn spec_devrun_010_an_account_key_is_told_once_its_record_is_kept() {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("file");
+        std::fs::write(&file, "").unwrap();
+        let clock: Arc<dyn Clock> = Arc::new(crate::told_facts::Stopped);
+        let kept = DurableAccountKeyAudit::new(home.path().join("audit"), clock.clone());
+        let lost = DurableAccountKeyAudit::new(file.join("audit"), clock);
+        let told = told_in(async {
+            assert!(lost.record(&record(Outcome::Done)).await.is_err());
+            assert!(kept.record(&record(Outcome::Done)).await.is_ok());
+        });
+        assert_eq!(told.await, ["account_key.changed"]);
     }
 }

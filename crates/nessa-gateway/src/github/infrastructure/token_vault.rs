@@ -160,7 +160,7 @@ fn decode(bytes: &[u8]) -> Result<GithubSignIn, StoreUnavailable> {
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, StoreUnavailable> + Send + 'static,
 ) -> Result<T, StoreUnavailable> {
-    tokio::task::spawn_blocking(work)
+    nessa_telemetry::blocking(work)
         .await
         .map_err(|_| StoreUnavailable)?
 }
