@@ -12,9 +12,9 @@ parent: host-remote
 sourceRevision: "6245508a39a74f03f86dae1a1765c01cb307ce5f"
 sources:
   - crates/nessa-host-core/src/client/operation.rs
-  - crates/nessa-gateway/src/host_client/application/run.rs
-  - crates/nessa-gateway/src/host_client/application/commands.rs
-  - crates/nessa-gateway/src/host_client/infrastructure/ssh_link.rs
+  - crates/nessa-gateway-desk/src/host_client/application/run.rs
+  - crates/nessa-gateway-desk/src/host_client/application/commands.rs
+  - crates/nessa-gateway-desk/src/host_client/infrastructure/ssh_link.rs
   - crates/nessa-gateway/src/remote_gateways/application/service.rs
   - crates/nessa-ssh-forward/src/infrastructure/master.rs
   - crates/nessa-host-core/tests/client/operation.rs
@@ -355,15 +355,16 @@ new id. Both the model and the exhaustive reducer check now cover that sequence
 ~~~text
 nessa-server composition/host_command.rs   (one `nessa host` command)
    |  owns: ~/.nessa/s (0700), the host-<alias>.lock run lock, the SshHostLink,
-   |        and the laptop gateway connection, all dropped when the command ends
+   |        and the laptop gateway connection, all dropped when the command ends;
+   |        LaptopRegistry in host_registry.rs makes the remote.* calls
    v
-nessa-gateway host_client
+nessa-gateway-desk host_client
    entrypoint     arguments -> HostInvocation
    application    install / host_status / remove_host / open_host, ports only
    domain         Operation (this chart), Cause, Platform, GatewayId
    infrastructure SshHostLink (sh -s steps, nonces, uploads, discard),
                   GatewayClaims (gateway-<id>.lock, held by the run until it
-                  ends), LaptopRegistry (remote.* calls), bundles, ready, browser
+                  ends), bundles, ready, browser
    |
    |-- ssh ------> nessa-ssh-forward   Master (the private ssh master: started by
    |                                   open, ended by close or drop, which also

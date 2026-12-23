@@ -7,9 +7,9 @@ fn main() {
 
 #[cfg(unix)]
 mod unix_stub {
-    use nessa_gateway::terminal::helper_socket::{bind, same_user};
-    use nessa_gateway::terminal::ipc::{self, HelperMessage, InventorySession, SessionLife};
-    use nessa_gateway::terminal::StartSpec;
+    use nessa_gateway_desk::terminal::helper_socket::{bind, same_user};
+    use nessa_gateway_desk::terminal::ipc::{self, HelperMessage, InventorySession, SessionLife};
+    use nessa_gateway_desk::terminal::StartSpec;
     use std::collections::HashMap;
     use std::io::{BufReader, Read};
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
@@ -214,7 +214,7 @@ mod unix_stub {
             }
             HelperMessage::Resize { id, cols, rows } => {
                 if let Some(size) =
-                    nessa_gateway::terminal::GridSize::new(u64::from(cols), u64::from(rows))
+                    nessa_gateway_desk::terminal::GridSize::new(u64::from(cols), u64::from(rows))
                 {
                     if let Some(shell) = shells
                         .lock()
@@ -442,7 +442,7 @@ fn main() {
             .file_name()
             .is_some_and(|name| name == "native-helper")
     }) {
-        nessa_gateway::terminal::engine_main();
+        nessa_gateway_desk::terminal::engine_main();
         return;
     }
     unix_stub::main();

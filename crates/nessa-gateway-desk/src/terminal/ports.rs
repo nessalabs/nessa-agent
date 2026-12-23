@@ -152,7 +152,7 @@ pub struct SystemTerminalClock;
 
 impl TerminalClock for SystemTerminalClock {
     fn now_ms(&self) -> u64 {
-        crate::timer::clock::wall_now()
+        nessa_timer::clock::wall_now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|elapsed| elapsed.as_millis() as u64)
             .unwrap_or(0)
