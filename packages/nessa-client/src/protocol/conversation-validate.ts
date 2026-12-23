@@ -1674,7 +1674,7 @@ export function decisionWordsKept(words: string, kind: "decided" | "returned"): 
   return new TextDecoder().decode(bytes.subarray(0, end))
 }
 
-function shapeBytes(shape: string, field: string): number {
+function shapeBytes(shape: ProductShapeName, field: string): number {
   const bound = productShape(shape)?.properties?.[field]?.["x-utf8MaxBytes"]
   if (bound === undefined) throw new Error(`${shape}.${field} has no byte bound`)
   return bound
@@ -1889,7 +1889,7 @@ function decisionTotals(value: unknown): DecisionOverviewTotals {
   }
 }
 
-function shapeMaxItems(shape: string, field: string): number {
+function shapeMaxItems(shape: ProductShapeName, field: string): number {
   const bound = productShape(shape)?.properties?.[field]?.maxItems
   if (bound === undefined) throw new Error(`${shape}.${field} has no count bound`)
   return bound
