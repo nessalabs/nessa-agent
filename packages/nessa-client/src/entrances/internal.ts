@@ -63,8 +63,6 @@ export type {
   ShortcutsDocument,
   SessionAuthenticateParams,
 } from "../protocol/index.js"
-export type { MethodName } from "../protocol/index.js"
-export { Event, Method } from "../protocol/index.js"
 export { ShortcutAction, ShortcutScope, ShortcutSurface } from "../generated/protocol.js"
 export {
   interactionDetails,

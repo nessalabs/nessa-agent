@@ -43,8 +43,6 @@ Sources:
 - A plugin's page has the groups at `nessa.client`, the name in
   [the names](../gateway/product-names.md), made from the table of the methods a
   plugin may ask for. The page has no other client.
-- Four methods declare no result in the manifest, `server.health` among them, so
-  their answers are `unknown` here. Naming the results is the contract's part.
 - How long a method may take comes from the contract's table
   ([CONTRACT-022](../gateway/method-contract.md)), read in
   `domain/method-waits.ts`. The class of today and the groups both read it, and so

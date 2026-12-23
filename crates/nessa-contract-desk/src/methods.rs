@@ -1,6 +1,5 @@
 #![allow(clippy::enum_variant_names)]
 use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane, TimeLimit, UnlistedCode};
-use serde_json::Value;
 
 use crate::shapes;
 
@@ -137,7 +136,7 @@ impl Method for ServerHealth {
     const GRANT: Option<&'static str> = Some("machines.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
-    type Answer = Value;
+    type Answer = shapes::ServerHealthResult;
     type Error = UnlistedCode;
 }
 pub struct ServerReach;
@@ -291,7 +290,7 @@ impl Method for PreviewOpen {
     const GRANT: Option<&'static str> = Some("credential.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PreviewOpenParams;
-    type Answer = Value;
+    type Answer = shapes::PreviewOpenResult;
     type Error = UnlistedCode;
 }
 pub struct TerminalOpen;

@@ -146,6 +146,7 @@ export type ProductShapeName =
   | "AwsSetupView"
   | "BoatSignInState"
   | "BoatStatus"
+  | "BrowserAgentChanged"
   | "BrowserLoginCodeResult"
   | "BudgetChangeResult"
   | "BudgetLimitView"
@@ -453,6 +454,7 @@ export type ProductShapeName =
   | "FollowsChanged"
   | "FollowsEnded"
   | "GatewayEpoch"
+  | "GatewayRuntimeStatus"
   | "GithubAccount"
   | "GithubAddCommentResult"
   | "GithubAppReadResult"
@@ -692,6 +694,7 @@ export type ProductShapeName =
   | "PolicyCloseSessionSupport"
   | "PolicyEndTurnSupport"
   | "PreToolPolicySupport"
+  | "PreviewOpenResult"
   | "ProductCredentialMetadata"
   | "ProductGrant"
   | "ProductResource"
@@ -741,6 +744,7 @@ export type ProductShapeName =
   | "SequenceStep"
   | "ServerActivityResult"
   | "ServerDrainResult"
+  | "ServerHealthResult"
   | "ServerReachResult"
   | "SessionChallenge"
   | "SessionChild"
@@ -796,6 +800,10 @@ export type ProductShapeName =
   | "VoiceReadResult"
   | "VoiceStatus"
   | "VoiceTransport"
+  | "WebhookNativeMutations"
+  | "WebhookPendingOutcome"
+  | "WebhookRefusal"
+  | "WebhookStatus"
   | "WorkOwner"
   | "WorkspaceAction"
   | "WorkspaceActionKind"
@@ -843,12 +851,12 @@ export type ProductShapeKeyword =
   | "if"
   | "then"
   | "else"
-/** The schema definitions each product method answers with, or null when no definition describes its answer. */
-export const productMethodResults: Readonly<Record<string, readonly string[] | null>> = {
+/** The schema definitions each product method answers with. */
+export const productMethodResults: Readonly<Record<string, readonly string[]>> = {
   "session.authenticate": ["ProductSessionReady"],
   "auth.session": ["ProductSessionReady"],
   "session.refresh": ["ProductSessionReady"],
-  "server.health": null,
+  "server.health": ["ServerHealthResult"],
   "server.reach": ["ServerReachResult"],
   "providers.closeIssue": ["ProviderCloseResult"],
   "providers.probe": ["ProviderProbeResult"],
@@ -1083,7 +1091,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "agent37.disconnect": ["Agent37Status"],
   "cloud.read": ["CloudChoice"],
   "cloud.choose": ["CloudChoice"],
-  "preview.open": null,
+  "preview.open": ["PreviewOpenResult"],
   "cloud.aws.profiles": ["AwsProfilesResult"],
   "cloud.aws.begin": ["AwsSetupResult"],
   "cloud.aws.read": ["AwsSetupReadResult"],
@@ -1092,7 +1100,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "cloud.aws.approve": ["AwsSetupResult"],
   "cloud.aws.remove": ["AwsSetupResult"],
   "cloud.aws.again": ["AwsSetupResult"],
-  "cloud.aws.close": null,
+  "cloud.aws.close": ["EmptyResult"],
   "cloud.aws.gateway": ["AwsSetupGatewayResult"],
   "cloud.boxes.list": ["CloudBoxesListResult"],
   "cloud.boxes.create": ["CloudBoxCreateResult"],
@@ -1329,6 +1337,7 @@ export const productEventPayloads: Readonly<Record<string, readonly string[] | n
   "conversation.events": ["ConversationEvents"],
   "artifact.changed": ["ArtifactChanged"],
   "terminal.output": ["TerminalOutput"],
+  "browser.agent": ["BrowserAgentChanged"],
   "terminal.listed": ["TerminalListed"],
   "rule.changed": ["RuleChanged"],
   "doc.changed": ["DocChanged"],
@@ -1605,6 +1614,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"type":["string"],"enum":["waiting","failed"]},"url":{"type":["string"],"maxLength":4096},"cause":{"type":["string"],"maxLength":64}},"required":["state"]}',
   BoatStatus:
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"type":["string"],"enum":["locked","disconnected","connected"]},"environment":{"type":["string"]},"image":{"type":["string"]},"via":{"type":["string"],"enum":["signIn","token"]},"login":{"type":["string"],"maxLength":256},"signInAvailable":{"type":["boolean"]},"signIn":{"$ref":"BoatSignInState"}},"required":["state"]}',
+  BrowserAgentChanged:
+    '{"type":["object"],"additionalProperties":false,"properties":{"tab":{"type":["string"],"maxLength":24},"active":{"type":["boolean"]},"reset":{"type":["boolean"]},"tabs":{"type":["array"],"items":{"type":["string"],"maxLength":24}}},"required":["tab","active","reset","tabs"]}',
   BrowserLoginCodeResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"code":{"type":["string"],"pattern":"^[0-9a-f]{64}$"},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["code","credentialId","expiresAt"]}',
   BudgetChangeResult:
@@ -2194,6 +2205,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"followId":{"$ref":"FollowId"},"again":{"type":["boolean"]},"refusal":{"$ref":"FollowRefusal"}},"required":["followId","again"]}',
   GatewayEpoch:
     '{"type":["string"],"pattern":"^[0-9a-f]{32}$","minLength":32,"maxLength":32,"x-utf8MaxBytes":32}',
+  GatewayRuntimeStatus:
+    '{"type":["string"],"enum":["ready","starting","unavailable","error"]}',
   GithubAccount:
     '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["integer"],"minimum":0},"login":{"type":["string"],"minLength":1,"maxLength":256}},"required":["id","login"]}',
   GithubAddCommentResult:
@@ -2646,6 +2659,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["string"],"enum":["unknown","unsupported","supported_for_current_invocation"]}',
   PreToolPolicySupport:
     '{"type":["string"],"enum":["unknown","unsupported_not_implemented","supported_at_permission_gate"]}',
+  PreviewOpenResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"ticket":{"type":["string"],"minLength":1,"maxLength":64}},"required":["ticket"]}',
   ProductCredentialMetadata:
     '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":256},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"issuedAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"revokedAt":{"type":["integer","null"],"minimum":0},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"}}},"required":["id","principalId","organizationId","audienceId","issuedAt","expiresAt","revokedAt","grants"]}',
   ProductGrant:
@@ -2740,6 +2755,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"busy":{"type":["boolean"]},"runningConversations":{"type":["integer"],"minimum":0},"backgroundCommands":{"type":["integer"],"minimum":0},"appCalls":{"type":["integer"],"minimum":0},"openTerminals":{"type":["integer"],"minimum":0}},"required":["busy","runningConversations","backgroundCommands","appCalls","openTerminals"]}',
   ServerDrainResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"drained":{"type":["boolean"]},"activity":{"$ref":"ServerActivityResult"}},"required":["drained","activity"]}',
+  ServerHealthResult:
+    '{"type":["object"],"additionalProperties":false,"required":["ok","runtimeStatus","uptimeMs"],"properties":{"ok":{"type":["boolean"]},"runtimeStatus":{"$ref":"GatewayRuntimeStatus"},"uptimeMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"webhook":{"$ref":"WebhookStatus"}}}',
   ServerReachResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"tunnel":{"type":["string","null"],"maxLength":270},"relay":{"type":["string"],"minLength":3,"maxLength":255,"x-utf8MaxBytes":255}},"required":["tunnel"]}',
   SessionChallenge:
@@ -2845,6 +2862,13 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   VoiceStatus:
     '{"type":["object"],"additionalProperties":false,"properties":{"keySaved":{"type":["boolean"]},"model":{"type":["string"],"minLength":1,"maxLength":128}},"required":["keySaved","model"]}',
   VoiceTransport: '{"type":["string"],"enum":["webrtc","scripted"]}',
+  WebhookNativeMutations:
+    '{"type":["string"],"enum":["available","temporarily-unavailable","stopped"]}',
+  WebhookPendingOutcome: '{"type":["string"],"enum":["none","unposted","response"]}',
+  WebhookRefusal:
+    '{"type":["string"],"enum":["preparation-busy","preparation-unavailable","preparation-timed-out","destination-refused","admission-unavailable","source-unavailable"]}',
+  WebhookStatus:
+    '{"type":["object"],"additionalProperties":false,"required":["pendingOutcome","nativeMutations"],"properties":{"pendingOutcome":{"$ref":"WebhookPendingOutcome"},"nativeMutations":{"$ref":"WebhookNativeMutations"},"lastRefusal":{"$ref":"WebhookRefusal"}}}',
   WorkOwner:
     '{"type":["object"],"additionalProperties":false,"required":["kind","id"],"properties":{"kind":{"type":["string"],"enum":["person","group"]},"id":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}}}',
   WorkspaceAction:

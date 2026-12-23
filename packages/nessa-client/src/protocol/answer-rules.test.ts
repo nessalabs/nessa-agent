@@ -296,12 +296,6 @@ const cases: readonly Case[] = [
     },
   ],
   [
-    "server.health",
-    {},
-    { ok: true, runtimeStatus: "ready", uptimeMs: 1 },
-    { "is no health": { uptimeMs: "long" } },
-  ],
-  [
     "auth.session",
     {},
     session,

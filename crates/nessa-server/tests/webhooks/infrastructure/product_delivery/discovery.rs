@@ -88,14 +88,14 @@ async fn discovery_overflow_keeps_shared_commands_and_healthy_sibling_available(
             .await;
         drop(client);
         let closed = f.close().await;
-        panic!("healthy sibling blocked; status={status:?}; unshare={removed}; revoke={revoked}; cleanup={closed:?}");
+        panic!("healthy sibling blocked; status={}; unshare={removed}; revoke={revoked}; cleanup={closed:?}", json!(status));
     }
     checked_request(&healthy.unwrap().unwrap(), &f.b);
     checked_request(&recipient.next().await, &f.b);
     two_fresh_cycles(&f).await;
     assert_eq!(
         f.runtime.status().last_refusal,
-        Some(nessa_protocol::protocol::WebhookRefusal::SourceUnavailable)
+        Some(nessa_contract_desk::shapes::WebhookRefusal::SourceUnavailable)
     );
     let connection = Connection::open(f._root.path().join("private/outbox.db")).unwrap();
     let registration = f
@@ -205,7 +205,7 @@ async fn malformed_discovery_metadata_still_seals_the_supervisor_without_post() 
     mount(&f, recipient.transport.clone()).await;
     tokio::time::timeout(WAIT, async {
         while f.runtime.status().native_mutations
-            != nessa_protocol::protocol::WebhookNativeMutations::Stopped
+            != nessa_contract_desk::shapes::WebhookNativeMutations::Stopped
         {
             tokio::task::yield_now().await;
         }

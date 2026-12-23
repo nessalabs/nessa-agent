@@ -3724,15 +3724,14 @@
     "workspace.command": { "name": "window.asked", "area": "desk" },
     "artifact.changed": { "name": "artifacts.changed", "area": "work" },
     "terminal.output": { "name": "terminals.outputAdded", "area": "desk" },
+    "browser.agent": { "name": "window.agentTabsChanged", "area": "desk" },
     "terminal.listed": { "name": "terminals.listChanged", "area": "desk" },
     "rule.changed": { "name": "projects.ruleChanged", "area": "sessions" },
     "doc.changed": { "name": "docs.changed", "area": "cloud" },
     "doc.presence": { "name": "docs.presenceChanged", "area": "cloud" },
     "doc.ended": { "name": "docs.followEnded", "area": "cloud" }
   },
-  "undeclaredEvents": {
-    "browser.agent": { "name": "window.agentTabsChanged", "area": "desk" }
-  },
+  "undeclaredEvents": {},
   "moving": {
     "conversation.unsubscribe": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "conversation.view": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",

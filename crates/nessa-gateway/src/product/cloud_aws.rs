@@ -5,12 +5,15 @@ use nessa_aws_setup::application::{
     Change, ChangeAction, Desk, DeskError, DeskView, Form, Press, StackError,
 };
 use nessa_aws_setup::domain::{Failure, Offer, Profile, ProfileKind, Step};
+use nessa_contract_machines::methods::CloudAwsClose;
 use nessa_contract_machines::shapes::{
     AwsChange, AwsChangeAction, AwsProfile, AwsProfileKind, AwsProfilesResult, AwsSetupBeginParams,
     AwsSetupCloseParams, AwsSetupErrorCode, AwsSetupGatewayParams, AwsSetupGatewayResult,
     AwsSetupOffer, AwsSetupPlanParams, AwsSetupPressParams, AwsSetupReadResult, AwsSetupResult,
     AwsSetupStep, AwsSetupTrouble, AwsSetupView,
 };
+use nessa_product_values::shapes::EmptyResult;
+use nessa_product_values::Method;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::de::DeserializeOwned;
 
@@ -201,7 +204,10 @@ pub(super) async fn dispatch(
         "cloud.aws.again" => pressed(desk, &frame, Press::Again, by),
         "cloud.aws.close" => match read::<AwsSetupCloseParams>(&frame) {
             Some(params) => match desk.close(params.setup, by) {
-                Ok(()) => success(&frame.id, &serde_json::Value::Null),
+                Ok(()) => {
+                    let closed: <CloudAwsClose as Method>::Answer = EmptyResult {};
+                    success(&frame.id, &closed)
+                }
                 Err(error) => failure(&frame.id, code(&error).as_str()),
             },
             None => invalid(),

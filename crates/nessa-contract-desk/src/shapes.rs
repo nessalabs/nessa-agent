@@ -76,6 +76,112 @@ pub struct ServerDrainResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ServerHealthResult {
+    pub ok: bool,
+    pub runtime_status: GatewayRuntimeStatus,
+    pub uptime_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webhook: Option<WebhookStatus>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum GatewayRuntimeStatus {
+    #[serde(rename = "ready")]
+    Ready,
+    #[serde(rename = "starting")]
+    Starting,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "error")]
+    Error,
+}
+impl GatewayRuntimeStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::Starting => "starting",
+            Self::Unavailable => "unavailable",
+            Self::Error => "error",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WebhookStatus {
+    pub pending_outcome: WebhookPendingOutcome,
+    pub native_mutations: WebhookNativeMutations,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_refusal: Option<WebhookRefusal>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WebhookPendingOutcome {
+    #[serde(rename = "none")]
+    None,
+    #[serde(rename = "unposted")]
+    Unposted,
+    #[serde(rename = "response")]
+    Response,
+}
+impl WebhookPendingOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Unposted => "unposted",
+            Self::Response => "response",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WebhookNativeMutations {
+    #[serde(rename = "available")]
+    Available,
+    #[serde(rename = "temporarily-unavailable")]
+    TemporarilyUnavailable,
+    #[serde(rename = "stopped")]
+    Stopped,
+}
+impl WebhookNativeMutations {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Available => "available",
+            Self::TemporarilyUnavailable => "temporarily-unavailable",
+            Self::Stopped => "stopped",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WebhookRefusal {
+    #[serde(rename = "preparation-busy")]
+    PreparationBusy,
+    #[serde(rename = "preparation-unavailable")]
+    PreparationUnavailable,
+    #[serde(rename = "preparation-timed-out")]
+    PreparationTimedOut,
+    #[serde(rename = "destination-refused")]
+    DestinationRefused,
+    #[serde(rename = "admission-unavailable")]
+    AdmissionUnavailable,
+    #[serde(rename = "source-unavailable")]
+    SourceUnavailable,
+}
+impl WebhookRefusal {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::PreparationBusy => "preparation-busy",
+            Self::PreparationUnavailable => "preparation-unavailable",
+            Self::PreparationTimedOut => "preparation-timed-out",
+            Self::DestinationRefused => "destination-refused",
+            Self::AdmissionUnavailable => "admission-unavailable",
+            Self::SourceUnavailable => "source-unavailable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PreviewOpenResult {
+    pub ticket: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ServerReachResult {
     #[serde(deserialize_with = "Option::deserialize")]
     pub tunnel: Option<String>,
@@ -510,6 +616,14 @@ pub struct TerminalOpenResult {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TerminalListResult {
     pub terminals: Vec<TerminalSummary>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BrowserAgentChanged {
+    pub tab: String,
+    pub active: bool,
+    pub reset: bool,
+    pub tabs: Vec<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

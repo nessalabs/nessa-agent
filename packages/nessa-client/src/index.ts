@@ -88,12 +88,10 @@ export {
 export type {
   ClientInfo,
   GatewayError,
-  HealthResult,
   SurfaceInfo,
   ProductSessionReady,
   SessionChallenge,
 } from "./protocol/index.js"
-export type { EventName } from "./protocol/index.js"
 export { ProductEvent, ProductMethod } from "./protocol/index.js"
 export type { ProductConnectRetryOptions } from "./application/connect-retry.js"
 export { NessaClientConfig, type NessaClientConfigOptions } from "./application/index.js"
@@ -562,6 +560,7 @@ export type {
   WorkspaceWindow,
 } from "./generated/product.js"
 export type {
+  BrowserAgentChanged,
   TerminalListed,
   TerminalOpenParams,
   TerminalOutput,
@@ -780,3 +779,4 @@ export {
 } from "./protocol/mcp-app-validate.js"
 export { type StoredAttachment } from "./protocol/attachment-validate.js"
 export type { PagesFailure } from "./presentation/pages-api.js"
+export type { ServerHealthResult } from "./generated/product.js"

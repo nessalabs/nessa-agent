@@ -6058,6 +6058,7 @@ dependencies = [
  "nessa-cloud-sealing",
  "nessa-cognito-aws",
  "nessa-compute",
+ "nessa-contract-desk",
  "nessa-contract-machines",
  "nessa-contract-people",
  "nessa-contract-sessions",

@@ -69,7 +69,7 @@
       "grant": "machines.read",
       "right": "devices.read.everywhere",
       "lane": "requests",
-      "result": null
+      "result": "ServerHealthResult"
     },
     "server.reach": {
       "params": null,
@@ -1553,7 +1553,7 @@
       "params": "PreviewOpenParams",
       "grant": "credential.manage",
       "lane": "requests",
-      "result": null
+      "result": "PreviewOpenResult"
     },
     "cloud.aws.profiles": {
       "params": null,
@@ -1607,7 +1607,7 @@
       "params": "AwsSetupCloseParams",
       "grant": "credential.manage",
       "lane": "requests",
-      "result": null
+      "result": "EmptyResult"
     },
     "cloud.aws.gateway": {
       "params": "AwsSetupGatewayParams",
@@ -2956,6 +2956,7 @@
     "conversation.events": "ConversationEvents",
     "artifact.changed": "ArtifactChanged",
     "terminal.output": "TerminalOutput",
+    "browser.agent": "BrowserAgentChanged",
     "terminal.listed": "TerminalListed",
     "rule.changed": "RuleChanged",
     "doc.changed": "DocChanged",

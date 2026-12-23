@@ -388,9 +388,9 @@ the place. `moving` in `names.json` lists them.
 - **Shared refusals** merge codes. A screen that tells two of them apart needs
   the detail that says which. `temporarily_unavailable` becomes `busy`; where it
   is said for something that is down, the code has to say `unavailable` first.
-- **Codes and one event the contract doesn't declare.** The gateway pushes
-  `browser.agent`, and answers codes such as `terminal_limit`, which no list in
-  the schema has. They get a row here when the contract declares them.
+- **Codes the contract doesn't declare.** The gateway answers codes such as
+  `terminal_limit`, which no list in the schema has. They get a row here when
+  the contract declares them.
 - **After the rename** today's names are gone, so the tables of old names go
   too. The nouns, verbs, permissions and their checks stay, for the next method.
 

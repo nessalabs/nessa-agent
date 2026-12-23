@@ -14,10 +14,9 @@ export function rustMethodTypes({ methods, facts, enums, errorDetails, path }) {
   const markers = names.map((method) => {
     const { params, result, lane, grant } = methods[method]
     const name = methodTypeName(method)
-    let answer = "Value"
+    let answer = `${name}Answer`
     if (typeof result === "string") answer = path(result)
     if (Array.isArray(result)) {
-      answer = `${name}Answer`
       unions += `#[derive(Serialize)]
 #[serde(untagged)]
 pub enum ${answer} { ${result.map((option) => `${option}(${path(option)})`).join(",")} }
@@ -144,7 +143,7 @@ export function typescriptMethodMap(methods, facts) {
   }
   const rows = Object.entries(methods).map(
     ([method, { params, result, change }]) =>
-      `  ${JSON.stringify(method)}: { params: ${paramsOf(method, params)}; result: ${result === null ? "unknown" : [result].flat().join(" | ")}${change ? `; change: ${change}` : ""}${facts[method].requestId ? "; requestId: true" : ""}${errorsOf(facts[method].errors)} }`,
+      `  ${JSON.stringify(method)}: { params: ${paramsOf(method, params)}; result: ${[result].flat().join(" | ")}${change ? `; change: ${change}` : ""}${facts[method].requestId ? "; requestId: true" : ""}${errorsOf(facts[method].errors)} }`,
   )
   return `import type { ${[...imports].sort().join(", ")} } from "./product.js"
 

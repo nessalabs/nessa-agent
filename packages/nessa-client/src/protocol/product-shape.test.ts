@@ -164,10 +164,9 @@ describe("an answer at the boundary", () => {
     expect(checked).not.toBe(answer)
   })
 
-  it("passes through a method whose answer no definition describes", () => {
+  it("[CONTRACT-025|test|a-method-this-build-does-not-know] passes through the answer of a method this build does not know", () => {
     const answer = { anything: true }
-    expect(productMethodResults["server.health"]).toBeNull()
-    expect(fittingAnswer("server.health", answer)).toBe(answer)
+    expect(fittingAnswer("group.unheardOf", answer)).toBe(answer)
   })
 
   it("holds an event to its payload", () => {

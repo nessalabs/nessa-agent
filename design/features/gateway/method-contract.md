@@ -123,6 +123,8 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: one-area-or-shared, unused-shape-has-a-place, no-second-place, every-limit-has-a-place, areas-stay-apart, connection-events-are-shared, a-method-changes-its-own-area-only
 - **CONTRACT-024**: The shapes of a sign-in, a grant and a credential are the schema's in Rust too, and one translation each takes them to and from the types the auth crate decides with, so nothing is lost on the way.
   Required scenarios: a-credential-crosses-unchanged
+- **CONTRACT-025**: Every method names the shape it answers with. One that has nothing to say answers with `EmptyResult`, an empty object. The generator refuses a method without a shape, and the client checks each answer against it.
+  Required scenarios: a-method-without-an-answer, a-method-this-build-does-not-know
 
 ## Checks
 
@@ -131,6 +133,7 @@ of the wire, and the compiler should tell them when they disagree.
 | CONTRACT-006, 010 to 018, 021 | `scripts/product-protocol/method-facts.test.mjs` |
 | CONTRACT-001, 006, 007, 008, 010 | `scripts/product-protocol/method-types.test.mjs` |
 | CONTRACT-001, 002 | `crates/nessa-gateway/tests/product/method_list.rs` |
+| CONTRACT-025 | `scripts/product-protocol/protocol-generation.test.mjs`, `packages/nessa-client/src/protocol/product-shape.test.ts` |
 | CONTRACT-023 | `scripts/product-protocol/areas.test.mjs`, `scripts/architecture/crate-layers.json` |
 | CONTRACT-024 | `crates/nessa-gateway-people/tests/credentials/shapes.rs`, `crates/nessa-gateway/tests/product/credential_shapes.rs` |
 | CONTRACT-022 | `scripts/product-protocol/time-limits.test.mjs`, `crates/nessa-product-values/tests/values.rs`, `crates/nessa-gateway-frame/tests/way_in.rs`, `crates/nessa-gateway/tests/cli/surface.rs`, `packages/nessa-client/src/domain/method-waits.test.ts` |

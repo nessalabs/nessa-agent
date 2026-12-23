@@ -1092,12 +1092,7 @@ test("[RENAME-005|test|records] what a review or a record said stays", () => {
 
 test("[RENAME-005|test|the-other-protocol] its files and names are not ours", () => {
   const tree = openTree(checkout)
-  for (const name of [
-    "server.health",
-    "conversation.read",
-    "credential.issue",
-    "rule.change",
-  ])
+  for (const name of ["conversation.read", "credential.issue", "rule.change"])
     assert.ok(tree.elsewhere().has(name), name)
   const files = tree.sources().map(([file]) => file)
   assert.ok(!files.includes("packages/nessa-client/src/generated/protocol.ts"))

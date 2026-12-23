@@ -65,7 +65,6 @@ test("[CONTRACT-001|test|every-method-once] each manifest method has one type wi
     assert.equal(method.grant ?? null, spec.grant)
     assert.equal(method.params, spec.params === null ? "NoParams" : shape(spec.params))
     if (typeof spec.result === "string") assert.equal(method.answer, shape(spec.result))
-    if (spec.result === null) assert.equal(method.answer, "Value")
     if (Array.isArray(spec.result)) {
       assert.equal(method.answer, `${method.struct}Answer`)
       const union = publishedMethodTypes().match(
@@ -121,15 +120,11 @@ test("[CONTRACT-007|test|every-method-in-the-client] the client map names every 
     const spec = methods[name]
     const shown = params.match(/^Omit<(\w+), "requestId">$/)?.[1] ?? params
     assert.equal(shown, spec.params ?? "Record<string, never>", name)
-    assert.equal(
-      result,
-      spec.result === null ? "unknown" : [spec.result].flat().join(" | "),
-      name,
-    )
+    assert.equal(result, [spec.result].flat().join(" | "), name)
   }
   assert.match(
-    typescriptMethodMap({ "a.b": { params: null, result: null } }, { "a.b": {} }),
-    /"a\.b": \{ params: Record<string, never>; result: unknown \}/,
+    typescriptMethodMap({ "a.b": { params: null, result: "AResult" } }, { "a.b": {} }),
+    /"a\.b": \{ params: Record<string, never>; result: AResult \}/,
   )
 })
 
@@ -149,7 +144,9 @@ test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names t
   })
   const unlisted = () =>
     rustMethodTypes({
-      methods: { "a.x": { params: null, result: null, lane: "requests", grant: null } },
+      methods: {
+        "a.x": { params: null, result: "AResult", lane: "requests", grant: null },
+      },
       facts: { "a.x": { changes: false } },
       enums: errorEnumsByMethod(["a.x"], enums, several),
       errorDetails: {},

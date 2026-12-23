@@ -894,7 +894,7 @@ export interface GroupRevisionConflictDetails {
   /** The registry revision now. List again before making the change again. */
   revision: number
 }
-/** Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted, and holds every person, so no one is added to or removed from it. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_has_shares: a share names the group; remove those shares first. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved. */
+/** Why the gateway refused a group method. Nothing changed, except that group_store_unavailable may come after the change was saved: the refusal's `applied` says which. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted, and holds every person, so no one is added to or removed from it. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_has_shares: a share names the group; remove those shares first. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved. */
 export const GroupErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",
@@ -6331,6 +6331,64 @@ export interface BrowserLoginCodeResult {
   /** Exclusive Unix seconds after which the code is refused. */
   expiresAt: number
 }
+/** Result of server.health: whether this gateway is ready to work, and since when. */
+export interface ServerHealthResult {
+  /** Whether the health probe succeeded. */
+  ok: boolean
+  /** Current runtime availability reported by the gateway. */
+  runtimeStatus: GatewayRuntimeStatus
+  /** Time since server startup in milliseconds. */
+  uptimeMs: number
+  /** Read-only namespace webhook status when configured. No recipient, credential or conversation identifiers are disclosed. */
+  webhook?: WebhookStatus
+}
+/** Server-reported runtime availability states. */
+export const GatewayRuntimeStatus = {
+  Ready: "ready",
+  Starting: "starting",
+  Unavailable: "unavailable",
+  Error: "error",
+} as const
+export type GatewayRuntimeStatus =
+  (typeof GatewayRuntimeStatus)[keyof typeof GatewayRuntimeStatus]
+/** What a gateway's one configured webhook is doing. */
+export interface WebhookStatus {
+  pendingOutcome: WebhookPendingOutcome
+  nativeMutations: WebhookNativeMutations
+  /** Most recent non-attempt refusal in this process; it can remain after progress and is not current authority or a delivery outcome. */
+  lastRefusal?: WebhookRefusal
+}
+/** Retained local settlement work; response does not itself confirm durable publication. */
+export const WebhookPendingOutcome = {
+  None: "none",
+  Unposted: "unposted",
+  Response: "response",
+} as const
+export type WebhookPendingOutcome =
+  (typeof WebhookPendingOutcome)[keyof typeof WebhookPendingOutcome]
+/** Native webhook mutation admission. A retained attempt excludes native mutations through consumed settlement acknowledgement; canonical revoke and unshare are independent. */
+export const WebhookNativeMutations = {
+  Available: "available",
+  TemporarilyUnavailable: "temporarily-unavailable",
+  Stopped: "stopped",
+} as const
+export type WebhookNativeMutations =
+  (typeof WebhookNativeMutations)[keyof typeof WebhookNativeMutations]
+/** A refusal before a transport attempt; it neither consumes an attempt nor means revocation. */
+export const WebhookRefusal = {
+  PreparationBusy: "preparation-busy",
+  PreparationUnavailable: "preparation-unavailable",
+  PreparationTimedOut: "preparation-timed-out",
+  DestinationRefused: "destination-refused",
+  AdmissionUnavailable: "admission-unavailable",
+  SourceUnavailable: "source-unavailable",
+} as const
+export type WebhookRefusal = (typeof WebhookRefusal)[keyof typeof WebhookRefusal]
+/** Result of preview.open: the ticket a preview connection opens with. It is taken once and soon ends. */
+export interface PreviewOpenResult {
+  /** The ticket, sent in the address of the preview connection. */
+  ticket: string
+}
 /** Result of server.reach: the addresses this gateway can be reached at beyond the local network, for a paired device to keep. */
 export interface ServerReachResult {
   /** The web tunnel's public address, https://host[:port], when a tunnel is ready; null otherwise. Open wss://<host>/native and speak the native connection inside its binary messages. */
@@ -8511,6 +8569,17 @@ export interface TerminalOpenResult {
 export interface TerminalListResult {
   /** The person's terminals, oldest first. */
   terminals: TerminalSummary[]
+}
+/** Which browser tabs an agent is acting in (browser.agent). A reset is the whole list; any other is one tab starting or ending. */
+export interface BrowserAgentChanged {
+  /** The tab that changed; empty in a reset. */
+  tab: string
+  /** Whether an agent is acting in `tab` now. */
+  active: boolean
+  /** Forget every tab heard of before and take `tabs`. */
+  reset: boolean
+  /** Every tab an agent is acting in, in a reset; otherwise empty. */
+  tabs: string[]
 }
 /** The person's terminals, whole, after a change (terminal.listed). Sent to a connection that has called terminal.list. */
 export interface TerminalListed {
@@ -13515,6 +13584,7 @@ export const ProductEvent = {
   ConversationEvents: "conversation.events",
   ArtifactChanged: "artifact.changed",
   TerminalOutput: "terminal.output",
+  BrowserAgent: "browser.agent",
   TerminalListed: "terminal.listed",
   RuleChanged: "rule.changed",
   DocChanged: "doc.changed",

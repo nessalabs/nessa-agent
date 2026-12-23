@@ -4,6 +4,8 @@ use std::time::Duration;
 
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
+use nessa_contract_desk::events::BROWSER_AGENT;
+use nessa_contract_desk::shapes::BrowserAgentChanged;
 use nessa_contract_sessions::shapes::{
     PermissionReviewNotice, PermissionReviewWaiting, RuleChanged,
 };
@@ -71,19 +73,23 @@ pub(super) async fn send_browser_signal(
     };
     let queued = QueuedResponse {
         message: WireResponse::Pushed {
-            name: "browser.agent",
-            payload: Box::new(serde_json::json!({
-                "tab": signal.tab,
-                "active": signal.active,
-                "reset": signal.reset,
-                "tabs": signal.tabs,
-            })),
+            name: BROWSER_AGENT,
+            payload: agent_tabs(BrowserAgentChanged {
+                tab: signal.tab.clone(),
+                active: signal.active,
+                reset: signal.reset,
+                tabs: signal.tabs.clone(),
+            }),
         },
         _slot: Arc::new(permit),
         _record_work: None,
         _mount: None,
     };
     send.send(queued).await.is_ok()
+}
+
+fn agent_tabs(changed: BrowserAgentChanged) -> Box<serde_json::Value> {
+    Box::new(serde_json::to_value(changed).expect("strings and flags are always JSON"))
 }
 
 pub(super) struct BrowserAgentReset {
@@ -98,13 +104,13 @@ impl Drop for BrowserAgentReset {
         };
         let _ = self.send.try_send(QueuedResponse {
             message: WireResponse::Pushed {
-                name: "browser.agent",
-                payload: Box::new(serde_json::json!({
-                    "tab": "",
-                    "active": false,
-                    "reset": true,
-                    "tabs": [],
-                })),
+                name: BROWSER_AGENT,
+                payload: agent_tabs(BrowserAgentChanged {
+                    tab: String::new(),
+                    active: false,
+                    reset: true,
+                    tabs: Vec::new(),
+                }),
             },
             _slot: Arc::new(permit),
             _record_work: None,
