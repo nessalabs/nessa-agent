@@ -1238,7 +1238,7 @@ calls of one connection.
 | `crates/nessa-gateway-people` | Handlers for groups, people, owners, organizations (`enterprise`, `org_policy`), statements and share offers (`attest`), links and guest visits (`linking`), and credentials and browser login codes (`credentials`). Shares and team profiles move here next |
 | `crates/nessa-gateway-machines` | `devices` (this computer, as `devices.list` tells it), `workspaces` (cloud accounts and Cloud Boxes: rules, ports and the clouds), `cloud_boxes` (what a Cloud Box needs of conversations and sockets), `agents` (which agent programs are here, their accounts, launches and versions), `compute` (the two rented-compute accounts) and `agent_warm_up` (an agent's first launch). Its handlers are still in `nessa-gateway/src/product`; they come here one file at a time, with agent accounts, model keys, budgets and usage |
 | `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, attachments, reviews, decisions and voice. `area.rs` puts the area together; `door.rs` asks who may touch a chat, which `product/chat_access.rs` in the gateway answers; `conversation_service` is the only folder that knows the service, `stand_ins` and `contract_tests` are behind `contract-tests` ([rules](../design/features/gateway/sessions-area.md)) |
-| `crates/nessa-gateway-work` | The handlers for the Library's folders, and the store and the audit of plugins. Its handlers for artifacts, issues, providers and plugins move here one by one ([work area](../design/features/gateway/work-area.md)) |
+| `crates/nessa-gateway-work` | The handlers for the Library's folders, for MCP servers and for GitHub, and the store and the audit of plugins. Its handlers for artifacts, issues, providers and plugins move here one by one ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-github-access` | What connecting, keeping and ending a GitHub sign-in does, for a person and for a team's app, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-installed-apps` | What installing, updating, setting up and removing a plugin does, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-gateway-desk` | Handlers for sign-in, the server itself, the browser, terminals and previews. `terminal/` is the person's terminals ([terminals](design/terminals.md)); its engine runs in `nessa-terminal-helper`, which names this crate and not the gateway. `host_client/` is `nessa host`, which sets a gateway up on another machine over SSH. The gateway still names this crate, until its socket reaches terminals through the way in |
@@ -1694,8 +1694,8 @@ grant, carrying what its stand-ins forward), the store an MCP App's
 resources wait in behind their tickets, and the view's tool UI lookup
 (`infrastructure`), and `GET /mcp-resources`, where a ticket is redeemed
 (`entrypoint`); managing the stored servers — `mcpServers.list`, `.save`,
-`.remove` and `.inspect`, their wire in `product/mcp_servers.rs` (which fits
-an inspection to the frame's bound) — is `application/settings.rs` over its
+`.remove` and `.inspect`, their wire in `nessa-gateway-work/src/mcp_servers`
+(which fits an inspection to the frame's bound) — is `application/settings.rs` over its
 ports (`application/ports.rs`), with the adapters
 `infrastructure/stored_servers.rs` (the one reader and writer of
 `agents.mcpServers`), `infrastructure/config_store.rs` (`config.json`, its
@@ -2291,7 +2291,7 @@ and cursors, `nessa-app-package/src/domain/record.rs` holds keys and values,
 `infrastructure/record_json.rs` checks that a value is JSON, and
 `infrastructure/record_store.rs` keeps them in the installed-app database.
 `nessa-installed-apps/src/records.rs` is the use case,
-`product/app_records.rs` the page's methods, and
+`nessa-gateway-work/src/records.rs` the page's methods, and
 `nessa-server/src/composition/record_tools.rs` the built-in `nessa-records` tools
 an agent in the app's chats uses. Packages built in other repositories and shipped
 with Nessa are in `nessa-app-package/shipped/`.
@@ -2704,7 +2704,7 @@ files.
 
 `crates/nessa-gateway/src/product/method_list.rs` is the one list of all methods: the
 decoded params, the grant each needs and what the gateway advertises.
-`crates/nessa-product-codecs` holds the reads and the phone sign-in that both ends
+`crates/nessa-product-codecs` holds the reads, the phone sign-in and the wire form of an app page that several crates
 translate the same way. The close policy (`ConnectionOutcome`) stays in
 `crates/nessa-protocol/src/product_contract/`; the frames in its `src/protocol/`.
 The conversation's error codes are mapped once, in
@@ -3208,7 +3208,7 @@ HTTPS/WebSocket and encrypted SQLite. `application/catch_up.rs` obtains the
 existing zeroizing credential for each page request; `transport.rs` owns bounded
 success/refusal bodies and protocol-sized WebSocket frames/messages. `infrastructure/vault.rs` obtains the inbox key through the injected `VaultSecret` of `nessa-vault`; `nessa-gateway-work/src/github/token_vault.rs` uses a separate vault entry for sign-in. `nessa-keychain` holds this computer's vault key and is the legacy import adapter. `nessa-local-database::encryption` owns SQLCipher and the atomic plaintext upgrade. `application/live_events.rs` coordinates opt-in
 and `infrastructure/selection.rs` commits selection changes and cleanup evidence.
-`product/github.rs` serializes enable/disable with sign-out;
+`nessa-gateway-work/src/github/standing.rs` serializes enable/disable with sign-out;
 `settings/ui/github-row.tsx` presents that state. Composition
 owns optional lifecycle and CLI output. Tests under `tests/github_relay` exercise
 real SQLite, failures, competing consumers, identity isolation and reconnect
@@ -3255,7 +3255,7 @@ The app contract for Library items, live docs, pages, copies, the account key
 and usage ([feature file](../design/features/gateway/nessa-cloud-app-contract.md))
 has one handler file per area in `product/`: `artifacts.rs`, `docs.rs`,
 `publish.rs`, `page_people.rs`, `page_builds.rs`, `copies.rs`,
-`account_key.rs` and `cloud_usage.rs`; `folder.*` is in `nessa-gateway-work`. Until an area is built its file answers
+`account_key.rs` and `cloud_usage.rs`; `folder.*`, `mcpServers.*` and `github.*` are in `nessa-gateway-work`. Until an area is built its file answers
 through `not_available.rs`; `tests/product/socket/not_available.rs` holds one
 row per method.
 

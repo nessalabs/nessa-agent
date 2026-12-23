@@ -4982,8 +4982,45 @@ impl ProductMethod {
             ProductMethod::McpUpdateModelContext => {
                 within::<nessa_contract_work::methods::McpUpdateModelContext>()
             }
+            ProductMethod::McpServersSave => {
+                within::<nessa_contract_work::methods::McpServersSave>()
+            }
+            ProductMethod::McpServersRemove => {
+                within::<nessa_contract_work::methods::McpServersRemove>()
+            }
             ProductMethod::McpServersInspect => {
                 within::<nessa_contract_work::methods::McpServersInspect>()
+            }
+            ProductMethod::McpServersAuthorize => {
+                within::<nessa_contract_work::methods::McpServersAuthorize>()
+            }
+            ProductMethod::McpServersRevoke => {
+                within::<nessa_contract_work::methods::McpServersRevoke>()
+            }
+            ProductMethod::GithubLiveEvents => {
+                within::<nessa_contract_work::methods::GithubLiveEvents>()
+            }
+            ProductMethod::GithubStatus => within::<nessa_contract_work::methods::GithubStatus>(),
+            ProductMethod::GithubConnect => within::<nessa_contract_work::methods::GithubConnect>(),
+            ProductMethod::GithubCancel => within::<nessa_contract_work::methods::GithubCancel>(),
+            ProductMethod::GithubDisconnect => {
+                within::<nessa_contract_work::methods::GithubDisconnect>()
+            }
+            ProductMethod::GithubRepositories => {
+                within::<nessa_contract_work::methods::GithubRepositories>()
+            }
+            ProductMethod::GithubFeed => within::<nessa_contract_work::methods::GithubFeed>(),
+            ProductMethod::GithubComments => {
+                within::<nessa_contract_work::methods::GithubComments>()
+            }
+            ProductMethod::GithubAddComment => {
+                within::<nessa_contract_work::methods::GithubAddComment>()
+            }
+            ProductMethod::GithubReactComment => {
+                within::<nessa_contract_work::methods::GithubReactComment>()
+            }
+            ProductMethod::GithubUnreactComment => {
+                within::<nessa_contract_work::methods::GithubUnreactComment>()
             }
             ProductMethod::ConversationSubscribe => {
                 within::<nessa_contract_sessions::methods::ConversationSubscribe>()

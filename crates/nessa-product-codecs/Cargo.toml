@@ -4,12 +4,14 @@ version.workspace = true
 edition.workspace = true
 rust-version = "1.89"
 publish = false
-description = "How the record pages, the catalogue pages and a phone's introduction become checked values and go back on the wire, for the gateway and its clients"
+description = "How the record pages, the catalogue pages, a phone's introduction and an app's page become checked values and go back on the wire, for the gateway, its areas and its clients"
 
 [dependencies]
+nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-contract-machines = { path = "../nessa-contract-machines" }
 nessa-contract-sessions = { path = "../nessa-contract-sessions" }
+nessa-contract-work = { path = "../nessa-contract-work" }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-sync = { workspace = true }

@@ -34,18 +34,7 @@
       "VoiceErrorCode",
       "VoiceToolName"
     ],
-    "work": [
-      "AppRecordConflict",
-      "AppRecordErrorCode",
-      "IssueEntryAck",
-      "McpRemoteErrorDetails",
-      "McpServersAuditUnavailableDetails",
-      "McpServersAuthorizationHeldDetails",
-      "McpServersConfigTooLargeDetails",
-      "McpServersInvalidDetails",
-      "McpServersRevisionConflictDetails",
-      "McpServersStorageUnavailableDetails"
-    ],
+    "work": ["IssueEntryAck"],
     "cloud": ["PageChangedDetails"]
   },
   "limits": {

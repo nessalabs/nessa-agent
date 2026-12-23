@@ -3,17 +3,31 @@
 //! broker and live-event relay that use it.
 use std::{path::Path, sync::Arc};
 
+use super::github_live::RelayEvents;
 use super::local_auth::{conversation_root, SystemClock};
-use crate::product::GithubRoutes;
+use crate::github_relay::application::LiveEvents as Relay;
 use crate::timer::TokioTimer;
-use nessa_gateway_work::github::{DurableGithubAudit, GithubTokenVault};
+use nessa_gateway_work::github::{DurableGithubAudit, Github, GithubTokenVault, LiveEvents};
 use nessa_github_access::GithubConnections;
 use nessa_github_https::GithubHttps;
 
-/// The routes the GitHub methods answer from.
 pub(super) struct GithubComposition {
-    pub(super) routes: Arc<GithubRoutes>,
     pub(super) connections: Arc<GithubConnections>,
+    pub(super) install_url: String,
+    pub(super) live: Option<Arc<Relay>>,
+}
+
+impl GithubComposition {
+    pub(super) fn answered(&self) -> Github {
+        Github {
+            connections: self.connections.clone(),
+            install_url: self.install_url.clone(),
+            live: self
+                .live
+                .clone()
+                .map(|relay| Arc::new(RelayEvents(relay)) as Arc<dyn LiveEvents>),
+        }
+    }
 }
 
 /// The sign-in kept under `namespace`, or `None` — logged — when the app
@@ -66,30 +80,24 @@ pub(super) async fn compose(
             super::github_relay::http(),
             super::github_relay::store(environment, vault),
         ) {
-            (Ok(http), Ok(store)) => {
-                Some(Arc::new(crate::github_relay::application::LiveEvents::new(
-                    Arc::new(
-                        crate::github_relay::infrastructure::ConnectedGithubCredentials::new(
-                            http,
-                            connections.clone(),
-                            app,
-                        ),
+            (Ok(http), Ok(store)) => Some(Arc::new(Relay::new(
+                Arc::new(
+                    crate::github_relay::infrastructure::ConnectedGithubCredentials::new(
+                        http,
+                        connections.clone(),
+                        app,
                     ),
-                    store,
-                )))
-            }
+                ),
+                store,
+            ))),
             _ => None,
         }
     } else {
         None
     };
     Some(GithubComposition {
-        routes: Arc::new(GithubRoutes {
-            connections: connections.clone(),
-            install_url,
-            live,
-            changes: tokio::sync::Mutex::new(()),
-        }),
         connections,
+        install_url,
+        live,
     })
 }
