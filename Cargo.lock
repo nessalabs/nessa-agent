@@ -4784,6 +4784,7 @@ dependencies = [
  "nessa-docs-core",
  "nessa-enterprise",
  "nessa-gateway-endpoint",
+ "nessa-gateway-follows",
  "nessa-gateway-frame",
  "nessa-gateway-frame-core",
  "nessa-host-core",
@@ -4868,6 +4869,21 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "nessa-gateway-follows"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-gateway-follows",
+ "nessa-product-values",
+ "nessa-timer",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

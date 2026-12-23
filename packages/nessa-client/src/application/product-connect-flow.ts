@@ -12,26 +12,27 @@ import {
   type SessionAuthenticateParams,
   type SessionChallenge,
 } from "../protocol/product-types.js"
+import type { Clock } from "../ports/clock.js"
 import type { SessionTransport } from "../ports/session-port.js"
 
 const CHALLENGE_TIMEOUT_MS = 5_000
 
 export function waitForSessionChallenge(
   session: SessionTransport,
+  clock: Clock,
 ): Promise<SessionChallenge> {
   return new Promise((resolve, reject) => {
     let settled = false
     const settle = (fn: () => void) => {
       if (settled) return
       settled = true
-      clearTimeout(timeout)
+      stopTimer()
       offEvent()
       offClose()
       fn()
     }
-    const timeout = setTimeout(
-      () => settle(() => reject(new RetryableConnectError("session.challenge timeout"))),
-      CHALLENGE_TIMEOUT_MS,
+    const stopTimer = clock.after(CHALLENGE_TIMEOUT_MS, () =>
+      settle(() => reject(new RetryableConnectError("session.challenge timeout"))),
     )
     const offEvent = session.onEvent(ProductEvent.SessionChallenge, (payload) => {
       try {

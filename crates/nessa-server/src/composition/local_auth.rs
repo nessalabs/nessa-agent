@@ -65,8 +65,8 @@ use crate::{
         application::{AgentCredentialKind, AgentCredentialSource, AgentProbe},
         infrastructure::{LaunchedAgentCredentials, LocalAgentCredentials, LocalAgentProbe},
     },
-    backup::infrastructure::CommittedInventory,
     browser_session::adapters::PersistentSessions,
+    composition::backup::CommittedInventory,
     conversation::{
         application::{
             AgentBilling, AgentBillings, ConversationAccessPolicyEvaluator, ConversationService,
