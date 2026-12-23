@@ -17,7 +17,8 @@ export default story(
   },
   async ({ people, abort }) => {
     const owner = await people.owner.client()
-    const shipped = (await owner.apps.catalogue()).find((each) => each.appId === STUDENT)
+    const catalogue = await owner.apps.catalogue()
+    const shipped = catalogue.find((each) => each.appId === STUDENT)
     assert.ok(shipped, "the gateway offers Student workspace")
     const bundled = await owner.apps.catalogueRead(STUDENT, shipped.digest)
     await owner.apps.install(bundled.package, shipped.digest, randomUUID())
@@ -52,10 +53,17 @@ export default story(
     assert.ok(host, "the window opened with its host")
     await openSettings(page, abort, "Plugins")
     await page.locator(CARD).getByText("Update available").waitFor()
-    assert.equal(
-      await page.locator("[data-plugins-section] [data-plugin]").count(),
-      1,
-      "only the other plugin Nessa ships is offered to add",
+    assert.deepEqual(
+      (
+        await page
+          .locator("[data-plugins-section] [data-plugin]")
+          .evaluateAll((cards) => cards.map((card) => card.getAttribute("data-plugin")))
+      ).sort(),
+      catalogue
+        .filter((each) => each.appId !== STUDENT)
+        .map((each) => `catalogue:${each.appId}:${each.digest}`)
+        .sort(),
+      "the other plugins Nessa ships are offered to add, and no update is",
     )
     await page.locator(`${CARD} .settings-plugin-open`).click()
     await page
