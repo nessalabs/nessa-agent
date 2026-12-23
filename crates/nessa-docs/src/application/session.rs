@@ -1,5 +1,5 @@
 use super::host::{engine_ports, hex, id, Fact, MarkdownHost, Typed, Versions};
-use super::merge::weighed;
+use super::merge::{weighed, HostedDoc, HostedMerge};
 use super::ports::{
     DocLogError, DocPorts, NewVersion, NewestVersion, Receipt, VersionRefusal, VersionsLeft,
 };
@@ -9,15 +9,16 @@ use crate::domain::{
     SessionNumber, ThreadId, WriterId,
 };
 use nessa_docs_core::admission::{
-    copy_is_due, fits, CHANGE_PER_DOCUMENT, MAX_CONNECTIONS, MAX_NEW_OUTSIDE_WRITERS,
-    MAX_OUTSIDE_SHOWN, MAX_PRESENCE_BYTES, MAX_WAITING_EVENTS, STATE_PER_DOCUMENT,
+    copy_is_due, fits, is_person_number, CHANGE_PER_DOCUMENT, MAX_CONNECTIONS,
+    MAX_NEW_OUTSIDE_WRITERS, MAX_OUTSIDE_SHOWN, MAX_PRESENCE_BYTES, MAX_WAITING_EVENTS,
+    STATE_PER_DOCUMENT,
 };
 use nessa_docs_core::edits::{locate, replacement, LocatedEdits, Splice};
 use nessa_docs_core::version_ledger::{OwedFull, OwedVersion, Owes, VersionBy, VersionLedger};
 use nessa_docs_core::version_timer::VersionTimer;
 use nessa_sync::shared_log::application::{
-    Asked, At, Joined, Joiner, LogSession, OpenProblem, Permission, ShownOutside, StoreProblem,
-    Written,
+    Asked, At, Joined, Joiner, LogSession, Merge, MergeProblem, Merged, OpenProblem, Permission,
+    ShownOutside, StoreProblem, Written,
 };
 use nessa_sync::shared_log::domain::{Id, Limits, Piece};
 use nessa_timer::clock::{self, Instant};
@@ -25,6 +26,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 const OUTSIDE_SURFACE: &str = "nessa_page";
+const NOBODY: WriterId = WriterId::new(0);
 const EMPTIED: &str = "\n";
 
 #[derive(Clone, Copy, Default)]
@@ -293,7 +295,11 @@ impl Session {
     }
 
     pub(super) fn text(&mut self) -> Result<String, DocRefusal> {
-        Ok(self.log.read()?.1.text())
+        Ok(self.document()?.text())
+    }
+
+    pub(super) fn document(&mut self) -> Result<&HostedDoc, DocRefusal> {
+        Ok(self.log.read()?.1)
     }
 
     pub(super) fn number(&self) -> SessionNumber {
@@ -375,6 +381,11 @@ impl Session {
         change: &[u8],
     ) -> Result<Option<u64>, DocRefusal> {
         self.follow_newest().await?;
+        if let Outside::Several { room, .. } = outside {
+            if self.has_it_twice(room.as_deref(), change)? {
+                return Err(DocRefusal::InvalidChange);
+            }
+        }
         let author = from_outside(outside.person());
         let fact = self.now();
         let at_ms = fact.at_ms;
@@ -385,6 +396,33 @@ impl Session {
         let place = taken.await?;
         self.typed(place, author, at_ms);
         Ok(place)
+    }
+
+    fn has_it_twice(&mut self, room: Option<&[u8]>, change: &[u8]) -> Result<bool, DocRefusal> {
+        let merge = HostedMerge(self.ports.merge.clone());
+        let doc = self.document()?;
+        let compared = || {
+            let brought = doc.inspect(change)?.writers;
+            if brought.iter().all(|writer| writer.is_outside()) {
+                return Ok(false);
+            }
+            let mut there = merge.open(NOBODY)?;
+            for part in room.into_iter().chain([change]) {
+                there.merge(part)?;
+            }
+            let Some(only_here) = doc.missing_in(&there)? else {
+                return Ok(false);
+            };
+            let only_here = there.inspect(&only_here)?.writers;
+            Ok(only_here
+                .iter()
+                .any(|writer| !is_person_number(writer.get())))
+        };
+        compared().map_err(|problem: MergeProblem| match problem {
+            MergeProblem::MissingChanges => DocRefusal::MissingChanges,
+            MergeProblem::Malformed | MergeProblem::OtherContent => DocRefusal::InvalidChange,
+            MergeProblem::Broken => DocRefusal::Unavailable,
+        })
     }
 
     fn now(&self) -> Fact {
@@ -404,10 +442,6 @@ impl Session {
             at_ms,
             author: Some(author),
         });
-    }
-
-    pub(super) fn lacking(&mut self, have: &[u8]) -> Result<Vec<u8>, DocRefusal> {
-        Ok(self.log.lacking(have)?)
     }
 
     fn owe(&mut self, owed: OwedVersion, text: Arc<str>, thread: Option<ThreadId>, at_ms: u64) {

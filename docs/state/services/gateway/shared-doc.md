@@ -10,7 +10,6 @@ summary: The owner's gateway carries a document's changes to and from the
 sourceRevision: "d626829565fde7cecb20848efa3ada6d7221d746"
 sources:
   - design/features/gateway/shared-docs.md
-  - crates/nessa-shared-docs-core/src/carry.rs
   - crates/nessa-shared-docs/src/application/carrier.rs
   - crates/nessa-shared-docs/src/application/send.rs
   - crates/nessa-shared-docs/src/application/desk.rs
@@ -61,7 +60,10 @@ stateDiagram-v2
 The carrier keeps two things apart: the document, and the **mirror**, which is
 exactly what the room holds up to `held`. What to send is always "what the
 document has and the mirror lacks", so nothing is queued and nothing from
-outside is sent back to the people who typed it.
+outside is sent back to the people who typed it. The mirror, `held` and the
+unanswered change are the sync engine's
+([Carry a log to a remote room](https://github.com/nessalabs/sync-engine/blob/main/docs/state/shared-log-carry.md)).
+The gateway talks to the room and to the document.
 
 | Event | What happens |
 | --- | --- |
@@ -72,6 +74,7 @@ outside is sent back to the people who typed it.
 | The person signs out of Nessa Cloud | The carrier stops and leaves the room at once. A locked vault only means that nobody can say who is signed in, so it changes nothing. |
 | The room asks for a saved copy | The mirror goes, with `held` as its place. Changes go both ways while the copy is on its way. If the connection ends first, the copy is given up and the room asks again. |
 | A change the document can't take | It is skipped, and the ones after it that fit are still taken. At the room's end the carrier replaces the room's content with the document. |
+| The document went back to an earlier moment | The room still has what was lost. A change the room says came from the owner's own account may bring back text under numbers from here. |
 | Someone else replaced the content | The room's generation is new, so the carrier starts from its beginning. |
 
 ## Rules the model checks

@@ -57,6 +57,7 @@ pub struct World {
     pub carrying: Arc<SharedDocs>,
     pub room: String,
     pub entropy: Arc<StandInEntropy>,
+    pub log: MemoryDocLog,
     doc_ports: DocPorts,
 }
 
@@ -70,7 +71,7 @@ impl World {
         access.allow(&doc, &PersonId::new("ana"), Some(AccessAsk::Write));
         let doc_ports = DocPorts {
             merge: Arc::new(YrsMerge),
-            log: Arc::new(log),
+            log: Arc::new(log.clone()),
             versions: Arc::new(versions),
             access: Arc::new(access.clone()),
             clock: Arc::new(ManualClock::default()),
@@ -98,6 +99,7 @@ impl World {
             carrying,
             room,
             entropy,
+            log,
             doc_ports,
         }
     }
@@ -194,7 +196,6 @@ pub fn ports_over(
         live,
         keys,
         docs: docs.clone(),
-        merge: Arc::new(YrsMerge),
         names: names(),
         moving: Arc::new(ProcessAppMoving::new(
             env!("CARGO_BIN_EXE_nessa-move-app-content").into(),

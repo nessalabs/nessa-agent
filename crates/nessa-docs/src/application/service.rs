@@ -1,10 +1,11 @@
+use super::merge::{HostedDoc, HostedMerge};
 use super::ports::{AccessAsk, DocPorts, LiveEvents, LoggedDoc, VersionRefusal};
 use super::session::{receipt, Session};
 use crate::domain::{
     Author, Caller, ConnectionEnd, DocId, DocRefusal, PersonId, Request, ThreadId, WriterId,
 };
 use nessa_docs_core::edits::TextEdit;
-use nessa_sync::shared_log::application::Outside as Whose;
+use nessa_sync::shared_log::application::{Carry, CarryProblem, MergeProblem, Outside as Whose};
 use nessa_sync::shared_log::domain::Piece;
 use nessa_timer::clock::{self, Instant};
 use std::collections::HashMap;
@@ -36,20 +37,23 @@ pub enum NewText {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Outside {
     Person(PersonId),
-    Several(PersonId),
+    Several {
+        person: PersonId,
+        room: Option<Vec<u8>>,
+    },
 }
 
 impl Outside {
     pub(super) fn person(&self) -> &PersonId {
         match self {
-            Self::Person(person) | Self::Several(person) => person,
+            Self::Person(person) | Self::Several { person, .. } => person,
         }
     }
 
     pub(super) fn whose(&self) -> Whose<PersonId> {
         match self {
             Self::Person(person) => Whose::One(person.clone()),
-            Self::Several(_) => Whose::Several,
+            Self::Several { .. } => Whose::Several,
         }
     }
 }
@@ -66,6 +70,8 @@ pub struct LiveId {
     pub doc: DocId,
     pub writer: WriterId,
 }
+
+pub type RoomCarry = Carry<HostedMerge>;
 
 pub struct JoinedDoc {
     pub live: LiveId,
@@ -298,10 +304,23 @@ impl LiveDocs {
         session.carry(live.writer, outside, change).await
     }
 
-    pub async fn lacking(&self, live: &LiveId, have: &[u8]) -> Result<Vec<u8>, DocRefusal> {
+    pub fn room_carry(&self) -> Result<RoomCarry, CarryProblem> {
+        Carry::new(Arc::new(HostedMerge(self.ports.merge.clone())))
+    }
+
+    pub async fn read_with<T>(
+        &self,
+        live: &LiveId,
+        read: impl FnOnce(&HostedDoc) -> Result<T, CarryProblem>,
+    ) -> Result<Result<T, CarryProblem>, DocRefusal> {
         let slot = self.slot_of(live)?;
         let mut session = slot.session.lock().await;
-        joined(&mut session, live)?.lacking(have)
+        let session = joined(&mut session, live)?;
+        let answer = read(session.document()?);
+        if matches!(answer, Err(CarryProblem::Merge(MergeProblem::Broken))) {
+            session.end(ConnectionEnd::Reload);
+        }
+        Ok(answer)
     }
 
     pub async fn show_outside(

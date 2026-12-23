@@ -1,11 +1,11 @@
 use crate::outsider::{all_the_same, Outsider};
-use crate::world::{Dice, World, PAGE};
+use crate::world::{Dice, World, OWNER, PAGE};
 use nessa_cloud_contract::{EndReason, Mode};
 use nessa_docs::application::LiveEvent;
 use nessa_docs::domain::{AuthorKind, PersonId, WriterId};
 use nessa_docs_core::edits::Splice;
 use nessa_shared_docs::application::Carried;
-use nessa_shared_docs::stand_ins::Fault;
+use nessa_shared_docs::stand_ins::{Fault, LeavesOut};
 use nessa_timer::clock;
 use std::sync::Arc;
 use std::time::Duration;
@@ -402,4 +402,116 @@ async fn spec_shareddoc_018_typing_goes_on_during_a_slow_copy() {
     assert_eq!(world.live.saved_through(&world.room), Some(through));
     let mut max = Outsider::invited(&world, "max", 2).await;
     all_the_same(&world, &mut [&mut zoe, &mut max]).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_019_the_log_went_back() {
+    for types_first in [false, true] {
+        for mode in BOTH {
+            let mut world = World::shared(mode, "one").await;
+            let mut zoe = Outsider::invited(&world, "zoe", 1).await;
+            let earlier = world.log.copy();
+            world.window().await.adds(&world, " lost").await;
+            assert_eq!(all_the_same(&world, &mut [&mut zoe]).await, "one lost");
+            world.log.goes_back_to(&earlier);
+            world.stop().await;
+            if types_first {
+                world.window().await.adds(&world, " ana").await;
+                world.restart().await;
+            } else {
+                world.restart().await;
+                world.in_step().await;
+                world.window().await.adds(&world, " ana").await;
+            }
+            zoe.adds(" zoe").await;
+            let text = all_the_same(&world, &mut [&mut zoe]).await;
+            for word in ["one", "lost", "ana", "zoe"] {
+                assert!(text.contains(word), "{types_first} {mode:?} {text}");
+            }
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_019_the_owner_types_on_the_web_too() {
+    let world = World::shared(Mode::Private, "one").await;
+    let owner = Arc::new(world.live.as_account(OWNER));
+    let mut web = Outsider::on(PAGE, owner, Arc::new(world.keys.clone()), 7);
+    web.comes().await;
+    web.adds(" web").await;
+    let mut zoe = Outsider::invited(&world, "zoe", 1).await;
+    assert_eq!(all_the_same(&world, &mut [&mut web]).await, "one web");
+    zoe.hears().await;
+    let mut as_owner = world.merge().open(WriterId::new((1 << 31) + 7)).unwrap();
+    as_owner.merge(&zoe.copy.lacking(None).unwrap()).unwrap();
+    let forged = Splice {
+        at: 0,
+        delete: 0,
+        insert: "forged ".into(),
+    };
+    zoe.raw(&as_owner.splice(&[forged]).unwrap().unwrap()).await;
+    world.in_step().await;
+    assert_eq!(world.text().await, "one web");
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_004_a_change_stays_small_after_many_corrections() {
+    let world = World::shared(Mode::Public, "one").await;
+    let mut ana = world.window().await;
+    for _ in 0..1_000 {
+        ana.splice(&world.docs, 1, 0, "xy").await;
+        ana.splice(&world.docs, 2, 1, "").await;
+        world.in_step().await;
+    }
+    ana.splice(&world.docs, 0, 0, "z").await;
+    world.in_step().await;
+    let last = world.live.stored_in(&world.room).pop().unwrap();
+    assert!(last.len() < 100, "{} bytes", last.len());
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_004_a_welcome_that_does_not_add_up() {
+    for how in [LeavesOut::AndSaysSo, LeavesOut::Silently] {
+        let mut world = World::shared(Mode::Private, "one").await;
+        let mut zoe = Outsider::invited(&world, "zoe", 1).await;
+        world.stop().await;
+        zoe.adds(" two").await;
+        zoe.adds(" three").await;
+        world.live.leave_out_a_change(&world.room, Some(how));
+        world.restart().await;
+        clock::sleep(Duration::from_secs(120)).await;
+        assert_ne!(world.status(), Carried::InStep, "{how:?}");
+        assert_eq!(world.text().await, "one");
+        world.live.leave_out_a_change(&world.room, None);
+        world.carrying.look_again(Some(PAGE));
+        let text = all_the_same(&world, &mut [&mut zoe]).await;
+        assert_eq!(text, "one two three");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_019_the_log_went_back_and_its_versions_did_not() {
+    for (is_empty, has_copy) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut world = World::new(Mode::Private, "one");
+        let empty = world.log.copy();
+        world.carrying.follow(world.shared.clone(), 0);
+        world.in_step().await;
+        let earlier = if is_empty { empty } else { world.log.copy() };
+        let mut ana = world.window().await;
+        ana.adds(&world, " more").await;
+        world.docs.done(&ana.joined.live).await.unwrap();
+        let mut zoe = Outsider::invited(&world, "zoe", 1).await;
+        assert_eq!(all_the_same(&world, &mut [&mut zoe]).await, "one more");
+        if has_copy {
+            world.live.ask_for_a_copy(&world.room);
+            world.in_step().await;
+        }
+        world.log.goes_back_to(&earlier);
+        world.restart().await;
+        world.in_step().await;
+        assert_eq!(world.text().await, "one more", "{is_empty} {has_copy}");
+        let mut late = Outsider::invited(&world, "late", 2).await;
+        late.adds("!").await;
+        assert_eq!(all_the_same(&world, &mut [&mut late]).await, "one more!");
+    }
 }
