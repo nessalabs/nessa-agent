@@ -31,7 +31,6 @@ use nessa_protocol::product::passive_read::decimal_u64;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_timer::clock::Instant;
-use serde_json::json;
 use std::sync::Arc;
 use tokio::{sync::mpsc, sync::OwnedSemaphorePermit, task::AbortHandle};
 
@@ -54,9 +53,8 @@ impl ConnectionSubscriptions {
     /// Events continue `sequence`, the socket's one numbering.
     pub fn new(sequence: Arc<EventSequence>, focus: Option<WindowFocus>) -> Self {
         Self {
-            // One more for the agent catalog.
             entries: Vec::with_capacity(
-                MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS + MAX_CONNECTION_LIST_SUBSCRIPTIONS + 1,
+                MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS + MAX_CONNECTION_LIST_SUBSCRIPTIONS,
             ),
             minted: 0,
             focus,
@@ -72,8 +70,6 @@ impl ConnectionSubscriptions {
                 | product_method::CONVERSATION_SUBSCRIBE_EVENTS
                 | product_method::CONVERSATION_SUBSCRIBE_LIST
                 | product_method::CONVERSATION_UNSUBSCRIBE
-                | product_method::AGENTS_SUBSCRIBE
-                | product_method::AGENTS_UNSUBSCRIBE
                 | product_method::GRANTS_SUBSCRIBE
                 | product_method::GRANTS_PAGE
                 | product_method::GRANTS_UNSUBSCRIBE
@@ -93,25 +89,16 @@ impl ConnectionSubscriptions {
             .retain(|entry| !entry.task.is_finished() || deliveries.has(&entry.id));
     }
 
-    /// Whether `method` stops a subscription: the socket admits it before
-    /// [`Self::begin`] is asked (row S29).
     pub fn stops(method: &str) -> bool {
         matches!(
             method,
             product_method::CONVERSATION_UNSUBSCRIBE
-                | product_method::AGENTS_UNSUBSCRIBE
                 | product_method::GRANTS_UNSUBSCRIBE
                 | product_method::ISSUE_UNSUBSCRIBE
                 | product_method::ARTIFACT_UNSUBSCRIBE
         )
     }
 
-    /// Begin, or stop, one subscription. The answer for the ordinary lane, or
-    /// `None` when the subscription's task answers through its own place,
-    /// after its first read (row S1). Nothing here admits the request: the
-    /// socket admitted an unsubscribe before asking, and a subscription's
-    /// task admits it before registering anything and again for each batch
-    /// (`authorize_batch`, row S29).
     pub fn begin(
         &mut self,
         state: &ProductRouteState,
@@ -254,8 +241,6 @@ impl ConnectionSubscriptions {
                 };
                 params.subscription_id
             };
-            // Each unsubscribe stops only what the subscribe beside it made,
-            // whose grant it asks (row AC7).
             let Some(position) = self.entries.iter().position(|entry| {
                 entry.id == subscription_id && entry.target.stopped_by() == frame.method
             }) else {
@@ -328,12 +313,6 @@ impl ConnectionSubscriptions {
                 after,
                 request_live_page: params.request_live_page == Some(true),
             }
-        } else if frame.method == product_method::AGENTS_SUBSCRIBE {
-            // Asked as `agents.list` is: no parameters.
-            if frame.params != json!({}) {
-                return Some(invalid());
-            }
-            Target::Agents
         } else if frame.method == product_method::CONVERSATION_SUBSCRIBE_EVENTS {
             if NON_NULL_EVENT_SUBSCRIPTION_OPTIONS.iter().any(|field| {
                 frame
@@ -411,11 +390,8 @@ impl ConnectionSubscriptions {
                 ConversationErrorCode::ConversationsNotConfigured.as_str(),
             ))
         };
-        // The agent catalog reads no conversation, and is composed where
-        // conversations are, as `agents.list` answers.
         let service = state.conversation.service.clone();
         match target {
-            Target::Agents if state.agents.catalog.is_none() => return not_configured(),
             Target::View { .. }
             | Target::List { .. }
             | Target::Events { .. }
@@ -455,8 +431,6 @@ impl ConnectionSubscriptions {
                 ConversationSubscriptionErrorCode::SubscriptionCapacity.as_str(),
             )
         };
-        // The agent catalog is one target, so the duplicate refusal above is
-        // its bound: one per connection.
         let bound = match target {
             Target::View { .. } | Target::Events { .. } => Some((
                 MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS,
@@ -492,7 +466,7 @@ impl ConnectionSubscriptions {
                     .count(),
                 "socket.artifact_subscriptions",
             )),
-            Target::Agents | Target::Grants { .. } => None,
+            Target::Grants { .. } => None,
         };
         if let Some((limit, of_kind, named)) = bound {
             if of_kind >= limit {

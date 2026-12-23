@@ -137,8 +137,6 @@ pub trait CopyKeys: Send + Sync {
         copy: Unsigned<'_>,
         signature: &Signature,
     ) -> Result<bool, KeyProblem>;
-
-    async fn all_ended(&self);
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

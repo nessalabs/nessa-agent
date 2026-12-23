@@ -1,3 +1,5 @@
+#[cfg(feature = "stand-in")]
+pub mod halfway;
 pub mod http;
 mod kept_row;
 pub mod os;

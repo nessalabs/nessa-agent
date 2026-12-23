@@ -139,7 +139,7 @@ pub(crate) const ENTERPRISE_OF_ONE: SqlStoreSpec = SqlStoreSpec {
 pub(crate) const ENTERPRISE_LINK: SqlStoreSpec = SqlStoreSpec {
     name: "enterpriselink",
     file: "enterprise-link.sqlite3",
-    schema: nessa_gateway::enterprise::infrastructure::link_store::SCHEMA,
+    schema: nessa_enterprise::link::infrastructure::link_store::SCHEMA,
     opening: |path, error| {
         RunError::Agent(format!(
             "enterprise-link store at {}: {error}",

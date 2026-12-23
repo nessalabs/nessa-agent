@@ -7,6 +7,7 @@ export type ConnectionHarness = () => {
   up(): Promise<void>
   close(): void
   answer(runId: string, payload: unknown): void
+  say(event: string, payload: unknown): void
 }
 
 function senderOf(link: Link) {
@@ -57,6 +58,30 @@ export function connectionContract(name: string, make: ConnectionHarness): void 
       connection.onChange(() => seen.push("told after closing"))
       close()
       expect(seen).toEqual(["closed"])
+    })
+
+    it("keeps one sender while it stays up, and has another after it was down", async () => {
+      const { connection, down, up } = make()
+      const sender = senderOf(connection.look())
+      expect(senderOf(connection.look())).toBe(sender)
+      await down()
+      await up()
+      expect(senderOf(connection.look())).not.toBe(sender)
+    })
+
+    it("tells an event to who listens for it, in order, also after it was down", async () => {
+      const { connection, down, up, say } = make()
+      const heard: unknown[] = []
+      const stop = connection.onEvent("a", (payload) => heard.push(payload))
+      say("a", 1)
+      say("b", 2)
+      say("a", 3)
+      await down()
+      await up()
+      say("a", 4)
+      stop()
+      say("a", 5)
+      expect(heard).toEqual([1, 3, 4])
     })
 
     it("tells each send once, under a run ID of its own", () => {

@@ -14,14 +14,14 @@ use nessa_enterprise::domain::{
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
 use nessa_enterprise::infrastructure::sql::SqlEnterpriseStore;
-use nessa_gateway::enterprise::application::{
+use nessa_enterprise::link::application::{
     of_one_start, EnterpriseLink, LinkPorts, LinkStateStore, OfOneSettings, SignInSource, ViewCache,
 };
-use nessa_gateway::enterprise::infrastructure::link_store::SqlLinkStore;
-use nessa_gateway::enterprise::infrastructure::{
+use nessa_enterprise::link::infrastructure::link_store::SqlLinkStore;
+use nessa_enterprise::link::infrastructure::{
     InProcessAdmin, InProcessApply, InProcessFeed, RandomIds,
 };
-use nessa_gateway::enterprise::publication::OwnFacts;
+use nessa_enterprise::link::publication::OwnFacts;
 use nessa_gateway::env::{Environment, HostedIdentity, HostedMembership};
 use nessa_secrets::application::SecretStore;
 use nessa_secrets::infrastructure::SqlSealedRows;
@@ -695,7 +695,7 @@ pub(super) fn served_connector(
     identity: Arc<dyn nessa_deployment::application::WorkloadIdentity>,
     signer: Arc<dyn nessa_auth::adapters::org_statement::StatementSigner>,
     clock: Arc<dyn Clock>,
-) -> Arc<dyn nessa_gateway::enterprise::application::AuthorityConnector> {
+) -> Arc<dyn nessa_enterprise::link::application::AuthorityConnector> {
     Arc::new(ServedAuthorityConnector {
         organization,
         identity,
@@ -704,13 +704,13 @@ pub(super) fn served_connector(
     })
 }
 
-impl nessa_gateway::enterprise::application::AuthorityConnector for ServedAuthorityConnector {
+impl nessa_enterprise::link::application::AuthorityConnector for ServedAuthorityConnector {
     fn connect(
         &self,
         enterprise: nessa_enterprise::domain::EnterpriseId,
         address: nessa_enterprise::domain::AuthorityAddress,
         cache: Arc<ViewCache>,
-    ) -> nessa_gateway::enterprise::application::ConnectedAuthority {
+    ) -> nessa_enterprise::link::application::ConnectedAuthority {
         let initial_root = *address.tls_root_sha256();
         let pins = nessa_enterprise::infrastructure::served::tls::TlsRootPins::dynamic(move || {
             cache.tls_roots_for(&enterprise, initial_root)
@@ -725,7 +725,7 @@ impl nessa_gateway::enterprise::application::AuthorityConnector for ServedAuthor
                 self.clock.clone(),
             ),
         );
-        nessa_gateway::enterprise::application::ConnectedAuthority {
+        nessa_enterprise::link::application::ConnectedAuthority {
             feed: client.clone(),
             apply: client.clone(),
             join: client.clone(),

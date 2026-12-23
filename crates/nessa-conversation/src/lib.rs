@@ -64,6 +64,10 @@ pub mod owner_phone_test_support;
 pub mod catalogue_receiver_store;
 
 #[cfg(test)]
+#[path = "../tests/conversation/told_facts.rs"]
+mod told_facts;
+
+#[cfg(test)]
 #[path = "../tests/conversation/agreement.rs"]
 mod agreement_tests;
 

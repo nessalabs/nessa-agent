@@ -36,8 +36,8 @@ const fn on_the_wire(happened: Happened) -> Applied {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::product::following::LiveReads;
     use crate::product::socket::failure;
-    use crate::product::subscription::ConnectionSubscriptions;
     use nessa_product_values::ProductLane;
 
     #[test]
@@ -45,7 +45,8 @@ mod tests {
         let mut found = 0;
         for method in ProductMethod::ALL {
             if method.lane() == ProductLane::RecordReads
-                || ConnectionSubscriptions::method(method.as_str())
+                || LiveReads::subscribes(method.as_str())
+                || LiveReads::follows(method.as_str())
             {
                 found += 1;
                 assert!(!method.changes(), "{}", method.as_str());

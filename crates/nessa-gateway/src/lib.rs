@@ -13,7 +13,6 @@ pub use nessa_conversation as conversation;
 pub mod compute;
 pub mod core;
 pub use nessa_conversation::desktop_runtime;
-pub mod enterprise;
 pub mod env;
 pub mod external_events;
 pub mod github;

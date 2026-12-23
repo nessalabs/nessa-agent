@@ -1,4 +1,8 @@
-use std::{fmt, time::Duration};
+use std::{
+    fmt,
+    task::{Context, Poll},
+    time::Duration,
+};
 
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -56,6 +60,44 @@ pub enum Undelivered {
 #[async_trait]
 pub trait Transport: Send + Sync {
     async fn send(&self, request: Outgoing) -> Result<Arrival, Undelivered>;
+
+    async fn open(&self, request: Outgoing) -> Result<Opened, Undelivered>;
+}
+
+pub enum Opened {
+    Line(Box<dyn Line>),
+    Refused(Arrival),
+}
+
+impl fmt::Debug for Opened {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Line(_) => out.write_str("Line"),
+            Self::Refused(arrival) => arrival.fmt(out),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineEnd {
+    ByService { code: Option<u16> },
+    Lost,
+    NotUnderstood,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CannotSend;
+
+pub trait Line: Send {
+    fn poll_next(&mut self, cx: &mut Context<'_>) -> Poll<Result<String, LineEnd>>;
+
+    fn start(&mut self, text: String);
+
+    fn poll_sent(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), CannotSend>>;
+
+    fn poll_close(&mut self, cx: &mut Context<'_>) -> Poll<()>;
+
+    fn heard_bytes(&self) -> u64;
 }
 
 pub trait Clock: Timer {

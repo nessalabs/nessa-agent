@@ -248,6 +248,12 @@ async fn spec_shareddoc_017_not_known_is_never_nothing() {
     gateway.faults.next(RecordsFault::Offline);
     assert_eq!(gateway.pages.shared().await, Err(NotKnown));
     assert_eq!(gateway.pages.shared().await.unwrap().carried.len(), 1);
+    gateway.pages.signed_in.ends().await;
+    assert_eq!(
+        gateway.pages.shared().await,
+        Err(NotKnown),
+        "while signing out"
+    );
     gateway.sign_in_is(Err(StoreProblem::Locked));
     assert_eq!(gateway.pages.shared().await, Err(NotKnown));
     gateway.sign_in_is(Ok(Some("user_kai")));

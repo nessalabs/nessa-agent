@@ -1528,7 +1528,7 @@ fn supervised<T: Send + 'static>(
 fn to_its_end<T: Send + 'static>(
     operation: impl Future<Output = T> + Send + 'static,
 ) -> impl Future<Output = Result<T, ConversationError>> + Send {
-    let task = tokio::spawn(operation);
+    let task = nessa_telemetry::spawn(operation);
     async move { task.await.map_err(|_| ConversationError::Unavailable) }
 }
 /// Terminal settlement contains both polling faults and external panic payloads.
@@ -2710,7 +2710,7 @@ impl ConversationService {
         let service = self.clone();
         let owner = slot.clone();
         if !slot.started.swap(true, Ordering::SeqCst) {
-            tokio::spawn(async move {
+            nessa_telemetry::spawn(async move {
                 // Getting its machine ready, if it has one, is this
                 // opening's; ended with it, below and in the attachment
                 // owner.
@@ -3068,7 +3068,7 @@ impl ConversationService {
                                 opening,
                                 end: super::SetupEnd::Failed,
                             });
-                            let owner = tokio::spawn(async move {
+                            let owner = nessa_telemetry::spawn(async move {
                                 // However this task ends, an opening of the
                                 // machine under way ends with it: ready only
                                 // once the agent attached.
@@ -3188,7 +3188,7 @@ impl ConversationService {
                             let service = service.clone();
                             let id = id.clone();
                             let actor = actor.clone();
-                            tokio::spawn(async move {
+                            nessa_telemetry::spawn(async move {
                                 if let Err(error) =
                                     service.settle_switch(&id, &switch, &actor, None).await
                                 {
@@ -4900,7 +4900,7 @@ impl ConversationService {
                 on_admission.clone(),
                 hand_off.clone(),
             );
-            let outcome = tokio::spawn(submission).await;
+            let outcome = nessa_telemetry::spawn(submission).await;
             if !matches!(outcome, Ok(Err(Halt::Again(_)))) || nessa_timer::clock::now() >= deadline
             {
                 break (asked, outcome);
