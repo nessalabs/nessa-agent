@@ -73,9 +73,11 @@ function Page({
   place,
   pages,
   copied,
+  kept,
 }: {
   place: LibraryPlace
   pages: Part<PageLink>
+  kept: readonly LibraryFolder[]
   copied: (artifact: ArtifactRef) => void
 }) {
   const places = {
@@ -89,7 +91,7 @@ function Page({
   }
   const [at, go] = useReducer(stepLibraryPlace, place)
   const { making, box, add } = useCopyFromLink(
-    { place: at, go, places, folders: { all: folders } },
+    { place: at, go, places, folders: { all: kept } },
     channels,
     copied,
   )
@@ -121,6 +123,7 @@ const show = (
   place: LibraryPlace,
   pages: Part<PageLink>,
   copied: (artifact: ArtifactRef) => void = () => {},
+  kept: readonly LibraryFolder[] = folders,
 ) =>
   act(async () =>
     root.render(
@@ -130,6 +133,7 @@ const show = (
           place={place}
           pages={pages}
           copied={copied}
+          kept={kept}
         />
       </CloudProvider>,
     ),
@@ -327,6 +331,7 @@ it("[LIBACT-009|test|copy-place-gone] says when the chosen place is gone, and ma
   expect(document.body.textContent).toContain(refusalWords({ kind: "place_gone" }))
   expect(copied).not.toHaveBeenCalled()
   await choose("Library")
+  expect(document.body.textContent).not.toContain(refusalWords({ kind: "place_gone" }))
   await press("Make a copy")
   expect(asked.map(({ from }) => from)).toMatchObject([
     { place: { channelId: "trips" } },
@@ -355,4 +360,52 @@ it("[LIBACT-009|test|copy-place-held] keeps the place while a press may have gon
   await press("Try again")
   expect(asked[1]).toEqual(asked[0])
   expect(where()).toBe("artifacts any trips undefined")
+})
+
+it("[LIBACT-009|test|copy-place-gone] takes another place when the chosen one is gone by the time a lost press is asked again", async () => {
+  const asked: { id: string; from: BringFrom }[] = []
+  const publish: PublishSource = {
+    ...publishing(),
+    bring: async (id, from) => {
+      asked.push({ id, from })
+      if (asked.length === 1) throw new CloudRefused({ kind: "unanswered" })
+      if (asked.length === 2) throw new CloudRefused({ kind: "place_gone" })
+      return brought
+    },
+  }
+  await show(publish, projectPlace("trips"), read)
+  await press("Copy from a link…")
+  await typeLink()
+  await press("Make a copy")
+  await press("Try again")
+  expect(document.body.textContent).toContain(refusalWords({ kind: "place_gone" }))
+  await choose("Team")
+  await press("Make a copy")
+  expect(asked[1]).toEqual(asked[0])
+  expect(asked[2]?.id).not.toBe(asked[0]?.id)
+  expect(asked[2]?.from).toMatchObject({ place: { folderId: "team" } })
+  expect(where()).toBe("artifacts any null team")
+})
+
+it("[LIBACT-009|test|copy-place-gone] still names a chosen folder that has gone, and no longer offers it", async () => {
+  const publish = publishing()
+  const team = { gatewayId: "local", folderId: "team" }
+  const at = { ...libraryStart, folder: team }
+  await show(publish, at, read)
+  await press("Copy from a link…")
+  await show(publish, at, read, () => {}, folders.slice(1))
+  expect(trigger()?.textContent).toBe("Team")
+  await act(async () => {
+    trigger()?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    )
+  })
+  const items = [...document.querySelectorAll('[role="menuitemradio"]')]
+  expect(items.map((each) => each.textContent)).toEqual([
+    "Team",
+    "Library",
+    "Trips",
+    "Trips › Lisbon",
+  ])
+  expect(items[0]?.getAttribute("aria-disabled")).toBe("true")
 })

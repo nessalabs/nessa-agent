@@ -1,14 +1,28 @@
 import { useId, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { ChoiceMenu } from "../../../ui/choice-menu"
-import { copyFrom, type Brought, type CopyChoice } from "../../model/bring"
-import { maySend } from "../../../cloud/model/held"
+import {
+  copyFrom,
+  type BringFrom,
+  type Brought,
+  type CopyChoice,
+  type CopyPlace,
+} from "../../model/bring"
+import { maySend, type HeldChange } from "../../../cloud/model/held"
 import { ShareFrame } from "../share-frame"
 import { isBusy, PressNote } from "./press-note"
 import { useBroughtOnce } from "./use-building"
 import "./builders.css"
 
 const noPlaces: readonly CopyChoice[] = []
+
+function placeGone(change: HeldChange<BringFrom>): CopyPlace | undefined {
+  return (change.kind === "refused" || change.kind === "unsure") &&
+    change.refusal.kind === "place_gone" &&
+    change.change.kind === "copy"
+    ? change.change.place
+    : undefined
+}
 
 export function CopyPage({
   url,
@@ -28,6 +42,8 @@ export function CopyPage({
   const [typed, setTyped] = useState("")
   const form = useId()
   const from = copyFrom(url ?? typed, chosen?.place)
+  const gone = placeGone(change)
+  const goesElsewhere = gone !== undefined && gone !== chosen?.place
   return (
     <ShareFrame
       title="Make your own copy"
@@ -44,7 +60,7 @@ export function CopyPage({
             size="30"
             disabled={!from || isBusy(change)}
           >
-            {change.kind === "unsure"
+            {change.kind === "unsure" && !goesElsewhere
               ? "Try again"
               : isBusy(change)
                 ? "Copying…"
@@ -87,14 +103,16 @@ export function CopyPage({
             label="Put it in"
             value={chosen.id}
             options={
-              places.some(({ id }) => id === chosen.id) ? places : [chosen, ...places]
+              places.some(({ id }) => id === chosen.id)
+                ? places
+                : [{ id: chosen.id, label: chosen.label, disabled: true }, ...places]
             }
-            disabled={!maySend(change)}
+            disabled={!maySend(change) && gone === undefined}
             onChange={(id) => setChosen(places.find((each) => each.id === id))}
           />
         </div>
       ) : null}
-      <PressNote note={note} isRetriedBelow />
+      <PressNote note={goesElsewhere ? undefined : note} isRetriedBelow />
     </ShareFrame>
   )
 }
