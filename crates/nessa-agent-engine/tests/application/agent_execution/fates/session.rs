@@ -344,11 +344,7 @@ impl Session {
     }
 
     fn owed_today(&self) -> Vec<ExecutionId> {
-        let history: Vec<_> = self
-            .turns
-            .iter()
-            .map(Turn::as_a_saved_record)
-            .collect();
+        let history: Vec<_> = self.turns.iter().map(Turn::as_a_saved_record).collect();
         owed_turn_ids(&history)
     }
 
