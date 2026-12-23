@@ -74,7 +74,7 @@ afterEach(async () => {
   host.remove()
 })
 
-const seed = (artifactId: string, name: string, sessionId: string) => ({
+const seed = (artifactId: string, name: string, sessionId: string, text = "Hi") => ({
   sessionId,
   file: {
     kind: "file" as const,
@@ -85,7 +85,7 @@ const seed = (artifactId: string, name: string, sessionId: string) => ({
     mimeType: "text/markdown",
     size: 4,
   },
-  text: "Hi",
+  text,
   listed: {
     kind: "document" as const,
     reach: "own" as const,
@@ -98,7 +98,10 @@ const seed = (artifactId: string, name: string, sessionId: string) => ({
 async function mount() {
   let next = 0
   const artifacts = inMemoryArtifacts({
-    seeds: [seed("plan", "trip-plan.md", "a"), seed("notes", "notes.md", "b")],
+    seeds: [
+      seed("plan", "trip-plan.md", "a", "# Our trip"),
+      seed("notes", "notes.md", "b"),
+    ],
     now: timers.now,
     digestOf: (id, version) => `${id}-${version}`,
   })
@@ -187,7 +190,7 @@ const labels = () =>
 async function openPlan() {
   const mounted = await mount()
   await press("Library", sidebar)
-  await press("Open Trip plan")
+  await press("Open Our trip")
   await eventually(() => expect(host.querySelector(".artifact-tab")).not.toBeNull())
   return {
     ...mounted,
@@ -198,11 +201,11 @@ async function openPlan() {
 describe("the Library as a place with tabs", () => {
   it("[LIBTAB-001|test] opens an artifact as a tab, and the same one again", async () => {
     const { tabs } = await openPlan()
-    expect(labels()).toEqual(["Library", "Trip plan"])
+    expect(labels()).toEqual(["Library", "Our trip"])
     await press("Library", sidebar)
     expect(tabs().front).toBe("lead")
-    await press("Open Trip plan")
-    expect(labels()).toEqual(["Library", "Trip plan"])
+    await press("Open Our trip")
+    expect(labels()).toEqual(["Library", "Our trip"])
     expect(frontTab(tabs())?.kind).toBe("artifact")
   })
 
@@ -490,7 +493,7 @@ describe("the Library as a place with tabs", () => {
   it("[LIBTAB-009|test] keeps one row in Recents for the Library's tabs", async () => {
     const { tabs } = await openPlan()
     const row = () => sidebar().querySelector(`[data-space="${librarySpace}"]`)
-    expect(row()?.textContent).toContain("Trip plan")
+    expect(row()?.textContent).toContain("Our trip")
     expect(row()?.getAttribute("aria-current")).toBe("page")
     await press("Library", sidebar)
     expect(row()?.getAttribute("aria-current")).toBeNull()

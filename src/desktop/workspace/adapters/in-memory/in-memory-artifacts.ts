@@ -79,7 +79,7 @@ const agent: ArtifactAuthor = {
 const encoder = new TextEncoder()
 
 const headingOf = (mimeType: string, text: string) =>
-  mimeType === "text/markdown" ? /^# +(.*\S)/m.exec(text)?.[1] : undefined
+  mimeType === "text/markdown" ? /^#{1,6}[ \t]+(.*\S)/m.exec(text)?.[1] : undefined
 
 export function anchorIn(text: string, start: number, end: number): ArtifactAnchor {
   return {

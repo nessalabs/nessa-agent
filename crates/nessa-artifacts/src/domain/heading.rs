@@ -1,6 +1,7 @@
 use super::{FoldedName, ANCHORABLE_MEDIA_TYPE};
-use markdown::{mdast::Node, Constructs, ParseOptions};
 use nessa_artifacts_core::{decide_title, TitleFacts, TitleFrom};
+use nessa_types::hidden_text::hidden_character;
+use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
 const READ_BYTES: usize = 16 * 1024;
 
@@ -13,8 +14,8 @@ impl Heading {
     pub fn new(text: &str) -> Option<Self> {
         let words = text
             .split(|character: char| character.is_whitespace() || character.is_control())
-            .map(|word| word.replace(is_unseen, ""))
-            .filter(|word| !word.is_empty())
+            .map(|word| word.replace(is_dropped, ""))
+            .filter(|word| word.contains(|character| !hidden_character(character)))
             .collect::<Vec<_>>()
             .join(" ");
         let clipped = words[..words.floor_char_boundary(Self::MAX_BYTES)].trim_end();
@@ -26,22 +27,27 @@ impl Heading {
         if !essence.eq_ignore_ascii_case(ANCHORABLE_MEDIA_TYPE) {
             return None;
         }
-        let options = ParseOptions {
-            constructs: Constructs {
-                frontmatter: true,
-                ..Constructs::gfm()
-            },
-            ..ParseOptions::gfm()
-        };
-        let tree = markdown::to_mdast(opening.0.as_deref()?, &options).ok()?;
-        tree.children()?.iter().find_map(|node| match node {
-            Node::Heading(_) => {
-                let mut text = String::new();
-                write_words(node, &mut text);
-                Self::new(&text)
+        let mut words = String::new();
+        let mut inside = 0_usize;
+        let mut reading = false;
+        for event in Parser::new_ext(opening.0.as_deref()?, grammar()) {
+            match event {
+                Event::Start(Tag::Heading { .. }) if inside == 0 => reading = true,
+                Event::End(TagEnd::Heading(_)) if reading => {
+                    if let Some(found) = Self::new(&words) {
+                        return Some(found);
+                    }
+                    words.clear();
+                    reading = false;
+                }
+                Event::Text(text) | Event::Code(text) if reading => words.push_str(&text),
+                Event::SoftBreak | Event::HardBreak if reading => words.push(' '),
+                Event::Start(_) if !reading => inside += 1,
+                Event::End(_) if !reading => inside -= 1,
+                _ => {}
             }
-            _ => None,
-        })
+        }
+        None
     }
 
     pub fn as_str(&self) -> &str {
@@ -63,20 +69,29 @@ impl Opening {
 }
 
 pub fn shown_title(renamed: bool, heading: Option<&Heading>) -> Option<&Heading> {
-    match decide_title(TitleFacts {
-        renamed,
-        heading: heading.is_some(),
-    }) {
-        TitleFrom::Heading => heading,
-        TitleFrom::Name => None,
-    }
+    heading.filter(|_| heading_shows(renamed))
 }
 
-fn is_unseen(character: char) -> bool {
-    matches!(
-        character,
-        '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}'
-    )
+pub fn heading_shows(renamed: bool) -> bool {
+    let facts = TitleFacts {
+        renamed,
+        heading: true,
+    };
+    decide_title(facts) == TitleFrom::Heading
+}
+
+fn is_dropped(character: char) -> bool {
+    let joins = matches!(character, '\u{200c}' | '\u{200d}' | '\u{fe00}'..='\u{fe0f}');
+    hidden_character(character) && !joins
+}
+
+fn grammar() -> Options {
+    Options::ENABLE_TABLES
+        | Options::ENABLE_STRIKETHROUGH
+        | Options::ENABLE_FOOTNOTES
+        | Options::ENABLE_TASKLISTS
+        | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS
+        | Options::ENABLE_PLUSES_DELIMITED_METADATA_BLOCKS
 }
 
 fn start_of(content: &[u8]) -> Option<&str> {
@@ -84,22 +99,16 @@ fn start_of(content: &[u8]) -> Option<&str> {
         return std::str::from_utf8(content).ok();
     }
     let whole_lines = memchr::memrchr(b'\n', &content[..READ_BYTES])?;
-    std::str::from_utf8(&content[..whole_lines]).ok()
+    let start = std::str::from_utf8(&content[..whole_lines]).ok()?;
+    (!ends_in_front_matter(start)).then_some(start)
 }
 
-fn write_words(node: &Node, into: &mut String) {
-    match node {
-        Node::Text(text) => into.push_str(&text.value),
-        Node::InlineCode(code) => into.push_str(&code.value),
-        Node::InlineMath(math) => into.push_str(&math.value),
-        Node::Image(image) => into.push_str(&image.alt),
-        Node::ImageReference(image) => into.push_str(&image.alt),
-        Node::Break(_) => into.push(' '),
-        _ => {
-            for child in node.children().into_iter().flatten() {
-                write_words(child, into);
-            }
-        }
+fn ends_in_front_matter(start: &str) -> bool {
+    let mut lines = start.lines().map(str::trim_end);
+    match lines.next() {
+        Some("---") => !lines.any(|line| matches!(line, "---" | "...")),
+        Some("+++") => !lines.any(|line| line == "+++"),
+        _ => false,
     }
 }
 
@@ -127,7 +136,16 @@ mod tests {
             ),
             ("# ![Nessa](logo.png) guide", Some("Nessa guide")),
             ("# <b>Bold</b>\ttab", Some("Bold tab")),
-            ("# a\u{202e}b", Some("ab")),
+            ("# a\u{202e}b\u{61c}c", Some("abc")),
+            ("# \u{3164}\u{200d}\u{2800}\n\n# Seen", Some("Seen")),
+            (
+                "# \u{1f469}\u{200d}\u{1f4bb} \u{2764}\u{fe0f}",
+                Some("\u{1f469}\u{200d}\u{1f4bb} \u{2764}\u{fe0f}"),
+            ),
+            ("# R&amp;D \\*now\\*", Some("R&D *now*")),
+            ("Two\nlines\n---\n", Some("Two lines")),
+            ("# Setup\n\n1. Run\n   ```sh\n- then this\n", Some("Setup")),
+            ("1. ```\n- x\n\n# After", Some("After")),
             ("---\ntitle: hidden\n---\n\n# Shown", Some("Shown")),
             ("```sh\n# a comment\n```\n\n# Real", Some("Real")),
             ("<!--\n# hidden\n-->\n\n# Shown", Some("Shown")),
@@ -172,7 +190,31 @@ mod tests {
         assert_eq!(title(&near), None);
         assert_eq!(title(&format!("# First\n{near}")).as_deref(), Some("First"));
         assert_eq!(title(&"x".repeat(READ_BYTES + 1)), None);
+        let long = "key: value\n".repeat(READ_BYTES / 10);
+        for fence in ["---", "+++"] {
+            let closed = format!("{fence}\n# comment\n{fence}\n# First\n{long}");
+            assert_eq!(title(&closed).as_deref(), Some("First"));
+            let cut = format!("{fence}\n# comment\n{long}{fence}\n# First\n");
+            assert_eq!(title(&cut), None);
+        }
         let wide = format!("# First\n\n{}", "é\n".repeat(READ_BYTES));
         assert_eq!(title(&wide).as_deref(), Some("First"));
+    }
+
+    #[test]
+    fn a_document_made_to_be_hard_to_read_is_read() {
+        for part in [
+            ">", "> ", "- ", "1. ", "[", "![", "](", "*a ", "**a", "_a_", "`", "~~", "<", "<a ",
+            "&", "\\", "|", "[^a]: ", "<!--", "\t", "=\n", "- a\n  ", "[a]: b\n",
+        ] {
+            let filler = part.repeat(READ_BYTES / part.len() - 8);
+            assert_eq!(
+                title(&format!("# First\n\n{filler}")).as_deref(),
+                Some("First"),
+                "{part:?}"
+            );
+            title(&format!("{filler}\n\n# Last"));
+            title(&format!("# {filler}"));
+        }
     }
 }

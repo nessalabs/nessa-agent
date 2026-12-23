@@ -6,7 +6,7 @@ use crate::application::{
     FacetsBound, LibraryFacet, LibraryOrder, LibraryPlace, LibraryWalk, ListedArtifact, Marked,
     OpenedMark, RecordsError,
 };
-use crate::domain::{shown_title, FoldedName, Refusal};
+use crate::domain::{heading_shows, shown_title, FoldedName, Refusal};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sql::{params, Row, Tx};
 use nessa_types::app_identity::ExtensionAppId;
@@ -163,12 +163,16 @@ pub(super) fn facets(
     if listed >= past {
         return Ok(None);
     }
+    let [named_shows, renamed_shows] =
+        [false, true].map(|renamed| i32::from(heading_shows(renamed)));
     let (named, holds) = match name_holds {
-        None => ("? = '' AND ? = ''", ""),
+        None => ("? = '' AND ? = ''".to_owned(), ""),
         Some(holds) => (
-            "(replace(artifacts.name_folded, ?, '') <> artifacts.name_folded
-               OR (artifacts.renamed = 0
-                   AND replace(versions.heading_folded, ?, '') <> versions.heading_folded))",
+            format!(
+                "(replace(artifacts.name_folded, ?, '') <> artifacts.name_folded
+                  OR (CASE artifacts.renamed WHEN 0 THEN {named_shows} ELSE {renamed_shows} END = 1
+                      AND replace(versions.heading_folded, ?, '') <> versions.heading_folded))"
+            ),
             holds.as_str(),
         ),
     };

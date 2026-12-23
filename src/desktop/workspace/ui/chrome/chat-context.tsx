@@ -129,7 +129,7 @@ function Outputs({
                 onClick={() => open(key)}
               >
                 <DesktopIcon name="file" size={16} aria-hidden="true" />
-                <span className="chat-context-name">{file.name}</span>
+                <span className="chat-context-name">{file.title ?? file.name}</span>
                 <span className="chat-context-trail">{formatFileSize(file.size)}</span>
               </button>
               <SavePublishedFile conversationId={sessionId} file={file} />

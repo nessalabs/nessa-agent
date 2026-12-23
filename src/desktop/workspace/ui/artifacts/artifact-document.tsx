@@ -1114,7 +1114,8 @@ function useScrolledEdge(surface: RefObject<HTMLElement | null>) {
 
 function fileOf(
   artifactId: string,
-  { version, name, digest, mimeType, size }: ArtifactVersion,
+  { version, name, title, digest, mimeType, size }: ArtifactVersion,
 ): FilePart {
-  return { kind: "file", artifactId, version, name, digest, mimeType, size }
+  const titled = title === undefined ? {} : { title }
+  return { kind: "file", artifactId, version, name, ...titled, digest, mimeType, size }
 }

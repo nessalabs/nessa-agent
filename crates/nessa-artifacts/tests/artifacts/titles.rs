@@ -164,3 +164,14 @@ async fn spec_artstore_033_a_search_finds_the_shown_title_and_the_name() {
         }
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_031_a_document_made_to_be_hard_to_read_is_recorded() {
+    for world in worlds() {
+        let half_typed = "# Setup\n\n1. Run\n   ```sh\n- then this\n";
+        let id = document(&world, "setup.md", half_typed).await;
+        assert_eq!(titles(&world, id).await.as_deref(), Some("Setup"));
+        next_version(&world, id, 1, &">".repeat(16 * 1024)).await;
+        assert_eq!(titles(&world, id).await, None, "{}", world.kind);
+    }
+}

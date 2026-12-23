@@ -19,8 +19,8 @@ nessa-sdk = { path = "../nessa-sdk" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-types = { path = "../nessa-types" }
 async-trait = "0.1"
-markdown = "1.0"
 memchr = "2"
+pulldown-cmark = { version = "0.13", default-features = false }
 sha2 = "0.10"
 tokio = { version = "1", features = ["rt", "sync"] }
 tracing = "0.1"

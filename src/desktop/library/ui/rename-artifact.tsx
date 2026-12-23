@@ -26,7 +26,7 @@ export function RenameArtifact({
   const reason = useId()
   const field = useRef<HTMLInputElement>(null)
   const { name: next, fault } = artifactNamed(typed, extension, artifactBounds.nameBytes)
-  const same = typed.trim() === start
+  const same = typed.trim() === start.trim()
   const told =
     same || fault === undefined || fault === "empty" ? null : nameFaultWords[fault]
   return (

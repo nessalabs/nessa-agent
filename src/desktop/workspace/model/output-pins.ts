@@ -4,6 +4,7 @@ export interface OutputPin {
   readonly sessionId: string
   readonly artifactId: string
   readonly name: string
+  readonly title?: string
   readonly mimeType: string
   readonly size: number
 }
@@ -32,13 +33,14 @@ export function isPinned(
 export function pinOutput(
   pins: readonly OutputPin[],
   sessionId: string,
-  file: Pick<FilePart, "artifactId" | "name" | "mimeType" | "size">,
+  file: Pick<FilePart, "artifactId" | "name" | "title" | "mimeType" | "size">,
 ): readonly OutputPin[] {
   if (isPinned(pins, sessionId, file)) return pins
   const pin: OutputPin = {
     sessionId,
     artifactId: file.artifactId,
     name: file.name,
+    ...(file.title === undefined ? {} : { title: file.title }),
     mimeType: file.mimeType,
     size: file.size,
   }
@@ -95,6 +97,7 @@ export function parsePins(text: string | null): readonly OutputPin[] {
       sessionId: item.sessionId,
       artifactId: item.artifactId,
       name: item.name,
+      ...(item.title === undefined ? {} : { title: item.title }),
       mimeType: item.mimeType,
       size: item.size,
     })
@@ -116,6 +119,7 @@ function isPin(value: unknown): value is OutputPin {
     pin.artifactId !== "" &&
     typeof pin.name === "string" &&
     pin.name !== "" &&
+    (pin.title === undefined || typeof pin.title === "string") &&
     typeof pin.mimeType === "string" &&
     typeof pin.size === "number" &&
     Number.isSafeInteger(pin.size) &&
