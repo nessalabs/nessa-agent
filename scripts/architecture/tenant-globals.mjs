@@ -310,7 +310,10 @@ export const TENANT_GLOBALS = {
     NEXT_FORWARD: numbers("AtomicU64", "names this process's SSH forwards apart"),
   },
   "crates/nessa-telemetry/src/application/run.rs": {
-    RUN: fixed("Run", "per task, the run of the work under way; set by whoever carries it and gone with it"),
+    RUN: fixed(
+      "Run",
+      "per task, the run of the work under way; set by whoever carries it and gone with it",
+    ),
     PROCESS: fixed(
       "OnceLock<Runs>",
       "who hears error lines, panics and work without a run; the same dispatcher as STARTED, set once and never read for what a deployment did",
