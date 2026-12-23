@@ -91,7 +91,7 @@ function syncView(
     return {
       ...view,
       text: [...new Set([...refused, read])].filter(Boolean).join(" ") || undefined,
-      again: read === undefined ? undefined : "read",
+      again: read === undefined || !mayPass(standing.refusal) ? undefined : "read",
     }
   }
   if (change.kind === "refused") {
@@ -107,6 +107,10 @@ function syncView(
     text: full ? "Nessa Cloud is full. New artifacts stay on this computer." : undefined,
     again: undefined,
   }
+}
+
+function mayPass(refusal: CloudRefusal): boolean {
+  return refusal.kind !== "not_your_account"
 }
 
 function unsureText(reason: string | undefined): string {
@@ -128,7 +132,7 @@ function changeReason(refusal: CloudRefusal): string | undefined {
       return "Your Nessa Cloud session expired."
     case "locked":
       return "Nessa is locked."
-    case "not_allowed":
+    case "not_your_account":
       return "Only the person who signed in here can sync."
     case "limit_reached":
       return "Nessa Cloud is full."

@@ -308,7 +308,7 @@ describe("the gateway's copies", () => {
     ["computer_not_found", "gone"],
     ["artifact_not_found", "gone"],
     ["request_conflict", "changed_since"],
-    ["forbidden", "not_allowed"],
+    ["forbidden", "not_your_account"],
     ["copies_storage_unavailable", "unavailable"],
     ["a_code_from_later", "unanswered"],
   ])("[CLOUDUI-014|test|gateway-refusals] %s is %s", async (code, kind) => {

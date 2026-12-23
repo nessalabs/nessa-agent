@@ -270,7 +270,7 @@ function isSomebodyElses(cause: unknown): boolean {
 }
 
 function kindOf(cause: NessaCopiesError): CloudRefusal {
-  if (isSomebodyElses(cause)) return { kind: "not_allowed" }
+  if (isSomebodyElses(cause)) return { kind: "not_your_account" }
   if (cause.refusal === undefined)
     return { kind: cause.isMalformed ? "malformed" : "unanswered" }
   return { kind: refusals[cause.refusal] } as CloudRefusal

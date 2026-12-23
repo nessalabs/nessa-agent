@@ -18,6 +18,8 @@ export function refusalText(refusal: CloudRefusal): string {
       return "Make a recovery code in Settings › Security first."
     case "recovery_code_needed":
       return "This takes your recovery code."
+    case "not_your_account":
+      return "Only the person who signed in here can change this."
     case "unanswered":
     case "malformed":
     case "unavailable":

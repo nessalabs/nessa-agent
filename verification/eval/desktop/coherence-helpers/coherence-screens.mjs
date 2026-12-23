@@ -1454,6 +1454,17 @@ export const screens = [
   ...[
     { name: "settings-who-can-unlock", cloud: "servers-allowed" },
     {
+      name: "settings-account-not-yours",
+      cloud: "account-not-yours",
+      open: async (page) => {
+        await page.locator("[data-can-unlock] [data-choice-trigger]").click()
+        await page.getByRole("menuitemradio", { name: "Only me" }).click()
+        await page
+          .getByText("Only the person who signed in here can change this.")
+          .waitFor()
+      },
+    },
+    {
       name: "account-key-let-servers",
       cloud: "limits-usage",
       open: async (page) => {
@@ -2181,6 +2192,25 @@ export const screens = [
       "src/desktop/settings/ui/setup-tab.tsx",
       "src/desktop/settings/ui/launch-source-rows.tsx",
     ],
+  },
+  {
+    name: "settings-nessa-cloud-sign-in-elsewhere",
+    page: "/settings-preview.html?view=accounts&signIn=elsewhere",
+    ready: '[data-nessa-cloud="cancel"]',
+    size: { width: 1440, height: 900 },
+    sources: ["src/desktop/settings/ui/nessa-cloud-row.tsx"],
+  },
+  {
+    name: "settings-nessa-cloud-sign-in-overtaken",
+    page: "/settings-preview.html?view=accounts&signIn=overtaken",
+    ready: '[data-nessa-cloud="sign-in"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-nessa-cloud="sign-in"]').click()
+      await page.locator('[data-nessa-cloud-provider="google"]').click()
+      await page.locator('[data-nessa-cloud="waiting"]').waitFor()
+    },
+    sources: ["src/desktop/settings/ui/nessa-cloud-sign-in-dialog.tsx"],
   },
   {
     name: "settings-nessa-cloud-sign-in",

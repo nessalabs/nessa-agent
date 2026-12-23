@@ -101,6 +101,10 @@ const directoryFixture: NessaCloudStatus["directory"] =
     : directory === "linkingOff" || directory === "noRelay" || directory === "failed"
       ? { state: "notListed", reason: directory }
       : undefined
+const signInElsewhere: NessaCloudStatus = {
+  state: "disconnected",
+  signIn: { state: "waiting", provider: "google" },
+}
 const nessaCloudFixture: NessaCloudGateway = {
   pollMs: 2000,
   read: async () =>
@@ -116,15 +120,20 @@ const nessaCloudFixture: NessaCloudGateway = {
           },
           directory: directoryFixture,
         }
-      : { state: "disconnected" },
-  signIn: async (provider) => ({
-    state: "disconnected",
-    signIn: {
-      state: "waiting",
-      url: `https://cloud.nessalabs.ai/desktop/enroll?state=preview${provider ? `&provider=${provider}` : ""}`,
-      ...(provider ? { provider } : {}),
-    },
-  }),
+      : params.get("signIn") === "elsewhere"
+        ? signInElsewhere
+        : { state: "disconnected" },
+  signIn: async (provider) =>
+    params.get("signIn") === "overtaken"
+      ? signInElsewhere
+      : {
+          state: "disconnected",
+          signIn: {
+            state: "waiting",
+            url: `https://cloud.nessalabs.ai/desktop/enroll?state=preview${provider ? `&provider=${provider}` : ""}`,
+            ...(provider ? { provider } : {}),
+          },
+        },
   cancelSignIn: async () => ({ state: "disconnected" }),
   disconnect: async () => ({ state: "disconnected" }),
   open: () => {},

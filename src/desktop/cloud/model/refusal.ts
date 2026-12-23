@@ -22,6 +22,7 @@ export type CloudRefusal =
   | { readonly kind: "locked" }
   | { readonly kind: "account_key_missing" }
   | { readonly kind: "not_allowed" }
+  | { readonly kind: "not_your_account" }
   | { readonly kind: "gone" }
   | { readonly kind: "already_invited" }
   | { readonly kind: "limit_reached"; readonly limit: CloudLimit; readonly most?: number }
@@ -67,6 +68,7 @@ const uncertain: Readonly<Record<CloudRefusalKind, boolean>> = {
   locked: false,
   account_key_missing: false,
   not_allowed: false,
+  not_your_account: false,
   gone: false,
   already_invited: false,
   limit_reached: false,

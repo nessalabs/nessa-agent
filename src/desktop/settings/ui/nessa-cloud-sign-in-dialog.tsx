@@ -3,6 +3,7 @@ import { Dialog } from "@nessa-ui/react/dialog"
 import type { NessaCloudProvider, NessaCloudStatus } from "@nessa/client"
 import {
   NESSA_CLOUD_PROVIDERS,
+  nessaCloudSignInElsewhere,
   providerShortLabel,
 } from "../adapters/nessa-cloud-gateway"
 import "./nessa-cloud-row.css"
@@ -65,6 +66,16 @@ function ProviderGlyph({ provider }: { provider: NessaCloudProvider }) {
   }
 }
 
+function waitingTitle({
+  url,
+  provider,
+}: NonNullable<NessaCloudStatus["signIn"]>): string {
+  if (url === undefined) return nessaCloudSignInElsewhere
+  return provider
+    ? `Finish signing in with ${providerShortLabel(provider)}`
+    : "Finish signing in in your browser"
+}
+
 export function NessaCloudSignInDialog({
   open,
   status,
@@ -104,13 +115,11 @@ export function NessaCloudSignInDialog({
 
         {waiting ? (
           <div className="nessa-cloud-waiting" data-nessa-cloud="waiting">
-            <p className="nessa-cloud-waiting-title">
-              {waiting.provider
-                ? `Finish signing in with ${providerShortLabel(waiting.provider)}`
-                : "Finish signing in in your browser"}
-            </p>
+            <p className="nessa-cloud-waiting-title">{waitingTitle(waiting)}</p>
             <p className="nessa-cloud-waiting-copy">
-              Finish signing in in your browser. Nessa connects when you’re done.
+              {waiting.url === undefined
+                ? "It ends in the browser where it began. Choosing another method cancels it."
+                : "Finish signing in in your browser. Nessa connects when you’re done."}
             </p>
             <div className="nessa-cloud-waiting-actions">
               {waiting.url ? (
@@ -127,7 +136,7 @@ export function NessaCloudSignInDialog({
               ) : null}
               <Button
                 type="button"
-                variant="ghost"
+                variant={waiting.url ? "ghost" : "secondary"}
                 size="28"
                 disabled={busy}
                 data-nessa-cloud="switch-method"
