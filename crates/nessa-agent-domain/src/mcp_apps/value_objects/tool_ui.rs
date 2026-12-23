@@ -194,4 +194,15 @@ impl ListedTool {
         }
         Some(&only.ui)
     }
+    /// The tool `name` in `listed`, one server's list. A name listed more than
+    /// once is one tool: a side may see it only when every entry says so
+    /// ([`UiVisibility::every`]), and the rest is the first entry's.
+    pub fn named(listed: &[ListedTool], name: &str) -> Option<ListedTool> {
+        let mut entries = listed.iter().filter(|each| each.tool.tool() == name);
+        let mut tool = entries.next()?.clone();
+        for entry in entries {
+            tool.ui.visibility = tool.ui.visibility.every(entry.ui.visibility);
+        }
+        Some(tool)
+    }
 }

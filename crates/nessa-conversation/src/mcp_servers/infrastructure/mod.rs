@@ -1,12 +1,3 @@
-//! The relay socket, the `mcp-relay` command on its other end, the grants
-//! that tie each stand-in to its conversation (and hand the binding the
-//! results its stand-ins forward), the resource tickets an MCP
-//! App redeems, the view's tool UI lookup over the SDK's `McpServers`; and,
-//! for managing the stored servers, `config.json`'s `agents.mcpServers`
-//! block (its one parser and writer), the store over the file and its lock,
-//! the live set port over `McpServers` (with the one place a stored server
-//! becomes a launch), the inspector that starts one server once and looks at
-//! it, and the durable audit of each change and inspection.
 mod apps;
 mod built_in;
 mod config_store;

@@ -28,7 +28,8 @@ Sources:
   gateway remembers its own requests, so another one would do the work again.
 - After an unanswered send, a refusal of the repeat is reported as `unknown`.
 - One time limit covers the call with its waits and repeats. On this path the
-  wire keeps no timer of its own.
+  wire keeps no timer of its own. In a plugin's page the window asks for the page,
+  and the window's request has its own limit, told by `atLeastMs`.
 - The same person means the same gateway, organization and principal in the
   session the gateway confirmed.
 - `applied` speaks for this call only. A caller who repeats by hand with an ID

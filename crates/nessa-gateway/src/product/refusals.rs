@@ -26,7 +26,7 @@ pub(super) fn from_handler(method: &str, response: OutgoingMessage) -> OutgoingM
     OutgoingMessage::Response(frame.applied(applied))
 }
 
-const fn on_the_wire(happened: Happened) -> Applied {
+pub(super) const fn on_the_wire(happened: Happened) -> Applied {
     match happened {
         Happened::No => Applied::No,
         Happened::Unknown => Applied::Unknown,

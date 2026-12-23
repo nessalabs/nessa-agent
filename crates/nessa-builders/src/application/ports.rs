@@ -347,6 +347,20 @@ impl Action {
             Self::RestoreSave { .. } => "restore-save",
         }
     }
+
+    #[must_use]
+    pub fn page(&self) -> Option<&str> {
+        match self {
+            Self::Copy { .. } => None,
+            Self::TakeIn { page, .. }
+            | Self::SetDraft { page, .. }
+            | Self::CloseDraft { page, .. }
+            | Self::Invite { page, .. }
+            | Self::SetRole { page, .. }
+            | Self::RemovePerson { page, .. }
+            | Self::RestoreSave { page, .. } => Some(page),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

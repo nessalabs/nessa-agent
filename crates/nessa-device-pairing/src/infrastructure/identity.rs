@@ -36,7 +36,7 @@ pub async fn restore_gateway_identity<R: RngCore + CryptoRng + Send + 'static>(
     clock: Arc<dyn Clock>,
     mut entropy: R,
 ) -> Result<NativeIdentity, GatewayIdentityError> {
-    tokio::task::spawn_blocking(move || {
+    nessa_telemetry::blocking(move || {
         let gateway = AudienceId::new(
             registry
                 .gateway_id()

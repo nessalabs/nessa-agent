@@ -509,3 +509,57 @@ async fn spec_compute_006_each_record_is_a_file_with_target_cause_and_initiator(
     assert_eq!(connected["kind"], "compute_account");
     assert_eq!(connected["initiator"]["principalId"], BY);
 }
+
+#[tokio::test]
+async fn spec_devrun_010_what_happens_to_rented_machines_is_told_once_it_is_kept() {
+    let folder = tempfile::tempdir().unwrap();
+    let audit = DurableComputeAudit::new(folder.path().join("compute"), Arc::new(Fixed));
+    let event = |action| ComputeEvent {
+        cloud: CLOUD,
+        group: name(),
+        action,
+        cause: Cause::Asked,
+        by: by(),
+        machines: vec![MachineId::parse("i1").unwrap()],
+    };
+    let asked = Action::StartAsked {
+        size: 2,
+        shape: SHAPE.to_owned(),
+        until: 9,
+    };
+    let refused = Action::StartFailed(ComputeError::Refused(Refusal::Quota));
+    let account = AccountEvent {
+        cloud: CLOUD,
+        action: AccountAction::Connected,
+        by: by(),
+    };
+    let told = nessa_telemetry::testing::told_lines_in(async {
+        ComputeAudit::record(&audit, event(asked)).await.unwrap();
+        ComputeAudit::record(&audit, event(refused)).await.unwrap();
+        ComputeAudit::record(&audit, event(Action::CommandEnded(1)))
+            .await
+            .unwrap();
+        AccountAudit::record(&audit, account).await.unwrap();
+    })
+    .await;
+    let of = "cloud=lambda cause=caller_requested machines=1";
+    assert_eq!(
+        told,
+        [
+            format!("machines.start_requested size=2 {of}"),
+            format!("machines.start_failed failure=quota {of}"),
+            format!("machines.command_ended_with_an_error {of}"),
+            "machines.account_connected cloud=lambda".to_owned(),
+        ]
+    );
+
+    let in_the_way = folder.path().join("a-file");
+    std::fs::write(&in_the_way, b"a file").unwrap();
+    let audit = DurableComputeAudit::new(in_the_way, Arc::new(Fixed));
+    let told = nessa_telemetry::testing::told_lines_in(async {
+        let stopped = ComputeAudit::record(&audit, event(Action::Stopped)).await;
+        stopped.unwrap_err();
+    })
+    .await;
+    assert!(told.is_empty());
+}

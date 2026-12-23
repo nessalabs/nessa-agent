@@ -1699,26 +1699,51 @@ export interface ProductMethods {
     change: ArtifactFollowed
     errors: "follow_limit_reached" | "artifact_not_found"
   }
-  "folder.list": { params: FolderListParams; result: FolderListResult }
+  "folder.list": {
+    params: FolderListParams
+    result: FolderListResult
+    errors: "library_storage_unavailable"
+  }
   "folder.create": {
     params: Omit<FolderCreateParams, "requestId">
     result: FolderChangeResult
     requestId: true
+    errors:
+      | "folder_not_found"
+      | "project_not_found"
+      | "different_owner"
+      | "library_limit_reached"
+      | "request_conflict"
+      | "library_storage_unavailable"
   }
   "folder.rename": {
     params: Omit<FolderRenameParams, "requestId">
     result: FolderChangeResult
     requestId: true
+    errors:
+      | "folder_not_found"
+      | "stale_change"
+      | "request_conflict"
+      | "library_storage_unavailable"
   }
   "folder.move": {
     params: Omit<FolderMoveParams, "requestId">
     result: FolderChangeResult
     requestId: true
+    errors:
+      | "folder_not_found"
+      | "project_not_found"
+      | "folder_cycle"
+      | "different_owner"
+      | "library_limit_reached"
+      | "request_conflict"
+      | "library_storage_unavailable"
   }
   "folder.delete": {
     params: Omit<FolderDeleteParams, "requestId">
     result: LibraryChangeResult
     requestId: true
+    errors: "folder_not_found" | "request_conflict" | "library_storage_unavailable"
   }
   "doc.join": { params: DocJoinParams; result: DocJoinResult }
   "doc.keep": { params: DocKeepParams; result: DocKeepResult }

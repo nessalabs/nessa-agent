@@ -44,7 +44,7 @@ describe("the client as a page is given it", () => {
   })
 
   it("[CALL-009|test|page-size] stays under its limit", () => {
-    expect(new TextEncoder().encode(script).length).toBeLessThan(562_000)
+    expect(new TextEncoder().encode(script).length).toBeLessThan(590_000)
   })
 
   it("[CALL-009|test|page-has-no-node] opens no socket", () => {

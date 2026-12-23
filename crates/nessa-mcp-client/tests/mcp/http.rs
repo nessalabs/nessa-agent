@@ -1058,7 +1058,7 @@ impl Drop for FixtureProcess {
     }
 }
 
-fn read_port(stderr: std::process::ChildStderr) -> u16 {
+pub(super) fn read_port(stderr: std::process::ChildStderr) -> u16 {
     use std::io::{BufRead, BufReader};
     let mut line = String::new();
     BufReader::new(stderr)
@@ -1071,7 +1071,7 @@ fn read_port(stderr: std::process::ChildStderr) -> u16 {
         .expect("fixture port")
 }
 
-struct Loopback;
+pub(super) struct Loopback;
 
 #[async_trait]
 impl HttpExchange for Loopback {
