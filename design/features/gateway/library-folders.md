@@ -113,7 +113,7 @@ person. The record of changes only grows, a few hundred bytes each.
 - A window learns of another window's change when it reads the Library again: on
   its own changes, every half minute while the Library is open, and when the person
   comes back to the window.
-- A new artifact starts empty. Making one from a file needs an upload that belongs
+- A new document starts empty. Making one from a file on the computer needs an upload that belongs
   to no chat, and uploads belong to one today.
 
 ## Plan

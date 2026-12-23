@@ -306,35 +306,46 @@ impl ConversationService {
             bytes: NEW_DOCUMENT.to_vec(),
             place,
         };
-        let made = self.make_once(caller, request, new).await?;
+        let _admission = self.admit().await?;
+        let steady = self.inner.owner_moves.steady().await;
+        let made = match self.made_before(caller, &request).await? {
+            Some(made) => {
+                self.admit_owned(AccessAction::ArtifactArrange, caller, made.id, &steady)
+                    .await?;
+                made
+            }
+            None => self.make_new(caller, request, new, &steady).await?,
+        };
         self.artifact_there(made.id).await
     }
 
-    async fn make_once(
+    async fn made_before(
+        &self,
+        caller: &ConversationCaller,
+        request: &WriteRequest,
+    ) -> Result<Option<Written>, ConversationError> {
+        let author = caller.actor()?;
+        self.artifacts()?
+            .answered(
+                RequestScope::Maker(author.principal_id().to_owned()),
+                author,
+                request.clone(),
+            )
+            .await
+            .map_err(store_error)
+    }
+
+    async fn make_new(
         &self,
         caller: &ConversationCaller,
         request: WriteRequest,
         new: NewArtifact,
+        steady: &OwnersSteady,
     ) -> Result<Written, ConversationError> {
-        let _admission = self.admit().await?;
         let store = self.artifacts()?;
         let author = caller.actor()?;
-        let steady = self.inner.owner_moves.steady().await;
-        if let Some(made) = store
-            .answered(
-                RequestScope::Maker(author.principal_id().to_owned()),
-                author.clone(),
-                request.clone(),
-            )
-            .await
-            .map_err(store_error)?
-        {
-            self.admit_owned(AccessAction::ArtifactArrange, caller, made.id, &steady)
-                .await?;
-            return Ok(made);
-        }
         let owner = ArtifactOwner {
-            owner: self.owner_in(caller, &new.place, &steady).await?,
+            owner: self.owner_in(caller, &new.place, steady).await?,
             app: AppNamespace::DEFAULT,
         };
         let write = ArtifactWrite {
@@ -365,6 +376,20 @@ impl ConversationService {
     ) -> Result<Written, ConversationError> {
         let service = self.clone();
         supervised(async move { service.make_once(&caller, request, new).await }).await
+    }
+
+    async fn make_once(
+        &self,
+        caller: &ConversationCaller,
+        request: WriteRequest,
+        new: NewArtifact,
+    ) -> Result<Written, ConversationError> {
+        let _admission = self.admit().await?;
+        let steady = self.inner.owner_moves.steady().await;
+        match self.made_before(caller, &request).await? {
+            Some(made) => Ok(made),
+            None => self.make_new(caller, request, new, &steady).await,
+        }
     }
 
     pub async fn library_folders(
