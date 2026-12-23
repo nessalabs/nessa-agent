@@ -1,0 +1,67 @@
+# Renaming the gateway's API by script
+
+## User intent
+
+Saurav approved one clean rename of the API before there are plugins by others
+(2026-12-23). The names are in
+[`names.json`](../../../protocol/product/names.json), and
+[one set of names](product-names.md) explains them. The rename touches thousands
+of places in Rust and TypeScript, while other work goes on in the same files. So
+a script does it, from the table. When a name changes, or other work arrives with
+today's names, the script runs again.
+
+- Work: [nessa-agent#2634](https://github.com/nessalabs/nessa-agent/issues/2634),
+  piece X.
+
+## How it works
+
+```mermaid
+flowchart LR
+  T[names.json] --> P[Plan: what each present name becomes]
+  C[Contract as it is] --> P
+  P --> N[Contract with the new names]
+  N --> G[Generate the code, in a copy]
+  G --> D[Compare old and new generated code, word by word]
+  D --> TS[TypeScript's own rename]
+  D --> RA[rust-analyzer's own rename]
+  P --> X[List of names in text]
+  TS --> E[One set of edits]
+  RA --> E
+  X --> E
+  E --> W[Write, or only report]
+```
+
+- **The plan** comes from the table and the contract together. The contract says
+  which name each thing has now, so the script works on a tree with today's names,
+  with names from an earlier table, or with both.
+- **The generator says what follows.** A field `conversationId` is
+  `conversation_id` in Rust, and a method has an enum variant. Only the generator
+  knows such rules. The script generates the code with the old and the new
+  contract. Where the two differ in a declared name, that name is renamed. A
+  change to the generator needs no change here.
+- **The compilers find the uses.** TypeScript's language service and rust-analyzer
+  rename each declaration, as an editor does. A local variable that happens to
+  have the same word is left alone: `{ conversationId }` becomes
+  `{ sessionId: conversationId }`.
+- **Text is listed.** A method's name in a string, a field's name in untyped JSON
+  and prose are no names to a compiler. A method or event name with a dot in
+  a string is one of ours, unless a permission has the same name. Every other
+  match needs a line in `decisions.json`, which says by path and word to rename it
+  or to keep it. Without one, nothing is written.
+
+## Requirements
+
+- **RENAME-001**: The plan has one new name for each thing in the contract. A thing the table doesn't know, or that has both its old and its new name in the contract, stops the script.
+  Required scenarios: todays-names, earlier-table, both-at-once, unknown-thing, two-names
+- **RENAME-002**: The contract keeps its shape and its order. A field is renamed by the type it is in, also in samples, so `revision` can become `ifRevision` in one type and stay in another.
+  Required scenarios: field-by-type, nested-and-referenced, samples, merged-codes
+- **RENAME-003**: Every declared name that differs between the old and the new generated code is renamed, and nothing else. Code that differs in more than names stops the script.
+  Required scenarios: declarations, comments-left, other-difference
+- **RENAME-004**: Every use a compiler can see gets the new name, and code that only shares the word doesn't. Two different new names for one place stop the script.
+  Required scenarios: typescript-uses, same-word-elsewhere, shorthand, rust-uses, disagreement
+- **RENAME-005**: Every match in text is renamed or kept by a decision that is written down. An undecided match stops the script. A decision that matches nothing is refused.
+  Required scenarios: method-in-string, permission-of-the-same-name, undecided, stale-decision
+- **RENAME-006**: A second run changes nothing. A run from an earlier table ends with the same contract as a run from today's names.
+  Required scenarios: twice, by-way-of-an-earlier-table
+- **RENAME-007**: A dry run writes nothing and lists every edit it would make. A run that stops has written nothing.
+  Required scenarios: dry-run, stopped-run

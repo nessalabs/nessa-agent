@@ -912,7 +912,9 @@ const bounds = {
   conversationIdPattern: agreeing(
     "conversationId pattern",
     Object.values(schema.$defs).flatMap((def) =>
-      def.properties?.conversationId ? [def.properties.conversationId.pattern] : [],
+      def.properties?.conversationId?.pattern
+        ? [def.properties.conversationId.pattern]
+        : [],
     ),
   ),
   maxConversationTitleBytes: agreeing("conversation title bytes", [

@@ -1,0 +1,636 @@
+import assert from "node:assert/strict"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import test from "node:test"
+import { fileURLToPath } from "node:url"
+import { declaredRenames } from "./rename-product/align.mjs"
+import { renameContract } from "./rename-product/contract.mjs"
+import { applyEdits, joinEdits } from "./rename-product/edits.mjs"
+import { changesIn, planRename } from "./rename-product/plan.mjs"
+import { finish, renameProduct } from "./rename-product/rename.mjs"
+import { rustEdits } from "./rename-product/rust.mjs"
+import { schemaReadEdits } from "./rename-product/schema-reads.mjs"
+import { decideText, textMatches } from "./rename-product/text.mjs"
+import { readContract, readTable } from "./rename-product/tree.mjs"
+import { typescriptEdits } from "./rename-product/typescript.mjs"
+
+const checkout = join(dirname(fileURLToPath(import.meta.url)), "..")
+
+const contract = () => ({
+  manifest: {
+    path: "/session",
+    handshakeMethod: "session.begin",
+    methods: {
+      "session.begin": { params: null, result: "Chat" },
+      "chat.read": {
+        params: "ChatReadParams",
+        result: ["Chat", "Gone"],
+        grant: "chat.read",
+      },
+      "chat.list": { params: null, result: "ChatList", grant: "chat.read" },
+    },
+    events: { "chat.changed": "Chat" },
+  },
+  schema: {
+    $defs: {
+      ChatReadParams: {
+        type: "object",
+        properties: { chatId: { type: "string" }, revision: { type: "integer" } },
+        required: ["chatId", "revision"],
+      },
+      Chat: {
+        type: "object",
+        properties: {
+          chatId: { type: "string" },
+          revision: { type: "integer" },
+          state: { type: "string", enum: ["chat_open", "gone"] },
+          parts: {
+            type: "array",
+            items: { type: "object", properties: { chatId: { type: "string" } } },
+          },
+          parent: { oneOf: [{ $ref: "#/$defs/Gone" }, { type: "null" }] },
+        },
+        required: ["chatId"],
+      },
+      Gone: {
+        type: "object",
+        properties: { why: { $ref: "#/$defs/GoneCode" } },
+        required: ["why"],
+      },
+      GoneCode: { type: "string", enum: ["chat_ended", "chat_deleted", "other"] },
+      ChatList: {
+        type: "object",
+        "x-continues": "chats",
+        properties: { chats: { type: "array", items: { $ref: "#/$defs/Chat" } } },
+      },
+    },
+  },
+  fixtures: { Chat: { chatId: "one", revision: 2, state: "chat_open", parent: null } },
+  samples: {
+    ChatList: {
+      chats: [
+        { chatId: "one", parts: [{ chatId: "two" }], parent: { why: "chat_ended" } },
+      ],
+    },
+  },
+  hints: { "chat.read": { readOnly: true } },
+  exclusions: {},
+})
+
+const table = (session = "session") => {
+  const upper = session[0].toUpperCase() + session.slice(1)
+  return {
+    methods: {
+      "session.begin": { name: "connection.begin" },
+      "chat.read": { name: `${session}s.get` },
+      "chat.list": { name: `${session}s.list` },
+    },
+    events: { "chat.changed": { name: `${session}s.changed` } },
+    types: {
+      ChatReadParams: `${upper}sGetParams`,
+      Chat: `${upper}View`,
+      ChatList: `${upper}sListResult`,
+    },
+    fields: {
+      ChatReadParams: { chatId: `${session}Id`, revision: "ifRevision" },
+      Chat: { chatId: `${session}Id` },
+      ChatList: { chats: "items" },
+    },
+    values: { "Chat.state": { chat_open: `${session}_open` } },
+    errors: {
+      GoneCode: { chat_ended: `${session}_gone`, chat_deleted: `${session}_gone` },
+    },
+    connection: { "/session": "/connection" },
+  }
+}
+
+const renamed = (from = contract(), options = {}) =>
+  renameContract(from, planRename({ table: table(), contract: from, ...options }))
+
+function scratch(files, use) {
+  const root = mkdtempSync(join(tmpdir(), "rename-product-test-"))
+  const clean = () => rmSync(root, { recursive: true, force: true })
+  try {
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, file)), { recursive: true })
+      writeFileSync(join(root, file), text)
+    }
+    const result = use(root)
+    if (result instanceof Promise) return result.finally(clean)
+    clean()
+    return result
+  } catch (error) {
+    clean()
+    throw error
+  }
+}
+
+const applied = (edits, sources) =>
+  Object.fromEntries(
+    [...joinEdits(edits)].map(([file, list]) => [file, applyEdits(sources[file], list)]),
+  )
+
+test("[RENAME-001|test|todays-names] today's names become the new ones", () => {
+  const plan = planRename({ table: table(), contract: contract() })
+  assert.deepEqual(changesIn(plan), {
+    methods: 3,
+    events: 1,
+    types: 3,
+    fields: 4,
+    values: 3,
+  })
+})
+
+test("[RENAME-001|test|earlier-table] names of an earlier table become the new ones", () => {
+  const before = renameContract(
+    contract(),
+    planRename({ table: table("talk"), contract: contract() }),
+  )
+  const plan = planRename({ table: table(), earlier: [table("talk")], contract: before })
+  assert.equal(plan.methods.get("talks.get").target, "sessions.get")
+  assert.equal(plan.fields.get("TalkView").get("talkId").target, "sessionId")
+  assert.throws(
+    () => planRename({ table: table(), contract: before }),
+    /method talks\.get is not in the table/,
+  )
+})
+
+test("[RENAME-001|test|both-at-once] old and new names can stand side by side", () => {
+  const mixed = contract()
+  mixed.manifest.methods["sessions.list"] = mixed.manifest.methods["chat.list"]
+  delete mixed.manifest.methods["chat.list"]
+  const plan = planRename({ table: table(), contract: mixed })
+  assert.equal(plan.methods.get("chat.read").target, "sessions.get")
+  assert.equal(plan.methods.get("sessions.list").target, "sessions.list")
+})
+
+test("[RENAME-001|test|unknown-thing] a method or event without a row stops it", () => {
+  const more = contract()
+  more.manifest.methods["chat.fork"] = { params: null }
+  assert.throws(
+    () => planRename({ table: table(), contract: more }),
+    /method chat\.fork is not in the table/,
+  )
+  const told = contract()
+  told.manifest.events["chat.ended"] = "Chat"
+  assert.throws(
+    () => planRename({ table: table(), contract: told }),
+    /event chat\.ended is not in the table/,
+  )
+})
+
+test("[RENAME-001|test|two-names] a thing under both its names stops it", () => {
+  const both = contract()
+  both.manifest.methods["sessions.get"] = both.manifest.methods["chat.read"]
+  assert.throws(
+    () => planRename({ table: table(), contract: both }),
+    /method chat\.read has two names in the contract/,
+  )
+  const shared = table()
+  shared.types.Gone = "GoneCode"
+  shared.types.GoneCode = "GoneReason"
+  assert.throws(
+    () => planRename({ table: shared, contract: contract() }),
+    /has two names|could be/,
+  )
+})
+
+test("[RENAME-002|test|field-by-type] one word changes in one type and stays in another", () => {
+  const { schema, manifest, hints } = renamed()
+  assert.deepEqual(Object.keys(schema.$defs.SessionsGetParams.properties), [
+    "sessionId",
+    "ifRevision",
+  ])
+  assert.deepEqual(schema.$defs.SessionsGetParams.required, ["sessionId", "ifRevision"])
+  assert.ok(schema.$defs.SessionView.properties.revision)
+  assert.equal(schema.$defs.SessionsListResult["x-continues"], "items")
+  assert.deepEqual(manifest.methods["sessions.get"], {
+    params: "SessionsGetParams",
+    result: ["SessionView", "Gone"],
+    grant: "chat.read",
+  })
+  assert.equal(manifest.path, "/connection")
+  assert.equal(manifest.handshakeMethod, "connection.begin")
+  assert.deepEqual(manifest.events, { "sessions.changed": "SessionView" })
+  assert.deepEqual(hints, { "sessions.get": { readOnly: true } })
+  assert.deepEqual(Object.keys(manifest.methods), [
+    "connection.begin",
+    "sessions.get",
+    "sessions.list",
+  ])
+})
+
+test("[RENAME-002|test|nested-and-referenced] a field inside a field follows its type", () => {
+  const { schema } = renamed()
+  const view = schema.$defs.SessionView.properties
+  assert.ok(view.parts.items.properties.sessionId)
+  assert.equal(
+    schema.$defs.SessionsListResult.properties.items.items.$ref,
+    "#/$defs/SessionView",
+  )
+  assert.deepEqual(view.state.enum, ["session_open", "gone"])
+})
+
+test("[RENAME-002|test|samples] samples keep their values under the new names", () => {
+  const { samples, fixtures } = renamed()
+  assert.deepEqual(samples.ChatList, {
+    items: [
+      {
+        sessionId: "one",
+        parts: [{ sessionId: "two" }],
+        parent: { why: "session_gone" },
+      },
+    ],
+  })
+  assert.deepEqual(fixtures.SessionView, {
+    sessionId: "one",
+    revision: 2,
+    state: "session_open",
+    parent: null,
+  })
+})
+
+test("[RENAME-002|test|merged-codes] two codes that become one are listed once", () => {
+  const from = contract()
+  const plan = planRename({ table: table(), contract: from })
+  assert.deepEqual(renameContract(from, plan).schema.$defs.GoneCode.enum, [
+    "session_gone",
+    "other",
+  ])
+  assert.deepEqual(
+    renameContract(from, plan, { apart: true }).schema.$defs.GoneCode.enum,
+    ["session_gone", "session_gone_merged2", "other"],
+  )
+})
+
+test("[RENAME-003|test|declarations] names that differ are renames", () => {
+  const { names, texts } = declaredRenames(
+    'enum Code { ChatEnded, ChatDeleted }\nfn f() { match x { Self::ChatEnded => { "chat_ended" } } }',
+    'enum Code {\n  SessionGone,\n  SessionGoneMerged2,\n}\nfn f() { match x { Self::SessionGone => "session_gone", } }',
+    "rust",
+  )
+  assert.deepEqual(
+    names.map(({ from, to }) => [from, to]),
+    [
+      ["ChatEnded", "SessionGone"],
+      ["ChatDeleted", "SessionGone"],
+      ["ChatEnded", "SessionGone"],
+    ],
+  )
+  assert.deepEqual(
+    texts.map(({ from, to }) => [from, to]),
+    [['"chat_ended"', '"session_gone"']],
+  )
+})
+
+test("[RENAME-003|test|comments-left] a comment that differs is no rename", () => {
+  const { names } = declaredRenames(
+    "/** A chat. */\ntype A =\n  | 'x'\n  | 'y' // chat",
+    "/** A session, longer. */\ntype A = 'x' | 'y'",
+    "typescript",
+  )
+  assert.deepEqual(names, [])
+})
+
+test("[RENAME-003|test|other-difference] code that differs otherwise stops it", () => {
+  assert.throws(
+    () => declaredRenames("type A = B", "type A = B[]", "typescript"),
+    /differs in more than names/,
+  )
+  assert.throws(
+    () => declaredRenames("type A = B; type C = D", "type A = B", "typescript"),
+    /differs in more than names/,
+  )
+})
+
+test("[RENAME-003|test|declarations] the generator's own reads follow the plan", () => {
+  const plan = planRename({ table: table(), contract: contract() })
+  const source = [
+    "const chat = schema.$defs.Chat.properties",
+    "const { chatId } = chat",
+    "use(chat.parts, schema.$defs.ChatReadParams.properties.revision)",
+    'const named = ["Chat", "other"]',
+    "const any = definition.properties?.chatId",
+  ].join("\n")
+  const edits = schemaReadEdits("generate.mjs", source, plan)
+  assert.equal(
+    applied(edits, { "generate.mjs": source })["generate.mjs"],
+    [
+      "const chat = schema.$defs.SessionView.properties",
+      "const { sessionId: chatId } = chat",
+      "use(chat.parts, schema.$defs.SessionsGetParams.properties.ifRevision)",
+      'const named = ["SessionView", "other"]',
+      "const any = definition.properties?.sessionId",
+    ].join("\n"),
+  )
+})
+
+const wire = "export interface Chat {\n  chatId: string\n}\n"
+const screen = [
+  'import type { Chat } from "./wire"',
+  "interface Row {",
+  "  chatId: string",
+  "}",
+  "export const rowOf = (chat: Chat): Row => ({ chatId: chat.chatId })",
+  "export const chatOf = ({ chatId }: Row): Chat => ({ chatId })",
+  "export const idOf = ({ chatId }: Chat) => chatId",
+  "",
+].join("\n")
+const project = {
+  "tsconfig.json":
+    '{ "compilerOptions": { "strict": true, "types": [] }, "include": ["."] }',
+  "wire.ts": wire,
+  "screen.ts": screen,
+}
+const newWire = "export interface SessionView {\n  sessionId: string\n}\n"
+
+const typescriptResult = () =>
+  scratch(project, (root) =>
+    typescriptEdits({
+      root,
+      projects: ["tsconfig.json"],
+      declared: [{ file: "wire.ts", ...declaredRenames(wire, newWire, "typescript") }],
+    }),
+  )
+
+test("[RENAME-004|test|typescript-uses] every use of a type and its field is renamed", () => {
+  const { edits, missed } = typescriptResult()
+  assert.deepEqual(missed, [])
+  const result = applied(edits, project)
+  assert.equal(result["wire.ts"], newWire)
+  assert.match(result["screen.ts"], /import type \{ SessionView \} from/)
+  assert.match(result["screen.ts"], /=> \(\{ chatId: chat\.sessionId \}\)/)
+})
+
+test("[RENAME-004|test|same-word-elsewhere] another type's field of that name stays", () => {
+  const { edits } = typescriptResult()
+  assert.match(
+    applied(edits, project)["screen.ts"],
+    /interface Row \{\n {2}chatId: string/,
+  )
+})
+
+test("[RENAME-004|test|shorthand] a local variable keeps its name", () => {
+  const { edits } = typescriptResult()
+  const result = applied(edits, project)["screen.ts"]
+  assert.match(
+    result,
+    /\(\{ chatId \}: Row\): SessionView => \(\{ sessionId: chatId \}\)/,
+  )
+  assert.match(result, /\(\{ sessionId: chatId \}: SessionView\) => chatId/)
+})
+
+const languageServer = `
+import { readFileSync } from "node:fs"
+let buffer = Buffer.alloc(0)
+const send = (message) => {
+  const text = JSON.stringify({ jsonrpc: "2.0", ...message })
+  process.stdout.write("Content-Length: " + Buffer.byteLength(text) + "\\r\\n\\r\\n" + text)
+}
+const texts = new Map()
+const answer = ({ id, method, params }) => {
+  if (method === "initialize") send({ id, result: {} })
+  if (method === "initialized") {
+    send({ id: 900, method: "workspace/configuration", params: { items: [{}] } })
+    send({ method: "experimental/serverStatus", params: { quiescent: false } })
+    send({ method: "experimental/serverStatus", params: { quiescent: true } })
+  }
+  if (method === "textDocument/didOpen")
+    texts.set(params.textDocument.uri, params.textDocument.text)
+  if (method === "textDocument/rename") {
+    const uri = params.textDocument.uri
+    const line = texts.get(uri).split("\\n")[params.position.line]
+    const word = /^\\w+/.exec(line.slice(params.position.character))[0]
+    if (word === "refused") return send({ id, error: { code: 1, message: "cannot rename" } })
+    const other = new URL("use.rs", uri).href
+    send({ id, result: { documentChanges: [uri, other].map((each) => ({
+      textDocument: { uri: each },
+      edits: (texts.get(each) ?? readFileSync(new URL(each), "utf8")).split("\\n").flatMap((text, line) =>
+        [...text.matchAll(new RegExp("\\\\b" + word + "\\\\b", "g"))].map(({ index }) => ({
+          range: { start: { line, character: index }, end: { line, character: index + word.length } },
+          newText: params.newName,
+        }))),
+    })) } })
+  }
+}
+process.stdin.on("data", (part) => {
+  buffer = Buffer.concat([buffer, part])
+  for (;;) {
+    const head = buffer.indexOf("\\r\\n\\r\\n")
+    if (head < 0) return
+    const size = Number(/\\d+/.exec(buffer.toString("ascii", 0, head))[0])
+    if (buffer.length < head + 4 + size) return
+    answer(JSON.parse(buffer.toString("utf8", head + 4, head + 4 + size)))
+    buffer = buffer.subarray(head + 4 + size)
+  }
+})
+`
+
+test("[RENAME-004|test|rust-uses] the language server's edits land where it said", async () => {
+  const files = {
+    "wire.rs": "pub struct Chat {\n    pub chat_id: String,\n    pub refused: u8,\n}\n",
+    "use.rs": 'fn id(chat: Chat) { let _ = ("é😀", chat.chat_id); }\n',
+    "server.mjs": languageServer,
+  }
+  const next =
+    "pub struct SessionView {\n    pub session_id: String,\n    pub allowed: u8,\n}\n"
+  await scratch(files, async (root) => {
+    const { edits, missed } = await rustEdits({
+      root,
+      command: [process.execPath, "server.mjs"],
+      declared: [{ file: "wire.rs", ...declaredRenames(files["wire.rs"], next, "rust") }],
+    })
+    assert.equal(
+      applied(edits, files)["use.rs"],
+      'fn id(chat: SessionView) { let _ = ("é😀", chat.session_id); }\n',
+    )
+    assert.deepEqual(
+      missed.map(({ from, why }) => [from, why]),
+      [["refused", "cannot rename"]],
+    )
+  })
+})
+
+test("[RENAME-004|test|rust-uses] a language server that ends stops it", async () => {
+  await scratch({ "server.mjs": "process.exit(3)" }, (root) =>
+    assert.rejects(
+      rustEdits({ root, command: [process.execPath, "server.mjs"], declared: [] }),
+      /ended with 3/,
+    ),
+  )
+})
+
+test("[RENAME-004|test|disagreement] two new names for one place stop it", () => {
+  const edit = { file: "a.ts", start: 0, end: 4, from: "chat", to: "session" }
+  assert.equal(joinEdits([edit, { ...edit }]).get("a.ts").length, 1)
+  assert.throws(
+    () => joinEdits([edit, { ...edit, to: "talk" }]),
+    /would be session and talk/,
+  )
+  assert.throws(() => joinEdits([edit, { ...edit, start: 2, end: 6 }]), /overlap/)
+  assert.throws(() => applyEdits("else", [edit]), /expected chat/)
+})
+
+const inText = (text, decisions = [], permissions = new Set()) => {
+  const plan = planRename({ table: table(), contract: contract() })
+  const matches = textMatches({ files: [["a/b.rs", text]], plan, permissions })
+  const result = decideText({ matches, decisions, taken: new Set() })
+  return { ...result, text: applied(result.edits, { "a/b.rs": text })["a/b.rs"] ?? text }
+}
+
+test("[RENAME-005|test|method-in-string] a method's name in a string is ours", () => {
+  const { text, undecided } = inText(
+    'call("chat.read"); // chat.list. x.chat.list my.chat',
+  )
+  assert.equal(text, 'call("sessions.get"); // sessions.list. x.chat.list my.chat')
+  assert.deepEqual(undecided, [])
+})
+
+test("[RENAME-005|test|permission-of-the-same-name] a permission's name is asked about", () => {
+  const { text, undecided } = inText('allow("chat.read")', [], new Set(["chat.read"]))
+  assert.equal(text, 'allow("chat.read")')
+  assert.deepEqual(
+    undecided.map(({ from }) => from),
+    ["chat.read"],
+  )
+})
+
+test("[RENAME-005|test|undecided] a field in untyped text needs a decision", () => {
+  const source = 'json!({ "chatId": 1, "revision": 2 }) // ChatReadParams'
+  assert.deepEqual(
+    inText(source).undecided.map(({ from }) => from),
+    ["chatId", "revision", "ChatReadParams"],
+  )
+  const decided = inText(source, [
+    { paths: "a/**", words: ["revision"], do: "keep" },
+    { paths: "a/*.rs", do: "rename" },
+  ])
+  assert.deepEqual(decided.undecided, [])
+  assert.equal(
+    decided.text,
+    'json!({ "sessionId": 1, "revision": 2 }) // SessionsGetParams',
+  )
+  const other = inText(source, [{ paths: "c/**", do: "rename" }])
+  assert.equal(other.undecided.length, 3)
+})
+
+test("[RENAME-005|test|stale-decision] a decision that matches nothing is told", () => {
+  const { stale } = inText("nothing", [{ paths: "a/**", do: "rename" }])
+  assert.equal(stale.length, 1)
+})
+
+const generatedOf = ({ schema }) =>
+  Object.entries(schema.$defs)
+    .filter(([, { properties }]) => properties)
+    .map(
+      ([type, { properties }]) =>
+        `export interface ${type} {\n${Object.keys(properties)
+          .map((name) => `  ${name}: string\n`)
+          .join("")}}\n`,
+    )
+    .join("")
+
+function world(from, sources) {
+  const files = { "generated.ts": generatedOf(from), "generate.mjs": "", ...sources }
+  const asked = []
+  return {
+    asked,
+    files,
+    tree: {
+      read: (file) => files[file],
+      contract: () => from,
+      generated: () => new Map([["generated.ts", files["generated.ts"]]]),
+      generatorSources: () => [["generate.mjs", files["generate.mjs"]]],
+      sources: () => Object.entries(files).filter(([file]) => !/^generate/.test(file)),
+      permissions: () => new Set(),
+    },
+    tools: {
+      generate: (next) => {
+        asked.push(next)
+        return new Map([["generated.ts", generatedOf(next)]])
+      },
+      typescript: () => ({ edits: [], missed: [] }),
+      rust: () => ({ edits: [], missed: [] }),
+    },
+  }
+}
+
+test("[RENAME-006|test|twice] a second run changes nothing", async () => {
+  const { tree, tools, asked } = world(renamed(), { "a.ts": 'call("sessions.get")' })
+  const result = await renameProduct({ tree, tools, table: table(), decisions: [] })
+  assert.equal(result.files.size, 0)
+  assert.equal(asked.length, 0)
+})
+
+test("[RENAME-006|test|by-way-of-an-earlier-table] both ways end with one contract", () => {
+  const talk = table("talk")
+  const before = renameContract(
+    contract(),
+    planRename({ table: talk, contract: contract() }),
+  )
+  assert.deepEqual(renamed(before, { earlier: [talk] }), renamed())
+})
+
+test("[RENAME-006|test|twice] the real table renames the real contract once", () => {
+  const from = readContract(checkout)
+  const real = readTable(checkout)
+  const next = renameContract(from, planRename({ table: real, contract: from }))
+  const again = planRename({ table: real, contract: next })
+  assert.deepEqual(Object.values(changesIn(again)), [0, 0, 0, 0, 0])
+  const names = new Set(Object.keys(next.schema.$defs))
+  for (const [, type] of JSON.stringify(next.schema).matchAll(/#\/\$defs\/(\w+)/g))
+    assert.ok(names.has(type), type)
+  for (const { params, result } of Object.values(next.manifest.methods))
+    for (const type of [params, result].flat()) if (type) assert.ok(names.has(type), type)
+})
+
+test("[RENAME-007|test|dry-run] the edits are told and the files untouched", async () => {
+  const { tree, tools, files } = world(contract(), { "a.ts": 'call("chat.read")' })
+  const before = structuredClone(files)
+  const result = await renameProduct({ tree, tools, table: table(), decisions: [] })
+  assert.equal(result.files.get("a.ts"), 'call("sessions.get")')
+  assert.match(result.files.get("generated.ts"), /interface SessionView/)
+  assert.deepEqual(files, before)
+})
+
+test("[RENAME-007|test|stopped-run] what a compiler refused is a problem", async () => {
+  const { tree, tools } = world(contract(), {})
+  tools.typescript = (declared) => ({
+    edits: [],
+    missed: declared.flatMap(({ file, names }) =>
+      names.slice(0, 1).map((name) => ({ file, ...name, why: "refused" })),
+    ),
+  })
+  const result = await renameProduct({
+    tree,
+    tools,
+    table: table(),
+    decisions: [{ paths: "gone/**", do: "keep" }],
+  })
+  assert.equal(result.problems.length, 2)
+  assert.match(result.problems[0], /refused/)
+  assert.match(result.problems[1], /matches nothing/)
+})
+
+test("[RENAME-007|test|stopped-run] nothing is written while anything is open", () => {
+  const files = new Map([["a.ts", "new"]])
+  const run = (result, dryRun = false) => {
+    const written = []
+    const end = finish(
+      { files, problems: [], undecided: [], ...result },
+      { dryRun, write: (each) => written.push(each) },
+    )
+    return { ...end, written: written.length }
+  }
+  assert.deepEqual(run({}), { open: 0, wrote: true, failed: false, written: 1 })
+  assert.deepEqual(run({ problems: ["one"] }), {
+    open: 1,
+    wrote: false,
+    failed: true,
+    written: 0,
+  })
+  assert.equal(run({ undecided: [{}] }).written, 0)
+  assert.equal(run({}, true).written, 0)
+  assert.equal(run({ files: new Map() }).written, 0)
+})

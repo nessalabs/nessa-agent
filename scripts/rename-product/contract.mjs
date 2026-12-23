@@ -1,0 +1,155 @@
+const definitionPath = "#/$defs/"
+
+const isObject = (value) =>
+  value !== null && typeof value === "object" && !Array.isArray(value)
+
+const mapObject = (object, change) =>
+  Object.fromEntries(Object.entries(object).map(([key, value]) => change(key, value)))
+
+export function renamer(plan) {
+  const target = (map, name) => map?.get(name)?.target ?? name
+  return {
+    method: (name) => target(plan.methods, name),
+    event: (name) => target(plan.events, name),
+    type: (name) => target(plan.types, name),
+    field: (type, name) => target(plan.fields.get(type), name),
+    value: (type, field, value) =>
+      plan.values.get(field ? `${type}.${field}` : type)?.get(value) ?? value,
+  }
+}
+
+function markMerged(values) {
+  const count = new Map()
+  return values.map((value) => {
+    count.set(value, (count.get(value) ?? 0) + 1)
+    return count.get(value) > 1 ? `${value}_merged${count.get(value)}` : value
+  })
+}
+
+function renameDefinition(type, definition, rename, apart) {
+  const visit = (node, field) => {
+    if (Array.isArray(node)) return node.map((part) => visit(part, field))
+    if (!isObject(node)) return node
+    return mapObject(node, (key, value) => {
+      if (key === "properties")
+        return [
+          key,
+          mapObject(value, (name, part) => [rename.field(type, name), visit(part, name)]),
+        ]
+      if (key === "required") return [key, value.map((name) => rename.field(type, name))]
+      if (key === "x-continues")
+        return [
+          key,
+          value
+            .split(" ")
+            .map((name) => rename.field(type, name))
+            .join(" "),
+        ]
+      if (key === "$ref" && value.startsWith(definitionPath))
+        return [key, definitionPath + rename.type(value.slice(definitionPath.length))]
+      if (key === "enum") {
+        const values = value.map((each) => rename.value(type, field, each))
+        return [key, apart ? markMerged(values) : [...new Set(values)]]
+      }
+      if (key === "const" || key === "x-default")
+        return [key, rename.value(type, field, value)]
+      return [key, visit(value, field)]
+    })
+  }
+  return visit(definition, undefined)
+}
+
+export function renameSchema(schema, plan, { apart = false } = {}) {
+  const rename = renamer(plan)
+  return {
+    ...schema,
+    $defs: mapObject(schema.$defs, (type, definition) => [
+      rename.type(type),
+      renameDefinition(type, definition, rename, apart),
+    ]),
+  }
+}
+
+export function renameSample(type, sample, schema, plan) {
+  const rename = renamer(plan)
+  const fits = (value, node) => {
+    if (node.$ref)
+      return fits(value, schema.$defs[node.$ref.slice(definitionPath.length)])
+    if (value === null) return node.type === "null" || node.type?.includes?.("null")
+    if (Array.isArray(value)) return Boolean(node.items)
+    if (isObject(value))
+      return (
+        Boolean(node.properties) &&
+        (node.required ?? []).every((name) => Object.hasOwn(value, name)) &&
+        Object.keys(value).every((name) => Object.hasOwn(node.properties, name))
+      )
+    return !node.enum || node.enum.includes(value)
+  }
+  const visit = (value, node, owner, field) => {
+    if (!isObject(node)) return value
+    if (node.$ref) {
+      const next = node.$ref.slice(definitionPath.length)
+      return visit(value, schema.$defs[next], next, undefined)
+    }
+    const choices = node.oneOf ?? node.anyOf
+    if (choices && !node.properties) {
+      const choice = choices.find((each) => fits(value, each))
+      return choice ? visit(value, choice, owner, field) : value
+    }
+    if (Array.isArray(value))
+      return value.map((each) => visit(each, node.items, owner, field))
+    if (isObject(value))
+      return mapObject(value, (name, part) => [
+        node.properties && Object.hasOwn(node.properties, name)
+          ? rename.field(owner, name)
+          : name,
+        visit(part, node.properties?.[name] ?? node.additionalProperties, owner, name),
+      ])
+    return typeof value === "string" ? rename.value(owner, field, value) : value
+  }
+  return visit(sample, { $ref: definitionPath + type }, type, undefined)
+}
+
+export function renameManifest(manifest, plan) {
+  const rename = renamer(plan)
+  return {
+    ...manifest,
+    path: plan.path?.[manifest.path] ?? manifest.path,
+    methods: mapObject(manifest.methods, (method, declared) => [
+      rename.method(method),
+      mapObject(declared, (key, value) => {
+        if (key === "params" || key === "result")
+          return [key, Array.isArray(value) ? value.map(rename.type) : rename.type(value)]
+        return [key, value]
+      }),
+    ]),
+    events: mapObject(manifest.events, (event, type) => [
+      rename.event(event),
+      rename.type(type),
+    ]),
+    handshakeMethod: rename.method(manifest.handshakeMethod),
+  }
+}
+
+export function renameContract(contract, plan, options) {
+  const rename = renamer(plan)
+  const present = new Map([...plan.types].map(([now, { original }]) => [original, now]))
+  const byMethod = (rows) =>
+    rows && mapObject(rows, (method, row) => [rename.method(method), row])
+  return {
+    manifest: renameManifest(contract.manifest, plan),
+    schema: renameSchema(contract.schema, plan, options),
+    fixtures: mapObject(contract.fixtures, (type, sample) => [
+      rename.type(type),
+      contract.schema.$defs[type]
+        ? renameSample(type, sample, contract.schema, plan)
+        : sample,
+    ]),
+    samples: mapObject(contract.samples, (type, sample) => [
+      type,
+      renameSample(present.get(type) ?? type, sample, contract.schema, plan),
+    ]),
+    hints: byMethod(contract.hints),
+    exclusions: byMethod(contract.exclusions),
+  }
+}
