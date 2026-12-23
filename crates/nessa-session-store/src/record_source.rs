@@ -1226,7 +1226,7 @@ mod tests {
         padding: usize,
     ) -> Vec<NewEvent> {
         let binding = SessionSaveGeneration::record(
-            id(stream.id.as_str()),
+            SessionId::new(stream.id.as_str()).unwrap(),
             stream.incarnation.0,
             base,
             generation,

@@ -13,13 +13,13 @@ use crate::domain::Conversation;
 use crate::domain::Creation;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_sdk::application::agent_execution::sessions::StreamIncarnation;
 use nessa_sdk::application::agent_execution::sessions::{
     CommittedEvent, CommittedEventPage, CommittedEventReader, EventFuture, EventReadError,
     SessionChange, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
 };
 use nessa_sdk::domain::agent_execution::executions::{ExecutionId, ExecutionOutcome};
 use nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock;
-use nessa_sync::replication::domain::Id;
 use std::{collections::VecDeque, sync::Mutex};
 use tokio::sync::oneshot;
 
@@ -125,7 +125,12 @@ impl SessionStorage for GatedStorage {
                     Some((gate.entered, gate.release));
             }
             Ok(Box::new(Reader {
-                cursor: CommittedEventCursor::new(id, Id::new("incarnation").unwrap(), 0, None),
+                cursor: CommittedEventCursor::new(
+                    id,
+                    StreamIncarnation::new("incarnation").unwrap(),
+                    0,
+                    None,
+                ),
                 gate: self.gate.clone(),
                 block: matches!(self.phase, Phase::Read),
             }) as Box<dyn CommittedEventReader>)
@@ -399,7 +404,12 @@ impl SessionStorage for DeliveryStorage {
         Box::pin(async move {
             Ok(Box::new(DeliveryReader {
                 phase: self.phase,
-                cursor: CommittedEventCursor::new(id, Id::new("incarnation").unwrap(), 1, None),
+                cursor: CommittedEventCursor::new(
+                    id,
+                    StreamIncarnation::new("incarnation").unwrap(),
+                    1,
+                    None,
+                ),
                 gate: self.gate.clone(),
                 metadata: self.metadata.clone(),
                 first: true,
@@ -454,7 +464,7 @@ impl CommittedEventReader for DeliveryReader {
                 };
                 let next = CommittedEventCursor::new(
                     self.cursor.session().clone(),
-                    Id::new("incarnation").unwrap(),
+                    StreamIncarnation::new("incarnation").unwrap(),
                     1,
                     Some(1),
                 );
@@ -690,7 +700,7 @@ impl CommittedEventReader for ScriptedReader {
 fn progress_cursor(incarnation: &str, position: u64, index: Option<u64>) -> CommittedEventCursor {
     CommittedEventCursor::new(
         SessionId::new(id().to_string()).unwrap(),
-        Id::new(incarnation).unwrap(),
+        StreamIncarnation::new(incarnation).unwrap(),
         position,
         index,
     )
