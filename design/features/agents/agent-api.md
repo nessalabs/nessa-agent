@@ -104,8 +104,9 @@ Each becomes a requirement above in the pull request that makes it true.
 | EMBED-009: A `Turn` gives its own turn's events only, from the first. | builder and handles | engine tests with two turns and a slow reader |
 | EMBED-010: A closed agent stays closed. | builder and handles | engine test over every handle's calls |
 | EMBED-011: Every public name of nessa-sdk is on a checked list, documented, and usable without another Nessa crate. | public surface | a test that reads the list, `deny(missing_docs)`, and an example built outside the workspace |
-| EMBED-014: What became of a message is decided in one place, one saved step at a time; `applied()`, `owed()` and recovery all read it. | the fate core | a Kani proof of one step from any valid state in nessa-agent-core, the exhaustive comparison with today, and a test that `AgentError` and `resumption.rs` decide nothing themselves |
-| EMBED-015: The agent sees a repeated message only behind the notice that says so. | the fate core | tests over every resume, already in `resumption` |
+| EMBED-014: What became of a message is decided in one place, one saved step at a time; `applied()`, `owed()` and recovery all read it. | `owed` | a Kani proof of one step from any valid state in nessa-agent-core, the exhaustive comparison with today, and a test that `AgentError` and `resumption.rs` decide nothing themselves |
+| EMBED-015: The agent sees a repeated message only behind the notice that says so. | `owed` | tests over every resume, already in `resumption` |
+| EMBED-016: An outside project starts an agent and names its model in nessa-sdk's own words. No type of nessa-types, `AgentRegistry` included, is needed or re-exported. | builder and handles | the outside example (`crates/nessa-sdk/examples/outside`), which holds a conversation |
 | EMBED-012: nessa-server uses only names from nessa-sdk's root and the listed ports. | callers | the architecture check |
 | EMBED-013: Whether a failed turn is owed, blocks an immediate resume, or hit a usage limit is the same answer as today for every saved turn that can be built. | errors | the decision on the whole record (`resumption.rs`), old against new over whole histories, before `AgentError` goes; and a save and load of every `TurnError` |
 
@@ -175,7 +176,8 @@ then an audit. The list is for people to read. No decision reads it.
 
 One pure function decides it, in a new crate with no dependencies,
 `nessa-agent-core`, with generic ids. It takes the saved steps of a message and of
-every turn that resumed it, one at a time, and does constant work for each. What
+every turn that resumed it, one at a time, and does constant work
+for each on the message it belongs to. What
 must be true of it:
 
 - It is the only place that decides. `leaves_work_owed`,
@@ -199,39 +201,59 @@ must be true of it:
   told is new: today no error says whether anything happened.
 
 It keeps one fixed-size entry for each original message, not one for the session.
-An entry can go only when nothing that can still happen could make its message
-owed: its own turns ended for good, or a failure cut it and a later message has
-since ended for good and can no longer change. A later message that is only live
-does not free it. It also stays while it can still rule out or hold back another
-message, as the newest message, the newest one that ended for good, or a usage
-limit does. Loading a session reads its history once.
+One definition says when an entry can go, and it uses only what nothing can undo: no
+step of it can follow, and it is not owed even then. A failure stops being owed once a later queued or steered message's first turn ran, or
+that message was never resumed, is owed nothing, and has ended or can take no further
+step. A later message that is only waiting does not free it. A resumed failure stops
+being owed as soon as any later message is queued or steered. The newest message that moved the session on this way stays too,
+because it rules out earlier failures and its usage limit holds later ones. Where the
+newest message stands is one number, kept without its entry. The comparison checks after
+every step that nothing else is kept. Loading a session reads its history once.
 
-The exact table of states and steps is written with the code, in the pull request
-that adds the crate, and not here. Four reviews showed that prose cannot restate
-`resumption.rs` exactly. That pull request does not merge until an exhaustive test
-finds the old and new answers equal:
+The states and steps are `Fate`, `Step` and `Cause` in
+[`fate.rs`](../../../crates/nessa-agent-core/src/fate.rs), and what later messages do is
+[`messages.rs`](../../../crates/nessa-agent-core/src/messages.rs). `resumption.rs` still
+decides in production until it moves onto them. Seven Kani proofs cover one step from
+every valid state: the state stays valid, a refused step changes nothing, nothing
+follows a `No`, an ending that owes nothing stays so, only an owed ending is resumed, a later message or a live turn only
+takes an answer away, and one more fault only takes the retry away.
 
-- **Histories:** every order of up to three original messages, each queued,
-  steered or immediate, with up to two resumed turns, up to two faults for each
-  turn in every nesting production can build, each step saved or lost, every
-  cause of a cut, a stop captured before its ending, and a decline.
-- **After every step:** the answers are compared after each step and not only at the
-  end, while turns become live and stop being live, and with entries let go as above.
-  Today has no `applied()` to compare with, so the test checks EMBED-006 itself: no
-  later step makes a message owed after a `No`.
-- **Why longer ones add nothing:** the test also collects every state it reaches
-  and fails if one more message, resume or fault reaches a new one. Messages
-  affect each other only by order: an earlier one can be ruled out by a later one
-  that ended for good or by the newest message, and a later one can be held by an
-  earlier usage limit. Three cover a message with one of each.
-- **Kept after the old code goes:** today's answers are saved as a fixture first,
-  so a later change to one is deliberate.
-- **Named cases:** a cut saved without its result; a resumed turn after an audit
-  fault; a known good result beside a fault; a result saved without its ending; a
-  declined steer that was cut; a message resumed after the one behind it; and a
-  message held back by a live one that is then cut.
-- An answer of today's that looks wrong is kept, listed as a named case, and
-  reported.
+The [comparison](../../../crates/nessa-agent-engine/tests/application/agent_execution/fates.rs)
+runs every history below through today's code and the new crate, and compares the
+answers after every step, with entries let go and with none let go:
+
+| Messages | Resumed turns for each | Steps |
+| --- | --- | --- |
+| one, in each of the five ways to send it | up to three, the most there can be | every order of the steps the domain accepts, with a stop captured before or after its ending, a decline, a process that ends at any point, and one more failure after any result |
+| one, in each way | one | the same, with each step saved or lost |
+| two: immediate, queued or steered | one, or two in the wide run | whole turns, in every order |
+| up to six, in each way | up to three | 300 fixed random sessions of up to 60 steps |
+| three queued | none, or one in the wide run | whole turns that differ in what they do to another message |
+
+- **Errors.** Every nesting of up to three faults is compared. What each single
+  error counts as is still read from `AgentError`, and the fixture pins it.
+- **Longer sessions** are sampled, not covered. Messages affect each other only
+  through the newest one, the newest that moved the session on, and its usage limit.
+- **Left out:** the generator writes a steer's fallback before it runs and never
+  replays a cancellation prepared before a restart for a message that is not owed.
+  The caller of `release` keeps such a message until that step is saved.
+- **Liveness and an unsaved decline** cannot be given to `owed_turn_ids`, so the test
+  hands today's code the record it reads the same way. The test file says which.
+- **Kept after the old code goes:** today's answers are in `fates.fixture.txt`. The
+  two wide runs take minutes and are run by hand when either side changes.
+- **Named cases** are tests in
+  [`tests/messages.rs`](../../../crates/nessa-agent-core/tests/messages.rs).
+
+Two of today's answers look wrong. They are kept, and changing one is its own
+pull request:
+
+- A steered message that the agent did not take, and that waited in the queue when
+  the host stopped, is not owed. It is never sent. The new `applied()` answers `No`
+  for it once its ending is saved, so a caller can send it again. If the process was
+  killed, no ending is saved and the answer stays `Unknown`.
+- A turn whose result is known, but whose later save or audit failed, is owed if
+  its ending is then written as the host's own stop. It runs a second time. The
+  domain accepts that record; whether the scheduler can write it is not shown.
 
 Ports get their own answers and never see an operation's error. An audit sink
 answers `EvidenceFault::Audit`. The store answers `StorageError`, and its save
@@ -332,12 +354,14 @@ Handles are one reference and an id. Sending, stopping and answering stay at
 today's cost; the queue holds at most 64 entries. Each `Turn` keeps at most 256
 unread events, where today one stream of 256 is shared by all turns. An
 `Aftermath` holds at most 32 faults. The answer for a message is a fixed-size
-entry, updated in constant work for each saved step.
+entry, updated in constant work for each saved step; finding it, a new message and
+letting entries go are linear in the messages kept.
 
 ## Plan
 
 - [x] `model` Model the handles, start and drop, one message, and a turn's events, with a control for each rule.
-- [ ] `core` Add nessa-agent-core with its proofs and the exhaustive comparison, and move `resumption.rs` onto it. A crate of its own, so it does not wait for the split.
+- [x] `core` Add nessa-agent-core with its proofs and the exhaustive comparison. A crate of its own, so it does not wait for the split.
+- [ ] `owed` Move `resumption.rs` and the owed answers of `AgentError` onto nessa-agent-core, once the split has moved those files.
 - [ ] `errors` Add the operation types and shared causes, move every producer over, and delete `AgentError`. Waits for step 1 of the crate split; step 2 of the split waits for it.
 - [ ] `handles` Add the builder, `Draining`, and the handles over the one state machine.
 - [ ] `callers` Move nessa-conversation, nessa-gateway and nessa-server, one handle at a time, in an order agreed with the owner of nessa-conversation's layout. Then delete the old methods.

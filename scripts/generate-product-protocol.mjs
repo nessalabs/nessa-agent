@@ -40,6 +40,13 @@ const pairingValues = JSON.parse(
 )
 const pairing = pairingValueSchema(pairingValues)
 const schema = JSON.parse(readFileSync(resolve(root, productOutputs.schema), "utf8"))
+const issueThreads = new Set([
+  "IssueAssignment",
+  "IssueEvent",
+  "IssueDecision",
+  "IssueHandOffParams",
+  "IssueSetHelperParams",
+])
 const commonDefs = JSON.parse(
   readFileSync(resolve(root, "protocol/schemas/v1/common.json"), "utf8"),
 ).$defs
@@ -955,8 +962,11 @@ const bounds = {
     schema.$defs.ConversationTool.properties.backgroundTaskId.pattern,
   conversationIdPattern: agreeing(
     "conversationId pattern",
-    Object.values(schema.$defs).flatMap((def) =>
-      def.properties?.conversationId ? [def.properties.conversationId.pattern] : [],
+    Object.entries(schema.$defs).flatMap(([name, def]) =>
+      def.properties?.conversationId &&
+      (def.properties.conversationId.pattern || !issueThreads.has(name))
+        ? [def.properties.conversationId.pattern]
+        : [],
     ),
   ),
   maxConversationTitleBytes: agreeing("conversation title bytes", [

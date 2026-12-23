@@ -3993,6 +3993,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-agent-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-agent-credentials"
 version = "0.1.0"
 dependencies = [
@@ -4020,6 +4024,7 @@ dependencies = [
  "base64 0.22.1",
  "data-encoding",
  "libc",
+ "nessa-agent-core",
  "nessa-agent-domain",
  "nessa-local-storage",
  "nessa-session-store",
@@ -4784,6 +4789,7 @@ dependencies = [
  "nessa-docs-core",
  "nessa-enterprise",
  "nessa-gateway-endpoint",
+ "nessa-gateway-follows",
  "nessa-gateway-frame",
  "nessa-host-core",
  "nessa-hpke",
@@ -4867,6 +4873,21 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "nessa-gateway-follows"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-gateway-follows",
+ "nessa-product-values",
+ "nessa-timer",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

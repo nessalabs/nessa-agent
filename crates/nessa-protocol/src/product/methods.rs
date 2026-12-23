@@ -13,37 +13,17 @@ impl ErrorCode for UnlistedCode {
         self.0
     }
 }
-impl ErrorCode for dto::AccountKeyErrorCode {
+impl ErrorCode for dto::OrgPolicyErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
-impl ErrorCode for dto::Agent37ErrorCode {
+impl ErrorCode for dto::ShareErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
-impl ErrorCode for dto::AgentRuntimeCommandErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::AppsErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::AwsSetupErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::BudgetErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for outcomes::CatalogueReadErrorCode {
+impl ErrorCode for dto::PersonErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
@@ -53,67 +33,7 @@ impl ErrorCode for dto::ChangesErrorCode {
         self.as_str()
     }
 }
-impl ErrorCode for dto::ChannelErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::CloudBoxErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::CloudErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::CloudUsageErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::ConnectorErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::CopiesErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::DirectoryErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::DocErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::GithubErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::GuestDialErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::GuestErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::IssueErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::LibraryErrorCode {
+impl ErrorCode for dto::AppsErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
@@ -123,17 +43,67 @@ impl ErrorCode for dto::McpServersErrorCode {
         self.as_str()
     }
 }
-impl ErrorCode for dto::ModelAccountErrorCode {
+impl ErrorCode for dto::AgentRuntimeCommandErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
-impl ErrorCode for dto::NessaCloudErrorCode {
+impl ErrorCode for outcomes::RecordReadErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
-impl ErrorCode for dto::NessaCloudHooksErrorCode {
+impl ErrorCode for outcomes::CatalogueReadErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::PairingErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::GithubErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::PeerErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::ChannelErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::VaultErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::Agent37ErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::CloudErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::AwsSetupErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::CloudBoxErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::IssueErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
@@ -148,27 +118,27 @@ impl ErrorCode for dto::OrgLinkErrorCode {
         self.as_str()
     }
 }
-impl ErrorCode for dto::OrgPolicyErrorCode {
+impl ErrorCode for dto::GuestDialErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
-impl ErrorCode for dto::PageErrorCode {
+impl ErrorCode for dto::GuestErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
-impl ErrorCode for dto::PairingErrorCode {
+impl ErrorCode for dto::BudgetErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
-impl ErrorCode for dto::PeerErrorCode {
+impl ErrorCode for dto::ConnectorErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
-impl ErrorCode for dto::PersonErrorCode {
+impl ErrorCode for dto::ModelAccountErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
@@ -178,22 +148,52 @@ impl ErrorCode for dto::ProfileErrorCode {
         self.as_str()
     }
 }
-impl ErrorCode for outcomes::RecordReadErrorCode {
+impl ErrorCode for dto::NessaCloudErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
-impl ErrorCode for dto::ShareErrorCode {
+impl ErrorCode for dto::NessaCloudHooksErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::DirectoryErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::LibraryErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::DocErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::PageErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::CopiesErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::AccountKeyErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::CloudUsageErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
 impl ErrorCode for dto::TabErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::VaultErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
