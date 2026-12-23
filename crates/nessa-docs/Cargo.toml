@@ -12,17 +12,18 @@ nessa-auth = { path = "../nessa-auth" }
 nessa-docs-core = { path = "../nessa-docs-core" }
 nessa-sdk = { path = "../nessa-sdk" }
 nessa-sql = { path = "../nessa-sql" }
+nessa-sync = { workspace = true, features = ["yrs"] }
 nessa-timer = { path = "../nessa-timer" }
 async-trait = "0.1"
 tokio = { version = "1", features = ["macros", "rt", "sync"] }
 tracing = "0.1"
-yrs = "0.28.2"
 
 [dev-dependencies]
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
 nessa-local-storage = { path = "../nessa-local-storage" }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }
+yrs = "0.28.2"
 
 [lints]
 workspace = true

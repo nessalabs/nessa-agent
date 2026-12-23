@@ -159,7 +159,7 @@ async fn spec_shareddoc_006_outside_person_is_the_author() {
     all_the_same(&world, &mut [&mut zoe]).await;
     let heard = ana.hears().await;
     let by = heard.iter().find_map(|event| match event {
-        LiveEvent::Changed { by, .. } => Some(by),
+        LiveEvent::Changed { by, .. } => by.as_ref(),
         _ => None,
     });
     assert_eq!(by.unwrap().kind, AuthorKind::Outside);

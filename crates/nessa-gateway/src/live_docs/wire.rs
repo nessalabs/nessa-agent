@@ -57,8 +57,8 @@ fn changed(live_id: &str, seq: u64, change: Arc<[u8]>, by: Told) -> Signals {
 
 pub(super) fn signals(live_id: &str, event: LiveEvent, by: Option<Told>) -> Signals {
     let one = match (event, by) {
-        (LiveEvent::Changed { seq, change, .. }, Some(by)) => {
-            return changed(live_id, seq, change, by)
+        (LiveEvent::Changed { place, change, .. }, Some(by)) => {
+            return changed(live_id, place, change, by)
         }
         (
             LiveEvent::Presence {
@@ -80,7 +80,7 @@ pub(super) fn signals(live_id: &str, event: LiveEvent, by: Option<Told>) -> Sign
                 ConnectionEnd::AccessEnded => DocEndReason::AccessEnded,
                 ConnectionEnd::Removed => DocEndReason::Removed,
                 ConnectionEnd::Behind => DocEndReason::Behind,
-                ConnectionEnd::Reload => DocEndReason::Reload,
+                ConnectionEnd::Reload | ConnectionEnd::Idle => DocEndReason::Reload,
                 ConnectionEnd::Left => return Box::new(std::iter::empty()),
             };
             let ended = DocEnded {
