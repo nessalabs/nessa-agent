@@ -1332,78 +1332,233 @@ export interface ProductMethods {
       | "mcp_servers_config_too_large"
       | "mcp_servers_storage_unavailable"
   }
-  "apps.trusted": { params: Record<string, never>; result: AppsTrustedResult }
+  "apps.trusted": {
+    params: Record<string, never>
+    result: AppsTrustedResult
+    errors: never
+  }
   "apps.untrust": {
     params: Omit<AppsUntrustParams, "requestId">
     result: AppsUntrustResult
     requestId: true
+    errors: never
   }
-  "apps.starter": { params: AppsStarterParams; result: AppsPackageResult }
-  "apps.review": { params: AppsReviewParams; result: AppReview }
+  "apps.starter": {
+    params: AppsStarterParams
+    result: AppsPackageResult
+    errors:
+      | "apps_not_configured"
+      | "app_package_invalid"
+      | "app_package_too_large"
+      | "app_transfer_not_found"
+      | "app_transfer_capacity"
+      | "apps_storage_unavailable"
+  }
+  "apps.review": {
+    params: AppsReviewParams
+    result: AppReview
+    errors:
+      | "apps_not_configured"
+      | "app_package_invalid"
+      | "app_package_too_large"
+      | "app_transfer_not_found"
+      | "apps_storage_unavailable"
+  }
   "apps.install": {
     params: Omit<AppsInstallParams, "requestId">
     result: AppsInstallResult
     requestId: true
+    errors:
+      | "apps_not_configured"
+      | "app_package_invalid"
+      | "app_package_too_large"
+      | "app_transfer_not_found"
+      | "app_review_stale"
+      | "app_blocked"
+      | "app_already_installed"
+      | "apps_limit_reached"
+      | "app_not_installed"
+      | "apps_storage_unavailable"
+      | "apps_audit_unavailable"
+      | "app_credentials_unavailable"
+      | "app_conversations_unavailable"
   }
   "apps.update": {
     params: Omit<AppsUpdateParams, "requestId">
     result: AppsUpdateResult
     requestId: true
+    errors:
+      | "apps_not_configured"
+      | "app_package_invalid"
+      | "app_package_too_large"
+      | "app_transfer_not_found"
+      | "app_review_stale"
+      | "app_blocked"
+      | "apps_limit_reached"
+      | "app_not_installed"
+      | "apps_storage_unavailable"
+      | "apps_audit_unavailable"
+      | "app_credential_conflict"
+      | "app_credentials_unavailable"
+      | "app_conversations_unavailable"
   }
-  "apps.installed": { params: Record<string, never>; result: AppsInstalledResult }
-  "apps.read": { params: AppsReadParams; result: AppsPackageResult }
-  "apps.catalogue": { params: Record<string, never>; result: AppsCatalogueResult }
-  "apps.catalogueRead": { params: AppsCatalogueReadParams; result: AppsPackageResult }
+  "apps.installed": {
+    params: Record<string, never>
+    result: AppsInstalledResult
+    errors: "apps_not_configured" | "apps_storage_unavailable"
+  }
+  "apps.read": {
+    params: AppsReadParams
+    result: AppsPackageResult
+    errors:
+      | "apps_not_configured"
+      | "app_not_installed"
+      | "app_package_invalid"
+      | "app_package_too_large"
+      | "app_transfer_capacity"
+      | "apps_storage_unavailable"
+  }
+  "apps.catalogue": {
+    params: Record<string, never>
+    result: AppsCatalogueResult
+    errors: "apps_not_configured" | "apps_storage_unavailable"
+  }
+  "apps.catalogueRead": {
+    params: AppsCatalogueReadParams
+    result: AppsPackageResult
+    errors:
+      | "apps_not_configured"
+      | "app_not_installed"
+      | "app_package_invalid"
+      | "app_package_too_large"
+      | "app_transfer_capacity"
+      | "apps_storage_unavailable"
+  }
   "apps.uninstall": {
     params: Omit<AppsUninstallParams, "requestId">
     result: AppsUninstallResult
     requestId: true
+    errors:
+      | "apps_not_configured"
+      | "app_not_installed"
+      | "apps_storage_unavailable"
+      | "apps_audit_unavailable"
+      | "app_credential_conflict"
+      | "app_credentials_unavailable"
+      | "app_conversations_unavailable"
   }
   "apps.approveVersion": {
     params: Omit<AppsApproveVersionParams, "requestId">
     result: AppsApproveVersionResult
     requestId: true
+    errors:
+      | "apps_not_configured"
+      | "app_package_invalid"
+      | "app_package_too_large"
+      | "app_transfer_not_found"
+      | "app_review_stale"
+      | "app_source_missing"
+      | "app_team_rules_full"
+      | "apps_storage_unavailable"
+      | "apps_audit_unavailable"
   }
   "apps.blockSource": {
     params: Omit<AppsBlockSourceParams, "requestId">
     result: AppsBlockSourceResult
     requestId: true
+    errors:
+      | "apps_not_configured"
+      | "app_team_rules_full"
+      | "app_request_conflict"
+      | "apps_storage_unavailable"
+      | "apps_audit_unavailable"
+      | "app_credential_conflict"
+      | "app_credentials_unavailable"
+      | "app_conversations_unavailable"
   }
   "apps.setMounted": {
     params: Omit<AppsSetMountedParams, "requestId">
     result: AppsSetMountedResult
     requestId: true
+    errors:
+      | "apps_not_configured"
+      | "app_not_installed"
+      | "apps_storage_unavailable"
+      | "apps_audit_unavailable"
   }
-  "apps.permissions": { params: AppsPermissionsParams; result: AppsPermissionsResult }
+  "apps.permissions": {
+    params: AppsPermissionsParams
+    result: AppsPermissionsResult
+    errors: "apps_not_configured" | "app_not_installed" | "apps_storage_unavailable"
+  }
   "apps.setPermission": {
     params: Omit<AppsSetPermissionParams, "requestId">
     result: AppsSetPermissionResult
     requestId: true
+    errors:
+      | "apps_not_configured"
+      | "app_not_installed"
+      | "app_permission_not_requested"
+      | "apps_storage_unavailable"
+      | "apps_audit_unavailable"
+      | "app_credential_conflict"
+      | "app_credentials_unavailable"
+      | "app_conversations_unavailable"
   }
   "apps.issueCredential": {
     params: Omit<AppsIssueCredentialParams, "requestId">
     result: AppsIssueCredentialResult
     requestId: true
+    errors:
+      | "apps_not_configured"
+      | "app_not_installed"
+      | "app_blocked"
+      | "app_review_stale"
+      | "app_requests_nothing"
+      | "apps_storage_unavailable"
+      | "apps_audit_unavailable"
+      | "app_credential_conflict"
+      | "app_credentials_unavailable"
+      | "app_conversations_unavailable"
   }
   "apps.revokeCredentials": {
     params: Omit<AppsRevokeCredentialsParams, "requestId">
     result: AppsRevokeCredentialsResult
     requestId: true
+    errors:
+      | "apps_not_configured"
+      | "apps_audit_unavailable"
+      | "app_credential_conflict"
+      | "app_credentials_unavailable"
+      | "app_conversations_unavailable"
   }
   "apps.stop": {
     params: Omit<AppsStopParams, "requestId">
     result: AppsStopResult
     requestId: true
+    errors:
+      | "apps_not_configured"
+      | "app_not_installed"
+      | "apps_storage_unavailable"
+      | "apps_audit_unavailable"
+      | "app_credentials_unavailable"
+      | "app_conversations_unavailable"
   }
   "apps.transferBegin": {
     params: AppsTransferBeginParams
     result: AppsTransferBeginResult
+    errors: "apps_not_configured" | "app_transfer_capacity" | "app_package_too_large"
   }
   "apps.transferWrite": {
     params: AppsTransferWriteParams
     result: AppsTransferWriteResult
+    errors: "apps_not_configured" | "app_transfer_not_found" | "app_transfer_mismatch"
   }
-  "apps.transferRead": { params: AppsTransferReadParams; result: AppsTransferReadResult }
+  "apps.transferRead": {
+    params: AppsTransferReadParams
+    result: AppsTransferReadResult
+    errors: "apps_not_configured" | "app_transfer_not_found"
+  }
   "phone.endpoint": { params: PhoneEndpointParams; result: PhoneDiscovery }
   "phone.authorize": { params: PhoneAuthorizeParams; result: PhoneAuthorizationStatus }
   "phone.status": { params: PhoneStatusParams; result: PhoneAuthorizationStatus }

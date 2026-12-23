@@ -20080,6 +20080,8 @@ impl ProductMethod {
             ProductMethod::McpServersInspect => TimeLimit::Always(Duration::from_millis(40000)),
             ProductMethod::McpServersAuthorize => TimeLimit::Always(Duration::from_millis(120000)),
             ProductMethod::McpServersRevoke => TimeLimit::Always(Duration::from_millis(70000)),
+            ProductMethod::AppsUninstall => TimeLimit::Always(Duration::from_millis(243000)),
+            ProductMethod::AppsBlockSource => TimeLimit::Always(Duration::from_millis(243000)),
             ProductMethod::GithubLiveEvents => TimeLimit::Always(Duration::from_millis(150000)),
             ProductMethod::GithubStatus => TimeLimit::Always(Duration::from_millis(150000)),
             ProductMethod::GithubConnect => TimeLimit::Always(Duration::from_millis(150000)),
