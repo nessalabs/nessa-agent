@@ -57,6 +57,26 @@ gives every crate its layer:
 `node scripts/check-architecture.mjs` runs them, which `just test ci` and the
 `gateway-contract` job in CI both do.
 
+## The client's folders
+
+`packages/nessa-client/src` has layers too. A folder imports what is to its
+left, and only entrances wire a transport in:
+
+```text
+generated <- domain, protocol <- ports <- application <- presentation
+                                    ^
+                                    +---- transport
+
+entrances, composition and index.ts import anything
+```
+
+`protocol` and `composition` are today's folders. The piece that builds the
+client's inside moves them away.
+
+| ID | Rule | Check |
+| --- | --- | --- |
+| BORDER-007 | A folder imports only its allowed folders, types included, and only a transport or an entrance imports a Node module or a name worked out while running. A new folder needs a place first. Today's 8 exceptions are in `NOT_YET`, and one that is gone must leave it. That none joins, and that a listed file imports no more from its listed folder, is for the reviewer. Generated files are left to their generator. | the ESLint rule `nessa/client-layers`, `[BORDER-007]` in `client-layers.test.mjs` |
+
 ## What an edit costs
 
 A crate that is edited is compiled again, and so is every crate that depends on
