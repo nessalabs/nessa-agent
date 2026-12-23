@@ -228,7 +228,7 @@ fn fact(record: &McpServerAuditRecord) -> Fact {
         McpServerOutcome::Refused { reason, .. } => named(
             "mcp_server.save_refused",
             "mcp_server.remove_refused",
-            "mcp_server.inspect_refused",
+            "mcp_server.inspect_failed",
         )
         .word("failure", reason),
         McpServerOutcome::Failed {
@@ -236,7 +236,7 @@ fn fact(record: &McpServerAuditRecord) -> Fact {
             ..
         } => named(
             "mcp_server.saved_not_in_use",
-            "mcp_server.removed_still_in_use",
+            "mcp_server.removed_not_shut_out",
             "mcp_server.inspect_failed",
         )
         .word("failure", AUTHORIZATION_HELD),

@@ -1555,7 +1555,7 @@ fn spec_devrun_010_a_server_saved_but_held_back_is_not_told_as_in_use() {
         told.in_run(&run),
         [
             "mcp_server.saved_not_in_use failure=authorization_held",
-            "mcp_server.removed_still_in_use failure=authorization_held",
+            "mcp_server.removed_not_shut_out failure=authorization_held",
             "mcp_server.save_failed failure=busy",
             "mcp_server.inspected tools=3 cut=bytes",
         ]
