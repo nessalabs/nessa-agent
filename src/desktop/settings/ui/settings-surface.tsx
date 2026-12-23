@@ -11,6 +11,7 @@ export default function SettingsSurface({
   hostKind: HostKind
   browserSurface: boolean
   tab?: unknown
+  environment?: string | undefined
   onClose: () => void
 }) {
   const tab = isSettingsTab(asked) ? asked : undefined
