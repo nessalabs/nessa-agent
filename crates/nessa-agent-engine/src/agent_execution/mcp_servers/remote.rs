@@ -3,10 +3,7 @@
 //! (`docs/adr/todo/392-remote-mcp-servers.md`).
 #![deny(missing_docs)]
 
-use super::McpError;
-use nessa_agent_engine::agent_execution::mcp_servers::{
-    server_name_unacceptable, McpServerProblem, MAX_MCP_SERVER_NAME_BYTES,
-};
+use super::{server_name_unacceptable, McpError, McpServerProblem, MAX_MCP_SERVER_NAME_BYTES};
 use std::fmt;
 use url::Url;
 use uuid::Uuid;

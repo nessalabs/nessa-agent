@@ -3,7 +3,7 @@ use crate::domain::{FolderId, Place, ProjectId};
 use nessa_agent_engine::agent_execution::sessions::{
     ArtifactId, ArtifactName, ArtifactSource, PublishedFile,
 };
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

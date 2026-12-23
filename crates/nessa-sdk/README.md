@@ -225,6 +225,7 @@ nessa-sdk ──▶ nessa-acp ───────────┐
     │                 ▼            │
     ├───────▶ nessa-session-records┤
     └──────────────────────────────┘
+nessa-mcp-client ──▶ nessa-mcp-protocol ──▶ nessa-agent-domain
 ```
 
 Arrows mean "depends on". No adapter depends on another.
