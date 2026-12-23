@@ -1,8 +1,13 @@
-import type { PairingOwnerStatus, PairingWaiting } from "@nessa/client/internal"
+import type {
+  PairingOwnerStatus,
+  PairingWaiting,
+  ProductSessionReady,
+} from "@nessa/client/internal"
+import { answeringClient, losing, type Answers } from "@nessa/client/testing"
 import { describe, expect, it, vi } from "vitest"
 import vectors from "../../../../protocol/fixtures/nessa-cloud-devices-vectors.json"
 import { hexToBytes } from "../../settings/model/device-key"
-import { devicesGateway, type DevicesClient } from "./devices-gateway"
+import { devicesGateway, type PairingNews } from "./devices-gateway"
 
 const unused = {
   approve: async () => {
@@ -26,47 +31,99 @@ const machine = {
   diskUsedBytes: 1,
 }
 
+const session: ProductSessionReady = {
+  version: 1,
+  gatewayId: "gateway",
+  buildVersion: "1",
+  principalId: "person",
+  organizationId: "personal",
+  membershipId: "m",
+  credentialId: "own",
+  audienceId: "gateway",
+  expiresAt: null,
+  complete: true,
+  grants: [],
+  methods: [],
+}
+const credential = (id: string, over: { revokedAt?: number } = {}) => ({
+  id,
+  principalId: "person",
+  organizationId: "personal",
+  audienceId: "gateway",
+  grants: [
+    {
+      action: "conversation.read" as const,
+      resource: { organizationId: "personal", id: "gateway" },
+    },
+  ],
+  issuedAt: 1,
+  expiresAt: null,
+  revokedAt: null,
+  ...over,
+})
+
+function reading(answers: Answers) {
+  const { calls, asked } = answeringClient(answers)
+  return {
+    gateway: devicesGateway({ connected: async () => calls, pairing: unused }),
+    asked,
+  }
+}
+
 describe("devicesGateway list", () => {
   it("reads the hub once: there are no workers to page through", async () => {
-    const asked: unknown[] = []
-    const devices = {
-      list: async (...args: unknown[]) => {
-        asked.push(args)
-        return { hub: machine, listening: "0.0.0.0:47650" }
-      },
-    }
-    const connected = { devices } as unknown as DevicesClient
-    const read = await devicesGateway({
-      connected: async () => connected,
-      pairing: unused,
-    }).list()
-    expect(read).toEqual({
+    const { gateway, asked } = reading({
+      "devices.list": () => ({ hub: machine, listening: "0.0.0.0:47650" }),
+    })
+    expect(await gateway.list()).toEqual({
       ok: true,
       value: { hub: machine, listening: "0.0.0.0:47650" },
     })
-    expect(asked).toEqual([[]])
+    expect(asked).toEqual([{ method: "devices.list", params: {} }])
   })
 
   it("reads a hub it could not read as none, and a failed read as unanswered", async () => {
-    const empty = { devices: { list: async () => ({}) } } as unknown as DevicesClient
-    expect(
-      await devicesGateway({ connected: async () => empty, pairing: unused }).list(),
-    ).toEqual({
-      ok: true,
-      value: {},
-    })
-    const failing = {
-      devices: {
-        list: async () => {
-          throw new Error("down")
-        },
+    const empty = reading({ "devices.list": () => ({}) })
+    expect(await empty.gateway.list()).toEqual({ ok: true, value: {} })
+    const failing = reading({
+      "devices.list": () => {
+        throw losing()
       },
-    } as unknown as DevicesClient
-    expect(
-      await devicesGateway({ connected: async () => failing, pairing: unused }).list(),
-    ).toEqual({
-      ok: false,
     })
+    expect(await failing.gateway.list()).toEqual({ ok: false })
+  })
+
+  it("reads whether the cloud is connected", async () => {
+    const { gateway } = reading({
+      "boat.status": () => ({ state: "disconnected" }),
+    })
+    expect(await gateway.cloud()).toEqual({ ok: true, value: "disconnected" })
+  })
+
+  it("lists every page of linked devices, without the window's own and the revoked", async () => {
+    const { gateway, asked } = reading({
+      "auth.session": () => session,
+      "credential.list": ({ after }) =>
+        after === undefined
+          ? { credentials: [credential("own"), credential("phone")], next: "phone" }
+          : {
+              credentials: [
+                credential("revoked", { revokedAt: 2 }),
+                credential("tablet"),
+              ],
+            },
+    })
+    expect(await gateway.linked()).toEqual({
+      ok: true,
+      value: [
+        { credentialId: "phone", issuedAt: 1, access: "shared" },
+        { credentialId: "tablet", issuedAt: 1, access: "shared" },
+      ],
+    })
+    expect(asked.filter(({ method }) => method === "credential.list")).toEqual([
+      { method: "credential.list", params: {} },
+      { method: "credential.list", params: { after: "phone" } },
+    ])
   })
 })
 
@@ -100,11 +157,11 @@ function waitingStatus(overrides: Partial<PairingOwnerStatus> = {}): PairingOwne
 
 describe("devicesGateway introduced phones", () => {
   it("reads the waiting phones from pairing.pending, with the short fingerprint the phone shows", async () => {
-    const client = {
-      pairing: { pending: async () => ({ complete: true, items: [waitingStatus()] }) },
-    } as unknown as DevicesClient
+    const { calls } = answeringClient({
+      "pairing.pending": () => ({ complete: true, items: [waitingStatus()] }),
+    })
     const read = await devicesGateway({
-      connected: async () => client,
+      connected: async () => calls,
       pairing: unused,
     }).introduced()
     expect(read).toEqual({
@@ -126,11 +183,11 @@ describe("devicesGateway introduced phones", () => {
 
   it("[NINTRO-002|test|allow-approves-claimed-key] Allow approves exactly the claimed key through Settings' pairing gateway", async () => {
     const asked: unknown[] = []
-    const client = {
-      pairing: { pending: async () => ({ complete: true, items: [waitingStatus()] }) },
-    } as unknown as DevicesClient
+    const { calls } = answeringClient({
+      "pairing.pending": () => ({ complete: true, items: [waitingStatus()] }),
+    })
     const gateway = devicesGateway({
-      connected: async () => client,
+      connected: async () => calls,
       pairing: {
         ...unused,
         approve: async (...args) => {
@@ -154,11 +211,11 @@ describe("devicesGateway introduced phones", () => {
 
   it("[NINTRO-003|test|decline-denies] Decline denies the request", async () => {
     const asked: unknown[] = []
-    const client = {
-      pairing: { pending: async () => ({ complete: true, items: [waitingStatus()] }) },
-    } as unknown as DevicesClient
+    const { calls } = answeringClient({
+      "pairing.pending": () => ({ complete: true, items: [waitingStatus()] }),
+    })
     const gateway = devicesGateway({
-      connected: async () => client,
+      connected: async () => calls,
       pairing: {
         ...unused,
         deny: async (...args) => {
@@ -185,10 +242,10 @@ describe("devicesGateway introduced phones", () => {
           listeners.set(name, handler)
           return () => listeners.delete(name)
         },
-      }) as unknown as DevicesClient
-    let follow: (client: DevicesClient) => void = () => {}
+      }) as unknown as PairingNews
+    let follow: (client: PairingNews) => void = () => {}
     const gateway = devicesGateway({
-      connected: async () => clientNamed("unused"),
+      connected: async () => answeringClient({}).calls,
       pairing: unused,
       followClient: (listener) => {
         follow = listener
@@ -224,9 +281,9 @@ describe("devicesGateway introduced phones", () => {
           subscribed -= 1
         }
       },
-    } as unknown as DevicesClient
+    } as unknown as PairingNews
     const gateway = devicesGateway({
-      connected: async () => client,
+      connected: async () => answeringClient({}).calls,
       pairing: unused,
       followClient: (listener) => {
         listener(client)
