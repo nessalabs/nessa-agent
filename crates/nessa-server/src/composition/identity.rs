@@ -25,7 +25,7 @@ use nessa_deployment::application::Scheduler;
 use nessa_gateway::env::{
     CognitoPool, HostedIdentity, HostedMembership, WorkosDirectorySettings, COGNITO_ROLE_CLAIM,
 };
-use nessa_gateway::product::HostedPeopleRoutes;
+use nessa_gateway_people::Roster;
 use nessa_https_archives::infrastructure::https_archives::install_tls_backend;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -376,7 +376,7 @@ impl HostedSignIn {
         self.hosted.set_enterprise(enterprise);
     }
 
-    pub(super) fn people(&self) -> HostedPeopleRoutes {
+    pub(super) fn people(&self) -> Roster {
         let nudge = self.follow.as_ref().and_then(|follow| follow.nudge.clone());
         let people: Arc<dyn HostedPeople> = match (&self.managed, nudge) {
             (Some(provider), Some(nudge)) => Arc::new(ManagedPeople {
@@ -386,7 +386,7 @@ impl HostedSignIn {
             }),
             _ => self.members.clone(),
         };
-        HostedPeopleRoutes {
+        Roster {
             people,
             source: self.source,
             epoch: self.epoch,
