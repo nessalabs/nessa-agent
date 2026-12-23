@@ -20,6 +20,11 @@ import { InstalledAppsContext, InstalledAppsProvider } from "./installed-apps-co
 import { AppRunButton, AppSettings, AppStanding } from "./app-settings"
 import { useAppCatalogue } from "./use-app-catalogue"
 import { useAppChanges } from "./use-app-changes"
+import { Provider } from "react-redux"
+import { configureStore } from "@reduxjs/toolkit"
+import { createToasts, ToastsProvider } from "../../toasts"
+import { AppPermissions } from "./app-permissions"
+import { MountedAppMenu } from "./mounted-app-menu"
 import { useInstallPage } from "./use-install-page"
 import { wholeAppView } from "../model/app-views"
 
@@ -1084,4 +1089,108 @@ it("[PLUGIN-022|test|refusal-names-its-app] says a refusal against its app until
   expect(refused()).toBeNull()
   await press('[data-installed-app-open="notes"]')
   expect(second.read).toHaveBeenCalledTimes(1)
+})
+
+function drawWith(gateway: InstalledAppsGateway, screen: React.ReactNode) {
+  const draws = (shown: React.ReactNode) =>
+    act(() =>
+      root.render(
+        <ToastsProvider toasts={toasts}>
+          <InstalledAppsProvider gateway={gateway} requestId={() => "req"}>
+            {shown}
+          </InstalledAppsProvider>
+        </ToastsProvider>,
+      ),
+    )
+  const toasts = createToasts({ now: () => 0, after: () => () => {} })
+  draws(screen)
+  return {
+    leave: () => draws(null),
+    told: () => toasts.state().toasts.map(({ title, body }) => [title, body]),
+  }
+}
+
+it.each([true, false])(
+  "[PLUGIN-022|test|told-after-leaving] tells a change that failed in a notice once Plugins was left: %s",
+  async (leaves) => {
+    const gateway = keeping()
+    gateway.installed_.set("notes", notes())
+    let refuse: (cause: Error) => void = () => undefined
+    gateway.read.mockImplementationOnce(
+      () => new Promise<CheckedAppPackage>((_, reject) => (refuse = reject)),
+    )
+    const { leave, told } = drawWith(gateway, <Apps />)
+    await settle()
+    await press('[data-installed-app-open="notes"]')
+    if (leaves) leave()
+    refuse(new Error("closed"))
+    await settle()
+    expect(told()).toEqual(
+      leaves ? [["Couldn’t open Notes", "That didn’t work. Try again."]] : [],
+    )
+  },
+)
+
+it.each([true, false])(
+  "[PLUGIN-022|test|told-after-leaving] tells a permission that was refused in a notice once its page was left: %s",
+  async (leaves) => {
+    const gateway = keeping()
+    gateway.installed_.set("notes", notes())
+    const requested = ["list"] as AppCapability[]
+    gateway.permissions.mockResolvedValue({ requested, turnedOff: [] } as never)
+    let refuse: (cause: Error) => void = () => undefined
+    gateway.setPermission.mockImplementationOnce(
+      () => new Promise<AppCapability[]>((_, reject) => (refuse = reject)),
+    )
+    const { leave, told } = drawWith(
+      gateway,
+      <AppPermissions appId="notes" digest={DIGEST} name="Notes" heading={() => null} />,
+    )
+    await settle()
+    await press('[data-app-permission="list"] [role="switch"]')
+    expect(gateway.setPermission).toHaveBeenCalledTimes(1)
+    if (leaves) leave()
+    refuse(new NessaRpcError("forbidden", "no"))
+    await settle()
+    expect(told()).toEqual(
+      leaves
+        ? [
+            [
+              "Couldn’t change what Notes may do in Nessa",
+              "Only an administrator can change this.",
+            ],
+          ]
+        : [],
+    )
+  },
+)
+
+it("[PLUGIN-022|test|told-after-leaving] says that an app is still in the sidebar when it couldn't be taken out", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", notes({ mountedSidebar: true }))
+  gateway.setMounted.mockRejectedValueOnce(new Error("closed"))
+  const { told } = drawWith(
+    gateway,
+    <Provider store={configureStore({ reducer: () => ({}) })}>
+      <MountedAppMenu appId="notes" />
+    </Provider>,
+  )
+  await settle()
+  const unpin = await vi.waitFor(async () => {
+    await act(async () => {
+      container
+        .querySelector("button")
+        ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    })
+    const found = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
+      ({ textContent }) => textContent === "Unpin from sidebar",
+    )
+    if (!found) throw new Error("the menu did not open")
+    return found
+  })
+  await act(async () => unpin.click())
+  await settle()
+  expect(told()).toEqual([
+    ["Couldn’t change Notes in the sidebar", "That didn’t work. Try again."],
+  ])
 })

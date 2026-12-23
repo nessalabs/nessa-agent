@@ -79,6 +79,8 @@ export function useAppChanges(): AppChangesHeld {
   const { requestId, listing, refresh, setMounted, changes } =
     useContext(InstalledAppsContext)
   const windows = useRunningApps()
+  const { watch } = changes
+  useEffect(() => watch(), [watch])
 
   const listedAtFirst = useRef(listing.kind !== "reading")
   useEffect(() => {

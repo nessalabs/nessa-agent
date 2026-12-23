@@ -158,7 +158,8 @@ and the screens do not depend on how:
 - **Whole lists.** `standing().computers`, `publishedAmong` and `statesOf` are
   whole for what was asked, so an adapter reads every page. `visits` has one row
   for each day asked for, with zero for a day nobody came.
-- **Refusal codes.** `stale_change` is `changed_since`. `publish_unconfirmed` and
+- **Refusal codes.** `stale_change` and `already_published` are `changed_since`: another window or
+  computer was first. `publish_unconfirmed` and
   a socket that closed before its answer are `unanswered`.
   `nessa_cloud_upstream_unavailable` and storage or audit failures are
   `unavailable`. Both count as "may have happened". For copies and
@@ -169,7 +170,7 @@ and the screens do not depend on how:
   refused as `invalid_request` is `address_not_allowed`.
   `version_cap` and `library_limit_reached` are `limit_reached`.
   `not_publishable`, `unpublished_versions` and `copies_off` keep their names.
-  `already_published`, `not_live` and `account_key_exists` are `not_allowed`, and
+  `not_live` and `account_key_exists` are `not_allowed`, and
   the next read shows why. `not_copyable` and `copy_unreadable` are
   `not_available`. `request_conflict` is `not_allowed`: a press never reuses an id.
 - **Changing between public and private.** The cloud takes the page down and
