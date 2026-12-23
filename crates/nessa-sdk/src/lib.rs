@@ -33,7 +33,7 @@ mod adapters;
 mod builder;
 
 #[cfg(all(feature = "acp", feature = "sessions"))]
-pub use adapters::claude::Claude;
+pub use adapters::{vendors::*, AgentProgram};
 #[cfg(all(feature = "acp", feature = "sessions"))]
 pub use builder::AgentBuilder;
 pub use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;

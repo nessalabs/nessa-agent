@@ -1,6 +1,6 @@
 //! Claude, through the shared ACP binding.
 
-use super::Wanted;
+use crate::adapters::{AgentProgram, Provides, Wanted};
 use nessa_acp::{
     binding::AcpBinding,
     sessions::AcpConfig,
@@ -68,9 +68,12 @@ impl Claude {
         self.arguments.push(argument.into());
         self
     }
+}
 
-    /// Nothing is started or read from the agent here.
-    pub(crate) fn provider(self, wanted: Wanted) -> Result<Arc<dyn AgentProvider>, StartFault> {
+impl AgentProgram for Claude {}
+
+impl Provides for Claude {
+    fn provider(self: Box<Self>, wanted: Wanted) -> Result<Arc<dyn AgentProvider>, StartFault> {
         let id = wanted
             .model
             .or_else(|| Binding::default_model().map(str::to_owned));
@@ -185,7 +188,8 @@ fn config(
 mod tests {
     use super::*;
 
-    const BUDGETS: &str = include_str!("../../../../protocol/defaults/agent-startup-budgets.json");
+    const BUDGETS: &str =
+        include_str!("../../../../../protocol/defaults/agent-startup-budgets.json");
 
     #[test]
     fn spec_embed_016_an_agent_has_as_long_to_start_as_in_the_gateway() {

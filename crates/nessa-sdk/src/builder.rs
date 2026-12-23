@@ -1,6 +1,6 @@
 //! Puts an [`Agent`] together from ready-made parts.
 
-use crate::adapters::{self, claude::Claude, Wanted};
+use crate::adapters::{self, AgentProgram, Wanted};
 use nessa_agent_domain::agent_execution::{
     prompts::{PromptSource, PromptSourceKind, SystemPrompt, SystemPromptBuilder},
     sessions::SessionId,
@@ -47,7 +47,7 @@ use std::{fmt, path::PathBuf, sync::Arc};
 /// ```
 #[must_use = "nothing is built before `open` or `start`"]
 pub struct AgentBuilder {
-    agent: Claude,
+    agent: Box<dyn AgentProgram>,
     workspace: PathBuf,
     model: Option<String>,
     access: ApprovalMode,
@@ -61,9 +61,9 @@ pub struct AgentBuilder {
 
 impl AgentBuilder {
     /// An agent that works in the folder `workspace`.
-    pub fn new(agent: Claude, workspace: impl Into<PathBuf>) -> Self {
+    pub fn new(agent: impl AgentProgram, workspace: impl Into<PathBuf>) -> Self {
         Self {
-            agent,
+            agent: Box::new(agent),
             workspace: workspace.into(),
             model: None,
             access: ApprovalMode::Ask,

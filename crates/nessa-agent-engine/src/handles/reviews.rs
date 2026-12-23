@@ -187,12 +187,12 @@ impl Question {
 /// An answer goes on when its caller stops waiting.
 #[derive(Clone, Debug)]
 pub struct Reviews {
-    agent: Agent,
+    handle: Agent,
 }
 
 impl Reviews {
-    pub(super) fn new(agent: Agent) -> Self {
-        Self { agent }
+    pub(super) fn new(handle: Agent) -> Self {
+        Self { handle }
     }
 
     /// Everything that waits now: permissions first, then questions, each oldest
@@ -202,7 +202,7 @@ impl Reviews {
     /// [`ReviewError::Unreadable`]: the list could not be read, so something may
     /// be waiting.
     pub fn list(&self) -> Result<Vec<Review>, ReviewError> {
-        let engine = self.agent.engine();
+        let engine = self.handle.engine();
         let unread =
             |error: PermissionAuthorityError| ReviewError::Unreadable(format!("{error:?}"));
         let permissions = engine.pending_reviews().map_err(unread)?;
@@ -255,13 +255,13 @@ impl Reviews {
             return Err(not_offered());
         }
         let answer = PermissionAnswer {
-            attribution: ApprovalAttribution::new(self.agent.acts(), ApprovalBasis::Explicit),
+            attribution: ApprovalAttribution::new(self.handle.acts(), ApprovalBasis::Explicit),
             execution_id: permission.turn.clone(),
             id: permission.id.clone(),
             option_id: option.clone(),
             key: permission.key.clone(),
         };
-        match self.agent.engine().answer_permission(answer).await {
+        match self.handle.engine().answer_permission(answer).await {
             Ok(_receipt) => Ok(()),
             Err(failure) => Err(errors::review_failure(failure.error(), failure.selection())),
         }
@@ -296,13 +296,13 @@ impl Reviews {
         choices: Option<Vec<QuestionChoice>>,
     ) -> Result<(), ReviewError> {
         let answer = QuestionAnswer {
-            actor: self.agent.acts(),
+            actor: self.handle.acts(),
             execution_id: question.turn.clone(),
             id: question.id.clone(),
             choices,
             key: question.key.clone(),
         };
-        self.agent
+        self.handle
             .engine()
             .answer_question_known(answer)
             .await

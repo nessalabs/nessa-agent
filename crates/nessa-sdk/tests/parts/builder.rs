@@ -1,4 +1,5 @@
 use super::*;
+use crate::Claude;
 use std::{fs, path::Path};
 
 fn folder() -> tempfile::TempDir {
