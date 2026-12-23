@@ -8,7 +8,7 @@ import {
   closedPullSweepPlan,
   GH_API_MAX_BUFFER,
   mainSweepPlan,
-  stillSwept,
+  whyLeftAlone,
 } from "./ci-sweep-queue.mjs"
 
 const MINUTE = 60 * 1000
@@ -265,11 +265,22 @@ test("a sweep started by a closed pull request never cancels itself", () => {
   assert.equal(closedPullSweepPlan([own], [], 2).length, 1)
 })
 
-test("a run that started since the plan is left alone on main and stopped for a closed pull request", () => {
-  assert.ok(!stillSwept({ replacedBy: "c" }, "in_progress"))
-  assert.ok(stillSwept({ replacedBy: "c" }, "queued"))
-  assert.ok(stillSwept({ closedBranch: "x" }, "in_progress"))
-  assert.ok(!stillSwept({ closedBranch: "x" }, "completed"))
+test("just before a cancel, a started main run and a branch with an open pull request are left alone", () => {
+  const asked = []
+  const why = (run, status, openPulls = []) =>
+    whyLeftAlone(run, "acme/app", (path) => {
+      asked.push(path)
+      return path.includes("/pulls?") ? openPulls : { status }
+    })
+  const main = { id: 1, replacedBy: "c" }
+  const closed = { id: 2, closedBranch: "acme:a/b" }
+  assert.equal(why(main, "queued"), null)
+  assert.equal(why(main, "in_progress"), "is in_progress now")
+  assert.equal(why(closed, "queued"), null)
+  assert.equal(why(closed, "in_progress"), null)
+  assert.equal(why(closed, "completed"), "is completed now")
+  assert.equal(why(closed, "in_progress", [{}]), "has an open pull request")
+  assert.equal(asked.at(-1), "repos/acme/app/pulls?state=open&head=acme%3Aa%2Fb")
 })
 
 test("a run GitHub refuses to cancel does not fail the sweep, any other error does", () => {

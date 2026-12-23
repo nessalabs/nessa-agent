@@ -58,7 +58,7 @@ function isNewer(run, other) {
   return run.id > other.id
 }
 
-export const stillSwept = (planned, status) =>
+const stillSwept = (planned, status) =>
   (planned.closedBranch ? UNFINISHED_STATUSES : WAITING_STATUSES).includes(status)
 
 export const cannotBeCancelled = (error) => /\(HTTP 409\)/.test(error.message)
@@ -92,9 +92,13 @@ function runsIn(repository, statuses, filter) {
   return [...runs.values()]
 }
 
-function hasOpenPull(repository, branch) {
-  const head = encodeURIComponent(branch)
-  return JSON.parse(gh([`repos/${repository}/pulls?state=open&head=${head}`])).length > 0
+export function whyLeftAlone(run, repository, read) {
+  const { status } = read(`repos/${repository}/actions/runs/${run.id}`)
+  if (!stillSwept(run, status)) return `is ${status} now`
+  if (!run.closedBranch) return null
+  const head = encodeURIComponent(run.closedBranch)
+  const openPulls = read(`repos/${repository}/pulls?state=open&head=${head}`)
+  return openPulls.length > 0 ? "has an open pull request" : null
 }
 
 function planned(repository, ownRunId) {
@@ -120,14 +124,9 @@ if (invoked) {
   for (const run of plan) {
     if (!dryRun)
       try {
-        const { status } = JSON.parse(gh([`repos/${repository}/actions/runs/${run.id}`]))
-        if (!stillSwept(run, status)) {
-          process.stderr.write(`run ${run.id} is ${status} now, left alone\n`)
-          skipped += 1
-          continue
-        }
-        if (run.closedBranch && hasOpenPull(repository, run.closedBranch)) {
-          process.stderr.write(`run ${run.id} has an open pull request, left alone\n`)
+        const reason = whyLeftAlone(run, repository, (path) => JSON.parse(gh([path])))
+        if (reason) {
+          process.stderr.write(`run ${run.id} ${reason}, left alone\n`)
           skipped += 1
           continue
         }
