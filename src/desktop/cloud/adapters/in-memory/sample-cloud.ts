@@ -225,7 +225,7 @@ export function sampleCloud(
         publishing: scene.stopped === "paused" ? "paused" : "on",
         publishedPages: { used: publish.count(), most: paid ? null : mostPages },
         liveSeconds: { used: (12 * hour) / 1000, most: paid ? null : (20 * hour) / 1000 },
-        copiedBytes: {
+        storedBytes: {
           used: copies.isKeeping() ? 140 * mebibyte : 0,
           most: paid ? null : 250 * mebibyte,
         },

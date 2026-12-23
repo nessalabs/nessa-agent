@@ -351,6 +351,9 @@ describe("[LIBTAB-004|test] what an artifact tab keeps up with", () => {
     expect(artifactSeen(seen, id, { ...plan.file, version: 2, name: "trip.md" })).toBe(
       seen,
     )
+    const file = { ...plan.file, version: 2, name: "trip.md", title: "Our trip" }
+    const titled = artifactSeen(seen, id, file)
+    expect(tabOf(titled)?.file.title).toBe("Our trip")
   })
 
   it("follows its new chat when that chat gets another id", () => {

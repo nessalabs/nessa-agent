@@ -1,20 +1,18 @@
 use std::future::Future;
 use std::sync::Arc;
-use std::time::Duration;
 
+use async_trait::async_trait;
 use nessa_cloud_contract::{Page, PageRole, PageStanding};
 use tokio::sync::OwnedMutexGuard;
 
 use super::{
     sightings::{Sight, Sightings},
     turns::Turns,
-    Accounts, After, ArtifactVersions, AuditRecord, Builder, Caller, DraftView, Found, FoundLive,
-    Ledger, LedgerUnavailable, Outcome, PageAct, PageKeys, PageView, PagesAudit, Pauses, Session,
-    SharedContent,
+    AccountProblem, Accounts, After, ArtifactVersions, AuditRecord, Builder, Caller, DraftView,
+    Found, FoundLive, Ledger, LedgerUnavailable, Outcome, PageAct, PageKeys, PageView, PagesAudit,
+    Session, SharedContent,
 };
 use crate::domain::{link, Elsewhere, PageProblem, PageRecord, Refused, ServiceProblem};
-
-const PAUSES: [Duration; 2] = [Duration::from_millis(400), Duration::from_millis(1600)];
 
 #[derive(Clone)]
 pub struct World {
@@ -24,14 +22,13 @@ pub struct World {
     pub shared: Arc<dyn SharedContent>,
     pub ledger: Arc<dyn Ledger>,
     pub audit: Arc<dyn PagesAudit>,
-    pub pauses: Arc<dyn Pauses>,
     pub entropy: Arc<dyn nessa_cloud_sealing::Entropy>,
 }
 
 pub struct Pages {
     pub(super) world: World,
-    turns: Turns,
-    pub(super) sightings: Sightings,
+    turns: Arc<Turns>,
+    pub(super) sightings: Arc<Sightings>,
 }
 
 #[derive(Clone)]
@@ -72,12 +69,34 @@ pub(super) fn person_of<'a>(everyone: &'a [Builder], account: &str) -> Option<&'
     everyone.iter().find(|person| person.account == account)
 }
 
+struct OneSignIn(Result<Session, AccountProblem>);
+
+#[async_trait]
+impl Accounts for OneSignIn {
+    async fn session(&self) -> Result<Session, AccountProblem> {
+        self.0.clone()
+    }
+}
+
 impl Pages {
     pub fn new(world: World) -> Self {
         Self {
             world,
-            turns: Turns::default(),
-            sightings: Sightings::default(),
+            turns: Arc::default(),
+            sightings: Arc::default(),
+        }
+    }
+
+    #[must_use]
+    pub fn signed_in_as(&self, signed_in: Result<Session, AccountProblem>) -> Self {
+        let world = World {
+            accounts: Arc::new(OneSignIn(signed_in)),
+            ..self.world.clone()
+        };
+        Self {
+            world,
+            turns: self.turns.clone(),
+            sightings: self.sightings.clone(),
         }
     }
 
@@ -122,47 +141,26 @@ impl Pages {
         }
     }
 
-    pub(super) async fn answered<Answer, Call, Calling>(
+    pub(super) async fn answered<Answer>(
         &self,
         again: bool,
-        call: Call,
-    ) -> Result<Result<Answer, Refused>, PageProblem>
-    where
-        Call: Fn() -> Calling + Send + Sync,
-        Calling: Future<Output = Result<Answer, ServiceProblem>> + Send,
-        Answer: Send,
-    {
-        let mut pauses = PAUSES.iter();
-        let mut lost = again;
-        loop {
-            match call().await {
-                Ok(answer) => return Ok(Ok(answer)),
-                Err(ServiceProblem::Refused(refusal)) => {
-                    return Ok(Err(Refused {
-                        refusal,
-                        maybe_done: lost,
-                    }))
-                }
-                Err(ServiceProblem::Lost) => lost = true,
-                Err(ServiceProblem::NotSent) => {}
-            }
-            match pauses.next() {
-                Some(pause) => self.world.pauses.pause(*pause).await,
-                None if lost => return Err(PageProblem::Unconfirmed),
-                None => return Err(PageProblem::Unavailable),
-            }
+        call: impl Future<Output = Result<Answer, ServiceProblem>> + Send,
+    ) -> Result<Result<Answer, Refused>, PageProblem> {
+        match call.await {
+            Ok(answer) => Ok(Ok(answer)),
+            Err(ServiceProblem::Refused(refused)) => Ok(Err(Refused {
+                maybe_done: refused.maybe_done || again,
+                ..refused
+            })),
+            Err(ServiceProblem::NotSent) if !again => Err(PageProblem::Unavailable),
+            Err(ServiceProblem::NotSent | ServiceProblem::Lost) => Err(PageProblem::Unconfirmed),
         }
     }
 
-    pub(super) async fn read<Answer, Call, Calling>(
+    pub(super) async fn read<Answer>(
         &self,
-        call: Call,
-    ) -> Result<Answer, PageProblem>
-    where
-        Call: Fn() -> Calling + Send + Sync,
-        Calling: Future<Output = Result<Answer, ServiceProblem>> + Send,
-        Answer: Send,
-    {
+        call: impl Future<Output = Result<Answer, ServiceProblem>> + Send,
+    ) -> Result<Answer, PageProblem> {
         match self.answered(false, call).await {
             Ok(answer) => answer.map_err(Refused::unseen),
             Err(PageProblem::Unconfirmed) => Err(PageProblem::Unavailable),
@@ -175,7 +173,7 @@ impl Pages {
         session: &Session,
         page: &str,
     ) -> Result<Page, PageProblem> {
-        self.read(|| session.pages.read_page(page)).await
+        self.read(session.pages.read_page(page)).await
     }
 
     pub(super) async fn elsewhere(
@@ -291,7 +289,7 @@ impl Pages {
             (Some(role), _) => role,
             (None, Some(record)) => record.role,
             (None, None) => self
-                .read(|| session.pages.live_page(&page.page))
+                .read(session.pages.live_page(&page.page))
                 .await?
                 .role
                 .unwrap_or(PageRole::View),
@@ -323,7 +321,7 @@ impl Pages {
             .sighted(
                 session,
                 || async {
-                    let live = self.read(|| session.pages.live_page(page)).await?;
+                    let live = self.read(session.pages.live_page(page)).await?;
                     Ok(Sight {
                         page: self.read_page(session, page).await?,
                         live: Some(live),

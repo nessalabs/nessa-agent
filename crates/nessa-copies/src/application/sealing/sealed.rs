@@ -44,12 +44,6 @@ pub fn contents_digest(parts: &[CopyPart]) -> Result<String, SealingProblem> {
     Ok(format!("sha256:{}", hex(all.finish().as_ref())))
 }
 
-pub fn new_id(entropy: &dyn Entropy, prefix: &str) -> Result<String, SealingProblem> {
-    let mut bytes = [0u8; 16];
-    entropy.fill(&mut bytes)?;
-    Ok(format!("{prefix}{}", hex(&bytes)))
-}
-
 pub fn seal_part(
     entropy: &dyn Entropy,
     place: &Place,

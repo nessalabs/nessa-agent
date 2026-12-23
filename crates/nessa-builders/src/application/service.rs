@@ -23,6 +23,13 @@ pub struct BuildersParts {
     pub most_file_bytes: u64,
 }
 
+pub struct SignedInParts {
+    pub pages: Arc<dyn Pages>,
+    pub shelf: Arc<dyn Shelf>,
+    pub maker: Arc<dyn ReleaseMaker>,
+    pub keys: Arc<dyn PageKeys>,
+}
+
 pub struct PageBuilders {
     pub(super) parts: BuildersParts,
 }
@@ -63,9 +70,22 @@ impl PageBuilders {
         Self { parts }
     }
 
-    pub async fn for_one_sign_in(&self) -> Self {
-        let pages = self.parts.pages.for_one_sign_in().await;
-        self.asking(pages.unwrap_or_else(|| self.parts.pages.clone()))
+    #[must_use]
+    pub fn signed_in_as(&self, signed_in: SignedInParts) -> Self {
+        let SignedInParts {
+            pages,
+            shelf,
+            maker,
+            keys,
+        } = signed_in;
+        let parts = BuildersParts {
+            pages,
+            shelf,
+            maker,
+            keys,
+            ..self.parts.clone()
+        };
+        Self { parts }
     }
 
     #[must_use]

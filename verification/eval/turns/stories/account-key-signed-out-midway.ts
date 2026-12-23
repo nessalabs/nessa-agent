@@ -3,6 +3,7 @@ import { readdirSync } from "node:fs"
 import { setTimeout as pause } from "node:timers/promises"
 import { gateway, story, waitFor } from "../../src/index.ts"
 import { startPersonalCloud } from "../../desktop/personal-cloud.ts"
+import { walkThroughSignIn } from "../../desktop/sign-in-answer.ts"
 
 const PASSPHRASE = "eval signed out midway passphrase"
 const STILL_WAITING_MS = 500
@@ -28,7 +29,7 @@ export default story(
       const signsIn = async () => {
         const { signIn } = await owner.nessaCloud.signIn()
         assert.ok(signIn?.url !== undefined)
-        assert.equal((await fetch(signIn.url)).status, 200)
+        await walkThroughSignIn(signIn.url)
         await waitFor(
           () => owner.nessaCloud.status(),
           (status) => status.state === "connected",

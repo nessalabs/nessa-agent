@@ -10,7 +10,8 @@ use nessa_timer::Timer;
 use url::Url;
 use zeroize::Zeroizing;
 
-use crate::domain::{DeviceToken, Method};
+use super::CallMemory;
+use crate::domain::{CallError, CloudRequest, DeviceToken, Method};
 
 pub use nessa_cloud_sealing::Entropy;
 
@@ -121,6 +122,8 @@ pub trait SignIn: Send + Sync {
 
     fn key(&self) -> &dyn DeviceKey;
 
+    fn memory(&self) -> &CallMemory;
+
     fn still_counts(&self) -> bool;
 
     async fn ended(&self);
@@ -128,4 +131,9 @@ pub trait SignIn: Send + Sync {
     fn refused(&self);
 
     async fn keep(&self, renewed: &DeviceToken) -> Result<(), NotKept>;
+}
+
+#[async_trait]
+pub trait SignedCalls: Send + Sync {
+    async fn send(&self, request: &CloudRequest) -> Result<Vec<u8>, CallError>;
 }

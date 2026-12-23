@@ -14,7 +14,8 @@ use super::{
     lists::{has_servers, owner_version, Before, Changing, List},
     AccountKeys, Action, Holding, Initiator, Order, Person, StillReads, Uploaded,
 };
-use crate::domain::{has_hex, new_id, AccountKeyProblem, KeyServiceProblem};
+use crate::domain::{has_hex, AccountKeyProblem, KeyServiceProblem};
+use nessa_cloud_sealing::random_id;
 
 const MOST_PASSES: usize = 16;
 const MOST_PAGES: usize = 1_000;
@@ -382,7 +383,7 @@ impl AccountKeys {
             .find(|one| one.key.version == version)
             .ok_or(KeyServiceProblem::Malformed)?;
         let request = RemoveArtifactKeyRequest {
-            request_id: new_id(&*self.world.entropy, "request_")?,
+            request_id: random_id(&*self.world.entropy, "request_")?,
             revision: one.revision,
         };
         match here.line.remove_artifact_key(on, &one.key, &request).await {

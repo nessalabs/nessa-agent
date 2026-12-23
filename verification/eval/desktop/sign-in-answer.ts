@@ -1,3 +1,4 @@
+import assert from "node:assert/strict"
 import { sealTo } from "./hpke.ts"
 
 export type SignInAsked = {
@@ -6,13 +7,13 @@ export type SignInAsked = {
   readonly sealing: string
 }
 
-function bound(fields: readonly string[]): Buffer {
+export function bound(fields: readonly (string | number | Buffer)[]): Buffer {
   return Buffer.concat(
     fields.flatMap((field) => {
-      const text = Buffer.from(field, "utf8")
+      const bytes = Buffer.isBuffer(field) ? field : Buffer.from(String(field), "utf8")
       const length = Buffer.alloc(8)
-      length.writeBigUInt64BE(BigInt(text.length), 0)
-      return [length, text]
+      length.writeBigUInt64BE(BigInt(bytes.length), 0)
+      return [length, bytes]
     }),
   )
 }
@@ -37,12 +38,18 @@ export function lockSignIn(
 
 export function returnFromSignIn(asked: URL, answer: unknown): string {
   const named = (name: string) => asked.searchParams.get(name) ?? ""
-  const [device, state, sealing] = [named("device"), named("state"), named("sealing")]
-  const back = new URL(named("redirect_uri"))
-  back.searchParams.set("state", state)
-  back.searchParams.set(
-    "bundle",
-    lockSignIn({ device, state, sealing }, JSON.stringify(answer)),
+  const [device, state] = [named("device"), named("state")]
+  const locked = lockSignIn(
+    { device, state, sealing: named("answerSealing") },
+    JSON.stringify(answer),
   )
-  return back.toString()
+  return `${named("returnTo")}#${new URLSearchParams({ state, answer: locked })}`
+}
+
+export async function walkThroughSignIn(url: string, signal?: AbortSignal) {
+  const page = await fetch(url, { redirect: "manual", signal })
+  const [back = "", said = ""] = (page.headers.get("location") ?? "").split("#")
+  const body = new URLSearchParams(said)
+  const answered = await fetch(back, { method: "POST", body, signal })
+  assert.match(await answered.text(), /Nessa is connected to Nessa Cloud/)
 }

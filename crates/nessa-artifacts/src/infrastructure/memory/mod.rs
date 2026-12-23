@@ -12,7 +12,8 @@ use crate::application::{
 };
 use crate::application::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
 use crate::domain::{
-    BlobName, CommentId, FoldedName, FolderId, Place, ProjectId, Refusal, MAX_RECEIPTS,
+    shown_title, BlobName, CommentId, FoldedName, FolderId, Heading, Place, ProjectId, Refusal,
+    MAX_RECEIPTS,
 };
 use async_trait::async_trait;
 use comments::Comments;
@@ -44,6 +45,7 @@ struct Answer {
 struct Kept {
     owner: ArtifactOwner,
     name: ArtifactName,
+    renamed: bool,
     place: Place,
     made_in: Option<ConversationId>,
     created_at_ms: u64,
@@ -57,6 +59,10 @@ struct Kept {
 impl Kept {
     fn newest(&self) -> &ArtifactVersion {
         &self.versions[self.versions.len() - 1].0
+    }
+
+    fn title(&self) -> Option<&Heading> {
+        shown_title(self.renamed, self.newest().heading.as_ref())
     }
 
     fn held(&self) -> u64 {
@@ -329,6 +335,7 @@ impl State {
                 added: false,
             },
             (WriteDecision::Add { version }, Some(id)) => {
+                let blob = file.blob;
                 let made = recorded(version, write.ask, write.version, file)?;
                 let seq = self.audit.len() as u64 + 1;
                 let Some(kept) = self.get_mut(&id) else {
@@ -336,7 +343,7 @@ impl State {
                 };
                 kept.seq = seq;
                 kept.recent_at_ms = kept.recent_at_ms.max(made.recorded_at_ms);
-                kept.versions.push((made, file.blob));
+                kept.versions.push((made, blob));
                 let changed = self.bump(&id)?;
                 self.keep(
                     &event,
@@ -403,7 +410,7 @@ impl State {
         if self.get(&fresh).is_some() {
             return Err(RecordsError::Corrupt("an artifact id used twice".into()));
         }
-        let at_ms = write.version.recorded_at_ms;
+        let (at_ms, blob) = (write.version.recorded_at_ms, file.blob);
         let seq = self.audit.len() as u64 + 1;
         let changed = Changed {
             id: fresh,
@@ -416,11 +423,12 @@ impl State {
                 Kept {
                     owner,
                     name: name.clone(),
+                    renamed: false,
                     place,
                     made_in: event.conversation.cloned(),
                     created_at_ms: at_ms,
                     change: 1,
-                    versions: vec![(recorded(1, write.ask, write.version, file)?, file.blob)],
+                    versions: vec![(recorded(1, write.ask, write.version, file)?, blob)],
                     comments: Comments::default(),
                     seq,
                     recent_at_ms: at_ms,
@@ -747,6 +755,7 @@ impl State {
             id,
             owner: kept.owner.clone(),
             name: kept.name.clone(),
+            renamed: kept.renamed,
             place: kept.place.clone(),
             made_in: kept.made_in.clone(),
             created_at_ms: kept.created_at_ms,
@@ -773,6 +782,7 @@ fn recorded(
         recorded_at_ms: draft.recorded_at_ms,
         replaced: ask.replaced().cloned(),
         comment: ask.comment(),
+        heading: file.heading,
     })
 }
 

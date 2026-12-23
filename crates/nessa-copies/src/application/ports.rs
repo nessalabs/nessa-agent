@@ -1,6 +1,7 @@
+use crate::application::SignedIn;
 use crate::domain::{
     AccountStanding, ByPerson, CloudProblem, CopyEvent, Id, Item, KeptItem, KeyProblem, LeaveOut,
-    Place, Refused, SignedIn, SourceProblem, Standing, StoreProblem,
+    Place, Refused, SourceProblem, Standing, StoreProblem,
 };
 use async_trait::async_trait;
 use nessa_cloud_contract::{
