@@ -107,10 +107,8 @@ describe("whether a failed chat command may have happened", () => {
   it("[CALL-011|test|another-request] says nothing of a control on the message in doubt", async () => {
     const { api, send } = gateway(lost(), refused("no"))
     expect(await failed(send())).toBe(true)
-    const remove = api.remove(
-      { conversationId: chat, executionId: "generated" },
-      { requestId: "two" },
-    )
+    const message = api.prepare(chat, "Hello", [], [], { requestId: "one" })
+    const remove = api.remove(message.target, { requestId: "two" })
     expect(await failed(remove)).toBe(false)
   })
 
