@@ -12113,6 +12113,33 @@ impl DirectoryErrorCode {
         }
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum FolderGrantErrorCode {
+    #[serde(rename = "directory_unavailable")]
+    DirectoryUnavailable,
+    #[serde(rename = "not_a_file")]
+    NotAFile,
+    #[serde(rename = "not_found")]
+    NotFound,
+    #[serde(rename = "request_conflict")]
+    RequestConflict,
+    #[serde(rename = "share_target_not_paired")]
+    ShareTargetNotPaired,
+    #[serde(rename = "unsupported")]
+    Unsupported,
+}
+impl FolderGrantErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::DirectoryUnavailable => "directory_unavailable",
+            Self::NotAFile => "not_a_file",
+            Self::NotFound => "not_found",
+            Self::RequestConflict => "request_conflict",
+            Self::ShareTargetNotPaired => "share_target_not_paired",
+            Self::Unsupported => "unsupported",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DirectorySearchParams {

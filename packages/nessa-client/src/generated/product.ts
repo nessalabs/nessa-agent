@@ -498,7 +498,7 @@ export interface ShareCandidateTeam {
   /** How many people reach it. */
   people: number
 }
-/** Why the gateway refused a share method; nothing changed. invalid_request: a malformed resource, subject, access or end time, or an end time not after now. share_not_found: the work does not exist or the caller is not in its owner. share_subject_not_found: no active person or live team of the organization has that id. share_changed: the share is no longer at expectedRevision. share_capacity: the work already holds 64 shares. share_store_unavailable: the shares could not be read or saved. */
+/** Why the gateway refused a share method. invalid_request: a malformed resource, subject, access or end time, or an end time not after now. share_not_found: the work does not exist or the caller is not in its owner. share_subject_not_found: no active person or live team of the organization has that id. share_changed: the share is no longer at expectedRevision. share_capacity: the work already holds 64 shares. share_store_unavailable: the shares could not be read or saved; when the answer says so, a change may have been saved. */
 export const ShareErrorCode = {
   InvalidRequest: "invalid_request",
   ShareNotFound: "share_not_found",
@@ -10823,6 +10823,17 @@ export const DirectoryErrorCode = {
 } as const
 export type DirectoryErrorCode =
   (typeof DirectoryErrorCode)[keyof typeof DirectoryErrorCode]
+/** Why the gateway refused directory.share, directory.revoke or directory.grants. directory_unavailable: the grants or the pairing could not be read, or the decision could not be recorded. not_found: there is no such folder. not_a_file: the path is not a folder. unsupported: the folder's path is not text. request_conflict: the request id was used for something else. share_target_not_paired: no device is paired with that credential. */
+export const FolderGrantErrorCode = {
+  DirectoryUnavailable: "directory_unavailable",
+  NotAFile: "not_a_file",
+  NotFound: "not_found",
+  RequestConflict: "request_conflict",
+  ShareTargetNotPaired: "share_target_not_paired",
+  Unsupported: "unsupported",
+} as const
+export type FolderGrantErrorCode =
+  (typeof FolderGrantErrorCode)[keyof typeof FolderGrantErrorCode]
 /** Find people across the enterprise by name or email, a page at a time. */
 export interface DirectorySearchParams {
   /** Text to find in a person's name or verified email, case ignored, surrounding spaces ignored; empty finds everyone. */

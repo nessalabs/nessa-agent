@@ -20,7 +20,8 @@ sources:
   - crates/nessa-conversation/src/application/resource_shares.rs
   - crates/nessa-conversation/src/application/service/resource_shares.rs
   - crates/nessa-auth/src/application/resource_shares.rs
-  - crates/nessa-gateway/src/product/shares.rs
+  - crates/nessa-gateway-people/src/sharing/changing.rs
+  - crates/nessa-gateway-people/src/sharing/reading.rs
   - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/shares.cedar
   - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/readers.cedar
   - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/evaluator.rs

@@ -479,12 +479,28 @@
     "directory.share": {
       "changes": true,
       "repeat": "remembered",
+      "errors": [
+        "directory_unavailable",
+        "not_a_file",
+        "not_found",
+        "request_conflict",
+        "share_target_not_paired",
+        "unsupported"
+      ],
       "proofs": [
         "crates/nessa-conversation-stores/tests/conversation/directory_grants.rs::a_retried_request_answers_its_first_change_and_a_reused_id_conflicts"
       ]
     },
-    "directory.revoke": { "changes": true, "repeat": "once" },
-    "directory.grants": { "changes": false, "repeat": "safe" },
+    "directory.revoke": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["directory_unavailable", "request_conflict", "share_target_not_paired"]
+    },
+    "directory.grants": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["directory_unavailable"]
+    },
     "conversation.permissionRules": { "changes": false, "repeat": "safe" },
     "conversation.revokePermissionRule": { "changes": true, "repeat": "once" },
     "workspace.publish": { "changes": true, "repeat": "once" },
@@ -618,12 +634,42 @@
       "errors": ["follow_limit_reached", "issue_not_permitted"]
     },
     "issue.children": { "changes": false, "repeat": "safe" },
-    "share.grant": { "changes": true, "repeat": "once" },
-    "share.revoke": { "changes": true, "repeat": "once" },
-    "share.list": { "changes": false, "repeat": "safe" },
-    "share.received": { "changes": false, "repeat": "safe" },
-    "share.chats": { "changes": false, "repeat": "safe" },
-    "share.candidates": { "changes": false, "repeat": "safe" },
+    "share.grant": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "share_not_found",
+        "share_subject_not_found",
+        "share_changed",
+        "share_capacity",
+        "share_store_unavailable"
+      ]
+    },
+    "share.revoke": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["share_not_found", "share_changed", "share_store_unavailable"]
+    },
+    "share.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["share_not_found", "share_store_unavailable"]
+    },
+    "share.received": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["share_store_unavailable"]
+    },
+    "share.chats": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["share_store_unavailable"]
+    },
+    "share.candidates": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["share_store_unavailable"]
+    },
     "org.keys": { "changes": false, "repeat": "safe", "errors": [] },
     "org.attestGateway": {
       "changes": true,

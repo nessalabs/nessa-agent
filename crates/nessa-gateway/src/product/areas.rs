@@ -111,6 +111,15 @@ answered_by_areas! {
     CredentialList
     CredentialRevoke
     BrowserLoginCode
+    ShareGrant
+    ShareRevoke
+    ShareList
+    ShareReceived
+    ShareChats
+    ShareCandidates
+    DirectoryShare
+    DirectoryRevoke
+    DirectoryGrants
 }
 
 pub(super) use answered_by_an_area;

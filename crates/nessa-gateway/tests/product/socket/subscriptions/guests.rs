@@ -1,5 +1,8 @@
 use super::*;
-use nessa_gateway_people::{GatewayProver, LinkingArea, ThisGateway};
+use nessa_protocol::product::generated::ShareChatsResult;
+use nessa_gateway_people::{
+    GatewayProver, LinkingArea, NotShared, SharedChats, SharingArea, ThisGateway,
+};
 use crate::conversation::application::{
     ResourceShareChange, ResourceShareTransition, ResourceShares, SharedTarget,
 };
@@ -281,6 +284,24 @@ struct NoProof;
 impl GatewayProver for NoProof {
     fn prove(&self, _: &OrganizationId, _: &PrincipalId, _: u64) -> Option<[u8; 64]> {
         None
+    }
+}
+
+struct ProjectChats(Arc<ConversationService>);
+
+#[async_trait::async_trait]
+impl SharedChats for ProjectChats {
+    async fn in_project(
+        &self,
+        caller: &nessa_gateway_frame::Caller,
+        project: &str,
+    ) -> Result<ShareChatsResult, NotShared> {
+        let by = crate::conversation::application::ConversationCaller::signed_in(caller.session(), caller.frame().to_owned());
+        let read = self.0.shared_chats(&by, project).await?;
+        Ok(ShareChatsResult {
+            chats: read.chats.into_iter().map(crate::product::wire_summary).collect(),
+            complete: read.complete,
+        })
     }
 }
 
@@ -1060,6 +1081,16 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
         ..
     } = linked().await;
     let outside = fixture.create().await;
+    let folder = TempDir::new().unwrap();
+    let sharing = SharingArea {
+        shares: Some(fixture.service.clone()),
+        chats: Some(Arc::new(ProjectChats(fixture.service.clone()))),
+        groups: crate::product::groups::registry(&folder),
+        admission: None,
+        offers: None,
+        clock: state.clock.clone(),
+    };
+    let state = state.with_areas(sharing.routes());
     let now = state.clock.unix_milliseconds();
     let key = identity(43).device_key();
     let mut guest = Guest::open(state.clone(), key);

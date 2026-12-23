@@ -217,6 +217,15 @@ no area sets up fails the test that composes a real server.
   refused as `credential_store_unavailable`, and the answer says that it may have
   happened. A refused `credential.revoke` that took back a waiting login code says
   so too.
+- `share.grant`, `share.revoke`, `share.list`, `share.received`, `share.chats`,
+  `share.candidates`, `directory.share`, `directory.revoke` and `directory.grants`:
+  a paired device that may not ask, and params that can't be read, are refused before a
+  gateway without conversations is. When the shares or
+  the folder grants couldn't be saved or read back, the answer to a change says that
+  it may have happened. When the pairing, the folder or the caller's sign-in couldn't
+  be read, it says that nothing happened. The answer to `share.grant` and
+  `share.revoke` is about the share: another organization is told of it afterwards,
+  and told again until it hears.
 - Everything else answers as before, with the same codes.
 
 ## Adversarial review

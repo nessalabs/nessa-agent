@@ -59,9 +59,19 @@ pub enum DirectoryToolAnswer {
 /// The environment a folder on this computer is named in.
 const LOCAL_ENVIRONMENT: &str = "local";
 
-fn receiver_subject(receiver: &str) -> Result<DirectorySubject, String> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FolderGrantError {
+    Invalid,
+    NotAllowed,
+    NotRecorded,
+    Unusable(WalkRefusal),
+    Conflict,
+    Unavailable,
+}
+
+fn receiver_subject(receiver: &str) -> Result<DirectorySubject, FolderGrantError> {
     DirectorySubject::new(DirectorySubjectKind::Receiver, receiver.to_owned())
-        .map_err(|_| "invalid_request".to_owned())
+        .map_err(|_| FolderGrantError::Invalid)
 }
 
 /// Ask the folder policy whether `change`'s caller may `action` the grant
@@ -73,7 +83,7 @@ fn manage(
     paired: bool,
     target: DirectoryTarget,
     change: &DirectoryChange,
-) -> Result<(), String> {
+) -> Result<(), FolderGrantError> {
     let operation = DirectoryOperation::Manage {
         action,
         paired,
@@ -89,17 +99,18 @@ fn manage(
     let decided = directory.decide_and_audit(subject, &operation, action, &call, None);
     match (decided.allowed, decided.recorded) {
         (true, _) => Ok(()),
-        (false, false) => Err("directory_unavailable".to_owned()),
-        (false, true) => Err("forbidden".to_owned()),
+        (false, false) => Err(FolderGrantError::NotRecorded),
+        (false, true) => Err(FolderGrantError::NotAllowed),
     }
 }
 
-fn store_code(error: DirectoryStoreError) -> String {
-    match error {
-        DirectoryStoreError::Unavailable => "directory_unavailable",
-        DirectoryStoreError::Conflict => "request_conflict",
+impl From<DirectoryStoreError> for FolderGrantError {
+    fn from(error: DirectoryStoreError) -> Self {
+        match error {
+            DirectoryStoreError::Unavailable => Self::Unavailable,
+            DirectoryStoreError::Conflict => Self::Conflict,
+        }
     }
-    .to_owned()
 }
 
 /// How much of a write the owner's review shows.
@@ -183,25 +194,27 @@ impl ConversationService {
         change: DirectoryChange,
         paired: bool,
         target: DirectoryTarget,
-    ) -> Result<i64, String> {
-        let (directory, files) = self.directory()?;
+    ) -> Result<i64, FolderGrantError> {
+        let (directory, files) = self
+            .directory()
+            .map_err(|_| FolderGrantError::NotRecorded)?;
         let subject = receiver_subject(receiver)?;
         let grant = DirectoryCapabilities::new(&capabilities)
             .and_then(|capabilities| DirectoryGrant::new(capabilities, Vec::new()))
-            .map_err(|_| "invalid_request".to_owned())?;
+            .map_err(|_| FolderGrantError::Invalid)?;
         let actor = ActionContext::new(&change.initiator, &change.surface, &change.request)
-            .map_err(|_| "invalid_request".to_owned())?;
+            .map_err(|_| FolderGrantError::Invalid)?;
         let revision = nessa_telemetry::blocking(move || {
             manage(&directory, &subject, "share", paired, target, &change)?;
-            let folder = files.folder(&path).map_err(code)?;
+            let folder = files.folder(&path).map_err(FolderGrantError::Unusable)?;
             let resource = DirectoryResource::from_canonical(LOCAL_ENVIRONMENT.into(), folder)
-                .map_err(|_| "invalid_request".to_owned())?;
+                .map_err(|_| FolderGrantError::Invalid)?;
             directory
                 .share(&subject, &resource, &grant, &change)
-                .map_err(store_code)
+                .map_err(FolderGrantError::from)
         })
         .await
-        .map_err(|_| "directory_unavailable".to_owned())??;
+        .map_err(|_| FolderGrantError::Unavailable)??;
         self.stop_unkept_turns(receiver, &actor).await;
         Ok(revision)
     }
@@ -249,15 +262,19 @@ impl ConversationService {
         change: DirectoryChange,
         paired: bool,
         target: DirectoryTarget,
-    ) -> Result<Option<i64>, String> {
-        let (directory, _) = self.directory()?;
+    ) -> Result<Option<i64>, FolderGrantError> {
+        let (directory, _) = self
+            .directory()
+            .map_err(|_| FolderGrantError::NotRecorded)?;
         let subject = receiver_subject(receiver)?;
         nessa_telemetry::blocking(move || {
             manage(&directory, &subject, "revoke", paired, target, &change)?;
-            directory.revoke(&subject, &change).map_err(store_code)
+            directory
+                .revoke(&subject, &change)
+                .map_err(FolderGrantError::from)
         })
         .await
-        .map_err(|_| "directory_unavailable".to_owned())?
+        .map_err(|_| FolderGrantError::Unavailable)?
     }
 
     /// Every receiver that holds or held a folder, when the folder policy
@@ -266,21 +283,23 @@ impl ConversationService {
         &self,
         change: DirectoryChange,
         paired: bool,
-    ) -> Result<Vec<(DirectorySubject, DirectoryConstraint)>, String> {
-        let (directory, _) = self.directory()?;
+    ) -> Result<Vec<(DirectorySubject, DirectoryConstraint)>, FolderGrantError> {
+        let (directory, _) = self
+            .directory()
+            .map_err(|_| FolderGrantError::NotRecorded)?;
         let caller =
             DirectorySubject::new(DirectorySubjectKind::Principal, change.initiator.clone())
-                .map_err(|_| "invalid_request".to_owned())?;
+                .map_err(|_| FolderGrantError::Invalid)?;
         let anyone = DirectoryTarget {
             owned: false,
             active: false,
         };
         nessa_telemetry::blocking(move || {
             manage(&directory, &caller, "list", paired, anyone, &change)?;
-            directory.list().map_err(store_code)
+            directory.list().map_err(FolderGrantError::from)
         })
         .await
-        .map_err(|_| "directory_unavailable".to_owned())?
+        .map_err(|_| FolderGrantError::Unavailable)?
     }
 
     /// Run `request` for the subject whose running turn in `source` made

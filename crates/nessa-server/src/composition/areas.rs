@@ -5,7 +5,7 @@ use nessa_auth::application::group_admin::OwnerWorkStores;
 use nessa_auth::application::org_publication::OrganizationRegistry;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{CredentialId, PrincipalId};
-use nessa_conversation::application::ConversationService;
+use nessa_conversation::application::{ConversationCaller, ConversationService};
 use nessa_device_pairing::tunnel::application::{DeviceTunnelSecrets, SecretRevocation};
 use nessa_gateway::browser_session::application::{LoginCodeRefusal, LoginCodes};
 use nessa_gateway::browser_session::domain::value_objects::LoginGrant;
@@ -13,14 +13,16 @@ use nessa_gateway::browser_session::entrypoint::new_login_code;
 use nessa_gateway::guest_bridge::application::{DialRefusal, GuestBridges};
 use nessa_gateway::live_docs::DocHub;
 use nessa_gateway::product::visitor::VisitorRuntime;
-use nessa_gateway::product::{bridge_path, ProductRouteState, ServiceLinks};
-use nessa_gateway_frame::Routes;
+use nessa_gateway::product::{bridge_path, wire_summary, ProductRouteState, ServiceLinks};
+use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_people::{
-    AttestArea, BrowserLoginCodes, CredentialsArea, EnterpriseArea, GatewayProver, GroupsArea,
-    GuestVisits, LinkingArea, MintedCode, NotMinted, OrgAttest, OrgLinkKeeper, OrgPolicyArea,
-    OwnersArea, PeopleArea, Roster, RuleFollower, StillKept, ThisGateway, TunnelSecrets,
-    VisitRefusal, WhoReaches, Withdrawn,
+    AttestArea, BrowserLoginCodes, CredentialsArea, EnterpriseArea, EnterpriseOffers, FoldersArea,
+    GatewayProver, GroupsArea, GuestVisits, LinkingArea, MintedCode, NotMinted, NotShared,
+    OrgAttest, OrgLinkKeeper, OrgPolicyArea, OwnersArea, PeopleArea, Roster, RuleFollower,
+    SharedChats, SharingArea, StillKept, ThisGateway, TunnelSecrets, VisitRefusal, WhoReaches,
+    Withdrawn,
 };
+use nessa_protocol::product::generated::ShareChatsResult;
 
 pub(super) fn people(
     product: &ProductRouteState,
@@ -29,6 +31,7 @@ pub(super) fn people(
     registry: Arc<dyn OrganizationRegistry>,
     attest: Option<OrgAttest>,
     prover: Option<Arc<dyn GatewayProver>>,
+    offers: Option<Arc<EnterpriseOffers>>,
 ) -> Option<Routes> {
     let groups = product.accounts.groups.clone()?;
     let people = product.accounts.people.clone()?;
@@ -64,29 +67,44 @@ pub(super) fn people(
     });
     let service = product.conversation.service.clone();
     let guests = product.accounts.guests.as_ref();
-    let linking = LinkingArea {
-        links: service
-            .clone()
-            .map(|service| service as Arc<dyn OrgLinkKeeper>),
-        this_gateway: guests.zip(prover).map(|(guests, prover)| ThisGateway {
-            key: guests.this_gateway,
-            prover,
-            guests: guests.roster.clone(),
-        }),
-        visits: product
-            .accounts
-            .bridges
-            .clone()
-            .zip(service)
-            .map(|(bridges, service)| {
-                Arc::new(Bridges { bridges, service }) as Arc<dyn GuestVisits>
+    let linking =
+        LinkingArea {
+            links: service
+                .clone()
+                .map(|service| service as Arc<dyn OrgLinkKeeper>),
+            this_gateway: guests.zip(prover).map(|(guests, prover)| ThisGateway {
+                key: guests.this_gateway,
+                prover,
+                guests: guests.roster.clone(),
             }),
+            visits: product.accounts.bridges.clone().zip(service.clone()).map(
+                |(bridges, service)| Arc::new(Bridges { bridges, service }) as Arc<dyn GuestVisits>,
+            ),
+            clock: product.clock.clone(),
+        };
+    let sharing = SharingArea {
+        shares: service
+            .clone()
+            .map(|service| service as Arc<dyn WorkShares>),
+        chats: service
+            .clone()
+            .map(|service| Arc::new(ProjectChats(service)) as Arc<dyn SharedChats>),
+        groups: groups.groups.clone(),
+        admission: product.accounts.group_admission.clone(),
+        offers,
         clock: product.clock.clone(),
+    };
+    let read = product.reads.passive_read.as_ref();
+    let folders = FoldersArea {
+        grants: service.map(|service| service as Arc<dyn FolderGrants>),
+        devices: read.map(|(devices, _, _)| devices.clone()),
     };
     let own = groups.routes().join(owners.routes()).join(people.routes());
     let own = own.join(enterprise.routes()).join(org_policy.routes());
     let own = own.join(linking.routes());
     let own = own.join(credentials(product));
+    let own = own.join(sharing.routes());
+    let own = own.join(folders.routes());
     Some(own.join(attest.map_or_else(Routes::new, AttestArea::routes)))
 }
 
@@ -106,6 +124,31 @@ pub(super) fn credentials(product: &ProductRouteState) -> Routes {
         clock: product.clock.clone(),
     };
     area.routes()
+}
+
+pub(super) fn offers(product: &ProductRouteState) -> Option<Arc<EnterpriseOffers>> {
+    let linked = product.accounts.enterprise.clone()?;
+    let visitors = product.accounts.visitor.as_ref()?;
+    let (ledger, policy) = (visitors.offers.clone(), visitors.policy.clone());
+    Some(Arc::new(EnterpriseOffers::new(linked, ledger, policy)))
+}
+
+struct ProjectChats(Arc<ConversationService>);
+
+#[async_trait]
+impl SharedChats for ProjectChats {
+    async fn in_project(
+        &self,
+        caller: &Caller,
+        project: &str,
+    ) -> Result<ShareChatsResult, NotShared> {
+        let by = ConversationCaller::signed_in(caller.session(), caller.frame().to_owned());
+        let read = self.0.shared_chats(&by, project).await?;
+        Ok(ShareChatsResult {
+            chats: read.chats.into_iter().map(wire_summary).collect(),
+            complete: read.complete,
+        })
+    }
 }
 
 struct LiveDocuments(Option<DocHub>);

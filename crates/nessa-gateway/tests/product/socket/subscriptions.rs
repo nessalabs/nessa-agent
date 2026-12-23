@@ -6082,7 +6082,7 @@ async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {
         SqliteDirectoryGrants,
     };
     use std::os::unix::fs::PermissionsExt;
-    let fixture = SubscriptionFixture::new()
+    let mut fixture = SubscriptionFixture::new()
         .await
         .with_devices(Devices::new(&[
             ("phone", "phone-receiver", "principal", true),
@@ -6110,6 +6110,12 @@ async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {
         )),
         Arc::new(LocalDirectoryFiles),
     );
+    let devices = fixture.state.reads.passive_read.as_ref();
+    let folders = nessa_gateway_people::FoldersArea {
+        grants: Some(fixture.service.clone()),
+        devices: devices.map(|(devices, _, _)| devices.clone()),
+    };
+    fixture.state = fixture.state.with_areas(folders.routes());
     let folder = TempDir::new().unwrap();
     let canonical = std::fs::canonicalize(folder.path()).unwrap();
     let share = |credential: &str, path: &str| {

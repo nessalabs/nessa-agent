@@ -3897,7 +3897,6 @@
   ],
   "secondChecks": {
     "guest_bridge_route.rs": { "owner.surface": "window.own" },
-    "shares.rs": { "owner.surface": "window.own" },
     "second_right.rs": { "owner.surface": "window.own" },
     "webhook_reset.rs": { "conversation.read": "sessions.history" },
     "page_builds.rs": { "artifacts.change": "artifacts.change" },
@@ -5228,6 +5227,14 @@
       "org_policy_capacity": "organization_policy_limit_reached"
     },
     "EnterpriseAdminErrorCode": { "revision_conflict": "revision_moved" },
+    "FolderGrantErrorCode": {
+      "directory_unavailable": "unavailable",
+      "not_a_file": "not_a_folder",
+      "not_found": "path_not_found",
+      "request_conflict": "request_reused",
+      "share_target_not_paired": "device_not_paired",
+      "unsupported": "folder_not_supported"
+    },
     "ShareErrorCode": {
       "share_changed": "revision_moved",
       "share_capacity": "share_limit_reached",

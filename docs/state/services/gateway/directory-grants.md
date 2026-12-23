@@ -18,7 +18,7 @@ sources:
   - "crates/nessa-conversation/src/application/app_reviews.rs"
   - "crates/nessa-conversation-stores/src/infrastructure/directory_files.rs"
   - "crates/nessa-conversation/src/application/service/directory_tools.rs"
-  - "crates/nessa-gateway/src/product/directory.rs"
+  - "crates/nessa-gateway-people/src/folders/mod.rs"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/DirectoryGrant.tla

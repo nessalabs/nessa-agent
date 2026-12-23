@@ -1321,13 +1321,25 @@ export interface ProductMethods {
     params: Omit<DirectoryShareParams, "requestId">
     result: DirectoryShareResult
     requestId: true
+    errors:
+      | "directory_unavailable"
+      | "not_a_file"
+      | "not_found"
+      | "request_conflict"
+      | "share_target_not_paired"
+      | "unsupported"
   }
   "directory.revoke": {
     params: Omit<DirectoryRevokeParams, "requestId">
     result: DirectoryRevokeResult
     requestId: true
+    errors: "directory_unavailable" | "request_conflict" | "share_target_not_paired"
   }
-  "directory.grants": { params: DirectoryGrantsParams; result: DirectoryGrantsResult }
+  "directory.grants": {
+    params: DirectoryGrantsParams
+    result: DirectoryGrantsResult
+    errors: "directory_unavailable"
+  }
   "conversation.permissionRules": {
     params: ConversationPermissionRulesParams
     result: ConversationPermissionRulesResult
@@ -1556,16 +1568,39 @@ export interface ProductMethods {
     params: Omit<ShareGrantParams, "requestId">
     result: ShareChangeResult
     requestId: true
+    errors:
+      | "share_not_found"
+      | "share_subject_not_found"
+      | "share_changed"
+      | "share_capacity"
+      | "share_store_unavailable"
   }
   "share.revoke": {
     params: Omit<ShareRevokeParams, "requestId">
     result: ShareChangeResult
     requestId: true
+    errors: "share_not_found" | "share_changed" | "share_store_unavailable"
   }
-  "share.list": { params: ShareListParams; result: ShareListResult }
-  "share.received": { params: ShareReceivedParams; result: ShareReceivedResult }
-  "share.chats": { params: ShareChatsParams; result: ShareChatsResult }
-  "share.candidates": { params: ShareCandidatesParams; result: ShareCandidatesResult }
+  "share.list": {
+    params: ShareListParams
+    result: ShareListResult
+    errors: "share_not_found" | "share_store_unavailable"
+  }
+  "share.received": {
+    params: ShareReceivedParams
+    result: ShareReceivedResult
+    errors: "share_store_unavailable"
+  }
+  "share.chats": {
+    params: ShareChatsParams
+    result: ShareChatsResult
+    errors: "share_store_unavailable"
+  }
+  "share.candidates": {
+    params: ShareCandidatesParams
+    result: ShareCandidatesResult
+    errors: "share_store_unavailable"
+  }
   "org.keys": { params: Record<string, never>; result: OrgKeysResult; errors: never }
   "org.attestGateway": {
     params: OrgAttestGatewayParams

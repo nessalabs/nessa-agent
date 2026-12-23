@@ -5151,10 +5151,13 @@ dependencies = [
  "nessa-local-storage",
  "nessa-product-values",
  "nessa-protocol",
+ "nessa-session-view",
+ "nessa-timer",
  "nessa-types",
  "serde_json",
  "tempfile",
  "tokio",
+ "tracing",
  "uuid",
  "zeroize",
 ]

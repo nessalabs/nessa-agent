@@ -72,6 +72,7 @@ export const methodErrorEnums = {
   EnterpriseLeaveErrorCode: ["enterprise.leave"],
   EnterpriseJoinErrorCode: enterpriseInviteMethods,
   EnterpriseAdminErrorCode: enterpriseAdminMethods,
+  FolderGrantErrorCode: ["directory.share", "directory.revoke", "directory.grants"],
   FollowErrorCode: ["agents.follow", "artifact.follow", "issue.follow"],
   GithubErrorCode: ["github."],
   GroupErrorCode: ["group."],

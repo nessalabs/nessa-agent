@@ -14,8 +14,12 @@ nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-host-core = { path = "../nessa-host-core" }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-protocol = { path = "../nessa-protocol" }
+nessa-session-view = { path = "../nessa-session-view" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 async-trait = "0.1"
 serde_json = "1"
+tokio = { version = "1", features = ["macros", "sync"] }
+tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]

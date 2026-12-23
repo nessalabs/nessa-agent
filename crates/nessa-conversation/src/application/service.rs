@@ -161,7 +161,7 @@ pub use channels::{
     PlacedChannel, SeedChunk, SeedState,
 };
 pub use directory_tools::{
-    DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES,
+    DirectoryToolAnswer, DirectoryToolRequest, FolderGrantError, MAX_DIRECTORY_LIST_ENTRIES,
     MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
 };
 use futures_util::{future::join_all, FutureExt};

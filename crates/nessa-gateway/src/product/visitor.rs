@@ -36,8 +36,6 @@ pub struct VisitorRuntime {
     pub policy: Arc<dyn VisitorPolicyEvaluator>,
     pub origin: String,
     pub statement_signer: Arc<dyn StatementSigner>,
-    pub offer_sync: tokio::sync::Mutex<()>,
-    pub offer_reconcile_wake: tokio::sync::Notify,
 }
 
 #[derive(Deserialize)]
@@ -521,9 +519,6 @@ pub(super) async fn shared_answer(
     let answer = match way_in::standing(state, identity, &frame).await {
         Err(code) => nothing_done(&frame.id, code),
         Ok(initiation) => match method.as_str() {
-            "share.received" | "share.chats" => {
-                super::shares::dispatch(state, identity, frame).await
-            }
             "artifact.read" => super::attachment::dispatch_read(state, identity, frame).await,
             _ => super::conversation::dispatch_from(state, identity, frame, initiation, None).await,
         },
@@ -1178,8 +1173,6 @@ mod tests {
             policy: visitor_policy,
             origin: "https://a.example".to_owned(),
             statement_signer,
-            offer_sync: tokio::sync::Mutex::new(()),
-            offer_reconcile_wake: tokio::sync::Notify::new(),
         }));
         (dir, state, session)
     }

@@ -15,11 +15,6 @@ impl ErrorCode for UnlistedCode {
         self.0
     }
 }
-impl ErrorCode for dto::ShareErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
 impl ErrorCode for dto::ChangesErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
@@ -582,6 +577,56 @@ impl ErrorCode for FollowsStopError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectoryShareError {
+    DirectoryUnavailable,
+    NotAFile,
+    NotFound,
+    RequestConflict,
+    ShareTargetNotPaired,
+    Unsupported,
+}
+impl ErrorCode for DirectoryShareError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::DirectoryUnavailable => "directory_unavailable",
+            Self::NotAFile => "not_a_file",
+            Self::NotFound => "not_found",
+            Self::RequestConflict => "request_conflict",
+            Self::ShareTargetNotPaired => "share_target_not_paired",
+            Self::Unsupported => "unsupported",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectoryRevokeError {
+    DirectoryUnavailable,
+    RequestConflict,
+    ShareTargetNotPaired,
+}
+impl ErrorCode for DirectoryRevokeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::DirectoryUnavailable => "directory_unavailable",
+            Self::RequestConflict => "request_conflict",
+            Self::ShareTargetNotPaired => "share_target_not_paired",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectoryGrantsError {
+    DirectoryUnavailable,
+}
+impl ErrorCode for DirectoryGrantsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::DirectoryUnavailable => "directory_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OwnerChoicesError {}
 impl ErrorCode for OwnerChoicesError {
     fn code(&self) -> &'static str {
@@ -607,6 +652,92 @@ impl ErrorCode for IssueFollowError {
         match *self {
             Self::FollowLimitReached => "follow_limit_reached",
             Self::IssueNotPermitted => "issue_not_permitted",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareGrantError {
+    ShareNotFound,
+    ShareSubjectNotFound,
+    ShareChanged,
+    ShareCapacity,
+    ShareStoreUnavailable,
+}
+impl ErrorCode for ShareGrantError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ShareNotFound => "share_not_found",
+            Self::ShareSubjectNotFound => "share_subject_not_found",
+            Self::ShareChanged => "share_changed",
+            Self::ShareCapacity => "share_capacity",
+            Self::ShareStoreUnavailable => "share_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareRevokeError {
+    ShareNotFound,
+    ShareChanged,
+    ShareStoreUnavailable,
+}
+impl ErrorCode for ShareRevokeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ShareNotFound => "share_not_found",
+            Self::ShareChanged => "share_changed",
+            Self::ShareStoreUnavailable => "share_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareListError {
+    ShareNotFound,
+    ShareStoreUnavailable,
+}
+impl ErrorCode for ShareListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ShareNotFound => "share_not_found",
+            Self::ShareStoreUnavailable => "share_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareReceivedError {
+    ShareStoreUnavailable,
+}
+impl ErrorCode for ShareReceivedError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ShareStoreUnavailable => "share_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareChatsError {
+    ShareStoreUnavailable,
+}
+impl ErrorCode for ShareChatsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ShareStoreUnavailable => "share_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareCandidatesError {
+    ShareStoreUnavailable,
+}
+impl ErrorCode for ShareCandidatesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ShareStoreUnavailable => "share_store_unavailable",
         }
     }
 }
@@ -3447,7 +3578,7 @@ impl Method for DirectoryShare {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::DirectoryShareParams;
     type Answer = dto::DirectoryShareResult;
-    type Error = UnlistedCode;
+    type Error = DirectoryShareError;
 }
 pub struct DirectoryRevoke;
 impl Method for DirectoryRevoke {
@@ -3458,7 +3589,7 @@ impl Method for DirectoryRevoke {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::DirectoryRevokeParams;
     type Answer = dto::DirectoryRevokeResult;
-    type Error = UnlistedCode;
+    type Error = DirectoryRevokeError;
 }
 pub struct DirectoryGrants;
 impl Method for DirectoryGrants {
@@ -3469,7 +3600,7 @@ impl Method for DirectoryGrants {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::DirectoryGrantsParams;
     type Answer = dto::DirectoryGrantsResult;
-    type Error = UnlistedCode;
+    type Error = DirectoryGrantsError;
 }
 pub struct ConversationPermissionRules;
 impl Method for ConversationPermissionRules {
@@ -4735,7 +4866,7 @@ impl Method for ShareGrant {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ShareGrantParams;
     type Answer = dto::ShareChangeResult;
-    type Error = dto::ShareErrorCode;
+    type Error = ShareGrantError;
 }
 pub struct ShareRevoke;
 impl Method for ShareRevoke {
@@ -4746,7 +4877,7 @@ impl Method for ShareRevoke {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ShareRevokeParams;
     type Answer = dto::ShareChangeResult;
-    type Error = dto::ShareErrorCode;
+    type Error = ShareRevokeError;
 }
 pub struct ShareList;
 impl Method for ShareList {
@@ -4757,7 +4888,7 @@ impl Method for ShareList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ShareListParams;
     type Answer = dto::ShareListResult;
-    type Error = dto::ShareErrorCode;
+    type Error = ShareListError;
 }
 pub struct ShareReceived;
 impl Method for ShareReceived {
@@ -4768,7 +4899,7 @@ impl Method for ShareReceived {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ShareReceivedParams;
     type Answer = dto::ShareReceivedResult;
-    type Error = dto::ShareErrorCode;
+    type Error = ShareReceivedError;
 }
 pub struct ShareChats;
 impl Method for ShareChats {
@@ -4779,7 +4910,7 @@ impl Method for ShareChats {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ShareChatsParams;
     type Answer = dto::ShareChatsResult;
-    type Error = dto::ShareErrorCode;
+    type Error = ShareChatsError;
 }
 pub struct ShareCandidates;
 impl Method for ShareCandidates {
@@ -4790,7 +4921,7 @@ impl Method for ShareCandidates {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ShareCandidatesParams;
     type Answer = dto::ShareCandidatesResult;
-    type Error = dto::ShareErrorCode;
+    type Error = ShareCandidatesError;
 }
 pub struct OrgKeys;
 impl Method for OrgKeys {
