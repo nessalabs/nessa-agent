@@ -436,9 +436,9 @@ not execute another model loop or schedule their individual turns.
 
 | Owner | Responsibility | Proposed location |
 | --- | --- | --- |
-| SDK domain | Parent binding, lifetime identity, legal relationship/close transitions and bounded tree rules | `crates/nessa-sdk/src/domain/agent_execution/subagents/` |
-| SDK application | Spawn supervision, ownership persistence, admission ordering, recursive close and recovery through ports | `crates/nessa-sdk/src/application/agent_execution/subagents/` |
-| SDK infrastructure | Ownership records and leases using the shared SQLite runtime | Feature child under `crates/nessa-sdk/src/infrastructure/session_storage/` |
+| SDK domain | Parent binding, lifetime identity, legal relationship/close transitions and bounded tree rules | `crates/nessa-agent-domain/src/agent_execution/subagents/` |
+| SDK application | Spawn supervision, ownership persistence, admission ordering, recursive close and recovery through ports | `crates/nessa-agent-engine/src/agent_execution/subagents/` |
+| SDK infrastructure | Ownership records and leases using the shared SQLite runtime | Feature child under `crates/nessa-session-store/src/` |
 | Agent lifecycle | Individual invocation, controls and provider cleanup; common stop transition used by tree closure | Existing `application/agent_execution/agents/` |
 | Gateway conversation | Current access, metadata, configuration selection and product mapping of SDK relationships | Existing `crates/nessa-conversation/src/` layers |
 | Product protocol/client | Current typed command/read shapes and generated vocabulary | `protocol/product/v1.json`, `nessa-protocol`, `packages/nessa-client` |

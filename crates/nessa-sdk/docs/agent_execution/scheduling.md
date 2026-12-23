@@ -439,7 +439,7 @@ current model again.
 | Exact saved steering retry / changed same-ID request | Original receipt / `SubmissionConflict`, before either current-model check | Native injected retry remains identical with zero additional native calls or admission writes |
 | Operation-selected native binding crosses adapter validation | The same selected capabilities pass through ProviderSession, backend preflight and the ACP steering command/worker; model-dependent profile checks use that supplied binding, while frame and negotiated checks remain intact | Model-aware custom backend plus actual ACP transport: unequal A/B output ceilings with NextTurn native A, SubsequentResponses native B and queued B. The fixture records both native delivery and successor prompts before shutdown; explicit retirement after a refused before-probe confirms cleanup and retains the transport-closed active receipt. Actual before: both NextTurn output cases refused with InvalidInput while both SubsequentResponses cases passed. Fixed ACP four and model-aware public ten pass. Independently substituting backend B or worker B reproduces two failures with two positive counterparts, and each exact restoration passes all four |
 
-The public regressions in `tests/application/agent_execution/agents/models/steering.rs`
+The public regressions in `nessa-agent-engine/tests/application/agent_execution/agents/models/steering.rs`
 cover these cases, including exact injected retries and conflicting identities.
 The before implementation failed four cases while six positive counterparts
 passed; the corrected ten-case matrix passes. Omitting the routing choice,
@@ -547,11 +547,11 @@ reconstruction never replays it by itself; the host resumes what is owed
 
 ## Review and regression evidence
 
-- [Domain ordering and bounds](../../tests/domain/agent_execution/scheduling.rs).
-- [Application concurrency and evidence](../../tests/application/agent_execution/scheduling.rs).
-- [Idempotent retries and receipt failures](../../tests/application/agent_execution/scheduling/retries.rs).
-- [ACP native steering](../../tests/infrastructure/acp/contracts/steering.rs).
-- [Storage mapping](../../src/infrastructure/session_storage/snapshot/scheduling.rs).
+- [Domain ordering and bounds](../../../nessa-agent-domain/tests/domain/agent_execution/scheduling.rs).
+- [Application concurrency and evidence](../../../nessa-agent-engine/tests/application/agent_execution/scheduling.rs).
+- [Idempotent retries and receipt failures](../../../nessa-agent-engine/tests/application/agent_execution/scheduling/retries.rs).
+- [ACP native steering](../../../nessa-acp/tests/acp/contracts/steering.rs).
+- [Storage mapping](../../../nessa-session-store/src/snapshot/scheduling.rs).
 
 Tests use deterministic gates and test-only ACP handlers, without model calls.
 

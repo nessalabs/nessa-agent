@@ -10,10 +10,10 @@ summary: "One restarted queued/running source with no result or live process
 parent: sdk
 sourceRevision: "719dfce93892e09dcb95e86a060b6d2f42c8f3cc"
 sources:
-  - crates/nessa-sdk/src/application/agent_execution/agents/resumption.rs
-  - crates/nessa-sdk/src/application/agent_execution/agents/scheduling.rs
-  - crates/nessa-sdk/tests/application/agent_execution/agents/conformance/resumption.rs
-  - crates/nessa-sdk/tests/application/agent_execution/agents/conformance/resumption/canonical_admission.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/resumption.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/scheduling.rs
+  - crates/nessa-agent-engine/tests/application/agent_execution/agents/conformance/resumption.rs
+  - crates/nessa-agent-engine/tests/application/agent_execution/agents/conformance/resumption/canonical_admission.rs
   - docs/adr/done/1034-finish-a-captured-stop-after-restart.md
 model:
   spec: tla/services/sdk/StopRecovery.tla

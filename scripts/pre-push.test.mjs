@@ -183,6 +183,7 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
     "pre-push.mjs",
     "pre-push-reaper.py",
     "check-changed.mjs",
+    "sdk-crates.mjs",
     "push-plan.mjs",
     "check-frontend-inputs.mjs",
     "documentation-only.mjs",

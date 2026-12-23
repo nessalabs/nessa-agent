@@ -15,7 +15,7 @@ sources:
   - "packages/nessa-client/src/presentation/conversation-api.ts"
   - "crates/nessa-gateway/src/product/conversation.rs"
   - "crates/nessa-conversation/src/application/service.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/agents/submissions.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/agents/submissions.rs"
   - "src/panel/ui/use-composer.test.ts"
   - "src/panel/ui/use-composer-ordering.test.tsx"
   - "src/panel/application/composer-expansion.test.ts"

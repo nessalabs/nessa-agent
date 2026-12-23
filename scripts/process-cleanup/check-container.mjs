@@ -9,11 +9,11 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 const here = dirname(fileURLToPath(import.meta.url))
 export const scenarios = [
   {
-    test: "infrastructure::process::tests::private_directory_is_removed_only_after_process_cleanup_is_confirmed",
+    test: "process::tests::private_directory_is_removed_only_after_process_cleanup_is_confirmed",
     directory: true,
   },
   {
-    test: "infrastructure::acp::tests::contracts::shutdown::force_closes_a_term_resistant_parent_and_reaps_its_child",
+    test: "tests::contracts::shutdown::force_closes_a_term_resistant_parent_and_reaps_its_child",
     directory: false,
   },
 ].flatMap((scenario) => [false, true].map((init) => ({ ...scenario, init })))
@@ -298,11 +298,11 @@ export async function runScenario(options, scenario, run = docker) {
         "--tmpfs",
         "/tmp:rw,nosuid,nodev",
         "--mount",
-        `type=bind,src=${options.binary},dst=/probe/nessa-sdk-tests,readonly`,
+        `type=bind,src=${options.binary},dst=/probe/nessa-acp-tests,readonly`,
         "--mount",
         `type=bind,src=${here}/container-init.py,dst=/probe/container-init.py,readonly`,
         "--mount",
-        `type=bind,src=${options.fixture},dst=${options.manifest}/tests/infrastructure/acp/contracts/fixtures,readonly`,
+        `type=bind,src=${options.fixture},dst=${options.manifest}/tests/acp/contracts/fixtures,readonly`,
         options.image,
         scenario.test,
       ],
@@ -351,7 +351,7 @@ export async function checkContainers(args, run = docker, persist = writeFile) {
   }
   const binary = await realpath(binaryInput)
   if (!(await stat(binary)).isFile()) throw new Error("Binary must be a file")
-  const fixture = resolve(manifest, "tests/infrastructure/acp/contracts/fixtures")
+  const fixture = resolve(manifest, "tests/acp/contracts/fixtures")
   await stat(resolve(fixture, "claude_acp_test_handler.py"))
   await mkdir(evidence, { recursive: true })
   const controller = new AbortController()

@@ -25,10 +25,10 @@ sources:
   - crates/nessa-conversation/src/application/service/agent_tools.rs
   - crates/nessa-conversation/src/infrastructure/store.rs
   - crates/nessa-conversation/tests/conversation/mutation_commands.rs
-  - crates/nessa-sdk/src/application/agent_execution/commands/mutation.rs
-  - crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs
-  - crates/nessa-sdk/src/application/agent_execution/sessions/storage.rs
-  - crates/nessa-sdk/src/application/agent_execution/agents/scheduling.rs
+  - crates/nessa-agent-engine/src/agent_execution/commands/mutation.rs
+  - crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs
+  - crates/nessa-agent-engine/src/agent_execution/sessions/storage.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/scheduling.rs
   - crates/nessa-protocol/src/conversation/domain/conversation_summary.rs
 diagramLinks: {}
 model:

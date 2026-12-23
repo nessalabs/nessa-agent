@@ -10,8 +10,8 @@ summary: Opening gives an agent that takes messages before its program runs.
 sources:
   - docs/state/tla/services/sdk/AgentStartAndDrop.tla
   - design/features/agents/agent-api.md
-  - crates/nessa-sdk/src/application/agent_execution/agents/agent.rs
-  - crates/nessa-sdk/src/application/agent_execution/agents/lifecycle.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/agent.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/lifecycle.rs
 diagramLinks: {}
 model:
   spec: tla/services/sdk/AgentStartAndDrop.tla

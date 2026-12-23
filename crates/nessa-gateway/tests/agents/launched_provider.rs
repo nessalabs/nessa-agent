@@ -68,7 +68,7 @@ fn model_request(root: &Path, provider: &str, model_id: &str) -> BindingRequest 
         image: false,
         audio: false,
     };
-    let model = ModelMetadata::from_dto(
+    let model = ModelMetadataDto::into_metadata(
         ModelMetadataDto {
             provider: provider.into(),
             model_id: model_id.into(),
@@ -329,9 +329,8 @@ async fn an_unused_kept_credential_context_reopens_without_native_history() {
         failure: None,
     });
     let template = fixture_request(root.path());
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(
-        "../nessa-sdk/tests/infrastructure/acp/contracts/fixtures/claude_acp_test_handler.py",
-    );
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../nessa-acp/tests/acp/contracts/fixtures/claude_acp_test_handler.py");
     assert!(fixture.is_file(), "the shared SDK ACP fixture is present");
     let mut config = template.config.clone();
     config.executable = ExecutableUseSnapshot::unmanaged("/usr/bin/python3".into());
@@ -573,9 +572,8 @@ fn recording_gate(refuse: bool) -> Arc<RecordingGate> {
 
 fn gated_fixture(root: &Path, gate: Arc<RecordingGate>) -> Arc<LaunchedProvider> {
     let template = fixture_request(root);
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(
-        "../nessa-sdk/tests/infrastructure/acp/contracts/fixtures/claude_acp_test_handler.py",
-    );
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../nessa-acp/tests/acp/contracts/fixtures/claude_acp_test_handler.py");
     let mut config = template.config.clone();
     config.executable = ExecutableUseSnapshot::unmanaged("/usr/bin/python3".into());
     config.arguments = vec![fixture.into_os_string(), "system-prompt".into()];

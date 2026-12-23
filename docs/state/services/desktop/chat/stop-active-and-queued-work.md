@@ -10,7 +10,7 @@ sources:
   - "src/panel/ui/app.tsx"
   - "src/conversation/adapters/store/slice.ts"
   - "crates/nessa-conversation/src/application/service.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/agents/lifecycle.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/agents/lifecycle.rs"
   - "crates/nessa-conversation/src/application/service/mutation.rs"
   - "crates/nessa-conversation/src/application/service/parent_stop.rs"
   - "crates/nessa-conversation/src/application/service/thread_report_admission.rs"

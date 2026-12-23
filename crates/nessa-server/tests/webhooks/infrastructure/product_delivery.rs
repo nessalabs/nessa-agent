@@ -3,7 +3,7 @@ use super::*;
 use crate::conversation::{
     application::{
         PrincipalRecordReadSource, PrincipalRecordScope, RecordReadError, RecordReadFuture,
-        RecordReadLease, RecordReadOperation, RecordReadResponse,
+        RecordReadLease, RecordReadOperation, RecordReadResponse, ShareGrants,
     },
     infrastructure::NessaRecordReadSource,
 };
@@ -240,7 +240,8 @@ async fn mount(f: &Harness, http: Arc<dyn WebhookHttp>) -> Arc<RecordStorage> {
     ));
     f.runtime
         .start_delivery(DeliveryDependencies {
-            metadata: f.grants.clone(),
+            grants: f.grants.clone(),
+            conversations: f.grants.clone(),
             source,
             policy: Arc::new(CedarConversationAccessPolicy::new().unwrap()),
             capacity: f.state.admission.record_reads().clone(),
@@ -515,7 +516,8 @@ async fn a_preparing_source_pauses_without_failing_the_shared_command_owner_or_s
     let entered = Arc::new(Notify::new());
     f.runtime
         .start_delivery(DeliveryDependencies {
-            metadata: f.grants.clone(),
+            grants: f.grants.clone(),
+            conversations: f.grants.clone(),
             source: Arc::new(PreparingSource(entered.clone())),
             policy: Arc::new(CedarConversationAccessPolicy::new().unwrap()),
             capacity: f.state.admission.record_reads().clone(),
@@ -789,7 +791,8 @@ async fn cold_runtime(root: &std::path::Path, now: u64, http: Arc<dyn WebhookHtt
     ));
     restored
         .start_delivery(DeliveryDependencies {
-            metadata,
+            grants: metadata.clone(),
+            conversations: metadata,
             source,
             policy,
             capacity: Arc::new(Semaphore::new(1)),

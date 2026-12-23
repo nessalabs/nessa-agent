@@ -12,9 +12,9 @@ summary: "Opening a used chat asks the agent to resume its saved session. An
   session. The first turn in a new session is given the chat's earlier turns."
 parent: sdk
 sources:
-  - crates/nessa-sdk/src/infrastructure/acp/executions/worker.rs
-  - crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs
-  - crates/nessa-sdk/src/application/agent_execution/sessions/handoffs.rs
+  - crates/nessa-acp/src/executions/worker.rs
+  - crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs
+  - crates/nessa-agent-engine/src/agent_execution/sessions/handoffs.rs
   - crates/nessa-conversation/src/application/service/handoffs.rs
 diagramLinks: {}
 model:

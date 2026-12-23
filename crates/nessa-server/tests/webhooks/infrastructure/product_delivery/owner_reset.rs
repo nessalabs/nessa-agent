@@ -171,7 +171,8 @@ async fn mount_paused(
     });
     f.runtime
         .start_delivery(DeliveryDependencies {
-            metadata: f.grants.clone(),
+            grants: f.grants.clone(),
+            conversations: f.grants.clone(),
             source: source.clone(),
             policy: Arc::new(CedarConversationAccessPolicy::new().unwrap()),
             capacity: f.state.admission.record_reads().clone(),
@@ -373,7 +374,8 @@ async fn actual_head_page_replacement_pauses_then_freezes_and_requires_owner_res
     });
     f.runtime
         .start_delivery(DeliveryDependencies {
-            metadata: f.grants.clone(),
+            grants: f.grants.clone(),
+            conversations: f.grants.clone(),
             source: source.clone(),
             policy: Arc::new(CedarConversationAccessPolicy::new().unwrap()),
             capacity: f.state.admission.record_reads().clone(),

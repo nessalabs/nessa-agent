@@ -306,7 +306,7 @@ panicked. Tokio also drops the wakers it has not reached yet when one unwinds,
 so other tasks waiting on the same receipt could sleep forever.
 
 **Owner.** One primitive, `contain_caller_wake` in
-`application/agent_execution/caller_wake.rs`, owns caller-waker faults. A
+`nessa-agent-engine/src/agent_execution/caller_wake.rs`, owns caller-waker faults. A
 public wait passes it the caller's waker and its own identity. It polls the
 wait with a waker of its own, which calls the caller's waker inside
 `catch_unwind`. A panic is logged with the wait's identity and goes no further. A
@@ -375,7 +375,7 @@ of the healthy waiter and exactly one physical close.
 | `OwnershipCoordinator::spawn` | The coordinator's admitted spawn worker, via its retained result watch | Caller loss leaves the admitted worker running. Its terminal result remains cached for joined and identical retries; a factory poll fault returns `OwnershipFailure::Startup(PortFailure::Uncertain)` without a second factory call | `subagents::supervision::dropped_spawn_caller_and_two_joiners_receive_one_cached_factory_failure` (caller loss and immutable cache); the common waker destructor boundary is exercised by the close fixture below |
 | `OwnershipCoordinator::end_lifetime` | The selected close-generation worker, via its result watch | Cleanup and publication continue independently of the caller. Joined waiters keep that generation's typed result: `OwnershipFailure::Audit(PortFailure::Rejected)` remains their result after a later explicit retry succeeds, without physically closing a released owner again | `subagents::settlement::joined_close_waiters_keep_failed_generation_after_successful_retry_and_caller_loss`; `subagents::effects::panicking_caller_waker_and_payload_do_not_strand_other_close_waiters`; `subagents::effects::panicking_caller_waker_drop_does_not_strand_registered_close_waiters` |
 | SDK-issued `OwnedLifetime::join_descendants` | The selected ownership close-generation publisher | The common caller-waker boundary contains last-waker destruction and forgets its fault payload. Observation and Completion publication finish; healthy joins receive the retained result | `subagents::gate_waiters::panicking_gate_join_waker_drop_is_contained_in_owned_publisher` |
-| `McpServers::open`, `call_tool`, `read_app_resource`; `McpSession::list_tools`, `read_ui_resource` | The connection's reader task, via a oneshot, or `stop`'s watch while it holds the live-session lock | The reader keeps serving the next call. `stop` returns and a later open is `Stopped`; the live-session lock is not poisoned | `caller_wakes` in `tests/infrastructure/mcp/` |
+| `McpServers::open`, `call_tool`, `read_app_resource`; `McpSession::list_tools`, `read_ui_resource` | The connection's reader task, via a oneshot, or `stop`'s watch while it holds the live-session lock | The reader keeps serving the next call. `stop` returns and a later open is `Stopped`; the live-session lock is not poisoned | `caller_wakes` in `nessa-mcp-client/tests/mcp/` |
 | `McpSession::serve` | The connection's reader task, via a oneshot, and then `close`'s process reaper (`child.wait`) when the harness ends | The reader keeps serving a later call on that connection | `panicking_serve_waiter_leaves_the_reader_serving` |
 | `McpSession::close` | The process reaper, via `child.wait` inside `ServerProcess::stop` | A second session's close still finishes | `panicking_close_waiter_does_not_stop_the_process_reaper` |
 | `McpServers::stop` | Tokio's task completion for the close tasks it joins | `stop` returns. Tokio catches a plain `JoinHandle` wake panic and drops the payload outside that catch; a payload whose drop panics stays in the wrapper | `panicking_payload_stop_waiter_does_not_abort_the_runtime`, which runs `double_fault_stop_waiter_child` in a child process. Without the wrapper the child aborts with SIGABRT |
@@ -416,7 +416,7 @@ Not covered:
   task already catches a plain waker panic, so the SQLite worker is not the
   thread that wakes the caller. The cold open of the runtime is the
   `RecordStorage::runtime` row, not a second wrap on these methods.
-  `caller_wakes` in `tests/infrastructure/session_storage/` shows the worker
+  `caller_wakes` in `nessa-session-store/tests/session_storage/` shows the worker
   still answers. A payload whose drop panics is the same Tokio-task exposure
   as a `JoinHandle`, not a second owner of this rule.
 
@@ -829,7 +829,7 @@ conversation's earlier history. A context with admitted work must resume its exa
 native ID; missing native history is a typed provider error. Provider error text
 and missing observations do not authorize reset, and reopening does not replay
 old prompts. The switch and fingerprint-change regressions in
-`tests/infrastructure/acp/contracts/current_context.rs` enforce these distinctions.
+`nessa-acp/tests/acp/contracts/current_context.rs` enforce these distinctions.
 
 SessionManager publishes the native ID and watermark together with a changed
 fingerprint or agent-switch handoff in one semantic save. A fresh context excludes

@@ -18,7 +18,7 @@ sources:
   - crates/nessa-gateway/src/sandbox_runner/mints.rs
   - crates/nessa-server/src/composition/catalog.rs
   - crates/nessa-server/src/composition/egress.rs
-  - crates/nessa-sdk/src/infrastructure/acp/sessions/identity.rs
+  - crates/nessa-acp/src/sessions/identity.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/CatalogTurnPricing.tla

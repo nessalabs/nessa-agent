@@ -7,29 +7,29 @@ summary: "Restart loads the saved conversation records and reconstructs the comm
 parent: "sdk-runtime"
 sourceRevision: "719dfce93892e09dcb95e86a060b6d2f42c8f3cc"
 sources:
-  - "crates/nessa-sdk/src/infrastructure/session_storage/record.rs"
-  - "crates/nessa-sdk/src/infrastructure/session_storage/record_writer.rs"
-  - "crates/nessa-sdk/src/infrastructure/session_storage/stream_fact.rs"
-  - "crates/nessa-sdk/src/infrastructure/session_storage/snapshot/semantic.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/sessions/validation.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs"
-  - "crates/nessa-sdk/src/domain/agent_execution/sessions/value_objects/attachment.rs"
-  - "crates/nessa-sdk/src/infrastructure/session_storage/snapshot/context.rs"
-  - "crates/nessa-sdk/src/infrastructure/session_storage/snapshot/checkpoint.rs"
-  - "crates/nessa-sdk/src/infrastructure/acp/vendors/claude/sessions/binding.rs"
+  - "crates/nessa-session-store/src/record.rs"
+  - "crates/nessa-session-store/src/record_writer.rs"
+  - "crates/nessa-session-store/src/stream_fact.rs"
+  - "crates/nessa-session-store/src/snapshot/semantic.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/sessions/validation.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs"
+  - "crates/nessa-agent-domain/src/agent_execution/sessions/value_objects/attachment.rs"
+  - "crates/nessa-session-store/src/snapshot/context.rs"
+  - "crates/nessa-session-store/src/snapshot/checkpoint.rs"
+  - "crates/nessa-acp/src/vendors/claude/sessions/binding.rs"
   - "crates/nessa-gateway/src/agents/infrastructure/vendors/claude/credentialed.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/sessions/context_admission.rs"
-  - "crates/nessa-sdk/tests/infrastructure/acp/contracts/current_context.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/sessions/context_admission.rs"
+  - "crates/nessa-acp/tests/acp/contracts/current_context.rs"
   - "crates/nessa-server/src/composition/root.rs"
   - "docs/design/semantic-record-writer.md"
   - "crates/nessa-sdk/docs/agent_execution/agent.md"
   - "crates/nessa-conversation/src/infrastructure/schema.sql"
-  - "crates/nessa-sdk/tests/infrastructure/session_storage.rs"
-  - "crates/nessa-sdk/tests/infrastructure/session_storage/record.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/agents/streaming_persistence.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/agents/review_regressions/provider_restoration.rs"
+  - "crates/nessa-session-store/tests/session_storage/mod.rs"
+  - "crates/nessa-session-store/tests/session_storage/record.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/agents/streaming_persistence.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/agents/review_regressions/provider_restoration.rs"
   - "crates/nessa-conversation/tests/conversation/deletion.rs"
-  - "crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs"
+  - "crates/nessa-session-store/src/record_source.rs"
 diagramLinks:
   Folding: "sdk-history"
   Resuming: "sdk-attachment"
@@ -109,7 +109,7 @@ ends. Cancellation itself does not acknowledge deletion. A failed journal
 removal releases the reservation without resetting the saved records.
 
 The [storage ordering table](../../../../../docs/design/semantic-record-writer.md#state-and-ordering)
-and [public storage regressions](../../../../../crates/nessa-sdk/tests/infrastructure/session_storage/record.rs)
+and [public storage regressions](../../../../../crates/nessa-session-store/tests/session_storage/record.rs)
 cover queued file removal, caller cancellation, failure release, reset
 notification and reopen consistency with an unchanged sibling. This explicit
 discard operation is separate from choosing whether a native context must resume.
@@ -135,7 +135,7 @@ implemented; their dependent work still waits for #981 to merge.
 
 ## Further reading
 
-[Source](../../../../../crates/nessa-sdk/src/infrastructure/session_storage/record.rs) · [Related source](../../../../../crates/nessa-sdk/src/infrastructure/session_storage/record_writer.rs) · [Related tests](../../../../../crates/nessa-sdk/tests/infrastructure/session_storage.rs)
+[Source](../../../../../crates/nessa-session-store/src/record.rs) · [Related source](../../../../../crates/nessa-session-store/src/record_writer.rs) · [Related tests](../../../../../crates/nessa-session-store/tests/session_storage/mod.rs)
 
 ## Model coverage
 

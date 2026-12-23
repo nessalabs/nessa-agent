@@ -1,15 +1,31 @@
 //! Reusable agent contracts: model metadata, capability validation, execution domain objects, and injected ports.
+//!
+//! ```text
+//! nessa-sdk ──▶ nessa-acp, nessa-mcp-client, nessa-session-store ──▶ nessa-agent-engine ──▶ nessa-agent-domain
+//! ```
+//!
+//! Arrows mean "depends on". This crate holds no code of its own: it names each
+//! part under one roof, and the crates hold the parts.
 // Outside tests, time is read only through nessa_timer::clock and a process is
 // started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
-#[cfg(test)]
-extern crate self as nessa_sdk;
-pub mod application;
-pub mod domain;
 pub mod infrastructure;
 
-pub use application::agent_execution::agents::Agent;
+/// Values and rules, without I/O or a runtime.
+///
+/// The constructors only the engine's runner may use are not here:
+/// ```compile_fail
+/// use nessa_sdk::domain::runner;
+/// ```
+pub mod domain {
+    pub use nessa_agent_domain::{
+        agent_execution, common, effective_capabilities, mcp_apps, mcp_skills, model_metadata,
+    };
+}
 
-#[cfg(test)]
-#[path = "../../../verification/agents/golden.rs"]
-mod golden;
+/// The use cases, and the ports the adapters implement.
+pub mod application {
+    pub use nessa_agent_engine::{agent_execution, dto, model_catalog};
+}
+
+pub use nessa_agent_engine::agent_execution::agents::Agent;
