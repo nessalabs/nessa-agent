@@ -18,6 +18,14 @@ impl Patience {
     }
 
     #[must_use]
+    pub const fn with_more_time(self, ms: u64) -> Self {
+        Self {
+            tries: self.tries,
+            within_ms: self.within_ms.saturating_add(ms),
+        }
+    }
+
+    #[must_use]
     pub const fn tries(self) -> u8 {
         self.tries
     }

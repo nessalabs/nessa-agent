@@ -131,19 +131,12 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
           <Button
             variant="tinted"
             size="30"
-            shape="pill"
             disabled={creating}
             onClick={() => dispatch(closeChannelCreation())}
           >
             Cancel
           </Button>
-          <Button
-            variant="inverse"
-            size="30"
-            shape="pill"
-            disabled={!ready}
-            onClick={create}
-          >
+          <Button variant="inverse" size="30" disabled={!ready} onClick={create}>
             {creating ? "Creating…" : "Create project"}
             <Kbd className="new-project-kbd">{createChord}</Kbd>
           </Button>

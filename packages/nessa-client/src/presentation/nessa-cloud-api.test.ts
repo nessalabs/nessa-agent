@@ -63,6 +63,14 @@ describe("Nessa Cloud account API", () => {
         },
       },
       {
+        state: "disconnected",
+        signIn: {
+          state: "waiting",
+          url: "https://cloud.nessalabs.ai/desktop/enroll",
+          runId: "7K2MQ4RT9XWB",
+        },
+      },
+      {
         state: "locked",
         signIn: {
           state: "waiting",

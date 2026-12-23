@@ -1,5 +1,8 @@
+use std::time::Duration;
+
 use async_trait::async_trait;
 use nessa_telemetry::send_to;
+use nessa_timer::{timeout, TokioTimer};
 use reqwest::{
     header::{HeaderValue, ACCEPT, CONTENT_TYPE},
     redirect::Policy,
@@ -13,20 +16,29 @@ use crate::{
 
 const SERVICE: &str = "nessa-cloud";
 const PROOF_HEADER: &str = "nessa-proof";
+const CONNECTS_WITHIN: Duration = Duration::from_secs(10);
+const LONGEST_SILENCE: Duration = Duration::from_secs(20);
 
 #[derive(Clone, Debug)]
 pub struct HttpTransport {
-    http: Client,
+    encrypted: Client,
+    on_this_computer: Client,
+    timer: TokioTimer,
 }
 
 impl HttpTransport {
     pub fn new(user_agent: &str) -> reqwest::Result<Self> {
         let _ = rustls::crypto::ring::default_provider().install_default();
-        Ok(Self {
-            http: Client::builder()
+        let builder = || {
+            Client::builder()
                 .user_agent(user_agent)
                 .redirect(Policy::none())
-                .build()?,
+                .connect_timeout(CONNECTS_WITHIN)
+        };
+        Ok(Self {
+            encrypted: builder().https_only(true).build()?,
+            on_this_computer: builder().no_proxy().build()?,
+            timer: TokioTimer::new(),
         })
     }
 }
@@ -40,10 +52,14 @@ impl Transport for HttpTransport {
             Method::Put => reqwest::Method::PUT,
             Method::Delete => reqwest::Method::DELETE,
         };
-        let mut building = self
-            .http
+        let client = if request.url.scheme() == "https" {
+            &self.encrypted
+        } else {
+            &self.on_this_computer
+        };
+        let mut building = client
             .request(method, request.url)
-            .timeout(request.within)
+            .timeout(request.arrives_within)
             .header(ACCEPT, HeaderValue::from_static("application/json, */*"));
         if let Some(token) = &request.token {
             building = building.bearer_auth(token.as_str());
@@ -57,7 +73,13 @@ impl Transport for HttpTransport {
         if !request.body.is_empty() {
             building = building.body(request.body);
         }
-        let mut answer = send_to(SERVICE, building).await.map_err(|problem| {
+        let answered = timeout(
+            &self.timer,
+            request.answers_within,
+            send_to(SERVICE, building),
+        );
+        let answer = answered.await.map_err(|_| Undelivered::NoAnswer)?;
+        let mut answer = answer.map_err(|problem| {
             if problem.is_connect() || problem.is_builder() {
                 Undelivered::NeverLeft
             } else {
@@ -71,7 +93,12 @@ impl Transport for HttpTransport {
             MOST_ANSWER_BYTES
         };
         let mut body = Vec::new();
-        while let Some(part) = answer.chunk().await.map_err(|_| Undelivered::NoAnswer)? {
+        loop {
+            let part = timeout(&self.timer, LONGEST_SILENCE, answer.chunk())
+                .await
+                .map_err(|_| Undelivered::NoAnswer)?
+                .map_err(|_| Undelivered::NoAnswer)?;
+            let Some(part) = part else { break };
             if part.len() > most - body.len() {
                 return Err(Undelivered::AnswerTooLarge);
             }

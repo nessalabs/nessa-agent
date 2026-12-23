@@ -91,6 +91,20 @@ pub fn stored(record: &SettingsAuditRecord) -> Value {
             }),
             json!({ "before": style(before.as_ref()), "requested": style(requested.as_ref()) }),
         ),
+        SettingsChange::ChannelMade {
+            channel,
+            name,
+            folder,
+        } => (
+            "channel_made",
+            json!({ "channelId": channel.as_str() }),
+            json!({ "before": null, "requested": { "name": name, "folder": folder.as_path() } }),
+        ),
+        SettingsChange::ChannelFolderCopied { channel } => (
+            "channel_folder_copied",
+            json!({ "channelId": channel.as_str() }),
+            Value::Null,
+        ),
         SettingsChange::ChannelHome {
             channel,
             before,

@@ -44,8 +44,13 @@ export declare const isApprovalShown: Validator<Contract.ApprovalShown>
 export declare const isArtifactId: Validator<Contract.ArtifactId>
 export declare const isArtifactKey: Validator<Contract.ArtifactKey>
 export declare const isAskForApprovalRequest: Validator<Contract.AskForApprovalRequest>
+export declare const isAskThePerson: Validator<Contract.AskThePerson>
+export declare const isAskToOpenPageRequest: Validator<Contract.AskToOpenPageRequest>
+export declare const isAskedToOpenPage: Validator<Contract.AskedToOpenPage>
 export declare const isAttemptReplaced: Validator<Contract.AttemptReplaced>
 export declare const isBase64Url: Validator<Contract.Base64Url>
+export declare const isBeginSignInRequest: Validator<Contract.BeginSignInRequest>
+export declare const isBeingDeleted: Validator<Contract.BeingDeleted>
 export declare const isByteCount: Validator<Contract.ByteCount>
 export declare const isBytes32: Validator<Contract.Bytes32>
 export declare const isCannotOpen: Validator<Contract.CannotOpen>
@@ -106,6 +111,7 @@ export declare const isDeviceReach: Validator<Contract.DeviceReach>
 export declare const isDeviceSignedIn: Validator<Contract.DeviceSignedIn>
 export declare const isDeviceToken: Validator<Contract.DeviceToken>
 export declare const isDeviceTokenClaims: Validator<Contract.DeviceTokenClaims>
+export declare const isDevicesFull: Validator<Contract.DevicesFull>
 export declare const isDigest: Validator<Contract.Digest>
 export declare const isDraft: Validator<Contract.Draft>
 export declare const isDraftChanged: Validator<Contract.DraftChanged>
@@ -181,6 +187,7 @@ export declare const isLockedSecret: Validator<Contract.LockedSecret>
 export declare const isLockedWebhook: Validator<Contract.LockedWebhook>
 export declare const isMakeArtifactKeyRequest: Validator<Contract.MakeArtifactKeyRequest>
 export declare const isMakeHookRequest: Validator<Contract.MakeHookRequest>
+export declare const isMayOpenPage: Validator<Contract.MayOpenPage>
 export declare const isMember: Validator<Contract.Member>
 export declare const isMemberId: Validator<Contract.MemberId>
 export declare const isMemberPage: Validator<Contract.MemberPage>
@@ -190,6 +197,7 @@ export declare const isMode: Validator<Contract.Mode>
 export declare const isNewAccountLimits: Validator<Contract.NewAccountLimits>
 export declare const isNewPageReach: Validator<Contract.NewPageReach>
 export declare const isNotFound: Validator<Contract.NotFound>
+export declare const isNotLetIn: Validator<Contract.NotLetIn>
 export declare const isNotLinkOnly: Validator<Contract.NotLinkOnly>
 export declare const isNotLive: Validator<Contract.NotLive>
 export declare const isOpenContent: Validator<Contract.OpenContent>
@@ -238,6 +246,7 @@ export declare const isPaused: Validator<Contract.Paused>
 export declare const isPerson: Validator<Contract.Person>
 export declare const isPersonGoneMessage: Validator<Contract.PersonGoneMessage>
 export declare const isPersonHereMessage: Validator<Contract.PersonHereMessage>
+export declare const isPersonIsGoneRequest: Validator<Contract.PersonIsGoneRequest>
 export declare const isPersonalLimitChange: Validator<Contract.PersonalLimitChange>
 export declare const isPersonalLimits: Validator<Contract.PersonalLimits>
 export declare const isPersonalSettings: Validator<Contract.PersonalSettings>
@@ -320,6 +329,8 @@ export declare const isSharedSettings: Validator<Contract.SharedSettings>
 export declare const isShowApprovalRequest: Validator<Contract.ShowApprovalRequest>
 export declare const isSignInAgain: Validator<Contract.SignInAgain>
 export declare const isSignInAnswer: Validator<Contract.SignInAnswer>
+export declare const isSignInAssertion: Validator<Contract.SignInAssertion>
+export declare const isSignInBegun: Validator<Contract.SignInBegun>
 export declare const isSignInCode: Validator<Contract.SignInCode>
 export declare const isSignInEnded: Validator<Contract.SignInEnded>
 export declare const isSignInId: Validator<Contract.SignInId>

@@ -1,9 +1,10 @@
 use nessa_cloud_client::{
-    is_reach_of, request_statement, sign_in_promise, sign_in_statement, DeviceCard, DeviceToken,
-    Method, ReachClaim, ServiceAddress, SignedRequest,
+    is_reach_of, DeviceCard, DeviceToken, Method, ReachClaim, ServiceAddress,
 };
 use nessa_cloud_contract::{DeviceReach, FinishSignInRequest, VECTORS};
-use nessa_cloud_sealing::{from_text_32, sign_as_device, to_text};
+use nessa_cloud_sealing::{
+    from_text_32, request_statement, sign_as_device, to_text, RequestStatement,
+};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -30,10 +31,12 @@ fn spec_cloudcall_001_a_request_is_signed_as_the_contract_says() {
         let body_hash: [u8; 32] = Sha256::digest(text(&devices, "body")).into();
         let proof = text(request, "proof");
         let sent_at_ms = proof.split('.').next().unwrap().parse().unwrap();
-        let statement = request_statement(SignedRequest {
-            audience: &ServiceAddress::read(text(request, "audience")).unwrap(),
+        let statement = request_statement(RequestStatement {
+            audience: ServiceAddress::read(text(request, "audience"))
+                .unwrap()
+                .as_str(),
             token: text(request, "token"),
-            method: Method::Post,
+            method: Method::Post.as_str(),
             target: text(request, "target"),
             sent_at_ms,
             body_hash: &body_hash,
@@ -93,8 +96,8 @@ fn spec_cloudcall_006_a_sign_in_is_promised_and_signed_as_the_contract_says() {
         serde_json::from_value(devices["signIn"]["request"].clone()).unwrap();
     let card = card_of(&shown);
     let audience = ServiceAddress::read(text(&devices["signIn"], "audience")).unwrap();
-    assert_eq!(sign_in_promise(&card), text(&devices["signIn"], "promise"));
-    let statement = sign_in_statement(&audience, &shown.code, &card);
+    assert_eq!(card.promise(), text(&devices["signIn"], "promise"));
+    let statement = card.statement(&audience, &shown.code);
     assert_eq!(
         to_text(&sign_as_device(&seed(2), &statement)),
         shown.signature

@@ -260,7 +260,44 @@ pub struct AskForApprovalRequest {
     pub promise: Digest,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AskToOpenPageRequest {
+    pub origin: PageOrigin,
+    pub value_digest: Digest,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<Digest>,
+    pub said_yes: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "is")]
+pub enum AskedToOpenPage {
+    #[serde(rename = "ask_first", rename_all = "camelCase")]
+    AskFirst,
+    #[serde(rename = "code", rename_all = "camelCase")]
+    Code {
+        code: PageCode,
+        expires_at_ms: TimeMs,
+    },
+}
+
 pub type Base64Url = String;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BeginSignInRequest {
+    pub device: DeviceId,
+    pub kind: DeviceKind,
+    pub name: DeviceName,
+    pub signing: Bytes32,
+    pub sealing: Bytes32,
+    pub answer_sealing: Bytes32,
+    pub state: String,
+    pub assertion: SignInAssertion,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remove: Option<Vec<SignInId>>,
+}
 
 pub type ByteCount = u64;
 
@@ -1693,6 +1730,14 @@ pub enum Person {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct PersonIsGoneRequest {
+    pub issuer: String,
+    pub subject: String,
+    pub gone_at_ms: TimeMs,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PersonalLimits {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub published_pages: Option<Allowed>,
@@ -2213,6 +2258,14 @@ pub struct SignInAnswer {
     pub code: SignInCode,
 }
 
+pub type SignInAssertion = String;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignInBegun {
+    pub locked: LockedSecret,
+}
+
 pub type SignInCode = String;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2537,6 +2590,8 @@ pub enum Refusal {
     AlreadySaved { message: String, through: Order },
     #[serde(rename = "attempt_replaced", rename_all = "camelCase")]
     AttemptReplaced { message: String },
+    #[serde(rename = "being_deleted", rename_all = "camelCase")]
+    BeingDeleted { message: String },
     #[serde(rename = "cannot_open", rename_all = "camelCase")]
     CannotOpen { message: String },
     #[serde(rename = "changed", rename_all = "camelCase")]
@@ -2553,6 +2608,12 @@ pub enum Refusal {
     CursorExpired { message: String },
     #[serde(rename = "device_has_other_keys", rename_all = "camelCase")]
     DeviceHasOtherKeys { message: String },
+    #[serde(rename = "devices_full", rename_all = "camelCase")]
+    DevicesFull {
+        message: String,
+        allowed: u32,
+        devices: Vec<Device>,
+    },
     #[serde(rename = "draft_changed", rename_all = "camelCase")]
     DraftChanged {
         message: String,
@@ -2590,6 +2651,8 @@ pub enum Refusal {
     },
     #[serde(rename = "not_found", rename_all = "camelCase")]
     NotFound { message: String },
+    #[serde(rename = "not_let_in", rename_all = "camelCase")]
+    NotLetIn { message: String },
     #[serde(rename = "not_link_only", rename_all = "camelCase")]
     NotLinkOnly { message: String, reach: PageReach },
     #[serde(rename = "not_live", rename_all = "camelCase")]
@@ -2681,6 +2744,11 @@ pub const READ_ACCOUNT: Route = Route {
 pub const DELETE_ACCOUNT: Route = Route {
     method: "POST",
     path: "/_api/v1/accounts/me/delete",
+};
+
+pub const PERSON_IS_GONE: Route = Route {
+    method: "POST",
+    path: "/_api/v1/accounts/people/gone",
 };
 
 pub const LIST_SETTING_CHANGES: Route = Route {
@@ -2793,6 +2861,11 @@ pub const FINISH_SIGN_IN: Route = Route {
     path: "/_api/v1/devices/sign-ins",
 };
 
+pub const BEGIN_SIGN_IN: Route = Route {
+    method: "POST",
+    path: "/_api/v1/devices/sign-ins/begin",
+};
+
 pub const END_SIGN_IN: Route = Route {
     method: "POST",
     path: "/_api/v1/devices/sign-ins/{signIn}/end",
@@ -2801,6 +2874,11 @@ pub const END_SIGN_IN: Route = Route {
 pub const READ_ACCOUNT_PROFILE: Route = Route {
     method: "GET",
     path: "/_api/v1/identity/accounts/{account}",
+};
+
+pub const ASK_TO_OPEN_PAGE: Route = Route {
+    method: "POST",
+    path: "/_api/v1/identity/page-codes",
 };
 
 pub const SWAP_PAGE_CODE: Route = Route {

@@ -23,6 +23,7 @@
 //! the window's connection ◀── workspace.command { windowId, commandId, action }
 //! workspace.answer ──▶ WindowSlot::answer(commandId, answer) ──▶ { settled }
 //! ```
+use super::owners::{within_frame, FRAME_ROOM};
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::conversation::application::{
@@ -33,14 +34,16 @@ use crate::conversation::domain::{
     WindowPane, WindowPanel, WindowRefusal, WindowShowing, WindowSide, WindowView, WorkspaceWindow,
 };
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth::domain::PrincipalId;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
     WorkspaceAction, WorkspaceActionKind, WorkspaceAnswerOutcome, WorkspaceAnswerParams,
-    WorkspaceAnswerResult, WorkspaceArrangeAction, WorkspaceArrangeKind, WorkspaceArrangeParams,
-    WorkspaceArrangement, WorkspaceClosePaneParams, WorkspaceCommand, WorkspaceControlResult,
-    WorkspaceOpenPlace, WorkspacePaneItem, WorkspacePaneKind, WorkspacePanel,
-    WorkspacePublishParams, WorkspacePublishResult, WorkspaceShowing, WorkspaceView,
-    WorkspaceWidget, WorkspaceWindow as WireWindow,
+    WorkspaceAnswerResult, WorkspaceAppView, WorkspaceArrangeAction, WorkspaceArrangeKind,
+    WorkspaceArrangeParams, WorkspaceArrangement, WorkspaceClosePaneParams, WorkspaceColumn,
+    WorkspaceCommand, WorkspaceControlResult, WorkspaceOpenPlace, WorkspaceOpenWindow,
+    WorkspacePane, WorkspacePaneItem, WorkspacePaneKind, WorkspacePanel, WorkspacePublishParams,
+    WorkspacePublishResult, WorkspaceReadResult, WorkspaceShowing, WorkspaceView, WorkspaceWidget,
+    WorkspaceWindow as WireWindow,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_types::app_identity::{AppViewId, ExtensionAppId};
@@ -110,11 +113,43 @@ pub(super) fn answer(slot: Option<&WindowSlot>, frame: RequestFrame) -> Outgoing
     success(&frame.id, &WorkspaceAnswerResult { settled })
 }
 
+pub(super) async fn read(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    acts_for: Option<&PrincipalId>,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let Some(service) = state.conversation.service.as_ref() else {
+        return failure(&frame.id, "conversations_not_configured");
+    };
+    if frame.params != serde_json::json!({}) {
+        return failure(&frame.id, "invalid_request");
+    }
+    let caller = super::conversation::caller(session, frame.id.clone());
+    let owner = acts_for.unwrap_or(&caller.principal_id);
+    match service.open_windows(&caller, owner).await {
+        Ok(open) => {
+            let open: Vec<_> = open
+                .into_iter()
+                .map(|open| WorkspaceOpenWindow {
+                    window_id: open.id,
+                    revision: open.revision,
+                    window: wire_window(&open.window),
+                })
+                .collect();
+            let (windows, complete) = within_frame(open, usize::MAX, FRAME_ROOM);
+            success(&frame.id, &WorkspaceReadResult { windows, complete })
+        }
+        Err(error) => super::conversation::conversation_failure(&frame.id, error),
+    }
+}
+
 /// `workspace.arrange` and `workspace.closePane`: the person's own change to
 /// one of their windows.
 pub(super) async fn control(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
+    acts_for: Option<&PrincipalId>,
     frame: RequestFrame,
 ) -> OutgoingMessage {
     let Some(service) = state.conversation.service.as_ref() else {
@@ -145,10 +180,10 @@ pub(super) async fn control(
         None => WindowTarget::Newest,
     };
     let caller = super::conversation::caller(session, frame.id.clone());
-    match service
-        .control_window(&caller, WindowControlVia::Session, target, action)
-        .await
-    {
+    let via = acts_for.map_or(WindowControlVia::Session, |person| WindowControlVia::App {
+        acts_for: person.clone(),
+    });
+    match service.control_window(&caller, via, target, action).await {
         Ok(done) => success(
             &frame.id,
             &WorkspaceControlResult {
@@ -261,10 +296,7 @@ fn wire_action(action: &WindowAction) -> WorkspaceAction {
         }
         WindowAction::PanelTab(widget) => {
             wire.kind = WorkspaceActionKind::PanelTab;
-            wire.widget = Some(WorkspaceWidget {
-                plugin: widget.plugin().to_owned(),
-                id: widget.id().to_owned(),
-            });
+            wire.widget = Some(wire_widget(widget));
         }
         WindowAction::View(view) => {
             wire.kind = WorkspaceActionKind::Show;
@@ -296,6 +328,82 @@ fn wire_action(action: &WindowAction) -> WorkspaceAction {
         }
     }
     wire
+}
+
+fn wire_window(window: &WorkspaceWindow) -> WireWindow {
+    let (showing, widget) = match window.showing() {
+        WindowShowing::Panes => (WorkspaceShowing::Panes, None),
+        WindowShowing::Agents => (WorkspaceShowing::Agents, None),
+        WindowShowing::Widget(shown) => (WorkspaceShowing::Widget, Some(wire_widget(shown))),
+    };
+    let panel = window.panel();
+    WireWindow {
+        arrangement: match window.arrangement() {
+            WindowArrangement::Columns => WorkspaceArrangement::Columns,
+            WindowArrangement::Sidebar => WorkspaceArrangement::Sidebar,
+        },
+        sidebar: window.sidebar(),
+        session_list: window.session_list(),
+        showing,
+        widget,
+        panel: WorkspacePanel {
+            open: panel.open(),
+            tabs: panel.tabs().iter().map(wire_widget).collect(),
+            front: panel.front().map(wire_widget),
+        },
+        columns: window
+            .columns()
+            .iter()
+            .map(|column| WorkspaceColumn {
+                width_percent: column.width_percent().into(),
+                panes: column
+                    .panes()
+                    .iter()
+                    .map(|pane| WorkspacePane {
+                        height_percent: pane.height_percent().into(),
+                        focused: pane.focused(),
+                        item: wire_item(pane.content()),
+                    })
+                    .collect(),
+            })
+            .collect(),
+    }
+}
+
+fn wire_widget(widget: &WidgetRef) -> WorkspaceWidget {
+    WorkspaceWidget {
+        plugin: widget.plugin().to_owned(),
+        id: widget.id().to_owned(),
+    }
+}
+
+fn wire_item(content: &PaneContent) -> WorkspacePaneItem {
+    let mut item = WorkspacePaneItem {
+        kind: WorkspacePaneKind::Draft,
+        conversation_id: None,
+        widget: None,
+        app: None,
+    };
+    match content {
+        PaneContent::Draft => {}
+        PaneContent::Terminal => item.kind = WorkspacePaneKind::Terminal,
+        PaneContent::Conversation(id) => {
+            item.kind = WorkspacePaneKind::Conversation;
+            item.conversation_id = Some(id.to_string());
+        }
+        PaneContent::Widget(shown) => {
+            item.kind = WorkspacePaneKind::Widget;
+            item.widget = Some(wire_widget(shown));
+        }
+        PaneContent::App(shown) => {
+            item.kind = WorkspacePaneKind::App;
+            item.app = Some(WorkspaceAppView {
+                app_id: shown.app().to_owned(),
+                view: shown.view().to_owned(),
+            });
+        }
+    }
+    item
 }
 
 fn window(wire: WireWindow) -> Result<WorkspaceWindow, WindowRefusal> {

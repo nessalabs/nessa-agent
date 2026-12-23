@@ -1,5 +1,6 @@
 use std::{
     fmt,
+    future::Future,
     sync::{
         atomic::{AtomicI64, Ordering},
         Arc,
@@ -9,7 +10,7 @@ use std::{
 
 use nessa_cloud_client_core::{Call, End, Heard, Next, ServiceTime};
 use nessa_cloud_contract::{Refusal, Refused};
-use nessa_timer::Moment;
+use nessa_timer::{timeout, Moment, Timer};
 use serde::{de::DeserializeOwned, Deserialize};
 
 use super::{Arrival, Clock, Entropy, Outgoing, SignIn, SignedInClient, Transport, Undelivered};
@@ -19,6 +20,8 @@ use crate::domain::{
 
 const TRIES: u8 = 4;
 const WITHIN: Duration = Duration::from_secs(60);
+const TO_HAND_OVER: Duration = Duration::from_secs(5);
+const LATEST_MS: u64 = (1 << 53) - 1;
 
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,6 +138,7 @@ impl CloudClient {
     pub(crate) fn service_now_ms(&self) -> u64 {
         ServiceTime::from_ahead_ms(self.inner.ahead_ms.load(Ordering::Relaxed))
             .at(self.inner.clock.wall_ms())
+            .clamp(1, LATEST_MS)
     }
 
     pub(crate) fn outgoing(&self, request: &CloudRequest) -> Option<Outgoing> {
@@ -145,13 +149,16 @@ impl CloudClient {
             proof: None,
             content_type: request.content_type(),
             body: request.body().clone(),
-            within: request.answers_within(),
+            answers_within: request.answers_within(),
+            arrives_within: request.arrives_within(),
             most_answer_bytes: request.most_answer_bytes(),
         })
     }
 
     pub(crate) async fn try_once(&self, outgoing: Outgoing) -> Told {
-        match self.inner.transport.send(outgoing).await {
+        let longest = outgoing.arrives_within + TO_HAND_OVER;
+        let sent = self.within(longest, self.inner.transport.send(outgoing));
+        match sent.await.unwrap_or(Err(Undelivered::NoAnswer)) {
             Ok(arrival) => self.understood(arrival),
             Err(Undelivered::NeverLeft) => Told::Heard(Heard::NeverLeft),
             Err(Undelivered::NoAnswer) => Told::Heard(Heard::NoAnswer),
@@ -159,15 +166,35 @@ impl CloudClient {
         }
     }
 
+    pub(crate) async fn within<Work: Future>(
+        &self,
+        longest: Duration,
+        work: Work,
+    ) -> Option<Work::Output> {
+        let clock: &dyn Timer = self.inner.clock.as_ref();
+        timeout(clock, longest, work).await.ok()
+    }
+
+    pub(crate) fn patience_for(&self, request: &CloudRequest) -> Patience {
+        self.inner
+            .patience
+            .with_more_time(whole_ms(request.leaves_within()))
+    }
+
     fn understood(&self, arrival: Arrival) -> Told {
         if (200..300).contains(&arrival.status) {
             return Told::Answer(arrival.body);
         }
-        let refusal = match read_refusal(&arrival.body) {
-            Some(refusal) if arrival.status >= 400 => refusal,
-            _ if arrival.status >= 500 || matches!(arrival.status, 408 | 429) => {
-                return Told::Heard(Heard::Unavailable)
+        let refusal = match (arrival.status, read_refusal(&arrival.body)) {
+            (500.., _) => return Told::Heard(Heard::Unavailable),
+            (400.., Some(CallProblem::Refused(refusal))) => CallProblem::Refused(refusal),
+            (408 | 429, _) => return Told::Heard(Heard::Unavailable),
+            (400.., Some(CallProblem::RefusedWithUnknownCode(code)))
+                if code == "sign_in_required" =>
+            {
+                CallProblem::SignInRequired
             }
+            (400.., Some(refusal)) => refusal,
             _ => return Told::Unusable(CallProblem::AnswerNotUnderstood),
         };
         match refusal {
@@ -203,7 +230,7 @@ impl CloudClient {
     }
 
     pub(crate) async fn call_unsigned(&self, request: &CloudRequest) -> Result<Vec<u8>, CallError> {
-        let mut trying = self.begin(self.inner.patience);
+        let mut trying = self.begin(self.patience_for(request));
         loop {
             let outgoing = self
                 .outgoing(request)

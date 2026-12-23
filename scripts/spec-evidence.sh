@@ -22,12 +22,42 @@ if [ "$(git rev-parse HEAD)" != "$REVISION" ] || [ -n "$(git status --porcelain 
 fi
 
 ensure_kani() {
-  if ! command -v cargo-kani >/dev/null 2>&1 || ! cargo kani --version 2>/dev/null | grep -q "${KANI_VERSION}"; then
-    cargo install --locked kani-verifier --version "${KANI_VERSION}"
+  local found=""
+  if command -v cargo-kani >/dev/null 2>&1; then
+    found="$(cargo kani --version 2>/dev/null || true)"
   fi
-  if [ ! -d "${HOME}/.kani/kani-${KANI_VERSION}" ]; then
+  if [[ "$found" != *"${KANI_VERSION}"* ]]; then
+    cargo install --locked --force kani-verifier --version "${KANI_VERSION}"
+  fi
+  if [ ! -e "${HOME}/.kani/kani-${KANI_VERSION}/toolchain" ]; then
     cargo kani setup
   fi
+}
+
+names_a_rule() {
+  grep -rqE --include='*.rs' 'fn proof_[a-z][a-z0-9]*_[0-9]+' "crates/$1"
+}
+
+prove_crate() {
+  local crate="$1" receipt="$out/kani-$1.json"
+  if ! names_a_rule "$crate"; then
+    (cd "crates/$crate" && cargo kani --output-format terse)
+    return
+  fi
+  spec-test receipt kani --root "crates/$crate" ${proof_revision:+--revision "$proof_revision"} -o "$receipt" || return
+  python3 - "$receipt" <<'PYTHON'
+import json, sys
+unproved = [check for check in json.load(open(sys.argv[1]))["checks"] if check["status"] != "passed"]
+for check in unproved:
+    print(f"{check['name']}: {check['status']}: {check['details']}")
+sys.exit(1 if unproved else 0)
+PYTHON
+}
+
+prove_crates() {
+  export out proof_revision="${stamp[1]:-}"
+  export -f names_a_rule prove_crate
+  printf '%s\n' "${proved[@]}" | xargs -P 2 -I '{}' bash -c 'prove_crate "$1"' prove '{}'
 }
 
 ensure_spec_test() {
@@ -58,9 +88,7 @@ if [ "$KANI_ONLY" = "1" ]; then
     exit 0
   fi
   ensure_kani
-  for crate in "${proved[@]}"; do
-    spec-test receipt kani --root "crates/$crate" "${stamp[@]}" -o "$out/kani-$crate.json"
-  done
+  prove_crates
   exit 0
 fi
 
@@ -74,31 +102,28 @@ if [ "${#tested[@]}" -gt 0 ]; then
   packages=()
   for crate in "${tested[@]}"; do packages+=(-p "$crate"); done
   cargo nextest run --profile spec --no-fail-fast "${packages[@]}" -E 'test(/(^|::)(spec|prop)_/)' || true
-  spec-test receipt junit target/nextest/spec/junit.xml --runner nextest "${stamp[@]}" -o "$out/nextest.json"
+  spec-test receipt junit target/nextest/spec/junit.xml --runner nextest ${stamp[@]+"${stamp[@]}"} -o "$out/nextest.json"
   evidence+=(--evidence "$out/nextest.json")
 fi
 
 if [ -n "${VITEST_JUNIT:-}" ] && [ -f "${VITEST_JUNIT}" ]; then
   vitest_junit="$(realpath "$VITEST_JUNIT")"
-  spec-test receipt junit "$vitest_junit" --runner vitest "${stamp[@]}" -o "$out/vitest.json"
+  spec-test receipt junit "$vitest_junit" --runner vitest ${stamp[@]+"${stamp[@]}"} -o "$out/vitest.json"
   evidence+=(--evidence "$out/vitest.json")
 fi
 
 if [ "$SKIP_KANI" != "1" ] && [ "${#proved[@]}" -gt 0 ]; then
   ensure_kani
-  for crate in "${proved[@]}"; do
-    spec-test receipt kani --root "crates/$crate" "${stamp[@]}" -o "$out/kani-$crate.json"
-    evidence+=(--evidence "$out/kani-$crate.json")
-  done
-else
-  for receipt in "$out"/kani-*.json; do
-    if [ -f "$receipt" ]; then
-      evidence+=(--evidence "$receipt")
-    fi
-  done
+  rm -f "$out"/kani-*.json
+  prove_crates
 fi
+for receipt in "$out"/kani-*.json; do
+  if [ -f "$receipt" ]; then
+    evidence+=(--evidence "$receipt")
+  fi
+done
 
-spec-test receipt model "$probes" "${stamp[@]}" -o "$out/model.json"
+spec-test receipt model "$probes" ${stamp[@]+"${stamp[@]}"} -o "$out/model.json"
 evidence+=(--evidence "$out/model.json")
 
 tree="$scratch/tree"

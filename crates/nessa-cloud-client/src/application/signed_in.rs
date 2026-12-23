@@ -1,39 +1,146 @@
-use std::{future::Future, sync::Arc, time::Duration};
+use std::{
+    future::Future,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, PoisonError,
+    },
+    time::Duration,
+};
 
 use futures_util::future::{select, Either};
 use nessa_cloud_contract::{RenewTokenRequest, RenewedToken};
-use nessa_cloud_sealing::to_text;
+use nessa_cloud_sealing::{request_statement, to_text, RequestStatement};
 use nessa_timer::Moment;
 use serde::{de::DeserializeOwned, Serialize};
-use tokio::sync::Mutex;
 use zeroize::Zeroizing;
 
 use super::{
-    client::{read_answer, whole_ms, Then},
-    CloudClient, SignIn,
+    client::{read_answer, Then},
+    CloudClient, KeyUnavailable, SignIn,
 };
 use crate::domain::{
-    request_statement, Applied, CallError, CallProblem, CloudRequest, DeviceToken, Method,
-    Patience, RequestProblem, SignedRequest, Target,
+    Applied, CallError, CallProblem, CloudRequest, DeviceToken, Method, Patience, RequestProblem,
+    Target,
 };
 
 const RENEWS_AGAIN_AFTER: Duration = Duration::from_secs(60 * 60);
+const RENEWS_WITHIN: Duration = Duration::from_secs(10);
+const SIGNS_WITHIN: Duration = Duration::from_secs(30);
 
 #[derive(Clone)]
 pub struct SignedInClient {
     cloud: CloudClient,
     sign_in: Arc<dyn SignIn>,
-    renewed: Arc<Mutex<Option<Moment>>>,
+    shared: Arc<Shared>,
+}
+
+#[derive(Default)]
+struct Shared {
+    renewed: Mutex<Option<Moment>>,
+    is_told: AtomicBool,
 }
 
 struct Ended;
+
+#[derive(Clone, Copy)]
+pub(crate) struct Caller<'a> {
+    pub(crate) sign_in: &'a dyn SignIn,
+    pub(crate) began_with: &'a DeviceToken,
+}
+
+impl Caller<'_> {
+    fn still_counts(&self) -> bool {
+        self.sign_in.still_counts()
+            && self
+                .sign_in
+                .token()
+                .is_for_the_same_sign_in(self.began_with)
+    }
+
+    async fn while_it_counts<Work: Future>(&self, work: Work) -> Result<Work::Output, Ended> {
+        if !self.still_counts() {
+            return Err(Ended);
+        }
+        let done = match select(self.sign_in.ended(), Box::pin(work)).await {
+            Either::Left(_) => return Err(Ended),
+            Either::Right((done, _)) => done,
+        };
+        if self.still_counts() {
+            Ok(done)
+        } else {
+            Err(Ended)
+        }
+    }
+}
+
+impl CloudClient {
+    pub(crate) async fn sign(
+        &self,
+        caller: Caller<'_>,
+        statement: &[u8],
+    ) -> Result<[u8; 64], CallProblem> {
+        let signing = self.within(SIGNS_WITHIN, caller.sign_in.key().sign(statement));
+        caller
+            .while_it_counts(signing)
+            .await
+            .map_err(|Ended| CallProblem::SignInEnded)?
+            .unwrap_or(Err(KeyUnavailable))
+            .map_err(|_| CallProblem::KeyUnavailable)
+    }
+
+    pub(crate) async fn call_signed(
+        &self,
+        request: &CloudRequest,
+        caller: Caller<'_>,
+        patience: Patience,
+    ) -> Result<Vec<u8>, CallError> {
+        let mut trying = self.begin(patience);
+        loop {
+            let token = caller.sign_in.token();
+            let mut outgoing = self
+                .outgoing(request)
+                .ok_or_else(|| trying.ends(CallProblem::CannotBeSent))?;
+            let sent_at_ms = self.service_now_ms();
+            let statement = request_statement(RequestStatement {
+                audience: self.address().as_str(),
+                token: token.as_str(),
+                method: request.method().as_str(),
+                target: request.target().as_str(),
+                sent_at_ms,
+                body_hash: request.body_hash(),
+            });
+            let signature = self
+                .sign(caller, &statement)
+                .await
+                .map_err(|problem| trying.ends(problem))?;
+            outgoing.proof = Some(format!(
+                "{sent_at_ms}.{}.{}",
+                to_text(request.body_hash()),
+                to_text(&signature)
+            ));
+            outgoing.token = Some(Zeroizing::new(token.as_str().to_owned()));
+            let told = caller
+                .while_it_counts(self.try_once(outgoing))
+                .await
+                .map_err(|Ended| CallError::new(CallProblem::SignInEnded, Applied::Unknown))?;
+            match trying.after(told) {
+                Then::Answered(body) => return Ok(body),
+                Then::Again { after } => caller
+                    .while_it_counts(self.inner.clock.sleep(after))
+                    .await
+                    .map_err(|Ended| trying.ends(CallProblem::SignInEnded))?,
+                Then::Ends(error) => return Err(error),
+            }
+        }
+    }
+}
 
 impl SignedInClient {
     pub(crate) fn new(cloud: CloudClient, sign_in: Arc<dyn SignIn>) -> Self {
         Self {
             cloud,
             sign_in,
-            renewed: Arc::new(Mutex::new(None)),
+            shared: Arc::default(),
         }
     }
 
@@ -41,14 +148,22 @@ impl SignedInClient {
         &self.cloud
     }
 
-    pub(crate) fn sign_in(&self) -> &dyn SignIn {
-        self.sign_in.as_ref()
+    pub(crate) fn token(&self) -> DeviceToken {
+        self.sign_in.token()
+    }
+
+    pub(crate) fn caller<'a>(&'a self, began_with: &'a DeviceToken) -> Caller<'a> {
+        Caller {
+            sign_in: self.sign_in.as_ref(),
+            began_with,
+        }
     }
 
     pub async fn send(&self, request: &CloudRequest) -> Result<Vec<u8>, CallError> {
-        let token = self.sign_in.token();
-        self.renew_if_old(&token).await?;
-        self.call(request, &token, self.cloud.inner.patience).await
+        let began_with = self.token();
+        self.renew_if_old(&began_with).await?;
+        self.call(request, &began_with, self.cloud.patience_for(request))
+            .await
     }
 
     pub async fn read<Found: DeserializeOwned>(&self, target: Target) -> Result<Found, CallError> {
@@ -69,99 +184,30 @@ impl SignedInClient {
         read_answer(&self.send(&request).await?)
     }
 
-    pub(crate) async fn send_without_renewing(
-        &self,
-        request: &CloudRequest,
-    ) -> Result<Vec<u8>, CallError> {
-        self.call(request, &self.sign_in.token(), self.cloud.inner.patience)
-            .await
-    }
-
-    async fn while_it_counts<Work: Future>(&self, work: Work) -> Result<Work::Output, Ended> {
-        if !self.sign_in.still_counts() {
-            return Err(Ended);
-        }
-        let done = match select(self.sign_in.ended(), Box::pin(work)).await {
-            Either::Left(_) => return Err(Ended),
-            Either::Right((done, _)) => done,
-        };
-        if self.sign_in.still_counts() {
-            Ok(done)
-        } else {
-            Err(Ended)
-        }
-    }
-
     async fn call(
         &self,
         request: &CloudRequest,
         began_with: &DeviceToken,
         patience: Patience,
     ) -> Result<Vec<u8>, CallError> {
-        let mut trying = self.cloud.begin(patience);
-        loop {
-            let token = self.sign_in.token();
-            if !token.is_for_the_same_sign_in(began_with) {
-                return Err(trying.ends(CallProblem::SignInEnded));
-            }
-            let mut outgoing = self
-                .cloud
-                .outgoing(request)
-                .ok_or_else(|| trying.ends(CallProblem::CannotBeSent))?;
-            let sent_at_ms = self.cloud.service_now_ms();
-            let statement = request_statement(SignedRequest {
-                audience: self.cloud.address(),
-                token: token.as_str(),
-                method: request.method(),
-                target: request.target().as_str(),
-                sent_at_ms,
-                body_hash: request.body_hash(),
-            });
-            let signature = self
-                .while_it_counts(self.sign_in.key().sign(&statement))
-                .await
-                .map_err(|Ended| trying.ends(CallProblem::SignInEnded))?
-                .map_err(|_| trying.ends(CallProblem::KeyUnavailable))?;
-            outgoing.proof = Some(format!(
-                "{sent_at_ms}.{}.{}",
-                to_text(request.body_hash()),
-                to_text(&signature)
-            ));
-            outgoing.token = Some(Zeroizing::new(token.as_str().to_owned()));
-            let told = self
-                .while_it_counts(self.cloud.try_once(outgoing))
-                .await
-                .map_err(|Ended| CallError::new(CallProblem::SignInEnded, Applied::Unknown))?;
-            match trying.after(told) {
-                Then::Answered(body) => return Ok(body),
-                Then::Again { after } => self
-                    .while_it_counts(self.cloud.inner.clock.sleep(after))
-                    .await
-                    .map_err(|Ended| trying.ends(CallProblem::SignInEnded))?,
-                Then::Ends(error) => {
-                    if *error.problem() == CallProblem::SignInRequired {
-                        self.sign_in.refused().await;
-                    }
-                    return Err(error);
-                }
+        let caller = self.caller(began_with);
+        let answered = self.cloud.call_signed(request, caller, patience).await;
+        if let Err(error) = &answered {
+            let is_over = *error.problem() == CallProblem::SignInRequired;
+            if is_over && !self.shared.is_told.swap(true, Ordering::Relaxed) {
+                self.sign_in.refused().await;
             }
         }
+        answered
     }
 
     async fn renew_if_old(&self, began_with: &DeviceToken) -> Result<(), CallError> {
-        if !began_with.is_old(self.cloud.service_now_ms()) {
+        if !began_with.is_old(self.cloud.service_now_ms()) || !self.may_renew_now() {
             return Ok(());
         }
-        let mut renewed = self.renewed.lock().await;
-        let now = self.cloud.inner.clock.now();
-        let is_too_soon = renewed.is_some_and(|last| now.since(last) < RENEWS_AGAIN_AFTER);
-        let token = self.sign_in.token();
-        if is_too_soon || !token.is_old(self.cloud.service_now_ms()) {
-            return Ok(());
-        }
-        *renewed = Some(now);
-        match self.renew(began_with).await {
-            Err(error)
+        let renewing = self.cloud.within(RENEWS_WITHIN, self.renew(began_with));
+        match renewing.await {
+            Some(Err(error))
                 if matches!(
                     error.problem(),
                     CallProblem::SignInRequired | CallProblem::SignInEnded
@@ -169,8 +215,22 @@ impl SignedInClient {
             {
                 Err(CallError::new(error.into_problem(), Applied::No))
             }
-            Ok(()) | Err(_) => Ok(()),
+            Some(_) | None => Ok(()),
         }
+    }
+
+    fn may_renew_now(&self) -> bool {
+        let now = self.cloud.inner.clock.now();
+        let mut renewed = self
+            .shared
+            .renewed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let is_due = renewed.is_none_or(|last| now.since(last) >= RENEWS_AGAIN_AFTER);
+        if is_due {
+            *renewed = Some(now);
+        }
+        is_due
     }
 
     async fn renew(&self, began_with: &DeviceToken) -> Result<(), CallError> {
@@ -180,14 +240,15 @@ impl SignedInClient {
         let request = Target::of(&["devices", "me", "token"])
             .and_then(|target| CloudRequest::post(target, &body))
             .map_err(cannot_be_sent)?;
-        let once = Patience::new(1, whole_ms(Duration::ZERO)).unwrap_or(self.cloud.inner.patience);
+        let once = Patience::new(1, 0).unwrap_or(self.cloud.inner.patience);
         let answer: RenewedToken = read_answer(&self.call(&request, began_with, once).await?)?;
         let not_ours = || CallError::new(CallProblem::AnswerNotUnderstood, Applied::Unknown);
         let token = DeviceToken::read(answer.token).map_err(|_| not_ours())?;
         if !token.is_for_the_same_sign_in(began_with) {
             return Err(not_ours());
         }
-        self.while_it_counts(self.sign_in.keep(&token))
+        self.caller(began_with)
+            .while_it_counts(self.sign_in.keep(&token))
             .await
             .map_err(|Ended| CallError::new(CallProblem::SignInEnded, Applied::Unknown))?
             .map_err(|_| not_ours())

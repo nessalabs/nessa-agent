@@ -246,37 +246,3 @@ export function sameGlance(a: AgentsGlance, b: AgentsGlance): boolean {
 export function readingOrder(glance: AgentsGlance): readonly string[] {
   return [...glance.needsYou, ...glance.working, ...glance.finished, ...glance.earlier]
 }
-
-/** One of the header's counts: the group it shows alone, and how it reads. */
-export interface GlanceCount {
-  readonly group: AgentsGroup
-  readonly count: number
-  readonly label: string
-}
-
-const countLabels: Readonly<Record<AgentsGroup, (count: number) => string>> = {
-  needsYou: (count) => `${count} ${count === 1 ? "needs" : "need"} you`,
-  working: (count) => `${count} working`,
-  finished: (count) => `${count} finished`,
-  earlier: (count) => `${count} earlier`,
-}
-
-/**
- * The header's counts under "Agents": how many wait on the person, how many
- * are working, finished unseen and earlier — each said only when there are
- * some, and only of what the filter lets through — and the group shown
- * alone always, at nought too, so it can be let go where it was chosen.
- * None at all reads "All quiet" (`quietLine`).
- */
-export function glanceCounts(glance: AgentsGlance): readonly GlanceCount[] {
-  return agentsGroups
-    .filter((group) => glance.counts[group] > 0 || glance.group === group)
-    .map((group) => ({
-      group,
-      count: glance.counts[group],
-      label: countLabels[group](glance.counts[group]),
-    }))
-}
-
-/** What the header says when there is nothing to count. */
-export const quietLine = "All quiet"

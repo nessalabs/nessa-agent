@@ -433,7 +433,7 @@ describe("sending", () => {
     expect(outboxOf(store, draftId)[0].delivery).toMatchObject({
       state: "failed",
       reason: "unavailable",
-      diagnostic: { message: "This channel is no longer available." },
+      diagnostic: { message: "This project is no longer available." },
     })
   })
 
@@ -464,7 +464,7 @@ describe("sending", () => {
     expect(outboxOf(store, draftId)[0].delivery).toMatchObject({
       state: "failed",
       reason: "unavailable",
-      diagnostic: { message: "This channel is no longer available." },
+      diagnostic: { message: "This project is no longer available." },
     })
   })
 

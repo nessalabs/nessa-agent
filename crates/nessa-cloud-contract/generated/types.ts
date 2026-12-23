@@ -243,12 +243,42 @@ export type AskForApprovalRequest = {
   readonly promise: Digest
 }
 
+export type AskThePerson = {
+  readonly is: "ask_first"
+}
+
+export type AskToOpenPageRequest = {
+  readonly origin: PageOrigin
+  readonly valueDigest: Digest
+  readonly link?: Digest
+  readonly saidYes: boolean
+}
+
+export type AskedToOpenPage = AskThePerson | MayOpenPage
+
 export type AttemptReplaced = {
   readonly code: "attempt_replaced"
   readonly message: string
 }
 
 export type Base64Url = string
+
+export type BeginSignInRequest = {
+  readonly device: DeviceId
+  readonly kind: DeviceKind
+  readonly name: DeviceName
+  readonly signing: Bytes32
+  readonly sealing: Bytes32
+  readonly answerSealing: Bytes32
+  readonly state: string
+  readonly assertion: SignInAssertion
+  readonly remove?: readonly (SignInId)[]
+}
+
+export type BeingDeleted = {
+  readonly code: "being_deleted"
+  readonly message: string
+}
 
 export type ByteCount = number
 
@@ -582,6 +612,13 @@ export type DeviceTokenClaims = {
   readonly device: DeviceId
   readonly signIn: SignInId
   readonly issuedAtMs: TimeMs
+}
+
+export type DevicesFull = {
+  readonly code: "devices_full"
+  readonly message: string
+  readonly allowed: number
+  readonly devices: readonly (Device)[]
 }
 
 export type Digest = string
@@ -962,6 +999,12 @@ export type MakeHookRequest = {
   readonly name: string
 }
 
+export type MayOpenPage = {
+  readonly is: "code"
+  readonly code: PageCode
+  readonly expiresAtMs: TimeMs
+}
+
 export type Member = {
   readonly member: MemberId
   readonly revision: Revision
@@ -1000,6 +1043,11 @@ export type NewPageReach = ToEveryone | ToLinkHolders | ToListedPeople
 
 export type NotFound = {
   readonly code: "not_found"
+  readonly message: string
+}
+
+export type NotLetIn = {
+  readonly code: "not_let_in"
   readonly message: string
 }
 
@@ -1309,6 +1357,12 @@ export type PersonGoneMessage = {
 export type PersonHereMessage = {
   readonly kind: "person_here"
   readonly person: LivePerson
+}
+
+export type PersonIsGoneRequest = {
+  readonly issuer: string
+  readonly subject: string
+  readonly goneAtMs: TimeMs
 }
 
 export type PersonalLimitChange = {
@@ -1753,6 +1807,12 @@ export type SignInAgain = {
 
 export type SignInAnswer = {
   readonly code: SignInCode
+}
+
+export type SignInAssertion = string
+
+export type SignInBegun = {
+  readonly locked: LockedSecret
 }
 
 export type SignInCode = string
@@ -2476,6 +2536,13 @@ export type Operations = {
     readonly answer: AccountDeletion
     readonly refusal: InvalidRequest | SignInRequired | ClockOff | SignInAgain | SlowDown | TemporarilyUnavailable
   }
+  personIsGone: {
+    readonly path: null
+    readonly query: null
+    readonly body: PersonIsGoneRequest
+    readonly answer: null
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | SlowDown | TemporarilyUnavailable
+  }
   listSettingChanges: {
     readonly path: null
     readonly query: ListSettingChangesQuery
@@ -2630,6 +2697,13 @@ export type Operations = {
     readonly answer: DeviceSignedIn
     readonly refusal: InvalidRequest | OverLimit | NotFound | DeviceHasOtherKeys | SlowDown | TemporarilyUnavailable
   }
+  beginSignIn: {
+    readonly path: null
+    readonly query: null
+    readonly body: BeginSignInRequest
+    readonly answer: SignInBegun
+    readonly refusal: InvalidRequest | SignInRequired | SignInAgain | BeingDeleted | NotLetIn | DevicesFull | DeviceHasOtherKeys | SlowDown | TemporarilyUnavailable
+  }
   endSignIn: {
     readonly path: EndSignInPath
     readonly query: null
@@ -2643,6 +2717,13 @@ export type Operations = {
     readonly body: null
     readonly answer: AccountProfile
     readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+  }
+  askToOpenPage: {
+    readonly path: null
+    readonly query: null
+    readonly body: AskToOpenPageRequest
+    readonly answer: AskedToOpenPage
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | NotFound | SlowDown | TemporarilyUnavailable
   }
   swapPageCode: {
     readonly path: null
@@ -3259,6 +3340,11 @@ export const routes = {
     "path": "/_api/v1/accounts/me/delete",
     "status": 200
   },
+  "personIsGone": {
+    "method": "POST",
+    "path": "/_api/v1/accounts/people/gone",
+    "status": 204
+  },
   "listSettingChanges": {
     "method": "GET",
     "path": "/_api/v1/accounts/setting-changes",
@@ -3369,6 +3455,11 @@ export const routes = {
     "path": "/_api/v1/devices/sign-ins",
     "status": 200
   },
+  "beginSignIn": {
+    "method": "POST",
+    "path": "/_api/v1/devices/sign-ins/begin",
+    "status": 200
+  },
   "endSignIn": {
     "method": "POST",
     "path": "/_api/v1/devices/sign-ins/{signIn}/end",
@@ -3377,6 +3468,11 @@ export const routes = {
   "readAccountProfile": {
     "method": "GET",
     "path": "/_api/v1/identity/accounts/{account}",
+    "status": 200
+  },
+  "askToOpenPage": {
+    "method": "POST",
+    "path": "/_api/v1/identity/page-codes",
     "status": 200
   },
   "swapPageCode": {
@@ -3835,6 +3931,9 @@ export const refusalStatus = {
   "wrong_digest": 422,
   "over_limit": 403,
   "device_has_other_keys": 409,
+  "being_deleted": 403,
+  "not_let_in": 403,
+  "devices_full": 403,
   "key_in_use": 409,
   "already_invited": 409,
   "content_missing": 409,

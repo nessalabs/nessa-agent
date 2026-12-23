@@ -1,0 +1,19 @@
+{
+  "name": "@nessa/modal-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Modal's own JavaScript client, run once for each call the gateway makes.",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node build.mjs --check",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "modal": "0.12.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "nice-grpc": "2.2.0"
+  }
+}

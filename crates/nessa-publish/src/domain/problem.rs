@@ -146,16 +146,19 @@ impl From<ServiceProblem> for PageProblem {
             | Refusal::AlreadyInvited { .. }
             | Refusal::AlreadySaved { .. }
             | Refusal::AttemptReplaced { .. }
+            | Refusal::BeingDeleted { .. }
             | Refusal::CannotOpen { .. }
             | Refusal::ClockOff { .. }
             | Refusal::ContentMissing { .. }
             | Refusal::CopiesOff { .. }
             | Refusal::CopiesStopped { .. }
             | Refusal::DeviceHasOtherKeys { .. }
+            | Refusal::DevicesFull { .. }
             | Refusal::DraftChanged { .. }
             | Refusal::HostChanged { .. }
             | Refusal::KeyInUse { .. }
             | Refusal::KeyReplaced { .. }
+            | Refusal::NotLetIn { .. }
             | Refusal::PartsMissing { .. }
             | Refusal::ProofRefused { .. }
             | Refusal::ServersNotAllowed { .. }

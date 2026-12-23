@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import type { PersonClient } from "../../src/api.ts"
-import { story } from "../../src/index.ts"
+import { story, waitFor } from "../../src/index.ts"
 import { asOwner } from "../client.ts"
 import { type ScriptedProvider, withScriptedProvider } from "../scripted-provider.ts"
 import { GATEWAY_ONLY, gatewayWorld } from "../world.ts"
@@ -44,7 +44,7 @@ export default story(
     needs: GATEWAY_ONLY,
     world: gatewayWorld(),
   },
-  async ({ world, people }) => {
+  async ({ world, people, abort }) => {
     await withScriptedProvider(
       world,
       people,
@@ -121,18 +121,23 @@ export default story(
           const third = await open(client, await synced(provider, client))
           provider.delay("provider_visible", 1500)
           const visibleBefore = provider.calls("provider_visible")
-          const waiting = client.issues.slotCall(
-            comment(third.pageId, "Sent from a closed page"),
-          )
-          while (provider.calls("provider_visible") === visibleBefore) {
-            await new Promise((resolve) => setTimeout(resolve, 20))
+          const closeOnceAsked = async () => {
+            await waitFor(
+              () => provider.calls("provider_visible"),
+              (calls) => calls > visibleBefore,
+              abort,
+              "the provider to be asked if the issue is visible",
+            )
+            await client.issues.slotClose({ page: third.pageId })
           }
-          await client.issues.slotClose({ page: third.pageId })
-          await assert.rejects(
-            waiting,
-            /issue_slot_closed/,
-            "a call left waiting by a page that closed meanwhile is refused at dispatch",
-          )
+          await Promise.all([
+            assert.rejects(
+              client.issues.slotCall(comment(third.pageId, "Sent from a closed page")),
+              /issue_slot_closed/,
+              "a call left waiting by a page that closed meanwhile is refused at dispatch",
+            ),
+            closeOnceAsked(),
+          ])
           provider.delay("provider_visible", 0)
           assert.equal(
             provider.posted().length,

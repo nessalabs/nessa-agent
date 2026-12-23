@@ -90,7 +90,8 @@ of these away and breaks a rule.
 ## Left out
 
 - How long the waits are. The proofs in `nessa-cloud-client-core` bound them.
-- Renewing the token. Both tokens count, so its order doesn't matter.
+- Renewing the token. Both tokens count and other calls don't wait for it, so its
+  order doesn't matter.
 - The moment between a sign-in ending and this device hearing of it. The service
   refuses what arrives then.
 

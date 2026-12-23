@@ -33,7 +33,7 @@ impl Method {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RequestProblem {
-    EmptyPart,
+    UnusablePart,
     TooLong,
     NotJson,
 }
@@ -41,7 +41,9 @@ pub enum RequestProblem {
 impl fmt::Display for RequestProblem {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         out.write_str(match self {
-            Self::EmptyPart => "a part of the path is empty or only dots",
+            Self::UnusablePart => {
+                "a part of the path is empty, only dots or has a control character"
+            }
             Self::TooLong => "the path and query are too long",
             Self::NotJson => "the body can't be written as JSON",
         })
@@ -63,8 +65,8 @@ impl Target {
         {
             let mut parts = url.path_segments_mut().expect("https has a path");
             for part in path {
-                if part.bytes().all(|byte| byte == b'.') {
-                    return Err(RequestProblem::EmptyPart);
+                if part.bytes().all(|byte| byte == b'.') || part.contains(char::is_control) {
+                    return Err(RequestProblem::UnusablePart);
                 }
                 parts.push(part);
             }
@@ -170,17 +172,20 @@ impl CloudRequest {
     }
 
     pub(crate) fn answers_within(&self) -> Duration {
-        let bytes = self.body.len().max(self.most_answer_bytes_expected());
-        ANSWERS_WITHIN + Duration::from_secs((bytes / SLOWEST_BYTES_A_SECOND) as u64)
+        ANSWERS_WITHIN + self.leaves_within()
     }
 
-    fn most_answer_bytes_expected(&self) -> usize {
-        if self.most_answer_bytes > MOST_ANSWER_BYTES {
-            self.most_answer_bytes
-        } else {
-            0
-        }
+    pub(crate) fn arrives_within(&self) -> Duration {
+        self.answers_within() + on_a_slow_line(self.most_answer_bytes)
     }
+
+    pub(crate) fn leaves_within(&self) -> Duration {
+        on_a_slow_line(self.body.len())
+    }
+}
+
+fn on_a_slow_line(bytes: usize) -> Duration {
+    Duration::from_secs((bytes / SLOWEST_BYTES_A_SECOND) as u64)
 }
 
 impl fmt::Debug for CloudRequest {
@@ -202,10 +207,33 @@ impl RequestId {
         Ok(Self(format!("request_{}", hex::encode(bytes))))
     }
 
+    pub fn read(text: &str) -> Result<Self, NotARequestId> {
+        let letters = text.strip_prefix("request_").ok_or(NotARequestId)?;
+        let is_hex = letters
+            .bytes()
+            .all(|one| matches!(one, b'0'..=b'9' | b'a'..=b'f'));
+        if letters.len() == 32 && is_hex {
+            Ok(Self(text.to_owned()))
+        } else {
+            Err(NotARequestId)
+        }
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotARequestId;
+
+impl fmt::Display for NotARequestId {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.write_str("the text is not a request id")
+    }
+}
+
+impl std::error::Error for NotARequestId {}
 
 impl From<RequestId> for String {
     fn from(id: RequestId) -> Self {
@@ -234,13 +262,31 @@ mod tests {
             let url = target.at(&address).unwrap();
             assert_eq!(url.as_str(), format!("https://cloud.example{sent}"));
         }
-        for part in ["", ".", "..", "..."] {
-            assert_eq!(Target::of(&["pages", part]), Err(RequestProblem::EmptyPart));
+        for part in ["", ".", "..", "...", "..\t", "a\nb", "\r"] {
+            assert_eq!(
+                Target::of(&["pages", part]),
+                Err(RequestProblem::UnusablePart)
+            );
         }
         assert_eq!(
             Target::of(&[&"a".repeat(MOST_TARGET_LETTERS)]),
             Err(RequestProblem::TooLong)
         );
+    }
+
+    #[test]
+    fn spec_cloudcall_002_a_kept_request_id_is_read_again() {
+        let kept = format!("request_{}", "0a".repeat(16));
+        assert_eq!(RequestId::read(&kept).unwrap().as_str(), kept);
+        for text in [
+            "",
+            "request_",
+            &kept[1..],
+            &kept.to_uppercase(),
+            &format!("{kept}0"),
+        ] {
+            assert_eq!(RequestId::read(text), Err(NotARequestId), "{text}");
+        }
     }
 
     #[test]
@@ -250,6 +296,8 @@ mod tests {
         let file = vec![0u8; 50 * 1024 * 1024];
         let sending = Duration::from_secs((file.len() / half_a_megabit) as u64);
         assert!(CloudRequest::put_bytes(target.clone(), file).answers_within() > sending);
-        assert_eq!(CloudRequest::get(target).answers_within(), ANSWERS_WITHIN);
+        let read = CloudRequest::get(target).answered_by_at_most(50 * 1024 * 1024);
+        assert_eq!(read.answers_within(), ANSWERS_WITHIN);
+        assert!(read.arrives_within() > sending);
     }
 }

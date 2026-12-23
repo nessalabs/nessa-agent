@@ -17,7 +17,8 @@ pub struct Outgoing {
     pub proof: Option<String>,
     pub content_type: Option<&'static str>,
     pub body: Bytes,
-    pub within: Duration,
+    pub answers_within: Duration,
+    pub arrives_within: Duration,
     pub most_answer_bytes: usize,
 }
 
@@ -30,10 +31,19 @@ impl fmt::Debug for Outgoing {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Arrival {
     pub status: u16,
     pub body: Vec<u8>,
+}
+
+impl fmt::Debug for Arrival {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.debug_struct("Arrival")
+            .field("status", &self.status)
+            .field("bytes", &self.body.len())
+            .finish()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,9 +1,13 @@
 use nessa_cloud_contract::{
-    AccountKeyHolder, AccountKeyLock, AccountPublicKey, ContentsDigest, EarlierSecret, KeyHolder,
-    KeyRef, KeyUse, LockedKey, ServerAccess,
+    AccountKeyHolder, AccountKeyLock, AccountPublicKey, ContentsDigest, DeviceKind, EarlierSecret,
+    KeyHolder, KeyRef, KeyUse, LockedKey, ServerAccess,
 };
 
-use crate::{bound, from_text, text::digest_bytes, Field, SealingProblem};
+use crate::{
+    bound, from_text,
+    text::{digest_bytes, digest_text},
+    Field, SealingProblem,
+};
 
 fn lock_fields(lock: &AccountKeyLock) -> Result<Vec<u8>, SealingProblem> {
     let locked = from_text(&lock.locked)?;
@@ -129,6 +133,89 @@ pub fn device_statement(one: DeviceStatement<'_>) -> Vec<u8> {
         Field::Text(one.device),
         Field::Bytes(one.sealing),
         Field::Bytes(one.signing),
+    ])
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct RequestStatement<'a> {
+    pub audience: &'a str,
+    pub token: &'a str,
+    pub method: &'a str,
+    pub target: &'a str,
+    pub sent_at_ms: u64,
+    pub body_hash: &'a [u8; 32],
+}
+
+pub fn request_statement(request: RequestStatement<'_>) -> Vec<u8> {
+    bound(&[
+        Field::Text("nessa-request/v1"),
+        Field::Text(request.audience),
+        Field::Text(request.token),
+        Field::Text(request.method),
+        Field::Text(request.target),
+        Field::Number(request.sent_at_ms),
+        Field::Bytes(request.body_hash),
+    ])
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct SigningInDevice<'a> {
+    pub device: &'a str,
+    pub kind: DeviceKind,
+    pub name: &'a str,
+    pub signing: &'a [u8; 32],
+    pub sealing: &'a [u8; 32],
+}
+
+impl SigningInDevice<'_> {
+    fn fields(&self) -> [Field<'_>; 5] {
+        [
+            Field::Text(self.device),
+            Field::Text(match self.kind {
+                DeviceKind::Computer => "computer",
+                DeviceKind::Phone => "phone",
+                DeviceKind::Browser => "browser",
+            }),
+            Field::Text(self.name),
+            Field::Bytes(self.signing),
+            Field::Bytes(self.sealing),
+        ]
+    }
+}
+
+pub fn sign_in_promise(device: SigningInDevice<'_>) -> String {
+    let mut fields = vec![Field::Text("nessa-sign-in-promise/v1")];
+    fields.extend(device.fields());
+    digest_text(&bound(&fields))
+}
+
+pub fn sign_in_statement(audience: &str, code: &str, device: SigningInDevice<'_>) -> Vec<u8> {
+    let mut fields = vec![
+        Field::Text("nessa-sign-in/v1"),
+        Field::Text(audience),
+        Field::Text(code),
+    ];
+    fields.extend(device.fields());
+    bound(&fields)
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ReachStatement<'a> {
+    pub account: &'a str,
+    pub device: &'a str,
+    pub relay: &'a str,
+    pub native_key: &'a [u8; 32],
+    pub sequence: u64,
+}
+
+pub fn reach_statement(reach: ReachStatement<'_>) -> Vec<u8> {
+    bound(&[
+        Field::Text("nessa-device-reach/v1"),
+        Field::Text(reach.account),
+        Field::Text(reach.device),
+        Field::Text(reach.relay),
+        Field::Bytes(reach.native_key),
+        Field::Number(reach.sequence),
     ])
 }
 

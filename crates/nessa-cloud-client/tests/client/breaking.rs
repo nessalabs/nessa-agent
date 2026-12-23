@@ -45,14 +45,16 @@ async fn holds_after(sequence: Vec<Fault>, ends_after_ms: Option<u64>, clock_is_
     tokio::pin!(call);
     let mut sent_by_the_end = usize::MAX;
     let told = match ends_after_ms {
-        None => tokio::time::timeout(Duration::from_secs(600), &mut call)
+        None => tokio::time::timeout(Duration::from_secs(1_200), &mut call)
             .await
-            .ok(),
+            .unwrap_or_else(|_| panic!("a call always ends: {what}")),
         Some(ms) => match tokio::time::timeout(Duration::from_millis(ms), &mut call).await {
-            Ok(told) => Some(told),
+            Ok(told) => told,
             Err(_) => {
                 sent_by_the_end = world.cloud.sent().len();
-                sign_in.end();
+                if ms % 200 == 0 {
+                    sign_in.end();
+                }
                 sign_in.hand_over_to(world.cloud.sign_in(BEN, &crate::support::card(3)));
                 let told = call.await;
                 assert_eq!(
@@ -60,7 +62,7 @@ async fn holds_after(sequence: Vec<Fault>, ends_after_ms: Option<u64>, clock_is_
                     CallProblem::SignInEnded,
                     "{what}"
                 );
-                Some(told)
+                told
             }
         },
     };
@@ -76,9 +78,9 @@ async fn holds_after(sequence: Vec<Fault>, ends_after_ms: Option<u64>, clock_is_
     let made = world.cloud.done().len();
     assert!(made <= 1, "{what}");
     match told {
-        Some(Ok(_)) => assert_eq!(made, 1, "{what}"),
-        Some(Err(error)) if error.applied() == Applied::No => assert_eq!(made, 0, "{what}"),
-        Some(Err(_)) | None => {}
+        Ok(_) => assert_eq!(made, 1, "{what}"),
+        Err(error) if error.applied() == Applied::No => assert_eq!(made, 0, "{what}"),
+        Err(_) => {}
     }
 }
 

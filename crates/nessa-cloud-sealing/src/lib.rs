@@ -25,7 +25,9 @@ pub use secrets::{
 };
 pub use statements::{
     account_key_statement, artifact_key_statement, copy_statement, device_statement,
-    next_account_key_statement, CopyStatement, DeviceStatement,
+    next_account_key_statement, reach_statement, request_statement, sign_in_promise,
+    sign_in_statement, CopyStatement, DeviceStatement, ReachStatement, RequestStatement,
+    SigningInDevice,
 };
 pub use text::{digest_bytes, from_text, from_text_32, to_text};
 

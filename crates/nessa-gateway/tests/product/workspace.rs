@@ -381,3 +381,48 @@ fn an_arrangement_names_exactly_the_fields_its_kind_takes() {
         assert!(decode(bad.clone()).is_none(), "{bad}");
     }
 }
+
+#[test]
+fn spec_appright_014_a_window_is_read_back_as_it_was_published() {
+    let mut full = two_panes();
+    full["showing"] = json!("widget");
+    full["widget"] = json!({ "plugin": "files", "id": "recent" });
+    full["panel"] = json!({
+        "open": true,
+        "tabs": [{ "plugin": "subagents", "id": "chat" }],
+        "front": { "plugin": "subagents", "id": "chat" }
+    });
+    full["columns"][1]["panes"] = json!([
+        { "heightPercent": 40, "focused": true, "item": { "kind": "terminal" } },
+        { "heightPercent": 30, "focused": false,
+          "item": { "kind": "app", "app": { "appId": "notes", "view": "main" } } },
+        { "heightPercent": 30, "focused": false,
+          "item": { "kind": "widget", "widget": { "plugin": "files", "id": "recent" } } }
+    ]);
+    let mut agents = two_panes();
+    agents["showing"] = json!("agents");
+    agents["arrangement"] = json!("sidebar");
+    agents["sessionList"] = json!(false);
+    for shown in [two_panes(), full, agents] {
+        let held = window(serde_json::from_value(shown.clone()).unwrap()).unwrap();
+        assert_eq!(serde_json::to_value(wire_window(&held)).unwrap(), shown);
+    }
+}
+
+#[test]
+fn spec_appright_014_windows_past_one_message_are_left_out_and_said_so() {
+    let open = |revision| WorkspaceOpenWindow {
+        window_id: "00000000-0000-4000-8000-0000000000aa".into(),
+        revision,
+        window: serde_json::from_value(two_panes()).unwrap(),
+    };
+    let one = serde_json::to_string(&open(1)).unwrap().len() + 1;
+    for (room, kept, complete) in [
+        (2 * one, 2, true),
+        (2 * one - 1, 1, false),
+        (one - 1, 0, false),
+    ] {
+        let (windows, whole) = within_frame(vec![open(1), open(2)], usize::MAX, room);
+        assert_eq!((windows.len(), whole), (kept, complete));
+    }
+}

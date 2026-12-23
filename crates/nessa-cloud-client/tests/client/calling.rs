@@ -6,11 +6,11 @@ use std::{
 use nessa_cloud_client::{
     contract::Refusal,
     stand_in::{refusal, success, Fault, StandInCloud, StandInSignIn},
-    Applied, Arrival, CallProblem, CloudClient, CloudRequest, Method, ServiceAddress, SetupError,
-    Target,
+    Applied, Arrival, CallProblem, CloudClient, CloudRequest, DeviceToken, Method, ServiceAddress,
+    SetupError, SignIn, Target,
 };
 
-use crate::support::{card, key, TestClock, World, ANN, DAY};
+use crate::support::{card, key, TestClock, World, ANN, BEN, DAY};
 
 fn notes() -> Target {
     Target::of(&["notes"]).unwrap()
@@ -212,6 +212,33 @@ async fn spec_cloudcall_004_answers_outside_the_contract_are_never_guessed() {
             4,
         ),
         (
+            says(504, r#"{"error":{"code":"504","message":"x"}}"#),
+            CallProblem::Unavailable,
+            Applied::Unknown,
+            4,
+        ),
+        (
+            says(500, r#"{"error":{"code":"forbidden","message":"x"}}"#),
+            CallProblem::Unavailable,
+            Applied::Unknown,
+            4,
+        ),
+        (
+            says(
+                429,
+                r#"{"error":{"code":"slow_down","message":"x","retryAfterSeconds":1.5}}"#,
+            ),
+            CallProblem::Unavailable,
+            Applied::Unknown,
+            4,
+        ),
+        (
+            says(401, r#"{"error":{"code":"sign_in_required"}}"#),
+            CallProblem::SignInRequired,
+            Applied::No,
+            1,
+        ),
+        (
             says(429, "busy"),
             CallProblem::Unavailable,
             Applied::Unknown,
@@ -310,6 +337,86 @@ async fn spec_cloudcall_005_a_removed_device_hears_it_once_and_its_owner_is_told
     assert_eq!(*error.problem(), CallProblem::SignInRequired);
     assert_eq!(error.applied(), Applied::No);
     assert_eq!(sign_in.refusals(), 1);
+    assert_eq!(world.cloud.sent().len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_cloudcall_005_the_owner_is_told_once_for_calls_at_the_same_time() {
+    let world = World::new();
+    let (sign_in, ann) = world.ann();
+    world.cloud.remove(sign_in.token().sign_in());
+    let one = || ann.read::<String>(notes());
+    let (first, second, third) = tokio::join!(one(), one(), one());
+    for error in [first, second, third] {
+        assert_eq!(*error.unwrap_err().problem(), CallProblem::SignInRequired);
+    }
+    assert_eq!(sign_in.refusals(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_cloudcall_005_another_sign_in_in_its_place_ends_the_call() {
+    let not_known = || {
+        refusal(
+            401,
+            Refusal::SignInRequired {
+                message: "gone".to_owned(),
+            },
+        )
+    };
+    for answer in [success(&"kept"), not_known()] {
+        let clock = TestClock::new();
+        let address = ServiceAddress::read("https://cloud.example").unwrap();
+        let place = Arc::new(OnceLock::<(StandInSignIn, DeviceToken)>::new());
+        let (now, at_the_answer) = (clock.clone(), Arc::clone(&place));
+        let cloud = StandInCloud::new(
+            address.clone(),
+            move || now.true_ms(),
+            move |_| {
+                let (sign_in, ben) = at_the_answer.get().unwrap();
+                sign_in.hand_over_to(ben.clone());
+                answer.clone()
+            },
+        );
+        let sign_in = StandInSignIn::new(cloud.sign_in(ANN, &card(2)), key(2));
+        let ben = cloud.sign_in(BEN, &card(3));
+        assert!(place.set((sign_in.clone(), ben.clone())).is_ok());
+        let client = CloudClient::builder(address, cloud)
+            .clock(clock)
+            .build()
+            .unwrap()
+            .signed_in(sign_in.clone());
+        let error = client.read::<String>(notes()).await.unwrap_err();
+        assert_eq!(*error.problem(), CallProblem::SignInEnded);
+        assert_eq!((sign_in.refusals(), sign_in.token()), (0, ben));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_cloudcall_003_a_clock_before_1970_is_set_too() {
+    let world = World::new();
+    let (sign_in, ann) = world.ann();
+    world.clock.run_ahead_by(i64::MIN);
+    assert_eq!(ann.read::<String>(notes()).await.unwrap(), "kept");
+    assert_eq!(sign_in.refusals(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_cloudcall_002_a_transport_without_limits_still_ends() {
+    let world = World::new();
+    let (_, ann) = world.ann();
+    world.cloud.next([Fault::Hangs]);
+    let error = ann.read::<String>(notes()).await.unwrap_err();
+    assert_eq!(*error.problem(), CallProblem::NoAnswer);
+    assert_eq!(error.applied(), Applied::Unknown);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_cloudcall_002_a_long_upload_is_tried_again_too() {
+    let world = World::new();
+    let (_, ann) = world.ann();
+    world.cloud.next([Fault::Hangs]);
+    let file = CloudRequest::put_bytes(notes(), vec![7; 10 * 1024 * 1024]).answered_by_at_most(100);
+    ann.send(&file).await.unwrap();
     assert_eq!(world.cloud.sent().len(), 2);
 }
 

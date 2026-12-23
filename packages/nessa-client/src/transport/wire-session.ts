@@ -9,6 +9,7 @@ import {
 import { buildRequestFrame } from "../protocol/encode.js"
 import { newRunId } from "../protocol/run-id.js"
 import { NessaRequestTooLargeError } from "../application/request-too-large-error.js"
+import { longestTimerMs } from "../application/longest-timer.js"
 import { NessaRpcError } from "../application/rpc-error.js"
 import { NessaConnectionClosedError } from "../application/connection-closed-error.js"
 import type { RequestDeadline } from "../application/session-port.js"
@@ -31,7 +32,7 @@ function boundedUtf8Length(text: string, maximum: number): number {
 function boundedTimeout(configuredMs: number, deadline?: RequestDeadline): number {
   return deadline?.atLeastMs === undefined
     ? configuredMs
-    : Math.max(configuredMs, deadline.atLeastMs)
+    : Math.min(Math.max(configuredMs, deadline.atLeastMs), longestTimerMs)
 }
 
 /**

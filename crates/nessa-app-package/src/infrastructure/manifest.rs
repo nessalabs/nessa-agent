@@ -1,6 +1,7 @@
 use std::{collections::BTreeMap, fmt, marker::PhantomData};
 
 use nessa_types::app_identity::ExtensionAppId;
+use nessa_types::app_rights::AppRight;
 use serde::{
     de::{value::MapAccessDeserializer, MapAccess, Visitor},
     Deserialize, Deserializer, Serialize,
@@ -111,7 +112,7 @@ const SERVER_STARTER_ENTRY: &str = "server/main.mjs";
 const SERVER_STARTER_MAIN: &[u8] = include_bytes!("server-starter/main.mjs");
 /// What a dynamic starter asks for: to list, read, start and write in its
 /// own chats, which is what its server does.
-const SERVER_STARTER_CAPABILITIES: [&str; 4] = ["list", "read", "create", "send"];
+const SERVER_STARTER_CAPABILITIES: [&str; 1] = [AppRight::ChatsChange.as_str()];
 
 /// Build one deterministic starter. The app ID and version are written only
 /// to the manifest; they are not inserted into any file.

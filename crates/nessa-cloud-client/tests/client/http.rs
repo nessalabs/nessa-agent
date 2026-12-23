@@ -42,7 +42,8 @@ async fn pass_on(State(cloud): State<Arc<StandInCloud>>, request: Request) -> Re
             proof,
             content_type: None,
             body,
-            within: Duration::from_secs(5),
+            answers_within: Duration::from_secs(5),
+            arrives_within: Duration::from_secs(5),
             most_answer_bytes: usize::MAX,
         })
         .await
@@ -67,7 +68,8 @@ fn outgoing(address: &ServiceAddress, most_answer_bytes: usize, within: Duration
         proof: None,
         content_type: None,
         body: Vec::new().into(),
-        within,
+        answers_within: within,
+        arrives_within: within,
         most_answer_bytes,
     }
 }
@@ -173,4 +175,15 @@ async fn spec_cloudcall_001_a_redirect_is_never_followed() {
         .await
         .unwrap();
     assert_eq!(answer.status, 302);
+}
+
+#[tokio::test]
+async fn spec_cloudcall_001_a_proxy_never_sees_a_request_to_this_computer() {
+    let proxy = served(|_| Router::new().fallback(|| async { "seen by the proxy" })).await;
+    let service = served(|_| Router::new().fallback(|| async { "seen" })).await;
+    std::env::set_var("http_proxy", proxy.as_str());
+    let transport = HttpTransport::new("nessa-test").unwrap();
+    std::env::remove_var("http_proxy");
+    let answer = transport.send(outgoing(&service, 100, Duration::from_secs(5)));
+    assert_eq!(answer.await.unwrap().body, b"seen");
 }

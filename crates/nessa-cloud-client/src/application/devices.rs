@@ -1,11 +1,17 @@
+use async_trait::async_trait;
 use nessa_cloud_contract::{
     DescribeDeviceRequest, Device, DeviceList, DeviceReach, EndSignInRequest, SignInEnded,
 };
 use nessa_cloud_sealing::to_text;
 
-use super::{client::read_answer, signed_in::cannot_be_sent, SignedInClient};
+use super::{
+    client::read_answer,
+    signed_in::{cannot_be_sent, Caller},
+    CloudClient, DeviceKey, NotKept, SignIn, SignedInClient,
+};
 use crate::domain::{
-    Applied, CallError, CallProblem, CloudRequest, Method, ReachClaim, RequestId, Target,
+    Applied, CallError, CallProblem, CloudRequest, DeviceToken, Method, ReachClaim, RequestId,
+    Target,
 };
 
 impl SignedInClient {
@@ -31,14 +37,13 @@ impl SignedInClient {
     }
 
     pub async fn signed_reach(&self, claim: ReachClaim<'_>) -> Result<DeviceReach, CallError> {
-        let token = self.sign_in().token();
+        let token = self.token();
         let statement = claim.statement(token.account(), token.device());
         let signature = self
-            .sign_in()
-            .key()
-            .sign(&statement)
+            .cloud()
+            .sign(self.caller(&token), &statement)
             .await
-            .map_err(|_| CallError::new(CallProblem::KeyUnavailable, Applied::No))?;
+            .map_err(|problem| CallError::new(problem, Applied::No))?;
         Ok(DeviceReach {
             relay: claim.relay.to_owned(),
             native_key: to_text(claim.native_key),
@@ -55,12 +60,54 @@ impl SignedInClient {
         let request = end_request(sign_in, for_good)?;
         read_answer(&self.send(&request).await?)
     }
+}
 
-    pub async fn sign_out(&self, for_good: bool) -> Result<(), CallError> {
-        let own = self.sign_in().token();
-        let request = end_request(own.sign_in(), for_good)?;
-        match self.send_without_renewing(&request).await {
-            Ok(_) => Ok(()),
+struct SigningOut<'a> {
+    token: &'a DeviceToken,
+    key: &'a dyn DeviceKey,
+}
+
+#[async_trait]
+impl SignIn for SigningOut<'_> {
+    fn token(&self) -> DeviceToken {
+        self.token.clone()
+    }
+
+    fn key(&self) -> &dyn DeviceKey {
+        self.key
+    }
+
+    fn still_counts(&self) -> bool {
+        true
+    }
+
+    async fn ended(&self) {
+        std::future::pending().await
+    }
+
+    async fn refused(&self) {}
+
+    async fn keep(&self, _: &DeviceToken) -> Result<(), NotKept> {
+        Err(NotKept)
+    }
+}
+
+impl CloudClient {
+    pub async fn sign_out(
+        &self,
+        token: &DeviceToken,
+        key: &dyn DeviceKey,
+        for_good: bool,
+    ) -> Result<(), CallError> {
+        let request = end_request(token.sign_in(), for_good)?;
+        let signing_out = SigningOut { token, key };
+        let caller = Caller {
+            sign_in: &signing_out,
+            began_with: token,
+        };
+        let patience = self.patience_for(&request);
+        match self.call_signed(&request, caller, patience).await {
+            Ok(body) => read_answer::<SignInEnded>(&body).map(|_| ()),
             Err(error) if *error.problem() == CallProblem::SignInRequired => Ok(()),
             Err(error) => Err(error),
         }

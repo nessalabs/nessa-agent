@@ -985,6 +985,41 @@
           }
         }
       }
+    },
+    {
+      "operation": "personIsGone",
+      "name": "deleted, or nobody it knew",
+      "request": {
+        "body": {
+          "issuer": "https://sign-in.example",
+          "subject": "user_ann",
+          "goneAtMs": 1798012800000
+        }
+      },
+      "answer": {
+        "status": 204,
+        "body": null
+      }
+    },
+    {
+      "operation": "personIsGone",
+      "name": "not the service that hears it",
+      "request": {
+        "body": {
+          "issuer": "https://sign-in.example",
+          "subject": "user_ann",
+          "goneAtMs": 1798012800000
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
     }
   ],
   "copies": [
@@ -2329,6 +2364,194 @@
     }
   ],
   "devices": [
+    {
+      "operation": "beginSignIn",
+      "name": "the person said yes",
+      "request": {
+        "body": {
+          "device": "device_00000000000000000000000000000000",
+          "kind": "computer",
+          "name": "Ann’s laptop",
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "sealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+          "answerSealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+          "state": "ssssssssssssssssssssss",
+          "assertion": "an.assertion.from-the-sign-in-service"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "locked": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      }
+    },
+    {
+      "operation": "beginSignIn",
+      "name": "they picked one to remove",
+      "request": {
+        "body": {
+          "device": "device_00000000000000000000000000000000",
+          "kind": "computer",
+          "name": "Ann’s laptop",
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "sealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+          "answerSealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+          "state": "ssssssssssssssssssssss",
+          "assertion": "an.assertion.from-the-sign-in-service",
+          "remove": [
+            "sign_in_22222222222222222222222222222222"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "locked": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      }
+    },
+    {
+      "operation": "beginSignIn",
+      "name": "they proved who they are too long ago",
+      "request": {
+        "body": {
+          "device": "device_00000000000000000000000000000000",
+          "kind": "computer",
+          "name": "Ann’s laptop",
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "sealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+          "answerSealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+          "state": "ssssssssssssssssssssss",
+          "assertion": "an.assertion.from-the-sign-in-service"
+        }
+      },
+      "answer": {
+        "status": 401,
+        "body": {
+          "error": {
+            "code": "sign_in_again",
+            "message": "Shown in logs only",
+            "withinSeconds": 600
+          }
+        }
+      }
+    },
+    {
+      "operation": "beginSignIn",
+      "name": "their account is being deleted",
+      "request": {
+        "body": {
+          "device": "device_00000000000000000000000000000000",
+          "kind": "computer",
+          "name": "Ann’s laptop",
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "sealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+          "answerSealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+          "state": "ssssssssssssssssssssss",
+          "assertion": "an.assertion.from-the-sign-in-service"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "being_deleted",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "beginSignIn",
+      "name": "this server doesn't let them in",
+      "request": {
+        "body": {
+          "device": "device_00000000000000000000000000000000",
+          "kind": "computer",
+          "name": "Ann’s laptop",
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "sealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+          "answerSealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+          "state": "ssssssssssssssssssssss",
+          "assertion": "an.assertion.from-the-sign-in-service"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "not_let_in",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "beginSignIn",
+      "name": "the list is full",
+      "request": {
+        "body": {
+          "device": "device_00000000000000000000000000000000",
+          "kind": "computer",
+          "name": "Ann’s laptop",
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "sealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+          "answerSealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+          "state": "ssssssssssssssssssssss",
+          "assertion": "an.assertion.from-the-sign-in-service"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "devices_full",
+            "message": "Shown in logs only",
+            "allowed": 1,
+            "devices": [
+              {
+                "device": "device_22222222222222222222222222222222",
+                "signIn": "sign_in_22222222222222222222222222222222",
+                "kind": "computer",
+                "name": "Old laptop",
+                "signing": "6ovpX66r1nDxcQwO95qUf_NJXXiaP_jgw3V4cVjTkQE",
+                "sealing": "E75P6uryBMf9M1j8nAByGIHRdCeBKCJ-xnTzf3_pe20",
+                "reach": null,
+                "signedInAtMs": 1797930000000,
+                "seenAtMs": 1798012800000,
+                "revision": 1
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "operation": "beginSignIn",
+      "name": "the id has other keys",
+      "request": {
+        "body": {
+          "device": "device_00000000000000000000000000000000",
+          "kind": "computer",
+          "name": "Ann’s laptop",
+          "signing": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "sealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+          "answerSealing": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+          "state": "ssssssssssssssssssssss",
+          "assertion": "an.assertion.from-the-sign-in-service"
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "device_has_other_keys",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
     {
       "operation": "finishSignIn",
       "name": "a computer shows its key",
@@ -7686,6 +7909,65 @@
       "request": {
         "path": {
           "secret": "QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQE"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "askToOpenPage",
+      "name": "a friend with the link hasn't said yes yet",
+      "request": {
+        "body": {
+          "origin": "https://k7w2m9x4q1zz.nessa.page",
+          "valueDigest": "sha256:abababababababababababababababababababababababababababababababab",
+          "link": "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "saidYes": false
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "is": "ask_first"
+        }
+      }
+    },
+    {
+      "operation": "askToOpenPage",
+      "name": "they said yes",
+      "request": {
+        "body": {
+          "origin": "https://k7w2m9x4q1zz.nessa.page",
+          "valueDigest": "sha256:abababababababababababababababababababababababababababababababab",
+          "link": "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "saidYes": true
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "is": "code",
+          "code": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA",
+          "expiresAtMs": 1798012860000
+        }
+      }
+    },
+    {
+      "operation": "askToOpenPage",
+      "name": "a replaced link, or no such page",
+      "request": {
+        "body": {
+          "origin": "https://k7w2m9x4q1zz.nessa.page",
+          "valueDigest": "sha256:abababababababababababababababababababababababababababababababab",
+          "link": "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "saidYes": false
         }
       },
       "answer": {

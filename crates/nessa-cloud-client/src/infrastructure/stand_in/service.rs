@@ -10,8 +10,8 @@ use nessa_cloud_contract::{
     EndedPart, FinishSignInRequest, Refusal, Refused, RenewedToken, SignInAnswer, SignInEnded,
 };
 use nessa_cloud_sealing::{
-    from_text, from_text_32, lock_sign_in, sign_as_device, signed_by, signing_half, to_text,
-    Entropy, SignInLock, SigningSecret,
+    from_text, from_text_32, lock_sign_in, request_statement, sign_as_device, signed_by,
+    signing_half, to_text, Entropy, RequestStatement, SignInLock, SigningSecret,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
@@ -22,10 +22,7 @@ use zeroize::Zeroizing;
 use super::Fault;
 use crate::{
     application::{Arrival, Outgoing, Transport, Undelivered},
-    domain::{
-        request_statement, sign_in_promise, sign_in_statement, DeviceCard, DeviceToken, Method,
-        ServiceAddress, SignedRequest,
-    },
+    domain::{DeviceCard, DeviceToken, Method, ServiceAddress},
 };
 
 const SENT_WITHIN_MS: u64 = 2 * 60 * 1_000;
@@ -198,7 +195,7 @@ impl StandInCloud {
             code.clone(),
             Promise {
                 account: account.to_owned(),
-                promise: sign_in_promise(&card),
+                promise: card.promise(),
                 ends_at_ms: (self.0.now)() + CODE_WORKS_MS,
                 spent: None,
             },
@@ -280,18 +277,16 @@ impl StandInCloud {
         let (Some(signing), [sent_at, hash, signature]) = (signing, parts.as_slice()) else {
             return Err(sign_in_required());
         };
-        let (Ok(sent_at_ms), Ok(hash), Ok(signature)) = (
-            sent_at.parse::<u64>(),
-            from_text_32(hash),
-            from_text(signature),
-        ) else {
+        let (Ok(sent_at_ms), Ok(hash), Ok(signature)) =
+            (read_time(sent_at), from_text_32(hash), from_text(signature))
+        else {
             return Err(sign_in_required());
         };
         let target = target_of(request);
-        let statement = request_statement(SignedRequest {
-            audience: &self.0.address,
+        let statement = request_statement(RequestStatement {
+            audience: self.0.address.as_str(),
             token,
-            method: request.method,
+            method: request.method.as_str(),
             target: &target,
             sent_at_ms,
             body_hash: &hash,
@@ -377,12 +372,12 @@ impl StandInCloud {
             signing,
             sealing,
         };
-        let statement = sign_in_statement(&self.0.address, &finish.code, &card);
+        let statement = card.statement(&self.0.address, &finish.code);
         let now_ms = (self.0.now)();
         let account = match self.state().codes.get(&finish.code) {
             Some(promise)
                 if promise.ends_at_ms > now_ms
-                    && promise.promise == sign_in_promise(&card)
+                    && promise.promise == card.promise()
                     && signed_by(&signing, &statement, &signature) =>
             {
                 match &promise.spent {
@@ -471,6 +466,14 @@ impl StandInCloud {
 
 fn read<Body: DeserializeOwned>(body: &Bytes) -> Option<Body> {
     serde_json::from_slice(body).ok()
+}
+
+fn read_time(text: &str) -> Result<u64, ()> {
+    if text.starts_with(|one: char| matches!(one, '1'..='9')) && text.len() <= 16 {
+        text.parse().map_err(|_| ())
+    } else {
+        Err(())
+    }
 }
 
 fn target_of(request: &Outgoing) -> String {

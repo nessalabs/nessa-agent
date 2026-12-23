@@ -11,6 +11,7 @@ import { chatRow } from "../pages/rows.ts"
 import { createChatInWindow, sendAndExpectReply } from "../pages/workspace.ts"
 
 const WORKSPACE = "[data-workspace]"
+const STILL_LOOKS = 5
 
 type ColumnState = {
   readonly panel: string | undefined
@@ -102,14 +103,31 @@ export default story(
 
     const input = await page.context().newCDPSession(page)
     let syntheticClock = 1
+    const stillBox = async (over: Locator) => {
+      let last = ""
+      let held = 0
+      const box = await waitFor(
+        async () => {
+          await over.scrollIntoViewIfNeeded()
+          const now = await over.boundingBox()
+          const seen = JSON.stringify(now)
+          held = now !== null && seen === last ? held + 1 : 0
+          last = seen
+          return now
+        },
+        () => held >= STILL_LOOKS,
+        abort,
+        "swipe target to stop moving",
+      )
+      assert.ok(box, "swipe target has bounding box")
+      return box
+    }
     const swipe = async (
       over: Locator,
       x: number | readonly number[],
       events = 8,
     ): Promise<void> => {
-      await over.scrollIntoViewIfNeeded()
-      const box = await over.boundingBox()
-      assert.ok(box, "swipe target has bounding box")
+      const box = await stillBox(over)
       const point = {
         x: Math.round(box.x + Math.min(box.width / 2, 120)),
         y: Math.round(box.y + Math.min(box.height / 2, 12)),
@@ -155,11 +173,13 @@ export default story(
     assert.ok(hiddenTable > 1, "wide table scrolls horizontally")
     const tableBefore = await port.evaluate((each) => each.scrollLeft)
     await swipe(port, 15)
-    await expectColumns("swipe over wide table", allOpen)
-    assert.ok(
-      (await port.evaluate((each) => each.scrollLeft)) > tableBefore,
-      "swipe over wide table scrolled it",
+    await waitFor(
+      () => port.evaluate((each) => each.scrollLeft),
+      (left) => left > tableBefore,
+      abort,
+      "swipe over wide table to scroll it",
     )
+    await expectColumns("swipe over wide table", allOpen)
 
     const readCodeScroll = async () => {
       if ((await code.count()) === 0) return null
@@ -190,12 +210,13 @@ export default story(
     )
     assert.ok(codeBefore !== null)
     await swipe(code, 15)
-    await expectColumns("swipe over wide code block", allOpen)
-    const codeAfter = await readCodeScroll()
-    assert.ok(
-      codeAfter !== null && codeAfter > codeBefore,
-      "swipe over wide code block scrolled it",
+    await waitFor(
+      readCodeScroll,
+      (scroll) => scroll !== null && scroll > codeBefore,
+      abort,
+      "swipe over wide code block to scroll it",
     )
+    await expectColumns("swipe over wide code block", allOpen)
 
     const words = message.locator("p").first()
     const fling = [15, 15, 15, 15, 15, 15, 8, 4, 2, 1, 0.5]

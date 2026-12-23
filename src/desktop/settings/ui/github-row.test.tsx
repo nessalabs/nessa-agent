@@ -107,7 +107,7 @@ async function show(gateway: GithubGateway | undefined, avatar?: GithubAvatar) {
 
 it("rests when this window has no gateway", async () => {
   await show(undefined)
-  expect(row()?.textContent).toContain("Not available in this window.")
+  expect(row()?.textContent).toContain("Clone, push, and open PRs.")
   expect(row()?.getAttribute("data-disabled")).not.toBeNull()
   expect(row()?.querySelector("button")).toBeNull()
 })

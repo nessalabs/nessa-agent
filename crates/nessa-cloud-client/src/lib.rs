@@ -10,9 +10,9 @@ pub use application::{
     SignInPageProblem, SignedInClient, Transport, Undelivered,
 };
 pub use domain::{
-    is_reach_of, request_statement, sign_in_promise, sign_in_statement, AddressProblem, Applied,
-    CallError, CallProblem, CloudRequest, DeviceCard, DeviceToken, Method, Patience, ReachClaim,
-    RequestId, RequestProblem, ServiceAddress, SignedRequest, Target, TokenProblem,
+    is_reach_of, AddressProblem, Applied, CallError, CallProblem, CloudRequest, DeviceCard,
+    DeviceToken, Method, NotARequestId, Patience, ReachClaim, RequestId, RequestProblem,
+    ServiceAddress, Target, TokenProblem,
 };
 #[cfg(feature = "stand-in")]
 pub use infrastructure::stand_in;

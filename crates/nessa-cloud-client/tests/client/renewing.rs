@@ -15,6 +15,23 @@ async fn read(client: &SignedInClient) -> Result<String, CallProblem> {
         .map_err(|error| error.into_problem())
 }
 
+#[tokio::test(start_paused = true)]
+async fn spec_cloudcall_008_a_renewal_that_hangs_holds_nothing_up() {
+    let world = World::new();
+    let (_, ann) = world.ann();
+    tokio::time::advance(DAY * 31).await;
+    world.cloud.next([Fault::Hangs]);
+    let began = tokio::time::Instant::now();
+    let beside = async {
+        let kept = read(&ann).await;
+        (kept, began.elapsed())
+    };
+    let (renewing, (beside, beside_took)) = tokio::join!(read(&ann), beside);
+    assert_eq!((renewing, beside), (Ok("kept".into()), Ok("kept".into())));
+    assert_eq!(beside_took, Duration::ZERO);
+    assert_eq!(began.elapsed().as_secs(), 10);
+}
+
 fn renewals(world: &World) -> usize {
     let sent = world.cloud.sent();
     sent.iter()

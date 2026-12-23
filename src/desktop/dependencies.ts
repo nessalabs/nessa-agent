@@ -46,6 +46,10 @@ import type {
   SettingsEnvironments,
   WorkspaceSettingsGateways,
 } from "./settings/ui/environments-provider"
+import {
+  rentedMachinesGateway,
+  type RentedMachinesGateway,
+} from "./settings/adapters/rented-machines-gateway"
 import type { CookieHelpersSource } from "./settings/adapters/cookie-helpers-source"
 import {
   boatGateway,
@@ -114,6 +118,7 @@ import { openPlaceEvent } from "./workspace/adapters/open-place"
 import { gatewayVault, type VaultSource } from "../vault"
 import type {
   Agent37Api,
+  ComputeApi,
   CloudApi,
   CopiesApi,
   LibraryApi,
@@ -355,6 +360,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly reached: ReachedGateways<unknown> | undefined
   readonly outsideKeys: OutsideKeysGateway | undefined
   readonly agent37: Agent37Gateway | undefined
+  readonly rentedMachines: RentedMachinesGateway | undefined
   readonly github: GithubGateway | undefined
   /** The gateway's side of a voice call; absent without a gateway. Provided by `main.tsx`. */
   readonly voice: VoiceGateway | undefined
@@ -832,6 +838,7 @@ export function createDesktopDependencies(
       usage: usageGateway({ connected, newId }),
       enterprise: enterpriseGateway({ connected }),
       agent37: agent37Gateway(connected),
+      rentedMachines: rentedMachinesGateway(connected),
       github: githubGateway({ connected }),
     }
   }
@@ -1049,6 +1056,7 @@ const noSettingsGateways: Record<keyof WorkspaceSettingsGateways, undefined> = {
   usage: undefined,
   enterprise: undefined,
   agent37: undefined,
+  rentedMachines: undefined,
   github: undefined,
 }
 
@@ -1145,6 +1153,7 @@ type WindowGatewayClient = {
     readonly library: LibraryApi
     readonly boat: BoatApi
     readonly agent37: Agent37Api
+    readonly compute: ComputeApi
     readonly cloud: CloudApi
     readonly remote: RemoteApi
     readonly replyStyle: ReplyStyleApi

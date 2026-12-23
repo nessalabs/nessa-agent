@@ -193,7 +193,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
             ? apps.map((app) => (
                 <PlaceRow
                   key={app.appId}
-                  glyph="library"
+                  glyph="app"
                   icon={
                     <span className="issues-side-slot">
                       <AppFace

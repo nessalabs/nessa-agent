@@ -9,8 +9,7 @@ use zeroize::Zeroizing;
 
 use super::{client::read_answer, signed_in::cannot_be_sent, CloudClient, DeviceKey};
 use crate::domain::{
-    sign_in_statement, Applied, CallError, CallProblem, CloudRequest, DeviceCard, DeviceToken,
-    Target,
+    Applied, CallError, CallProblem, CloudRequest, DeviceCard, DeviceToken, Target,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,7 +164,7 @@ impl CloudClient {
     ) -> Result<NewSignIn, FinishSignInError> {
         let card = &pending.card;
         let signature = key
-            .sign(&sign_in_statement(self.address(), &code.0, card))
+            .sign(&card.statement(self.address(), &code.0))
             .await
             .map_err(|_| CallError::new(CallProblem::KeyUnavailable, Applied::No))?;
         let body = FinishSignInRequest {
