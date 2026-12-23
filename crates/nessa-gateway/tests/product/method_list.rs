@@ -48,25 +48,21 @@ fn spec_contract_002_every_method_decodes() {
         let method = ProductMethod::parse(&name).unwrap();
         // A string is never params. (A derived struct decodes from an array
         // as serde allows; that is the handlers' decode too, unchanged here.)
-        assert!(
-            method.decode_params(json!("params")).is_err(),
-            "{name} took a string"
-        );
+        assert!(!method.takes(json!("params")), "{name} took a string");
         match spec["params"].as_str() {
             None => {
-                let params = method.decode_params(json!({})).unwrap();
-                assert_eq!(params.method(), method);
+                assert!(method.takes(json!({})), "{name}");
                 assert!(
-                    method.decode_params(json!({"unexpected": true})).is_err(),
+                    !method.takes(json!({"unexpected": true})),
                     "{name} took a field it declares none of"
                 );
             }
             Some(schema) => {
                 if let Some(fixture) = fixtures.get(schema) {
-                    let params = method
-                        .decode_params(fixture.clone())
-                        .unwrap_or_else(|_| panic!("{name}: its {schema} fixture"));
-                    assert_eq!(params.method(), method);
+                    assert!(
+                        method.takes(fixture.clone()),
+                        "{name}: its {schema} fixture"
+                    );
                     decoded += 1;
                 }
             }

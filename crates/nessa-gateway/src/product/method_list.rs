@@ -5066,2258 +5066,1336 @@ impl ProductMethod {
         }
     }
 
-    pub const fn result_schemas(self) -> Option<&'static [&'static str]> {
+    pub fn takes(self, params: Value) -> bool {
         match self {
-            ProductMethod::SessionAuthenticate => Some(&["ProductSessionReady"]),
-            ProductMethod::AuthSession => Some(&["ProductSessionReady"]),
-            ProductMethod::SessionRefresh => Some(&["ProductSessionReady"]),
-            ProductMethod::ServerHealth => None,
-            ProductMethod::ServerReach => Some(&["ServerReachResult"]),
-            ProductMethod::ProvidersCloseIssue => Some(&["ProviderCloseResult"]),
-            ProductMethod::ProvidersProbe => Some(&["ProviderProbeResult"]),
-            ProductMethod::ServerActivity => Some(&["ServerActivityResult"]),
-            ProductMethod::ServerDrain => Some(&["ServerDrainResult"]),
-            ProductMethod::ServerReopen => Some(&["EmptyResult"]),
-            ProductMethod::CredentialIssue => {
-                Some(&["IssuedCredentialResult", "ExistingCredentialResult"])
-            }
-            ProductMethod::CredentialIssueWindow => Some(&["IssuedCredentialResult"]),
-            ProductMethod::CredentialList => Some(&["CredentialListResult"]),
-            ProductMethod::CredentialRevoke => Some(&["CredentialRevokeResult"]),
-            ProductMethod::GroupList => Some(&["GroupListResult"]),
-            ProductMethod::GroupMembers => Some(&["GroupMembersResult"]),
-            ProductMethod::GroupCreate => Some(&["GroupChangeResult"]),
-            ProductMethod::PersonRename => Some(&["PersonRenameResult"]),
-            ProductMethod::PersonMembership => Some(&["PersonMembershipResult"]),
-            ProductMethod::PersonInvite => Some(&["PersonInviteResult"]),
-            ProductMethod::PersonInvites => Some(&["PersonInvitesResult"]),
-            ProductMethod::PersonWithdrawInvite => Some(&["PersonChangeResult"]),
-            ProductMethod::PersonRemove => Some(&["PersonChangeResult"]),
-            ProductMethod::PersonRestore => Some(&["PersonChangeResult"]),
-            ProductMethod::PersonSetRole => Some(&["PersonChangeResult"]),
-            ProductMethod::GroupRename => Some(&["GroupChangeResult"]),
-            ProductMethod::GroupMove => Some(&["GroupChangeResult"]),
-            ProductMethod::GroupDelete => Some(&["GroupChangeResult"]),
-            ProductMethod::GroupAddMember => Some(&["GroupChangeResult"]),
-            ProductMethod::GroupRemoveMember => Some(&["GroupChangeResult"]),
-            ProductMethod::BrowserLoginCode => Some(&["BrowserLoginCodeResult"]),
-            ProductMethod::ConversationCreate => Some(&["ConversationCreateResult"]),
-            ProductMethod::ConversationRead => Some(&["ConversationView"]),
-            ProductMethod::ConversationRecordsHead => Some(&["ConversationRecordsHeadResult"]),
-            ProductMethod::ConversationRecordsPage => Some(&["ConversationRecordsPageResult"]),
-            ProductMethod::ConversationList => Some(&["ConversationListResult"]),
-            ProductMethod::ConversationObserve => Some(&["ConversationObserveResult"]),
-            ProductMethod::ConversationSend => Some(&["ConversationReceipt"]),
-            ProductMethod::ConversationSteer => Some(&["ConversationReceipt"]),
-            ProductMethod::ConversationRemove => Some(&["ConversationMutationResult"]),
-            ProductMethod::ConversationStop => Some(&["ConversationCommandReceipt"]),
-            ProductMethod::ConversationReceipt => Some(&["ConversationReceiptResult"]),
-            ProductMethod::ConversationMessage => Some(&["ConversationMessageReceipt"]),
-            ProductMethod::ConversationMessageStatus => Some(&["ConversationMessageStatusResult"]),
-            ProductMethod::ConversationAnswer => Some(&["ConversationMutationResult"]),
-            ProductMethod::ConversationPermissionReview => {
-                Some(&["ConversationPermissionReviewResult"])
-            }
-            ProductMethod::ConversationQuestionReview => {
-                Some(&["ConversationQuestionReviewResult"])
-            }
-            ProductMethod::ConversationAnswerQuestion => Some(&["ConversationMutationResult"]),
-            ProductMethod::ConversationCancel => Some(&["ConversationMutationResult"]),
-            ProductMethod::ConversationClose => Some(&["ConversationMutationResult"]),
-            ProductMethod::ConversationArchive => Some(&["ConversationMutationResult"]),
-            ProductMethod::ConversationUnarchive => Some(&["ConversationMutationResult"]),
-            ProductMethod::ConversationRename => Some(&["ConversationMutationResult"]),
-            ProductMethod::ConversationDecisions => Some(&["ConversationDecisionsResult"]),
-            ProductMethod::ConversationPauseAutoPick => Some(&["ConversationPauseAutoPickResult"]),
-            ProductMethod::DecisionExplain => Some(&["DecisionExplainResult"]),
-            ProductMethod::DecisionLog => Some(&["DecisionLogResult"]),
-            ProductMethod::DecisionOverview => Some(&["DecisionOverviewResult"]),
-            ProductMethod::DecisionHelperSettings => Some(&["DecisionHelperSettingsState"]),
-            ProductMethod::DecisionSetHelper => Some(&["DecisionSetHelperResult"]),
-            ProductMethod::DecisionHelperQueue => Some(&["DecisionHelperQueueResult"]),
-            ProductMethod::DecisionShowAnyway => Some(&["DecisionShowAnywayResult"]),
-            ProductMethod::DecisionForgetNote => Some(&["DecisionForgetNoteResult"]),
-            ProductMethod::ProjectRules => Some(&["ProjectRulesResult"]),
-            ProductMethod::RuleChange => Some(&["RuleChangeResult"]),
-            ProductMethod::ConversationDelete => Some(&["ConversationMutationResult"]),
-            ProductMethod::ConversationReorder => Some(&["ConversationReorderResult"]),
-            ProductMethod::ArtifactRead => Some(&["ArtifactReadResult"]),
-            ProductMethod::ArtifactGet => Some(&["ArtifactGetResult"]),
-            ProductMethod::ArtifactVersions => Some(&["ArtifactVersionsResult"]),
-            ProductMethod::ArtifactLibrary => Some(&["ArtifactLibraryResult"]),
-            ProductMethod::ArtifactOpened => Some(&["ArtifactOpenedResult"]),
-            ProductMethod::ArtifactRevise => Some(&["ArtifactWriteResult"]),
-            ProductMethod::ArtifactSave => Some(&["ArtifactSaveResult"]),
-            ProductMethod::TabOpen => Some(&["TabOpenResult"]),
-            ProductMethod::RecordList => Some(&["AppRecordListResult"]),
-            ProductMethod::RecordRead => Some(&["AppRecordReadResult"]),
-            ProductMethod::RecordWrite => Some(&["AppRecordWriteResult"]),
-            ProductMethod::RecordDelete => Some(&["AppRecordDeleteResult"]),
-            ProductMethod::ReferenceOpen => Some(&["ReferenceOpenResult"]),
-            ProductMethod::ArtifactComments => Some(&["ArtifactCommentsResult"]),
-            ProductMethod::ArtifactReplies => Some(&["ArtifactRepliesResult"]),
-            ProductMethod::ArtifactComment => Some(&["ArtifactCommentResult"]),
-            ProductMethod::ArtifactReply => Some(&["ArtifactCommentResult"]),
-            ProductMethod::ArtifactResolve => Some(&["ArtifactCommentResult"]),
-            ProductMethod::AttachmentBegin => Some(&["AttachmentBeginResult"]),
-            ProductMethod::AttachmentWrite => Some(&["AttachmentWriteResult"]),
-            ProductMethod::AgentAccountList => Some(&["AgentAccountListResult"]),
-            ProductMethod::AgentAccountAdd => Some(&["AgentAccount"]),
-            ProductMethod::AgentAccountRename => Some(&["AgentAccount"]),
-            ProductMethod::AgentAccountSetDefault => Some(&["EmptyResult"]),
-            ProductMethod::AgentAccountSetKey => Some(&["AgentAccount"]),
-            ProductMethod::AgentAccountRemove => Some(&["AgentAccount"]),
-            ProductMethod::AgentAccountSignInCommand => Some(&["AgentAccountSignInCommandResult"]),
-            ProductMethod::AgentsList => Some(&["AgentsListResult"]),
-            ProductMethod::AgentsDescribe => Some(&["AgentsDescribeResult"]),
-            ProductMethod::AgentsApplyLaunchSources => Some(&["AgentsApplyLaunchSourcesResult"]),
-            ProductMethod::AgentsSetLaunchSource => Some(&["AgentsSetLaunchSourceResult"]),
-            ProductMethod::AgentsSetNativeHooks => Some(&["AgentsSetNativeHooksResult"]),
-            ProductMethod::AgentsFollow => Some(&["EmptyResult"]),
-            ProductMethod::FollowsStop => Some(&["EmptyResult"]),
-            ProductMethod::AgentsRuntimeStatus => Some(&["AgentsRuntimeStatusResult"]),
-            ProductMethod::AgentsRecheckRuntimes => Some(&["AgentsRecheckRuntimesResult"]),
-            ProductMethod::AgentsSetExecutablePath => Some(&["AgentsSetExecutablePathResult"]),
-            ProductMethod::AgentsSetEnabled => Some(&["AgentsSetEnabledResult"]),
-            ProductMethod::ConversationSetApprovalMode => {
-                Some(&["ConversationSetApprovalModeResult"])
-            }
-            ProductMethod::ConversationSetUsageLimitAutoContinue => {
-                Some(&["ConversationSetUsageLimitAutoContinueResult"])
-            }
-            ProductMethod::ConversationCatalogueHead => Some(&["ConversationCatalogueHeadResult"]),
-            ProductMethod::ConversationCatalogueManifest => {
-                Some(&["ConversationCatalogueManifestResult"])
-            }
-            ProductMethod::ConversationCatalogueResolve => {
-                Some(&["ConversationCatalogueResolveResult"])
-            }
-            ProductMethod::McpCallTool => Some(&["McpCallToolResult"]),
-            ProductMethod::McpReadResource => Some(&["McpReadResourceResult"]),
-            ProductMethod::McpReleaseApp => Some(&["ConversationMutationResult"]),
-            ProductMethod::McpSendMessage => Some(&["McpSendMessageResult"]),
-            ProductMethod::McpUpdateModelContext => Some(&["ConversationMutationResult"]),
-            ProductMethod::McpServersList => Some(&["McpServersListResult"]),
-            ProductMethod::McpServersSave => Some(&["McpServersWriteResult"]),
-            ProductMethod::McpServersRemove => Some(&["McpServersWriteResult"]),
-            ProductMethod::McpServersInspect => Some(&["McpServersInspectResult"]),
-            ProductMethod::McpServersAuthorize => Some(&["McpServersAuthorizeResult"]),
-            ProductMethod::McpServersRevoke => Some(&["McpServersRevokeResult"]),
-            ProductMethod::AppsTrusted => Some(&["AppsTrustedResult"]),
-            ProductMethod::AppsUntrust => Some(&["AppsUntrustResult"]),
-            ProductMethod::AppsStarter => Some(&["AppsPackageResult"]),
-            ProductMethod::AppsReview => Some(&["AppReview"]),
-            ProductMethod::AppsInstall => Some(&["AppsInstallResult"]),
-            ProductMethod::AppsUpdate => Some(&["AppsUpdateResult"]),
-            ProductMethod::AppsInstalled => Some(&["AppsInstalledResult"]),
-            ProductMethod::AppsRead => Some(&["AppsPackageResult"]),
-            ProductMethod::AppsCatalogue => Some(&["AppsCatalogueResult"]),
-            ProductMethod::AppsCatalogueRead => Some(&["AppsPackageResult"]),
-            ProductMethod::AppsUninstall => Some(&["AppsUninstallResult"]),
-            ProductMethod::AppsApproveVersion => Some(&["AppsApproveVersionResult"]),
-            ProductMethod::AppsBlockSource => Some(&["AppsBlockSourceResult"]),
-            ProductMethod::AppsSetMounted => Some(&["AppsSetMountedResult"]),
-            ProductMethod::AppsPermissions => Some(&["AppsPermissionsResult"]),
-            ProductMethod::AppsSetPermission => Some(&["AppsSetPermissionResult"]),
-            ProductMethod::AppsIssueCredential => Some(&["AppsIssueCredentialResult"]),
-            ProductMethod::AppsRevokeCredentials => Some(&["AppsRevokeCredentialsResult"]),
-            ProductMethod::AppsStop => Some(&["AppsStopResult"]),
-            ProductMethod::AppsTransferBegin => Some(&["AppsTransferBeginResult"]),
-            ProductMethod::AppsTransferWrite => Some(&["AppsTransferWriteResult"]),
-            ProductMethod::AppsTransferRead => Some(&["AppsTransferReadResult"]),
-            ProductMethod::PhoneEndpoint => Some(&["PhoneDiscovery"]),
-            ProductMethod::PhoneAuthorize => Some(&["PhoneAuthorizationStatus"]),
-            ProductMethod::PhoneStatus => Some(&["PhoneAuthorizationStatus"]),
-            ProductMethod::PairingCreate => Some(&["PairingCreateResult"]),
-            ProductMethod::PairingPending => Some(&["PairingPendingResult"]),
-            ProductMethod::PairingStatus => Some(&["PairingOwnerStatus"]),
-            ProductMethod::PairingApprove => Some(&["PairingApproveResult"]),
-            ProductMethod::PairingDeny => Some(&["PairingOwnerStatus"]),
-            ProductMethod::PairingCancel => Some(&["PairingOwnerStatus"]),
-            ProductMethod::PairingSetLinking => Some(&["PairingSetLinkingResult"]),
-            ProductMethod::PairingSetTunnel => Some(&["PairingSetTunnelResult"]),
-            ProductMethod::PairingTunnel => Some(&["PairingTunnelResult"]),
-            ProductMethod::GithubLiveEvents => Some(&["GithubConnection"]),
-            ProductMethod::GithubStatus => Some(&["GithubConnection"]),
-            ProductMethod::GithubConnect => Some(&["GithubConnection"]),
-            ProductMethod::DevicesList => Some(&["DevicesListResult"]),
-            ProductMethod::GithubCancel => Some(&["GithubConnection"]),
-            ProductMethod::GithubDisconnect => Some(&["GithubConnection"]),
-            ProductMethod::GithubRepositories => Some(&["GithubRepositoriesResult"]),
-            ProductMethod::GithubFeed => Some(&["GithubFeedResult"]),
-            ProductMethod::GithubComments => Some(&["GithubCommentsResult"]),
-            ProductMethod::GithubAddComment => Some(&["GithubAddCommentResult"]),
-            ProductMethod::GithubReactComment => Some(&["GithubReactCommentResult"]),
-            ProductMethod::GithubUnreactComment => Some(&["GithubUnreactCommentResult"]),
-            ProductMethod::PeerEnroll => Some(&["PeerGateway"]),
-            ProductMethod::PeerList => Some(&["PeerListResult"]),
-            ProductMethod::PeerForget => Some(&["PeerGateway"]),
-            ProductMethod::PeerRelay => Some(&["PeerGateway"]),
-            ProductMethod::PeerFollow => Some(&["PeerFollowResult"]),
-            ProductMethod::RemoteList => Some(&["RemoteListResult"]),
-            ProductMethod::RemoteAdd => Some(&["RemoteGateway"]),
-            ProductMethod::RemoteRemove => Some(&["RemoteGateway"]),
-            ProductMethod::RemoteCredential => Some(&["RemoteCredentialResult"]),
-            ProductMethod::GrantsSubscribe => Some(&["GrantsSubscribeResult"]),
-            ProductMethod::GrantsPage => None,
-            ProductMethod::GrantsUnsubscribe => Some(&["ConversationSubscribeResult"]),
-            ProductMethod::ConversationSubscribe => Some(&["ConversationSubscribeResult"]),
-            ProductMethod::ConversationSubscribeList => Some(&["ConversationSubscribeResult"]),
-            ProductMethod::ConversationUnsubscribe => Some(&["ConversationSubscribeResult"]),
-            ProductMethod::ConversationShare => Some(&["ConversationShareResult"]),
-            ProductMethod::ConversationUnshare => Some(&["ConversationMutationResult"]),
-            ProductMethod::ConversationShares => Some(&["ConversationSharesResult"]),
-            ProductMethod::DirectoryShare => Some(&["DirectoryShareResult"]),
-            ProductMethod::DirectoryRevoke => Some(&["DirectoryRevokeResult"]),
-            ProductMethod::DirectoryGrants => Some(&["DirectoryGrantsResult"]),
-            ProductMethod::ConversationPermissionRules => {
-                Some(&["ConversationPermissionRulesResult"])
-            }
-            ProductMethod::ConversationRevokePermissionRule => {
-                Some(&["ConversationRevokePermissionRuleResult"])
-            }
-            ProductMethod::WorkspacePublish => Some(&["WorkspacePublishResult"]),
-            ProductMethod::WorkspaceAnswer => Some(&["WorkspaceAnswerResult"]),
-            ProductMethod::WorkspaceRead => Some(&["WorkspaceReadResult"]),
-            ProductMethod::WorkspaceArrange => Some(&["WorkspaceControlResult"]),
-            ProductMethod::WorkspaceClosePane => Some(&["WorkspaceControlResult"]),
-            ProductMethod::ChannelCreate => Some(&["ChannelCreateResult"]),
-            ProductMethod::OwnerTransfer => Some(&["OwnerTransferResult"]),
-            ProductMethod::OwnerChoices => Some(&["OwnerChoicesResult"]),
-            ProductMethod::OwnerPeople => Some(&["OwnerPeopleResult"]),
-            ProductMethod::ChannelList => Some(&["ChannelListResult"]),
-            ProductMethod::ChannelSetCoordinator => Some(&["ChannelSetCoordinatorResult"]),
-            ProductMethod::ChannelSetDefaults => Some(&["ChannelSetDefaultsResult"]),
-            ProductMethod::ChannelSetHome => Some(&["ChannelSetHomeResult"]),
-            ProductMethod::ChannelFolderPack => Some(&["ChannelFolderPackResult"]),
-            ProductMethod::ChannelFolderRead => Some(&["ChannelFolderReadResult"]),
-            ProductMethod::ChannelIcon => Some(&["ChannelIconResult"]),
-            ProductMethod::ChannelFolderSeed => Some(&["ChannelFolderSeedResult"]),
-            ProductMethod::ReplyStyleRead => Some(&["ReplyStyles"]),
-            ProductMethod::ReplyStyleSet => Some(&["ReplyStyles"]),
-            ProductMethod::ConversationSubscribeEvents => Some(&["ConversationSubscribeResult"]),
-            ProductMethod::ConversationReadEarlier => Some(&["ConversationEarlier"]),
-            ProductMethod::ConversationWhoami => Some(&["SessionIdentity"]),
-            ProductMethod::ConversationReadTranscript => Some(&["TranscriptPage"]),
-            ProductMethod::ConversationSearchTranscript => Some(&["TranscriptPage"]),
-            ProductMethod::ConversationReadAttachment => Some(&["TranscriptAttachmentRange"]),
-            ProductMethod::ConversationPeek => Some(&["ConversationPeekResult"]),
-            ProductMethod::ConversationSetModel => Some(&["ConversationSetModelResult"]),
-            ProductMethod::ConversationSwitchAgent => Some(&["ConversationSwitchAgentResult"]),
-            ProductMethod::ConversationStartFresh => Some(&["ConversationMutationResult"]),
-            ProductMethod::ConversationFork => Some(&["ConversationCreateResult"]),
-            ProductMethod::VaultStatus => Some(&["VaultStatus"]),
-            ProductMethod::VaultSetup => Some(&["VaultStatus"]),
-            ProductMethod::VaultUnlock => Some(&["VaultStatus"]),
-            ProductMethod::VaultChangePassphrase => Some(&["VaultPassphraseChangeStatus"]),
-            ProductMethod::VaultMakeRecoveryCode => Some(&["VaultRecoveryCode"]),
-            ProductMethod::VaultConfirmRecoveryCode => Some(&["VaultStatus"]),
-            ProductMethod::VaultUnlockWithRecoveryCode => Some(&["VaultStatus"]),
-            ProductMethod::VaultLock => Some(&["VaultStatus"]),
-            ProductMethod::BoatStatus => Some(&["BoatStatus"]),
-            ProductMethod::BoatSave => Some(&["BoatStatus"]),
-            ProductMethod::BoatSignIn => Some(&["BoatStatus"]),
-            ProductMethod::BoatCancelSignIn => Some(&["BoatStatus"]),
-            ProductMethod::BoatDisconnect => Some(&["BoatStatus"]),
-            ProductMethod::Agent37Status => Some(&["Agent37Status"]),
-            ProductMethod::Agent37Save => Some(&["Agent37Status"]),
-            ProductMethod::Agent37Disconnect => Some(&["Agent37Status"]),
-            ProductMethod::CloudRead => Some(&["CloudChoice"]),
-            ProductMethod::CloudChoose => Some(&["CloudChoice"]),
-            ProductMethod::PreviewOpen => None,
-            ProductMethod::CloudAwsProfiles => Some(&["AwsProfilesResult"]),
-            ProductMethod::CloudAwsBegin => Some(&["AwsSetupResult"]),
-            ProductMethod::CloudAwsRead => Some(&["AwsSetupReadResult"]),
-            ProductMethod::CloudAwsPlan => Some(&["AwsSetupResult"]),
-            ProductMethod::CloudAwsBack => Some(&["AwsSetupResult"]),
-            ProductMethod::CloudAwsApprove => Some(&["AwsSetupResult"]),
-            ProductMethod::CloudAwsRemove => Some(&["AwsSetupResult"]),
-            ProductMethod::CloudAwsAgain => Some(&["AwsSetupResult"]),
-            ProductMethod::CloudAwsClose => None,
-            ProductMethod::CloudAwsGateway => Some(&["AwsSetupGatewayResult"]),
-            ProductMethod::CloudBoxesList => Some(&["CloudBoxesListResult"]),
-            ProductMethod::CloudBoxesCreate => Some(&["CloudBoxCreateResult"]),
-            ProductMethod::CloudBoxesEnsure => Some(&["CloudBoxCreateResult"]),
-            ProductMethod::CloudBoxesWake => Some(&["CloudBoxWakeResult"]),
-            ProductMethod::CloudBoxesSleep => Some(&["CloudBoxResult"]),
-            ProductMethod::CloudBoxesRename => Some(&["CloudBoxResult"]),
-            ProductMethod::CloudBoxesDelete => Some(&["CloudBoxDeleteResult"]),
-            ProductMethod::ConversationWebhookCursor => Some(&["ConversationWebhookCursorResult"]),
-            ProductMethod::ConversationWebhookReset => Some(&["ConversationWebhookResetResult"]),
-            ProductMethod::ConversationResetSandbox => Some(&["ConversationResetSandboxResult"]),
-            ProductMethod::VoiceStatus => Some(&["VoiceStatus"]),
-            ProductMethod::VoiceSaveKey => Some(&["VoiceStatus"]),
-            ProductMethod::VoiceForgetKey => Some(&["VoiceStatus"]),
-            ProductMethod::VoiceStartCall => Some(&["VoiceCall"]),
-            ProductMethod::VoiceRead => Some(&["VoiceReadResult"]),
-            ProductMethod::VoiceRenewCall => Some(&["VoiceCallLeaseResult"]),
-            ProductMethod::VoiceEndCall => Some(&["EmptyResult"]),
-            ProductMethod::TerminalOpen => Some(&["TerminalOpenResult"]),
-            ProductMethod::TerminalList => Some(&["TerminalListResult"]),
-            ProductMethod::TerminalAttach => Some(&["EmptyResult"]),
-            ProductMethod::TerminalFocus => Some(&["EmptyResult"]),
-            ProductMethod::TerminalFit => Some(&["EmptyResult"]),
-            ProductMethod::TerminalDetach => Some(&["EmptyResult"]),
-            ProductMethod::TerminalInput => Some(&["EmptyResult"]),
-            ProductMethod::TerminalHistory => Some(&["EmptyResult"]),
-            ProductMethod::TerminalClose => Some(&["EmptyResult"]),
-            ProductMethod::TerminalRename => Some(&["EmptyResult"]),
-            ProductMethod::TerminalResumeSettings => Some(&["TerminalResumeState"]),
-            ProductMethod::TerminalSetResumeSettings => Some(&["TerminalResumeState"]),
-            ProductMethod::TerminalForgetSaved => Some(&["TerminalResumeState"]),
-            ProductMethod::IssueCreate => Some(&["IssueCreateResult"]),
-            ProductMethod::IssueList => Some(&["IssueListResult"]),
-            ProductMethod::IssueRead => Some(&["IssueReadResult"]),
-            ProductMethod::IssueSlot => Some(&["IssueSlotResult"]),
-            ProductMethod::IssueSlotCall => Some(&["IssueSlotCallResult"]),
-            ProductMethod::IssueSlotClose => Some(&["EmptyResult"]),
-            ProductMethod::IssueReadText => Some(&["IssueReadTextResult"]),
-            ProductMethod::IssueUpdate => Some(&["IssueUpdateResult"]),
-            ProductMethod::IssueSetStatus => Some(&["IssueSetStatusResult"]),
-            ProductMethod::IssueHandOff => Some(&["IssueHandOffResult"]),
-            ProductMethod::IssueSetHelper => Some(&["IssueSetHelperResult"]),
-            ProductMethod::IssueComment => Some(&["IssueCommentResult"]),
-            ProductMethod::IssueLinkExternal => Some(&["IssueLinkExternalResult"]),
-            ProductMethod::ChangesRead => Some(&["ChangesReadResult"]),
-            ProductMethod::ChangesFile => Some(&["ChangesFileResult"]),
-            ProductMethod::ChangesGuideRead => Some(&["ChangesGuideReadResult"]),
-            ProductMethod::ChangesGuideSet => Some(&["ChangesGuideSetResult"]),
-            ProductMethod::IssueReadSource => Some(&["IssueSourceResult"]),
-            ProductMethod::IssueSetSource => Some(&["IssueSourceResult"]),
-            ProductMethod::IssueSync => Some(&["IssueSyncResult"]),
-            ProductMethod::IssueReadGithub => Some(&["IssueReadGithubResult"]),
-            ProductMethod::IssueFollow => Some(&["EmptyResult"]),
-            ProductMethod::IssueChildren => Some(&["IssueChildrenResult"]),
-            ProductMethod::ShareGrant => Some(&["ShareChangeResult"]),
-            ProductMethod::ShareRevoke => Some(&["ShareChangeResult"]),
-            ProductMethod::ShareList => Some(&["ShareListResult"]),
-            ProductMethod::ShareReceived => Some(&["ShareReceivedResult"]),
-            ProductMethod::ShareChats => Some(&["ShareChatsResult"]),
-            ProductMethod::ShareCandidates => Some(&["ShareCandidatesResult"]),
-            ProductMethod::OrgKeys => Some(&["OrgKeysResult"]),
-            ProductMethod::OrgAttestGateway => Some(&["OrgStatementResult"]),
-            ProductMethod::OrgAttestSession => Some(&["OrgStatementResult"]),
-            ProductMethod::ShareOffer => Some(&["ShareOfferResult"]),
-            ProductMethod::ShareOfferRevoke => Some(&["EmptyResult"]),
-            ProductMethod::ShareOffers => Some(&["ShareOffersResult"]),
-            ProductMethod::OrgLink => Some(&["OrgLinkStatusResult"]),
-            ProductMethod::OrgGatewayProof => Some(&["OrgGatewayProofResult"]),
-            ProductMethod::OrgUnlink => Some(&["OrgUnlinkResult"]),
-            ProductMethod::EnterpriseStatus => Some(&["EnterpriseStatusResult"]),
-            ProductMethod::EnterpriseLeave => Some(&["EnterpriseLeaveResult"]),
-            ProductMethod::EnterpriseInspectInvite => Some(&["EnterpriseInspectInviteResult"]),
-            ProductMethod::EnterpriseJoin => Some(&["EnterpriseJoinResult"]),
-            ProductMethod::EnterpriseRepin => Some(&["EnterpriseRevisionResult"]),
-            ProductMethod::EnterpriseInvites => Some(&["EnterpriseInvitesResult"]),
-            ProductMethod::EnterprisePrepareAdmin => Some(&["EnterprisePrepareAdminResult"]),
-            ProductMethod::EnterpriseInvite => Some(&["EnterpriseInviteResult"]),
-            ProductMethod::EnterpriseWithdrawInvite => Some(&["EnterpriseRevisionResult"]),
-            ProductMethod::EnterpriseRemoveOrg => Some(&["EnterpriseRevisionResult"]),
-            ProductMethod::EnterpriseSetPolicy => Some(&["EnterpriseRevisionResult"]),
-            ProductMethod::EnterpriseSetIdentity => Some(&["EnterpriseRevisionResult"]),
-            ProductMethod::EnterpriseAdminsSet => Some(&["EnterpriseRevisionResult"]),
-            ProductMethod::EnterprisePersonRename => Some(&["EnterpriseRevisionResult"]),
-            ProductMethod::EnterprisePersonSuspend => Some(&["EnterpriseRevisionResult"]),
-            ProductMethod::EnterprisePersonRemove => Some(&["EnterpriseRevisionResult"]),
-            ProductMethod::EnterprisePersonRestore => Some(&["EnterpriseRevisionResult"]),
-            ProductMethod::EnterprisePeople => Some(&["EnterprisePeopleResult"]),
-            ProductMethod::OrgPolicyGet => Some(&["OrgPolicyGetResult"]),
-            ProductMethod::OrgPolicySet => Some(&["OrgPolicySetResult"]),
-            ProductMethod::DirectorySearch => Some(&["DirectorySearchResult"]),
-            ProductMethod::DirectoryTeams => Some(&["DirectoryTeamsResult"]),
-            ProductMethod::OrgLinkStatus => Some(&["OrgLinkStatusResult"]),
-            ProductMethod::GuestRefresh => Some(&["GuestRefreshResult"]),
-            ProductMethod::GuestKey => Some(&["GuestKeyResult"]),
-            ProductMethod::GuestDial => Some(&["GuestDialResult"]),
-            ProductMethod::GuestHangUp => Some(&["EmptyResult"]),
-            ProductMethod::VisitorStatement => Some(&["VisitorStatementResult"]),
-            ProductMethod::BudgetList => Some(&["BudgetListResult"]),
-            ProductMethod::BudgetSet => Some(&["BudgetChangeResult"]),
-            ProductMethod::BudgetRemove => Some(&["BudgetChangeResult"]),
-            ProductMethod::ModelUsageList => Some(&["ModelUsageListResult"]),
-            ProductMethod::UsageSummary => Some(&["UsageSummaryResult"]),
-            ProductMethod::ModelAccountGet => Some(&["ModelAccountView"]),
-            ProductMethod::ModelAccountSetKey => Some(&["ModelAccountChangeResult"]),
-            ProductMethod::ModelAccountClearKey => Some(&["ModelAccountChangeResult"]),
-            ProductMethod::ProfileList => Some(&["ProfileListResult"]),
-            ProductMethod::ProfileSave => Some(&["ProfileChangeResult"]),
-            ProductMethod::ProfileRemove => Some(&["ProfileChangeResult"]),
-            ProductMethod::ProfileAttachConnector => Some(&["ProfileChangeResult"]),
-            ProductMethod::ProfileDetachConnector => Some(&["ProfileChangeResult"]),
-            ProductMethod::ConnectorList => Some(&["ConnectorListResult"]),
-            ProductMethod::ConnectorCreate => Some(&["ConnectorChangeResult"]),
-            ProductMethod::ConnectorRemove => Some(&["ConnectorChangeResult"]),
-            ProductMethod::ConversationSetProfile => Some(&["ConversationMutationResult"]),
-            ProductMethod::ConnectorAuthorize => Some(&["ConnectorAuthorizeResult"]),
-            ProductMethod::ConnectorRevoke => Some(&["ConnectorChangeResult"]),
-            ProductMethod::GithubAppRead => Some(&["GithubAppReadResult"]),
-            ProductMethod::GithubAppRegister => Some(&["GithubAppRegisterResult"]),
-            ProductMethod::NessaCloudStatus => Some(&["NessaCloudStatus"]),
-            ProductMethod::NessaCloudSignIn => Some(&["NessaCloudStatus"]),
-            ProductMethod::NessaCloudCancelSignIn => Some(&["NessaCloudStatus"]),
-            ProductMethod::NessaCloudDisconnect => Some(&["NessaCloudStatus"]),
-            ProductMethod::NessaCloudHooksList => Some(&["NessaCloudHooksListResult"]),
-            ProductMethod::NessaCloudHooksCreate => Some(&["NessaCloudHookCreateResult"]),
-            ProductMethod::NessaCloudHooksRevoke => Some(&["NessaCloudHooksListResult"]),
-            ProductMethod::NessaCloudHooksQuota => Some(&["NessaCloudHooksQuotaResult"]),
-            ProductMethod::NessaCloudHooksDeadLetters => Some(&["NessaCloudDeadLettersResult"]),
-            ProductMethod::NessaCloudHooksDismissDeadLetter => {
-                Some(&["NessaCloudDeadLettersResult"])
-            }
-            ProductMethod::ArtifactCreate => Some(&["ArtifactPlacement"]),
-            ProductMethod::ArtifactRename => Some(&["ArtifactPlacement"]),
-            ProductMethod::ArtifactMove => Some(&["ArtifactPlacement"]),
-            ProductMethod::ArtifactDelete => Some(&["LibraryChangeResult"]),
-            ProductMethod::ArtifactChats => Some(&["ArtifactChatsResult"]),
-            ProductMethod::ArtifactLink => Some(&["LibraryChangeResult"]),
-            ProductMethod::ArtifactUnlink => Some(&["LibraryChangeResult"]),
-            ProductMethod::ArtifactFollow => Some(&["EmptyResult"]),
-            ProductMethod::FolderList => Some(&["FolderListResult"]),
-            ProductMethod::FolderCreate => Some(&["FolderChangeResult"]),
-            ProductMethod::FolderRename => Some(&["FolderChangeResult"]),
-            ProductMethod::FolderMove => Some(&["FolderChangeResult"]),
-            ProductMethod::FolderDelete => Some(&["LibraryChangeResult"]),
-            ProductMethod::DocJoin => Some(&["DocJoinResult"]),
-            ProductMethod::DocKeep => Some(&["DocKeepResult"]),
-            ProductMethod::DocPersonKey => Some(&["DocPersonKeyResult"]),
-            ProductMethod::DocPart => Some(&["DocPartResult"]),
-            ProductMethod::DocChange => Some(&["DocChangeResult"]),
-            ProductMethod::DocPresence => Some(&["EmptyResult"]),
-            ProductMethod::DocDone => Some(&["DocDoneResult"]),
-            ProductMethod::DocLeave => Some(&["EmptyResult"]),
-            ProductMethod::PageList => Some(&["PageListResult"]),
-            ProductMethod::PageFind => Some(&["PageFindResult"]),
-            ProductMethod::PageRead => Some(&["PageResult"]),
-            ProductMethod::PageReleases => Some(&["PageReleasesResult"]),
-            ProductMethod::PageSaves => Some(&["PageSavesResult"]),
-            ProductMethod::PageVisits => Some(&["PageVisitsResult"]),
-            ProductMethod::PagePublish => Some(&["PageChangeResult"]),
-            ProductMethod::PageRestore => Some(&["PageChangeResult"]),
-            ProductMethod::PageRestoreSave => Some(&["PageRestoreSaveResult"]),
-            ProductMethod::PageSetAccess => Some(&["PageChangeResult"]),
-            ProductMethod::PageSetOptions => Some(&["PageChangeResult"]),
-            ProductMethod::PageSetLive => Some(&["PageChangeResult"]),
-            ProductMethod::PageSetServerUnlock => Some(&["PageChangeResult"]),
-            ProductMethod::PageTakeDown => Some(&["PageChangeResult"]),
-            ProductMethod::PageDelete => Some(&["PageDeleteResult"]),
-            ProductMethod::PageInvite => Some(&["PagePersonResult"]),
-            ProductMethod::PageSetRole => Some(&["PagePersonResult"]),
-            ProductMethod::PageRemovePerson => Some(&["PageRemovePersonResult"]),
-            ProductMethod::PagePublishDraft => Some(&["PageChangeResult"]),
-            ProductMethod::PageCloseDraft => Some(&["PageChangeResult"]),
-            ProductMethod::PagePeople => Some(&["PagePeopleResult"]),
-            ProductMethod::PageCopy => Some(&["PageArtifactResult"]),
-            ProductMethod::PageCheckOut => Some(&["PageArtifactResult"]),
-            ProductMethod::PageStanding => Some(&["PageStandingResult"]),
-            ProductMethod::CopiesStatus => Some(&["CopiesStatus"]),
-            ProductMethod::CopiesSet => Some(&["CopiesChangeResult"]),
-            ProductMethod::CopiesSetArtifact => Some(&["CopiesChangeResult"]),
-            ProductMethod::CopiesComputers => Some(&["CopiesComputersResult"]),
-            ProductMethod::CopiesList => Some(&["CopiesListResult"]),
-            ProductMethod::CopiesFind => Some(&["CopiesFindResult"]),
-            ProductMethod::CopiesRead => Some(&["CopiesReadResult"]),
-            ProductMethod::AccountKeyStatus => Some(&["AccountKeyStatus"]),
-            ProductMethod::AccountKeyCreate => Some(&["AccountKeyChangeResult"]),
-            ProductMethod::AccountKeyRequestApproval => Some(&["AccountKeyChangeResult"]),
-            ProductMethod::AccountKeyConfirmRequest => Some(&["AccountKeyChangeResult"]),
-            ProductMethod::AccountKeyCancelRequest => Some(&["AccountKeyChangeResult"]),
-            ProductMethod::AccountKeyApprovals => Some(&["AccountKeyApprovalsResult"]),
-            ProductMethod::AccountKeyApprove => Some(&["AccountKeyChangeResult"]),
-            ProductMethod::AccountKeyDeny => Some(&["AccountKeyChangeResult"]),
-            ProductMethod::AccountKeyRecover => Some(&["AccountKeyChangeResult"]),
-            ProductMethod::AccountKeyDevices => Some(&["AccountKeyDevicesResult"]),
-            ProductMethod::AccountKeyRemoveDevice => Some(&["AccountKeyChangeResult"]),
-            ProductMethod::AccountKeyReplaceCode => Some(&["AccountKeyChangeResult"]),
-            ProductMethod::AccountKeyAcceptReplaced => Some(&["AccountKeyChangeResult"]),
-            ProductMethod::AccountKeySetServerAccess => Some(&["AccountKeyChangeResult"]),
-            ProductMethod::AccountKeyUnlocks => Some(&["AccountKeyUnlocksResult"]),
-            ProductMethod::NessaCloudUsage => Some(&["CloudUsage"]),
-            ProductMethod::ComputeAccounts => Some(&["ComputeAccounts"]),
-            ProductMethod::ComputeConnect => Some(&["ComputeAccounts"]),
-            ProductMethod::ComputeDisconnect => Some(&["ComputeAccounts"]),
-            ProductMethod::ComputeOffers => Some(&["ComputeOffers"]),
-            ProductMethod::ComputeGroups => Some(&["ComputeGroups"]),
-            ProductMethod::ComputeGroup => Some(&["ComputeGroup"]),
-            ProductMethod::ComputeStart => Some(&["ComputeGroup"]),
-            ProductMethod::ComputeStop => Some(&["ComputeStopResult"]),
-            ProductMethod::ComputeAddresses => Some(&["ComputeAddresses"]),
-            ProductMethod::ComputeRun => Some(&["ComputeRunResult"]),
-            ProductMethod::ComputeStartJob => Some(&["EmptyResult"]),
-            ProductMethod::ComputeReadJob => Some(&["ComputeJobRead"]),
-            ProductMethod::ComputeStopJob => Some(&["EmptyResult"]),
-        }
-    }
-
-    pub fn decode_params(self, params: Value) -> Result<ProductParams, ParamsRefused> {
-        Ok(match self {
             ProductMethod::SessionAuthenticate => {
-                ProductParams::SessionAuthenticate(decode::<
-                    nessa_contract_desk::methods::SessionAuthenticate,
-                >(params)?)
+                decodes::<nessa_contract_desk::methods::SessionAuthenticate>(params)
             }
             ProductMethod::AuthSession => {
-                decode::<nessa_contract_desk::methods::AuthSession>(params)?;
-                ProductParams::AuthSession
+                decodes::<nessa_contract_desk::methods::AuthSession>(params)
             }
-            ProductMethod::SessionRefresh => ProductParams::SessionRefresh(decode::<
-                nessa_contract_desk::methods::SessionRefresh,
-            >(params)?),
+            ProductMethod::SessionRefresh => {
+                decodes::<nessa_contract_desk::methods::SessionRefresh>(params)
+            }
             ProductMethod::ServerHealth => {
-                decode::<nessa_contract_desk::methods::ServerHealth>(params)?;
-                ProductParams::ServerHealth
+                decodes::<nessa_contract_desk::methods::ServerHealth>(params)
             }
             ProductMethod::ServerReach => {
-                decode::<nessa_contract_desk::methods::ServerReach>(params)?;
-                ProductParams::ServerReach
+                decodes::<nessa_contract_desk::methods::ServerReach>(params)
             }
             ProductMethod::ProvidersCloseIssue => {
-                ProductParams::ProvidersCloseIssue(decode::<
-                    nessa_contract_work::methods::ProvidersCloseIssue,
-                >(params)?)
+                decodes::<nessa_contract_work::methods::ProvidersCloseIssue>(params)
             }
-            ProductMethod::ProvidersProbe => ProductParams::ProvidersProbe(decode::<
-                nessa_contract_work::methods::ProvidersProbe,
-            >(params)?),
+            ProductMethod::ProvidersProbe => {
+                decodes::<nessa_contract_work::methods::ProvidersProbe>(params)
+            }
             ProductMethod::ServerActivity => {
-                decode::<nessa_contract_desk::methods::ServerActivity>(params)?;
-                ProductParams::ServerActivity
+                decodes::<nessa_contract_desk::methods::ServerActivity>(params)
             }
             ProductMethod::ServerDrain => {
-                decode::<nessa_contract_desk::methods::ServerDrain>(params)?;
-                ProductParams::ServerDrain
+                decodes::<nessa_contract_desk::methods::ServerDrain>(params)
             }
             ProductMethod::ServerReopen => {
-                decode::<nessa_contract_desk::methods::ServerReopen>(params)?;
-                ProductParams::ServerReopen
+                decodes::<nessa_contract_desk::methods::ServerReopen>(params)
             }
-            ProductMethod::CredentialIssue => ProductParams::CredentialIssue(decode::<
-                nessa_contract_people::methods::CredentialIssue,
-            >(params)?),
+            ProductMethod::CredentialIssue => {
+                decodes::<nessa_contract_people::methods::CredentialIssue>(params)
+            }
             ProductMethod::CredentialIssueWindow => {
-                ProductParams::CredentialIssueWindow(decode::<
-                    nessa_contract_people::methods::CredentialIssueWindow,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::CredentialIssueWindow>(params)
             }
-            ProductMethod::CredentialList => ProductParams::CredentialList(decode::<
-                nessa_contract_people::methods::CredentialList,
-            >(params)?),
+            ProductMethod::CredentialList => {
+                decodes::<nessa_contract_people::methods::CredentialList>(params)
+            }
             ProductMethod::CredentialRevoke => {
-                ProductParams::CredentialRevoke(decode::<
-                    nessa_contract_people::methods::CredentialRevoke,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::CredentialRevoke>(params)
             }
             ProductMethod::GroupList => {
-                decode::<nessa_contract_people::methods::GroupList>(params)?;
-                ProductParams::GroupList
+                decodes::<nessa_contract_people::methods::GroupList>(params)
             }
-            ProductMethod::GroupMembers => ProductParams::GroupMembers(decode::<
-                nessa_contract_people::methods::GroupMembers,
-            >(params)?),
-            ProductMethod::GroupCreate => ProductParams::GroupCreate(decode::<
-                nessa_contract_people::methods::GroupCreate,
-            >(params)?),
-            ProductMethod::PersonRename => ProductParams::PersonRename(decode::<
-                nessa_contract_people::methods::PersonRename,
-            >(params)?),
+            ProductMethod::GroupMembers => {
+                decodes::<nessa_contract_people::methods::GroupMembers>(params)
+            }
+            ProductMethod::GroupCreate => {
+                decodes::<nessa_contract_people::methods::GroupCreate>(params)
+            }
+            ProductMethod::PersonRename => {
+                decodes::<nessa_contract_people::methods::PersonRename>(params)
+            }
             ProductMethod::PersonMembership => {
-                decode::<nessa_contract_people::methods::PersonMembership>(params)?;
-                ProductParams::PersonMembership
+                decodes::<nessa_contract_people::methods::PersonMembership>(params)
             }
-            ProductMethod::PersonInvite => ProductParams::PersonInvite(decode::<
-                nessa_contract_people::methods::PersonInvite,
-            >(params)?),
-            ProductMethod::PersonInvites => ProductParams::PersonInvites(decode::<
-                nessa_contract_people::methods::PersonInvites,
-            >(params)?),
+            ProductMethod::PersonInvite => {
+                decodes::<nessa_contract_people::methods::PersonInvite>(params)
+            }
+            ProductMethod::PersonInvites => {
+                decodes::<nessa_contract_people::methods::PersonInvites>(params)
+            }
             ProductMethod::PersonWithdrawInvite => {
-                ProductParams::PersonWithdrawInvite(decode::<
-                    nessa_contract_people::methods::PersonWithdrawInvite,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::PersonWithdrawInvite>(params)
             }
-            ProductMethod::PersonRemove => ProductParams::PersonRemove(decode::<
-                nessa_contract_people::methods::PersonRemove,
-            >(params)?),
-            ProductMethod::PersonRestore => ProductParams::PersonRestore(decode::<
-                nessa_contract_people::methods::PersonRestore,
-            >(params)?),
-            ProductMethod::PersonSetRole => ProductParams::PersonSetRole(decode::<
-                nessa_contract_people::methods::PersonSetRole,
-            >(params)?),
-            ProductMethod::GroupRename => ProductParams::GroupRename(decode::<
-                nessa_contract_people::methods::GroupRename,
-            >(params)?),
-            ProductMethod::GroupMove => ProductParams::GroupMove(decode::<
-                nessa_contract_people::methods::GroupMove,
-            >(params)?),
-            ProductMethod::GroupDelete => ProductParams::GroupDelete(decode::<
-                nessa_contract_people::methods::GroupDelete,
-            >(params)?),
-            ProductMethod::GroupAddMember => ProductParams::GroupAddMember(decode::<
-                nessa_contract_people::methods::GroupAddMember,
-            >(params)?),
+            ProductMethod::PersonRemove => {
+                decodes::<nessa_contract_people::methods::PersonRemove>(params)
+            }
+            ProductMethod::PersonRestore => {
+                decodes::<nessa_contract_people::methods::PersonRestore>(params)
+            }
+            ProductMethod::PersonSetRole => {
+                decodes::<nessa_contract_people::methods::PersonSetRole>(params)
+            }
+            ProductMethod::GroupRename => {
+                decodes::<nessa_contract_people::methods::GroupRename>(params)
+            }
+            ProductMethod::GroupMove => {
+                decodes::<nessa_contract_people::methods::GroupMove>(params)
+            }
+            ProductMethod::GroupDelete => {
+                decodes::<nessa_contract_people::methods::GroupDelete>(params)
+            }
+            ProductMethod::GroupAddMember => {
+                decodes::<nessa_contract_people::methods::GroupAddMember>(params)
+            }
             ProductMethod::GroupRemoveMember => {
-                ProductParams::GroupRemoveMember(decode::<
-                    nessa_contract_people::methods::GroupRemoveMember,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::GroupRemoveMember>(params)
             }
             ProductMethod::BrowserLoginCode => {
-                decode::<nessa_contract_people::methods::BrowserLoginCode>(params)?;
-                ProductParams::BrowserLoginCode
+                decodes::<nessa_contract_people::methods::BrowserLoginCode>(params)
             }
             ProductMethod::ConversationCreate => {
-                ProductParams::ConversationCreate(decode::<
-                    nessa_contract_sessions::methods::ConversationCreate,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationCreate>(params)
             }
             ProductMethod::ConversationRead => {
-                ProductParams::ConversationRead(decode::<
-                    nessa_contract_sessions::methods::ConversationRead,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationRead>(params)
             }
             ProductMethod::ConversationRecordsHead => {
-                ProductParams::ConversationRecordsHead(decode::<
-                    nessa_contract_sessions::methods::ConversationRecordsHead,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationRecordsHead>(params)
             }
             ProductMethod::ConversationRecordsPage => {
-                ProductParams::ConversationRecordsPage(decode::<
-                    nessa_contract_sessions::methods::ConversationRecordsPage,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationRecordsPage>(params)
             }
             ProductMethod::ConversationList => {
-                ProductParams::ConversationList(decode::<
-                    nessa_contract_sessions::methods::ConversationList,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationList>(params)
             }
             ProductMethod::ConversationObserve => {
-                ProductParams::ConversationObserve(decode::<
-                    nessa_contract_sessions::methods::ConversationObserve,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationObserve>(params)
             }
             ProductMethod::ConversationSend => {
-                ProductParams::ConversationSend(decode::<
-                    nessa_contract_sessions::methods::ConversationSend,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationSend>(params)
             }
             ProductMethod::ConversationSteer => {
-                ProductParams::ConversationSteer(decode::<
-                    nessa_contract_sessions::methods::ConversationSteer,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationSteer>(params)
             }
             ProductMethod::ConversationRemove => {
-                ProductParams::ConversationRemove(decode::<
-                    nessa_contract_sessions::methods::ConversationRemove,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationRemove>(params)
             }
             ProductMethod::ConversationStop => {
-                ProductParams::ConversationStop(decode::<
-                    nessa_contract_sessions::methods::ConversationStop,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationStop>(params)
             }
             ProductMethod::ConversationReceipt => {
-                ProductParams::ConversationReceipt(decode::<
-                    nessa_contract_sessions::methods::ConversationReceipt,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationReceipt>(params)
             }
             ProductMethod::ConversationMessage => {
-                ProductParams::ConversationMessage(decode::<
-                    nessa_contract_sessions::methods::ConversationMessage,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationMessage>(params)
             }
             ProductMethod::ConversationMessageStatus => {
-                ProductParams::ConversationMessageStatus(decode::<
-                    nessa_contract_sessions::methods::ConversationMessageStatus,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationMessageStatus>(params)
             }
             ProductMethod::ConversationAnswer => {
-                ProductParams::ConversationAnswer(decode::<
-                    nessa_contract_sessions::methods::ConversationAnswer,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationAnswer>(params)
             }
             ProductMethod::ConversationPermissionReview => {
-                ProductParams::ConversationPermissionReview(decode::<
-                    nessa_contract_sessions::methods::ConversationPermissionReview,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationPermissionReview>(params)
             }
             ProductMethod::ConversationQuestionReview => {
-                ProductParams::ConversationQuestionReview(decode::<
-                    nessa_contract_sessions::methods::ConversationQuestionReview,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationQuestionReview>(params)
             }
             ProductMethod::ConversationAnswerQuestion => {
-                ProductParams::ConversationAnswerQuestion(decode::<
-                    nessa_contract_sessions::methods::ConversationAnswerQuestion,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationAnswerQuestion>(params)
             }
             ProductMethod::ConversationCancel => {
-                ProductParams::ConversationCancel(decode::<
-                    nessa_contract_sessions::methods::ConversationCancel,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationCancel>(params)
             }
             ProductMethod::ConversationClose => {
-                ProductParams::ConversationClose(decode::<
-                    nessa_contract_sessions::methods::ConversationClose,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationClose>(params)
             }
             ProductMethod::ConversationArchive => {
-                ProductParams::ConversationArchive(decode::<
-                    nessa_contract_sessions::methods::ConversationArchive,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationArchive>(params)
             }
             ProductMethod::ConversationUnarchive => {
-                ProductParams::ConversationUnarchive(decode::<
-                    nessa_contract_sessions::methods::ConversationUnarchive,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationUnarchive>(params)
             }
             ProductMethod::ConversationRename => {
-                ProductParams::ConversationRename(decode::<
-                    nessa_contract_sessions::methods::ConversationRename,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationRename>(params)
             }
             ProductMethod::ConversationDecisions => {
-                ProductParams::ConversationDecisions(decode::<
-                    nessa_contract_sessions::methods::ConversationDecisions,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationDecisions>(params)
             }
             ProductMethod::ConversationPauseAutoPick => {
-                ProductParams::ConversationPauseAutoPick(decode::<
-                    nessa_contract_sessions::methods::ConversationPauseAutoPick,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationPauseAutoPick>(params)
             }
-            ProductMethod::DecisionExplain => ProductParams::DecisionExplain(decode::<
-                nessa_contract_sessions::methods::DecisionExplain,
-            >(params)?),
-            ProductMethod::DecisionLog => ProductParams::DecisionLog(decode::<
-                nessa_contract_sessions::methods::DecisionLog,
-            >(params)?),
+            ProductMethod::DecisionExplain => {
+                decodes::<nessa_contract_sessions::methods::DecisionExplain>(params)
+            }
+            ProductMethod::DecisionLog => {
+                decodes::<nessa_contract_sessions::methods::DecisionLog>(params)
+            }
             ProductMethod::DecisionOverview => {
-                ProductParams::DecisionOverview(decode::<
-                    nessa_contract_sessions::methods::DecisionOverview,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::DecisionOverview>(params)
             }
             ProductMethod::DecisionHelperSettings => {
-                ProductParams::DecisionHelperSettings(decode::<
-                    nessa_contract_sessions::methods::DecisionHelperSettings,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::DecisionHelperSettings>(params)
             }
             ProductMethod::DecisionSetHelper => {
-                ProductParams::DecisionSetHelper(decode::<
-                    nessa_contract_sessions::methods::DecisionSetHelper,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::DecisionSetHelper>(params)
             }
             ProductMethod::DecisionHelperQueue => {
-                ProductParams::DecisionHelperQueue(decode::<
-                    nessa_contract_sessions::methods::DecisionHelperQueue,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::DecisionHelperQueue>(params)
             }
             ProductMethod::DecisionShowAnyway => {
-                ProductParams::DecisionShowAnyway(decode::<
-                    nessa_contract_sessions::methods::DecisionShowAnyway,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::DecisionShowAnyway>(params)
             }
             ProductMethod::DecisionForgetNote => {
-                ProductParams::DecisionForgetNote(decode::<
-                    nessa_contract_sessions::methods::DecisionForgetNote,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::DecisionForgetNote>(params)
             }
-            ProductMethod::ProjectRules => ProductParams::ProjectRules(decode::<
-                nessa_contract_sessions::methods::ProjectRules,
-            >(params)?),
-            ProductMethod::RuleChange => ProductParams::RuleChange(decode::<
-                nessa_contract_sessions::methods::RuleChange,
-            >(params)?),
+            ProductMethod::ProjectRules => {
+                decodes::<nessa_contract_sessions::methods::ProjectRules>(params)
+            }
+            ProductMethod::RuleChange => {
+                decodes::<nessa_contract_sessions::methods::RuleChange>(params)
+            }
             ProductMethod::ConversationDelete => {
-                ProductParams::ConversationDelete(decode::<
-                    nessa_contract_sessions::methods::ConversationDelete,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationDelete>(params)
             }
             ProductMethod::ConversationReorder => {
-                ProductParams::ConversationReorder(decode::<
-                    nessa_contract_sessions::methods::ConversationReorder,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationReorder>(params)
             }
-            ProductMethod::ArtifactRead => ProductParams::ArtifactRead(decode::<
-                nessa_contract_work::methods::ArtifactRead,
-            >(params)?),
-            ProductMethod::ArtifactGet => ProductParams::ArtifactGet(decode::<
-                nessa_contract_work::methods::ArtifactGet,
-            >(params)?),
+            ProductMethod::ArtifactRead => {
+                decodes::<nessa_contract_work::methods::ArtifactRead>(params)
+            }
+            ProductMethod::ArtifactGet => {
+                decodes::<nessa_contract_work::methods::ArtifactGet>(params)
+            }
             ProductMethod::ArtifactVersions => {
-                ProductParams::ArtifactVersions(decode::<
-                    nessa_contract_work::methods::ArtifactVersions,
-                >(params)?)
+                decodes::<nessa_contract_work::methods::ArtifactVersions>(params)
             }
-            ProductMethod::ArtifactLibrary => ProductParams::ArtifactLibrary(decode::<
-                nessa_contract_work::methods::ArtifactLibrary,
-            >(params)?),
-            ProductMethod::ArtifactOpened => ProductParams::ArtifactOpened(decode::<
-                nessa_contract_work::methods::ArtifactOpened,
-            >(params)?),
-            ProductMethod::ArtifactRevise => ProductParams::ArtifactRevise(decode::<
-                nessa_contract_work::methods::ArtifactRevise,
-            >(params)?),
-            ProductMethod::ArtifactSave => ProductParams::ArtifactSave(decode::<
-                nessa_contract_work::methods::ArtifactSave,
-            >(params)?),
-            ProductMethod::TabOpen => {
-                ProductParams::TabOpen(decode::<nessa_contract_desk::methods::TabOpen>(params)?)
+            ProductMethod::ArtifactLibrary => {
+                decodes::<nessa_contract_work::methods::ArtifactLibrary>(params)
             }
-            ProductMethod::RecordList => ProductParams::RecordList(decode::<
-                nessa_contract_work::methods::RecordList,
-            >(params)?),
-            ProductMethod::RecordRead => ProductParams::RecordRead(decode::<
-                nessa_contract_work::methods::RecordRead,
-            >(params)?),
-            ProductMethod::RecordWrite => ProductParams::RecordWrite(decode::<
-                nessa_contract_work::methods::RecordWrite,
-            >(params)?),
-            ProductMethod::RecordDelete => ProductParams::RecordDelete(decode::<
-                nessa_contract_work::methods::RecordDelete,
-            >(params)?),
-            ProductMethod::ReferenceOpen => ProductParams::ReferenceOpen(decode::<
-                nessa_contract_desk::methods::ReferenceOpen,
-            >(params)?),
+            ProductMethod::ArtifactOpened => {
+                decodes::<nessa_contract_work::methods::ArtifactOpened>(params)
+            }
+            ProductMethod::ArtifactRevise => {
+                decodes::<nessa_contract_work::methods::ArtifactRevise>(params)
+            }
+            ProductMethod::ArtifactSave => {
+                decodes::<nessa_contract_work::methods::ArtifactSave>(params)
+            }
+            ProductMethod::TabOpen => decodes::<nessa_contract_desk::methods::TabOpen>(params),
+            ProductMethod::RecordList => {
+                decodes::<nessa_contract_work::methods::RecordList>(params)
+            }
+            ProductMethod::RecordRead => {
+                decodes::<nessa_contract_work::methods::RecordRead>(params)
+            }
+            ProductMethod::RecordWrite => {
+                decodes::<nessa_contract_work::methods::RecordWrite>(params)
+            }
+            ProductMethod::RecordDelete => {
+                decodes::<nessa_contract_work::methods::RecordDelete>(params)
+            }
+            ProductMethod::ReferenceOpen => {
+                decodes::<nessa_contract_desk::methods::ReferenceOpen>(params)
+            }
             ProductMethod::ArtifactComments => {
-                ProductParams::ArtifactComments(decode::<
-                    nessa_contract_work::methods::ArtifactComments,
-                >(params)?)
+                decodes::<nessa_contract_work::methods::ArtifactComments>(params)
             }
-            ProductMethod::ArtifactReplies => ProductParams::ArtifactReplies(decode::<
-                nessa_contract_work::methods::ArtifactReplies,
-            >(params)?),
-            ProductMethod::ArtifactComment => ProductParams::ArtifactComment(decode::<
-                nessa_contract_work::methods::ArtifactComment,
-            >(params)?),
-            ProductMethod::ArtifactReply => ProductParams::ArtifactReply(decode::<
-                nessa_contract_work::methods::ArtifactReply,
-            >(params)?),
-            ProductMethod::ArtifactResolve => ProductParams::ArtifactResolve(decode::<
-                nessa_contract_work::methods::ArtifactResolve,
-            >(params)?),
-            ProductMethod::AttachmentBegin => ProductParams::AttachmentBegin(decode::<
-                nessa_contract_sessions::methods::AttachmentBegin,
-            >(params)?),
-            ProductMethod::AttachmentWrite => ProductParams::AttachmentWrite(decode::<
-                nessa_contract_sessions::methods::AttachmentWrite,
-            >(params)?),
+            ProductMethod::ArtifactReplies => {
+                decodes::<nessa_contract_work::methods::ArtifactReplies>(params)
+            }
+            ProductMethod::ArtifactComment => {
+                decodes::<nessa_contract_work::methods::ArtifactComment>(params)
+            }
+            ProductMethod::ArtifactReply => {
+                decodes::<nessa_contract_work::methods::ArtifactReply>(params)
+            }
+            ProductMethod::ArtifactResolve => {
+                decodes::<nessa_contract_work::methods::ArtifactResolve>(params)
+            }
+            ProductMethod::AttachmentBegin => {
+                decodes::<nessa_contract_sessions::methods::AttachmentBegin>(params)
+            }
+            ProductMethod::AttachmentWrite => {
+                decodes::<nessa_contract_sessions::methods::AttachmentWrite>(params)
+            }
             ProductMethod::AgentAccountList => {
-                decode::<nessa_contract_machines::methods::AgentAccountList>(params)?;
-                ProductParams::AgentAccountList
+                decodes::<nessa_contract_machines::methods::AgentAccountList>(params)
             }
-            ProductMethod::AgentAccountAdd => ProductParams::AgentAccountAdd(decode::<
-                nessa_contract_machines::methods::AgentAccountAdd,
-            >(params)?),
+            ProductMethod::AgentAccountAdd => {
+                decodes::<nessa_contract_machines::methods::AgentAccountAdd>(params)
+            }
             ProductMethod::AgentAccountRename => {
-                ProductParams::AgentAccountRename(decode::<
-                    nessa_contract_machines::methods::AgentAccountRename,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::AgentAccountRename>(params)
             }
             ProductMethod::AgentAccountSetDefault => {
-                ProductParams::AgentAccountSetDefault(decode::<
-                    nessa_contract_machines::methods::AgentAccountSetDefault,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::AgentAccountSetDefault>(params)
             }
             ProductMethod::AgentAccountSetKey => {
-                ProductParams::AgentAccountSetKey(decode::<
-                    nessa_contract_machines::methods::AgentAccountSetKey,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::AgentAccountSetKey>(params)
             }
             ProductMethod::AgentAccountRemove => {
-                ProductParams::AgentAccountRemove(decode::<
-                    nessa_contract_machines::methods::AgentAccountRemove,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::AgentAccountRemove>(params)
             }
             ProductMethod::AgentAccountSignInCommand => {
-                ProductParams::AgentAccountSignInCommand(decode::<
-                    nessa_contract_machines::methods::AgentAccountSignInCommand,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::AgentAccountSignInCommand>(params)
             }
             ProductMethod::AgentsList => {
-                decode::<nessa_contract_machines::methods::AgentsList>(params)?;
-                ProductParams::AgentsList
+                decodes::<nessa_contract_machines::methods::AgentsList>(params)
             }
             ProductMethod::AgentsDescribe => {
-                decode::<nessa_contract_machines::methods::AgentsDescribe>(params)?;
-                ProductParams::AgentsDescribe
+                decodes::<nessa_contract_machines::methods::AgentsDescribe>(params)
             }
             ProductMethod::AgentsApplyLaunchSources => {
-                ProductParams::AgentsApplyLaunchSources(decode::<
-                    nessa_contract_machines::methods::AgentsApplyLaunchSources,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::AgentsApplyLaunchSources>(params)
             }
             ProductMethod::AgentsSetLaunchSource => {
-                ProductParams::AgentsSetLaunchSource(decode::<
-                    nessa_contract_machines::methods::AgentsSetLaunchSource,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::AgentsSetLaunchSource>(params)
             }
             ProductMethod::AgentsSetNativeHooks => {
-                ProductParams::AgentsSetNativeHooks(decode::<
-                    nessa_contract_machines::methods::AgentsSetNativeHooks,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::AgentsSetNativeHooks>(params)
             }
-            ProductMethod::AgentsFollow => ProductParams::AgentsFollow(decode::<
-                nessa_contract_machines::methods::AgentsFollow,
-            >(params)?),
-            ProductMethod::FollowsStop => ProductParams::FollowsStop(decode::<
-                nessa_contract_desk::methods::FollowsStop,
-            >(params)?),
+            ProductMethod::AgentsFollow => {
+                decodes::<nessa_contract_machines::methods::AgentsFollow>(params)
+            }
+            ProductMethod::FollowsStop => {
+                decodes::<nessa_contract_desk::methods::FollowsStop>(params)
+            }
             ProductMethod::AgentsRuntimeStatus => {
-                decode::<nessa_contract_machines::methods::AgentsRuntimeStatus>(params)?;
-                ProductParams::AgentsRuntimeStatus
+                decodes::<nessa_contract_machines::methods::AgentsRuntimeStatus>(params)
             }
             ProductMethod::AgentsRecheckRuntimes => {
-                ProductParams::AgentsRecheckRuntimes(decode::<
-                    nessa_contract_machines::methods::AgentsRecheckRuntimes,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::AgentsRecheckRuntimes>(params)
             }
             ProductMethod::AgentsSetExecutablePath => {
-                ProductParams::AgentsSetExecutablePath(decode::<
-                    nessa_contract_machines::methods::AgentsSetExecutablePath,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::AgentsSetExecutablePath>(params)
             }
             ProductMethod::AgentsSetEnabled => {
-                ProductParams::AgentsSetEnabled(decode::<
-                    nessa_contract_machines::methods::AgentsSetEnabled,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::AgentsSetEnabled>(params)
             }
             ProductMethod::ConversationSetApprovalMode => {
-                ProductParams::ConversationSetApprovalMode(decode::<
-                    nessa_contract_sessions::methods::ConversationSetApprovalMode,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationSetApprovalMode>(params)
             }
-            ProductMethod::ConversationSetUsageLimitAutoContinue => {
-                ProductParams::ConversationSetUsageLimitAutoContinue(decode::<
-                    nessa_contract_desk::methods::ConversationSetUsageLimitAutoContinue,
-                >(params)?)
-            }
+            ProductMethod::ConversationSetUsageLimitAutoContinue => decodes::<
+                nessa_contract_desk::methods::ConversationSetUsageLimitAutoContinue,
+            >(params),
             ProductMethod::ConversationCatalogueHead => {
-                ProductParams::ConversationCatalogueHead(decode::<
-                    nessa_contract_sessions::methods::ConversationCatalogueHead,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationCatalogueHead>(params)
             }
             ProductMethod::ConversationCatalogueManifest => {
-                ProductParams::ConversationCatalogueManifest(decode::<
-                    nessa_contract_sessions::methods::ConversationCatalogueManifest,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationCatalogueManifest>(params)
             }
             ProductMethod::ConversationCatalogueResolve => {
-                ProductParams::ConversationCatalogueResolve(decode::<
-                    nessa_contract_sessions::methods::ConversationCatalogueResolve,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationCatalogueResolve>(params)
             }
-            ProductMethod::McpCallTool => ProductParams::McpCallTool(decode::<
-                nessa_contract_work::methods::McpCallTool,
-            >(params)?),
-            ProductMethod::McpReadResource => ProductParams::McpReadResource(decode::<
-                nessa_contract_work::methods::McpReadResource,
-            >(params)?),
-            ProductMethod::McpReleaseApp => ProductParams::McpReleaseApp(decode::<
-                nessa_contract_work::methods::McpReleaseApp,
-            >(params)?),
-            ProductMethod::McpSendMessage => ProductParams::McpSendMessage(decode::<
-                nessa_contract_work::methods::McpSendMessage,
-            >(params)?),
+            ProductMethod::McpCallTool => {
+                decodes::<nessa_contract_work::methods::McpCallTool>(params)
+            }
+            ProductMethod::McpReadResource => {
+                decodes::<nessa_contract_work::methods::McpReadResource>(params)
+            }
+            ProductMethod::McpReleaseApp => {
+                decodes::<nessa_contract_work::methods::McpReleaseApp>(params)
+            }
+            ProductMethod::McpSendMessage => {
+                decodes::<nessa_contract_work::methods::McpSendMessage>(params)
+            }
             ProductMethod::McpUpdateModelContext => {
-                ProductParams::McpUpdateModelContext(decode::<
-                    nessa_contract_work::methods::McpUpdateModelContext,
-                >(params)?)
+                decodes::<nessa_contract_work::methods::McpUpdateModelContext>(params)
             }
             ProductMethod::McpServersList => {
-                decode::<nessa_contract_work::methods::McpServersList>(params)?;
-                ProductParams::McpServersList
+                decodes::<nessa_contract_work::methods::McpServersList>(params)
             }
-            ProductMethod::McpServersSave => ProductParams::McpServersSave(decode::<
-                nessa_contract_work::methods::McpServersSave,
-            >(params)?),
+            ProductMethod::McpServersSave => {
+                decodes::<nessa_contract_work::methods::McpServersSave>(params)
+            }
             ProductMethod::McpServersRemove => {
-                ProductParams::McpServersRemove(decode::<
-                    nessa_contract_work::methods::McpServersRemove,
-                >(params)?)
+                decodes::<nessa_contract_work::methods::McpServersRemove>(params)
             }
             ProductMethod::McpServersInspect => {
-                ProductParams::McpServersInspect(decode::<
-                    nessa_contract_work::methods::McpServersInspect,
-                >(params)?)
+                decodes::<nessa_contract_work::methods::McpServersInspect>(params)
             }
             ProductMethod::McpServersAuthorize => {
-                ProductParams::McpServersAuthorize(decode::<
-                    nessa_contract_work::methods::McpServersAuthorize,
-                >(params)?)
+                decodes::<nessa_contract_work::methods::McpServersAuthorize>(params)
             }
             ProductMethod::McpServersRevoke => {
-                ProductParams::McpServersRevoke(decode::<
-                    nessa_contract_work::methods::McpServersRevoke,
-                >(params)?)
+                decodes::<nessa_contract_work::methods::McpServersRevoke>(params)
             }
             ProductMethod::AppsTrusted => {
-                decode::<nessa_contract_work::methods::AppsTrusted>(params)?;
-                ProductParams::AppsTrusted
+                decodes::<nessa_contract_work::methods::AppsTrusted>(params)
             }
-            ProductMethod::AppsUntrust => ProductParams::AppsUntrust(decode::<
-                nessa_contract_work::methods::AppsUntrust,
-            >(params)?),
-            ProductMethod::AppsStarter => ProductParams::AppsStarter(decode::<
-                nessa_contract_work::methods::AppsStarter,
-            >(params)?),
-            ProductMethod::AppsReview => ProductParams::AppsReview(decode::<
-                nessa_contract_work::methods::AppsReview,
-            >(params)?),
-            ProductMethod::AppsInstall => ProductParams::AppsInstall(decode::<
-                nessa_contract_work::methods::AppsInstall,
-            >(params)?),
-            ProductMethod::AppsUpdate => ProductParams::AppsUpdate(decode::<
-                nessa_contract_work::methods::AppsUpdate,
-            >(params)?),
+            ProductMethod::AppsUntrust => {
+                decodes::<nessa_contract_work::methods::AppsUntrust>(params)
+            }
+            ProductMethod::AppsStarter => {
+                decodes::<nessa_contract_work::methods::AppsStarter>(params)
+            }
+            ProductMethod::AppsReview => {
+                decodes::<nessa_contract_work::methods::AppsReview>(params)
+            }
+            ProductMethod::AppsInstall => {
+                decodes::<nessa_contract_work::methods::AppsInstall>(params)
+            }
+            ProductMethod::AppsUpdate => {
+                decodes::<nessa_contract_work::methods::AppsUpdate>(params)
+            }
             ProductMethod::AppsInstalled => {
-                decode::<nessa_contract_work::methods::AppsInstalled>(params)?;
-                ProductParams::AppsInstalled
+                decodes::<nessa_contract_work::methods::AppsInstalled>(params)
             }
-            ProductMethod::AppsRead => {
-                ProductParams::AppsRead(decode::<nessa_contract_work::methods::AppsRead>(params)?)
-            }
+            ProductMethod::AppsRead => decodes::<nessa_contract_work::methods::AppsRead>(params),
             ProductMethod::AppsCatalogue => {
-                decode::<nessa_contract_work::methods::AppsCatalogue>(params)?;
-                ProductParams::AppsCatalogue
+                decodes::<nessa_contract_work::methods::AppsCatalogue>(params)
             }
             ProductMethod::AppsCatalogueRead => {
-                ProductParams::AppsCatalogueRead(decode::<
-                    nessa_contract_work::methods::AppsCatalogueRead,
-                >(params)?)
+                decodes::<nessa_contract_work::methods::AppsCatalogueRead>(params)
             }
-            ProductMethod::AppsUninstall => ProductParams::AppsUninstall(decode::<
-                nessa_contract_work::methods::AppsUninstall,
-            >(params)?),
+            ProductMethod::AppsUninstall => {
+                decodes::<nessa_contract_work::methods::AppsUninstall>(params)
+            }
             ProductMethod::AppsApproveVersion => {
-                ProductParams::AppsApproveVersion(decode::<
-                    nessa_contract_work::methods::AppsApproveVersion,
-                >(params)?)
+                decodes::<nessa_contract_work::methods::AppsApproveVersion>(params)
             }
-            ProductMethod::AppsBlockSource => ProductParams::AppsBlockSource(decode::<
-                nessa_contract_work::methods::AppsBlockSource,
-            >(params)?),
-            ProductMethod::AppsSetMounted => ProductParams::AppsSetMounted(decode::<
-                nessa_contract_work::methods::AppsSetMounted,
-            >(params)?),
-            ProductMethod::AppsPermissions => ProductParams::AppsPermissions(decode::<
-                nessa_contract_work::methods::AppsPermissions,
-            >(params)?),
+            ProductMethod::AppsBlockSource => {
+                decodes::<nessa_contract_work::methods::AppsBlockSource>(params)
+            }
+            ProductMethod::AppsSetMounted => {
+                decodes::<nessa_contract_work::methods::AppsSetMounted>(params)
+            }
+            ProductMethod::AppsPermissions => {
+                decodes::<nessa_contract_work::methods::AppsPermissions>(params)
+            }
             ProductMethod::AppsSetPermission => {
-                ProductParams::AppsSetPermission(decode::<
-                    nessa_contract_work::methods::AppsSetPermission,
-                >(params)?)
+                decodes::<nessa_contract_work::methods::AppsSetPermission>(params)
             }
             ProductMethod::AppsIssueCredential => {
-                ProductParams::AppsIssueCredential(decode::<
-                    nessa_contract_work::methods::AppsIssueCredential,
-                >(params)?)
+                decodes::<nessa_contract_work::methods::AppsIssueCredential>(params)
             }
             ProductMethod::AppsRevokeCredentials => {
-                ProductParams::AppsRevokeCredentials(decode::<
-                    nessa_contract_work::methods::AppsRevokeCredentials,
-                >(params)?)
+                decodes::<nessa_contract_work::methods::AppsRevokeCredentials>(params)
             }
-            ProductMethod::AppsStop => {
-                ProductParams::AppsStop(decode::<nessa_contract_work::methods::AppsStop>(params)?)
-            }
+            ProductMethod::AppsStop => decodes::<nessa_contract_work::methods::AppsStop>(params),
             ProductMethod::AppsTransferBegin => {
-                ProductParams::AppsTransferBegin(decode::<
-                    nessa_contract_work::methods::AppsTransferBegin,
-                >(params)?)
+                decodes::<nessa_contract_work::methods::AppsTransferBegin>(params)
             }
             ProductMethod::AppsTransferWrite => {
-                ProductParams::AppsTransferWrite(decode::<
-                    nessa_contract_work::methods::AppsTransferWrite,
-                >(params)?)
+                decodes::<nessa_contract_work::methods::AppsTransferWrite>(params)
             }
             ProductMethod::AppsTransferRead => {
-                ProductParams::AppsTransferRead(decode::<
-                    nessa_contract_work::methods::AppsTransferRead,
-                >(params)?)
+                decodes::<nessa_contract_work::methods::AppsTransferRead>(params)
             }
-            ProductMethod::PhoneEndpoint => ProductParams::PhoneEndpoint(decode::<
-                nessa_contract_machines::methods::PhoneEndpoint,
-            >(params)?),
-            ProductMethod::PhoneAuthorize => ProductParams::PhoneAuthorize(decode::<
-                nessa_contract_machines::methods::PhoneAuthorize,
-            >(params)?),
-            ProductMethod::PhoneStatus => ProductParams::PhoneStatus(decode::<
-                nessa_contract_machines::methods::PhoneStatus,
-            >(params)?),
-            ProductMethod::PairingCreate => ProductParams::PairingCreate(decode::<
-                nessa_contract_machines::methods::PairingCreate,
-            >(params)?),
+            ProductMethod::PhoneEndpoint => {
+                decodes::<nessa_contract_machines::methods::PhoneEndpoint>(params)
+            }
+            ProductMethod::PhoneAuthorize => {
+                decodes::<nessa_contract_machines::methods::PhoneAuthorize>(params)
+            }
+            ProductMethod::PhoneStatus => {
+                decodes::<nessa_contract_machines::methods::PhoneStatus>(params)
+            }
+            ProductMethod::PairingCreate => {
+                decodes::<nessa_contract_machines::methods::PairingCreate>(params)
+            }
             ProductMethod::PairingPending => {
-                decode::<nessa_contract_machines::methods::PairingPending>(params)?;
-                ProductParams::PairingPending
+                decodes::<nessa_contract_machines::methods::PairingPending>(params)
             }
-            ProductMethod::PairingStatus => ProductParams::PairingStatus(decode::<
-                nessa_contract_machines::methods::PairingStatus,
-            >(params)?),
-            ProductMethod::PairingApprove => ProductParams::PairingApprove(decode::<
-                nessa_contract_machines::methods::PairingApprove,
-            >(params)?),
-            ProductMethod::PairingDeny => ProductParams::PairingDeny(decode::<
-                nessa_contract_machines::methods::PairingDeny,
-            >(params)?),
-            ProductMethod::PairingCancel => ProductParams::PairingCancel(decode::<
-                nessa_contract_machines::methods::PairingCancel,
-            >(params)?),
+            ProductMethod::PairingStatus => {
+                decodes::<nessa_contract_machines::methods::PairingStatus>(params)
+            }
+            ProductMethod::PairingApprove => {
+                decodes::<nessa_contract_machines::methods::PairingApprove>(params)
+            }
+            ProductMethod::PairingDeny => {
+                decodes::<nessa_contract_machines::methods::PairingDeny>(params)
+            }
+            ProductMethod::PairingCancel => {
+                decodes::<nessa_contract_machines::methods::PairingCancel>(params)
+            }
             ProductMethod::PairingSetLinking => {
-                ProductParams::PairingSetLinking(decode::<
-                    nessa_contract_machines::methods::PairingSetLinking,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::PairingSetLinking>(params)
             }
             ProductMethod::PairingSetTunnel => {
-                ProductParams::PairingSetTunnel(decode::<
-                    nessa_contract_machines::methods::PairingSetTunnel,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::PairingSetTunnel>(params)
             }
             ProductMethod::PairingTunnel => {
-                decode::<nessa_contract_machines::methods::PairingTunnel>(params)?;
-                ProductParams::PairingTunnel
+                decodes::<nessa_contract_machines::methods::PairingTunnel>(params)
             }
             ProductMethod::GithubLiveEvents => {
-                ProductParams::GithubLiveEvents(decode::<
-                    nessa_contract_work::methods::GithubLiveEvents,
-                >(params)?)
+                decodes::<nessa_contract_work::methods::GithubLiveEvents>(params)
             }
             ProductMethod::GithubStatus => {
-                decode::<nessa_contract_work::methods::GithubStatus>(params)?;
-                ProductParams::GithubStatus
+                decodes::<nessa_contract_work::methods::GithubStatus>(params)
             }
             ProductMethod::GithubConnect => {
-                decode::<nessa_contract_work::methods::GithubConnect>(params)?;
-                ProductParams::GithubConnect
+                decodes::<nessa_contract_work::methods::GithubConnect>(params)
             }
             ProductMethod::DevicesList => {
-                decode::<nessa_contract_machines::methods::DevicesList>(params)?;
-                ProductParams::DevicesList
+                decodes::<nessa_contract_machines::methods::DevicesList>(params)
             }
             ProductMethod::GithubCancel => {
-                decode::<nessa_contract_work::methods::GithubCancel>(params)?;
-                ProductParams::GithubCancel
+                decodes::<nessa_contract_work::methods::GithubCancel>(params)
             }
             ProductMethod::GithubDisconnect => {
-                decode::<nessa_contract_work::methods::GithubDisconnect>(params)?;
-                ProductParams::GithubDisconnect
+                decodes::<nessa_contract_work::methods::GithubDisconnect>(params)
             }
             ProductMethod::GithubRepositories => {
-                decode::<nessa_contract_work::methods::GithubRepositories>(params)?;
-                ProductParams::GithubRepositories
+                decodes::<nessa_contract_work::methods::GithubRepositories>(params)
             }
-            ProductMethod::GithubFeed => ProductParams::GithubFeed(decode::<
-                nessa_contract_work::methods::GithubFeed,
-            >(params)?),
-            ProductMethod::GithubComments => ProductParams::GithubComments(decode::<
-                nessa_contract_work::methods::GithubComments,
-            >(params)?),
+            ProductMethod::GithubFeed => {
+                decodes::<nessa_contract_work::methods::GithubFeed>(params)
+            }
+            ProductMethod::GithubComments => {
+                decodes::<nessa_contract_work::methods::GithubComments>(params)
+            }
             ProductMethod::GithubAddComment => {
-                ProductParams::GithubAddComment(decode::<
-                    nessa_contract_work::methods::GithubAddComment,
-                >(params)?)
+                decodes::<nessa_contract_work::methods::GithubAddComment>(params)
             }
             ProductMethod::GithubReactComment => {
-                ProductParams::GithubReactComment(decode::<
-                    nessa_contract_work::methods::GithubReactComment,
-                >(params)?)
+                decodes::<nessa_contract_work::methods::GithubReactComment>(params)
             }
             ProductMethod::GithubUnreactComment => {
-                ProductParams::GithubUnreactComment(decode::<
-                    nessa_contract_work::methods::GithubUnreactComment,
-                >(params)?)
+                decodes::<nessa_contract_work::methods::GithubUnreactComment>(params)
             }
-            ProductMethod::PeerEnroll => ProductParams::PeerEnroll(decode::<
-                nessa_contract_machines::methods::PeerEnroll,
-            >(params)?),
+            ProductMethod::PeerEnroll => {
+                decodes::<nessa_contract_machines::methods::PeerEnroll>(params)
+            }
             ProductMethod::PeerList => {
-                decode::<nessa_contract_machines::methods::PeerList>(params)?;
-                ProductParams::PeerList
+                decodes::<nessa_contract_machines::methods::PeerList>(params)
             }
-            ProductMethod::PeerForget => ProductParams::PeerForget(decode::<
-                nessa_contract_machines::methods::PeerForget,
-            >(params)?),
-            ProductMethod::PeerRelay => ProductParams::PeerRelay(decode::<
-                nessa_contract_machines::methods::PeerRelay,
-            >(params)?),
-            ProductMethod::PeerFollow => ProductParams::PeerFollow(decode::<
-                nessa_contract_machines::methods::PeerFollow,
-            >(params)?),
+            ProductMethod::PeerForget => {
+                decodes::<nessa_contract_machines::methods::PeerForget>(params)
+            }
+            ProductMethod::PeerRelay => {
+                decodes::<nessa_contract_machines::methods::PeerRelay>(params)
+            }
+            ProductMethod::PeerFollow => {
+                decodes::<nessa_contract_machines::methods::PeerFollow>(params)
+            }
             ProductMethod::RemoteList => {
-                decode::<nessa_contract_machines::methods::RemoteList>(params)?;
-                ProductParams::RemoteList
+                decodes::<nessa_contract_machines::methods::RemoteList>(params)
             }
-            ProductMethod::RemoteAdd => ProductParams::RemoteAdd(decode::<
-                nessa_contract_machines::methods::RemoteAdd,
-            >(params)?),
-            ProductMethod::RemoteRemove => ProductParams::RemoteRemove(decode::<
-                nessa_contract_machines::methods::RemoteRemove,
-            >(params)?),
+            ProductMethod::RemoteAdd => {
+                decodes::<nessa_contract_machines::methods::RemoteAdd>(params)
+            }
+            ProductMethod::RemoteRemove => {
+                decodes::<nessa_contract_machines::methods::RemoteRemove>(params)
+            }
             ProductMethod::RemoteCredential => {
-                ProductParams::RemoteCredential(decode::<
-                    nessa_contract_machines::methods::RemoteCredential,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::RemoteCredential>(params)
             }
-            ProductMethod::GrantsSubscribe => ProductParams::GrantsSubscribe(decode::<
-                nessa_contract_people::methods::GrantsSubscribe,
-            >(params)?),
-            ProductMethod::GrantsPage => ProductParams::GrantsPage(decode::<
-                nessa_contract_people::methods::GrantsPage,
-            >(params)?),
+            ProductMethod::GrantsSubscribe => {
+                decodes::<nessa_contract_people::methods::GrantsSubscribe>(params)
+            }
+            ProductMethod::GrantsPage => {
+                decodes::<nessa_contract_people::methods::GrantsPage>(params)
+            }
             ProductMethod::GrantsUnsubscribe => {
-                ProductParams::GrantsUnsubscribe(decode::<
-                    nessa_contract_people::methods::GrantsUnsubscribe,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::GrantsUnsubscribe>(params)
             }
             ProductMethod::ConversationSubscribe => {
-                ProductParams::ConversationSubscribe(decode::<
-                    nessa_contract_sessions::methods::ConversationSubscribe,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationSubscribe>(params)
             }
             ProductMethod::ConversationSubscribeList => {
-                ProductParams::ConversationSubscribeList(decode::<
-                    nessa_contract_sessions::methods::ConversationSubscribeList,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationSubscribeList>(params)
             }
             ProductMethod::ConversationUnsubscribe => {
-                ProductParams::ConversationUnsubscribe(decode::<
-                    nessa_contract_sessions::methods::ConversationUnsubscribe,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationUnsubscribe>(params)
             }
             ProductMethod::ConversationShare => {
-                ProductParams::ConversationShare(decode::<
-                    nessa_contract_people::methods::ConversationShare,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::ConversationShare>(params)
             }
             ProductMethod::ConversationUnshare => {
-                ProductParams::ConversationUnshare(decode::<
-                    nessa_contract_people::methods::ConversationUnshare,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::ConversationUnshare>(params)
             }
             ProductMethod::ConversationShares => {
-                ProductParams::ConversationShares(decode::<
-                    nessa_contract_people::methods::ConversationShares,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::ConversationShares>(params)
             }
-            ProductMethod::DirectoryShare => ProductParams::DirectoryShare(decode::<
-                nessa_contract_people::methods::DirectoryShare,
-            >(params)?),
-            ProductMethod::DirectoryRevoke => ProductParams::DirectoryRevoke(decode::<
-                nessa_contract_people::methods::DirectoryRevoke,
-            >(params)?),
-            ProductMethod::DirectoryGrants => ProductParams::DirectoryGrants(decode::<
-                nessa_contract_people::methods::DirectoryGrants,
-            >(params)?),
+            ProductMethod::DirectoryShare => {
+                decodes::<nessa_contract_people::methods::DirectoryShare>(params)
+            }
+            ProductMethod::DirectoryRevoke => {
+                decodes::<nessa_contract_people::methods::DirectoryRevoke>(params)
+            }
+            ProductMethod::DirectoryGrants => {
+                decodes::<nessa_contract_people::methods::DirectoryGrants>(params)
+            }
             ProductMethod::ConversationPermissionRules => {
-                ProductParams::ConversationPermissionRules(decode::<
-                    nessa_contract_sessions::methods::ConversationPermissionRules,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationPermissionRules>(params)
             }
-            ProductMethod::ConversationRevokePermissionRule => {
-                ProductParams::ConversationRevokePermissionRule(decode::<
-                    nessa_contract_sessions::methods::ConversationRevokePermissionRule,
-                >(params)?)
-            }
+            ProductMethod::ConversationRevokePermissionRule => decodes::<
+                nessa_contract_sessions::methods::ConversationRevokePermissionRule,
+            >(params),
             ProductMethod::WorkspacePublish => {
-                ProductParams::WorkspacePublish(decode::<
-                    nessa_contract_desk::methods::WorkspacePublish,
-                >(params)?)
+                decodes::<nessa_contract_desk::methods::WorkspacePublish>(params)
             }
-            ProductMethod::WorkspaceAnswer => ProductParams::WorkspaceAnswer(decode::<
-                nessa_contract_desk::methods::WorkspaceAnswer,
-            >(params)?),
+            ProductMethod::WorkspaceAnswer => {
+                decodes::<nessa_contract_desk::methods::WorkspaceAnswer>(params)
+            }
             ProductMethod::WorkspaceRead => {
-                decode::<nessa_contract_desk::methods::WorkspaceRead>(params)?;
-                ProductParams::WorkspaceRead
+                decodes::<nessa_contract_desk::methods::WorkspaceRead>(params)
             }
             ProductMethod::WorkspaceArrange => {
-                ProductParams::WorkspaceArrange(decode::<
-                    nessa_contract_desk::methods::WorkspaceArrange,
-                >(params)?)
+                decodes::<nessa_contract_desk::methods::WorkspaceArrange>(params)
             }
             ProductMethod::WorkspaceClosePane => {
-                ProductParams::WorkspaceClosePane(decode::<
-                    nessa_contract_desk::methods::WorkspaceClosePane,
-                >(params)?)
+                decodes::<nessa_contract_desk::methods::WorkspaceClosePane>(params)
             }
-            ProductMethod::ChannelCreate => ProductParams::ChannelCreate(decode::<
-                nessa_contract_sessions::methods::ChannelCreate,
-            >(params)?),
-            ProductMethod::OwnerTransfer => ProductParams::OwnerTransfer(decode::<
-                nessa_contract_people::methods::OwnerTransfer,
-            >(params)?),
+            ProductMethod::ChannelCreate => {
+                decodes::<nessa_contract_sessions::methods::ChannelCreate>(params)
+            }
+            ProductMethod::OwnerTransfer => {
+                decodes::<nessa_contract_people::methods::OwnerTransfer>(params)
+            }
             ProductMethod::OwnerChoices => {
-                decode::<nessa_contract_people::methods::OwnerChoices>(params)?;
-                ProductParams::OwnerChoices
+                decodes::<nessa_contract_people::methods::OwnerChoices>(params)
             }
-            ProductMethod::OwnerPeople => ProductParams::OwnerPeople(decode::<
-                nessa_contract_people::methods::OwnerPeople,
-            >(params)?),
-            ProductMethod::ChannelList => ProductParams::ChannelList(decode::<
-                nessa_contract_sessions::methods::ChannelList,
-            >(params)?),
+            ProductMethod::OwnerPeople => {
+                decodes::<nessa_contract_people::methods::OwnerPeople>(params)
+            }
+            ProductMethod::ChannelList => {
+                decodes::<nessa_contract_sessions::methods::ChannelList>(params)
+            }
             ProductMethod::ChannelSetCoordinator => {
-                ProductParams::ChannelSetCoordinator(decode::<
-                    nessa_contract_sessions::methods::ChannelSetCoordinator,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ChannelSetCoordinator>(params)
             }
             ProductMethod::ChannelSetDefaults => {
-                ProductParams::ChannelSetDefaults(decode::<
-                    nessa_contract_sessions::methods::ChannelSetDefaults,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ChannelSetDefaults>(params)
             }
-            ProductMethod::ChannelSetHome => ProductParams::ChannelSetHome(decode::<
-                nessa_contract_sessions::methods::ChannelSetHome,
-            >(params)?),
+            ProductMethod::ChannelSetHome => {
+                decodes::<nessa_contract_sessions::methods::ChannelSetHome>(params)
+            }
             ProductMethod::ChannelFolderPack => {
-                ProductParams::ChannelFolderPack(decode::<
-                    nessa_contract_sessions::methods::ChannelFolderPack,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ChannelFolderPack>(params)
             }
             ProductMethod::ChannelFolderRead => {
-                ProductParams::ChannelFolderRead(decode::<
-                    nessa_contract_sessions::methods::ChannelFolderRead,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ChannelFolderRead>(params)
             }
-            ProductMethod::ChannelIcon => ProductParams::ChannelIcon(decode::<
-                nessa_contract_sessions::methods::ChannelIcon,
-            >(params)?),
+            ProductMethod::ChannelIcon => {
+                decodes::<nessa_contract_sessions::methods::ChannelIcon>(params)
+            }
             ProductMethod::ChannelFolderSeed => {
-                ProductParams::ChannelFolderSeed(decode::<
-                    nessa_contract_sessions::methods::ChannelFolderSeed,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ChannelFolderSeed>(params)
             }
-            ProductMethod::ReplyStyleRead => ProductParams::ReplyStyleRead(decode::<
-                nessa_contract_sessions::methods::ReplyStyleRead,
-            >(params)?),
-            ProductMethod::ReplyStyleSet => ProductParams::ReplyStyleSet(decode::<
-                nessa_contract_sessions::methods::ReplyStyleSet,
-            >(params)?),
+            ProductMethod::ReplyStyleRead => {
+                decodes::<nessa_contract_sessions::methods::ReplyStyleRead>(params)
+            }
+            ProductMethod::ReplyStyleSet => {
+                decodes::<nessa_contract_sessions::methods::ReplyStyleSet>(params)
+            }
             ProductMethod::ConversationSubscribeEvents => {
-                ProductParams::ConversationSubscribeEvents(decode::<
-                    nessa_contract_sessions::methods::ConversationSubscribeEvents,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationSubscribeEvents>(params)
             }
             ProductMethod::ConversationReadEarlier => {
-                ProductParams::ConversationReadEarlier(decode::<
-                    nessa_contract_sessions::methods::ConversationReadEarlier,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationReadEarlier>(params)
             }
             ProductMethod::ConversationWhoami => {
-                ProductParams::ConversationWhoami(decode::<
-                    nessa_contract_sessions::methods::ConversationWhoami,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationWhoami>(params)
             }
             ProductMethod::ConversationReadTranscript => {
-                ProductParams::ConversationReadTranscript(decode::<
-                    nessa_contract_sessions::methods::ConversationReadTranscript,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationReadTranscript>(params)
             }
             ProductMethod::ConversationSearchTranscript => {
-                ProductParams::ConversationSearchTranscript(decode::<
-                    nessa_contract_sessions::methods::ConversationSearchTranscript,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationSearchTranscript>(params)
             }
             ProductMethod::ConversationReadAttachment => {
-                ProductParams::ConversationReadAttachment(decode::<
-                    nessa_contract_sessions::methods::ConversationReadAttachment,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationReadAttachment>(params)
             }
             ProductMethod::ConversationPeek => {
-                ProductParams::ConversationPeek(decode::<
-                    nessa_contract_sessions::methods::ConversationPeek,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationPeek>(params)
             }
             ProductMethod::ConversationSetModel => {
-                ProductParams::ConversationSetModel(decode::<
-                    nessa_contract_sessions::methods::ConversationSetModel,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationSetModel>(params)
             }
             ProductMethod::ConversationSwitchAgent => {
-                ProductParams::ConversationSwitchAgent(decode::<
-                    nessa_contract_sessions::methods::ConversationSwitchAgent,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationSwitchAgent>(params)
             }
             ProductMethod::ConversationStartFresh => {
-                ProductParams::ConversationStartFresh(decode::<
-                    nessa_contract_sessions::methods::ConversationStartFresh,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationStartFresh>(params)
             }
             ProductMethod::ConversationFork => {
-                ProductParams::ConversationFork(decode::<
-                    nessa_contract_sessions::methods::ConversationFork,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationFork>(params)
             }
             ProductMethod::VaultStatus => {
-                decode::<nessa_contract_machines::methods::VaultStatus>(params)?;
-                ProductParams::VaultStatus
+                decodes::<nessa_contract_machines::methods::VaultStatus>(params)
             }
-            ProductMethod::VaultSetup => ProductParams::VaultSetup(decode::<
-                nessa_contract_machines::methods::VaultSetup,
-            >(params)?),
-            ProductMethod::VaultUnlock => ProductParams::VaultUnlock(decode::<
-                nessa_contract_machines::methods::VaultUnlock,
-            >(params)?),
+            ProductMethod::VaultSetup => {
+                decodes::<nessa_contract_machines::methods::VaultSetup>(params)
+            }
+            ProductMethod::VaultUnlock => {
+                decodes::<nessa_contract_machines::methods::VaultUnlock>(params)
+            }
             ProductMethod::VaultChangePassphrase => {
-                ProductParams::VaultChangePassphrase(decode::<
-                    nessa_contract_machines::methods::VaultChangePassphrase,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::VaultChangePassphrase>(params)
             }
             ProductMethod::VaultMakeRecoveryCode => {
-                decode::<nessa_contract_machines::methods::VaultMakeRecoveryCode>(params)?;
-                ProductParams::VaultMakeRecoveryCode
+                decodes::<nessa_contract_machines::methods::VaultMakeRecoveryCode>(params)
             }
             ProductMethod::VaultConfirmRecoveryCode => {
-                ProductParams::VaultConfirmRecoveryCode(decode::<
-                    nessa_contract_machines::methods::VaultConfirmRecoveryCode,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::VaultConfirmRecoveryCode>(params)
             }
             ProductMethod::VaultUnlockWithRecoveryCode => {
-                ProductParams::VaultUnlockWithRecoveryCode(decode::<
-                    nessa_contract_machines::methods::VaultUnlockWithRecoveryCode,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::VaultUnlockWithRecoveryCode>(params)
             }
             ProductMethod::VaultLock => {
-                decode::<nessa_contract_machines::methods::VaultLock>(params)?;
-                ProductParams::VaultLock
+                decodes::<nessa_contract_machines::methods::VaultLock>(params)
             }
             ProductMethod::BoatStatus => {
-                decode::<nessa_contract_machines::methods::BoatStatus>(params)?;
-                ProductParams::BoatStatus
+                decodes::<nessa_contract_machines::methods::BoatStatus>(params)
             }
-            ProductMethod::BoatSave => ProductParams::BoatSave(decode::<
-                nessa_contract_machines::methods::BoatSave,
-            >(params)?),
+            ProductMethod::BoatSave => {
+                decodes::<nessa_contract_machines::methods::BoatSave>(params)
+            }
             ProductMethod::BoatSignIn => {
-                decode::<nessa_contract_machines::methods::BoatSignIn>(params)?;
-                ProductParams::BoatSignIn
+                decodes::<nessa_contract_machines::methods::BoatSignIn>(params)
             }
             ProductMethod::BoatCancelSignIn => {
-                decode::<nessa_contract_machines::methods::BoatCancelSignIn>(params)?;
-                ProductParams::BoatCancelSignIn
+                decodes::<nessa_contract_machines::methods::BoatCancelSignIn>(params)
             }
             ProductMethod::BoatDisconnect => {
-                decode::<nessa_contract_machines::methods::BoatDisconnect>(params)?;
-                ProductParams::BoatDisconnect
+                decodes::<nessa_contract_machines::methods::BoatDisconnect>(params)
             }
             ProductMethod::Agent37Status => {
-                decode::<nessa_contract_machines::methods::Agent37Status>(params)?;
-                ProductParams::Agent37Status
+                decodes::<nessa_contract_machines::methods::Agent37Status>(params)
             }
-            ProductMethod::Agent37Save => ProductParams::Agent37Save(decode::<
-                nessa_contract_machines::methods::Agent37Save,
-            >(params)?),
+            ProductMethod::Agent37Save => {
+                decodes::<nessa_contract_machines::methods::Agent37Save>(params)
+            }
             ProductMethod::Agent37Disconnect => {
-                decode::<nessa_contract_machines::methods::Agent37Disconnect>(params)?;
-                ProductParams::Agent37Disconnect
+                decodes::<nessa_contract_machines::methods::Agent37Disconnect>(params)
             }
             ProductMethod::CloudRead => {
-                decode::<nessa_contract_machines::methods::CloudRead>(params)?;
-                ProductParams::CloudRead
+                decodes::<nessa_contract_machines::methods::CloudRead>(params)
             }
-            ProductMethod::CloudChoose => ProductParams::CloudChoose(decode::<
-                nessa_contract_machines::methods::CloudChoose,
-            >(params)?),
-            ProductMethod::PreviewOpen => ProductParams::PreviewOpen(decode::<
-                nessa_contract_desk::methods::PreviewOpen,
-            >(params)?),
+            ProductMethod::CloudChoose => {
+                decodes::<nessa_contract_machines::methods::CloudChoose>(params)
+            }
+            ProductMethod::PreviewOpen => {
+                decodes::<nessa_contract_desk::methods::PreviewOpen>(params)
+            }
             ProductMethod::CloudAwsProfiles => {
-                decode::<nessa_contract_machines::methods::CloudAwsProfiles>(params)?;
-                ProductParams::CloudAwsProfiles
+                decodes::<nessa_contract_machines::methods::CloudAwsProfiles>(params)
             }
-            ProductMethod::CloudAwsBegin => ProductParams::CloudAwsBegin(decode::<
-                nessa_contract_machines::methods::CloudAwsBegin,
-            >(params)?),
+            ProductMethod::CloudAwsBegin => {
+                decodes::<nessa_contract_machines::methods::CloudAwsBegin>(params)
+            }
             ProductMethod::CloudAwsRead => {
-                decode::<nessa_contract_machines::methods::CloudAwsRead>(params)?;
-                ProductParams::CloudAwsRead
+                decodes::<nessa_contract_machines::methods::CloudAwsRead>(params)
             }
-            ProductMethod::CloudAwsPlan => ProductParams::CloudAwsPlan(decode::<
-                nessa_contract_machines::methods::CloudAwsPlan,
-            >(params)?),
-            ProductMethod::CloudAwsBack => ProductParams::CloudAwsBack(decode::<
-                nessa_contract_machines::methods::CloudAwsBack,
-            >(params)?),
-            ProductMethod::CloudAwsApprove => ProductParams::CloudAwsApprove(decode::<
-                nessa_contract_machines::methods::CloudAwsApprove,
-            >(params)?),
-            ProductMethod::CloudAwsRemove => ProductParams::CloudAwsRemove(decode::<
-                nessa_contract_machines::methods::CloudAwsRemove,
-            >(params)?),
-            ProductMethod::CloudAwsAgain => ProductParams::CloudAwsAgain(decode::<
-                nessa_contract_machines::methods::CloudAwsAgain,
-            >(params)?),
-            ProductMethod::CloudAwsClose => ProductParams::CloudAwsClose(decode::<
-                nessa_contract_machines::methods::CloudAwsClose,
-            >(params)?),
-            ProductMethod::CloudAwsGateway => ProductParams::CloudAwsGateway(decode::<
-                nessa_contract_machines::methods::CloudAwsGateway,
-            >(params)?),
+            ProductMethod::CloudAwsPlan => {
+                decodes::<nessa_contract_machines::methods::CloudAwsPlan>(params)
+            }
+            ProductMethod::CloudAwsBack => {
+                decodes::<nessa_contract_machines::methods::CloudAwsBack>(params)
+            }
+            ProductMethod::CloudAwsApprove => {
+                decodes::<nessa_contract_machines::methods::CloudAwsApprove>(params)
+            }
+            ProductMethod::CloudAwsRemove => {
+                decodes::<nessa_contract_machines::methods::CloudAwsRemove>(params)
+            }
+            ProductMethod::CloudAwsAgain => {
+                decodes::<nessa_contract_machines::methods::CloudAwsAgain>(params)
+            }
+            ProductMethod::CloudAwsClose => {
+                decodes::<nessa_contract_machines::methods::CloudAwsClose>(params)
+            }
+            ProductMethod::CloudAwsGateway => {
+                decodes::<nessa_contract_machines::methods::CloudAwsGateway>(params)
+            }
             ProductMethod::CloudBoxesList => {
-                decode::<nessa_contract_machines::methods::CloudBoxesList>(params)?;
-                ProductParams::CloudBoxesList
+                decodes::<nessa_contract_machines::methods::CloudBoxesList>(params)
             }
             ProductMethod::CloudBoxesCreate => {
-                ProductParams::CloudBoxesCreate(decode::<
-                    nessa_contract_machines::methods::CloudBoxesCreate,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::CloudBoxesCreate>(params)
             }
             ProductMethod::CloudBoxesEnsure => {
-                ProductParams::CloudBoxesEnsure(decode::<
-                    nessa_contract_machines::methods::CloudBoxesEnsure,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::CloudBoxesEnsure>(params)
             }
-            ProductMethod::CloudBoxesWake => ProductParams::CloudBoxesWake(decode::<
-                nessa_contract_machines::methods::CloudBoxesWake,
-            >(params)?),
-            ProductMethod::CloudBoxesSleep => ProductParams::CloudBoxesSleep(decode::<
-                nessa_contract_machines::methods::CloudBoxesSleep,
-            >(params)?),
+            ProductMethod::CloudBoxesWake => {
+                decodes::<nessa_contract_machines::methods::CloudBoxesWake>(params)
+            }
+            ProductMethod::CloudBoxesSleep => {
+                decodes::<nessa_contract_machines::methods::CloudBoxesSleep>(params)
+            }
             ProductMethod::CloudBoxesRename => {
-                ProductParams::CloudBoxesRename(decode::<
-                    nessa_contract_machines::methods::CloudBoxesRename,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::CloudBoxesRename>(params)
             }
             ProductMethod::CloudBoxesDelete => {
-                ProductParams::CloudBoxesDelete(decode::<
-                    nessa_contract_machines::methods::CloudBoxesDelete,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::CloudBoxesDelete>(params)
             }
             ProductMethod::ConversationWebhookCursor => {
-                ProductParams::ConversationWebhookCursor(decode::<
-                    nessa_contract_sessions::methods::ConversationWebhookCursor,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationWebhookCursor>(params)
             }
             ProductMethod::ConversationWebhookReset => {
-                ProductParams::ConversationWebhookReset(decode::<
-                    nessa_contract_sessions::methods::ConversationWebhookReset,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationWebhookReset>(params)
             }
             ProductMethod::ConversationResetSandbox => {
-                ProductParams::ConversationResetSandbox(decode::<
-                    nessa_contract_sessions::methods::ConversationResetSandbox,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationResetSandbox>(params)
             }
             ProductMethod::VoiceStatus => {
-                decode::<nessa_contract_sessions::methods::VoiceStatus>(params)?;
-                ProductParams::VoiceStatus
+                decodes::<nessa_contract_sessions::methods::VoiceStatus>(params)
             }
-            ProductMethod::VoiceSaveKey => ProductParams::VoiceSaveKey(decode::<
-                nessa_contract_sessions::methods::VoiceSaveKey,
-            >(params)?),
+            ProductMethod::VoiceSaveKey => {
+                decodes::<nessa_contract_sessions::methods::VoiceSaveKey>(params)
+            }
             ProductMethod::VoiceForgetKey => {
-                decode::<nessa_contract_sessions::methods::VoiceForgetKey>(params)?;
-                ProductParams::VoiceForgetKey
+                decodes::<nessa_contract_sessions::methods::VoiceForgetKey>(params)
             }
-            ProductMethod::VoiceStartCall => ProductParams::VoiceStartCall(decode::<
-                nessa_contract_sessions::methods::VoiceStartCall,
-            >(params)?),
-            ProductMethod::VoiceRead => ProductParams::VoiceRead(decode::<
-                nessa_contract_sessions::methods::VoiceRead,
-            >(params)?),
-            ProductMethod::VoiceRenewCall => ProductParams::VoiceRenewCall(decode::<
-                nessa_contract_sessions::methods::VoiceRenewCall,
-            >(params)?),
-            ProductMethod::VoiceEndCall => ProductParams::VoiceEndCall(decode::<
-                nessa_contract_sessions::methods::VoiceEndCall,
-            >(params)?),
-            ProductMethod::TerminalOpen => ProductParams::TerminalOpen(decode::<
-                nessa_contract_desk::methods::TerminalOpen,
-            >(params)?),
+            ProductMethod::VoiceStartCall => {
+                decodes::<nessa_contract_sessions::methods::VoiceStartCall>(params)
+            }
+            ProductMethod::VoiceRead => {
+                decodes::<nessa_contract_sessions::methods::VoiceRead>(params)
+            }
+            ProductMethod::VoiceRenewCall => {
+                decodes::<nessa_contract_sessions::methods::VoiceRenewCall>(params)
+            }
+            ProductMethod::VoiceEndCall => {
+                decodes::<nessa_contract_sessions::methods::VoiceEndCall>(params)
+            }
+            ProductMethod::TerminalOpen => {
+                decodes::<nessa_contract_desk::methods::TerminalOpen>(params)
+            }
             ProductMethod::TerminalList => {
-                decode::<nessa_contract_desk::methods::TerminalList>(params)?;
-                ProductParams::TerminalList
+                decodes::<nessa_contract_desk::methods::TerminalList>(params)
             }
-            ProductMethod::TerminalAttach => ProductParams::TerminalAttach(decode::<
-                nessa_contract_desk::methods::TerminalAttach,
-            >(params)?),
-            ProductMethod::TerminalFocus => ProductParams::TerminalFocus(decode::<
-                nessa_contract_desk::methods::TerminalFocus,
-            >(params)?),
-            ProductMethod::TerminalFit => ProductParams::TerminalFit(decode::<
-                nessa_contract_desk::methods::TerminalFit,
-            >(params)?),
-            ProductMethod::TerminalDetach => ProductParams::TerminalDetach(decode::<
-                nessa_contract_desk::methods::TerminalDetach,
-            >(params)?),
-            ProductMethod::TerminalInput => ProductParams::TerminalInput(decode::<
-                nessa_contract_desk::methods::TerminalInput,
-            >(params)?),
-            ProductMethod::TerminalHistory => ProductParams::TerminalHistory(decode::<
-                nessa_contract_desk::methods::TerminalHistory,
-            >(params)?),
-            ProductMethod::TerminalClose => ProductParams::TerminalClose(decode::<
-                nessa_contract_desk::methods::TerminalClose,
-            >(params)?),
-            ProductMethod::TerminalRename => ProductParams::TerminalRename(decode::<
-                nessa_contract_desk::methods::TerminalRename,
-            >(params)?),
+            ProductMethod::TerminalAttach => {
+                decodes::<nessa_contract_desk::methods::TerminalAttach>(params)
+            }
+            ProductMethod::TerminalFocus => {
+                decodes::<nessa_contract_desk::methods::TerminalFocus>(params)
+            }
+            ProductMethod::TerminalFit => {
+                decodes::<nessa_contract_desk::methods::TerminalFit>(params)
+            }
+            ProductMethod::TerminalDetach => {
+                decodes::<nessa_contract_desk::methods::TerminalDetach>(params)
+            }
+            ProductMethod::TerminalInput => {
+                decodes::<nessa_contract_desk::methods::TerminalInput>(params)
+            }
+            ProductMethod::TerminalHistory => {
+                decodes::<nessa_contract_desk::methods::TerminalHistory>(params)
+            }
+            ProductMethod::TerminalClose => {
+                decodes::<nessa_contract_desk::methods::TerminalClose>(params)
+            }
+            ProductMethod::TerminalRename => {
+                decodes::<nessa_contract_desk::methods::TerminalRename>(params)
+            }
             ProductMethod::TerminalResumeSettings => {
-                decode::<nessa_contract_desk::methods::TerminalResumeSettings>(params)?;
-                ProductParams::TerminalResumeSettings
+                decodes::<nessa_contract_desk::methods::TerminalResumeSettings>(params)
             }
             ProductMethod::TerminalSetResumeSettings => {
-                ProductParams::TerminalSetResumeSettings(decode::<
-                    nessa_contract_desk::methods::TerminalSetResumeSettings,
-                >(params)?)
+                decodes::<nessa_contract_desk::methods::TerminalSetResumeSettings>(params)
             }
             ProductMethod::TerminalForgetSaved => {
-                ProductParams::TerminalForgetSaved(decode::<
-                    nessa_contract_desk::methods::TerminalForgetSaved,
-                >(params)?)
+                decodes::<nessa_contract_desk::methods::TerminalForgetSaved>(params)
             }
-            ProductMethod::IssueCreate => ProductParams::IssueCreate(decode::<
-                nessa_contract_work::methods::IssueCreate,
-            >(params)?),
-            ProductMethod::IssueList => {
-                ProductParams::IssueList(decode::<nessa_contract_work::methods::IssueList>(params)?)
+            ProductMethod::IssueCreate => {
+                decodes::<nessa_contract_work::methods::IssueCreate>(params)
             }
-            ProductMethod::IssueRead => {
-                ProductParams::IssueRead(decode::<nessa_contract_work::methods::IssueRead>(params)?)
+            ProductMethod::IssueList => decodes::<nessa_contract_work::methods::IssueList>(params),
+            ProductMethod::IssueRead => decodes::<nessa_contract_work::methods::IssueRead>(params),
+            ProductMethod::IssueSlot => decodes::<nessa_contract_work::methods::IssueSlot>(params),
+            ProductMethod::IssueSlotCall => {
+                decodes::<nessa_contract_work::methods::IssueSlotCall>(params)
             }
-            ProductMethod::IssueSlot => {
-                ProductParams::IssueSlot(decode::<nessa_contract_work::methods::IssueSlot>(params)?)
+            ProductMethod::IssueSlotClose => {
+                decodes::<nessa_contract_work::methods::IssueSlotClose>(params)
             }
-            ProductMethod::IssueSlotCall => ProductParams::IssueSlotCall(decode::<
-                nessa_contract_work::methods::IssueSlotCall,
-            >(params)?),
-            ProductMethod::IssueSlotClose => ProductParams::IssueSlotClose(decode::<
-                nessa_contract_work::methods::IssueSlotClose,
-            >(params)?),
-            ProductMethod::IssueReadText => ProductParams::IssueReadText(decode::<
-                nessa_contract_work::methods::IssueReadText,
-            >(params)?),
-            ProductMethod::IssueUpdate => ProductParams::IssueUpdate(decode::<
-                nessa_contract_work::methods::IssueUpdate,
-            >(params)?),
-            ProductMethod::IssueSetStatus => ProductParams::IssueSetStatus(decode::<
-                nessa_contract_work::methods::IssueSetStatus,
-            >(params)?),
-            ProductMethod::IssueHandOff => ProductParams::IssueHandOff(decode::<
-                nessa_contract_work::methods::IssueHandOff,
-            >(params)?),
-            ProductMethod::IssueSetHelper => ProductParams::IssueSetHelper(decode::<
-                nessa_contract_work::methods::IssueSetHelper,
-            >(params)?),
-            ProductMethod::IssueComment => ProductParams::IssueComment(decode::<
-                nessa_contract_work::methods::IssueComment,
-            >(params)?),
+            ProductMethod::IssueReadText => {
+                decodes::<nessa_contract_work::methods::IssueReadText>(params)
+            }
+            ProductMethod::IssueUpdate => {
+                decodes::<nessa_contract_work::methods::IssueUpdate>(params)
+            }
+            ProductMethod::IssueSetStatus => {
+                decodes::<nessa_contract_work::methods::IssueSetStatus>(params)
+            }
+            ProductMethod::IssueHandOff => {
+                decodes::<nessa_contract_work::methods::IssueHandOff>(params)
+            }
+            ProductMethod::IssueSetHelper => {
+                decodes::<nessa_contract_work::methods::IssueSetHelper>(params)
+            }
+            ProductMethod::IssueComment => {
+                decodes::<nessa_contract_work::methods::IssueComment>(params)
+            }
             ProductMethod::IssueLinkExternal => {
-                ProductParams::IssueLinkExternal(decode::<
-                    nessa_contract_work::methods::IssueLinkExternal,
-                >(params)?)
+                decodes::<nessa_contract_work::methods::IssueLinkExternal>(params)
             }
-            ProductMethod::ChangesRead => ProductParams::ChangesRead(decode::<
-                nessa_contract_sessions::methods::ChangesRead,
-            >(params)?),
-            ProductMethod::ChangesFile => ProductParams::ChangesFile(decode::<
-                nessa_contract_sessions::methods::ChangesFile,
-            >(params)?),
+            ProductMethod::ChangesRead => {
+                decodes::<nessa_contract_sessions::methods::ChangesRead>(params)
+            }
+            ProductMethod::ChangesFile => {
+                decodes::<nessa_contract_sessions::methods::ChangesFile>(params)
+            }
             ProductMethod::ChangesGuideRead => {
-                ProductParams::ChangesGuideRead(decode::<
-                    nessa_contract_sessions::methods::ChangesGuideRead,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ChangesGuideRead>(params)
             }
-            ProductMethod::ChangesGuideSet => ProductParams::ChangesGuideSet(decode::<
-                nessa_contract_sessions::methods::ChangesGuideSet,
-            >(params)?),
-            ProductMethod::IssueReadSource => ProductParams::IssueReadSource(decode::<
-                nessa_contract_work::methods::IssueReadSource,
-            >(params)?),
-            ProductMethod::IssueSetSource => ProductParams::IssueSetSource(decode::<
-                nessa_contract_work::methods::IssueSetSource,
-            >(params)?),
-            ProductMethod::IssueSync => {
-                ProductParams::IssueSync(decode::<nessa_contract_work::methods::IssueSync>(params)?)
+            ProductMethod::ChangesGuideSet => {
+                decodes::<nessa_contract_sessions::methods::ChangesGuideSet>(params)
             }
-            ProductMethod::IssueReadGithub => ProductParams::IssueReadGithub(decode::<
-                nessa_contract_work::methods::IssueReadGithub,
-            >(params)?),
-            ProductMethod::IssueFollow => ProductParams::IssueFollow(decode::<
-                nessa_contract_work::methods::IssueFollow,
-            >(params)?),
-            ProductMethod::IssueChildren => ProductParams::IssueChildren(decode::<
-                nessa_contract_work::methods::IssueChildren,
-            >(params)?),
-            ProductMethod::ShareGrant => ProductParams::ShareGrant(decode::<
-                nessa_contract_people::methods::ShareGrant,
-            >(params)?),
-            ProductMethod::ShareRevoke => ProductParams::ShareRevoke(decode::<
-                nessa_contract_people::methods::ShareRevoke,
-            >(params)?),
-            ProductMethod::ShareList => ProductParams::ShareList(decode::<
-                nessa_contract_people::methods::ShareList,
-            >(params)?),
-            ProductMethod::ShareReceived => ProductParams::ShareReceived(decode::<
-                nessa_contract_people::methods::ShareReceived,
-            >(params)?),
-            ProductMethod::ShareChats => ProductParams::ShareChats(decode::<
-                nessa_contract_people::methods::ShareChats,
-            >(params)?),
-            ProductMethod::ShareCandidates => ProductParams::ShareCandidates(decode::<
-                nessa_contract_people::methods::ShareCandidates,
-            >(params)?),
-            ProductMethod::OrgKeys => {
-                decode::<nessa_contract_people::methods::OrgKeys>(params)?;
-                ProductParams::OrgKeys
+            ProductMethod::IssueReadSource => {
+                decodes::<nessa_contract_work::methods::IssueReadSource>(params)
             }
+            ProductMethod::IssueSetSource => {
+                decodes::<nessa_contract_work::methods::IssueSetSource>(params)
+            }
+            ProductMethod::IssueSync => decodes::<nessa_contract_work::methods::IssueSync>(params),
+            ProductMethod::IssueReadGithub => {
+                decodes::<nessa_contract_work::methods::IssueReadGithub>(params)
+            }
+            ProductMethod::IssueFollow => {
+                decodes::<nessa_contract_work::methods::IssueFollow>(params)
+            }
+            ProductMethod::IssueChildren => {
+                decodes::<nessa_contract_work::methods::IssueChildren>(params)
+            }
+            ProductMethod::ShareGrant => {
+                decodes::<nessa_contract_people::methods::ShareGrant>(params)
+            }
+            ProductMethod::ShareRevoke => {
+                decodes::<nessa_contract_people::methods::ShareRevoke>(params)
+            }
+            ProductMethod::ShareList => {
+                decodes::<nessa_contract_people::methods::ShareList>(params)
+            }
+            ProductMethod::ShareReceived => {
+                decodes::<nessa_contract_people::methods::ShareReceived>(params)
+            }
+            ProductMethod::ShareChats => {
+                decodes::<nessa_contract_people::methods::ShareChats>(params)
+            }
+            ProductMethod::ShareCandidates => {
+                decodes::<nessa_contract_people::methods::ShareCandidates>(params)
+            }
+            ProductMethod::OrgKeys => decodes::<nessa_contract_people::methods::OrgKeys>(params),
             ProductMethod::OrgAttestGateway => {
-                ProductParams::OrgAttestGateway(decode::<
-                    nessa_contract_people::methods::OrgAttestGateway,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::OrgAttestGateway>(params)
             }
             ProductMethod::OrgAttestSession => {
-                ProductParams::OrgAttestSession(decode::<
-                    nessa_contract_people::methods::OrgAttestSession,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::OrgAttestSession>(params)
             }
-            ProductMethod::ShareOffer => ProductParams::ShareOffer(decode::<
-                nessa_contract_people::methods::ShareOffer,
-            >(params)?),
+            ProductMethod::ShareOffer => {
+                decodes::<nessa_contract_people::methods::ShareOffer>(params)
+            }
             ProductMethod::ShareOfferRevoke => {
-                ProductParams::ShareOfferRevoke(decode::<
-                    nessa_contract_people::methods::ShareOfferRevoke,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::ShareOfferRevoke>(params)
             }
-            ProductMethod::ShareOffers => ProductParams::ShareOffers(decode::<
-                nessa_contract_people::methods::ShareOffers,
-            >(params)?),
-            ProductMethod::OrgLink => {
-                ProductParams::OrgLink(decode::<nessa_contract_people::methods::OrgLink>(params)?)
+            ProductMethod::ShareOffers => {
+                decodes::<nessa_contract_people::methods::ShareOffers>(params)
             }
-            ProductMethod::OrgGatewayProof => ProductParams::OrgGatewayProof(decode::<
-                nessa_contract_people::methods::OrgGatewayProof,
-            >(params)?),
+            ProductMethod::OrgLink => decodes::<nessa_contract_people::methods::OrgLink>(params),
+            ProductMethod::OrgGatewayProof => {
+                decodes::<nessa_contract_people::methods::OrgGatewayProof>(params)
+            }
             ProductMethod::OrgUnlink => {
-                decode::<nessa_contract_people::methods::OrgUnlink>(params)?;
-                ProductParams::OrgUnlink
+                decodes::<nessa_contract_people::methods::OrgUnlink>(params)
             }
             ProductMethod::EnterpriseStatus => {
-                decode::<nessa_contract_people::methods::EnterpriseStatus>(params)?;
-                ProductParams::EnterpriseStatus
+                decodes::<nessa_contract_people::methods::EnterpriseStatus>(params)
             }
             ProductMethod::EnterpriseLeave => {
-                decode::<nessa_contract_people::methods::EnterpriseLeave>(params)?;
-                ProductParams::EnterpriseLeave
+                decodes::<nessa_contract_people::methods::EnterpriseLeave>(params)
             }
             ProductMethod::EnterpriseInspectInvite => {
-                ProductParams::EnterpriseInspectInvite(decode::<
-                    nessa_contract_people::methods::EnterpriseInspectInvite,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::EnterpriseInspectInvite>(params)
             }
-            ProductMethod::EnterpriseJoin => ProductParams::EnterpriseJoin(decode::<
-                nessa_contract_people::methods::EnterpriseJoin,
-            >(params)?),
-            ProductMethod::EnterpriseRepin => ProductParams::EnterpriseRepin(decode::<
-                nessa_contract_people::methods::EnterpriseRepin,
-            >(params)?),
+            ProductMethod::EnterpriseJoin => {
+                decodes::<nessa_contract_people::methods::EnterpriseJoin>(params)
+            }
+            ProductMethod::EnterpriseRepin => {
+                decodes::<nessa_contract_people::methods::EnterpriseRepin>(params)
+            }
             ProductMethod::EnterpriseInvites => {
-                decode::<nessa_contract_people::methods::EnterpriseInvites>(params)?;
-                ProductParams::EnterpriseInvites
+                decodes::<nessa_contract_people::methods::EnterpriseInvites>(params)
             }
             ProductMethod::EnterprisePrepareAdmin => {
-                ProductParams::EnterprisePrepareAdmin(decode::<
-                    nessa_contract_people::methods::EnterprisePrepareAdmin,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::EnterprisePrepareAdmin>(params)
             }
             ProductMethod::EnterpriseInvite => {
-                ProductParams::EnterpriseInvite(decode::<
-                    nessa_contract_people::methods::EnterpriseInvite,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::EnterpriseInvite>(params)
             }
             ProductMethod::EnterpriseWithdrawInvite => {
-                ProductParams::EnterpriseWithdrawInvite(decode::<
-                    nessa_contract_people::methods::EnterpriseWithdrawInvite,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::EnterpriseWithdrawInvite>(params)
             }
             ProductMethod::EnterpriseRemoveOrg => {
-                ProductParams::EnterpriseRemoveOrg(decode::<
-                    nessa_contract_people::methods::EnterpriseRemoveOrg,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::EnterpriseRemoveOrg>(params)
             }
             ProductMethod::EnterpriseSetPolicy => {
-                ProductParams::EnterpriseSetPolicy(decode::<
-                    nessa_contract_people::methods::EnterpriseSetPolicy,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::EnterpriseSetPolicy>(params)
             }
             ProductMethod::EnterpriseSetIdentity => {
-                ProductParams::EnterpriseSetIdentity(decode::<
-                    nessa_contract_people::methods::EnterpriseSetIdentity,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::EnterpriseSetIdentity>(params)
             }
             ProductMethod::EnterpriseAdminsSet => {
-                ProductParams::EnterpriseAdminsSet(decode::<
-                    nessa_contract_people::methods::EnterpriseAdminsSet,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::EnterpriseAdminsSet>(params)
             }
             ProductMethod::EnterprisePersonRename => {
-                ProductParams::EnterprisePersonRename(decode::<
-                    nessa_contract_people::methods::EnterprisePersonRename,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::EnterprisePersonRename>(params)
             }
             ProductMethod::EnterprisePersonSuspend => {
-                ProductParams::EnterprisePersonSuspend(decode::<
-                    nessa_contract_people::methods::EnterprisePersonSuspend,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::EnterprisePersonSuspend>(params)
             }
             ProductMethod::EnterprisePersonRemove => {
-                ProductParams::EnterprisePersonRemove(decode::<
-                    nessa_contract_people::methods::EnterprisePersonRemove,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::EnterprisePersonRemove>(params)
             }
             ProductMethod::EnterprisePersonRestore => {
-                ProductParams::EnterprisePersonRestore(decode::<
-                    nessa_contract_people::methods::EnterprisePersonRestore,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::EnterprisePersonRestore>(params)
             }
             ProductMethod::EnterprisePeople => {
-                ProductParams::EnterprisePeople(decode::<
-                    nessa_contract_people::methods::EnterprisePeople,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::EnterprisePeople>(params)
             }
             ProductMethod::OrgPolicyGet => {
-                decode::<nessa_contract_people::methods::OrgPolicyGet>(params)?;
-                ProductParams::OrgPolicyGet
+                decodes::<nessa_contract_people::methods::OrgPolicyGet>(params)
             }
-            ProductMethod::OrgPolicySet => ProductParams::OrgPolicySet(decode::<
-                nessa_contract_people::methods::OrgPolicySet,
-            >(params)?),
-            ProductMethod::DirectorySearch => ProductParams::DirectorySearch(decode::<
-                nessa_contract_people::methods::DirectorySearch,
-            >(params)?),
-            ProductMethod::DirectoryTeams => ProductParams::DirectoryTeams(decode::<
-                nessa_contract_people::methods::DirectoryTeams,
-            >(params)?),
+            ProductMethod::OrgPolicySet => {
+                decodes::<nessa_contract_people::methods::OrgPolicySet>(params)
+            }
+            ProductMethod::DirectorySearch => {
+                decodes::<nessa_contract_people::methods::DirectorySearch>(params)
+            }
+            ProductMethod::DirectoryTeams => {
+                decodes::<nessa_contract_people::methods::DirectoryTeams>(params)
+            }
             ProductMethod::OrgLinkStatus => {
-                decode::<nessa_contract_people::methods::OrgLinkStatus>(params)?;
-                ProductParams::OrgLinkStatus
+                decodes::<nessa_contract_people::methods::OrgLinkStatus>(params)
             }
-            ProductMethod::GuestRefresh => ProductParams::GuestRefresh(decode::<
-                nessa_contract_people::methods::GuestRefresh,
-            >(params)?),
-            ProductMethod::GuestKey => {
-                decode::<nessa_contract_people::methods::GuestKey>(params)?;
-                ProductParams::GuestKey
+            ProductMethod::GuestRefresh => {
+                decodes::<nessa_contract_people::methods::GuestRefresh>(params)
             }
-            ProductMethod::GuestDial => ProductParams::GuestDial(decode::<
-                nessa_contract_people::methods::GuestDial,
-            >(params)?),
-            ProductMethod::GuestHangUp => ProductParams::GuestHangUp(decode::<
-                nessa_contract_people::methods::GuestHangUp,
-            >(params)?),
+            ProductMethod::GuestKey => decodes::<nessa_contract_people::methods::GuestKey>(params),
+            ProductMethod::GuestDial => {
+                decodes::<nessa_contract_people::methods::GuestDial>(params)
+            }
+            ProductMethod::GuestHangUp => {
+                decodes::<nessa_contract_people::methods::GuestHangUp>(params)
+            }
             ProductMethod::VisitorStatement => {
-                ProductParams::VisitorStatement(decode::<
-                    nessa_contract_people::methods::VisitorStatement,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::VisitorStatement>(params)
             }
             ProductMethod::BudgetList => {
-                decode::<nessa_contract_machines::methods::BudgetList>(params)?;
-                ProductParams::BudgetList
+                decodes::<nessa_contract_machines::methods::BudgetList>(params)
             }
-            ProductMethod::BudgetSet => ProductParams::BudgetSet(decode::<
-                nessa_contract_machines::methods::BudgetSet,
-            >(params)?),
-            ProductMethod::BudgetRemove => ProductParams::BudgetRemove(decode::<
-                nessa_contract_machines::methods::BudgetRemove,
-            >(params)?),
-            ProductMethod::ModelUsageList => ProductParams::ModelUsageList(decode::<
-                nessa_contract_machines::methods::ModelUsageList,
-            >(params)?),
-            ProductMethod::UsageSummary => ProductParams::UsageSummary(decode::<
-                nessa_contract_machines::methods::UsageSummary,
-            >(params)?),
-            ProductMethod::ModelAccountGet => ProductParams::ModelAccountGet(decode::<
-                nessa_contract_machines::methods::ModelAccountGet,
-            >(params)?),
+            ProductMethod::BudgetSet => {
+                decodes::<nessa_contract_machines::methods::BudgetSet>(params)
+            }
+            ProductMethod::BudgetRemove => {
+                decodes::<nessa_contract_machines::methods::BudgetRemove>(params)
+            }
+            ProductMethod::ModelUsageList => {
+                decodes::<nessa_contract_machines::methods::ModelUsageList>(params)
+            }
+            ProductMethod::UsageSummary => {
+                decodes::<nessa_contract_machines::methods::UsageSummary>(params)
+            }
+            ProductMethod::ModelAccountGet => {
+                decodes::<nessa_contract_machines::methods::ModelAccountGet>(params)
+            }
             ProductMethod::ModelAccountSetKey => {
-                ProductParams::ModelAccountSetKey(decode::<
-                    nessa_contract_machines::methods::ModelAccountSetKey,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::ModelAccountSetKey>(params)
             }
             ProductMethod::ModelAccountClearKey => {
-                ProductParams::ModelAccountClearKey(decode::<
-                    nessa_contract_machines::methods::ModelAccountClearKey,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::ModelAccountClearKey>(params)
             }
-            ProductMethod::ProfileList => ProductParams::ProfileList(decode::<
-                nessa_contract_people::methods::ProfileList,
-            >(params)?),
-            ProductMethod::ProfileSave => ProductParams::ProfileSave(decode::<
-                nessa_contract_people::methods::ProfileSave,
-            >(params)?),
-            ProductMethod::ProfileRemove => ProductParams::ProfileRemove(decode::<
-                nessa_contract_people::methods::ProfileRemove,
-            >(params)?),
+            ProductMethod::ProfileList => {
+                decodes::<nessa_contract_people::methods::ProfileList>(params)
+            }
+            ProductMethod::ProfileSave => {
+                decodes::<nessa_contract_people::methods::ProfileSave>(params)
+            }
+            ProductMethod::ProfileRemove => {
+                decodes::<nessa_contract_people::methods::ProfileRemove>(params)
+            }
             ProductMethod::ProfileAttachConnector => {
-                ProductParams::ProfileAttachConnector(decode::<
-                    nessa_contract_people::methods::ProfileAttachConnector,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::ProfileAttachConnector>(params)
             }
             ProductMethod::ProfileDetachConnector => {
-                ProductParams::ProfileDetachConnector(decode::<
-                    nessa_contract_people::methods::ProfileDetachConnector,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::ProfileDetachConnector>(params)
             }
-            ProductMethod::ConnectorList => ProductParams::ConnectorList(decode::<
-                nessa_contract_people::methods::ConnectorList,
-            >(params)?),
-            ProductMethod::ConnectorCreate => ProductParams::ConnectorCreate(decode::<
-                nessa_contract_people::methods::ConnectorCreate,
-            >(params)?),
-            ProductMethod::ConnectorRemove => ProductParams::ConnectorRemove(decode::<
-                nessa_contract_people::methods::ConnectorRemove,
-            >(params)?),
+            ProductMethod::ConnectorList => {
+                decodes::<nessa_contract_people::methods::ConnectorList>(params)
+            }
+            ProductMethod::ConnectorCreate => {
+                decodes::<nessa_contract_people::methods::ConnectorCreate>(params)
+            }
+            ProductMethod::ConnectorRemove => {
+                decodes::<nessa_contract_people::methods::ConnectorRemove>(params)
+            }
             ProductMethod::ConversationSetProfile => {
-                ProductParams::ConversationSetProfile(decode::<
-                    nessa_contract_sessions::methods::ConversationSetProfile,
-                >(params)?)
+                decodes::<nessa_contract_sessions::methods::ConversationSetProfile>(params)
             }
             ProductMethod::ConnectorAuthorize => {
-                ProductParams::ConnectorAuthorize(decode::<
-                    nessa_contract_people::methods::ConnectorAuthorize,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::ConnectorAuthorize>(params)
             }
-            ProductMethod::ConnectorRevoke => ProductParams::ConnectorRevoke(decode::<
-                nessa_contract_people::methods::ConnectorRevoke,
-            >(params)?),
-            ProductMethod::GithubAppRead => ProductParams::GithubAppRead(decode::<
-                nessa_contract_people::methods::GithubAppRead,
-            >(params)?),
+            ProductMethod::ConnectorRevoke => {
+                decodes::<nessa_contract_people::methods::ConnectorRevoke>(params)
+            }
+            ProductMethod::GithubAppRead => {
+                decodes::<nessa_contract_people::methods::GithubAppRead>(params)
+            }
             ProductMethod::GithubAppRegister => {
-                ProductParams::GithubAppRegister(decode::<
-                    nessa_contract_people::methods::GithubAppRegister,
-                >(params)?)
+                decodes::<nessa_contract_people::methods::GithubAppRegister>(params)
             }
             ProductMethod::NessaCloudStatus => {
-                decode::<nessa_contract_cloud::methods::NessaCloudStatus>(params)?;
-                ProductParams::NessaCloudStatus
+                decodes::<nessa_contract_cloud::methods::NessaCloudStatus>(params)
             }
             ProductMethod::NessaCloudSignIn => {
-                ProductParams::NessaCloudSignIn(decode::<
-                    nessa_contract_cloud::methods::NessaCloudSignIn,
-                >(params)?)
+                decodes::<nessa_contract_cloud::methods::NessaCloudSignIn>(params)
             }
             ProductMethod::NessaCloudCancelSignIn => {
-                decode::<nessa_contract_cloud::methods::NessaCloudCancelSignIn>(params)?;
-                ProductParams::NessaCloudCancelSignIn
+                decodes::<nessa_contract_cloud::methods::NessaCloudCancelSignIn>(params)
             }
             ProductMethod::NessaCloudDisconnect => {
-                decode::<nessa_contract_cloud::methods::NessaCloudDisconnect>(params)?;
-                ProductParams::NessaCloudDisconnect
+                decodes::<nessa_contract_cloud::methods::NessaCloudDisconnect>(params)
             }
             ProductMethod::NessaCloudHooksList => {
-                decode::<nessa_contract_cloud::methods::NessaCloudHooksList>(params)?;
-                ProductParams::NessaCloudHooksList
+                decodes::<nessa_contract_cloud::methods::NessaCloudHooksList>(params)
             }
             ProductMethod::NessaCloudHooksCreate => {
-                ProductParams::NessaCloudHooksCreate(decode::<
-                    nessa_contract_cloud::methods::NessaCloudHooksCreate,
-                >(params)?)
+                decodes::<nessa_contract_cloud::methods::NessaCloudHooksCreate>(params)
             }
             ProductMethod::NessaCloudHooksRevoke => {
-                ProductParams::NessaCloudHooksRevoke(decode::<
-                    nessa_contract_cloud::methods::NessaCloudHooksRevoke,
-                >(params)?)
+                decodes::<nessa_contract_cloud::methods::NessaCloudHooksRevoke>(params)
             }
             ProductMethod::NessaCloudHooksQuota => {
-                decode::<nessa_contract_cloud::methods::NessaCloudHooksQuota>(params)?;
-                ProductParams::NessaCloudHooksQuota
+                decodes::<nessa_contract_cloud::methods::NessaCloudHooksQuota>(params)
             }
             ProductMethod::NessaCloudHooksDeadLetters => {
-                decode::<nessa_contract_cloud::methods::NessaCloudHooksDeadLetters>(params)?;
-                ProductParams::NessaCloudHooksDeadLetters
+                decodes::<nessa_contract_cloud::methods::NessaCloudHooksDeadLetters>(params)
             }
             ProductMethod::NessaCloudHooksDismissDeadLetter => {
-                ProductParams::NessaCloudHooksDismissDeadLetter(decode::<
-                    nessa_contract_cloud::methods::NessaCloudHooksDismissDeadLetter,
-                >(params)?)
+                decodes::<nessa_contract_cloud::methods::NessaCloudHooksDismissDeadLetter>(params)
             }
-            ProductMethod::ArtifactCreate => ProductParams::ArtifactCreate(decode::<
-                nessa_contract_work::methods::ArtifactCreate,
-            >(params)?),
-            ProductMethod::ArtifactRename => ProductParams::ArtifactRename(decode::<
-                nessa_contract_work::methods::ArtifactRename,
-            >(params)?),
-            ProductMethod::ArtifactMove => ProductParams::ArtifactMove(decode::<
-                nessa_contract_work::methods::ArtifactMove,
-            >(params)?),
-            ProductMethod::ArtifactDelete => ProductParams::ArtifactDelete(decode::<
-                nessa_contract_work::methods::ArtifactDelete,
-            >(params)?),
-            ProductMethod::ArtifactChats => ProductParams::ArtifactChats(decode::<
-                nessa_contract_work::methods::ArtifactChats,
-            >(params)?),
-            ProductMethod::ArtifactLink => ProductParams::ArtifactLink(decode::<
-                nessa_contract_work::methods::ArtifactLink,
-            >(params)?),
-            ProductMethod::ArtifactUnlink => ProductParams::ArtifactUnlink(decode::<
-                nessa_contract_work::methods::ArtifactUnlink,
-            >(params)?),
-            ProductMethod::ArtifactFollow => ProductParams::ArtifactFollow(decode::<
-                nessa_contract_work::methods::ArtifactFollow,
-            >(params)?),
-            ProductMethod::FolderList => ProductParams::FolderList(decode::<
-                nessa_contract_work::methods::FolderList,
-            >(params)?),
-            ProductMethod::FolderCreate => ProductParams::FolderCreate(decode::<
-                nessa_contract_work::methods::FolderCreate,
-            >(params)?),
-            ProductMethod::FolderRename => ProductParams::FolderRename(decode::<
-                nessa_contract_work::methods::FolderRename,
-            >(params)?),
-            ProductMethod::FolderMove => ProductParams::FolderMove(decode::<
-                nessa_contract_work::methods::FolderMove,
-            >(params)?),
-            ProductMethod::FolderDelete => ProductParams::FolderDelete(decode::<
-                nessa_contract_work::methods::FolderDelete,
-            >(params)?),
-            ProductMethod::DocJoin => {
-                ProductParams::DocJoin(decode::<nessa_contract_cloud::methods::DocJoin>(params)?)
+            ProductMethod::ArtifactCreate => {
+                decodes::<nessa_contract_work::methods::ArtifactCreate>(params)
             }
-            ProductMethod::DocKeep => {
-                ProductParams::DocKeep(decode::<nessa_contract_cloud::methods::DocKeep>(params)?)
+            ProductMethod::ArtifactRename => {
+                decodes::<nessa_contract_work::methods::ArtifactRename>(params)
             }
+            ProductMethod::ArtifactMove => {
+                decodes::<nessa_contract_work::methods::ArtifactMove>(params)
+            }
+            ProductMethod::ArtifactDelete => {
+                decodes::<nessa_contract_work::methods::ArtifactDelete>(params)
+            }
+            ProductMethod::ArtifactChats => {
+                decodes::<nessa_contract_work::methods::ArtifactChats>(params)
+            }
+            ProductMethod::ArtifactLink => {
+                decodes::<nessa_contract_work::methods::ArtifactLink>(params)
+            }
+            ProductMethod::ArtifactUnlink => {
+                decodes::<nessa_contract_work::methods::ArtifactUnlink>(params)
+            }
+            ProductMethod::ArtifactFollow => {
+                decodes::<nessa_contract_work::methods::ArtifactFollow>(params)
+            }
+            ProductMethod::FolderList => {
+                decodes::<nessa_contract_work::methods::FolderList>(params)
+            }
+            ProductMethod::FolderCreate => {
+                decodes::<nessa_contract_work::methods::FolderCreate>(params)
+            }
+            ProductMethod::FolderRename => {
+                decodes::<nessa_contract_work::methods::FolderRename>(params)
+            }
+            ProductMethod::FolderMove => {
+                decodes::<nessa_contract_work::methods::FolderMove>(params)
+            }
+            ProductMethod::FolderDelete => {
+                decodes::<nessa_contract_work::methods::FolderDelete>(params)
+            }
+            ProductMethod::DocJoin => decodes::<nessa_contract_cloud::methods::DocJoin>(params),
+            ProductMethod::DocKeep => decodes::<nessa_contract_cloud::methods::DocKeep>(params),
             ProductMethod::DocPersonKey => {
-                decode::<nessa_contract_cloud::methods::DocPersonKey>(params)?;
-                ProductParams::DocPersonKey
+                decodes::<nessa_contract_cloud::methods::DocPersonKey>(params)
             }
-            ProductMethod::DocPart => {
-                ProductParams::DocPart(decode::<nessa_contract_cloud::methods::DocPart>(params)?)
+            ProductMethod::DocPart => decodes::<nessa_contract_cloud::methods::DocPart>(params),
+            ProductMethod::DocChange => decodes::<nessa_contract_cloud::methods::DocChange>(params),
+            ProductMethod::DocPresence => {
+                decodes::<nessa_contract_cloud::methods::DocPresence>(params)
             }
-            ProductMethod::DocChange => ProductParams::DocChange(decode::<
-                nessa_contract_cloud::methods::DocChange,
-            >(params)?),
-            ProductMethod::DocPresence => ProductParams::DocPresence(decode::<
-                nessa_contract_cloud::methods::DocPresence,
-            >(params)?),
-            ProductMethod::DocDone => {
-                ProductParams::DocDone(decode::<nessa_contract_cloud::methods::DocDone>(params)?)
+            ProductMethod::DocDone => decodes::<nessa_contract_cloud::methods::DocDone>(params),
+            ProductMethod::DocLeave => decodes::<nessa_contract_cloud::methods::DocLeave>(params),
+            ProductMethod::PageList => decodes::<nessa_contract_cloud::methods::PageList>(params),
+            ProductMethod::PageFind => decodes::<nessa_contract_cloud::methods::PageFind>(params),
+            ProductMethod::PageRead => decodes::<nessa_contract_cloud::methods::PageRead>(params),
+            ProductMethod::PageReleases => {
+                decodes::<nessa_contract_cloud::methods::PageReleases>(params)
             }
-            ProductMethod::DocLeave => {
-                ProductParams::DocLeave(decode::<nessa_contract_cloud::methods::DocLeave>(params)?)
+            ProductMethod::PageSaves => decodes::<nessa_contract_cloud::methods::PageSaves>(params),
+            ProductMethod::PageVisits => {
+                decodes::<nessa_contract_cloud::methods::PageVisits>(params)
             }
-            ProductMethod::PageList => {
-                ProductParams::PageList(decode::<nessa_contract_cloud::methods::PageList>(params)?)
+            ProductMethod::PagePublish => {
+                decodes::<nessa_contract_cloud::methods::PagePublish>(params)
             }
-            ProductMethod::PageFind => {
-                ProductParams::PageFind(decode::<nessa_contract_cloud::methods::PageFind>(params)?)
+            ProductMethod::PageRestore => {
+                decodes::<nessa_contract_cloud::methods::PageRestore>(params)
             }
-            ProductMethod::PageRead => {
-                ProductParams::PageRead(decode::<nessa_contract_cloud::methods::PageRead>(params)?)
+            ProductMethod::PageRestoreSave => {
+                decodes::<nessa_contract_cloud::methods::PageRestoreSave>(params)
             }
-            ProductMethod::PageReleases => ProductParams::PageReleases(decode::<
-                nessa_contract_cloud::methods::PageReleases,
-            >(params)?),
-            ProductMethod::PageSaves => ProductParams::PageSaves(decode::<
-                nessa_contract_cloud::methods::PageSaves,
-            >(params)?),
-            ProductMethod::PageVisits => ProductParams::PageVisits(decode::<
-                nessa_contract_cloud::methods::PageVisits,
-            >(params)?),
-            ProductMethod::PagePublish => ProductParams::PagePublish(decode::<
-                nessa_contract_cloud::methods::PagePublish,
-            >(params)?),
-            ProductMethod::PageRestore => ProductParams::PageRestore(decode::<
-                nessa_contract_cloud::methods::PageRestore,
-            >(params)?),
-            ProductMethod::PageRestoreSave => ProductParams::PageRestoreSave(decode::<
-                nessa_contract_cloud::methods::PageRestoreSave,
-            >(params)?),
-            ProductMethod::PageSetAccess => ProductParams::PageSetAccess(decode::<
-                nessa_contract_cloud::methods::PageSetAccess,
-            >(params)?),
-            ProductMethod::PageSetOptions => ProductParams::PageSetOptions(decode::<
-                nessa_contract_cloud::methods::PageSetOptions,
-            >(params)?),
-            ProductMethod::PageSetLive => ProductParams::PageSetLive(decode::<
-                nessa_contract_cloud::methods::PageSetLive,
-            >(params)?),
+            ProductMethod::PageSetAccess => {
+                decodes::<nessa_contract_cloud::methods::PageSetAccess>(params)
+            }
+            ProductMethod::PageSetOptions => {
+                decodes::<nessa_contract_cloud::methods::PageSetOptions>(params)
+            }
+            ProductMethod::PageSetLive => {
+                decodes::<nessa_contract_cloud::methods::PageSetLive>(params)
+            }
             ProductMethod::PageSetServerUnlock => {
-                ProductParams::PageSetServerUnlock(decode::<
-                    nessa_contract_cloud::methods::PageSetServerUnlock,
-                >(params)?)
+                decodes::<nessa_contract_cloud::methods::PageSetServerUnlock>(params)
             }
-            ProductMethod::PageTakeDown => ProductParams::PageTakeDown(decode::<
-                nessa_contract_cloud::methods::PageTakeDown,
-            >(params)?),
-            ProductMethod::PageDelete => ProductParams::PageDelete(decode::<
-                nessa_contract_cloud::methods::PageDelete,
-            >(params)?),
-            ProductMethod::PageInvite => ProductParams::PageInvite(decode::<
-                nessa_contract_cloud::methods::PageInvite,
-            >(params)?),
-            ProductMethod::PageSetRole => ProductParams::PageSetRole(decode::<
-                nessa_contract_cloud::methods::PageSetRole,
-            >(params)?),
+            ProductMethod::PageTakeDown => {
+                decodes::<nessa_contract_cloud::methods::PageTakeDown>(params)
+            }
+            ProductMethod::PageDelete => {
+                decodes::<nessa_contract_cloud::methods::PageDelete>(params)
+            }
+            ProductMethod::PageInvite => {
+                decodes::<nessa_contract_cloud::methods::PageInvite>(params)
+            }
+            ProductMethod::PageSetRole => {
+                decodes::<nessa_contract_cloud::methods::PageSetRole>(params)
+            }
             ProductMethod::PageRemovePerson => {
-                ProductParams::PageRemovePerson(decode::<
-                    nessa_contract_cloud::methods::PageRemovePerson,
-                >(params)?)
+                decodes::<nessa_contract_cloud::methods::PageRemovePerson>(params)
             }
             ProductMethod::PagePublishDraft => {
-                ProductParams::PagePublishDraft(decode::<
-                    nessa_contract_cloud::methods::PagePublishDraft,
-                >(params)?)
+                decodes::<nessa_contract_cloud::methods::PagePublishDraft>(params)
             }
-            ProductMethod::PageCloseDraft => ProductParams::PageCloseDraft(decode::<
-                nessa_contract_cloud::methods::PageCloseDraft,
-            >(params)?),
-            ProductMethod::PagePeople => ProductParams::PagePeople(decode::<
-                nessa_contract_cloud::methods::PagePeople,
-            >(params)?),
-            ProductMethod::PageCopy => {
-                ProductParams::PageCopy(decode::<nessa_contract_cloud::methods::PageCopy>(params)?)
+            ProductMethod::PageCloseDraft => {
+                decodes::<nessa_contract_cloud::methods::PageCloseDraft>(params)
             }
-            ProductMethod::PageCheckOut => ProductParams::PageCheckOut(decode::<
-                nessa_contract_cloud::methods::PageCheckOut,
-            >(params)?),
-            ProductMethod::PageStanding => ProductParams::PageStanding(decode::<
-                nessa_contract_cloud::methods::PageStanding,
-            >(params)?),
+            ProductMethod::PagePeople => {
+                decodes::<nessa_contract_cloud::methods::PagePeople>(params)
+            }
+            ProductMethod::PageCopy => decodes::<nessa_contract_cloud::methods::PageCopy>(params),
+            ProductMethod::PageCheckOut => {
+                decodes::<nessa_contract_cloud::methods::PageCheckOut>(params)
+            }
+            ProductMethod::PageStanding => {
+                decodes::<nessa_contract_cloud::methods::PageStanding>(params)
+            }
             ProductMethod::CopiesStatus => {
-                decode::<nessa_contract_cloud::methods::CopiesStatus>(params)?;
-                ProductParams::CopiesStatus
+                decodes::<nessa_contract_cloud::methods::CopiesStatus>(params)
             }
-            ProductMethod::CopiesSet => ProductParams::CopiesSet(decode::<
-                nessa_contract_cloud::methods::CopiesSet,
-            >(params)?),
+            ProductMethod::CopiesSet => decodes::<nessa_contract_cloud::methods::CopiesSet>(params),
             ProductMethod::CopiesSetArtifact => {
-                ProductParams::CopiesSetArtifact(decode::<
-                    nessa_contract_cloud::methods::CopiesSetArtifact,
-                >(params)?)
+                decodes::<nessa_contract_cloud::methods::CopiesSetArtifact>(params)
             }
-            ProductMethod::CopiesComputers => ProductParams::CopiesComputers(decode::<
-                nessa_contract_cloud::methods::CopiesComputers,
-            >(params)?),
-            ProductMethod::CopiesList => ProductParams::CopiesList(decode::<
-                nessa_contract_cloud::methods::CopiesList,
-            >(params)?),
-            ProductMethod::CopiesFind => ProductParams::CopiesFind(decode::<
-                nessa_contract_cloud::methods::CopiesFind,
-            >(params)?),
-            ProductMethod::CopiesRead => ProductParams::CopiesRead(decode::<
-                nessa_contract_cloud::methods::CopiesRead,
-            >(params)?),
+            ProductMethod::CopiesComputers => {
+                decodes::<nessa_contract_cloud::methods::CopiesComputers>(params)
+            }
+            ProductMethod::CopiesList => {
+                decodes::<nessa_contract_cloud::methods::CopiesList>(params)
+            }
+            ProductMethod::CopiesFind => {
+                decodes::<nessa_contract_cloud::methods::CopiesFind>(params)
+            }
+            ProductMethod::CopiesRead => {
+                decodes::<nessa_contract_cloud::methods::CopiesRead>(params)
+            }
             ProductMethod::AccountKeyStatus => {
-                decode::<nessa_contract_cloud::methods::AccountKeyStatus>(params)?;
-                ProductParams::AccountKeyStatus
+                decodes::<nessa_contract_cloud::methods::AccountKeyStatus>(params)
             }
             ProductMethod::AccountKeyCreate => {
-                ProductParams::AccountKeyCreate(decode::<
-                    nessa_contract_cloud::methods::AccountKeyCreate,
-                >(params)?)
+                decodes::<nessa_contract_cloud::methods::AccountKeyCreate>(params)
             }
             ProductMethod::AccountKeyRequestApproval => {
-                ProductParams::AccountKeyRequestApproval(decode::<
-                    nessa_contract_cloud::methods::AccountKeyRequestApproval,
-                >(params)?)
+                decodes::<nessa_contract_cloud::methods::AccountKeyRequestApproval>(params)
             }
             ProductMethod::AccountKeyConfirmRequest => {
-                ProductParams::AccountKeyConfirmRequest(decode::<
-                    nessa_contract_cloud::methods::AccountKeyConfirmRequest,
-                >(params)?)
+                decodes::<nessa_contract_cloud::methods::AccountKeyConfirmRequest>(params)
             }
             ProductMethod::AccountKeyCancelRequest => {
-                ProductParams::AccountKeyCancelRequest(decode::<
-                    nessa_contract_cloud::methods::AccountKeyCancelRequest,
-                >(params)?)
+                decodes::<nessa_contract_cloud::methods::AccountKeyCancelRequest>(params)
             }
             ProductMethod::AccountKeyApprovals => {
-                ProductParams::AccountKeyApprovals(decode::<
-                    nessa_contract_cloud::methods::AccountKeyApprovals,
-                >(params)?)
+                decodes::<nessa_contract_cloud::methods::AccountKeyApprovals>(params)
             }
             ProductMethod::AccountKeyApprove => {
-                ProductParams::AccountKeyApprove(decode::<
-                    nessa_contract_cloud::methods::AccountKeyApprove,
-                >(params)?)
+                decodes::<nessa_contract_cloud::methods::AccountKeyApprove>(params)
             }
-            ProductMethod::AccountKeyDeny => ProductParams::AccountKeyDeny(decode::<
-                nessa_contract_cloud::methods::AccountKeyDeny,
-            >(params)?),
+            ProductMethod::AccountKeyDeny => {
+                decodes::<nessa_contract_cloud::methods::AccountKeyDeny>(params)
+            }
             ProductMethod::AccountKeyRecover => {
-                ProductParams::AccountKeyRecover(decode::<
-                    nessa_contract_cloud::methods::AccountKeyRecover,
-                >(params)?)
+                decodes::<nessa_contract_cloud::methods::AccountKeyRecover>(params)
             }
             ProductMethod::AccountKeyDevices => {
-                ProductParams::AccountKeyDevices(decode::<
-                    nessa_contract_cloud::methods::AccountKeyDevices,
-                >(params)?)
+                decodes::<nessa_contract_cloud::methods::AccountKeyDevices>(params)
             }
             ProductMethod::AccountKeyRemoveDevice => {
-                ProductParams::AccountKeyRemoveDevice(decode::<
-                    nessa_contract_cloud::methods::AccountKeyRemoveDevice,
-                >(params)?)
+                decodes::<nessa_contract_cloud::methods::AccountKeyRemoveDevice>(params)
             }
             ProductMethod::AccountKeyReplaceCode => {
-                ProductParams::AccountKeyReplaceCode(decode::<
-                    nessa_contract_cloud::methods::AccountKeyReplaceCode,
-                >(params)?)
+                decodes::<nessa_contract_cloud::methods::AccountKeyReplaceCode>(params)
             }
             ProductMethod::AccountKeyAcceptReplaced => {
-                ProductParams::AccountKeyAcceptReplaced(decode::<
-                    nessa_contract_cloud::methods::AccountKeyAcceptReplaced,
-                >(params)?)
+                decodes::<nessa_contract_cloud::methods::AccountKeyAcceptReplaced>(params)
             }
             ProductMethod::AccountKeySetServerAccess => {
-                ProductParams::AccountKeySetServerAccess(decode::<
-                    nessa_contract_cloud::methods::AccountKeySetServerAccess,
-                >(params)?)
+                decodes::<nessa_contract_cloud::methods::AccountKeySetServerAccess>(params)
             }
             ProductMethod::AccountKeyUnlocks => {
-                ProductParams::AccountKeyUnlocks(decode::<
-                    nessa_contract_cloud::methods::AccountKeyUnlocks,
-                >(params)?)
+                decodes::<nessa_contract_cloud::methods::AccountKeyUnlocks>(params)
             }
             ProductMethod::NessaCloudUsage => {
-                decode::<nessa_contract_cloud::methods::NessaCloudUsage>(params)?;
-                ProductParams::NessaCloudUsage
+                decodes::<nessa_contract_cloud::methods::NessaCloudUsage>(params)
             }
             ProductMethod::ComputeAccounts => {
-                decode::<nessa_contract_machines::methods::ComputeAccounts>(params)?;
-                ProductParams::ComputeAccounts
+                decodes::<nessa_contract_machines::methods::ComputeAccounts>(params)
             }
-            ProductMethod::ComputeConnect => ProductParams::ComputeConnect(decode::<
-                nessa_contract_machines::methods::ComputeConnect,
-            >(params)?),
+            ProductMethod::ComputeConnect => {
+                decodes::<nessa_contract_machines::methods::ComputeConnect>(params)
+            }
             ProductMethod::ComputeDisconnect => {
-                ProductParams::ComputeDisconnect(decode::<
-                    nessa_contract_machines::methods::ComputeDisconnect,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::ComputeDisconnect>(params)
             }
-            ProductMethod::ComputeOffers => ProductParams::ComputeOffers(decode::<
-                nessa_contract_machines::methods::ComputeOffers,
-            >(params)?),
-            ProductMethod::ComputeGroups => ProductParams::ComputeGroups(decode::<
-                nessa_contract_machines::methods::ComputeGroups,
-            >(params)?),
-            ProductMethod::ComputeGroup => ProductParams::ComputeGroup(decode::<
-                nessa_contract_machines::methods::ComputeGroup,
-            >(params)?),
-            ProductMethod::ComputeStart => ProductParams::ComputeStart(decode::<
-                nessa_contract_machines::methods::ComputeStart,
-            >(params)?),
-            ProductMethod::ComputeStop => ProductParams::ComputeStop(decode::<
-                nessa_contract_machines::methods::ComputeStop,
-            >(params)?),
+            ProductMethod::ComputeOffers => {
+                decodes::<nessa_contract_machines::methods::ComputeOffers>(params)
+            }
+            ProductMethod::ComputeGroups => {
+                decodes::<nessa_contract_machines::methods::ComputeGroups>(params)
+            }
+            ProductMethod::ComputeGroup => {
+                decodes::<nessa_contract_machines::methods::ComputeGroup>(params)
+            }
+            ProductMethod::ComputeStart => {
+                decodes::<nessa_contract_machines::methods::ComputeStart>(params)
+            }
+            ProductMethod::ComputeStop => {
+                decodes::<nessa_contract_machines::methods::ComputeStop>(params)
+            }
             ProductMethod::ComputeAddresses => {
-                ProductParams::ComputeAddresses(decode::<
-                    nessa_contract_machines::methods::ComputeAddresses,
-                >(params)?)
+                decodes::<nessa_contract_machines::methods::ComputeAddresses>(params)
             }
-            ProductMethod::ComputeRun => ProductParams::ComputeRun(decode::<
-                nessa_contract_machines::methods::ComputeRun,
-            >(params)?),
-            ProductMethod::ComputeStartJob => ProductParams::ComputeStartJob(decode::<
-                nessa_contract_machines::methods::ComputeStartJob,
-            >(params)?),
-            ProductMethod::ComputeReadJob => ProductParams::ComputeReadJob(decode::<
-                nessa_contract_machines::methods::ComputeReadJob,
-            >(params)?),
-            ProductMethod::ComputeStopJob => ProductParams::ComputeStopJob(decode::<
-                nessa_contract_machines::methods::ComputeStopJob,
-            >(params)?),
-        })
+            ProductMethod::ComputeRun => {
+                decodes::<nessa_contract_machines::methods::ComputeRun>(params)
+            }
+            ProductMethod::ComputeStartJob => {
+                decodes::<nessa_contract_machines::methods::ComputeStartJob>(params)
+            }
+            ProductMethod::ComputeReadJob => {
+                decodes::<nessa_contract_machines::methods::ComputeReadJob>(params)
+            }
+            ProductMethod::ComputeStopJob => {
+                decodes::<nessa_contract_machines::methods::ComputeStopJob>(params)
+            }
+        }
     }
 }
 
@@ -7325,977 +6403,6 @@ const fn within<M: Method>() -> TimeLimit {
     M::ANSWERED_WITHIN
 }
 
-fn decode<M: Method>(params: Value) -> Result<M::Params, ParamsRefused> {
-    serde_json::from_value(params).map_err(|_| ParamsRefused)
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ParamsRefused;
-
-pub enum ProductParams {
-    SessionAuthenticate(nessa_product_values::shapes::SessionAuthenticateParams),
-    AuthSession,
-    SessionRefresh(nessa_product_values::shapes::SessionRefreshParams),
-    ServerHealth,
-    ServerReach,
-    ProvidersCloseIssue(nessa_contract_work::shapes::ProviderCloseParams),
-    ProvidersProbe(nessa_contract_work::shapes::ProviderProbeParams),
-    ServerActivity,
-    ServerDrain,
-    ServerReopen,
-    CredentialIssue(nessa_contract_people::shapes::CredentialIssueParams),
-    CredentialIssueWindow(nessa_contract_people::shapes::CredentialIssueWindowParams),
-    CredentialList(nessa_contract_people::shapes::CredentialListParams),
-    CredentialRevoke(nessa_contract_people::shapes::CredentialRevokeParams),
-    GroupList,
-    GroupMembers(nessa_contract_people::shapes::GroupMembersParams),
-    GroupCreate(nessa_contract_people::shapes::GroupCreateParams),
-    PersonRename(nessa_contract_people::shapes::PersonRenameParams),
-    PersonMembership,
-    PersonInvite(nessa_contract_people::shapes::PersonInviteParams),
-    PersonInvites(nessa_contract_people::shapes::PersonInvitesParams),
-    PersonWithdrawInvite(nessa_contract_people::shapes::PersonWithdrawInviteParams),
-    PersonRemove(nessa_contract_people::shapes::PersonRemoveParams),
-    PersonRestore(nessa_contract_people::shapes::PersonRestoreParams),
-    PersonSetRole(nessa_contract_people::shapes::PersonSetRoleParams),
-    GroupRename(nessa_contract_people::shapes::GroupRenameParams),
-    GroupMove(nessa_contract_people::shapes::GroupMoveParams),
-    GroupDelete(nessa_contract_people::shapes::GroupDeleteParams),
-    GroupAddMember(nessa_contract_people::shapes::GroupMemberParams),
-    GroupRemoveMember(nessa_contract_people::shapes::GroupMemberParams),
-    BrowserLoginCode,
-    ConversationCreate(nessa_contract_sessions::shapes::ConversationCreateParams),
-    ConversationRead(nessa_contract_sessions::shapes::ConversationReadParams),
-    ConversationRecordsHead(nessa_contract_sessions::shapes::ConversationRecordsHeadParams),
-    ConversationRecordsPage(nessa_contract_sessions::shapes::ConversationRecordsPageParams),
-    ConversationList(nessa_contract_sessions::shapes::ConversationListParams),
-    ConversationObserve(nessa_contract_sessions::shapes::ConversationObserveParams),
-    ConversationSend(nessa_contract_sessions::shapes::ConversationSendParams),
-    ConversationSteer(nessa_contract_sessions::shapes::ConversationSendParams),
-    ConversationRemove(nessa_contract_sessions::shapes::ConversationRemoveParams),
-    ConversationStop(nessa_contract_sessions::shapes::ConversationStopParams),
-    ConversationReceipt(nessa_contract_sessions::shapes::ConversationReceiptParams),
-    ConversationMessage(nessa_contract_sessions::shapes::ConversationMessageParams),
-    ConversationMessageStatus(nessa_contract_sessions::shapes::ConversationMessageStatusParams),
-    ConversationAnswer(nessa_contract_sessions::shapes::ConversationAnswerParams),
-    ConversationPermissionReview(
-        nessa_contract_sessions::shapes::ConversationPermissionReviewParams,
-    ),
-    ConversationQuestionReview(nessa_contract_sessions::shapes::ConversationQuestionReviewParams),
-    ConversationAnswerQuestion(nessa_contract_sessions::shapes::ConversationAnswerQuestionParams),
-    ConversationCancel(nessa_contract_sessions::shapes::ConversationCancelParams),
-    ConversationClose(nessa_contract_sessions::shapes::ConversationCloseParams),
-    ConversationArchive(nessa_contract_sessions::shapes::ConversationArchiveParams),
-    ConversationUnarchive(nessa_contract_sessions::shapes::ConversationArchiveParams),
-    ConversationRename(nessa_contract_sessions::shapes::ConversationRenameParams),
-    ConversationDecisions(nessa_contract_sessions::shapes::ConversationDecisionsParams),
-    ConversationPauseAutoPick(nessa_contract_sessions::shapes::ConversationPauseAutoPickParams),
-    DecisionExplain(nessa_contract_sessions::shapes::DecisionExplainParams),
-    DecisionLog(nessa_contract_sessions::shapes::DecisionLogParams),
-    DecisionOverview(nessa_contract_sessions::shapes::DecisionOverviewParams),
-    DecisionHelperSettings(nessa_contract_sessions::shapes::DecisionHelperSettingsParams),
-    DecisionSetHelper(nessa_contract_sessions::shapes::DecisionSetHelperParams),
-    DecisionHelperQueue(nessa_contract_sessions::shapes::DecisionHelperQueueParams),
-    DecisionShowAnyway(nessa_contract_sessions::shapes::DecisionShowAnywayParams),
-    DecisionForgetNote(nessa_contract_sessions::shapes::DecisionForgetNoteParams),
-    ProjectRules(nessa_contract_sessions::shapes::ProjectRulesParams),
-    RuleChange(nessa_contract_sessions::shapes::RuleChangeParams),
-    ConversationDelete(nessa_contract_sessions::shapes::ConversationDeleteParams),
-    ConversationReorder(nessa_contract_sessions::shapes::ConversationReorderParams),
-    ArtifactRead(nessa_contract_work::shapes::ArtifactReadParams),
-    ArtifactGet(nessa_contract_work::shapes::ArtifactGetParams),
-    ArtifactVersions(nessa_contract_work::shapes::ArtifactVersionsParams),
-    ArtifactLibrary(nessa_contract_work::shapes::ArtifactLibraryParams),
-    ArtifactOpened(nessa_contract_work::shapes::ArtifactOpenedParams),
-    ArtifactRevise(nessa_contract_work::shapes::ArtifactReviseParams),
-    ArtifactSave(nessa_contract_work::shapes::ArtifactSaveParams),
-    TabOpen(nessa_contract_desk::shapes::TabOpenParams),
-    RecordList(nessa_contract_work::shapes::AppRecordListParams),
-    RecordRead(nessa_contract_work::shapes::AppRecordReadParams),
-    RecordWrite(nessa_contract_work::shapes::AppRecordWriteParams),
-    RecordDelete(nessa_contract_work::shapes::AppRecordDeleteParams),
-    ReferenceOpen(nessa_contract_desk::shapes::ReferenceOpenParams),
-    ArtifactComments(nessa_contract_work::shapes::ArtifactCommentsParams),
-    ArtifactReplies(nessa_contract_work::shapes::ArtifactRepliesParams),
-    ArtifactComment(nessa_contract_work::shapes::ArtifactCommentParams),
-    ArtifactReply(nessa_contract_work::shapes::ArtifactReplyParams),
-    ArtifactResolve(nessa_contract_work::shapes::ArtifactResolveParams),
-    AttachmentBegin(nessa_contract_sessions::shapes::AttachmentBeginParams),
-    AttachmentWrite(nessa_contract_sessions::shapes::AttachmentWriteParams),
-    AgentAccountList,
-    AgentAccountAdd(nessa_contract_machines::shapes::AgentAccountAddParams),
-    AgentAccountRename(nessa_contract_machines::shapes::AgentAccountRenameParams),
-    AgentAccountSetDefault(nessa_contract_machines::shapes::AgentAccountSetDefaultParams),
-    AgentAccountSetKey(nessa_contract_machines::shapes::AgentAccountSetKeyParams),
-    AgentAccountRemove(nessa_contract_machines::shapes::AgentAccountRemoveParams),
-    AgentAccountSignInCommand(nessa_contract_machines::shapes::AgentAccountSignInCommandParams),
-    AgentsList,
-    AgentsDescribe,
-    AgentsApplyLaunchSources(nessa_contract_machines::shapes::AgentsApplyLaunchSourcesParams),
-    AgentsSetLaunchSource(nessa_contract_machines::shapes::AgentsSetLaunchSourceParams),
-    AgentsSetNativeHooks(nessa_contract_machines::shapes::AgentsSetNativeHooksParams),
-    AgentsFollow(nessa_contract_machines::shapes::AgentsFollowParams),
-    FollowsStop(nessa_contract_desk::shapes::FollowsStopParams),
-    AgentsRuntimeStatus,
-    AgentsRecheckRuntimes(nessa_contract_machines::shapes::AgentsRecheckRuntimesParams),
-    AgentsSetExecutablePath(nessa_contract_machines::shapes::AgentsSetExecutablePathParams),
-    AgentsSetEnabled(nessa_contract_machines::shapes::AgentsSetEnabledParams),
-    ConversationSetApprovalMode(nessa_contract_sessions::shapes::ConversationSetApprovalModeParams),
-    ConversationSetUsageLimitAutoContinue(
-        nessa_contract_desk::shapes::ConversationSetUsageLimitAutoContinueParams,
-    ),
-    ConversationCatalogueHead(nessa_contract_sessions::shapes::ConversationCatalogueHeadParams),
-    ConversationCatalogueManifest(
-        nessa_contract_sessions::shapes::ConversationCatalogueManifestParams,
-    ),
-    ConversationCatalogueResolve(
-        nessa_contract_sessions::shapes::ConversationCatalogueResolveParams,
-    ),
-    McpCallTool(nessa_contract_work::shapes::McpCallToolParams),
-    McpReadResource(nessa_contract_work::shapes::McpReadResourceParams),
-    McpReleaseApp(nessa_contract_work::shapes::McpReleaseAppParams),
-    McpSendMessage(nessa_contract_work::shapes::McpSendMessageParams),
-    McpUpdateModelContext(nessa_contract_work::shapes::McpUpdateModelContextParams),
-    McpServersList,
-    McpServersSave(nessa_contract_work::shapes::McpServersSaveParams),
-    McpServersRemove(nessa_contract_work::shapes::McpServersRemoveParams),
-    McpServersInspect(nessa_contract_work::shapes::McpServersInspectParams),
-    McpServersAuthorize(nessa_contract_work::shapes::McpServersAuthorizeParams),
-    McpServersRevoke(nessa_contract_work::shapes::McpServersRevokeParams),
-    AppsTrusted,
-    AppsUntrust(nessa_contract_work::shapes::AppsUntrustParams),
-    AppsStarter(nessa_contract_work::shapes::AppsStarterParams),
-    AppsReview(nessa_contract_work::shapes::AppsReviewParams),
-    AppsInstall(nessa_contract_work::shapes::AppsInstallParams),
-    AppsUpdate(nessa_contract_work::shapes::AppsUpdateParams),
-    AppsInstalled,
-    AppsRead(nessa_contract_work::shapes::AppsReadParams),
-    AppsCatalogue,
-    AppsCatalogueRead(nessa_contract_work::shapes::AppsCatalogueReadParams),
-    AppsUninstall(nessa_contract_work::shapes::AppsUninstallParams),
-    AppsApproveVersion(nessa_contract_work::shapes::AppsApproveVersionParams),
-    AppsBlockSource(nessa_contract_work::shapes::AppsBlockSourceParams),
-    AppsSetMounted(nessa_contract_work::shapes::AppsSetMountedParams),
-    AppsPermissions(nessa_contract_work::shapes::AppsPermissionsParams),
-    AppsSetPermission(nessa_contract_work::shapes::AppsSetPermissionParams),
-    AppsIssueCredential(nessa_contract_work::shapes::AppsIssueCredentialParams),
-    AppsRevokeCredentials(nessa_contract_work::shapes::AppsRevokeCredentialsParams),
-    AppsStop(nessa_contract_work::shapes::AppsStopParams),
-    AppsTransferBegin(nessa_contract_work::shapes::AppsTransferBeginParams),
-    AppsTransferWrite(nessa_contract_work::shapes::AppsTransferWriteParams),
-    AppsTransferRead(nessa_contract_work::shapes::AppsTransferReadParams),
-    PhoneEndpoint(nessa_contract_machines::shapes::PhoneEndpointParams),
-    PhoneAuthorize(nessa_contract_machines::shapes::PhoneAuthorizeParams),
-    PhoneStatus(nessa_contract_machines::shapes::PhoneStatusParams),
-    PairingCreate(nessa_contract_machines::shapes::PairingCreateParams),
-    PairingPending,
-    PairingStatus(nessa_contract_machines::shapes::PairingInvitationParams),
-    PairingApprove(nessa_contract_machines::shapes::PairingApproveParams),
-    PairingDeny(nessa_contract_machines::shapes::PairingInvitationParams),
-    PairingCancel(nessa_contract_machines::shapes::PairingInvitationParams),
-    PairingSetLinking(nessa_contract_machines::shapes::PairingSetLinkingParams),
-    PairingSetTunnel(nessa_contract_machines::shapes::PairingSetTunnelParams),
-    PairingTunnel,
-    GithubLiveEvents(nessa_contract_work::shapes::GithubLiveEventsParams),
-    GithubStatus,
-    GithubConnect,
-    DevicesList,
-    GithubCancel,
-    GithubDisconnect,
-    GithubRepositories,
-    GithubFeed(nessa_contract_work::shapes::GithubFeedParams),
-    GithubComments(nessa_contract_work::shapes::GithubCommentsParams),
-    GithubAddComment(nessa_contract_work::shapes::GithubAddCommentParams),
-    GithubReactComment(nessa_contract_work::shapes::GithubReactCommentParams),
-    GithubUnreactComment(nessa_contract_work::shapes::GithubUnreactCommentParams),
-    PeerEnroll(nessa_contract_machines::shapes::PeerEnrollParams),
-    PeerList,
-    PeerForget(nessa_contract_machines::shapes::PeerForgetParams),
-    PeerRelay(nessa_contract_machines::shapes::PeerRelayParams),
-    PeerFollow(nessa_contract_machines::shapes::PeerFollowParams),
-    RemoteList,
-    RemoteAdd(nessa_contract_machines::shapes::RemoteAddParams),
-    RemoteRemove(nessa_contract_machines::shapes::RemoteIdParams),
-    RemoteCredential(nessa_contract_machines::shapes::RemoteIdParams),
-    GrantsSubscribe(nessa_contract_people::shapes::GrantsSubscribeParams),
-    GrantsPage(nessa_contract_people::shapes::GrantsPageParams),
-    GrantsUnsubscribe(nessa_contract_people::shapes::GrantsUnsubscribeParams),
-    ConversationSubscribe(nessa_contract_sessions::shapes::ConversationSubscribeParams),
-    ConversationSubscribeList(nessa_contract_sessions::shapes::ConversationSubscribeListParams),
-    ConversationUnsubscribe(nessa_contract_sessions::shapes::ConversationUnsubscribeParams),
-    ConversationShare(nessa_contract_people::shapes::ConversationShareParams),
-    ConversationUnshare(nessa_contract_people::shapes::ConversationUnshareParams),
-    ConversationShares(nessa_contract_people::shapes::ConversationSharesParams),
-    DirectoryShare(nessa_contract_people::shapes::DirectoryShareParams),
-    DirectoryRevoke(nessa_contract_people::shapes::DirectoryRevokeParams),
-    DirectoryGrants(nessa_contract_people::shapes::DirectoryGrantsParams),
-    ConversationPermissionRules(nessa_contract_sessions::shapes::ConversationPermissionRulesParams),
-    ConversationRevokePermissionRule(
-        nessa_contract_sessions::shapes::ConversationRevokePermissionRuleParams,
-    ),
-    WorkspacePublish(nessa_contract_desk::shapes::WorkspacePublishParams),
-    WorkspaceAnswer(nessa_contract_desk::shapes::WorkspaceAnswerParams),
-    WorkspaceRead,
-    WorkspaceArrange(nessa_contract_desk::shapes::WorkspaceArrangeParams),
-    WorkspaceClosePane(nessa_contract_desk::shapes::WorkspaceClosePaneParams),
-    ChannelCreate(nessa_contract_sessions::shapes::ChannelCreateParams),
-    OwnerTransfer(nessa_contract_people::shapes::OwnerTransferParams),
-    OwnerChoices,
-    OwnerPeople(nessa_contract_people::shapes::OwnerPeopleParams),
-    ChannelList(nessa_contract_sessions::shapes::ChannelListParams),
-    ChannelSetCoordinator(nessa_contract_sessions::shapes::ChannelSetCoordinatorParams),
-    ChannelSetDefaults(nessa_contract_sessions::shapes::ChannelSetDefaultsParams),
-    ChannelSetHome(nessa_contract_sessions::shapes::ChannelSetHomeParams),
-    ChannelFolderPack(nessa_contract_sessions::shapes::ChannelFolderPackParams),
-    ChannelFolderRead(nessa_contract_sessions::shapes::ChannelFolderReadParams),
-    ChannelIcon(nessa_contract_sessions::shapes::ChannelIconParams),
-    ChannelFolderSeed(nessa_contract_sessions::shapes::ChannelFolderSeedParams),
-    ReplyStyleRead(nessa_contract_sessions::shapes::ReplyStyleReadParams),
-    ReplyStyleSet(nessa_contract_sessions::shapes::ReplyStyleSetParams),
-    ConversationSubscribeEvents(nessa_contract_sessions::shapes::ConversationSubscribeEventsParams),
-    ConversationReadEarlier(nessa_contract_sessions::shapes::ConversationReadEarlierParams),
-    ConversationWhoami(nessa_contract_sessions::shapes::ConversationWhoamiParams),
-    ConversationReadTranscript(nessa_contract_sessions::shapes::ConversationReadTranscriptParams),
-    ConversationSearchTranscript(
-        nessa_contract_sessions::shapes::ConversationSearchTranscriptParams,
-    ),
-    ConversationReadAttachment(nessa_contract_sessions::shapes::ConversationReadAttachmentParams),
-    ConversationPeek(nessa_contract_sessions::shapes::ConversationReadParams),
-    ConversationSetModel(nessa_contract_sessions::shapes::ConversationSetModelParams),
-    ConversationSwitchAgent(nessa_contract_sessions::shapes::ConversationSwitchAgentParams),
-    ConversationStartFresh(nessa_contract_sessions::shapes::ConversationStartFreshParams),
-    ConversationFork(nessa_contract_sessions::shapes::ConversationForkParams),
-    VaultStatus,
-    VaultSetup(nessa_contract_machines::shapes::VaultPassphraseParams),
-    VaultUnlock(nessa_contract_machines::shapes::VaultPassphraseParams),
-    VaultChangePassphrase(nessa_contract_machines::shapes::VaultPassphraseParams),
-    VaultMakeRecoveryCode,
-    VaultConfirmRecoveryCode(nessa_contract_machines::shapes::VaultRecoveryCodeParams),
-    VaultUnlockWithRecoveryCode(nessa_contract_machines::shapes::VaultRecoveryCodeParams),
-    VaultLock,
-    BoatStatus,
-    BoatSave(nessa_contract_machines::shapes::BoatSaveParams),
-    BoatSignIn,
-    BoatCancelSignIn,
-    BoatDisconnect,
-    Agent37Status,
-    Agent37Save(nessa_contract_machines::shapes::Agent37SaveParams),
-    Agent37Disconnect,
-    CloudRead,
-    CloudChoose(nessa_contract_machines::shapes::CloudChooseParams),
-    PreviewOpen(nessa_contract_desk::shapes::PreviewOpenParams),
-    CloudAwsProfiles,
-    CloudAwsBegin(nessa_contract_machines::shapes::AwsSetupBeginParams),
-    CloudAwsRead,
-    CloudAwsPlan(nessa_contract_machines::shapes::AwsSetupPlanParams),
-    CloudAwsBack(nessa_contract_machines::shapes::AwsSetupPressParams),
-    CloudAwsApprove(nessa_contract_machines::shapes::AwsSetupPressParams),
-    CloudAwsRemove(nessa_contract_machines::shapes::AwsSetupPressParams),
-    CloudAwsAgain(nessa_contract_machines::shapes::AwsSetupPressParams),
-    CloudAwsClose(nessa_contract_machines::shapes::AwsSetupCloseParams),
-    CloudAwsGateway(nessa_contract_machines::shapes::AwsSetupGatewayParams),
-    CloudBoxesList,
-    CloudBoxesCreate(nessa_contract_machines::shapes::CloudBoxCreateParams),
-    CloudBoxesEnsure(nessa_contract_machines::shapes::CloudBoxEnsureParams),
-    CloudBoxesWake(nessa_contract_machines::shapes::CloudBoxIdParams),
-    CloudBoxesSleep(nessa_contract_machines::shapes::CloudBoxIdParams),
-    CloudBoxesRename(nessa_contract_machines::shapes::CloudBoxRenameParams),
-    CloudBoxesDelete(nessa_contract_machines::shapes::CloudBoxIdParams),
-    ConversationWebhookCursor(nessa_contract_sessions::shapes::ConversationWebhookCursorParams),
-    ConversationWebhookReset(nessa_contract_sessions::shapes::ConversationWebhookResetParams),
-    ConversationResetSandbox(nessa_contract_sessions::shapes::ConversationResetSandboxParams),
-    VoiceStatus,
-    VoiceSaveKey(nessa_contract_sessions::shapes::VoiceSaveKeyParams),
-    VoiceForgetKey,
-    VoiceStartCall(nessa_contract_sessions::shapes::VoiceStartCallParams),
-    VoiceRead(nessa_contract_sessions::shapes::VoiceReadParams),
-    VoiceRenewCall(nessa_contract_sessions::shapes::VoiceCallLeaseParams),
-    VoiceEndCall(nessa_contract_sessions::shapes::VoiceCallLeaseParams),
-    TerminalOpen(nessa_contract_desk::shapes::TerminalOpenParams),
-    TerminalList,
-    TerminalAttach(nessa_contract_desk::shapes::TerminalViewParams),
-    TerminalFocus(nessa_contract_desk::shapes::TerminalViewParams),
-    TerminalFit(nessa_contract_desk::shapes::TerminalViewParams),
-    TerminalDetach(nessa_contract_desk::shapes::TerminalDetachParams),
-    TerminalInput(nessa_contract_desk::shapes::TerminalInputParams),
-    TerminalHistory(nessa_contract_desk::shapes::TerminalHistoryParams),
-    TerminalClose(nessa_contract_desk::shapes::TerminalCloseParams),
-    TerminalRename(nessa_contract_desk::shapes::TerminalRenameParams),
-    TerminalResumeSettings,
-    TerminalSetResumeSettings(nessa_contract_desk::shapes::TerminalResumeSettings),
-    TerminalForgetSaved(nessa_contract_desk::shapes::TerminalForgetSavedParams),
-    IssueCreate(nessa_contract_work::shapes::IssueCreateParams),
-    IssueList(nessa_contract_work::shapes::IssueListParams),
-    IssueRead(nessa_contract_work::shapes::IssueReadParams),
-    IssueSlot(nessa_contract_work::shapes::IssueSlotParams),
-    IssueSlotCall(nessa_contract_work::shapes::IssueSlotCallParams),
-    IssueSlotClose(nessa_contract_work::shapes::IssueSlotCloseParams),
-    IssueReadText(nessa_contract_work::shapes::IssueReadTextParams),
-    IssueUpdate(nessa_contract_work::shapes::IssueUpdateParams),
-    IssueSetStatus(nessa_contract_work::shapes::IssueSetStatusParams),
-    IssueHandOff(nessa_contract_work::shapes::IssueHandOffParams),
-    IssueSetHelper(nessa_contract_work::shapes::IssueSetHelperParams),
-    IssueComment(nessa_contract_work::shapes::IssueCommentParams),
-    IssueLinkExternal(nessa_contract_work::shapes::IssueLinkExternalParams),
-    ChangesRead(nessa_contract_sessions::shapes::ChangesReadParams),
-    ChangesFile(nessa_contract_sessions::shapes::ChangesFileParams),
-    ChangesGuideRead(nessa_contract_sessions::shapes::ChangesGuideReadParams),
-    ChangesGuideSet(nessa_contract_sessions::shapes::ChangesGuideSetParams),
-    IssueReadSource(nessa_contract_work::shapes::IssueReadSourceParams),
-    IssueSetSource(nessa_contract_work::shapes::IssueSetSourceParams),
-    IssueSync(nessa_contract_work::shapes::IssueSyncParams),
-    IssueReadGithub(nessa_contract_work::shapes::IssueReadGithubParams),
-    IssueFollow(nessa_contract_work::shapes::IssueFollowParams),
-    IssueChildren(nessa_contract_work::shapes::IssueChildrenParams),
-    ShareGrant(nessa_contract_people::shapes::ShareGrantParams),
-    ShareRevoke(nessa_contract_people::shapes::ShareRevokeParams),
-    ShareList(nessa_contract_people::shapes::ShareListParams),
-    ShareReceived(nessa_contract_people::shapes::ShareReceivedParams),
-    ShareChats(nessa_contract_people::shapes::ShareChatsParams),
-    ShareCandidates(nessa_contract_people::shapes::ShareCandidatesParams),
-    OrgKeys,
-    OrgAttestGateway(nessa_contract_people::shapes::OrgAttestGatewayParams),
-    OrgAttestSession(nessa_contract_people::shapes::OrgAttestSessionParams),
-    ShareOffer(nessa_contract_people::shapes::ShareOfferParams),
-    ShareOfferRevoke(nessa_contract_people::shapes::ShareOfferRevokeParams),
-    ShareOffers(nessa_contract_people::shapes::ShareOffersParams),
-    OrgLink(nessa_contract_people::shapes::OrgLinkParams),
-    OrgGatewayProof(nessa_contract_people::shapes::OrgGatewayProofParams),
-    OrgUnlink,
-    EnterpriseStatus,
-    EnterpriseLeave,
-    EnterpriseInspectInvite(nessa_contract_people::shapes::EnterpriseTokenParams),
-    EnterpriseJoin(nessa_contract_people::shapes::EnterpriseTokenParams),
-    EnterpriseRepin(nessa_contract_people::shapes::EnterpriseTokenParams),
-    EnterpriseInvites,
-    EnterprisePrepareAdmin(nessa_contract_people::shapes::EnterprisePrepareAdminParams),
-    EnterpriseInvite(nessa_contract_people::shapes::EnterpriseInviteParams),
-    EnterpriseWithdrawInvite(nessa_contract_people::shapes::EnterpriseWithdrawInviteParams),
-    EnterpriseRemoveOrg(nessa_contract_people::shapes::EnterpriseRemoveOrgParams),
-    EnterpriseSetPolicy(nessa_contract_people::shapes::EnterpriseSetPolicyParams),
-    EnterpriseSetIdentity(nessa_contract_people::shapes::EnterpriseSetIdentityParams),
-    EnterpriseAdminsSet(nessa_contract_people::shapes::EnterpriseAdminsSetParams),
-    EnterprisePersonRename(nessa_contract_people::shapes::EnterprisePersonRenameParams),
-    EnterprisePersonSuspend(nessa_contract_people::shapes::EnterprisePersonStandingParams),
-    EnterprisePersonRemove(nessa_contract_people::shapes::EnterprisePersonStandingParams),
-    EnterprisePersonRestore(nessa_contract_people::shapes::EnterprisePersonStandingParams),
-    EnterprisePeople(nessa_contract_people::shapes::EnterprisePeopleParams),
-    OrgPolicyGet,
-    OrgPolicySet(nessa_contract_people::shapes::OrgPolicySetParams),
-    DirectorySearch(nessa_contract_people::shapes::DirectorySearchParams),
-    DirectoryTeams(nessa_contract_people::shapes::DirectoryTeamsParams),
-    OrgLinkStatus,
-    GuestRefresh(nessa_contract_people::shapes::GuestRefreshParams),
-    GuestKey,
-    GuestDial(nessa_contract_people::shapes::GuestDialParams),
-    GuestHangUp(nessa_contract_people::shapes::GuestHangUpParams),
-    VisitorStatement(nessa_contract_people::shapes::VisitorStatementParams),
-    BudgetList,
-    BudgetSet(nessa_contract_machines::shapes::BudgetSetParams),
-    BudgetRemove(nessa_contract_machines::shapes::BudgetRemoveParams),
-    ModelUsageList(nessa_contract_machines::shapes::ModelUsageListParams),
-    UsageSummary(nessa_contract_machines::shapes::UsageSummaryParams),
-    ModelAccountGet(nessa_contract_machines::shapes::ModelAccountParams),
-    ModelAccountSetKey(nessa_contract_machines::shapes::ModelAccountSetKeyParams),
-    ModelAccountClearKey(nessa_contract_machines::shapes::ModelAccountClearKeyParams),
-    ProfileList(nessa_contract_people::shapes::ProfileListParams),
-    ProfileSave(nessa_contract_people::shapes::ProfileSaveParams),
-    ProfileRemove(nessa_contract_people::shapes::ProfileRemoveParams),
-    ProfileAttachConnector(nessa_contract_people::shapes::ProfileConnectorParams),
-    ProfileDetachConnector(nessa_contract_people::shapes::ProfileConnectorParams),
-    ConnectorList(nessa_contract_people::shapes::ConnectorListParams),
-    ConnectorCreate(nessa_contract_people::shapes::ConnectorCreateParams),
-    ConnectorRemove(nessa_contract_people::shapes::ConnectorRefParams),
-    ConversationSetProfile(nessa_contract_sessions::shapes::ConversationSetProfileParams),
-    ConnectorAuthorize(nessa_contract_people::shapes::ConnectorRefParams),
-    ConnectorRevoke(nessa_contract_people::shapes::ConnectorRefParams),
-    GithubAppRead(nessa_contract_people::shapes::GithubAppReadParams),
-    GithubAppRegister(nessa_contract_people::shapes::GithubAppRegisterParams),
-    NessaCloudStatus,
-    NessaCloudSignIn(nessa_contract_cloud::shapes::NessaCloudSignInParams),
-    NessaCloudCancelSignIn,
-    NessaCloudDisconnect,
-    NessaCloudHooksList,
-    NessaCloudHooksCreate(nessa_contract_cloud::shapes::NessaCloudHookCreateParams),
-    NessaCloudHooksRevoke(nessa_contract_cloud::shapes::NessaCloudHookRevokeParams),
-    NessaCloudHooksQuota,
-    NessaCloudHooksDeadLetters,
-    NessaCloudHooksDismissDeadLetter(
-        nessa_contract_cloud::shapes::NessaCloudDismissDeadLetterParams,
-    ),
-    ArtifactCreate(nessa_contract_work::shapes::ArtifactCreateParams),
-    ArtifactRename(nessa_contract_work::shapes::ArtifactRenameParams),
-    ArtifactMove(nessa_contract_work::shapes::ArtifactMoveParams),
-    ArtifactDelete(nessa_contract_work::shapes::ArtifactDeleteParams),
-    ArtifactChats(nessa_contract_work::shapes::ArtifactChatsParams),
-    ArtifactLink(nessa_contract_work::shapes::ArtifactLinkParams),
-    ArtifactUnlink(nessa_contract_work::shapes::ArtifactLinkParams),
-    ArtifactFollow(nessa_contract_work::shapes::ArtifactFollowParams),
-    FolderList(nessa_contract_work::shapes::FolderListParams),
-    FolderCreate(nessa_contract_work::shapes::FolderCreateParams),
-    FolderRename(nessa_contract_work::shapes::FolderRenameParams),
-    FolderMove(nessa_contract_work::shapes::FolderMoveParams),
-    FolderDelete(nessa_contract_work::shapes::FolderDeleteParams),
-    DocJoin(nessa_contract_cloud::shapes::DocJoinParams),
-    DocKeep(nessa_contract_cloud::shapes::DocKeepParams),
-    DocPersonKey,
-    DocPart(nessa_contract_cloud::shapes::DocPartParams),
-    DocChange(nessa_contract_cloud::shapes::DocChangeParams),
-    DocPresence(nessa_contract_cloud::shapes::DocPresenceParams),
-    DocDone(nessa_contract_cloud::shapes::DocDoneParams),
-    DocLeave(nessa_contract_cloud::shapes::DocLeaveParams),
-    PageList(nessa_contract_cloud::shapes::PageListParams),
-    PageFind(nessa_contract_cloud::shapes::PageFindParams),
-    PageRead(nessa_contract_cloud::shapes::PageReadParams),
-    PageReleases(nessa_contract_cloud::shapes::PageReleasesParams),
-    PageSaves(nessa_contract_cloud::shapes::PageSavesParams),
-    PageVisits(nessa_contract_cloud::shapes::PageVisitsParams),
-    PagePublish(nessa_contract_cloud::shapes::PagePublishParams),
-    PageRestore(nessa_contract_cloud::shapes::PageRestoreParams),
-    PageRestoreSave(nessa_contract_cloud::shapes::PageRestoreSaveParams),
-    PageSetAccess(nessa_contract_cloud::shapes::PageSetAccessParams),
-    PageSetOptions(nessa_contract_cloud::shapes::PageSetOptionsParams),
-    PageSetLive(nessa_contract_cloud::shapes::PageSetLiveParams),
-    PageSetServerUnlock(nessa_contract_cloud::shapes::PageSetServerUnlockParams),
-    PageTakeDown(nessa_contract_cloud::shapes::PageTakeDownParams),
-    PageDelete(nessa_contract_cloud::shapes::PageDeleteParams),
-    PageInvite(nessa_contract_cloud::shapes::PageInviteParams),
-    PageSetRole(nessa_contract_cloud::shapes::PageSetRoleParams),
-    PageRemovePerson(nessa_contract_cloud::shapes::PageRemovePersonParams),
-    PagePublishDraft(nessa_contract_cloud::shapes::PagePublishDraftParams),
-    PageCloseDraft(nessa_contract_cloud::shapes::PageCloseDraftParams),
-    PagePeople(nessa_contract_cloud::shapes::PagePeopleParams),
-    PageCopy(nessa_contract_cloud::shapes::PageCopyParams),
-    PageCheckOut(nessa_contract_cloud::shapes::PageCheckOutParams),
-    PageStanding(nessa_contract_cloud::shapes::PageStandingParams),
-    CopiesStatus,
-    CopiesSet(nessa_contract_cloud::shapes::CopiesSetParams),
-    CopiesSetArtifact(nessa_contract_cloud::shapes::CopiesSetArtifactParams),
-    CopiesComputers(nessa_contract_cloud::shapes::CopiesComputersParams),
-    CopiesList(nessa_contract_cloud::shapes::CopiesListParams),
-    CopiesFind(nessa_contract_cloud::shapes::CopiesFindParams),
-    CopiesRead(nessa_contract_cloud::shapes::CopiesReadParams),
-    AccountKeyStatus,
-    AccountKeyCreate(nessa_contract_cloud::shapes::AccountKeyRequestParams),
-    AccountKeyRequestApproval(nessa_contract_cloud::shapes::AccountKeyRequestParams),
-    AccountKeyConfirmRequest(nessa_contract_cloud::shapes::AccountKeyConfirmParams),
-    AccountKeyCancelRequest(nessa_contract_cloud::shapes::AccountKeyRequestParams),
-    AccountKeyApprovals(nessa_contract_cloud::shapes::AccountKeyApprovalsParams),
-    AccountKeyApprove(nessa_contract_cloud::shapes::AccountKeyApproveParams),
-    AccountKeyDeny(nessa_contract_cloud::shapes::AccountKeyDenyParams),
-    AccountKeyRecover(nessa_contract_cloud::shapes::AccountKeyRecoverParams),
-    AccountKeyDevices(nessa_contract_cloud::shapes::AccountKeyDevicesParams),
-    AccountKeyRemoveDevice(nessa_contract_cloud::shapes::AccountKeyRemoveDeviceParams),
-    AccountKeyReplaceCode(nessa_contract_cloud::shapes::AccountKeyReplaceCodeParams),
-    AccountKeyAcceptReplaced(nessa_contract_cloud::shapes::AccountKeyAcceptReplacedParams),
-    AccountKeySetServerAccess(nessa_contract_cloud::shapes::AccountKeySetServerAccessParams),
-    AccountKeyUnlocks(nessa_contract_cloud::shapes::AccountKeyUnlocksParams),
-    NessaCloudUsage,
-    ComputeAccounts,
-    ComputeConnect(nessa_contract_machines::shapes::ComputeConnectParams),
-    ComputeDisconnect(nessa_contract_machines::shapes::ComputeDisconnectParams),
-    ComputeOffers(nessa_contract_machines::shapes::ComputeCloudParams),
-    ComputeGroups(nessa_contract_machines::shapes::ComputeCloudParams),
-    ComputeGroup(nessa_contract_machines::shapes::ComputeGroupParams),
-    ComputeStart(nessa_contract_machines::shapes::ComputeStartParams),
-    ComputeStop(nessa_contract_machines::shapes::ComputeGroupParams),
-    ComputeAddresses(nessa_contract_machines::shapes::ComputeGroupParams),
-    ComputeRun(nessa_contract_machines::shapes::ComputeRunParams),
-    ComputeStartJob(nessa_contract_machines::shapes::ComputeStartJobParams),
-    ComputeReadJob(nessa_contract_machines::shapes::ComputeReadJobParams),
-    ComputeStopJob(nessa_contract_machines::shapes::ComputeJobParams),
-}
-
-impl ProductParams {
-    pub const fn method(&self) -> ProductMethod {
-        match self {
-            ProductParams::SessionAuthenticate(_) => ProductMethod::SessionAuthenticate,
-            ProductParams::AuthSession => ProductMethod::AuthSession,
-            ProductParams::SessionRefresh(_) => ProductMethod::SessionRefresh,
-            ProductParams::ServerHealth => ProductMethod::ServerHealth,
-            ProductParams::ServerReach => ProductMethod::ServerReach,
-            ProductParams::ProvidersCloseIssue(_) => ProductMethod::ProvidersCloseIssue,
-            ProductParams::ProvidersProbe(_) => ProductMethod::ProvidersProbe,
-            ProductParams::ServerActivity => ProductMethod::ServerActivity,
-            ProductParams::ServerDrain => ProductMethod::ServerDrain,
-            ProductParams::ServerReopen => ProductMethod::ServerReopen,
-            ProductParams::CredentialIssue(_) => ProductMethod::CredentialIssue,
-            ProductParams::CredentialIssueWindow(_) => ProductMethod::CredentialIssueWindow,
-            ProductParams::CredentialList(_) => ProductMethod::CredentialList,
-            ProductParams::CredentialRevoke(_) => ProductMethod::CredentialRevoke,
-            ProductParams::GroupList => ProductMethod::GroupList,
-            ProductParams::GroupMembers(_) => ProductMethod::GroupMembers,
-            ProductParams::GroupCreate(_) => ProductMethod::GroupCreate,
-            ProductParams::PersonRename(_) => ProductMethod::PersonRename,
-            ProductParams::PersonMembership => ProductMethod::PersonMembership,
-            ProductParams::PersonInvite(_) => ProductMethod::PersonInvite,
-            ProductParams::PersonInvites(_) => ProductMethod::PersonInvites,
-            ProductParams::PersonWithdrawInvite(_) => ProductMethod::PersonWithdrawInvite,
-            ProductParams::PersonRemove(_) => ProductMethod::PersonRemove,
-            ProductParams::PersonRestore(_) => ProductMethod::PersonRestore,
-            ProductParams::PersonSetRole(_) => ProductMethod::PersonSetRole,
-            ProductParams::GroupRename(_) => ProductMethod::GroupRename,
-            ProductParams::GroupMove(_) => ProductMethod::GroupMove,
-            ProductParams::GroupDelete(_) => ProductMethod::GroupDelete,
-            ProductParams::GroupAddMember(_) => ProductMethod::GroupAddMember,
-            ProductParams::GroupRemoveMember(_) => ProductMethod::GroupRemoveMember,
-            ProductParams::BrowserLoginCode => ProductMethod::BrowserLoginCode,
-            ProductParams::ConversationCreate(_) => ProductMethod::ConversationCreate,
-            ProductParams::ConversationRead(_) => ProductMethod::ConversationRead,
-            ProductParams::ConversationRecordsHead(_) => ProductMethod::ConversationRecordsHead,
-            ProductParams::ConversationRecordsPage(_) => ProductMethod::ConversationRecordsPage,
-            ProductParams::ConversationList(_) => ProductMethod::ConversationList,
-            ProductParams::ConversationObserve(_) => ProductMethod::ConversationObserve,
-            ProductParams::ConversationSend(_) => ProductMethod::ConversationSend,
-            ProductParams::ConversationSteer(_) => ProductMethod::ConversationSteer,
-            ProductParams::ConversationRemove(_) => ProductMethod::ConversationRemove,
-            ProductParams::ConversationStop(_) => ProductMethod::ConversationStop,
-            ProductParams::ConversationReceipt(_) => ProductMethod::ConversationReceipt,
-            ProductParams::ConversationMessage(_) => ProductMethod::ConversationMessage,
-            ProductParams::ConversationMessageStatus(_) => ProductMethod::ConversationMessageStatus,
-            ProductParams::ConversationAnswer(_) => ProductMethod::ConversationAnswer,
-            ProductParams::ConversationPermissionReview(_) => {
-                ProductMethod::ConversationPermissionReview
-            }
-            ProductParams::ConversationQuestionReview(_) => {
-                ProductMethod::ConversationQuestionReview
-            }
-            ProductParams::ConversationAnswerQuestion(_) => {
-                ProductMethod::ConversationAnswerQuestion
-            }
-            ProductParams::ConversationCancel(_) => ProductMethod::ConversationCancel,
-            ProductParams::ConversationClose(_) => ProductMethod::ConversationClose,
-            ProductParams::ConversationArchive(_) => ProductMethod::ConversationArchive,
-            ProductParams::ConversationUnarchive(_) => ProductMethod::ConversationUnarchive,
-            ProductParams::ConversationRename(_) => ProductMethod::ConversationRename,
-            ProductParams::ConversationDecisions(_) => ProductMethod::ConversationDecisions,
-            ProductParams::ConversationPauseAutoPick(_) => ProductMethod::ConversationPauseAutoPick,
-            ProductParams::DecisionExplain(_) => ProductMethod::DecisionExplain,
-            ProductParams::DecisionLog(_) => ProductMethod::DecisionLog,
-            ProductParams::DecisionOverview(_) => ProductMethod::DecisionOverview,
-            ProductParams::DecisionHelperSettings(_) => ProductMethod::DecisionHelperSettings,
-            ProductParams::DecisionSetHelper(_) => ProductMethod::DecisionSetHelper,
-            ProductParams::DecisionHelperQueue(_) => ProductMethod::DecisionHelperQueue,
-            ProductParams::DecisionShowAnyway(_) => ProductMethod::DecisionShowAnyway,
-            ProductParams::DecisionForgetNote(_) => ProductMethod::DecisionForgetNote,
-            ProductParams::ProjectRules(_) => ProductMethod::ProjectRules,
-            ProductParams::RuleChange(_) => ProductMethod::RuleChange,
-            ProductParams::ConversationDelete(_) => ProductMethod::ConversationDelete,
-            ProductParams::ConversationReorder(_) => ProductMethod::ConversationReorder,
-            ProductParams::ArtifactRead(_) => ProductMethod::ArtifactRead,
-            ProductParams::ArtifactGet(_) => ProductMethod::ArtifactGet,
-            ProductParams::ArtifactVersions(_) => ProductMethod::ArtifactVersions,
-            ProductParams::ArtifactLibrary(_) => ProductMethod::ArtifactLibrary,
-            ProductParams::ArtifactOpened(_) => ProductMethod::ArtifactOpened,
-            ProductParams::ArtifactRevise(_) => ProductMethod::ArtifactRevise,
-            ProductParams::ArtifactSave(_) => ProductMethod::ArtifactSave,
-            ProductParams::TabOpen(_) => ProductMethod::TabOpen,
-            ProductParams::RecordList(_) => ProductMethod::RecordList,
-            ProductParams::RecordRead(_) => ProductMethod::RecordRead,
-            ProductParams::RecordWrite(_) => ProductMethod::RecordWrite,
-            ProductParams::RecordDelete(_) => ProductMethod::RecordDelete,
-            ProductParams::ReferenceOpen(_) => ProductMethod::ReferenceOpen,
-            ProductParams::ArtifactComments(_) => ProductMethod::ArtifactComments,
-            ProductParams::ArtifactReplies(_) => ProductMethod::ArtifactReplies,
-            ProductParams::ArtifactComment(_) => ProductMethod::ArtifactComment,
-            ProductParams::ArtifactReply(_) => ProductMethod::ArtifactReply,
-            ProductParams::ArtifactResolve(_) => ProductMethod::ArtifactResolve,
-            ProductParams::AttachmentBegin(_) => ProductMethod::AttachmentBegin,
-            ProductParams::AttachmentWrite(_) => ProductMethod::AttachmentWrite,
-            ProductParams::AgentAccountList => ProductMethod::AgentAccountList,
-            ProductParams::AgentAccountAdd(_) => ProductMethod::AgentAccountAdd,
-            ProductParams::AgentAccountRename(_) => ProductMethod::AgentAccountRename,
-            ProductParams::AgentAccountSetDefault(_) => ProductMethod::AgentAccountSetDefault,
-            ProductParams::AgentAccountSetKey(_) => ProductMethod::AgentAccountSetKey,
-            ProductParams::AgentAccountRemove(_) => ProductMethod::AgentAccountRemove,
-            ProductParams::AgentAccountSignInCommand(_) => ProductMethod::AgentAccountSignInCommand,
-            ProductParams::AgentsList => ProductMethod::AgentsList,
-            ProductParams::AgentsDescribe => ProductMethod::AgentsDescribe,
-            ProductParams::AgentsApplyLaunchSources(_) => ProductMethod::AgentsApplyLaunchSources,
-            ProductParams::AgentsSetLaunchSource(_) => ProductMethod::AgentsSetLaunchSource,
-            ProductParams::AgentsSetNativeHooks(_) => ProductMethod::AgentsSetNativeHooks,
-            ProductParams::AgentsFollow(_) => ProductMethod::AgentsFollow,
-            ProductParams::FollowsStop(_) => ProductMethod::FollowsStop,
-            ProductParams::AgentsRuntimeStatus => ProductMethod::AgentsRuntimeStatus,
-            ProductParams::AgentsRecheckRuntimes(_) => ProductMethod::AgentsRecheckRuntimes,
-            ProductParams::AgentsSetExecutablePath(_) => ProductMethod::AgentsSetExecutablePath,
-            ProductParams::AgentsSetEnabled(_) => ProductMethod::AgentsSetEnabled,
-            ProductParams::ConversationSetApprovalMode(_) => {
-                ProductMethod::ConversationSetApprovalMode
-            }
-            ProductParams::ConversationSetUsageLimitAutoContinue(_) => {
-                ProductMethod::ConversationSetUsageLimitAutoContinue
-            }
-            ProductParams::ConversationCatalogueHead(_) => ProductMethod::ConversationCatalogueHead,
-            ProductParams::ConversationCatalogueManifest(_) => {
-                ProductMethod::ConversationCatalogueManifest
-            }
-            ProductParams::ConversationCatalogueResolve(_) => {
-                ProductMethod::ConversationCatalogueResolve
-            }
-            ProductParams::McpCallTool(_) => ProductMethod::McpCallTool,
-            ProductParams::McpReadResource(_) => ProductMethod::McpReadResource,
-            ProductParams::McpReleaseApp(_) => ProductMethod::McpReleaseApp,
-            ProductParams::McpSendMessage(_) => ProductMethod::McpSendMessage,
-            ProductParams::McpUpdateModelContext(_) => ProductMethod::McpUpdateModelContext,
-            ProductParams::McpServersList => ProductMethod::McpServersList,
-            ProductParams::McpServersSave(_) => ProductMethod::McpServersSave,
-            ProductParams::McpServersRemove(_) => ProductMethod::McpServersRemove,
-            ProductParams::McpServersInspect(_) => ProductMethod::McpServersInspect,
-            ProductParams::McpServersAuthorize(_) => ProductMethod::McpServersAuthorize,
-            ProductParams::McpServersRevoke(_) => ProductMethod::McpServersRevoke,
-            ProductParams::AppsTrusted => ProductMethod::AppsTrusted,
-            ProductParams::AppsUntrust(_) => ProductMethod::AppsUntrust,
-            ProductParams::AppsStarter(_) => ProductMethod::AppsStarter,
-            ProductParams::AppsReview(_) => ProductMethod::AppsReview,
-            ProductParams::AppsInstall(_) => ProductMethod::AppsInstall,
-            ProductParams::AppsUpdate(_) => ProductMethod::AppsUpdate,
-            ProductParams::AppsInstalled => ProductMethod::AppsInstalled,
-            ProductParams::AppsRead(_) => ProductMethod::AppsRead,
-            ProductParams::AppsCatalogue => ProductMethod::AppsCatalogue,
-            ProductParams::AppsCatalogueRead(_) => ProductMethod::AppsCatalogueRead,
-            ProductParams::AppsUninstall(_) => ProductMethod::AppsUninstall,
-            ProductParams::AppsApproveVersion(_) => ProductMethod::AppsApproveVersion,
-            ProductParams::AppsBlockSource(_) => ProductMethod::AppsBlockSource,
-            ProductParams::AppsSetMounted(_) => ProductMethod::AppsSetMounted,
-            ProductParams::AppsPermissions(_) => ProductMethod::AppsPermissions,
-            ProductParams::AppsSetPermission(_) => ProductMethod::AppsSetPermission,
-            ProductParams::AppsIssueCredential(_) => ProductMethod::AppsIssueCredential,
-            ProductParams::AppsRevokeCredentials(_) => ProductMethod::AppsRevokeCredentials,
-            ProductParams::AppsStop(_) => ProductMethod::AppsStop,
-            ProductParams::AppsTransferBegin(_) => ProductMethod::AppsTransferBegin,
-            ProductParams::AppsTransferWrite(_) => ProductMethod::AppsTransferWrite,
-            ProductParams::AppsTransferRead(_) => ProductMethod::AppsTransferRead,
-            ProductParams::PhoneEndpoint(_) => ProductMethod::PhoneEndpoint,
-            ProductParams::PhoneAuthorize(_) => ProductMethod::PhoneAuthorize,
-            ProductParams::PhoneStatus(_) => ProductMethod::PhoneStatus,
-            ProductParams::PairingCreate(_) => ProductMethod::PairingCreate,
-            ProductParams::PairingPending => ProductMethod::PairingPending,
-            ProductParams::PairingStatus(_) => ProductMethod::PairingStatus,
-            ProductParams::PairingApprove(_) => ProductMethod::PairingApprove,
-            ProductParams::PairingDeny(_) => ProductMethod::PairingDeny,
-            ProductParams::PairingCancel(_) => ProductMethod::PairingCancel,
-            ProductParams::PairingSetLinking(_) => ProductMethod::PairingSetLinking,
-            ProductParams::PairingSetTunnel(_) => ProductMethod::PairingSetTunnel,
-            ProductParams::PairingTunnel => ProductMethod::PairingTunnel,
-            ProductParams::GithubLiveEvents(_) => ProductMethod::GithubLiveEvents,
-            ProductParams::GithubStatus => ProductMethod::GithubStatus,
-            ProductParams::GithubConnect => ProductMethod::GithubConnect,
-            ProductParams::DevicesList => ProductMethod::DevicesList,
-            ProductParams::GithubCancel => ProductMethod::GithubCancel,
-            ProductParams::GithubDisconnect => ProductMethod::GithubDisconnect,
-            ProductParams::GithubRepositories => ProductMethod::GithubRepositories,
-            ProductParams::GithubFeed(_) => ProductMethod::GithubFeed,
-            ProductParams::GithubComments(_) => ProductMethod::GithubComments,
-            ProductParams::GithubAddComment(_) => ProductMethod::GithubAddComment,
-            ProductParams::GithubReactComment(_) => ProductMethod::GithubReactComment,
-            ProductParams::GithubUnreactComment(_) => ProductMethod::GithubUnreactComment,
-            ProductParams::PeerEnroll(_) => ProductMethod::PeerEnroll,
-            ProductParams::PeerList => ProductMethod::PeerList,
-            ProductParams::PeerForget(_) => ProductMethod::PeerForget,
-            ProductParams::PeerRelay(_) => ProductMethod::PeerRelay,
-            ProductParams::PeerFollow(_) => ProductMethod::PeerFollow,
-            ProductParams::RemoteList => ProductMethod::RemoteList,
-            ProductParams::RemoteAdd(_) => ProductMethod::RemoteAdd,
-            ProductParams::RemoteRemove(_) => ProductMethod::RemoteRemove,
-            ProductParams::RemoteCredential(_) => ProductMethod::RemoteCredential,
-            ProductParams::GrantsSubscribe(_) => ProductMethod::GrantsSubscribe,
-            ProductParams::GrantsPage(_) => ProductMethod::GrantsPage,
-            ProductParams::GrantsUnsubscribe(_) => ProductMethod::GrantsUnsubscribe,
-            ProductParams::ConversationSubscribe(_) => ProductMethod::ConversationSubscribe,
-            ProductParams::ConversationSubscribeList(_) => ProductMethod::ConversationSubscribeList,
-            ProductParams::ConversationUnsubscribe(_) => ProductMethod::ConversationUnsubscribe,
-            ProductParams::ConversationShare(_) => ProductMethod::ConversationShare,
-            ProductParams::ConversationUnshare(_) => ProductMethod::ConversationUnshare,
-            ProductParams::ConversationShares(_) => ProductMethod::ConversationShares,
-            ProductParams::DirectoryShare(_) => ProductMethod::DirectoryShare,
-            ProductParams::DirectoryRevoke(_) => ProductMethod::DirectoryRevoke,
-            ProductParams::DirectoryGrants(_) => ProductMethod::DirectoryGrants,
-            ProductParams::ConversationPermissionRules(_) => {
-                ProductMethod::ConversationPermissionRules
-            }
-            ProductParams::ConversationRevokePermissionRule(_) => {
-                ProductMethod::ConversationRevokePermissionRule
-            }
-            ProductParams::WorkspacePublish(_) => ProductMethod::WorkspacePublish,
-            ProductParams::WorkspaceAnswer(_) => ProductMethod::WorkspaceAnswer,
-            ProductParams::WorkspaceRead => ProductMethod::WorkspaceRead,
-            ProductParams::WorkspaceArrange(_) => ProductMethod::WorkspaceArrange,
-            ProductParams::WorkspaceClosePane(_) => ProductMethod::WorkspaceClosePane,
-            ProductParams::ChannelCreate(_) => ProductMethod::ChannelCreate,
-            ProductParams::OwnerTransfer(_) => ProductMethod::OwnerTransfer,
-            ProductParams::OwnerChoices => ProductMethod::OwnerChoices,
-            ProductParams::OwnerPeople(_) => ProductMethod::OwnerPeople,
-            ProductParams::ChannelList(_) => ProductMethod::ChannelList,
-            ProductParams::ChannelSetCoordinator(_) => ProductMethod::ChannelSetCoordinator,
-            ProductParams::ChannelSetDefaults(_) => ProductMethod::ChannelSetDefaults,
-            ProductParams::ChannelSetHome(_) => ProductMethod::ChannelSetHome,
-            ProductParams::ChannelFolderPack(_) => ProductMethod::ChannelFolderPack,
-            ProductParams::ChannelFolderRead(_) => ProductMethod::ChannelFolderRead,
-            ProductParams::ChannelIcon(_) => ProductMethod::ChannelIcon,
-            ProductParams::ChannelFolderSeed(_) => ProductMethod::ChannelFolderSeed,
-            ProductParams::ReplyStyleRead(_) => ProductMethod::ReplyStyleRead,
-            ProductParams::ReplyStyleSet(_) => ProductMethod::ReplyStyleSet,
-            ProductParams::ConversationSubscribeEvents(_) => {
-                ProductMethod::ConversationSubscribeEvents
-            }
-            ProductParams::ConversationReadEarlier(_) => ProductMethod::ConversationReadEarlier,
-            ProductParams::ConversationWhoami(_) => ProductMethod::ConversationWhoami,
-            ProductParams::ConversationReadTranscript(_) => {
-                ProductMethod::ConversationReadTranscript
-            }
-            ProductParams::ConversationSearchTranscript(_) => {
-                ProductMethod::ConversationSearchTranscript
-            }
-            ProductParams::ConversationReadAttachment(_) => {
-                ProductMethod::ConversationReadAttachment
-            }
-            ProductParams::ConversationPeek(_) => ProductMethod::ConversationPeek,
-            ProductParams::ConversationSetModel(_) => ProductMethod::ConversationSetModel,
-            ProductParams::ConversationSwitchAgent(_) => ProductMethod::ConversationSwitchAgent,
-            ProductParams::ConversationStartFresh(_) => ProductMethod::ConversationStartFresh,
-            ProductParams::ConversationFork(_) => ProductMethod::ConversationFork,
-            ProductParams::VaultStatus => ProductMethod::VaultStatus,
-            ProductParams::VaultSetup(_) => ProductMethod::VaultSetup,
-            ProductParams::VaultUnlock(_) => ProductMethod::VaultUnlock,
-            ProductParams::VaultChangePassphrase(_) => ProductMethod::VaultChangePassphrase,
-            ProductParams::VaultMakeRecoveryCode => ProductMethod::VaultMakeRecoveryCode,
-            ProductParams::VaultConfirmRecoveryCode(_) => ProductMethod::VaultConfirmRecoveryCode,
-            ProductParams::VaultUnlockWithRecoveryCode(_) => {
-                ProductMethod::VaultUnlockWithRecoveryCode
-            }
-            ProductParams::VaultLock => ProductMethod::VaultLock,
-            ProductParams::BoatStatus => ProductMethod::BoatStatus,
-            ProductParams::BoatSave(_) => ProductMethod::BoatSave,
-            ProductParams::BoatSignIn => ProductMethod::BoatSignIn,
-            ProductParams::BoatCancelSignIn => ProductMethod::BoatCancelSignIn,
-            ProductParams::BoatDisconnect => ProductMethod::BoatDisconnect,
-            ProductParams::Agent37Status => ProductMethod::Agent37Status,
-            ProductParams::Agent37Save(_) => ProductMethod::Agent37Save,
-            ProductParams::Agent37Disconnect => ProductMethod::Agent37Disconnect,
-            ProductParams::CloudRead => ProductMethod::CloudRead,
-            ProductParams::CloudChoose(_) => ProductMethod::CloudChoose,
-            ProductParams::PreviewOpen(_) => ProductMethod::PreviewOpen,
-            ProductParams::CloudAwsProfiles => ProductMethod::CloudAwsProfiles,
-            ProductParams::CloudAwsBegin(_) => ProductMethod::CloudAwsBegin,
-            ProductParams::CloudAwsRead => ProductMethod::CloudAwsRead,
-            ProductParams::CloudAwsPlan(_) => ProductMethod::CloudAwsPlan,
-            ProductParams::CloudAwsBack(_) => ProductMethod::CloudAwsBack,
-            ProductParams::CloudAwsApprove(_) => ProductMethod::CloudAwsApprove,
-            ProductParams::CloudAwsRemove(_) => ProductMethod::CloudAwsRemove,
-            ProductParams::CloudAwsAgain(_) => ProductMethod::CloudAwsAgain,
-            ProductParams::CloudAwsClose(_) => ProductMethod::CloudAwsClose,
-            ProductParams::CloudAwsGateway(_) => ProductMethod::CloudAwsGateway,
-            ProductParams::CloudBoxesList => ProductMethod::CloudBoxesList,
-            ProductParams::CloudBoxesCreate(_) => ProductMethod::CloudBoxesCreate,
-            ProductParams::CloudBoxesEnsure(_) => ProductMethod::CloudBoxesEnsure,
-            ProductParams::CloudBoxesWake(_) => ProductMethod::CloudBoxesWake,
-            ProductParams::CloudBoxesSleep(_) => ProductMethod::CloudBoxesSleep,
-            ProductParams::CloudBoxesRename(_) => ProductMethod::CloudBoxesRename,
-            ProductParams::CloudBoxesDelete(_) => ProductMethod::CloudBoxesDelete,
-            ProductParams::ConversationWebhookCursor(_) => ProductMethod::ConversationWebhookCursor,
-            ProductParams::ConversationWebhookReset(_) => ProductMethod::ConversationWebhookReset,
-            ProductParams::ConversationResetSandbox(_) => ProductMethod::ConversationResetSandbox,
-            ProductParams::VoiceStatus => ProductMethod::VoiceStatus,
-            ProductParams::VoiceSaveKey(_) => ProductMethod::VoiceSaveKey,
-            ProductParams::VoiceForgetKey => ProductMethod::VoiceForgetKey,
-            ProductParams::VoiceStartCall(_) => ProductMethod::VoiceStartCall,
-            ProductParams::VoiceRead(_) => ProductMethod::VoiceRead,
-            ProductParams::VoiceRenewCall(_) => ProductMethod::VoiceRenewCall,
-            ProductParams::VoiceEndCall(_) => ProductMethod::VoiceEndCall,
-            ProductParams::TerminalOpen(_) => ProductMethod::TerminalOpen,
-            ProductParams::TerminalList => ProductMethod::TerminalList,
-            ProductParams::TerminalAttach(_) => ProductMethod::TerminalAttach,
-            ProductParams::TerminalFocus(_) => ProductMethod::TerminalFocus,
-            ProductParams::TerminalFit(_) => ProductMethod::TerminalFit,
-            ProductParams::TerminalDetach(_) => ProductMethod::TerminalDetach,
-            ProductParams::TerminalInput(_) => ProductMethod::TerminalInput,
-            ProductParams::TerminalHistory(_) => ProductMethod::TerminalHistory,
-            ProductParams::TerminalClose(_) => ProductMethod::TerminalClose,
-            ProductParams::TerminalRename(_) => ProductMethod::TerminalRename,
-            ProductParams::TerminalResumeSettings => ProductMethod::TerminalResumeSettings,
-            ProductParams::TerminalSetResumeSettings(_) => ProductMethod::TerminalSetResumeSettings,
-            ProductParams::TerminalForgetSaved(_) => ProductMethod::TerminalForgetSaved,
-            ProductParams::IssueCreate(_) => ProductMethod::IssueCreate,
-            ProductParams::IssueList(_) => ProductMethod::IssueList,
-            ProductParams::IssueRead(_) => ProductMethod::IssueRead,
-            ProductParams::IssueSlot(_) => ProductMethod::IssueSlot,
-            ProductParams::IssueSlotCall(_) => ProductMethod::IssueSlotCall,
-            ProductParams::IssueSlotClose(_) => ProductMethod::IssueSlotClose,
-            ProductParams::IssueReadText(_) => ProductMethod::IssueReadText,
-            ProductParams::IssueUpdate(_) => ProductMethod::IssueUpdate,
-            ProductParams::IssueSetStatus(_) => ProductMethod::IssueSetStatus,
-            ProductParams::IssueHandOff(_) => ProductMethod::IssueHandOff,
-            ProductParams::IssueSetHelper(_) => ProductMethod::IssueSetHelper,
-            ProductParams::IssueComment(_) => ProductMethod::IssueComment,
-            ProductParams::IssueLinkExternal(_) => ProductMethod::IssueLinkExternal,
-            ProductParams::ChangesRead(_) => ProductMethod::ChangesRead,
-            ProductParams::ChangesFile(_) => ProductMethod::ChangesFile,
-            ProductParams::ChangesGuideRead(_) => ProductMethod::ChangesGuideRead,
-            ProductParams::ChangesGuideSet(_) => ProductMethod::ChangesGuideSet,
-            ProductParams::IssueReadSource(_) => ProductMethod::IssueReadSource,
-            ProductParams::IssueSetSource(_) => ProductMethod::IssueSetSource,
-            ProductParams::IssueSync(_) => ProductMethod::IssueSync,
-            ProductParams::IssueReadGithub(_) => ProductMethod::IssueReadGithub,
-            ProductParams::IssueFollow(_) => ProductMethod::IssueFollow,
-            ProductParams::IssueChildren(_) => ProductMethod::IssueChildren,
-            ProductParams::ShareGrant(_) => ProductMethod::ShareGrant,
-            ProductParams::ShareRevoke(_) => ProductMethod::ShareRevoke,
-            ProductParams::ShareList(_) => ProductMethod::ShareList,
-            ProductParams::ShareReceived(_) => ProductMethod::ShareReceived,
-            ProductParams::ShareChats(_) => ProductMethod::ShareChats,
-            ProductParams::ShareCandidates(_) => ProductMethod::ShareCandidates,
-            ProductParams::OrgKeys => ProductMethod::OrgKeys,
-            ProductParams::OrgAttestGateway(_) => ProductMethod::OrgAttestGateway,
-            ProductParams::OrgAttestSession(_) => ProductMethod::OrgAttestSession,
-            ProductParams::ShareOffer(_) => ProductMethod::ShareOffer,
-            ProductParams::ShareOfferRevoke(_) => ProductMethod::ShareOfferRevoke,
-            ProductParams::ShareOffers(_) => ProductMethod::ShareOffers,
-            ProductParams::OrgLink(_) => ProductMethod::OrgLink,
-            ProductParams::OrgGatewayProof(_) => ProductMethod::OrgGatewayProof,
-            ProductParams::OrgUnlink => ProductMethod::OrgUnlink,
-            ProductParams::EnterpriseStatus => ProductMethod::EnterpriseStatus,
-            ProductParams::EnterpriseLeave => ProductMethod::EnterpriseLeave,
-            ProductParams::EnterpriseInspectInvite(_) => ProductMethod::EnterpriseInspectInvite,
-            ProductParams::EnterpriseJoin(_) => ProductMethod::EnterpriseJoin,
-            ProductParams::EnterpriseRepin(_) => ProductMethod::EnterpriseRepin,
-            ProductParams::EnterpriseInvites => ProductMethod::EnterpriseInvites,
-            ProductParams::EnterprisePrepareAdmin(_) => ProductMethod::EnterprisePrepareAdmin,
-            ProductParams::EnterpriseInvite(_) => ProductMethod::EnterpriseInvite,
-            ProductParams::EnterpriseWithdrawInvite(_) => ProductMethod::EnterpriseWithdrawInvite,
-            ProductParams::EnterpriseRemoveOrg(_) => ProductMethod::EnterpriseRemoveOrg,
-            ProductParams::EnterpriseSetPolicy(_) => ProductMethod::EnterpriseSetPolicy,
-            ProductParams::EnterpriseSetIdentity(_) => ProductMethod::EnterpriseSetIdentity,
-            ProductParams::EnterpriseAdminsSet(_) => ProductMethod::EnterpriseAdminsSet,
-            ProductParams::EnterprisePersonRename(_) => ProductMethod::EnterprisePersonRename,
-            ProductParams::EnterprisePersonSuspend(_) => ProductMethod::EnterprisePersonSuspend,
-            ProductParams::EnterprisePersonRemove(_) => ProductMethod::EnterprisePersonRemove,
-            ProductParams::EnterprisePersonRestore(_) => ProductMethod::EnterprisePersonRestore,
-            ProductParams::EnterprisePeople(_) => ProductMethod::EnterprisePeople,
-            ProductParams::OrgPolicyGet => ProductMethod::OrgPolicyGet,
-            ProductParams::OrgPolicySet(_) => ProductMethod::OrgPolicySet,
-            ProductParams::DirectorySearch(_) => ProductMethod::DirectorySearch,
-            ProductParams::DirectoryTeams(_) => ProductMethod::DirectoryTeams,
-            ProductParams::OrgLinkStatus => ProductMethod::OrgLinkStatus,
-            ProductParams::GuestRefresh(_) => ProductMethod::GuestRefresh,
-            ProductParams::GuestKey => ProductMethod::GuestKey,
-            ProductParams::GuestDial(_) => ProductMethod::GuestDial,
-            ProductParams::GuestHangUp(_) => ProductMethod::GuestHangUp,
-            ProductParams::VisitorStatement(_) => ProductMethod::VisitorStatement,
-            ProductParams::BudgetList => ProductMethod::BudgetList,
-            ProductParams::BudgetSet(_) => ProductMethod::BudgetSet,
-            ProductParams::BudgetRemove(_) => ProductMethod::BudgetRemove,
-            ProductParams::ModelUsageList(_) => ProductMethod::ModelUsageList,
-            ProductParams::UsageSummary(_) => ProductMethod::UsageSummary,
-            ProductParams::ModelAccountGet(_) => ProductMethod::ModelAccountGet,
-            ProductParams::ModelAccountSetKey(_) => ProductMethod::ModelAccountSetKey,
-            ProductParams::ModelAccountClearKey(_) => ProductMethod::ModelAccountClearKey,
-            ProductParams::ProfileList(_) => ProductMethod::ProfileList,
-            ProductParams::ProfileSave(_) => ProductMethod::ProfileSave,
-            ProductParams::ProfileRemove(_) => ProductMethod::ProfileRemove,
-            ProductParams::ProfileAttachConnector(_) => ProductMethod::ProfileAttachConnector,
-            ProductParams::ProfileDetachConnector(_) => ProductMethod::ProfileDetachConnector,
-            ProductParams::ConnectorList(_) => ProductMethod::ConnectorList,
-            ProductParams::ConnectorCreate(_) => ProductMethod::ConnectorCreate,
-            ProductParams::ConnectorRemove(_) => ProductMethod::ConnectorRemove,
-            ProductParams::ConversationSetProfile(_) => ProductMethod::ConversationSetProfile,
-            ProductParams::ConnectorAuthorize(_) => ProductMethod::ConnectorAuthorize,
-            ProductParams::ConnectorRevoke(_) => ProductMethod::ConnectorRevoke,
-            ProductParams::GithubAppRead(_) => ProductMethod::GithubAppRead,
-            ProductParams::GithubAppRegister(_) => ProductMethod::GithubAppRegister,
-            ProductParams::NessaCloudStatus => ProductMethod::NessaCloudStatus,
-            ProductParams::NessaCloudSignIn(_) => ProductMethod::NessaCloudSignIn,
-            ProductParams::NessaCloudCancelSignIn => ProductMethod::NessaCloudCancelSignIn,
-            ProductParams::NessaCloudDisconnect => ProductMethod::NessaCloudDisconnect,
-            ProductParams::NessaCloudHooksList => ProductMethod::NessaCloudHooksList,
-            ProductParams::NessaCloudHooksCreate(_) => ProductMethod::NessaCloudHooksCreate,
-            ProductParams::NessaCloudHooksRevoke(_) => ProductMethod::NessaCloudHooksRevoke,
-            ProductParams::NessaCloudHooksQuota => ProductMethod::NessaCloudHooksQuota,
-            ProductParams::NessaCloudHooksDeadLetters => ProductMethod::NessaCloudHooksDeadLetters,
-            ProductParams::NessaCloudHooksDismissDeadLetter(_) => {
-                ProductMethod::NessaCloudHooksDismissDeadLetter
-            }
-            ProductParams::ArtifactCreate(_) => ProductMethod::ArtifactCreate,
-            ProductParams::ArtifactRename(_) => ProductMethod::ArtifactRename,
-            ProductParams::ArtifactMove(_) => ProductMethod::ArtifactMove,
-            ProductParams::ArtifactDelete(_) => ProductMethod::ArtifactDelete,
-            ProductParams::ArtifactChats(_) => ProductMethod::ArtifactChats,
-            ProductParams::ArtifactLink(_) => ProductMethod::ArtifactLink,
-            ProductParams::ArtifactUnlink(_) => ProductMethod::ArtifactUnlink,
-            ProductParams::ArtifactFollow(_) => ProductMethod::ArtifactFollow,
-            ProductParams::FolderList(_) => ProductMethod::FolderList,
-            ProductParams::FolderCreate(_) => ProductMethod::FolderCreate,
-            ProductParams::FolderRename(_) => ProductMethod::FolderRename,
-            ProductParams::FolderMove(_) => ProductMethod::FolderMove,
-            ProductParams::FolderDelete(_) => ProductMethod::FolderDelete,
-            ProductParams::DocJoin(_) => ProductMethod::DocJoin,
-            ProductParams::DocKeep(_) => ProductMethod::DocKeep,
-            ProductParams::DocPersonKey => ProductMethod::DocPersonKey,
-            ProductParams::DocPart(_) => ProductMethod::DocPart,
-            ProductParams::DocChange(_) => ProductMethod::DocChange,
-            ProductParams::DocPresence(_) => ProductMethod::DocPresence,
-            ProductParams::DocDone(_) => ProductMethod::DocDone,
-            ProductParams::DocLeave(_) => ProductMethod::DocLeave,
-            ProductParams::PageList(_) => ProductMethod::PageList,
-            ProductParams::PageFind(_) => ProductMethod::PageFind,
-            ProductParams::PageRead(_) => ProductMethod::PageRead,
-            ProductParams::PageReleases(_) => ProductMethod::PageReleases,
-            ProductParams::PageSaves(_) => ProductMethod::PageSaves,
-            ProductParams::PageVisits(_) => ProductMethod::PageVisits,
-            ProductParams::PagePublish(_) => ProductMethod::PagePublish,
-            ProductParams::PageRestore(_) => ProductMethod::PageRestore,
-            ProductParams::PageRestoreSave(_) => ProductMethod::PageRestoreSave,
-            ProductParams::PageSetAccess(_) => ProductMethod::PageSetAccess,
-            ProductParams::PageSetOptions(_) => ProductMethod::PageSetOptions,
-            ProductParams::PageSetLive(_) => ProductMethod::PageSetLive,
-            ProductParams::PageSetServerUnlock(_) => ProductMethod::PageSetServerUnlock,
-            ProductParams::PageTakeDown(_) => ProductMethod::PageTakeDown,
-            ProductParams::PageDelete(_) => ProductMethod::PageDelete,
-            ProductParams::PageInvite(_) => ProductMethod::PageInvite,
-            ProductParams::PageSetRole(_) => ProductMethod::PageSetRole,
-            ProductParams::PageRemovePerson(_) => ProductMethod::PageRemovePerson,
-            ProductParams::PagePublishDraft(_) => ProductMethod::PagePublishDraft,
-            ProductParams::PageCloseDraft(_) => ProductMethod::PageCloseDraft,
-            ProductParams::PagePeople(_) => ProductMethod::PagePeople,
-            ProductParams::PageCopy(_) => ProductMethod::PageCopy,
-            ProductParams::PageCheckOut(_) => ProductMethod::PageCheckOut,
-            ProductParams::PageStanding(_) => ProductMethod::PageStanding,
-            ProductParams::CopiesStatus => ProductMethod::CopiesStatus,
-            ProductParams::CopiesSet(_) => ProductMethod::CopiesSet,
-            ProductParams::CopiesSetArtifact(_) => ProductMethod::CopiesSetArtifact,
-            ProductParams::CopiesComputers(_) => ProductMethod::CopiesComputers,
-            ProductParams::CopiesList(_) => ProductMethod::CopiesList,
-            ProductParams::CopiesFind(_) => ProductMethod::CopiesFind,
-            ProductParams::CopiesRead(_) => ProductMethod::CopiesRead,
-            ProductParams::AccountKeyStatus => ProductMethod::AccountKeyStatus,
-            ProductParams::AccountKeyCreate(_) => ProductMethod::AccountKeyCreate,
-            ProductParams::AccountKeyRequestApproval(_) => ProductMethod::AccountKeyRequestApproval,
-            ProductParams::AccountKeyConfirmRequest(_) => ProductMethod::AccountKeyConfirmRequest,
-            ProductParams::AccountKeyCancelRequest(_) => ProductMethod::AccountKeyCancelRequest,
-            ProductParams::AccountKeyApprovals(_) => ProductMethod::AccountKeyApprovals,
-            ProductParams::AccountKeyApprove(_) => ProductMethod::AccountKeyApprove,
-            ProductParams::AccountKeyDeny(_) => ProductMethod::AccountKeyDeny,
-            ProductParams::AccountKeyRecover(_) => ProductMethod::AccountKeyRecover,
-            ProductParams::AccountKeyDevices(_) => ProductMethod::AccountKeyDevices,
-            ProductParams::AccountKeyRemoveDevice(_) => ProductMethod::AccountKeyRemoveDevice,
-            ProductParams::AccountKeyReplaceCode(_) => ProductMethod::AccountKeyReplaceCode,
-            ProductParams::AccountKeyAcceptReplaced(_) => ProductMethod::AccountKeyAcceptReplaced,
-            ProductParams::AccountKeySetServerAccess(_) => ProductMethod::AccountKeySetServerAccess,
-            ProductParams::AccountKeyUnlocks(_) => ProductMethod::AccountKeyUnlocks,
-            ProductParams::NessaCloudUsage => ProductMethod::NessaCloudUsage,
-            ProductParams::ComputeAccounts => ProductMethod::ComputeAccounts,
-            ProductParams::ComputeConnect(_) => ProductMethod::ComputeConnect,
-            ProductParams::ComputeDisconnect(_) => ProductMethod::ComputeDisconnect,
-            ProductParams::ComputeOffers(_) => ProductMethod::ComputeOffers,
-            ProductParams::ComputeGroups(_) => ProductMethod::ComputeGroups,
-            ProductParams::ComputeGroup(_) => ProductMethod::ComputeGroup,
-            ProductParams::ComputeStart(_) => ProductMethod::ComputeStart,
-            ProductParams::ComputeStop(_) => ProductMethod::ComputeStop,
-            ProductParams::ComputeAddresses(_) => ProductMethod::ComputeAddresses,
-            ProductParams::ComputeRun(_) => ProductMethod::ComputeRun,
-            ProductParams::ComputeStartJob(_) => ProductMethod::ComputeStartJob,
-            ProductParams::ComputeReadJob(_) => ProductMethod::ComputeReadJob,
-            ProductParams::ComputeStopJob(_) => ProductMethod::ComputeStopJob,
-        }
-    }
+fn decodes<M: Method>(params: Value) -> bool {
+    serde_json::from_value::<M::Params>(params).is_ok()
 }

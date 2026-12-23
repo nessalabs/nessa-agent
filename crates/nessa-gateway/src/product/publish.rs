@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use crate::product::method_list::{ProductMethod, ProductParams};
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_auth::application::session::AuthenticatedSession;
@@ -12,8 +11,8 @@ use nessa_cloud_contract::{
 use nessa_contract_cloud::shapes::{
     Page, PageAccessFixed, PageAnyoneRole, PageChangeResult, PageChangedDetails, PageDeleteResult,
     PageDraft, PageErrorCode, PageFindResult, PageFirst, PageListResult, PageLive, PageOptions,
-    PagePublishParams, PageRelease, PageReleasesResult, PageResult, PageRole, PageState,
-    PageSummary, PageVisitDay, PageVisitsResult,
+    PagePublishParams, PageRelease, PageReleasesResult, PageResult, PageRole,
+    PageSetServerUnlockParams, PageState, PageSummary, PageVisitDay, PageVisitsResult,
 };
 use nessa_product_values::shapes::{PageAccess, PageKind};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
@@ -32,6 +31,7 @@ use crate::nessa_cloud::builders::{not_done, person};
 
 use super::{
     budgets::{MAX_CURSOR_BYTES, MAX_WIRE_INTEGER},
+    cloud_params::cloud_params,
     page_builds::{code_of, cut, PageViews, MOST_NAME_BYTES},
     socket::{failure, failure_with_details, success},
     state::ProductRouteState,
@@ -76,6 +76,23 @@ impl From<PageProblem> for Refused {
     }
 }
 
+cloud_params! {
+    PageParams:
+    PageList
+    PageFind
+    PageRead
+    PageReleases
+    PageVisits
+    PagePublish
+    PageRestore
+    PageSetLive
+    PageSetServerUnlock
+    PageSetAccess
+    PageSetOptions
+    PageTakeDown
+    PageDelete
+}
+
 type Answer = Result<OutgoingMessage, Refused>;
 
 pub(super) async fn dispatch(
@@ -84,11 +101,10 @@ pub(super) async fn dispatch(
     frame: RequestFrame,
 ) -> OutgoingMessage {
     let id = frame.id;
-    let params = ProductMethod::parse(&frame.method)
-        .and_then(|method| method.decode_params(frame.params).ok());
+    let params = PageParams::read(&frame.method, frame.params);
     let answer = match (params, state.accounts.pages.as_deref()) {
         (None, _) => Err(INVALID),
-        (Some(ProductParams::PageSetServerUnlock(_)), _) => {
+        (Some(PageParams::PageSetServerUnlock(PageSetServerUnlockParams { .. })), _) => {
             Err(Refused::Code(PageErrorCode::NotAvailableYet))
         }
         (Some(_), None) => Err(Refused::Code(PageErrorCode::NessaCloudNotConfigured)),
@@ -107,9 +123,9 @@ fn caller(session: &AuthenticatedSession) -> Caller {
     }
 }
 
-async fn answer(pages: &Pages, caller: &Caller, id: &str, params: ProductParams) -> Answer {
+async fn answer(pages: &Pages, caller: &Caller, id: &str, params: PageParams) -> Answer {
     match params {
-        ProductParams::PageList(params) => {
+        PageParams::PageList(params) => {
             let listed = pages.list(caller, cursor(&params.cursor)?).await?;
             told(
                 id,
@@ -119,7 +135,7 @@ async fn answer(pages: &Pages, caller: &Caller, id: &str, params: ProductParams)
                 },
             )
         }
-        ProductParams::PageFind(params) => {
+        PageParams::PageFind(params) => {
             let found = pages.find(caller, artifact(&params.artifact_id)?).await?;
             told(
                 id,
@@ -129,11 +145,11 @@ async fn answer(pages: &Pages, caller: &Caller, id: &str, params: ProductParams)
                 },
             )
         }
-        ProductParams::PageRead(params) => {
+        PageParams::PageRead(params) => {
             let read = pages.page(caller, page_id(&params.page_id)?).await?;
             told(id, &PageResult { page: page(&read)? })
         }
-        ProductParams::PageReleases(params) => {
+        PageParams::PageReleases(params) => {
             let listed = pages
                 .releases(page_id(&params.page_id)?, cursor(&params.cursor)?)
                 .await?;
@@ -145,7 +161,7 @@ async fn answer(pages: &Pages, caller: &Caller, id: &str, params: ProductParams)
                 },
             )
         }
-        ProductParams::PageVisits(params) => {
+        PageParams::PageVisits(params) => {
             if params.cursor.is_some() {
                 return Err(INVALID);
             }
@@ -158,12 +174,12 @@ async fn answer(pages: &Pages, caller: &Caller, id: &str, params: ProductParams)
                 },
             )
         }
-        ProductParams::PagePublish(params) => {
+        PageParams::PagePublish(params) => {
             let publish = publish(params)?;
             let done = pages.publish(caller, &publish).await?;
             changed(id, publish.request, &done)
         }
-        ProductParams::PageRestore(params) => {
+        PageParams::PageRestore(params) => {
             let ask = ask(params.request_id, params.page_id, params.expected_change)?;
             let back = Restore {
                 release: release_id(&params.release)?.to_owned(),
@@ -172,7 +188,7 @@ async fn answer(pages: &Pages, caller: &Caller, id: &str, params: ProductParams)
             let done = pages.restore(caller, &ask, &back).await?;
             changed(id, ask.request, &done)
         }
-        ProductParams::PageSetAccess(params) => {
+        PageParams::PageSetAccess(params) => {
             let set = SetAccess {
                 ask: ask(params.request_id, params.page_id, params.expected_change)?,
                 access: access(params.access, params.name)?,
@@ -180,14 +196,14 @@ async fn answer(pages: &Pages, caller: &Caller, id: &str, params: ProductParams)
             let done = pages.set_access(caller, &set).await?;
             changed(id, set.ask.request, &done)
         }
-        ProductParams::PageSetOptions(params) => {
+        PageParams::PageSetOptions(params) => {
             let ask = ask(params.request_id, params.page_id, params.expected_change)?;
             let done = pages
                 .set_options(caller, &ask, &options(&params.options))
                 .await?;
             changed(id, ask.request, &done)
         }
-        ProductParams::PageSetLive(params) => {
+        PageParams::PageSetLive(params) => {
             let ask = ask(
                 params.request_id,
                 params.page_id,
@@ -200,12 +216,12 @@ async fn answer(pages: &Pages, caller: &Caller, id: &str, params: ProductParams)
             let done = pages.set_live(caller, &ask, settings).await?;
             changed(id, ask.request, &done)
         }
-        ProductParams::PageTakeDown(params) => {
+        PageParams::PageTakeDown(params) => {
             let ask = ask(params.request_id, params.page_id, params.expected_change)?;
             let done = pages.take_down(caller, &ask).await?;
             changed(id, ask.request, &done)
         }
-        ProductParams::PageDelete(params) => {
+        PageParams::PageDelete(params) => {
             let ask = ask(params.request_id, params.page_id, params.expected_change)?;
             pages.delete(caller, &ask).await?;
             told(
@@ -216,7 +232,7 @@ async fn answer(pages: &Pages, caller: &Caller, id: &str, params: ProductParams)
                 },
             )
         }
-        _ => Err(INVALID),
+        PageParams::PageSetServerUnlock(_) => Err(Refused::Code(PageErrorCode::NotAvailableYet)),
     }
 }
 

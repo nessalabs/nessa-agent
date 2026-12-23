@@ -44,8 +44,8 @@ of the wire, and the compiler should tell them when they disagree.
   handler can still give a code outside it, such as a shared one or
   `conversations_not_configured`. A method whose codes are in several enums must
   have the list.
-- Four handlers decode through `decode_params` today. The others decode by hand
-  and move to it with the shared frame.
+- The one way in decodes params as the method's type. Handlers that have not moved
+  behind it decode by hand.
 - What a method changes and what a repeat does is in
   `protocol/product/method-facts.json`, one row for each method. The rows move
   into the manifest once the main branch is merged into this build.
@@ -72,7 +72,7 @@ of the wire, and the compiler should tell them when they disagree.
 
 - **CONTRACT-001**: Every manifest method has exactly one Rust type with its wire name, params, answer, grant and lane as the manifest declares them.
   Required scenarios: every-method-once, one-of-several-answers
-- **CONTRACT-002**: `decode_params` decodes a method's params as the type its method type names, so the two cannot differ.
+- **CONTRACT-002**: The gateway decodes a method's params as the type its method type names, so the two cannot differ.
   Required scenarios: every-method-decodes
 - **CONTRACT-003**: A method without params takes an empty object and nothing else.
   Required scenarios: only-an-empty-object

@@ -1,7 +1,7 @@
 import { methodRightRust } from "./app-rights.mjs"
 import { methodTypeName } from "./method-types.mjs"
 
-export function gatewayMethodsRust({ methods, facts, ready, names, rights, path }) {
+export function gatewayMethodsRust({ methods, facts, ready, names, rights }) {
   const crate = (method) => `nessa_contract_${names.methods[method].area}`
   const entries = Object.entries(methods)
   const variants = entries.map(([method]) => methodTypeName(method))
@@ -79,27 +79,10 @@ impl ProductMethod {
         }
     }
 
-    pub const fn result_schemas(self) -> Option<&'static [&'static str]> {
+    pub fn takes(self, params: Value) -> bool {
         match self {
-            ${entries.map(([method, spec]) => `ProductMethod::${methodTypeName(method)} => ${spec.result === null ? "None" : `Some(&[${(typeof spec.result === "string" ? [spec.result] : spec.result).map((name) => JSON.stringify(name)).join(", ")}])`},`).join("\n            ")}
+            ${entries.map(([method]) => `ProductMethod::${methodTypeName(method)} => decodes::<${crate(method)}::methods::${methodTypeName(method)}>(params),`).join("\n            ")}
         }
-    }
-
-    pub fn decode_params(self, params: Value) -> Result<ProductParams, ParamsRefused> {
-        Ok(match self {
-            ${entries
-              .map(([method, spec]) =>
-                spec.params === null
-                  ? `ProductMethod::${methodTypeName(method)} => {
-                decode::<${crate(method)}::methods::${methodTypeName(method)}>(params)?;
-                ProductParams::${methodTypeName(method)}
-            }`
-                  : `ProductMethod::${methodTypeName(method)} => ProductParams::${methodTypeName(method)}(
-                decode::<${crate(method)}::methods::${methodTypeName(method)}>(params)?,
-            ),`,
-              )
-              .join("\n            ")}
-        })
     }
 }
 
@@ -107,35 +90,8 @@ const fn within<M: Method>() -> TimeLimit {
     M::ANSWERED_WITHIN
 }
 
-fn decode<M: Method>(params: Value) -> Result<M::Params, ParamsRefused> {
-    serde_json::from_value(params).map_err(|_| ParamsRefused)
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ParamsRefused;
-
-pub enum ProductParams {
-    ${entries
-      .map(([method, spec]) =>
-        spec.params === null
-          ? `${methodTypeName(method)},`
-          : `${methodTypeName(method)}(${path(spec.params)}),`,
-      )
-      .join("\n    ")}
-}
-
-impl ProductParams {
-    pub const fn method(&self) -> ProductMethod {
-        match self {
-            ${entries
-              .map(([method, spec]) =>
-                spec.params === null
-                  ? `ProductParams::${methodTypeName(method)} => ProductMethod::${methodTypeName(method)},`
-                  : `ProductParams::${methodTypeName(method)}(_) => ProductMethod::${methodTypeName(method)},`,
-              )
-              .join("\n            ")}
-        }
-    }
+fn decodes<M: Method>(params: Value) -> bool {
+    serde_json::from_value::<M::Params>(params).is_ok()
 }
 `
 }

@@ -62,10 +62,6 @@ ${text.replaceAll('"PRESENT"', `"${own}::present"`).replaceAll("impl ErrorCode",
       published.add(name)
       bounds[limits[name]] += rust
     },
-    pathOutside: (shape) =>
-      areas[shape] === SHARED
-        ? `${VALUES}::shapes::${shape}`
-        : `nessa_contract_${areas[shape]}::shapes::${shape}`,
     files({ methods, facts, names, errorDetails }) {
       for (const name of Object.keys(limits))
         if (!published.has(name)) throw new Error(`areas.json places no limit ${name}`)

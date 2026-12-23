@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::product::method_list::{ProductMethod, ProductParams};
+use crate::product::method_list::ProductMethod;
 use nessa_account_key::application::{
     AccountKeeper, Caller, Change, ChangeProblem, DeviceView, Holding, Initiator, Status,
     StatusView,
@@ -14,18 +14,38 @@ use nessa_contract_cloud::shapes::{
     AccountKeyState, AccountKeyStatus,
 };
 use nessa_contract_machines::limits::MAX_RUNTIME_REQUEST_ID_BYTES;
+use nessa_product_values::NoParams;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_telemetry::Run;
 use zeroize::Zeroizing;
 
 use super::{
     cloud_account::{admits_its_person, NotAdmitted, Refusal, Refused},
+    cloud_params::cloud_params,
     id_page::page,
     not_available::refuse,
     socket::{failure, success},
     state::ProductRouteState,
 };
 use crate::nessa_cloud::account_key::application::{KnownDevices, NamedKind};
+
+cloud_params! {
+    AccountKeyParams:
+    AccountKeyStatus
+    AccountKeyCreate
+    AccountKeyRequestApproval
+    AccountKeyConfirmRequest
+    AccountKeyCancelRequest
+    AccountKeyApprovals
+    AccountKeyApprove
+    AccountKeyDeny
+    AccountKeyRecover
+    AccountKeyDevices
+    AccountKeyRemoveDevice
+    AccountKeyReplaceCode
+    AccountKeyAcceptReplaced
+    AccountKeySetServerAccess
+}
 
 const PAGE_ROWS: usize = 50;
 
@@ -63,9 +83,8 @@ async fn answer(
     let RequestFrame {
         id, method, params, ..
     } = frame;
-    let params = ProductMethod::parse(&method)
-        .and_then(|method| method.decode_params(params).ok())
-        .ok_or(AccountKeyErrorCode::InvalidRequest)?;
+    let params =
+        AccountKeyParams::read(&method, params).ok_or(AccountKeyErrorCode::InvalidRequest)?;
     let routes = state
         .accounts
         .account_key
@@ -77,15 +96,15 @@ async fn answer(
         }
     }
     match params {
-        ProductParams::AccountKeyStatus => {
+        AccountKeyParams::AccountKeyStatus(NoParams {}) => {
             let order = routes.keeper.admits(by(session)).await.map_err(code_of)?;
             let view = routes.keeper.status(&order).await.map_err(code_of)?;
             Ok(success(&id, &status(view)))
         }
-        ProductParams::AccountKeyApprovals(asked) => {
+        AccountKeyParams::AccountKeyApprovals(asked) => {
             Ok(approvals(routes, session, a_cursor(asked.cursor)?, &id).await?)
         }
-        ProductParams::AccountKeyDevices(asked) => {
+        AccountKeyParams::AccountKeyDevices(asked) => {
             Ok(devices(routes, session, a_cursor(asked.cursor)?, &id).await?)
         }
         params => {
@@ -161,64 +180,66 @@ async fn makes(
     })
 }
 
-fn change_of(params: ProductParams) -> Option<(String, Change)> {
+fn change_of(params: AccountKeyParams) -> Option<(String, Change)> {
     let (request, change) = match params {
-        ProductParams::AccountKeyCreate(asked) => (asked.request_id, Change::Create),
-        ProductParams::AccountKeyRequestApproval(asked) => (asked.request_id, Change::Ask),
-        ProductParams::AccountKeyConfirmRequest(asked) => (
+        AccountKeyParams::AccountKeyCreate(asked) => (asked.request_id, Change::Create),
+        AccountKeyParams::AccountKeyRequestApproval(asked) => (asked.request_id, Change::Ask),
+        AccountKeyParams::AccountKeyConfirmRequest(asked) => (
             asked.request_id,
             Change::ConfirmNumber {
                 approval: a_token(asked.approval_id, 64)?,
                 number: a_number(asked.number)?,
             },
         ),
-        ProductParams::AccountKeyCancelRequest(asked) => (asked.request_id, Change::StopAsking),
-        ProductParams::AccountKeyApprove(asked) => (
+        AccountKeyParams::AccountKeyCancelRequest(asked) => (asked.request_id, Change::StopAsking),
+        AccountKeyParams::AccountKeyApprove(asked) => (
             asked.request_id,
             Change::LetIn {
                 approval: a_token(asked.approval_id, 64)?,
                 number: a_number(asked.number)?,
             },
         ),
-        ProductParams::AccountKeyDeny(asked) => (
+        AccountKeyParams::AccountKeyDeny(asked) => (
             asked.request_id,
             Change::TurnAway {
                 approval: a_token(asked.approval_id, 64)?,
             },
         ),
-        ProductParams::AccountKeyRecover(asked) => (
+        AccountKeyParams::AccountKeyRecover(asked) => (
             asked.request_id,
             Change::Recover {
                 code: a_code(Zeroizing::new(asked.recovery_code))?,
             },
         ),
-        ProductParams::AccountKeyRemoveDevice(asked) => (
+        AccountKeyParams::AccountKeyRemoveDevice(asked) => (
             asked.request_id,
             Change::RemoveDevice {
                 device: a_token(asked.device_id, 64)?,
                 code: a_code_if_any(asked.code)?,
             },
         ),
-        ProductParams::AccountKeyReplaceCode(asked) => (
+        AccountKeyParams::AccountKeyReplaceCode(asked) => (
             asked.request_id,
             Change::ReplaceCode {
                 code: a_code_if_any(asked.code)?,
             },
         ),
-        ProductParams::AccountKeyAcceptReplaced(asked) => (
+        AccountKeyParams::AccountKeyAcceptReplaced(asked) => (
             asked.request_id,
             Change::AcceptReplaced {
                 version: a_version(asked.version)?,
             },
         ),
-        ProductParams::AccountKeySetServerAccess(asked) => (
+        AccountKeyParams::AccountKeySetServerAccess(asked) => (
             asked.request_id,
             Change::SetServerAccess {
                 on: asked.on,
                 confirmed: asked.confirmed,
             },
         ),
-        _ => return None,
+        AccountKeyParams::AccountKeyStatus(_)
+        | AccountKeyParams::AccountKeyApprovals(_)
+        | AccountKeyParams::AccountKeyDevices(_) => return None,
     };
     let fits = !request.is_empty() && request.len() <= MAX_RUNTIME_REQUEST_ID_BYTES;
     fits.then_some((request, change))

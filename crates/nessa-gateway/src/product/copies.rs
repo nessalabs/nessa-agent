@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use crate::product::method_list::{action_for_method, ProductMethod, ProductParams};
+use crate::product::method_list::{action_for_method, ProductMethod};
 use base64::Engine as _;
 use nessa_account_key::application::{Holding, Over};
 use nessa_account_key::domain::{has_hex, DEVICE_PREFIX};
@@ -19,6 +19,7 @@ use nessa_copies::application::{
     CopiesStatus as Status, ReadProblem, StatusProblem,
 };
 use nessa_copies::domain::{ByPerson, MOST_FILE_BYTES};
+use nessa_product_values::NoParams;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_telemetry::Run;
 use serde::Serialize;
@@ -27,6 +28,7 @@ use super::{
     account_key::{a_token, MOST_CURSOR_BYTES},
     artifact_library::wire_kind,
     cloud_account::{admits_its_person, NotAdmitted, Refusal, Refused},
+    cloud_params::cloud_params,
     socket::{failure, success},
     state::ProductRouteState,
 };
@@ -88,10 +90,8 @@ async fn answer(
     let RequestFrame {
         id, method, params, ..
     } = frame;
+    let params = CopiesParams::read(&method, params).ok_or(CopiesErrorCode::InvalidRequest)?;
     let method = ProductMethod::parse(&method).ok_or(CopiesErrorCode::InvalidRequest)?;
-    let params = method
-        .decode_params(params)
-        .map_err(|_| CopiesErrorCode::InvalidRequest)?;
     let asked = asked(params)?;
     let accounts = &state.accounts;
     let keeper = accounts.copies.as_ref().ok_or(match accounts.nessa_cloud {
@@ -128,6 +128,17 @@ async fn answer(
     }
 }
 
+cloud_params! {
+    CopiesParams:
+    CopiesStatus
+    CopiesSet
+    CopiesSetArtifact
+    CopiesComputers
+    CopiesList
+    CopiesFind
+    CopiesRead
+}
+
 enum Change {
     Turn { on: bool },
     Include { artifact: String, copy: bool },
@@ -142,14 +153,14 @@ enum Asked {
     Read(CopiesReadParams),
 }
 
-fn asked(params: ProductParams) -> Result<Asked, CopiesErrorCode> {
+fn asked(params: CopiesParams) -> Result<Asked, CopiesErrorCode> {
     let asked = match params {
-        ProductParams::CopiesStatus => Some(Asked::Status),
-        ProductParams::CopiesSet(asked) => {
+        CopiesParams::CopiesStatus(NoParams {}) => Some(Asked::Status),
+        CopiesParams::CopiesSet(asked) => {
             let change = Change::Turn { on: asked.on };
             fits(&asked.request_id).then_some(Asked::Change(asked.request_id, change))
         }
-        ProductParams::CopiesSetArtifact(asked) => {
+        CopiesParams::CopiesSetArtifact(asked) => {
             let is_right = fits(&asked.request_id) && is_artifact(&asked.artifact_id);
             let change = Change::Include {
                 artifact: asked.artifact_id,
@@ -157,23 +168,22 @@ fn asked(params: ProductParams) -> Result<Asked, CopiesErrorCode> {
             };
             is_right.then_some(Asked::Change(asked.request_id, change))
         }
-        ProductParams::CopiesComputers(asked) => {
+        CopiesParams::CopiesComputers(asked) => {
             is_cursor(asked.cursor.as_ref()).then_some(Asked::Computers(asked.cursor))
         }
-        ProductParams::CopiesList(asked) => (is_computer(&asked.computer_id)
+        CopiesParams::CopiesList(asked) => (is_computer(&asked.computer_id)
             && is_cursor(asked.cursor.as_ref()))
         .then_some(Asked::List(asked)),
-        ProductParams::CopiesFind(CopiesFindParams { artifact_ids }) => ((1..=MAX_FOUND_COPIES)
+        CopiesParams::CopiesFind(CopiesFindParams { artifact_ids }) => ((1..=MAX_FOUND_COPIES)
             .contains(&artifact_ids.len())
             && artifact_ids.iter().collect::<HashSet<_>>().len() == artifact_ids.len()
             && artifact_ids.iter().all(|one| is_artifact(one)))
         .then_some(Asked::Find(artifact_ids)),
-        ProductParams::CopiesRead(asked) => (is_computer(&asked.computer_id)
+        CopiesParams::CopiesRead(asked) => (is_computer(&asked.computer_id)
             && is_artifact(&asked.artifact_id)
             && asked.version > 0
             && asked.offset < MOST_FILE_BYTES)
             .then_some(Asked::Read(asked)),
-        _ => None,
     };
     asked.ok_or(CopiesErrorCode::InvalidRequest)
 }

@@ -1398,7 +1398,6 @@ const rustFiles = [
       ready: readyMethods,
       names,
       rights,
-      path: rustPieces.pathOutside,
     }),
   ],
 ].map(([path, source]) => {
