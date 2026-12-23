@@ -58,6 +58,17 @@ export function clashStep({ page, clash }: Building): ClashStep {
   }
 }
 
+export function watchedMerge(
+  { page, clash }: Building,
+  asked: PageChange | null,
+): Building {
+  const isAsked = asked?.kind === "merge" && asked.overClash === clash?.change
+  return {
+    page,
+    clash: clash && isAsked ? { ...clash, merge: { kind: "merging" } } : clash,
+  }
+}
+
 export function stepAfter(watched: Building | null, building: Building): ClashStep {
   const { page, clash } = building
   const { ready } = page

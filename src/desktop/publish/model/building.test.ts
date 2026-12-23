@@ -8,6 +8,7 @@ import {
   buildingAwaits,
   clashStep,
   stepAfter,
+  watchedMerge,
   draftStep,
   mayBuild,
   nextDraft,
@@ -487,6 +488,12 @@ describe("whether the page still waits for a lost press", () => {
       expect(stepAfter(watched, building)).toEqual({ kind: "settled" })
     const again = watching({ kind: "not_started" })
     expect(stepAfter(merging, again)).toEqual(clashStep(again))
+    const asked = clashStep(again)
+    if (asked.kind !== "behind") throw new Error("Nothing to merge")
+    expect(watchedMerge(again, asked.merge)).toEqual(merging)
+    const older = { ...asked.merge, overClash: -1 } as PageChange
+    expect(watchedMerge(again, older)).toEqual(again)
+    expect(watchedMerge(again, null)).toEqual(again)
   })
 
   it("[BUILDUI-003|test|who-builds] only the owner and builders build", () => {

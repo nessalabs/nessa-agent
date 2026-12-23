@@ -213,6 +213,57 @@ describe("the two-changes box", () => {
     expect(onSettled).toHaveBeenCalled()
   })
 
+  it.each(["answered", "lost"] as const)(
+    "[BUILDUI-002|test|merged-through-the-gateway] says that both changes are in when the agent was done before the page was read again, answer %s",
+    async (answer) => {
+      let isDone = false
+      const { publish } = worldOf("build-merge")
+      const { show } = worldOf("build-merge", {
+        change: async () => {
+          isDone = true
+          if (answer === "lost") throw new CloudRefused({ kind: "unanswered" })
+        },
+        page: async (id) => {
+          const page = await publish.page(id)
+          return isDone && page.ready
+            ? { ...page, ready: { ...page.ready, version: 6 } }
+            : page
+        },
+        clash: async (id) => (isDone ? null : publish.clash(id)),
+      })
+      const onSettled = vi.fn()
+      await show(clashBox({ onSettled }))
+      await press("Merge with agent")
+      expect(shown()).toContain("Both changes are in")
+      expect(button("Publish version 6")).toBeDefined()
+      expect(onSettled).not.toHaveBeenCalled()
+    },
+  )
+
+  it("[BUILDUI-002|test|merged-through-the-gateway] looks again every few seconds while the agent merges, and only then", async () => {
+    vi.useFakeTimers()
+    try {
+      const { publish, passTime } = worldOf("build-merge")
+      const page = vi.spyOn(publish, "page")
+      const looks = worldOf("build-merge", { ...publish, follow: () => () => {} })
+      await looks.show(clashBox())
+      const looked = async (ms: number) => {
+        page.mockClear()
+        await act(async () => vi.advanceTimersByTimeAsync(ms))
+        return page.mock.calls.length
+      }
+      expect(await looked(10_000)).toBe(0)
+      await press("Merge with agent")
+      expect(await looked(3_100)).toBe(1)
+      passTime()
+      await looked(3_100)
+      expect(shown()).toContain("Both changes are in")
+      expect(await looked(10_000)).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("[BUILDUI-002|test|merged-through-the-gateway] a version saved after the merge failed is not called the merged one", async () => {
     let seen: "merging" | "failed" | "gone" = "merging"
     const { publish } = worldOf("build-merge")

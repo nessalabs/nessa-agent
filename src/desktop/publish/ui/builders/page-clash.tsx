@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
-import { useClock } from "../../../../clock"
+import { useClock, useVisibilityPoll } from "../../../../clock"
 import { ReadFailure } from "../../../teams/ui/read-failure"
 import { ago } from "../../../workspace/model/decisions"
 import {
   isSamePress,
   stepAfter,
+  watchedMerge,
   type Building,
   type ClashStep,
 } from "../../model/building"
@@ -17,6 +18,8 @@ import { isBusy, PressNote } from "./press-note"
 import { useBuilding } from "./use-building"
 import "../share-action.css"
 import "./builders.css"
+
+const mergeLookMs = 3_000
 
 type OpenStep = Exclude<ClashStep, { kind: "settled" }>
 
@@ -38,7 +41,7 @@ export function PageClash({
   onClose: () => void
   onSettled: () => void
 }) {
-  const { dismiss } = sharing
+  const { dismiss, reread } = sharing
   const { read, change, isWaiting: isHeldUp, press, note } = useBuilding(sharing)
   const onClose = () => {
     dismiss()
@@ -47,10 +50,16 @@ export function PageClash({
   const [watched, setWatched] = useState<Building | null>(null)
   const page = read.kind === "read" ? read.value.page : null
   const clash = read.kind === "read" ? read.value.clash : null
+  const asked = change.kind === "none" || change.kind === "refused" ? null : change.change
   useEffect(() => {
-    if (page && clash) setWatched({ page, clash })
-  }, [page, clash])
+    if (page && clash) setWatched(watchedMerge({ page, clash }, asked))
+  }, [page, clash, asked])
   const step = page ? stepAfter(watched, { page, clash }) : undefined
+  useVisibilityPoll({
+    enabled: step?.kind === "merging",
+    intervalMs: mergeLookMs,
+    onPoll: reread,
+  })
   const isSettled = step?.kind === "settled" && !isBusy(change)
   useEffect(() => {
     if (!isSettled) return
