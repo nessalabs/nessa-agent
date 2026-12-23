@@ -12,7 +12,8 @@
     "sharing": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] },
     "usage": { "read": ["everywhere"], "change": ["everywhere"] },
     "agents": { "read": ["own"], "change": ["everywhere"] },
-    "projects": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] }
+    "projects": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] },
+    "compute": { "read": ["everywhere"], "change": ["everywhere"] }
   },
   "methods": {
     "session.authenticate": {
@@ -2390,6 +2391,7 @@
     "compute.accounts": {
       "params": null,
       "grant": "credential.manage",
+      "right": "compute.read.everywhere",
       "lane": "requests",
       "result": "ComputeAccounts"
     },
@@ -2405,63 +2407,80 @@
       "lane": "requests",
       "result": "ComputeAccounts"
     },
+    "compute.prices": {
+      "params": null,
+      "grant": "credential.manage",
+      "right": "compute.read.everywhere",
+      "lane": "requests",
+      "result": "ComputePrices"
+    },
     "compute.offers": {
       "params": "ComputeCloudParams",
       "grant": "credential.manage",
+      "right": "compute.read.everywhere",
       "lane": "requests",
       "result": "ComputeOffers"
     },
     "compute.groups": {
       "params": "ComputeCloudParams",
       "grant": "credential.manage",
+      "right": "compute.read.everywhere",
       "lane": "requests",
       "result": "ComputeGroups"
     },
     "compute.group": {
       "params": "ComputeGroupParams",
       "grant": "credential.manage",
+      "right": "compute.read.everywhere",
       "lane": "requests",
       "result": "ComputeGroup"
     },
     "compute.start": {
       "params": "ComputeStartParams",
       "grant": "credential.manage",
+      "right": "compute.change.everywhere",
       "lane": "requests",
       "result": "ComputeGroup"
     },
     "compute.stop": {
       "params": "ComputeGroupParams",
       "grant": "credential.manage",
+      "right": "compute.change.everywhere",
       "lane": "controls",
       "result": "ComputeStopResult"
     },
     "compute.addresses": {
       "params": "ComputeGroupParams",
       "grant": "credential.manage",
+      "right": "compute.read.everywhere",
       "lane": "requests",
       "result": "ComputeAddresses"
     },
     "compute.run": {
       "params": "ComputeRunParams",
       "grant": "credential.manage",
+      "right": "compute.change.everywhere",
       "lane": "requests",
       "result": "ComputeRunResult"
     },
     "compute.startJob": {
       "params": "ComputeStartJobParams",
       "grant": "credential.manage",
+      "right": "compute.change.everywhere",
       "lane": "requests",
       "result": "EmptyResult"
     },
     "compute.readJob": {
       "params": "ComputeReadJobParams",
       "grant": "credential.manage",
+      "right": "compute.read.everywhere",
       "lane": "requests",
       "result": "ComputeJobRead"
     },
     "compute.stopJob": {
       "params": "ComputeJobParams",
       "grant": "credential.manage",
+      "right": "compute.change.everywhere",
       "lane": "controls",
       "result": "EmptyResult"
     }

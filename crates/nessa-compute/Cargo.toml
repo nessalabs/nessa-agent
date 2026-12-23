@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version = "1.89"
 publish = false
-description = "GPU machines rented from Modal and Lambda: groups of machines with a time limit, commands and long jobs on them, and the two providers' clients (#2595)."
+description = "Machines rented from Boat, Modal and Lambda: groups of machines with a time limit, commands and long jobs on them, and the providers' clients (#2595)."
 
 [features]
 contract-tests = []
@@ -12,6 +12,7 @@ contract-tests = []
 [dependencies]
 async-trait = "0.1"
 base64 = "0.22"
+boat_client = { git = "https://github.com/nessalabs/workspace-sdk", rev = "f665dbf2972efed3d6f34518c8bd1d14554a4de4" }
 nessa-lambda-client = { path = "../nessa-lambda-client" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-ssh-forward = { path = "../nessa-ssh-forward" }
@@ -20,6 +21,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 tokio = { version = "1", features = ["io-util", "macros", "process", "rt", "sync", "time"] }
+uuid = { version = "1", features = ["v4"] }
 zeroize = { version = "=1.9.0", features = ["serde"] }
 
 [dev-dependencies]

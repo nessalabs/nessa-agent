@@ -4,15 +4,17 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_compute::domain::{
     Command, ComputeCloud as Cloud, ComputeError, Group, GroupName, GroupRequest, JobName,
-    JobState, Kept, Machine, MachineState, NameError, Offer, Refusal, Regions, LARGEST_GROUP,
+    JobState, Kept, Machine, MachineState, NameError, Offer, Price, Refusal, Regions,
+    LARGEST_GROUP,
 };
 use nessa_protocol::product::generated::{
     ComputeAccount, ComputeAccounts, ComputeAddress, ComputeAddresses, ComputeCloud,
     ComputeCloudParams, ComputeConnectParams, ComputeDisconnectParams, ComputeErrorCode,
     ComputeGroup, ComputeGroupParams, ComputeGroupSummary, ComputeGroups, ComputeJobParams,
     ComputeJobRead, ComputeJobState, ComputeMachine, ComputeMachineState, ComputeOffer,
-    ComputeOffers, ComputeReadJobParams, ComputeRunParams, ComputeRunResult, ComputeStartJobParams,
-    ComputeStartParams, ComputeStopResult, EmptyResult, MAX_PAYLOAD_BYTES,
+    ComputeOffers, ComputePrice, ComputePrices, ComputeReadJobParams, ComputeRunParams,
+    ComputeRunResult, ComputeStartJobParams, ComputeStartParams, ComputeStopResult, EmptyResult,
+    MAX_PAYLOAD_BYTES,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use serde::de::DeserializeOwned;
@@ -102,6 +104,23 @@ async fn serve(desk: &ComputeDesk, frame: RequestFrame, principal: String) -> An
             desk.disconnect(cloud_of(ask.cloud), leave_machines, &principal)
                 .await?;
             accounts(id, desk).await
+        }
+        "compute.prices" => {
+            if params != json!({}) {
+                return Err(Refused::Invalid);
+            }
+            let list = desk.prices().await;
+            let checked_on = list.as_ref().map(|list| list.checked_on.clone());
+            let prices = list.map(|list| list.prices).unwrap_or_default();
+            let (prices, complete) = fitting(prices.into_iter().map(wire_price));
+            answer(
+                id,
+                ComputePrices {
+                    checked_on,
+                    prices,
+                    complete,
+                },
+            )
         }
         "compute.offers" => {
             let ask: ComputeCloudParams = read(params)?;
@@ -279,8 +298,17 @@ fn small(number: u64) -> Result<u16, Refused> {
 
 fn cloud_of(cloud: ComputeCloud) -> Cloud {
     match cloud {
+        ComputeCloud::Boat => Cloud::Boat,
         ComputeCloud::Modal => Cloud::Modal,
         ComputeCloud::Lambda => Cloud::Lambda,
+    }
+}
+
+fn wire_cloud(cloud: Cloud) -> ComputeCloud {
+    match cloud {
+        Cloud::Boat => ComputeCloud::Boat,
+        Cloud::Modal => ComputeCloud::Modal,
+        Cloud::Lambda => ComputeCloud::Lambda,
     }
 }
 
@@ -306,10 +334,7 @@ async fn accounts(id: &str, desk: &ComputeDesk) -> Answer {
         .await?
         .into_iter()
         .map(|account| ComputeAccount {
-            cloud: match account.cloud {
-                Cloud::Modal => ComputeCloud::Modal,
-                Cloud::Lambda => ComputeCloud::Lambda,
-            },
+            cloud: wire_cloud(account.cloud),
             connected: account.connected,
             ends_machines_itself: account.ends_machines_itself,
             sweep_problem: account.sweep_problem.map(short),
@@ -322,6 +347,18 @@ async fn accounts(id: &str, desk: &ComputeDesk) -> Answer {
             complete: true,
         },
     )
+}
+
+fn wire_price(price: Price) -> ComputePrice {
+    ComputePrice {
+        cloud: wire_cloud(price.cloud),
+        shape: price.shape,
+        gpu: price.gpu,
+        gpus: price.gpus.into(),
+        cpus: price.cpus.map(Into::into),
+        memory_gib: price.memory_gib.map(Into::into),
+        micros_per_hour: price.micros_per_hour,
+    }
 }
 
 fn wire_offer(offer: Offer) -> ComputeOffer {

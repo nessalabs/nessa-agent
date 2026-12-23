@@ -3760,6 +3760,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ComputeConnect
         | ProductMethod::ComputeDisconnect
         | ProductMethod::ComputeOffers
+        | ProductMethod::ComputePrices
         | ProductMethod::ComputeGroups
         | ProductMethod::ComputeGroup
         | ProductMethod::ComputeStart

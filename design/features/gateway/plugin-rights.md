@@ -21,7 +21,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 
 | Part | Values | Means |
 | --- | --- | --- |
-| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `devices`, `terminals`, `sharing`, `usage`, `agents`, `projects` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it, what is on screen, and how it is arranged. `devices` is the computers and cloud boxes Nessa runs on. `terminals` is the shells open on this computer. `sharing` is who else may see or use the person's work. `usage` is tokens, spend and cost limits. `agents` is which agents and models there are, and how each one runs. `projects` is a project's folder, notes, rules and settings, and what changed in its files. |
+| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `devices`, `terminals`, `sharing`, `compute`, `usage`, `agents`, `projects` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it, what is on screen, and how it is arranged. `devices` is the computers and cloud boxes Nessa runs on. `terminals` is the shells open on this computer. `sharing` is who else may see or use the person's work. `compute` is machines rented with the person's money. `usage` is tokens, spend and cost limits. `agents` is which agents and models there are, and how each one runs. `projects` is a project's folder, notes, rules and settings, and what changed in its files. |
 | Access | `read`, `change` | To change includes to read. |
 | Reach | none, or `everywhere` | None is the plugin's own: its project, its chats, its records. `everywhere` is everything of the person's, and includes its own. |
 
@@ -120,6 +120,12 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   when nobody is there. Each call that changes a terminal is written down before it
   is made, by method and terminal, and never what was typed. Rejected: refusing a
   plugin a terminal the person opened, which a shell of its own gets around.
+- `compute` is the person's rented machines, everywhere only: the accounts, the money
+  and the machines are the person's, and a provider keeps no record of which plugin
+  asked. Connecting an account takes a key and letting one go can leave machines
+  running, so neither has a right. The rights also open the machine tools to agents in
+  the plugin's own chats, so a plugin's work can go on where it rented. Rejected: an
+  own reach, which would need a record of Nessa's beside the provider's.
 - `sharing` is the shares of chats and projects with people and teams. Its own reach
   is the plugin's project and the chats made for it. It decides who reaches work,
   not what the plugin reaches: sharing a chat does not let the plugin read it, and
@@ -352,6 +358,15 @@ authorizes by, so it is never handed to that one.
   change is being journaled holds from the next call, except for opening one. More
   lines than fit one message are cut to those that do.
   Required scenarios: plugin-runs-command, read-types-nothing, only-its-persons-place, read-cut-short, long-output-read, unrecorded-change-not-made, record-names-plugin
+- **APPRIGHT-019**: A plugin with `compute.read.everywhere` sees which accounts are
+  connected, what they offer, the price list, and what runs, and rents nothing. One
+  with `compute.change.everywhere` also rents a group with a time limit, works on it
+  and gives it back, each recorded with the plugin's principal, and a refused change
+  is journaled with the provider and group it named. No right connects or lets go an
+  account. An agent in a chat made for the plugin may read a machine with the
+  reading right and use one with the changing right; a chat of no plugin, or of one
+  whose right was turned off, may do neither.
+  Required scenarios: plugin-rents-and-its-agent-works-there, refused-change-names-machines, no-key-method-open, only-that-plugins-chats
 
 ## Verification
 
@@ -443,3 +458,11 @@ authorizes by, so it is never handed to that one.
   (unrecorded-change-not-made), and eval story
   `verification/eval/desktop/stories/app-right-terminals.ts` over a running gateway
   (plugin-runs-command, read-types-nothing).
+- APPRIGHT-019: `spec_appright_019_*` in
+  `crates/nessa-gateway/tests/product/app_session.rs`
+  (refused-change-names-machines) and
+  `crates/nessa-conversation/tests/conversation/access_policy.rs`
+  (only-that-plugins-chats), `crates/nessa-gateway/tests/product/socket/compute.rs`
+  (no-key-method-open), and eval story
+  `verification/eval/desktop/stories/app-right-machines.ts` over a running gateway
+  (plugin-rents-and-its-agent-works-there).

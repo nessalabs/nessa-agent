@@ -34,6 +34,8 @@ export type GatewayAsk =
   | "projects.change"
   | "projects.read.everywhere"
   | "projects.change.everywhere"
+  | "compute.read.everywhere"
+  | "compute.change.everywhere"
   | "everything"
 
 export type ComputerAsk = "localCode" | "notifications" | "tray"
@@ -110,7 +112,7 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
   },
   everything: everywhere(
     "Allow everything",
-    "It can use every permission, now and later, run any program on this computer, share your chats and projects with others, and start agents that act without asking you. Nessa’s passwords, keys, sign-in, other plugins and its own permissions stay closed",
+    "It can use every permission, now and later, run any program on this computer, share your chats and projects with others, rent machines with your money, and start agents that act without asking you. Nessa’s passwords, keys, sign-in, other plugins and its own permissions stay closed",
   ),
   "projects.read": {
     label: "See its project’s rules and what changed in its files",
@@ -192,6 +194,14 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
   "usage.change.everywhere": everywhere(
     "See all tokens and spend, and change cost limits",
     "It can see who used what in which chat and how much each person got done, and set, raise or remove any cost limit",
+  ),
+  "compute.read.everywhere": everywhere(
+    "See your rented machines",
+    "It can see which accounts you rent machines with, what runs there, what their jobs wrote, and what machines cost",
+  ),
+  "compute.change.everywhere": everywhere(
+    "Rent machines with your money",
+    "It can rent machines on your Boat, Modal and Lambda accounts, which costs you money until they stop, run any program on every one of them, and stop them",
   ),
 }
 
@@ -303,6 +313,8 @@ const GIVEN_IN_PART: Readonly<
     "projects.read.everywhere",
     "projects.change.everywhere",
   ],
+  "compute.read.everywhere": ["compute.read.everywhere"],
+  "compute.change.everywhere": ["compute.read.everywhere", "compute.change.everywhere"],
 }
 
 export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {

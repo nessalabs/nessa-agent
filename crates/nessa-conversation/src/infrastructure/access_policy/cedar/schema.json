@@ -1203,6 +1203,24 @@
           }
         }
       },
+      "app.machines.read": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "app.machines.use": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "app.records.change": {
         "appliesTo": {
           "principalTypes": ["AgentTurn"],

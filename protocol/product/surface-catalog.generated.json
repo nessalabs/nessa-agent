@@ -2493,6 +2493,13 @@
       "destructive": true
     },
     {
+      "name": "compute.prices",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "compute.offers",
       "params": "ComputeCloudParams",
       "grant": "credential.manage",

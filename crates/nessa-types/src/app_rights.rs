@@ -26,6 +26,8 @@ pub enum AppRightGroup {
     Agents,
     /// `projects`
     Projects,
+    /// `compute`
+    Compute,
 }
 
 impl AppRightGroup {
@@ -43,6 +45,7 @@ impl AppRightGroup {
             Self::Usage => "usage",
             Self::Agents => "agents",
             Self::Projects => "projects",
+            Self::Compute => "compute",
         }
     }
 }
@@ -166,13 +169,17 @@ pub enum AppRight {
     ProjectsReadEverywhere,
     /// `projects.change.everywhere`
     ProjectsChangeEverywhere,
+    /// `compute.read.everywhere`
+    ComputeReadEverywhere,
+    /// `compute.change.everywhere`
+    ComputeChangeEverywhere,
     /// `everything`
     Everything,
 }
 
 impl AppRight {
     /// Every right, in manifest order.
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 36] = [
         Self::ChatsRead,
         Self::ChatsChange,
         Self::ChatsReadEverywhere,
@@ -206,6 +213,8 @@ impl AppRight {
         Self::ProjectsChange,
         Self::ProjectsReadEverywhere,
         Self::ProjectsChangeEverywhere,
+        Self::ComputeReadEverywhere,
+        Self::ComputeChangeEverywhere,
         Self::Everything,
     ];
 
@@ -250,6 +259,8 @@ impl AppRight {
             Self::ProjectsChange => "projects.change",
             Self::ProjectsReadEverywhere => "projects.read.everywhere",
             Self::ProjectsChangeEverywhere => "projects.change.everywhere",
+            Self::ComputeReadEverywhere => "compute.read.everywhere",
+            Self::ComputeChangeEverywhere => "compute.change.everywhere",
             Self::Everything => "everything",
         }
     }
@@ -423,6 +434,16 @@ impl AppRight {
                 access: AppRightAccess::Change,
                 reach: AppRightReach::Everywhere,
             }),
+            Self::ComputeReadEverywhere => Some(AppMethodRight {
+                group: AppRightGroup::Compute,
+                access: AppRightAccess::Read,
+                reach: AppRightReach::Everywhere,
+            }),
+            Self::ComputeChangeEverywhere => Some(AppMethodRight {
+                group: AppRightGroup::Compute,
+                access: AppRightAccess::Change,
+                reach: AppRightReach::Everywhere,
+            }),
             Self::Everything => None,
         }
     }
@@ -500,6 +521,10 @@ impl AppRight {
                 Self::ProjectsReadEverywhere,
                 Self::ProjectsChangeEverywhere,
             ],
+            Self::ComputeReadEverywhere => &[Self::ComputeReadEverywhere],
+            Self::ComputeChangeEverywhere => {
+                &[Self::ComputeReadEverywhere, Self::ComputeChangeEverywhere]
+            }
             Self::Everything => &[
                 Self::ChatsRead,
                 Self::ChatsChange,
@@ -534,6 +559,8 @@ impl AppRight {
                 Self::ProjectsChange,
                 Self::ProjectsReadEverywhere,
                 Self::ProjectsChangeEverywhere,
+                Self::ComputeReadEverywhere,
+                Self::ComputeChangeEverywhere,
                 Self::Everything,
             ],
         }

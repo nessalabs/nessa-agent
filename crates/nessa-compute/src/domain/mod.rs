@@ -4,6 +4,7 @@ mod job;
 mod machine;
 mod names;
 mod offer;
+mod price;
 
 pub use error::{ComputeError, Refusal};
 pub use group::{plan, Group, GroupPlan, GroupRequest, LARGEST_GROUP, SHORTEST_TIME};
@@ -14,3 +15,4 @@ pub use machine::{
 };
 pub use names::{AskMark, GroupName, JobName, MachineId, NameError};
 pub use offer::{Offer, Regions};
+pub use price::{Price, PriceList, MOST_PRICE_BYTES};

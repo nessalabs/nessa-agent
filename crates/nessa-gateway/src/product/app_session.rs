@@ -11,7 +11,7 @@ use nessa_auth::application::session::{
     ReadCurrentAppSession, ScopedAppSession,
 };
 use nessa_protocol::product::generated::{
-    AgentRuntimeCommandErrorCode, ApprovalMode, AppsErrorCode, ChannelErrorCode,
+    AgentRuntimeCommandErrorCode, ApprovalMode, AppsErrorCode, ChannelErrorCode, ComputeErrorCode,
     ConversationCreateParams, ProductMethod, ShareErrorCode,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
@@ -427,6 +427,12 @@ fn target(frame: &RequestFrame) -> Option<String> {
         let named = scope("id").map_or(kind.to_owned(), |id| format!("{kind}:{id}"));
         return (named.len() <= MAX_TARGET_BYTES).then_some(named);
     }
+    if right_of(&frame.method).is_some_and(|right| right.group == AppRightGroup::Compute) {
+        let named = |field: &str| frame.params.get(field).and_then(Value::as_str);
+        let cloud = named("cloud")?;
+        let target = named("group").map_or(cloud.to_owned(), |group| format!("{cloud}:{group}"));
+        return (target.len() <= MAX_TARGET_BYTES).then_some(target);
+    }
     let named = match frame.method.as_str() {
         "conversation.fork" => frame.params.get("sourceConversationId"),
         "project.rules" => frame.params.get("projectId"),
@@ -520,6 +526,24 @@ fn refused_a_change(method: &str, response: &OutgoingMessage) -> bool {
             ShareErrorCode::ShareNotFound.as_str(),
             ShareErrorCode::ShareSubjectNotFound.as_str(),
         ],
+        Some(AppMethodRight {
+            group: AppRightGroup::Compute,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
+            ComputeErrorCode::ComputeNotConfigured.as_str(),
+            ComputeErrorCode::ComputeNotConnected.as_str(),
+            ComputeErrorCode::ComputeInUse.as_str(),
+            ComputeErrorCode::ComputeKeyRefused.as_str(),
+            ComputeErrorCode::ComputeNotFound.as_str(),
+            ComputeErrorCode::ComputeAccountRefused.as_str(),
+            ComputeErrorCode::ComputeShapeNotOffered.as_str(),
+            ComputeErrorCode::ComputeOutOfBounds.as_str(),
+            ComputeErrorCode::ComputeGroupDiffers.as_str(),
+            ComputeErrorCode::ComputeJobDiffers.as_str(),
+            ComputeErrorCode::ComputeRejected.as_str(),
+            ComputeErrorCode::VaultLocked.as_str(),
+        ],
         _ => &[],
     };
     codes.iter().any(|code| refused_with(response, code))
@@ -553,6 +577,7 @@ async fn dispatch(
             ProductMethod::AttachmentWrite => super::attachment::dispatch_write(state, frame).await,
             _ => in_chats(state, app, frame, client).await,
         },
+        AppRightGroup::Compute => super::compute::dispatch(state, app, frame).await,
         AppRightGroup::Devices => match method {
             ProductMethod::RemoteList | ProductMethod::RemoteRemove => {
                 super::remote::dispatch(state, app, frame)

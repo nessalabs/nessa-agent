@@ -284,6 +284,24 @@ it("[COMPUTE-023|test|a-running-group-is-stopped-after-one-question] lists a gro
   expect(group()).toBeNull()
 })
 
+it("[COMPUTE-023|test|machines-at-boat-are-listed-and-stopped] shows Boat's machines and no second way to sign in", async () => {
+  const boat = { cloud: "boat", connected: true, endsMachinesItself: true } as const
+  const base = accounts(false, false)
+  const gateway = fake({
+    accounts: async () => ok({ ...base, accounts: [boat, ...base.accounts] }),
+    groups: vi.fn(async () => ok(running("xp-1"))),
+  })
+  await render(gateway)
+  expect(host.querySelector('[data-setting="boat"]')).toBeNull()
+  const group = must(host.querySelector('[data-compute-group="xp-1"]'))
+  expect(group.textContent).toContain("Boat · 2 machines")
+  await press(group, "stop")
+  await press(must(question()), "confirm")
+  expect(gateway.stop).toHaveBeenCalledWith({ cloud: "boat", group: "xp-1" })
+  await render(fake())
+  expect(host.querySelector("[data-compute-group]")).toBeNull()
+})
+
 it("[COMPUTE-023|test|a-refused-key-is-given-up-only-when-told] says machines may still run before it lets go", async () => {
   let saved = true
   const gateway = fake({
