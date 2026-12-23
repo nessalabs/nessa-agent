@@ -179,6 +179,21 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
     expect(posted).toHaveLength(2)
   })
 
+  it("[PAGECLIENT-009|test|given-up-is-not-sent] sends no call the page gave up while the session opened, and answers one that was sent", async () => {
+    const { sessions, clients } = world()
+    const { bridge, posted } = frame(sessions, "a")
+    bridge.heard({ id: 1, method: "issue.create", params: { title: "Late" } })
+    bridge.heard({ id: 2, method: "issue.list", params: {} })
+    bridge.forgotten(1)
+    await settle()
+    expect(clients[0]?.calls).toEqual([["issue.list", {}]])
+    expect(posted).toMatchObject([{ id: 2 }])
+    bridge.heard({ id: 3, method: "issue.list", params: {} })
+    bridge.forgotten(3)
+    await settle()
+    expect(posted).toMatchObject([{ id: 2 }, { id: 3 }])
+  })
+
   it("never answers a document that has gone", async () => {
     const { sessions } = world()
     const { bridge, posted } = frame(sessions, "a")
