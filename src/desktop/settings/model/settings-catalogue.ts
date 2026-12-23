@@ -35,7 +35,11 @@ export const settingsCategories = [
     kind: "device",
     tabs: [
       { id: "layout", label: "Layout", keywords: "columns sidebar panes split" },
-      { id: "sessions", label: "Sessions", keywords: "history archive conversations" },
+      {
+        id: "sessions",
+        label: "Chats",
+        keywords: "sessions history archive conversations",
+      },
       { id: "keyboard", label: "Keyboard", keywords: "shortcuts keys hotkeys" },
       {
         id: "installed-apps",

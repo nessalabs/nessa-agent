@@ -158,7 +158,7 @@ export default story(
       const offer = view.locator('[data-decisions-reason-step="offer"]')
       await offer.waitFor({ state: "visible", timeout: STEP_MS })
       const offerText = await offer.innerText()
-      assert.match(offerText, /Make it a rule for #payments\?/)
+      assert.match(offerText, /Make it a rule for payments\?/)
       assert.ok(offerText.includes(ruleText))
       await view.locator("[data-decisions-make-rule]").click({ timeout: STEP_MS })
       await view

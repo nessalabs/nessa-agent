@@ -47,6 +47,11 @@ describe("why an agent asks for a command", () => {
       "execute",
       `{"server":"other","tool":"shell","arguments":${args}}`,
     ],
+    [
+      "another server passed Codex's wrapping",
+      "mcp__other__run",
+      `{"server":"nessa","tool":"shell","arguments":${args}}`,
+    ],
     ["a call with no reason", "nessa_shell", '{"command":"cargo test"}'],
     ["a blank reason", "nessa_shell", '{"command":"cargo test","reason":" "}'],
     ["arguments that are not JSON", "nessa_shell", "cargo test"],

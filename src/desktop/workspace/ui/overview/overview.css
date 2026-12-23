@@ -376,7 +376,7 @@ html:not(.dark) .agents-row {
     transform var(--desktop-base) var(--desktop-out);
 }
 
-html:not(.dark) .agents-request {
+:where(html:not(.dark)) .agents-request {
   background: color-mix(in oklab, var(--background) 30%, white);
 }
 

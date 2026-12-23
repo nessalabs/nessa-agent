@@ -807,8 +807,8 @@ it("[DSCR-009|test|overview] an unknown projectId scope stays project-scoped ins
   await click('[data-decisions-project-row="payments"] button')
   await act(async () => settle(10))
   expect(find("[data-decisions-overview]").dataset.decisionsOverview).toBe("payments")
-  expect(find(".decisions-overview-title").textContent).toBe("#payments")
-  expect(find("[data-decisions-project-button]").textContent).toContain("#payments")
+  expect(find(".decisions-overview-title").textContent).toBe("payments")
+  expect(find("[data-decisions-project-button]").textContent).toContain("payments")
   expect(find("[data-decisions-tiles]").textContent).toContain("Rules")
   expect(find("[data-decisions-overview]").textContent).toContain(
     "Nothing decided here yet.",

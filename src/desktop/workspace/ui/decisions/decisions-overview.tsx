@@ -193,7 +193,7 @@ export function DecisionsOverview({
     >
       <div className="decisions-overview-head">
         <h3 className="decisions-view-question decisions-overview-title">
-          {project ? `#${project.name}` : "All projects"}
+          {project ? project.name : "All projects"}
         </h3>
         <ProjectFilter
           projects={insights.projects}
@@ -250,13 +250,13 @@ function ProjectFilter({
     all,
     ...projects.map((each) => ({
       projectId: each.projectId,
-      name: `#${each.name}`,
+      name: each.name,
       decided: each.totals.decided as number | undefined,
     })),
   ]
   const current =
     items.find((each) => each.projectId === (value ?? "")) ??
-    (value ? { projectId: value, name: `#${value}`, decided: undefined } : all)
+    (value ? { projectId: value, name: value, decided: undefined } : all)
   useEffect(() => {
     if (!open) return
     holder.current?.querySelector<HTMLInputElement>("input")?.focus()
@@ -523,7 +523,7 @@ function AllParts({
                       className="decisions-overview-link"
                       onClick={() => onProject(project.projectId)}
                     >
-                      #{project.name}
+                      {project.name}
                     </button>
                   </TableCell>
                   <TableCell>{project.totals.decided}</TableCell>
@@ -1109,7 +1109,7 @@ function RulesSection({
       <section className="decisions-overview-section" aria-labelledby="decisions-rules">
         <h4 id="decisions-rules">Rules</h4>
         <p className="decisions-overview-quiet">
-          Every agent in #{project.name} reads these before it asks you.
+          Every agent in {project.name} reads these before it asks you.
         </p>
         {rules === undefined ? (
           <p className="decisions-overview-quiet" role="status">

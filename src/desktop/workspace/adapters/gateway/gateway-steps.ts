@@ -151,7 +151,8 @@ const nessaShellNames = new Set([
 /** `shellReason` for a review, which names its tool as the agent does. */
 export function askedReason(toolName: string, argumentsJson: string): string | undefined {
   const input = jsonObject(argumentsJson)
-  const wrapped = input?.server === "nessa" && input.tool === "shell"
+  const wrapped =
+    !toolName.startsWith("mcp__") && input?.server === "nessa" && input.tool === "shell"
   return wrapped || nessaShellNames.has(toolName) ? reasonIn(mcpInput(input)) : undefined
 }
 

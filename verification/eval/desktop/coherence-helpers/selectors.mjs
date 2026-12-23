@@ -558,7 +558,6 @@ export const names = {
   teams: "Teams",
   experimental: "Experimental",
   setupTab: "Setup",
-  setupBrowserHint: "Setup can be replayed in the Nessa app.",
   replayOnboarding: "Replay",
   setup: {
     welcome: "Welcome to Nessa",
@@ -605,12 +604,12 @@ export const names = {
     saveTooLarge:
       "This would make the server list too large; remove a server or shorten its arguments.",
     removeAsk: (name) =>
-      `Remove “${name}”? New conversations stop getting it. Open ones keep it until they close.`,
+      `Remove “${name}”? New chats stop getting it. Open ones keep it until they close.`,
     removeByNameAsk: (name) =>
-      `Remove “${name}”? This removes the first server stored under that name. New conversations stop getting it. Open ones keep it until they close.`,
+      `Remove “${name}”? This removes the first server stored under that name. New chats stop getting it. Open ones keep it until they close.`,
     removeFirst: (name) => `Remove the first server named “${name}”`,
     removeFirstAsk: (name, command) =>
-      `Remove the first server named “${name}”, which runs ${command}? New conversations stop getting it. Open ones keep it until they close.`,
+      `Remove the first server named “${name}”, which runs ${command}? New chats stop getting it. Open ones keep it until they close.`,
     nameShared: (count) =>
       `${count} servers share this name. Only the first can be removed here, and none edited.`,
     storedValueCleared: "Enter a value, or keep the stored one",

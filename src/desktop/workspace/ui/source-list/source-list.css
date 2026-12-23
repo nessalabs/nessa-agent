@@ -354,6 +354,10 @@
   stroke-width: 1.75;
 }
 
+[data-slot="sidebar-menu-item-badge"]:has(> .workspace-badge) {
+  justify-self: end;
+}
+
 /* A row's count: the kit's `Badge`, as small as the row's caption, in the window's fills. */
 .workspace-badge {
   display: inline-flex;

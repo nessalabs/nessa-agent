@@ -23,7 +23,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **UNREAD-001**: When `conversation.subscribe` fails with `temporarily_unavailable`, the transcript note and both wide and narrow Agents overview peeks display `"Nessa couldn’t read this conversation just now."` inside their regions without calling unexpected gateway methods.
+- **UNREAD-001**: When `conversation.subscribe` fails with `temporarily_unavailable`, the transcript note and both wide and narrow Agents overview peeks display `"Nessa couldn’t read this chat just now."` inside their regions without calling unexpected gateway methods.
   Required scenarios: unreadable-conversation-transcript-note-and-overview-peek
 
 ## Plan

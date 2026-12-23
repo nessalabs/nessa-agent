@@ -748,7 +748,6 @@ html
 /* A note a tab writes under its groups itself, such as what the gateway answered. */
 .settings-footnote {
   margin: 0;
-  padding: 0 4px;
   color: var(--desktop-faint);
   font-size: var(--desktop-text-footnote);
 }

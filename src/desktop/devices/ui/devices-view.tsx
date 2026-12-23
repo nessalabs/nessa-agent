@@ -546,7 +546,7 @@ const addKinds: readonly {
     kind: "gateway",
     art: "laptop",
     name: "Gateway",
-    detail: "Reads only conversations you share",
+    detail: "Reads only chats you share",
   },
   {
     kind: "organization",
