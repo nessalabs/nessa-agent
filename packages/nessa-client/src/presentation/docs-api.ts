@@ -12,6 +12,7 @@ import {
   type DocPartResult,
   type DocPerson,
   type DocPresence,
+  type DocKeepResult,
   type DocPersonKeyResult,
 } from "../generated/product.js"
 import { checkedEvent } from "../protocol/product-shape.js"
@@ -50,6 +51,7 @@ export type DocsListener = {
 
 export type DocsApi = {
   personKey(): Promise<Uint8Array>
+  keep(artifactId: string, numbers: number): Promise<DocKeepResult>
   join(artifactId: string, have?: Uint8Array): Promise<JoinedDoc>
   state(joined: JoinedDoc): Promise<Uint8Array>
   change(liveId: string, update: Uint8Array): Promise<number | undefined>
@@ -86,6 +88,8 @@ export function createDocsApi(
     }
   }
   return {
+    keep: (artifactId, numbers) =>
+      call<DocKeepResult>(ProductMethod.DocKeep, { artifactId, numbers }),
     personKey: async () => {
       const { key } = await call<DocPersonKeyResult>(ProductMethod.DocPersonKey)
       return fromBase64(key)

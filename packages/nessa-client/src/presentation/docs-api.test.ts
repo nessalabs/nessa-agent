@@ -114,6 +114,16 @@ describe("live documents API", () => {
     expect(session.request).toHaveBeenCalledWith("doc.personKey", {})
   })
 
+  it("asks whether a document may be kept, and for unused writer numbers", async () => {
+    const session = wire(() => ({ canWrite: true, writers: [4, 9] }))
+    const kept = await createDocsApi(session).keep("artifact-1", 2)
+    expect(kept).toEqual({ canWrite: true, writers: [4, 9] })
+    expect(session.request).toHaveBeenCalledWith("doc.keep", {
+      artifactId: "artifact-1",
+      numbers: 2,
+    })
+  })
+
   it("says no caret with no bytes", async () => {
     const session = wire(() => ({}))
     await createDocsApi(session).presence(liveId, null)

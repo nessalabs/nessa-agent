@@ -233,6 +233,10 @@
       "reason": "Part of a live doc joined on one connection by the window. An agent changes a doc with its edit_artifact tool."
     },
     {
+      "method": "doc.keep",
+      "reason": "A window asks whether a document may stay on its computer. An agent reads documents through its own tools."
+    },
+    {
       "method": "doc.personKey",
       "reason": "The key a window locks a person's live documents and unsaved typing with on its own disk. An agent saves with its edit_artifact tool."
     },

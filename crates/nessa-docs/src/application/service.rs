@@ -71,7 +71,15 @@ pub struct LiveId {
     pub writer: WriterId,
 }
 
+pub const MAX_KEPT_NUMBERS: usize = 8;
+
 pub type RoomCarry = Carry<HostedMerge>;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct KeptDoc {
+    pub can_write: bool,
+    pub writers: Vec<WriterId>,
+}
 
 pub struct JoinedDoc {
     pub live: LiveId,
@@ -280,6 +288,31 @@ impl LiveDocs {
             change: joined.lacking,
             events: joined.events,
         })
+    }
+
+    pub async fn keep(
+        &self,
+        doc: &DocId,
+        caller: Caller,
+        numbers: usize,
+    ) -> Result<KeptDoc, DocRefusal> {
+        if !self.may(doc, &caller, AccessAsk::Read).await? {
+            return Err(DocRefusal::NotFound);
+        }
+        let can_write = self.may(doc, &caller, AccessAsk::Write).await?;
+        let mut writers = Vec::new();
+        if can_write && numbers > 0 {
+            let slot = self.slot(doc);
+            {
+                let mut session = slot.session.lock().await;
+                let session = opened(&self.ports, doc, &slot, &mut session).await?;
+                for _ in 0..numbers.min(MAX_KEPT_NUMBERS) {
+                    writers.push(session.spare_writer(&caller.author.person).await?);
+                }
+            }
+            self.tend(doc, &slot).await;
+        }
+        Ok(KeptDoc { can_write, writers })
     }
 
     pub async fn change(&self, live: &LiveId, piece: Piece<'_>) -> Result<Option<u64>, DocRefusal> {

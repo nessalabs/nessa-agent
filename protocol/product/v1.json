@@ -1598,7 +1598,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 443,
+          "maxItems": 444,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -28362,6 +28362,40 @@
         }
       },
       "required": ["liveId", "writerId", "canWrite", "head", "parts"]
+    },
+    "DocKeepParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Ask whether the caller may keep a copy of one live doc on their computer, and for writer numbers to type with while there is no connection.",
+      "properties": {
+        "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
+        "numbers": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8,
+          "description": "How many writer numbers the caller wants. None are given to someone who may only read."
+        }
+      },
+      "required": ["artifactId", "numbers"]
+    },
+    "DocKeepResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The caller may read the doc. Someone who may not is refused with artifact_not_found.",
+      "properties": {
+        "canWrite": {
+          "type": "boolean",
+          "description": "Whether the caller may change the doc."
+        },
+        "writers": {
+          "type": "array",
+          "maxItems": 8,
+          "x-whole": "crates/nessa-docs/src/application/service.rs#MAX_KEPT_NUMBERS",
+          "items": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+          "description": "Yjs client ids that were never given out before, for this caller only."
+        }
+      },
+      "required": ["canWrite", "writers"]
     },
     "DocPersonKeyResult": {
       "type": "object",

@@ -102,6 +102,9 @@ export const selectReadableGateways = createSelector([selectGateways], (gateways
     .filter((gateway) => gateway.gatewayId !== LOCAL_GATEWAY_ID && readsFrom(gateway))
     .map((gateway) => gateway.gatewayId),
 ])
+export const selectAwayGateways = createSelector([selectGateways], (gateways) =>
+  gateways.filter((gateway) => !readsFrom(gateway)).map(({ gatewayId }) => gatewayId),
+)
 export const selectGateway = (state: Root, gatewayId: string) =>
   entry(state.workspace.gateways, gatewayId)
 export const selectHasMultipleGateways = (state: Root) =>
@@ -119,6 +122,9 @@ const selectKnownGatewayIds = createSelector(
   },
 )
 export const selectChrome = (state: Root): Chrome => state.workspace.chrome
+export const selectOpensChat = (state: Root, gatewayId: string, sessionId: string) =>
+  !selectAwayGateways(state).includes(gatewayId) ||
+  selectSession(state, sessionId) !== undefined
 /** Whether the sidebar is drawn: the person's choice, unless the window folded it for room. */
 export const selectSidebarOpen = (state: Root) =>
   drawnColumns(state.workspace.chrome).sidebar

@@ -15,17 +15,17 @@ const STEADY_READS = 20
 const PLAN = "# Plan\n\nFirst day.\n"
 const SAVED = "# Plan\n\nFirst day. We land at nine. Bring a coat.\n"
 
-async function onDisk(page: Page): Promise<string[]> {
+export async function onDisk(
+  page: Page,
+  table: "unsent" | "pieces" = "unsent",
+): Promise<string[]> {
   return page.evaluate(
-    () =>
+    (table) =>
       new Promise<string[]>((resolve, reject) => {
         const opening = indexedDB.open("nessa.sync")
         opening.onerror = () => reject(opening.error)
         opening.onsuccess = () => {
-          const asked = opening.result
-            .transaction("unsent")
-            .objectStore("unsent")
-            .getAll()
+          const asked = opening.result.transaction(table).objectStore(table).getAll()
           asked.onerror = () => reject(asked.error)
           asked.onsuccess = () => {
             opening.result.close()
@@ -37,6 +37,7 @@ async function onDisk(page: Page): Promise<string[]> {
           }
         }
       }),
+    table,
   )
 }
 

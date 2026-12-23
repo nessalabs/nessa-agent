@@ -148,7 +148,7 @@ describe("a document over the gateway", () => {
     client.join = () => Promise.reject(refused(DocErrorCode.LiveFull))
     const notLive = vi.fn()
     const session = gatewayDocSession({
-      artifactId: "trip",
+      place: { scope: "gateway", stream: "trip" },
       link: { follow: (listener) => (listener(client), () => {}) },
       after: time.after,
       merge: joinBytes,
@@ -255,7 +255,7 @@ describe("a document over the gateway", () => {
     const docs = room(1)
     const wire = connection(docs.client("Ana"))
     const doc = gatewayDocSession({
-      artifactId: "trip",
+      place: { scope: "gateway", stream: "trip" },
       link: {
         follow: (listener) => {
           listener(wire.client.docs)
