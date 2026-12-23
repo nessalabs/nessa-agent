@@ -161,3 +161,7 @@ pub async fn serve_tcp(
 #[cfg(test)]
 #[path = "../../tests/relay/tcp.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../tests/relay/org_statements.rs"]
+mod org_statements_tests;

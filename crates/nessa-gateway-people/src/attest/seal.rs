@@ -1,4 +1,4 @@
-use super::application::OrgSeal;
+use super::statements::OrgSeal;
 use nessa_auth::{
     adapters::{
         org_statement::{seal, StatementSigner},
