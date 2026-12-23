@@ -1,11 +1,11 @@
 use nessa_auth::application::hosted_people::HostedPeopleError;
 use nessa_auth::application::people_admin::PersonAdminError;
-use nessa_gateway_frame::Refused;
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::methods::{
+use nessa_contract_people::methods::{
     PersonInviteError, PersonInvitesError, PersonRemoveError, PersonRenameError,
     PersonRestoreError, PersonSetRoleError, PersonWithdrawInviteError,
 };
+use nessa_gateway_frame::Refused;
+use nessa_product_values::SharedRefusal;
 
 pub(super) fn not_renamed(error: PersonAdminError) -> Refused<PersonRenameError> {
     match error {

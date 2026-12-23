@@ -5,9 +5,9 @@ use super::socket::success;
 use super::{socket::failure, state::ProductRouteState};
 use nessa_auth::application::session::AuthenticatedSession;
 #[cfg(unix)]
-use nessa_gateway_machines::workspaces::domain::{Cloud, CloudConnection, Failure};
+use nessa_contract_machines::shapes::Agent37SaveParams;
 #[cfg(unix)]
-use nessa_protocol::product::generated::Agent37SaveParams;
+use nessa_gateway_machines::workspaces::domain::{Cloud, CloudConnection, Failure};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
 pub(super) async fn dispatch(
@@ -102,7 +102,7 @@ mod tests {
         for failure in failures {
             let code = super::code(failure);
             assert!(
-                serde_json::from_value::<nessa_protocol::product::generated::Agent37ErrorCode>(
+                serde_json::from_value::<nessa_contract_machines::shapes::Agent37ErrorCode>(
                     serde_json::json!(code)
                 )
                 .is_ok(),

@@ -7,13 +7,13 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_artifacts::application::Arranged;
+use nessa_contract_work::methods::{
+    FolderCreate, FolderDelete, FolderList, FolderMove, FolderRename,
+};
 use nessa_conversation::application::{ConversationCaller, FoldersPage, LibraryChange};
 use nessa_conversation::domain::ChannelId;
 use nessa_gateway_frame::{Caller, Refused, Routes};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::methods::{
-    FolderCreate, FolderDelete, FolderList, FolderMove, FolderRename,
-};
 
 pub use service::ServiceLibrary;
 

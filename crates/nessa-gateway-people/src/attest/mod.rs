@@ -8,11 +8,11 @@ use std::sync::Arc;
 
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::pairing::DeviceKey;
-use nessa_gateway_frame::{Refused, Routes};
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::methods::{
+use nessa_contract_people::methods::{
     OrgAttestGateway, OrgAttestSession, OrgKeys, ShareOffer, ShareOfferRevoke, ShareOffers,
 };
+use nessa_gateway_frame::{Refused, Routes};
+use nessa_product_values::SharedRefusal;
 
 pub use seal::SignerSeal;
 pub use statements::{OrgAttest, OrgSeal};

@@ -4,14 +4,15 @@ use crate::product::{
     ProductStream, ProductWake, ThreadProductWake,
 };
 use nessa_auth::adapters::pairing::{NativeIdentity, NativeTransport, OsEntropy};
+use nessa_product_values::{
+    limits::PRODUCT_VERSION,
+    shapes::{ProductSessionReady, SessionChallenge},
+};
 use nessa_protocol::clock::Clock;
 use nessa_protocol::pairing::{
     encode_frame,
     wire::{decode_request, NativePairingRequest},
     EnrollmentChannel, FrameReader, MAX_PROTECTED_REQUEST_BYTES, MAX_PROTECTED_RESPONSE_BYTES,
-};
-use nessa_protocol::product::generated::{
-    product_event, ProductSessionReady, SessionChallenge, PRODUCT_VERSION,
 };
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage, RequestFrame, ResponseFrame};
 use serde_json::json;
@@ -120,7 +121,7 @@ pub(super) fn peer_ready(
     native_peer(move |wire| {
         wire.send(OutgoingMessage::Event(
             EventFrame::push(
-                product_event::SESSION_CHALLENGE,
+                nessa_product_values::events::SESSION_CHALLENGE,
                 &SessionChallenge {
                     min_version: PRODUCT_VERSION,
                     max_version: PRODUCT_VERSION,

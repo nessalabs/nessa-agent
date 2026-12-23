@@ -19,6 +19,10 @@ name = "nessa-device-bindgen"
 path = "src/bindgen.rs"
 required-features = ["bindgen"]
 [dependencies]
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-product-codecs = { path = "../nessa-product-codecs" }
+nessa-contract-desk = { path = "../nessa-contract-desk" }
+nessa-contract-machines = { path = "../nessa-contract-machines" }
 nessa-session-view = { path = "../nessa-session-view" }
 nessa-timer = { path = "../nessa-timer" }
 nessa-client-core = { path = "../nessa-client-core", default-features = false }
@@ -35,6 +39,7 @@ uniffi = { version = "=0.32.2", default-features = false }
 url = "2"
 zeroize = "=1.9.0"
 [dev-dependencies]
+nessa-contract-sessions = { path = "../nessa-contract-sessions" }
 nessa-cloud-client = { path = "../nessa-cloud-client", features = ["http", "stand-in"] }
 tempfile = "3"
 

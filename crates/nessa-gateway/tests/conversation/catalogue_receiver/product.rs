@@ -21,11 +21,8 @@ use nessa_types::agents::AgentId;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId, ConversationSummary};
 use nessa_session_view::read_scope::ReadRefusal;
-use nessa_protocol::product::catalogue_read;
-use nessa_protocol::product::generated::{
-    CatalogueDescriptor, ConversationCatalogueHeadResult, ConversationCatalogueManifestResult,
-    ConversationCatalogueResolveResult,
-};
+use nessa_product_codecs::catalogue_read;
+use nessa_contract_sessions::shapes::{CatalogueDescriptor, ConversationCatalogueHeadResult, ConversationCatalogueManifestResult, ConversationCatalogueResolveResult};
 use nessa_protocol::product::passive_read;
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_agent_ports::agent_execution::providers::{ExecutionReport, ProviderExecutionReply, ProviderSessionState};

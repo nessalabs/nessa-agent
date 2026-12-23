@@ -2,7 +2,7 @@ use super::{
     after_dispatch, ExchangeError, HostedAddress, LocalProduct, LocalProductError,
     LocalProductIdentity, ProductStream,
 };
-use nessa_protocol::product::generated::VaultStatus;
+use nessa_contract_machines::shapes::VaultStatus;
 use serde_json::{json, Value};
 use std::{
     net::{TcpListener, TcpStream},

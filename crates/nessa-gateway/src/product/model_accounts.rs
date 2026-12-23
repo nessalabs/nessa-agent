@@ -5,16 +5,17 @@ use super::state::ProductRouteState;
 use crate::conversation::application::model_accounts::{
     ModelAccountApplied, ModelAccountChange, ModelAccountStore, ModelAccounts,
 };
+use crate::product::method_list::ProductMethod;
 use nessa_agent_launch::spec::EgressProvider;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{GroupId, GroupStatus, OrganizationId};
+use nessa_contract_machines::shapes::{
+    ModelAccountChangeResult, ModelAccountClearKeyParams, ModelAccountParams,
+    ModelAccountSetKeyParams, ModelAccountView, ModelProviderName,
+};
 use nessa_deployment::application::Revision;
 use nessa_mcp_authorization::application::team_connectors::TeamStoreError;
 use nessa_model_egress::application::{KeyProbe, ModelGateway, ModelKeyWriter, ProviderKey};
-use nessa_protocol::product::generated::{
-    ModelAccountChangeResult, ModelAccountClearKeyParams, ModelAccountParams,
-    ModelAccountSetKeyParams, ModelAccountView, ModelProviderName, ProductMethod,
-};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::de::DeserializeOwned;
 use serde_json::json;

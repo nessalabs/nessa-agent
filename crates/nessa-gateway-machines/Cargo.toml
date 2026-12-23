@@ -10,6 +10,7 @@ description = "The gateway's handlers for the machines and agent programs a gate
 test-support = []
 
 [dependencies]
+nessa-product-values = { path = "../nessa-product-values" }
 nessa-agent-credentials = { path = "../nessa-agent-credentials" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }

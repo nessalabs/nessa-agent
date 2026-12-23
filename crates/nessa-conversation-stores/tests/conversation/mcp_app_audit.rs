@@ -4,7 +4,7 @@ use super::*;
 use crate::application::{ContextDrop, McpAppRef, TicketEnd};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// A clock that answers what it is told, one tick per question.

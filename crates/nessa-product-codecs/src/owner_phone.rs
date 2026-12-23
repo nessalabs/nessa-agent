@@ -1,15 +1,15 @@
 //! Public phone evidence mapping; fresh policy and signature verification stay in Auth.
-use super::generated::{PhoneConsent, PhoneDiscovery, PhoneOriginal, PhoneOwnerSource};
-use nessa_auth::{
-    application::dto::{CredentialGrantDto, ResourceDto},
-    domain::{
-        pairing::{
-            ConsentClass, DeviceKey, OwnerPhoneContext, OwnerPhoneRequest, OwnerPhoneRequestId,
-            OwnerPhoneSource,
-        },
-        AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
+use nessa_auth::domain::{
+    pairing::{
+        ConsentClass, DeviceKey, OwnerPhoneContext, OwnerPhoneRequest, OwnerPhoneRequestId,
+        OwnerPhoneSource,
     },
+    AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
 };
+use nessa_contract_machines::shapes::{
+    PhoneConsent, PhoneDiscovery, PhoneOriginal, PhoneOwnerSource,
+};
+use nessa_product_values::shapes::{ProductGrant, ProductResource};
 use std::net::SocketAddr;
 
 /// Structural conversion refusal. None of these facts establish current authority.
@@ -49,9 +49,9 @@ fn canonical_consent(resource: &Resource) -> Result<PhoneConsent, PhoneDtoError>
         .grants(resource.clone())
         .map_err(|_| PhoneDtoError::Consent)?
         .into_iter()
-        .map(|grant| CredentialGrantDto {
+        .map(|grant| ProductGrant {
             action: grant.action().as_str().to_owned(),
-            resource: ResourceDto {
+            resource: ProductResource {
                 organization_id: grant.resource().organization_id().as_str().to_owned(),
                 id: grant.resource().id().as_str().to_owned(),
             },
@@ -61,6 +61,15 @@ fn canonical_consent(resource: &Resource) -> Result<PhoneConsent, PhoneDtoError>
         class: class.as_str().to_owned(),
         grants,
     })
+}
+fn same_consent(left: &PhoneConsent, right: &PhoneConsent) -> bool {
+    left.class == right.class
+        && left.grants.len() == right.grants.len()
+        && left.grants.iter().zip(&right.grants).all(|(left, right)| {
+            left.action == right.action
+                && left.resource.organization_id == right.resource.organization_id
+                && left.resource.id == right.resource.id
+        })
 }
 /// Composition supplies this exact source, endpoint and public pin. This mapper
 /// performs no discovery, fresh authorization or cryptographic pin validation.
@@ -109,7 +118,7 @@ pub fn context(discovery: PhoneDiscovery) -> Result<OwnerPhoneContext, PhoneDtoE
     )
     .map_err(|_| PhoneDtoError::Source)?;
     let canonical = canonical_consent(source.resource())?;
-    if discovery.consent.class != canonical.class || discovery.consent.grants != canonical.grants {
+    if !same_consent(&discovery.consent, &canonical) {
         return Err(PhoneDtoError::Consent);
     }
     let endpoint = discovery
@@ -131,5 +140,5 @@ pub fn request(value: PhoneOriginal) -> Result<OwnerPhoneRequest, PhoneDtoError>
 }
 
 #[cfg(test)]
-#[path = "../../tests/product/owner_phone.rs"]
+#[path = "../tests/codecs/owner_phone.rs"]
 mod tests;

@@ -30,16 +30,17 @@ use base64::Engine as _;
 use nessa_auth::application::ports::AccessHold;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{GroupId, Owner, OwnerRef, PrincipalId};
-use nessa_protocol::product::generated::{
-    ApprovalMode, Channel as WireChannel, ChannelCreateParams, ChannelCreateResult,
-    ChannelErrorCode, ChannelFolderPack, ChannelFolderPackParams, ChannelFolderPackResult,
-    ChannelFolderReadParams, ChannelFolderReadResult, ChannelFolderSeedParams,
-    ChannelFolderSeedResult, ChannelIcon, ChannelIconParams, ChannelIconResult, ChannelListParams,
-    ChannelListResult, ChannelPlace as WirePlace, ChannelSetCoordinatorParams,
-    ChannelSetCoordinatorResult, ChannelSetDefaultsParams, ChannelSetDefaultsResult,
-    ChannelSetHomeParams, ChannelSetHomeResult, ChannelTwin as WireTwin,
-    ChannelTwinOf as WireTwinOf, OwnerTransferParams, OwnerTransferResult, WorkOwner,
+use nessa_contract_people::shapes::{OwnerTransferParams, OwnerTransferResult};
+use nessa_contract_sessions::shapes::{
+    Channel as WireChannel, ChannelCreateParams, ChannelCreateResult, ChannelFolderPack,
+    ChannelFolderPackParams, ChannelFolderPackResult, ChannelFolderReadParams,
+    ChannelFolderReadResult, ChannelFolderSeedParams, ChannelFolderSeedResult, ChannelIcon,
+    ChannelIconParams, ChannelIconResult, ChannelListParams, ChannelListResult,
+    ChannelPlace as WirePlace, ChannelSetCoordinatorParams, ChannelSetCoordinatorResult,
+    ChannelSetDefaultsParams, ChannelSetDefaultsResult, ChannelSetHomeParams, ChannelSetHomeResult,
+    ChannelTwin as WireTwin, ChannelTwinOf as WireTwinOf,
 };
+use nessa_product_values::shapes::{ApprovalMode, ChannelErrorCode, WorkOwner};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};

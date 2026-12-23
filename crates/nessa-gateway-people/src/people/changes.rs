@@ -2,18 +2,18 @@ use async_trait::async_trait;
 use nessa_auth::application::hosted_people::{InviteId, InviteRequest};
 use nessa_auth::application::people_admin::PersonRenameRequest;
 use nessa_auth::domain::{NormalizedEmail, PersonName, PrincipalId};
-use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
-    PersonChangeResult, PersonInviteParams, PersonInviteResult, PersonRemoveParams,
-    PersonRenameParams, PersonRenameResult, PersonRestoreParams, PersonSetRoleParams,
-    PersonWithdrawInviteParams,
-};
-use nessa_protocol::product::methods::{
+use nessa_contract_people::methods::{
     PersonInvite, PersonInviteError, PersonRemove, PersonRemoveError, PersonRename,
     PersonRenameError, PersonRestore, PersonRestoreError, PersonSetRole, PersonSetRoleError,
     PersonWithdrawInvite, PersonWithdrawInviteError,
 };
+use nessa_contract_people::shapes::{
+    PersonChangeResult, PersonInviteParams, PersonInviteResult, PersonRemoveParams,
+    PersonRenameParams, PersonRenameResult, PersonRestoreParams, PersonSetRoleParams,
+    PersonWithdrawInviteParams,
+};
+use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::SharedRefusal;
 
 use super::refusals::{not_renamed, FromRoster};
 use super::{external_role, PeopleArea};

@@ -7,7 +7,7 @@ type sketch, migration and regression plan.
 
 Status: the identity slice and the lane and capacity part of the cutover are
 implemented. The generator emits `ProductMethod` (with `as_str`, `parse`,
-`grant`, `lane` and typed `ProductParams`) and `ProductLane`; each manifest
+`grant`, `lane` and whether it `takes` given params) and `ProductLane`; each manifest
 method declares its `lane`, which selects both the socket's response lane and
 the gateway pool in `product/admission.rs` (`Admission`); the top-level
 handler route is an exhaustive match on `ProductMethod`, and a request passes
