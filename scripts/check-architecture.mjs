@@ -56,6 +56,12 @@ import {
 } from "./architecture/catalog-files.mjs"
 import { evalBuildFailures } from "./architecture/eval-build.mjs"
 import { coreCrateViolations } from "./architecture/core-crates.mjs"
+import { gitBase } from "./check-changed.mjs"
+import {
+  CRATE_LAYERS,
+  crateLayerBase,
+  crateLayerFailures,
+} from "./architecture/crate-layers.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const src = join(root, "src")
@@ -630,6 +636,16 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
   }
   const headText = (path) =>
     existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : undefined
+  const crateLayers = JSON.parse(headText(CRATE_LAYERS))
+  for (const failure of crateLayerFailures(
+    metadata.packages.map((pkg) => ({
+      ...pkg,
+      manifest: relative(root, pkg.manifest_path).replaceAll("\\", "/"),
+    })),
+    crateLayers,
+    crateLayerBase(process.env, show, () => gitBase((args) => show(args) ?? null)),
+  ))
+    failures.push(failure)
   for (const failure of catalogRevisionFailures({
     base: catalogRevisionBase(process.env, show),
     head: {
