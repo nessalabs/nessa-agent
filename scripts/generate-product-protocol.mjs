@@ -25,6 +25,7 @@ import {
 import {
   appRightConversionsRust,
   appRights,
+  appRightsIncludedTs,
   appRightsRust,
   methodRightRust,
   publishAppRights,
@@ -1231,6 +1232,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[${readyMethods.map(JSON.stringify).
 rs += actionForMethodRust()
 rs += methodEnumRust(productMethods)
 rs += appRightConversionsRust(rights)
+ts += appRightsIncludedTs(rights)
 ts += `export const ProductHandshakeMethod = ${JSON.stringify(manifest.handshakeMethod)} as const
 export const productReadyMethods = ${JSON.stringify(readyMethods)} as const
 `

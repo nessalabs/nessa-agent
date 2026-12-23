@@ -59,6 +59,17 @@ CREATE TABLE installed_trust_lowered (
     PRIMARY KEY (app_id, store_version)
 ) STRICT;
 
+CREATE TABLE installed_permissions_renamed (
+    app_id TEXT NOT NULL,
+    install_id TEXT NOT NULL,
+    requested_before TEXT NOT NULL,
+    requested_after TEXT NOT NULL,
+    turned_off_before TEXT NOT NULL,
+    turned_off_after TEXT NOT NULL,
+    store_version INTEGER NOT NULL CHECK (store_version >= 1),
+    PRIMARY KEY (app_id, store_version)
+) STRICT;
+
 CREATE TABLE team_blocked_sources (
     source TEXT PRIMARY KEY NOT NULL
 ) STRICT;

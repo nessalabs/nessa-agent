@@ -1,4 +1,5 @@
 const ACCESSES = ["read", "change"]
+const REACHES = ["own", "everywhere"]
 const SCHEMA_REF = "#/$defs/AppRight"
 
 const pascal = (name) =>
@@ -37,7 +38,7 @@ export function appRights(manifest) {
   const rights = Object.entries(groups).flatMap(([group, { everywhere }]) => {
     const accesses = ACCESSES.filter((access) => asked.has(`${group}.${access}`))
     if (accesses.length === 0) throw new Error(`Right group ${group} holds no method`)
-    return (everywhere ? ["own", "everywhere"] : ["own"]).flatMap((reach) =>
+    return (everywhere ? REACHES : ["own"]).flatMap((reach) =>
       accesses.map((access) => ({
         name: `${group}.${access}${reach === "own" ? "" : ".everywhere"}`,
         group,
@@ -48,6 +49,13 @@ export function appRights(manifest) {
   })
   return { groups: Object.keys(groups), methods, rights }
 }
+
+const includes = (held, asked) =>
+  held.group === asked.group &&
+  ACCESSES.indexOf(held.access) >= ACCESSES.indexOf(asked.access) &&
+  REACHES.indexOf(held.reach) >= REACHES.indexOf(asked.reach)
+
+const includedBy = (held, rights) => rights.filter((right) => includes(held, right))
 
 export function publishAppRights(schema, { rights }) {
   schema.$defs.AppRight.enum = rights.map((right) => right.name)
@@ -91,7 +99,7 @@ export function appRightsRust({ groups, rights }) {
 
 ${closedEnum("AppRightGroup", "What a right is about.", groups)}
 ${closedEnum("AppRightAccess", "How far a right goes. A right to change includes reading.", ACCESSES)}
-${closedEnum("AppRightReach", "Whose work a right covers: the app's own, or everything its person has.", ["own", "everywhere"])}
+${closedEnum("AppRightReach", "Whose work a right covers: the app's own, or everything its person has.", REACHES)}
 /// What a method asks of an app that calls it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AppMethodRight {
@@ -145,6 +153,38 @@ ${by("access", "AppRightAccess")}
 ${by("reach", "AppRightReach")}
         }
     }
+
+    /// Every right this one gives, itself among them: to change is to read,
+    /// and everywhere is the app's own too.
+    pub const fn included(self) -> &'static [Self] {
+        match self {
+${rights
+  .map(
+    (right) =>
+      `            Self::${pascal(right.name)} => &[${includedBy(right, rights)
+        .map((each) => `Self::${pascal(each.name)}`)
+        .join(", ")}],`,
+  )
+  .join("\n")}
+        }
+    }
+
+    /// Whether holding this right gives \`other\`.
+    pub fn includes(self, other: Self) -> bool {
+        self.included().contains(&other)
+    }
+}
+`
+}
+
+export function appRightsIncludedTs({ rights }) {
+  const rows = rights.map(
+    (right) =>
+      `${JSON.stringify(right.name)}: ${JSON.stringify(includedBy(right, rights).map((each) => each.name))},`,
+  )
+  return `/** Every right each right gives, itself among them. */
+export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> = {
+${rows.join("\n")}
 }
 `
 }

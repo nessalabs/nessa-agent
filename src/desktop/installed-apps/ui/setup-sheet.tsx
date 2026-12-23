@@ -6,6 +6,7 @@ import { DialogAlert } from "../../ui/dialog-alert"
 import { appName } from "../model/app-name"
 import {
   canSetUp,
+  groupWords,
   sheetLayout,
   trustWords,
   type AskLine,
@@ -116,33 +117,30 @@ export function SetupSheet({
             )
           : layout.normal.groups.length > 0 && (
               <SettingsGroup title="It can" disabled={!settable}>
-                {layout.normal.groups.map((group) => (
-                  <SettingsRow
-                    key={group.name}
-                    label={group.name}
-                    detail={group.lines
-                      .map((line, at) =>
-                        at === 0
-                          ? line.facts.label
-                          : line.facts.label.charAt(0).toLowerCase() +
-                            line.facts.label.slice(1),
-                      )
-                      .join(", ")}
-                    data-setup-group={group.name}
-                    control={
-                      <Switch
-                        checked={group.lines.every(on)}
-                        onCheckedChange={(next) =>
-                          dispatch({
-                            type: "turnGroup",
-                            names: group.lines.map((line) => line.name),
-                            on: next,
-                          })
-                        }
-                      />
-                    }
-                  />
-                ))}
+                {layout.normal.groups.map((group) =>
+                  group.lines.length === 1 ? (
+                    group.lines.map((line) => row(line))
+                  ) : (
+                    <SettingsRow
+                      key={group.name}
+                      label={group.name}
+                      detail={groupWords(group.lines)}
+                      data-setup-group={group.name}
+                      control={
+                        <Switch
+                          checked={group.lines.every(on)}
+                          onCheckedChange={(next) =>
+                            dispatch({
+                              type: "turnGroup",
+                              names: group.lines.map((line) => line.name),
+                              on: next,
+                            })
+                          }
+                        />
+                      }
+                    />
+                  ),
+                )}
               </SettingsGroup>
             )}
       </div>

@@ -55,8 +55,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: member-issued, admin-issued-on-its-paths, webhook-integration-only
 - **AUTHZ-005**: A product session enters only for an active membership issued by a product path, and only in its own organization. An app session enters only as an active member issued by the app with its app identity.
   Required scenarios: product-session-enters, session-stays-in-organization, app-session-enters
-- **AUTHZ-006**: An app calls only the methods its capabilities name. It never calls with a full-access, channel, environment or linked-files ask. It stays within 10,000 conversations created and 32 running.
-  Required scenarios: app-calls-its-capability, app-asks-refused, app-within-limits
+- **AUTHZ-006**: An app calls only the methods its rights name. It never calls with a full-access, channel, environment or linked-files ask. It stays within 10,000 conversations created and 32 running.
+  Required scenarios: app-calls-its-right, app-method-without-a-right, app-asks-refused, app-within-limits
 
 ## Expected outcomes
 

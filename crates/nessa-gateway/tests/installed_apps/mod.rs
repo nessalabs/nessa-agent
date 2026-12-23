@@ -3648,6 +3648,70 @@ async fn spec_plugin_005_an_older_stores_team_app_without_a_source_asks_at_its_u
     assert_eq!(apps.installed().await.unwrap()[0].package_version, "1.0.0");
 }
 
+#[tokio::test]
+async fn spec_appright_006_a_rewrite_of_old_permissions_is_recorded_once_before_a_change() {
+    use nessa_types::app_rights::AppRight;
+    let (_starting, starter, _) = apps();
+    let (first, _) = version_of(&starter, "1.0.0", &["chats.read"], &[], None).await;
+    let folder = tempfile::tempdir().unwrap();
+    older_team_install(folder.path(), &first);
+    nessa_local_database::rusqlite::Connection::open(
+        folder.path().join("private").join("apps.sqlite3"),
+    )
+    .unwrap()
+    .execute_batch(
+        r#"UPDATE installed_apps SET manifest = CAST(json_set(CAST(manifest AS TEXT),
+               '$.requestedCapabilities', json('["list","read","send"]')) AS BLOB);
+           UPDATE installed_app_setup SET turned_off = '["read"]';"#,
+    )
+    .unwrap();
+    let audit = Arc::new(Kept::default());
+    let apps = reopened(&folder, &audit);
+    let turn = || {
+        apps.set_permission(
+            owner(),
+            None,
+            "p1".into(),
+            id("notes"),
+            AppRight::ChatsChange,
+            true,
+        )
+    };
+    let words = |names: &[&str]| {
+        names
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect::<Vec<_>>()
+    };
+    let both = words(&["chats.read", "chats.change"]);
+    let renamed = AppsEvent::PermissionsRenamed {
+        install_id: "install-notes".into(),
+        requested: (words(&["list", "read", "send"]), both.clone()),
+        turned_off: (words(&["read"]), both),
+    };
+    let held = apps.permissions(id("notes")).await.unwrap();
+    assert_eq!(held.on(), []);
+    *audit.refuse_from.lock().unwrap() = Some(0);
+    assert_eq!(turn().await, Err(AppsError::AuditUnavailable));
+    assert_eq!(apps.permissions(id("notes")).await.unwrap(), held);
+    *audit.refuse_from.lock().unwrap() = None;
+    assert_eq!(turn().await.unwrap().turned_off, []);
+    assert_eq!(apps.settle_unrecorded(), Ok(0));
+    let events = events(&audit);
+    let at = |wanted: &dyn Fn(&AppsEvent) -> bool| {
+        events
+            .iter()
+            .enumerate()
+            .filter(|(_, event)| wanted(event))
+            .map(|(at, _)| at)
+            .collect::<Vec<_>>()
+    };
+    let rewritten = at(&|event| *event == renamed);
+    let asked = at(&|event| matches!(event, AppsEvent::PermissionChangeRequested { .. }));
+    assert_eq!(rewritten.len(), 1, "{events:?}");
+    assert!(rewritten < asked, "{events:?}");
+}
+
 fn lowered() -> AppsEvent {
     AppsEvent::TrustLowered {
         install_id: "install-notes".into(),

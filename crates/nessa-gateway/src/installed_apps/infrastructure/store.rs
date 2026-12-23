@@ -5,7 +5,7 @@ use std::path::Path;
 use nessa_app_package::{
     AppEnding, AppRecord, AppSetup, AppsRequester, DroppedApproval, InstalledApp,
     InstalledAppStore, LoweredTrust, PackageManifest, RecordKey, RecordPage, RecordPrefix,
-    RecordValue, RecordWriter, StoreError, TeamRules, VerifiedPackage,
+    RecordValue, RecordWriter, RenamedPermissions, StoreError, TeamRules, VerifiedPackage,
 };
 use nessa_apps_core::generation::Generation;
 use nessa_apps_core::record::{Cursor, Expected, RecordRefusal};
@@ -146,15 +146,13 @@ impl AppStore for SqliteAppStore {
         self.store.bump_generation(app).map_err(refusal)
     }
 
-    fn set_permission(
+    fn set_turned_off(
         &mut self,
         app: &ExtensionAppId,
-        permission: AppRight,
-        on: bool,
+        turned_off: &[AppRight],
     ) -> Result<AppSetup, StoreRefusal> {
-        self.store
-            .set_permission(app, permission.as_str(), on)
-            .map_err(refusal)
+        let names: Vec<&str> = turned_off.iter().map(|each| each.as_str()).collect();
+        self.store.set_turned_off(app, &names).map_err(refusal)
     }
 
     fn inventory(&mut self) -> Result<Vec<Installed>, StoreRefusal> {
@@ -222,6 +220,14 @@ impl AppStore for SqliteAppStore {
 
     fn forget_lowered(&mut self, lowered: &LoweredTrust) -> Result<(), StoreRefusal> {
         self.store.forget_lowered(lowered).map_err(refusal)
+    }
+
+    fn renamed_permissions(&mut self) -> Result<Vec<RenamedPermissions>, StoreRefusal> {
+        self.store.renamed_permissions().map_err(refusal)
+    }
+
+    fn forget_renamed(&mut self, renamed: &RenamedPermissions) -> Result<(), StoreRefusal> {
+        self.store.forget_renamed(renamed).map_err(refusal)
     }
 
     fn set_blocked(

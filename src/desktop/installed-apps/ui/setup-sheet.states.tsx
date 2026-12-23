@@ -70,6 +70,6 @@ export const UpdateAsksAgain = sheet({
   digest: "e".repeat(64),
   capabilities: ["chats.read", "chats.change", "issues.change", "issues.read.everywhere"],
   desktop: ["notifications"],
-  off: ["chats.change"],
+  off: ["chats.change", "issues.read.everywhere"],
   trust: "local",
 })

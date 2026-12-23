@@ -72,6 +72,8 @@ test("[APPRIGHT-001|unit|right-declared-once] a right published for one method r
       assert.doesNotMatch(text, /"issues\.change\.everywhere"/)
       assert.match(text, /"chats\.change\.everywhere"/)
     }
+    assert.match(ts, /"issues\.change": \["issues\.read", "issues\.change"\]/)
+    assert.match(rust, /Self::IssuesChange => &\[Self::IssuesRead, Self::IssuesChange\]/)
     assert.match(
       read("crates/nessa-protocol/src/product/generated.rs"),
       /ProductMethod::IssueUpdate\s*=>\s*Some\(/,

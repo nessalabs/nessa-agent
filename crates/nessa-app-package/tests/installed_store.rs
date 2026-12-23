@@ -701,10 +701,10 @@ fn spec_plugin_002_a_permission_change_moves_the_generation() {
     let id = notes.manifest().app_id().clone();
     let mut store = InstalledAppStore::open(&path).unwrap();
     store.install(&notes).unwrap();
-    let off = store.set_permission(&id, "issues.change", false).unwrap();
+    let off = store.set_turned_off(&id, &["issues.change"]).unwrap();
     assert_eq!(off.turned_off, vec!["issues.change".to_owned()]);
     assert_eq!(off.generation.get(), 1);
-    let on = store.set_permission(&id, "issues.change", true).unwrap();
+    let on = store.set_turned_off(&id, &[]).unwrap();
     assert!(on.turned_off.is_empty());
     assert_eq!(on.generation.get(), 2);
 }
@@ -1461,13 +1461,31 @@ fn spec_appright_006_a_version_8_stores_permissions_become_rights() {
     let (silent, _) = asking("silent", json!([]), false, None);
     let (chatty, _) = asking("chatty", json!(["create", "send", "list"]), false, None);
     let (signed, _) = asking("signed", json!(["github"]), true, None);
+    let narrow = [
+        (
+            "muted",
+            json!(["list", "read", "create", "send"]),
+            r#"["read","list"]"#,
+        ),
+        ("roaming", json!(["allIssues"]), "[]"),
+        ("quiet", json!(["issues", "allIssues"]), r#"["issues"]"#),
+        ("helper", json!(["issues", "artifacts", "tabs"]), "[]"),
+        ("opener", json!(["tabs"]), r#"["tabs"]"#),
+    ]
+    .map(|(app, asks, off)| (app, asking(app, asks, false, None).0, off));
     for (app, trust, off, manifest) in [
         ("whole", "team", "[]", &whole),
         ("full", "nessa", "[]", &full),
         ("silent", "team", "[]", &silent),
         ("chatty", "local", r#"["send"]"#, &chatty),
         ("signed", "local", "[]", &signed),
-    ] {
+    ]
+    .into_iter()
+    .chain(
+        narrow
+            .iter()
+            .map(|(app, asks, off)| (*app, "local", *off, asks)),
+    ) {
         connection
             .execute(
                 "INSERT INTO installed_apps (app_id, manifest) VALUES (?1, ?2)",
@@ -1522,7 +1540,7 @@ fn spec_appright_006_a_version_8_stores_permissions_become_rights() {
 
     let mut store = InstalledAppStore::open(&path).unwrap();
     let app = |id: &str| ExtensionAppId::new(id).unwrap();
-    assert_eq!(store.inventory().unwrap().len(), 5);
+    assert_eq!(store.inventory().unwrap().len(), 10);
     for (id, asks) in [
         (
             "whole",
@@ -1542,6 +1560,22 @@ fn spec_appright_006_a_version_8_stores_permissions_become_rights() {
         ("silent", &[][..]),
         ("chatty", &[AppRight::ChatsRead, AppRight::ChatsChange][..]),
         ("signed", &[AppRight::RecordsRead][..]),
+        ("muted", &[AppRight::ChatsRead, AppRight::ChatsChange][..]),
+        ("roaming", &[][..]),
+        (
+            "quiet",
+            &[AppRight::IssuesChange, AppRight::IssuesChangeEverywhere][..],
+        ),
+        (
+            "helper",
+            &[
+                AppRight::ChatsChange,
+                AppRight::IssuesChange,
+                AppRight::ArtifactsChange,
+                AppRight::WorkspaceChange,
+            ][..],
+        ),
+        ("opener", &[AppRight::WorkspaceChange][..]),
     ] {
         let package = store.load(&app(id)).unwrap().unwrap();
         let held: Vec<_> = package
@@ -1553,7 +1587,46 @@ fn spec_appright_006_a_version_8_stores_permissions_become_rights() {
         assert_eq!(held, asks, "{id}");
     }
     let setup = |store: &mut InstalledAppStore, id: &str| store.setup(&app(id)).unwrap().unwrap();
-    assert_eq!(setup(&mut store, "chatty").turned_off, ["chats.change"]);
+    for (id, off) in [
+        ("whole", &[][..]),
+        ("chatty", &["chats.change"][..]),
+        ("signed", &["records.read"][..]),
+        ("muted", &["chats.read"][..]),
+        ("roaming", &[][..]),
+        ("quiet", &["issues.change"][..]),
+        ("helper", &["chats.change"][..]),
+        ("opener", &["workspace.change"][..]),
+    ] {
+        assert_eq!(setup(&mut store, id).turned_off, off, "{id}");
+    }
+    let renamed = store.renamed_permissions().unwrap();
+    assert_eq!(
+        renamed
+            .iter()
+            .map(|each| each.app.as_str())
+            .collect::<Vec<_>>(),
+        ["chatty", "full", "helper", "muted", "opener", "quiet", "roaming", "signed", "whole"]
+    );
+    assert_eq!(
+        renamed[3],
+        nessa_app_package::RenamedPermissions {
+            app: app("muted"),
+            install_id: "muted".into(),
+            requested: (
+                ["list", "read", "create", "send"].map(Into::into).into(),
+                ["chats.change", "chats.read"].map(Into::into).into(),
+            ),
+            turned_off: (
+                ["read", "list"].map(Into::into).into(),
+                ["chats.read"].map(Into::into).into(),
+            ),
+            store_version: 9,
+        }
+    );
+    for each in &renamed {
+        store.forget_renamed(each).unwrap();
+    }
+    assert_eq!(store.renamed_permissions().unwrap(), []);
     assert_eq!(setup(&mut store, "whole").trust, VersionTrust::Local);
     assert_eq!(
         setup(&mut store, "silent").trust,

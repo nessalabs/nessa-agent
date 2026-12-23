@@ -561,7 +561,7 @@ it("answers an update installed on its check, or asked again with what is off", 
       requestId: "u2",
       review: { ...next, trust: "local" },
       turnedOff: ["chats.change"],
-      added: ["send"],
+      added: ["chats.change"],
     },
     { requestId: "u3", review: next, app },
   ])
@@ -575,7 +575,7 @@ it("answers an update installed on its check, or asked again with what is off", 
     kind: "asked",
     review: { ...next, trust: "local" },
     turnedOff: ["chats.change"],
-    added: ["send"],
+    added: ["chats.change"],
   })
   await expect(
     apps.update(pkg, "u3", { reviewedDigest: next.digest, turnedOff: ["chats.read"] }),

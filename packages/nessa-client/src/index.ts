@@ -379,6 +379,7 @@ export {
 export {
   AppsErrorCode,
   AppRight,
+  appRightsIncluded,
   type AppCatalogueEntry,
   type AppPackage,
   type AppPackageAsset,

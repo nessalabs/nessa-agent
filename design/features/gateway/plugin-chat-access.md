@@ -123,7 +123,7 @@ Sources:
   in `crates/nessa-auth/src/adapters/local/registry/app_credentials.rs`: a
   plugin reaches the desktop window's chats, whichever of the owner's sign-ins
   issued its credential (PLUGIN-021).
-- APPCHATS-003: `app_chat_access_rows` in nessa-auth's `policy_table_tests.rs`
+- APPCHATS-003: the `app-calls-its-right` and `app-full-access` rows in nessa-auth's `policy_table_tests.rs`
   holds each call a plugin may make against each permission.
 - APPCHATS-003, 004, 005: eval story
   `verification/eval/desktop/stories/plugin-chat-access.ts`, a plugin page in

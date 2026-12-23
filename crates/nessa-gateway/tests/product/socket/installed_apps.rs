@@ -1159,6 +1159,59 @@ mod credentials {
     }
 
     #[tokio::test]
+    async fn spec_appright_004_no_right_stays_on_without_what_it_gives() {
+        let fixture = fixture().await;
+        let asked = ["chats.read", "chats.change", "chats.change.everywhere"];
+        fixture.install_off("notes", &asked, &["chats.read"]).await;
+        let off = json!(["chats.read", "chats.change", "chats.change.everywhere"]);
+        let held = payload(
+            fixture
+                .call("apps.permissions", json!({ "appId": "notes" }))
+                .await,
+        );
+        assert_eq!(held["turnedOff"], off);
+        for (permission, on, left, also) in [
+            (
+                "chats.change",
+                true,
+                json!(["chats.change.everywhere"]),
+                &["chats.read"][..],
+            ),
+            (
+                "chats.change.everywhere",
+                true,
+                json!([]),
+                &[][..],
+            ),
+            (
+                "chats.read",
+                false,
+                off.clone(),
+                &["chats.change", "chats.change.everywhere"][..],
+            ),
+        ] {
+            let answered = payload(
+                fixture
+                    .call(
+                        "apps.setPermission",
+                        json!({ "requestId": permission, "appId": "notes", "permission": permission, "on": on }),
+                    )
+                    .await,
+            );
+            assert_eq!(answered["turnedOff"], left, "{permission}");
+            let records = fixture.kept.0.lock().unwrap();
+            assert!(
+                records.iter().any(|record| matches!(
+                    &record.event,
+                    AppsEvent::PermissionChanged { permission: named, also: moved, .. }
+                        if *named == permission && moved == also
+                )),
+                "{permission}"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn spec_plugin_013_installing_again_with_other_choices_is_not_a_retry() {
         let fixture = fixture().await;
         let review = fixture
@@ -1230,12 +1283,13 @@ mod credentials {
                     permission: "chats.change",
                     before: true,
                     on: false,
+                    also: vec![],
                 }
         });
         let changed = kept.iter().position(|event| {
             matches!(
                 event,
-                AppsEvent::PermissionChanged { permission: "chats.change", before: true, on: false, generation: 1 }
+                AppsEvent::PermissionChanged { permission: "chats.change", before: true, on: false, generation: 1, .. }
             )
         });
         assert!(asked.is_some() && asked < changed, "{kept:?}");

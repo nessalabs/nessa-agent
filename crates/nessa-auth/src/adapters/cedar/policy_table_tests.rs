@@ -585,6 +585,7 @@ fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
     for right in AppRight::ALL {
         for asked in AppRight::ALL {
             let need = (asked.group(), asked.access());
+            assert_eq!(right.includes(asked), admits(right, need, asked.reach()));
             let row = if admits(right, need, asked.reach()) {
                 allow
             } else {

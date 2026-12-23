@@ -1010,7 +1010,7 @@ fn spec_plugrec_006_a_turn_reaches_records_only_in_its_apps_live_chat_while_they
                     conversation: "source",
                     is_helper,
                 },
-                action: action,
+                action,
                 resource: AccessResource::of(chat),
                 held: None,
                 request: RequestShape {

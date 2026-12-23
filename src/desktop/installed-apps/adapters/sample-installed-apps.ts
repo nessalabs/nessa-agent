@@ -10,6 +10,7 @@ import sideChatManifest from "../../../../packages/nessa-client/examples/side-ch
 import studentHtml from "../../../../packages/nessa-client/examples/student-workspace/index.html?raw"
 import studentManifest from "../../../../packages/nessa-client/examples/student-workspace/manifest.json?raw"
 import type { InstalledAppsGateway } from "./installed-apps-gateway"
+import { offAfter } from "../model/setup-sheet"
 import { wholeAppView, type DeclaredView } from "../model/app-views"
 
 function utf8Base64(text: string): string {
@@ -250,8 +251,12 @@ export function sampleInstalledApps({
           "app_permission_not_requested",
           "App did not ask for that permission",
         )
-      const others = (turnedOff.get(appId) ?? []).filter((each) => each !== permission)
-      const off = on ? others : [...others, permission]
+      const off = offAfter(
+        review.requestedCapabilities,
+        turnedOff.get(appId) ?? [],
+        permission,
+        on,
+      )
       turnedOff.set(appId, off)
       return off
     },

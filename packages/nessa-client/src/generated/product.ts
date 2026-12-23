@@ -1445,7 +1445,7 @@ export interface ArtifactWriteResult {
   /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
   change: number
 }
-/** Save a small text file as a new artifact, from an installed app's own session only: the gateway starts a chat in the app's own project for it, owned by the person who set the app up and made for the app, and records the file there as version 1, written by the app for that person. Admitted by the app_call.artifacts policy when the person left artifacts on, and only for the app's own project (app_call.shape). A person's session is refused forbidden. */
+/** Save a small text file as a new artifact, from an installed app's own session only: the gateway starts a chat in the app's own project for it, owned by the person who set the app up and made for the app, and records the file there as version 1, written by the app for that person. Admitted by the app_call.right policy while the person leaves artifacts.change on, and only for the app's own project (app_call.shape). A person's session is refused forbidden. */
 export interface ArtifactSaveParams {
   /** The app's own project, as nessa/app-context names it. */
   projectId: string
@@ -4209,7 +4209,7 @@ export interface AppRecord {
   /** The chat whose agent wrote this revision. Absent when the app's own page wrote it. */
   conversationId?: string
 }
-/** List the app's records in the order they were last written, so that listing again after the answered cursor answers only what changed since. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden. */
+/** List the app's records in the order they were last written, so that listing again after the answered cursor answers only what changed since. From an installed app's own session only, admitted by the app_call.right policy while the person leaves records.read on; a person's session is refused forbidden. */
 export interface AppRecordListParams {
   /** Only records whose key begins with this, whole segments ending in `/`. Absent or empty lists every record. */
   prefix?: string
@@ -4227,7 +4227,7 @@ export interface AppRecordListResult {
   /** The cursor given was from before a record was deleted, so this page starts from the first record: forget what earlier pages answered. */
   restarted: boolean
 }
-/** Read one of the app's records. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden. */
+/** Read one of the app's records. From an installed app's own session only, admitted by the app_call.right policy while the person leaves records.read on; a person's session is refused forbidden. */
 export interface AppRecordReadParams {
   /** The record's key: one to 16 segments joined by `/`, unique in the app. */
   key: string
@@ -4237,7 +4237,7 @@ export interface AppRecordReadResult {
   /** The record. Absent when the key holds none. */
   record?: AppRecord
 }
-/** Keep a value at a key, in place of what is there. When the answer is lost, read the record to learn whether it landed. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden. */
+/** Keep a value at a key, in place of what is there. When the answer is lost, read the record to learn whether it landed. From an installed app's own session only, admitted by the app_call.right policy while the person leaves records.change on; a person's session is refused forbidden. */
 export interface AppRecordWriteParams {
   /** The record's key: one to 16 segments joined by `/`, unique in the app. */
   key: string
@@ -4251,7 +4251,7 @@ export interface AppRecordWriteResult {
   /** The app's revision at this write. Each write takes the next one, and none is used twice. */
   revision: number
 }
-/** Delete one of the app's records. It is in the apps audit before it happens and with its outcome. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden. */
+/** Delete one of the app's records. It is in the apps audit before it happens and with its outcome. From an installed app's own session only, admitted by the app_call.right policy while the person leaves records.change on; a person's session is refused forbidden. */
 export interface AppRecordDeleteParams {
   /** The record's key: one to 16 segments joined by `/`, unique in the app. */
   key: string
@@ -4266,7 +4266,7 @@ export interface AppRecordDeleteResult {
 /** What an app's reference may name. chat: a conversation, by conversationId. */
 export const ReferenceKind = { Chat: "chat" } as const
 export type ReferenceKind = (typeof ReferenceKind)[keyof typeof ReferenceKind]
-/** A thing the app asks the person's window to show. From an installed app's own session only, admitted by the app_call.references policy while the person leaves tabs on; a person's session is refused forbidden. A chat the app may not read and one that does not exist are both not_found. */
+/** A thing the app asks the person's window to show. From an installed app's own session only, admitted by the app_call.right policy while the person leaves workspace.change on; a person's session is refused forbidden. A chat the app may not read and one that does not exist are both not_found. */
 export interface ReferenceOpenParams {
   /** What kind of thing it names. */
   kind: ReferenceKind
@@ -11447,6 +11447,31 @@ export const ProductEvent = {
   TerminalListed: "terminal.listed",
   RuleChanged: "rule.changed",
 } as const
+/** Every right each right gives, itself among them. */
+export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> = {
+  "chats.read": ["chats.read"],
+  "chats.change": ["chats.read", "chats.change"],
+  "chats.read.everywhere": ["chats.read", "chats.read.everywhere"],
+  "chats.change.everywhere": [
+    "chats.read",
+    "chats.change",
+    "chats.read.everywhere",
+    "chats.change.everywhere",
+  ],
+  "issues.read": ["issues.read"],
+  "issues.change": ["issues.read", "issues.change"],
+  "issues.read.everywhere": ["issues.read", "issues.read.everywhere"],
+  "issues.change.everywhere": [
+    "issues.read",
+    "issues.change",
+    "issues.read.everywhere",
+    "issues.change.everywhere",
+  ],
+  "artifacts.change": ["artifacts.change"],
+  "records.read": ["records.read"],
+  "records.change": ["records.read", "records.change"],
+  "workspace.change": ["workspace.change"],
+}
 export const ProductHandshakeMethod = "session.authenticate" as const
 export const productReadyMethods = [
   "auth.session",

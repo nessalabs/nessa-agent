@@ -10,7 +10,9 @@ use nessa_app_package::{
     PackageManifest, ServerRuntime, TeamRules, VerifiedPackage, VersionAction, VersionDecision,
     VersionFacts, MAX_APPROVED_VERSIONS, MAX_PACKAGE_VERSION_BYTES,
 };
-use nessa_app_package::{AppEnding, AppSetup, AppsRequester, DroppedApproval, LoweredTrust};
+use nessa_app_package::{
+    AppEnding, AppSetup, AppsRequester, DroppedApproval, LoweredTrust, RenamedPermissions,
+};
 use nessa_apps_core::catalogue::{offered, Candidate, Held};
 use nessa_apps_core::generation::Generation;
 use nessa_apps_core::setup::{
@@ -410,16 +412,34 @@ pub struct AppPermissions {
 }
 
 impl AppPermissions {
-    pub(super) fn of(requested: Vec<AppRight>, turned_off: &[String]) -> Self {
+    pub(super) fn stored(requested: Vec<AppRight>, turned_off: &[String]) -> Self {
+        let turned_off: Vec<_> = turned_off
+            .iter()
+            .filter_map(|name| AppRight::named(name))
+            .collect();
+        Self::of(requested, &turned_off)
+    }
+
+    pub(super) fn of(requested: Vec<AppRight>, turned_off: &[AppRight]) -> Self {
         let turned_off = requested
             .iter()
             .copied()
-            .filter(|each| turned_off.iter().any(|name| name == each.as_str()))
+            .filter(|each| turned_off.iter().any(|off| each.includes(*off)))
             .collect();
         Self {
             requested,
             turned_off,
         }
+    }
+
+    pub(super) fn turned(&self, permission: AppRight, on: bool) -> Self {
+        let mut turned_off = self.turned_off.clone();
+        if on {
+            turned_off.retain(|each| !permission.includes(*each));
+        } else {
+            turned_off.push(permission);
+        }
+        Self::of(self.requested.clone(), &turned_off)
     }
 
     pub fn on(&self) -> Vec<AppRight> {
@@ -464,11 +484,10 @@ pub trait AppStore: AppRecords + Send {
         made: Option<String>,
     ) -> Result<AppSetup, StoreRefusal>;
     fn bump_generation(&mut self, app: &ExtensionAppId) -> Result<Generation, StoreRefusal>;
-    fn set_permission(
+    fn set_turned_off(
         &mut self,
         app: &ExtensionAppId,
-        permission: AppRight,
-        on: bool,
+        turned_off: &[AppRight],
     ) -> Result<AppSetup, StoreRefusal>;
     fn inventory(&mut self) -> Result<Vec<Installed>, StoreRefusal>;
     fn set_mounted(
@@ -491,6 +510,8 @@ pub trait AppStore: AppRecords + Send {
     fn forget_dropped(&mut self, dropped: &DroppedApproval) -> Result<(), StoreRefusal>;
     fn lowered_trust(&mut self) -> Result<Vec<LoweredTrust>, StoreRefusal>;
     fn forget_lowered(&mut self, lowered: &LoweredTrust) -> Result<(), StoreRefusal>;
+    fn renamed_permissions(&mut self) -> Result<Vec<RenamedPermissions>, StoreRefusal>;
+    fn forget_renamed(&mut self, renamed: &RenamedPermissions) -> Result<(), StoreRefusal>;
     fn set_blocked(
         &mut self,
         source: &AppSource,
@@ -569,17 +590,20 @@ pub enum AppsEvent {
         permission: &'static str,
         before: bool,
         on: bool,
+        also: Vec<&'static str>,
     },
     PermissionChanged {
         permission: &'static str,
         before: bool,
         on: bool,
+        also: Vec<&'static str>,
         generation: u64,
     },
     PermissionChangeFailed {
         permission: &'static str,
         before: bool,
         on: bool,
+        also: Vec<&'static str>,
         reason: &'static str,
         stored: bool,
     },
@@ -659,6 +683,11 @@ pub enum AppsEvent {
         package_version: Option<String>,
         before: &'static str,
         after: &'static str,
+    },
+    PermissionsRenamed {
+        install_id: String,
+        requested: (Vec<String>, Vec<String>),
+        turned_off: (Vec<String>, Vec<String>),
     },
     SourceBlockRequested {
         source: String,
@@ -811,6 +840,17 @@ impl InstalledApps {
             }
             Err(refusal) => keep(Err(store_error(refusal))),
         }
+        match store.renamed_permissions() {
+            Ok(renamed) => {
+                for rename in &renamed {
+                    keep(
+                        self.record_renamed(rename)
+                            .and_then(|()| store.forget_renamed(rename).map_err(store_error)),
+                    );
+                }
+            }
+            Err(refusal) => keep(Err(store_error(refusal))),
+        }
         match store.removals_unrecorded() {
             Ok(removed) => {
                 for ending in &removed {
@@ -917,6 +957,34 @@ impl InstalledApps {
         )
     }
 
+    fn record_renamed(&self, renamed: &RenamedPermissions) -> Result<(), AppsError> {
+        let operation_id = format!(
+            "store-upgrade-{}-permissions-{}-{}",
+            renamed.store_version,
+            renamed.app.as_str(),
+            renamed.install_id
+        );
+        let named = |names: &[String]| -> Vec<_> {
+            names
+                .iter()
+                .filter_map(|name| AppRight::named(name))
+                .collect()
+        };
+        let (requested_before, requested) = &renamed.requested;
+        let after = AppPermissions::stored(named(requested), &renamed.turned_off.1);
+        let spelled =
+            |rights: &[AppRight]| rights.iter().map(|each| each.as_str().to_owned()).collect();
+        self.record_upgrade(
+            &operation_id,
+            &renamed.app,
+            AppsEvent::PermissionsRenamed {
+                install_id: renamed.install_id.clone(),
+                requested: (requested_before.clone(), spelled(&after.requested)),
+                turned_off: (renamed.turned_off.0.clone(), spelled(&after.turned_off)),
+            },
+        )
+    }
+
     fn record_upgrade(
         &self,
         operation_id: &str,
@@ -938,7 +1006,7 @@ impl InstalledApps {
         )
     }
 
-    async fn settle_lowered(&self, app: &ExtensionAppId) -> Result<(), AppsError> {
+    async fn settle_upgrade(&self, app: &ExtensionAppId) -> Result<(), AppsError> {
         let lowered = self
             .with_store(|store| store.lowered_trust())
             .await?
@@ -949,6 +1017,19 @@ impl InstalledApps {
             }
             self.record_lowered(&lower)?;
             self.with_store(move |store| store.forget_lowered(&lower))
+                .await?
+                .map_err(store_error)?;
+        }
+        let renamed = self
+            .with_store(|store| store.renamed_permissions())
+            .await?
+            .map_err(store_error)?;
+        for rename in renamed {
+            if &rename.app != app {
+                continue;
+            }
+            self.record_renamed(&rename)?;
+            self.with_store(move |store| store.forget_renamed(&rename))
                 .await?
                 .map_err(store_error)?;
         }
@@ -1121,7 +1202,7 @@ impl InstalledApps {
         }
         let generation = setup.as_ref().map_or(0, |setup| setup.generation.get());
         let turned_off = setup.map(|setup| setup.turned_off).unwrap_or_default();
-        let accepted = AppPermissions::of(requested(&package), &turned_off).on();
+        let accepted = AppPermissions::stored(requested(&package), &turned_off).on();
         let [first, rest @ ..] = accepted.as_slice() else {
             return Err(AppsError::RequestsNothing);
         };
@@ -1177,7 +1258,7 @@ impl InstalledApps {
         self.with_store(move |store| {
             let setup = store.setup(&app)?.ok_or(StoreRefusal::NotInstalled)?;
             let manifest = store.manifest(&app)?.ok_or(StoreRefusal::NotInstalled)?;
-            Ok(AppPermissions::of(
+            Ok(AppPermissions::stored(
                 requested_of(&manifest),
                 &setup.turned_off,
             ))
@@ -1200,7 +1281,16 @@ impl InstalledApps {
         if !held.requested.contains(&permission) {
             return Err(AppsError::PermissionNotRequested);
         }
+        self.settle_upgrade(&app).await?;
         let before = !held.turned_off.contains(&permission);
+        let turned = held.turned(permission, on);
+        let also: Vec<_> = held
+            .requested
+            .iter()
+            .filter(|each| **each != permission)
+            .filter(|each| held.turned_off.contains(each) != turned.turned_off.contains(each))
+            .map(|each| each.as_str())
+            .collect();
         let operation_id = Uuid::new_v4().to_string();
         self.record(
             &operation_id,
@@ -1211,6 +1301,7 @@ impl InstalledApps {
                 permission: permission.as_str(),
                 before,
                 on,
+                also: also.clone(),
             },
         )?;
         let ended = self
@@ -1226,7 +1317,8 @@ impl InstalledApps {
         let changed = match ended {
             Ok(_) => {
                 let app = app.clone();
-                self.with_store(move |store| store.set_permission(&app, permission, on))
+                let turned_off = turned.turned_off;
+                self.with_store(move |store| store.set_turned_off(&app, &turned_off))
                     .await
                     .and_then(|outcome| outcome.map_err(store_error))
             }
@@ -1243,6 +1335,7 @@ impl InstalledApps {
                     permission: permission.as_str(),
                     before,
                     on,
+                    also,
                     reason: reason(error),
                     stored: false,
                 },
@@ -1259,10 +1352,11 @@ impl InstalledApps {
                 permission: permission.as_str(),
                 before,
                 on,
+                also,
                 generation: setup.generation.get(),
             },
         )?;
-        Ok(AppPermissions::of(held.requested, &setup.turned_off))
+        Ok(AppPermissions::stored(held.requested, &setup.turned_off))
     }
 
     pub async fn revoke_credentials(
@@ -1671,12 +1765,11 @@ impl InstalledApps {
             return Err(AppsError::Blocked);
         }
         let choice = SetupChoice {
-            turned_off: review
-                .requested_capabilities
-                .iter()
-                .copied()
-                .filter(|capability| choice.turned_off.contains(capability))
-                .collect(),
+            turned_off: AppPermissions::of(
+                review.requested_capabilities.clone(),
+                &choice.turned_off,
+            )
+            .turned_off,
             sidebar: choice.sidebar && review.asks_for_sidebar,
         };
         let app = verified.manifest().app_id().clone();
@@ -1694,7 +1787,7 @@ impl InstalledApps {
             let app = app.clone();
             self.with_store(move |store| store.load(&app)).await?
         };
-        self.settle_lowered(&app).await?;
+        self.settle_upgrade(&app).await?;
         let ending = self.ending(&app).await?;
         match held {
             Ok(Some(_)) if ending.is_some() => return Err(AppsError::AlreadyInstalled),
@@ -1863,7 +1956,7 @@ impl InstalledApps {
         .map_err(store_error)?
         .ok_or(AppsError::NotInstalled)?;
         self.admits(&app).await?;
-        self.settle_lowered(&app).await?;
+        self.settle_upgrade(&app).await?;
         let setup = {
             let app = app.clone();
             self.with_store(move |store| store.setup(&app)).await?
@@ -1918,16 +2011,13 @@ impl InstalledApps {
         }
         let widened = widens(&asks_of(&existing), &asks_of(&verified));
         let still_off =
-            AppPermissions::of(review.requested_capabilities.clone(), &setup.turned_off).turned_off;
+            AppPermissions::stored(review.requested_capabilities.clone(), &setup.turned_off)
+                .turned_off;
         let (approved_by, turned_off) = match approval {
             Some(approval) => (
                 UpdateApprover::Person,
-                review
-                    .requested_capabilities
-                    .iter()
-                    .copied()
-                    .filter(|capability| approval.turned_off.contains(capability))
-                    .collect(),
+                AppPermissions::of(review.requested_capabilities.clone(), &approval.turned_off)
+                    .turned_off,
             ),
             None => match decide(UpdateFacts {
                 installed: setup.trust,
@@ -2169,7 +2259,7 @@ impl InstalledApps {
         removed: &mut Vec<String>,
     ) -> Result<(), AppsError> {
         let app_id = app.as_str().to_owned();
-        let lowered = self.settle_lowered(&app).await;
+        let lowered = self.settle_upgrade(&app).await;
         if let Some(owed) = self.ending(&app).await?.filter(|ending| ending.removed) {
             let asked = caller.asking(request_id);
             let same = same_request(&owed.by, &asked) && cause_of(&owed) == *cause;
@@ -2807,8 +2897,6 @@ pub fn step_name(step: SetupStep) -> &'static str {
         SetupStep::Live => "live",
     }
 }
-
-/// A capability's wire name.
 
 /// The key the gateway revokes a credential under when its issued record was
 /// lost: a digest of the issue's request id, so no request id a client sends

@@ -97,7 +97,7 @@ impl InstalledApps {
             return Ok(Vec::new());
         };
         let turned_off = setup.map(|setup| setup.turned_off).unwrap_or_default();
-        Ok(AppPermissions::of(requested_of(&manifest), &turned_off).on())
+        Ok(AppPermissions::stored(requested_of(&manifest), &turned_off).on())
     }
 
     async fn with_records<T: Send + 'static>(

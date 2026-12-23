@@ -755,8 +755,6 @@ fn issued_result(
     }
 }
 
-/// A capability as the wire names it.
-
 fn decode<T: DeserializeOwned>(frame: &RequestFrame) -> Option<T> {
     serde_json::from_value(frame.params.clone()).ok()
 }

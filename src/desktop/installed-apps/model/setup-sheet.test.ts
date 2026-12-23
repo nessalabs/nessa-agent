@@ -1,9 +1,17 @@
-import type { AppRight, AppDesktopRequest, AppSetupView, AppTrust } from "@nessa/client"
+import {
+  appRightsIncluded,
+  type AppDesktopRequest,
+  type AppRight,
+  type AppSetupView,
+  type AppTrust,
+} from "@nessa/client"
 import { describe, expect, expectTypeOf, it } from "vitest"
 import { checkReachable, reachableStates } from "../../model/check-reachable"
 import {
   closedSheet,
   FOLD_AFTER,
+  askFacts,
+  groupWords,
   namedAsk,
   offBeforeUpdate,
   trustWords,
@@ -115,6 +123,17 @@ describe("setup sheet", () => {
       step: sheetReducer,
       key: (state) => JSON.stringify({ ...state, seq: 0 }),
       invariants: [
+        {
+          name: "no right is on while one it gives is off",
+          check: (state) =>
+            state.kind !== "open" ||
+            Object.entries(appRightsIncluded).every(
+              ([name, gives]) =>
+                !state.asks.includes(name as GatewayAsk) ||
+                state.off.includes(name as GatewayAsk) ||
+                !gives.some((given) => state.off.includes(given)),
+            ),
+        },
         {
           name: "only what the app asks for is off",
           check: (state) =>
@@ -341,7 +360,7 @@ describe("full chat access", () => {
       name: "chats.change.everywhere",
       on: true,
     })
-    expect(setupAnswer(allowed)?.turnedOff).toEqual(["chats.read.everywhere"])
+    expect(setupAnswer(allowed)?.turnedOff).toEqual([])
 
     const update = (added: readonly GatewayAsk[]) =>
       setupAnswer(
@@ -360,6 +379,54 @@ describe("full chat access", () => {
       "chats.change.everywhere",
     ])
     expect(update([])).toEqual([])
+  })
+})
+
+describe("rights by group", () => {
+  it("[APPRIGHT-004|unit|everywhere-critical] makes every right that reaches everywhere critical and off at first, and no other", () => {
+    for (const name of Object.keys(appRightsIncluded) as AppRight[]) {
+      const everywhere = name.endsWith(".everywhere")
+      const facts = askFacts(name)
+      expect([name, facts.critical, facts.startsOff === true]).toEqual([
+        name,
+        everywhere,
+        everywhere,
+      ])
+    }
+  })
+
+  it("[APPRIGHT-004|unit|switches-agree] turns off what gives the right, and on what the right gives", () => {
+    const opened = sheetReducer(closedSheet, {
+      type: "openUpdate",
+      seq: 1,
+      appId: "notes",
+      digest: "e",
+      capabilities: ["chats.read", "chats.change", "chats.change.everywhere"],
+      desktop: [],
+      off: [],
+      trust: "local",
+    })
+    const unread = sheetReducer(opened, { type: "turn", name: "chats.read", on: false })
+    expect(setupAnswer(unread)?.turnedOff).toEqual([
+      "chats.read",
+      "chats.change",
+      "chats.change.everywhere",
+    ])
+    const changing = sheetReducer(unread, {
+      type: "turn",
+      name: "chats.change",
+      on: true,
+    })
+    expect(setupAnswer(changing)?.turnedOff).toEqual(["chats.change.everywhere"])
+  })
+
+  it("[APPRIGHT-004|unit|said-once] says a group's widest right and not what it includes", () => {
+    const lines = (["chats.read", "chats.change"] as const).map((name) => ({
+      name,
+      facts: askFacts(name),
+    }))
+    expect(groupWords(lines)).toBe("Read, start and message its own chats")
+    expect(groupWords(lines.slice(0, 1))).toBe("Read its own chats")
   })
 })
 

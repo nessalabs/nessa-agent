@@ -1,3 +1,5 @@
+import { appRightsIncluded } from "@nessa/client"
+
 export type Trust = "nessa" | "team" | "local" | "blocked"
 
 export type GatewayAsk =
@@ -77,7 +79,9 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     "It can read, start, message and stop any chat, even one whose agent has full access to this computer",
   ),
   "issues.read.everywhere": everywhere("Read issues in all your projects"),
-  "issues.change.everywhere": everywhere("Read and open issues in all your projects"),
+  "issues.change.everywhere": everywhere(
+    "Read issues in all your projects and open new ones",
+  ),
 }
 
 const COMPUTER_ASKS: Readonly<Record<ComputerAsk, AskFacts>> = {
@@ -118,6 +122,41 @@ export function askFacts(name: AskName): AskFacts {
 
 function startsOff(name: AskName): boolean {
   return askFacts(name).startsOff === true
+}
+
+function given(name: AskName): readonly AskName[] {
+  return gatewayAsk(name) ? appRightsIncluded[name] : [name]
+}
+
+export function offWith<Name extends AskName>(
+  asks: readonly Name[],
+  off: readonly AskName[],
+): Name[] {
+  return asks.filter((ask) => given(ask).some((name) => off.includes(name)))
+}
+
+export function offAfter<Name extends AskName>(
+  asks: readonly Name[],
+  off: readonly Name[],
+  name: Name,
+  on: boolean,
+): Name[] {
+  return offWith(
+    asks,
+    on ? off.filter((each) => !given(name).includes(each)) : [...off, name],
+  )
+}
+
+export function groupWords(lines: readonly AskLine[]): string {
+  return lines
+    .filter(
+      ({ name }) =>
+        !lines.some((other) => other.name !== name && given(other.name).includes(name)),
+    )
+    .map(({ facts: { label } }, at) =>
+      at === 0 ? label : label.charAt(0).toLowerCase() + label.slice(1),
+    )
+    .join(", ")
 }
 
 export interface NamedAsk {
@@ -270,7 +309,7 @@ export function sheetReducer(state: SheetState, event: SheetEvent): SheetState {
         digest: event.digest,
         asks,
         unknown,
-        off: asks.filter(startsOff),
+        off: offWith(asks, asks.filter(startsOff)),
         place: event.place,
         placeOn: event.place !== undefined,
         trust: event.trust,
@@ -282,13 +321,15 @@ export function sheetReducer(state: SheetState, event: SheetEvent): SheetState {
       return {
         ...opened,
         purpose: "update",
-        off: opened.asks.filter((name) => event.off.includes(name)),
+        off: offWith(
+          opened.asks,
+          opened.asks.filter((name) => event.off.includes(name)),
+        ),
       }
     }
     case "turn": {
       if (state.kind !== "open" || !state.asks.includes(event.name)) return state
-      const off = state.off.filter((name) => name !== event.name)
-      return { ...state, off: event.on ? off : [...off, event.name] }
+      return { ...state, off: offAfter(state.asks, state.off, event.name, event.on) }
     }
     case "turnGroup":
       return event.names.reduce(

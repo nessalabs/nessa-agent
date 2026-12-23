@@ -198,4 +198,38 @@ impl AppRight {
             Self::WorkspaceChange => AppRightReach::Own,
         }
     }
+
+    /// Every right this one gives, itself among them: to change is to read,
+    /// and everywhere is the app's own too.
+    pub const fn included(self) -> &'static [Self] {
+        match self {
+            Self::ChatsRead => &[Self::ChatsRead],
+            Self::ChatsChange => &[Self::ChatsRead, Self::ChatsChange],
+            Self::ChatsReadEverywhere => &[Self::ChatsRead, Self::ChatsReadEverywhere],
+            Self::ChatsChangeEverywhere => &[
+                Self::ChatsRead,
+                Self::ChatsChange,
+                Self::ChatsReadEverywhere,
+                Self::ChatsChangeEverywhere,
+            ],
+            Self::IssuesRead => &[Self::IssuesRead],
+            Self::IssuesChange => &[Self::IssuesRead, Self::IssuesChange],
+            Self::IssuesReadEverywhere => &[Self::IssuesRead, Self::IssuesReadEverywhere],
+            Self::IssuesChangeEverywhere => &[
+                Self::IssuesRead,
+                Self::IssuesChange,
+                Self::IssuesReadEverywhere,
+                Self::IssuesChangeEverywhere,
+            ],
+            Self::ArtifactsChange => &[Self::ArtifactsChange],
+            Self::RecordsRead => &[Self::RecordsRead],
+            Self::RecordsChange => &[Self::RecordsRead, Self::RecordsChange],
+            Self::WorkspaceChange => &[Self::WorkspaceChange],
+        }
+    }
+
+    /// Whether holding this right gives `other`.
+    pub fn includes(self, other: Self) -> bool {
+        self.included().contains(&other)
+    }
 }
