@@ -17,6 +17,7 @@ import {
   UnreadablePartLine,
   type MessageContent,
   type OpenedImage,
+  nudgeList,
 } from "../../../../conversation"
 import { openView, sendMessage } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
@@ -45,7 +46,6 @@ import {
 import { reportVerb, threadReportOf } from "../../model/thread-report"
 import { appName } from "../../../installed-apps/model/app-name"
 import { openingOf } from "../../model/long-message"
-import { nudgeList } from "../../model/named-file-nudge"
 import { retryCaptionText, saidUnderMessage, type RetryCaption } from "../../model/retry"
 import { ChatPill } from "./chat-pill"
 import {

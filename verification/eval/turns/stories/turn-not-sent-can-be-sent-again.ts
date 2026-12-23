@@ -1,9 +1,13 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, story } from "../../src/index.ts"
 import { openChat } from "../pages/chat.ts"
-import { STEP_MS, replyText, seedConversation, waitForTurn } from "../turns.ts"
-
-const OVERLOADED = "Provider overloaded (529). Try again shortly."
+import {
+  STEP_MS,
+  leaveUnsent,
+  replyText,
+  seedConversation,
+  waitForTurn,
+} from "../turns.ts"
 
 export default story(
   {
@@ -22,49 +26,7 @@ export default story(
       "seed not-sent conversation",
       abort,
     )
-    const send = (text: string) =>
-      client.conversation.submit(client.conversation.prepare(conversationId, text))
-    const messageOf = async (text: string) => {
-      const view = await client.conversation.read(conversationId)
-      return view.messages.find((each) => each.userText === text)
-    }
-
-    const failing = "message that fails while another waits"
-    const waiting = "message waiting behind the failure"
-    const next = "message that goes past them both"
-    await codex.queueTurn({
-      steps: [
-        { do: "pause", ms: 2_500 },
-        { do: "fail", message: OVERLOADED },
-      ],
-    })
-    await send(failing)
-    await waitFor(
-      () => messageOf(failing),
-      (message) => message?.status === "running",
-      abort,
-      "the first message to run",
-    )
-    await send(waiting)
-    await waitFor(
-      () => messageOf(waiting),
-      (message) => message?.status === "cancelled" && message.retryOwed === true,
-      abort,
-      "the waiting message to be owed after the failure ahead of it",
-    )
-    const nextReply = "Answered the newer message."
-    await codex.queueTurn({
-      steps: [{ do: "text", chunks: [nextReply] }, { do: "end" }],
-    })
-    await send(next)
-    const left = await waitFor(
-      () => messageOf(waiting),
-      (message) => message?.notSent === true,
-      abort,
-      "the message left behind to read as not sent",
-    )
-    assert.equal(left?.retryOwed, undefined)
-    assert.equal((await messageOf(failing))?.notSent, undefined)
+    const { waiting, nextReply } = await leaveUnsent(client, codex, conversationId, abort)
 
     const window = await people.owner.window("chromium")
     try {

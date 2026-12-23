@@ -25,6 +25,8 @@ export {
   type SubmissionDiagnostic,
 } from "./types"
 
+export { nudgeList, nudgeNames } from "./named-file-nudge"
+export { wordsAlone } from "./words-alone"
 export {
   contentText,
   referencedContent,

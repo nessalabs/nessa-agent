@@ -1,8 +1,9 @@
 import {
-  NessaRpcError,
-  type ChangesApi,
+  fromBase64,
+  refusalCode,
   type ChangesFileResult,
   type ChangesReadResult,
+  type ClientGroups,
 } from "@nessa/client/internal"
 import type { ChangesSource } from "../../application/ports"
 import type {
@@ -15,53 +16,51 @@ import type {
 } from "../../model/changes"
 import { parseQualifiedId } from "../../model/gateway-id"
 
-export interface ChangesClient {
-  readonly changes: Pick<ChangesApi, "read" | "file" | "guideRead">
+export type ChangesCalls = {
+  readonly sessions: Pick<
+    ClientGroups["sessions"],
+    "listChanges" | "readChangeFile" | "getChangeGuide"
+  >
 }
 
 export const rangeBytes = 32_768
 
-export function asChangesClient(client: object): ChangesClient {
-  const candidate = client as Partial<ChangesClient>
-  if (candidate.changes === undefined)
-    throw new Error("This gateway cannot read a chat's changes.")
-  return candidate as ChangesClient
-}
-
 export function changesGateway(
-  client: (gatewayId: string) => Promise<ChangesClient>,
+  connected: (gatewayId: string) => Promise<ChangesCalls>,
 ): ChangesSource {
   const reach = async (sessionId: string) => {
     const { gatewayId, rawId } = parseQualifiedId(sessionId)
-    return { changes: (await client(gatewayId)).changes, conversationId: rawId }
+    return { sessions: (await connected(gatewayId)).sessions, conversationId: rawId }
   }
   return {
     async read(sessionId) {
-      const { changes, conversationId } = await reach(sessionId)
-      return refused(() => readListing(changes, conversationId))
+      const { sessions, conversationId } = await reach(sessionId)
+      return refused(() => readListing(sessions, conversationId))
     },
     async file(sessionId, version, file, side) {
-      const { changes, conversationId } = await reach(sessionId)
-      return refused(() => readSide(changes, conversationId, version, file, side))
+      const { sessions, conversationId } = await reach(sessionId)
+      return refused(() => readSide(sessions, conversationId, version, file, side))
     },
     async guide(sessionId) {
-      const { changes, conversationId } = await reach(sessionId)
-      return refused(async () => guideFrom(await changes.guideRead({ conversationId })))
+      const { sessions, conversationId } = await reach(sessionId)
+      return refused(async () =>
+        guideFrom(await sessions.getChangeGuide({ conversationId })),
+      )
     },
   }
 }
 
 async function readListing(
-  changes: ChangesClient["changes"],
+  sessions: ChangesCalls["sessions"],
   conversationId: string,
 ): Promise<ReadAnswer> {
-  const first = await changes.read({ conversationId })
+  const first = await sessions.listChanges({ conversationId })
   if (first.state !== "ready") return { state: first.state }
   const head = readyPage(first)
   const files: ChangedFile[] = [...head.files]
   let next = first.next
   while (next !== undefined) {
-    const page = await changes.read({
+    const page = await sessions.listChanges({
       conversationId,
       page: { version: head.version, offset: next },
     })
@@ -95,7 +94,7 @@ function readyPage(page: ChangesReadResult) {
 }
 
 async function readSide(
-  changes: ChangesClient["changes"],
+  sessions: ChangesCalls["sessions"],
   conversationId: string,
   version: string,
   file: ChangedFile,
@@ -104,7 +103,7 @@ async function readSide(
   const chunks: Uint8Array[] = []
   let offset = 0
   for (;;) {
-    const range = await changes.file({
+    const range = await sessions.readChangeFile({
       conversationId,
       version,
       path: file.path,
@@ -157,13 +156,6 @@ function textOf(chunks: readonly Uint8Array[]): SideAnswer {
   }
 }
 
-function fromBase64(data: string): Uint8Array {
-  const raw = atob(data)
-  const bytes = new Uint8Array(raw.length)
-  for (let index = 0; index < raw.length; index += 1) bytes[index] = raw.charCodeAt(index)
-  return bytes
-}
-
 function guideFrom(answer: {
   root?: string
   guide?: ChangeGuide
@@ -181,7 +173,7 @@ async function refused<T>(read: () => Promise<T>): Promise<T> {
   try {
     return await read()
   } catch (error) {
-    if (error instanceof NessaRpcError && error.code === "changes_git_unavailable")
+    if (refusalCode(error) === "changes_git_unavailable")
       throw new Error("Git 2.44 or newer is not installed where this chat's folder is.", {
         cause: error,
       })

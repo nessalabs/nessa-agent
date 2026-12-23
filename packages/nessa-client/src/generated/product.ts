@@ -6795,69 +6795,31 @@ export interface ConversationSubscriptionEnded {
   /** Where a view subscription resumes from: the cursor of the last view frame written or, when none was, the after it was opened with. Absent for a list, and for a view subscription opened without after that wrote no frame. */
   lastDelivered?: ConversationViewCursor
 }
-/** Where in this receiver's grant log a frame was read. */
-export interface GrantStreamCursor {
-  /** This receiver's grant log incarnation. A different one replaces the set. The empty log's incarnation is none. */
-  incarnation: string
-  /** Decimal position in this receiver's grant log. Compare positions only within one incarnation. */
-  position: string
+/** Follow what is shared with this paired gateway. A fresh start has each session shared with it now; then each grant that is given, changed or taken away. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface GrantsFollowParams {
+  followId: FollowId
+  /** The place of the last change taken. Without it, or when it no longer counts, the follow begins with a fresh start. */
+  after?: FollowPlace
 }
-/** Follow this receiver's grants. The reply comes after the first read, then grants.changed until grants.subscriptionEnded or grants.unsubscribe. One per connection. */
-export interface GrantsSubscribeParams {
-  /** The cursor of the last complete grant frame this client applied. No record behind it in the same incarnation is sent. */
-  after?: GrantStreamCursor
-  /** Ask whether this native gateway offers desktop LivePage to this enrolled peer. Absent preserves the ordinary subscription reply. */
-  requestLivePage?: boolean
-}
-/** The admitted grant subscription on this connection. */
-export interface GrantsSubscribeResult {
-  subscriptionId: ConversationSubscriptionId
-  /** When requested, whether the authenticated native peer can attempt desktop LivePage. The selected record binding still requires its own current admission. */
-  livePage?: boolean
-}
-/** Continue one incomplete grant snapshot. A grant change since that snapshot replaces it. */
-export interface GrantsPageParams {
-  subscriptionId: ConversationSubscriptionId
-  /** The snapshot the incomplete frame named. */
-  snapshotId: string
-  /** The same after the subscription was opened with. An incomplete frame does not advance it. */
-  after?: GrantStreamCursor
-}
-/** Stop the grant subscription on this connection. A frame already being written may arrive before the reply; none arrives after it. */
-export interface GrantsUnsubscribeParams {
-  subscriptionId: ConversationSubscriptionId
-}
-/** One grant commit for this receiver: added, revoked, or its epoch changed. */
-export interface GrantFrameEntry {
-  conversationId: string
-  /** True when this commit removed the grant. A tombstone. The stored capabilities are absent. */
-  absent: boolean
-  /** The capabilities that commit stored. Absent on a tombstone. */
-  capabilities?: "read" | "comment" | "use"
+/** A grant as it is stored. */
+export interface GrantHeld {
+  /** What the grant allows. */
+  capabilities: "read" | "read+comment" | "read+comment+drive"
   /** The grant epoch that commit stored. */
-  policyRevision?: string
+  policyRevision: string
 }
-/** This receiver's grant commits since after, or a replacement of the set. Apply a complete frame. Stage an incomplete one. */
-export interface GrantsChanged {
-  subscriptionId: ConversationSubscriptionId
-  cursor: GrantStreamCursor
-  /** False when this frame is a prefix cut on a grant boundary. It does not advance after. */
-  complete: boolean
-  /** True when this frame, with the pages of its snapshot, replaces the set. False when it continues the log. */
-  replaces: boolean
-  /** Set on an incomplete frame. grants.page names it, with the same after. */
-  snapshotId?: string
-  /** The commits in this frame, in log order. A complete snapshot's pages together are the set. */
-  grants: GrantFrameEntry[]
+/** One session whose grant to this gateway was given, changed or taken away. */
+export interface GrantFollowed {
+  conversationId: string
+  /** The grant as it stands. Absent when it was taken away. */
+  grant?: GrantHeld
 }
-/** Refusals of subscribe and unsubscribe beside the conversation error codes a refused first read carries. subscription_capacity: the connection's published limit is full. subscription_duplicate: this connection already follows that target. unknown_subscription: no such live subscription on this connection. cursor_ahead: after names a position past the stored history. incarnation_changed: after names another grant-log incarnation. grant_log_floor: after is older than the oldest retained grant-log record. */
+/** Refusals of subscribe and unsubscribe beside the conversation error codes a refused first read carries. subscription_capacity: the connection's published limit is full. subscription_duplicate: this connection already follows that target. unknown_subscription: no such live subscription on this connection. cursor_ahead: after names a position past the stored history. */
 export const ConversationSubscriptionErrorCode = {
   SubscriptionCapacity: "subscription_capacity",
   SubscriptionDuplicate: "subscription_duplicate",
   UnknownSubscription: "unknown_subscription",
   CursorAhead: "cursor_ahead",
-  IncarnationChanged: "incarnation_changed",
-  GrantLogFloor: "grant_log_floor",
 } as const
 export type ConversationSubscriptionErrorCode =
   (typeof ConversationSubscriptionErrorCode)[keyof typeof ConversationSubscriptionErrorCode]
@@ -12638,7 +12600,6 @@ export const nessaRelay = "relay.nessalabs.ai:443" as const
 export const subscriptionLimits = {
   conversationTargets: 8,
   listTargets: 2,
-  grantTargets: 1,
   deliveryTimeoutMs: 10000,
 } as const
 export const conversationSubscriptionIdPattern = "^[1-9][0-9]{0,19}$" as const
@@ -12706,7 +12667,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 456,
+  maxReadyMethods: 454,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -13123,9 +13084,7 @@ export const ProductMethod = {
   RemoteAdd: "remote.add",
   RemoteRemove: "remote.remove",
   RemoteCredential: "remote.credential",
-  GrantsSubscribe: "grants.subscribe",
-  GrantsPage: "grants.page",
-  GrantsUnsubscribe: "grants.unsubscribe",
+  GrantsFollow: "grants.follow",
   ConversationSubscribe: "conversation.subscribe",
   ConversationSubscribeList: "conversation.subscribeList",
   ConversationUnsubscribe: "conversation.unsubscribe",
@@ -13413,8 +13372,6 @@ export const ProductEvent = {
   FollowsChanged: "follows.changed",
   FollowsEnded: "follows.ended",
   ConversationSubscriptionEnded: "conversation.subscriptionEnded",
-  GrantsChanged: "grants.changed",
-  GrantsSubscriptionEnded: "grants.subscriptionEnded",
   PermissionReviewWaiting: "permission.reviewWaiting",
   PairingWaiting: "pairing.waiting",
   WorkspaceCommand: "workspace.command",
@@ -13738,9 +13695,7 @@ export const productReadyMethods = [
   "remote.add",
   "remote.remove",
   "remote.credential",
-  "grants.subscribe",
-  "grants.page",
-  "grants.unsubscribe",
+  "grants.follow",
   "conversation.subscribe",
   "conversation.subscribeList",
   "conversation.unsubscribe",
@@ -14198,9 +14153,7 @@ export const productMethodGrants = {
   "remote.add": "credential.manage",
   "remote.remove": "credential.manage",
   "remote.credential": "credential.manage",
-  "grants.subscribe": "sharing.read",
-  "grants.page": "sharing.read",
-  "grants.unsubscribe": "sharing.read",
+  "grants.follow": "sharing.read",
   "conversation.subscribe": "sessions.read",
   "conversation.subscribeList": "sessions.read",
   "conversation.unsubscribe": "sessions.read",
