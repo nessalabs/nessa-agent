@@ -192,6 +192,7 @@ mod context_drops;
 pub use context_drops::{audit_context_drops, ContextDropReports};
 
 mod evidence_record;
+mod execution_facts;
 mod file_link_audit;
 pub use file_link_audit::DurableConversationFileLinkAudit;
 mod named_file_nudge_audit;

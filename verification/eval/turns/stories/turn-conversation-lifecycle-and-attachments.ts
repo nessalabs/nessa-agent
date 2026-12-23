@@ -11,17 +11,21 @@ const TINY_PNG = Buffer.from(
 )
 
 type Line = {
+  readonly run: string
   readonly event: string
   readonly by?: string
-  readonly details?: { readonly conversation?: string }
+  readonly details?: { readonly conversation?: string; readonly answer?: string }
 }
 
-function attachmentEvents(namespace: string): Line[] {
+function events(namespace: string): Line[] {
   return readFileSync(join(namespace, "logs", "runs.log"), "utf8")
     .trimEnd()
     .split("\n")
     .map((line) => JSON.parse(line) as Line)
-    .filter(({ event }) => event.startsWith("attachment."))
+}
+
+function attachmentEvents(namespace: string): Line[] {
+  return events(namespace).filter(({ event }) => event.startsWith("attachment."))
 }
 
 export default story(
@@ -132,6 +136,26 @@ export default story(
       [
         ["attachment.upload_allowed", "attachment.begin", conversationId],
         ["attachment.stored", "attachment.upload", conversationId],
+      ],
+    )
+
+    const toldOfTurn = await waitFor(
+      () => {
+        const all = events(world.server.namespace)
+        const run = all.find(({ event }) => event === "ask.answered")?.run
+        return all.filter((line) => line.run === run)
+      },
+      (lines) => lines.some(({ event }) => event === "turn.finished"),
+      abort,
+      "the answered ask to be in the records of its turn",
+    )
+    assert.deepEqual(
+      toldOfTurn.map(({ event, details }) => [event, details?.answer]),
+      [
+        ["turn.admitted", undefined],
+        ["ask.answered", "allow"],
+        ["ask.answer_given", "allow"],
+        ["turn.finished", undefined],
       ],
     )
 
