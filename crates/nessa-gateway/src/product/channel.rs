@@ -22,8 +22,8 @@
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::conversation::application::{
-    ChannelError, ChannelListing, ConversationCaller, CopyRefusal, DefaultChannel, FolderRefusal,
-    PlacedChannel, SeedChunk, SeedState, TransferredWork,
+    ChannelError, ChannelListing, CopyRefusal, DefaultChannel, FolderRefusal, PlacedChannel,
+    SeedChunk, SeedState, TransferredWork,
 };
 use crate::conversation::domain::{
     Channel, ChannelDefaults, ChannelId, ChannelName, ChannelNotes, ChannelPath, ChannelPlace,
@@ -65,6 +65,11 @@ pub(super) async fn dispatch(
             ChannelErrorCode::ConversationsNotConfigured.as_str(),
         );
     };
+    let whose =
+        match service.catalogue_owner(&super::conversation::caller(session, frame.id.clone())) {
+            Ok(owner) => owner,
+            Err(error) => return refused(&frame.id, error.into()),
+        };
     match frame.method.as_str() {
         "channel.create" => {
             let Ok(params) = serde_json::from_value::<ChannelCreateParams>(frame.params) else {
@@ -84,7 +89,7 @@ pub(super) async fn dispatch(
                 return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
             }
             let caller = super::conversation::caller(session, params.request_id.clone());
-            let Some(owner) = requested_owner(&caller, params.owner.as_ref()) else {
+            let Some(owner) = requested_owner(&whose, params.owner.as_ref()) else {
                 return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
             };
             let _held = match give_hold(state, session, &owner).await {
@@ -143,7 +148,7 @@ pub(super) async fn dispatch(
             else {
                 return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
             };
-            let Some(to) = requested_owner(&caller, Some(&params.to)) else {
+            let Some(to) = requested_owner(&whose, Some(&params.to)) else {
                 return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
             };
             let profile = match params.profile_id.as_deref().map(ProfileId::new) {
@@ -197,7 +202,7 @@ pub(super) async fn dispatch(
                 }
                 Ok(listing) => success(
                     &frame.id,
-                    &fitted(listed(listing, after.as_ref(), &caller.owner()), &frame.id),
+                    &fitted(listed(listing, after.as_ref(), &whose), &frame.id),
                 ),
                 Err(error) => refused(&frame.id, error),
             }
@@ -218,7 +223,7 @@ pub(super) async fn dispatch(
                 service
                     .set_default_coordinator(&caller, params.on)
                     .await
-                    .map(|default| wire_default(&default, &caller.owner()))
+                    .map(|default| wire_default(&default, &whose))
             } else {
                 match service
                     .set_channel_coordinator(&caller, &channel, params.on)
@@ -291,7 +296,7 @@ pub(super) async fn dispatch(
                 Ok(PlacedChannel::Default(default)) => success(
                     &frame.id,
                     &ChannelSetHomeResult {
-                        channel: wire_default(&default, &caller.owner()),
+                        channel: wire_default(&default, &whose),
                     },
                 ),
                 Ok(PlacedChannel::Made(channel, place)) => success(
@@ -616,16 +621,16 @@ fn fitted(mut list: ChannelListResult, request_id: &str) -> ChannelListResult {
 
 /// The owner a request names, in the caller's organization; omitted is the
 /// caller. `None` for an id no owner can have.
-fn requested_owner(caller: &ConversationCaller, wire: Option<&WorkOwner>) -> Option<Owner> {
+fn requested_owner(whose: &Owner, wire: Option<&WorkOwner>) -> Option<Owner> {
     let Some(wire) = wire else {
-        return Some(caller.owner());
+        return Some(whose.clone());
     };
     let subject = match wire.kind.as_str() {
         "person" => OwnerRef::Person(PrincipalId::new(wire.id.clone()).ok()?),
         "group" => OwnerRef::Group(GroupId::new(wire.id.clone()).ok()?),
         _ => return None,
     };
-    Some(Owner::new(caller.organization_id.clone(), subject))
+    Some(Owner::new(whose.organization().clone(), subject))
 }
 
 fn wire_owner(owner: &Owner) -> WorkOwner {

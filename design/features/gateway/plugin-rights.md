@@ -21,7 +21,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 
 | Part | Values | Means |
 | --- | --- | --- |
-| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `usage`, `agents` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it, what is on screen, and how it is arranged. `usage` is tokens, spend and cost limits. |
+| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `devices`, `usage`, `agents`, `projects` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it, what is on screen, and how it is arranged. `devices` is the computers and cloud boxes Nessa runs on. `usage` is tokens, spend and cost limits. `agents` is which agents and models there are, and how each one runs. `projects` is a project's folder, notes, rules and settings, and what changed in its files. |
 | Access | `read`, `change` | To change includes to read. |
 | Reach | none, or `everywhere` | None is the plugin's own: its project, its chats, its records. `everywhere` is everything of the person's, and includes its own. |
 
@@ -104,6 +104,11 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   chat's pane needs that chat to be one the plugin may read, and the window to
   list it: one in a project the person sees, with a message in it. The change
   takes the path an agent's does, and its record names the plugin and the person it acts for.
+- `devices` is the computers Nessa runs on and reaches: this one, those added over
+  SSH, and cloud boxes. What hands over or takes a credential stays closed:
+  making a cloud box or asking for one again, adding a computer, reading its
+  credential, pairing a phone and setting up a cloud account. Draining the server
+  stays closed too, since a plugin that left it drained would stop all work.
 - Setting a cost limit is `usage.change`, not organization policy: it is part of
   the same page in Settings, and the person who may allow it is an admin. The
   limit is kept as set by the plugin's own principal.
@@ -122,6 +127,32 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   programs, and the names of credential variables set in the shell, never a
   value. Reading the status can start the sign-in checks it starts for the
   window.
+- A plugin's own project is the one its setup made (PLUGIN-009), for as long as
+  it is the person's: once they move it to a team, the plugin reaches it no more.
+  With `projects.read` it lists that project alone, and reads its icon, its rules
+  and what changed in its files; a chat it started outside that project is not in
+  it. With `projects.change` it also changes that project's settings, copies its
+  folder, and keeps the guide to a change. `projects.read.everywhere` and
+  `projects.change.everywhere` are the same for every project of the person's,
+  the default one included. Projects a team owns are not reached.
+- Making a project is `projects.change.everywhere`: a new project is the
+  person's, never the plugin's, and its folder may be any on this computer, which
+  it can then copy. Its instructions reach agents as the person's own. The card says all
+  three. A plugin cannot connect a tracker while making one, since that uses the
+  person's connected accounts, and making one at full access also needs
+  `chats.change.everywhere`, as a chat does.
+- What a plugin makes or copies is kept in the settings audit under its own name,
+  before and after, since the project itself names only the person. Its request
+  ids are its own, so one never answers for the person's or another plugin's.
+- Moving a project to another owner, choosing the machine it runs on
+  (`channel.setHome`), filling a copy made on another machine
+  (`channel.folderSeed`), and confirming a rule for the person have no right. A
+  plugin names no environment anywhere else either.
+- There is no limit on how many projects one plugin makes, only the person's own
+  of 1000.
+- Whose project it is, and the right it takes, are both asked of the conversation
+  policy (`ownership.cedar`) too, so a call that got past the first check with
+  the smaller reach is still refused there.
 - The permission to use the person's GitHub sign-in is gone. No method ever
   read it.
 - Installed plugins keep what they have. The store rewrites each manifest and
@@ -234,6 +265,13 @@ authorizes by, so it is never handed to that one.
   was tried and found invalid among them. Looking for the programs again stores
   nothing and has no record. No right opens an agent's accounts or keys.
   Required scenarios: read-changes-nothing, change-named-in-audit, change-is-critical, accounts-stay-closed
+- **APPRIGHT-012**: A plugin with `projects.read` lists and reads its own project
+  and no other, and changes none. With `projects.change` it changes its own. With
+  `everywhere` it does the same for each project of the person's, and never for
+  a team's or another person's. A project it makes belongs to the person. A
+  change that is refused is journaled with the project it named, and one that is
+  made is in the settings audit as the plugin's. Its reach ends with its credential.
+  Required scenarios: own-is-not-everywhere, read-changes-nothing, made-for-the-person, team-stays-closed, refusal-journaled, recorded-as-the-plugin, reach-ends-with-the-credential
 - **APPRIGHT-014**: A plugin with `workspace.read.everywhere` reads what each of its
   person's open windows shows, and changes nothing there. One with
   `workspace.change.everywhere` also arranges a window and closes a pane, recorded
@@ -242,6 +280,14 @@ authorizes by, so it is never handed to that one.
   windows do not fit one message, the newest that fit are listed and the answer
   says it is not complete.
   Required scenarios: window-read-back, only-its-persons-window, plugin-arranges-window, list-cut-short
+- **APPRIGHT-015**: A plugin with `devices.read.everywhere` reads this computer, the
+  person's other computers and cloud boxes, and how much is running, and changes
+  none of them. One with `devices.change.everywhere` also wakes, stops, renames
+  and deletes a cloud box, chooses the cloud, and forgets a computer, each
+  recorded under the plugin's own principal, and a refused one is journaled with
+  the computer or box it named. No method that takes or answers a
+  credential has a right.
+  Required scenarios: devices-read-changes-nothing, computer-forgotten-by-plugin, no-credential-method-open
 
 ## Verification
 
@@ -291,6 +337,14 @@ authorizes by, so it is never handed to that one.
   `spec_appright_001_*` there; `setup-sheet.test.ts` (change-is-critical); and
   eval story `verification/eval/desktop/stories/app-agents.ts` over a running
   gateway.
+- APPRIGHT-012: `spec_appright_012_*` in
+  `crates/nessa-conversation/tests/conversation/app_projects.rs` (every project
+  action against every right, whose project it is, and the service),
+  `crates/nessa-gateway/tests/product/app_session.rs` and
+  `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
+  (made-for-the-person, refusal-journaled); `setup-sheet.test.ts` (the cards);
+  and eval story `verification/eval/desktop/stories/app-projects.ts` over a
+  running gateway.
 - APPRIGHT-014: `spec_appright_014_*` in
   `crates/nessa-conversation/tests/conversation/app_chats.rs` (every right, and
   another person's window: only-its-persons-window) and
@@ -298,3 +352,9 @@ authorizes by, so it is never handed to that one.
   list-cut-short), and eval
   story `verification/eval/desktop/stories/app-right-window.ts`
   (plugin-arranges-window).
+- APPRIGHT-015: `spec_appright_015_*` in
+  `crates/nessa-gateway/tests/product/app_session.rs` (no-credential-method-open)
+  and `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
+  (devices-read-changes-nothing, computer-forgotten-by-plugin), and eval story
+  `verification/eval/desktop/stories/app-right-devices.ts` over a running gateway
+  (devices-read-changes-nothing).

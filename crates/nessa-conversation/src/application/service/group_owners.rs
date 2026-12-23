@@ -29,7 +29,7 @@ use nessa_auth::application::{
     group_admin::GroupClosureReader,
     ports::AccessError,
 };
-use nessa_auth::domain::{AppNamespace, Owner, OwnerRef};
+use nessa_auth::domain::{AppNamespace, Owner, OwnerRef, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationApprovalMode;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
@@ -146,6 +146,23 @@ impl ConversationService {
         Ok(self
             .app_reach(caller)?
             .map(|reach| Owner::person(caller.organization_id.clone(), reach.acts_for)))
+    }
+
+    pub fn catalogue_owner(&self, caller: &ConversationCaller) -> Result<Owner, ConversationError> {
+        self.catalogue_person(caller)
+            .map(|person| Owner::person(caller.organization_id.clone(), person))
+    }
+
+    pub(super) fn catalogue_person(
+        &self,
+        caller: &ConversationCaller,
+    ) -> Result<PrincipalId, ConversationError> {
+        if !is_app_principal(&caller.principal_id) || self.inner.app_reaches.get().is_none() {
+            return Ok(caller.principal_id.clone());
+        }
+        self.app_reach(caller)?
+            .map(|reach| reach.acts_for)
+            .ok_or(ConversationError::NotFound)
     }
 
     pub(super) fn sending_plugin(

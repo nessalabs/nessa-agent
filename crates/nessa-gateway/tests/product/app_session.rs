@@ -18,7 +18,7 @@ fn spec_appright_001_every_method_open_to_an_app_is_a_real_product_method() {
         .map(|method| method.as_str())
         .filter(|method| right_of(method).is_some())
         .collect();
-    assert_eq!(open.len(), 50);
+    assert_eq!(open.len(), 75);
     for method in open {
         assert!(action_for_method(method).is_some(), "{method}");
     }
@@ -39,7 +39,10 @@ fn spec_appright_001_what_is_the_persons_alone_has_no_right() {
         "issue.comment",
         "terminal.open",
         "workspace.publish",
-        "channel.setDefaults",
+        "owner.transfer",
+        "channel.setHome",
+        "channel.folderSeed",
+        "rule.change",
         "agents.subscribe",
         "agentAccount.list",
         "agentAccount.setKey",
@@ -58,6 +61,61 @@ fn asked(frame: &mut RequestFrame, own_project: Option<&str>) -> Result<Asked, &
 }
 
 #[test]
+fn spec_appright_015_what_takes_or_answers_a_credential_has_no_right() {
+    let closed = [
+        "agent37.",
+        "apps.",
+        "auth.",
+        "boat.",
+        "browser.",
+        "cloud.aws.",
+        "cloud.boxes.create",
+        "cloud.boxes.ensure",
+        "credential.",
+        "pairing.",
+        "phone.",
+        "remote.add",
+        "remote.credential",
+        "server.drain",
+        "server.reopen",
+        "session.",
+        "vault.",
+    ];
+    for name in closed {
+        let mut found = ProductMethod::ALL
+            .iter()
+            .map(|method| method.as_str())
+            .filter(|method| method.starts_with(name))
+            .peekable();
+        assert!(found.peek().is_some(), "{name}");
+        for method in found {
+            assert_eq!(right_of(method), None, "{method}");
+        }
+    }
+}
+
+#[test]
+fn spec_appright_015_a_refused_change_names_the_computer_it_was_for() {
+    for (method, params) in [
+        ("remote.remove", json!({ "id": "far" })),
+        ("cloud.choose", json!({ "cloud": "far" })),
+        ("cloud.boxes.wake", json!({ "boxId": "far" })),
+        ("cloud.boxes.sleep", json!({ "boxId": "far" })),
+        (
+            "cloud.boxes.rename",
+            json!({ "boxId": "far", "name": "near" }),
+        ),
+        ("cloud.boxes.delete", json!({ "boxId": "far" })),
+    ] {
+        assert_eq!(
+            target(&frame(method, params)).as_deref(),
+            Some("far"),
+            "{method}"
+        );
+    }
+}
+
+#[test]
 fn spec_appright_007_what_has_no_own_part_is_asked_for_everywhere() {
     for method in [
         "usage.summary",
@@ -68,6 +126,19 @@ fn spec_appright_007_what_has_no_own_part_is_asked_for_everywhere() {
         "workspace.read",
         "workspace.arrange",
         "workspace.closePane",
+        "server.health",
+        "server.reach",
+        "server.activity",
+        "devices.list",
+        "remote.list",
+        "remote.remove",
+        "cloud.read",
+        "cloud.choose",
+        "cloud.boxes.list",
+        "cloud.boxes.wake",
+        "cloud.boxes.sleep",
+        "cloud.boxes.rename",
+        "cloud.boxes.delete",
     ] {
         assert_eq!(
             asked(&mut frame(method, json!({})), Some("ch_aaaaaaaaaa")),
@@ -118,6 +189,85 @@ fn spec_appright_011_changing_an_agent_reaches_everywhere_and_seeing_one_does_no
             "{method}"
         );
         assert_eq!(target(&request).as_deref(), Some("codex"));
+    }
+}
+
+#[test]
+fn spec_appright_012_a_call_names_its_own_project_or_asks_for_everywhere() {
+    for method in [
+        "channel.setCoordinator",
+        "channel.setDefaults",
+        "channel.folderPack",
+        "channel.folderRead",
+        "channel.icon",
+        "project.rules",
+    ] {
+        let key = if method == "project.rules" {
+            "projectId"
+        } else {
+            "channelId"
+        };
+        let naming = |project: &str| frame(method, json!({ key: project }));
+        assert_eq!(
+            asked(&mut naming("ch_aaaaaaaaaa"), Some("ch_aaaaaaaaaa")),
+            own(&[]),
+            "{method}"
+        );
+        assert_eq!(
+            target(&naming("ch_aaaaaaaaaa")).as_deref(),
+            Some("ch_aaaaaaaaaa"),
+            "{method}"
+        );
+        for (project, own_project) in [
+            ("ch_bbbbbbbbbb", Some("ch_aaaaaaaaaa")),
+            ("default", Some("ch_aaaaaaaaaa")),
+            ("ch_aaaaaaaaaa", None),
+        ] {
+            assert_eq!(
+                asked(&mut naming(project), own_project),
+                everywhere(&[]),
+                "{method} {project}"
+            );
+        }
+        assert_eq!(
+            asked(&mut frame(method, json!({})), None),
+            everywhere(&[]),
+            "{method}"
+        );
+    }
+    let new = json!({ "requestId": "r", "name": "New", "agent": "claude", "model": "m" });
+    let mut create = frame("channel.create", new.clone());
+    assert_eq!(target(&create).as_deref(), Some("New"));
+    assert_eq!(asked(&mut create, Some("ch_aaaaaaaaaa")), everywhere(&[]));
+    let mut full = new;
+    full["approvalMode"] = json!("full");
+    assert_eq!(
+        asked(&mut frame("channel.create", full), None),
+        everywhere(&[AppCallAsk::FullAccess])
+    );
+    for method in ["channel.list", "changes.read", "changes.guide.set"] {
+        let mut request = frame(method, json!({ "conversationId": "c" }));
+        assert_eq!(asked(&mut request, None), own(&[]), "{method}");
+    }
+}
+
+#[test]
+fn spec_appright_012_a_refused_project_change_is_a_refusal_and_a_read_is_not() {
+    for code in [
+        "conversation_not_found",
+        "channel_folder_not_a_directory",
+        "channel_folder_not_found",
+        "channel_folder_refused",
+        "channel_folder_too_large",
+        "channel_limit_reached",
+        "channel_request_conflict",
+        "channel_resource_not_found",
+        "owner_required",
+    ] {
+        let response = failure("1", code);
+        assert!(refused_a_change("channel.create", &response), "{code}");
+        assert!(refused_a_change("changes.guide.set", &response), "{code}");
+        assert!(!refused_a_change("channel.icon", &response), "{code}");
     }
 }
 
@@ -323,5 +473,20 @@ fn spec_appright_011_a_refused_agent_change_is_a_refusal_and_a_failure_is_not() 
     }
     for code in ["temporarily_unavailable", "invalid_request"] {
         assert!(!refused_a_change("agents.setEnabled", &failure("1", code)));
+    }
+}
+
+#[test]
+fn spec_appright_015_a_change_a_computer_or_box_refuses_is_journaled() {
+    for (method, code) in [
+        ("remote.remove", "remote_not_found"),
+        ("cloud.boxes.delete", "cloud_box_not_found"),
+        ("cloud.boxes.sleep", "cloud_box_active_work"),
+        ("cloud.boxes.wake", "vault_locked"),
+        ("cloud.choose", "cloud_not_configured"),
+    ] {
+        let response = failure("1", code);
+        assert!(refused_a_change(method, &response), "{method} {code}");
+        assert!(!refused_a_change("cloud.read", &response), "{code}");
     }
 }

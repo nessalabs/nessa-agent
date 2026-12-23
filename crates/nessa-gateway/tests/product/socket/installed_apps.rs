@@ -2314,7 +2314,7 @@ mod admission {
     use nessa_apps_core::source::AppSource;
     use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
     use nessa_auth::application::app_credential::{
-        AppRights, AppCredentialSnapshot, AppCredentials, IssueAppCredential,
+        AppReach, AppReaches, AppRights, AppCredentialSnapshot, AppCredentials, IssueAppCredential,
     };
     use nessa_types::app_rights::AppRight;
     use nessa_auth::application::credential_admin::IssueCredentialOutcome;
@@ -2811,20 +2811,36 @@ mod admission {
         }
     }
 
+    struct ReachesNow(Arc<LocalCredentialStore>);
+
+    impl AppReaches for ReachesNow {
+        fn reach(
+            &self,
+            organization: &OrganizationId,
+            principal: &PrincipalId,
+            _: u64,
+        ) -> Result<Option<AppReach>, AccessError> {
+            self.0.reach(organization, principal, Now.unix_seconds())
+        }
+    }
+
     struct Board {
         state: ProductRouteState,
         own: String,
+        another: String,
         in_another: String,
         in_own: String,
         _folder: tempfile::TempDir,
     }
 
     async fn with_a_board(gateway: &Gateway, state: ProductRouteState) -> Board {
-        use crate::conversation::application::{ConversationCaller, ConversationLimits};
+        use crate::conversation::application::ConversationCaller;
         use crate::conversation::domain::{
             ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
         };
-        use crate::conversation::infrastructure::{LocalChannelFolders, LocalChannelStore};
+        use crate::conversation::infrastructure::{
+            CedarConversationAccessPolicy, LocalChannelFolders, LocalChannelStore,
+        };
         use nessa_apps_core::setup::SetupStep;
         use nessa_auth::application::owner_moves::OwnerMoves;
         use nessa_issues::application::{CreateIssue, IssuesService};
@@ -2837,12 +2853,20 @@ mod admission {
         let folder = tempfile::tempdir().unwrap();
         let root = folder.path().join("gateway");
         nessa_local_storage::create_directory(&root).unwrap();
-        let (conversations, _, _, _) =
-            crate::conversation_test_support::fixture(ConversationLimits::default());
+        let reaches = Arc::new(ReachesNow(gateway.registry.clone()));
+        let (conversations, _) = crate::conversation_test_support::fixture_with_policy(Arc::new(
+            CedarConversationAccessPolicy::new()
+                .unwrap()
+                .with_apps(reaches.clone()),
+        ));
         conversations.bind_channels(
             Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap()),
             Arc::new(LocalChannelFolders::new(&root, None).unwrap()),
         );
+        conversations.bind_settings_audit(Arc::new(
+            crate::conversation_test_support::RecordingSettingsAudit::default(),
+        ));
+        conversations.bind_app_reaches(reaches);
         conversations.bind_commands(Arc::new(
             nessa_sdk::infrastructure::session_storage::RecordStorage::new(root.join("records"))
                 .unwrap(),
@@ -2859,6 +2883,14 @@ mod admission {
             Arc::new(CedarIssuePolicyEvaluator::new().unwrap()),
             Arc::new(SystemWallClock),
         ));
+        let itself = gateway
+            .registry
+            .app_principal_for(
+                &OrganizationId::new("organization").unwrap(),
+                &AudienceId::new("gateway").unwrap(),
+                &ExtensionAppId::new("notes").unwrap(),
+            )
+            .unwrap();
         let mut made = Vec::new();
         for name in ["own", "another"] {
             let project = conversations
@@ -2878,7 +2910,7 @@ mod admission {
                         resources: ChannelResources::new(vec![]).unwrap(),
                         coordinator_on: false,
                         twin_of: None,
-                        made_for: None,
+                        made_for: (name == "own").then(|| itself.clone()),
                     },
                 )
                 .await
@@ -2913,9 +2945,15 @@ mod admission {
             .unwrap();
         Board {
             state: state
+                .with_groups(
+                    gateway.registry.clone(),
+                    crate::product::groups::tests::owning_nothing(),
+                    gateway.registry.clone(),
+                )
                 .with_conversations(Arc::new(conversations))
                 .with_issues(issues),
             own: made[0].0.clone(),
+            another: made[1].0.clone(),
             in_own: made[0].1.clone(),
             in_another: made[1].1.clone(),
             _folder: folder,
@@ -3120,6 +3158,239 @@ mod admission {
     }
 
     #[tokio::test]
+    async fn spec_appright_015_an_app_sees_computers_and_only_one_that_may_forgets_one() {
+        use crate::remote_gateways::{
+            application::{
+                AuditUnavailable, RemoteAudit, RemoteCaller, RemoteGateways, RemotePorts,
+                RemoteRecord, RemoteStore, StoreFailure,
+            },
+            domain::{NewRemote, RemoteList},
+        };
+
+        #[derive(Default)]
+        struct Kept(Mutex<RemoteList>, Mutex<Vec<RemoteRecord>>);
+        impl RemoteStore for Kept {
+            fn load(&self) -> Result<RemoteList, StoreFailure> {
+                Ok(self.0.lock().unwrap().clone())
+            }
+            fn save(&self, list: &RemoteList) -> Result<(), StoreFailure> {
+                *self.0.lock().unwrap() = list.clone();
+                Ok(())
+            }
+        }
+        impl RemotePorts for Kept {
+            fn free(&self, _: &[u16]) -> Option<u16> {
+                Some(4000)
+            }
+        }
+        impl RemoteAudit for Kept {
+            fn record(&self, record: &RemoteRecord) -> Result<(), AuditUnavailable> {
+                self.1.lock().unwrap().push(record.clone());
+                Ok(())
+            }
+        }
+
+        let reads = [
+            "server.health",
+            "server.reach",
+            "server.activity",
+            "devices.list",
+            "remote.list",
+            "cloud.read",
+            "cloud.boxes.list",
+        ];
+        let changes = [
+            "remote.remove",
+            "cloud.choose",
+            "cloud.boxes.wake",
+            "cloud.boxes.sleep",
+            "cloud.boxes.rename",
+            "cloud.boxes.delete",
+        ];
+        for (may, changing) in [
+            (AppRight::DevicesReadEverywhere, false),
+            (AppRight::DevicesChangeEverywhere, true),
+        ] {
+            let gateway = with_an_app_that(may).await;
+            let kept = Arc::new(Kept::default());
+            let remotes = RemoteGateways::new(
+                kept.clone(),
+                kept.clone(),
+                kept.clone(),
+                Arc::new(|| 100),
+                Arc::new(|| "box-1".into()),
+            );
+            remotes
+                .add(
+                    NewRemote {
+                        ssh_alias: "box".into(),
+                        gateway_id: "far".into(),
+                        build_version: "1".into(),
+                        credential: "far-secret".into(),
+                    },
+                    RemoteCaller {
+                        organization_id: "organization".into(),
+                        principal_id: "owner".into(),
+                        credential_id: "cli".into(),
+                    },
+                )
+                .unwrap();
+            let state = gateway
+                .started_unchecked()
+                .with_remote_gateways(Arc::new(remotes));
+            let (mut peer, ready) = gateway.sign_in_to(state).await;
+            let mut offered = reads.to_vec();
+            if changing {
+                offered.extend(changes);
+            }
+            offered.sort_unstable();
+            let mut methods: Vec<String> =
+                serde_json::from_value(ready["payload"]["methods"].clone()).unwrap();
+            methods.sort();
+            assert_eq!(methods, offered);
+
+            for method in ["server.health", "server.reach", "server.activity"] {
+                let read = asked_of(&mut peer, method, method, json!({})).await;
+                assert_eq!(read["ok"], true, "{read}");
+            }
+            let far = asked_of(&mut peer, "far", "remote.list", json!({})).await;
+            assert_eq!(far["payload"]["items"][0]["id"], "box-1", "{far}");
+            assert!(!far.to_string().contains("far-secret"), "{far}");
+            let key = asked_of(
+                &mut peer,
+                "key",
+                "remote.credential",
+                json!({ "id": "box-1" }),
+            )
+            .await;
+            assert_eq!(key["error"]["code"], "forbidden", "{key}");
+
+            for method in &changes[1..] {
+                let answer = asked_of(&mut peer, method, method, json!({})).await;
+                let code = if changing {
+                    "cloud_not_configured"
+                } else {
+                    "forbidden"
+                };
+                assert_eq!(answer["error"]["code"], code, "{method}: {answer}");
+            }
+            let gone = asked_of(
+                &mut peer,
+                "gone",
+                "remote.remove",
+                json!({ "id": "box-1" }),
+            )
+            .await;
+            let after = asked_of(&mut peer, "after", "remote.list", json!({})).await;
+            let left = after["payload"]["items"].as_array().unwrap().len();
+            let records = kept.1.lock().unwrap().clone();
+            if changing {
+                assert_eq!(gone["payload"]["id"], "box-1", "{gone}");
+                assert_eq!((left, records.len()), (0, 2));
+                assert!(records[1].caller.principal_id.starts_with("app:"));
+            } else {
+                assert_eq!(gone["error"]["code"], "forbidden", "{gone}");
+                assert_eq!((left, records.len()), (1, 1));
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn spec_appright_015_a_box_change_is_kept_under_the_apps_name() {
+        use crate::workspaces::{
+            application::{
+                BoxFuture, BoxGateway, BoxHomes, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxStore,
+                CloudBoxes,
+            },
+            domain::{
+                Admitted, Cloud, CloudBoxError, CloudBoxId, CloudBoxName, CloudBoxRecord,
+                CloudConnection,
+            },
+            infrastructure::FileCloudBoxStore,
+        };
+
+        #[derive(Default)]
+        struct Kept(Mutex<Vec<CloudBoxAuditEvent>>);
+        impl CloudBoxAudit for Kept {
+            fn record(&self, event: CloudBoxAuditEvent) -> Result<(), CloudBoxError> {
+                self.0.lock().unwrap().push(event);
+                Ok(())
+            }
+        }
+        impl BoxHomes for Kept {
+            fn is_home<'a>(
+                &'a self,
+                _: &'a CloudBoxId,
+            ) -> BoxFuture<'a, Result<bool, CloudBoxError>> {
+                Box::pin(async { Ok(true) })
+            }
+        }
+        impl BoxGateway for Kept {
+            fn drain<'a>(
+                &'a self,
+                _: Cloud,
+                _: &'a CloudConnection,
+                _: &'a str,
+                _: &'a Admitted,
+            ) -> BoxFuture<'a, Result<bool, CloudBoxError>> {
+                Box::pin(async { Ok(true) })
+            }
+            fn reopen<'a>(
+                &'a self,
+                _: Cloud,
+                _: &'a CloudConnection,
+                _: &'a str,
+                _: &'a Admitted,
+            ) -> BoxFuture<'a, Result<(), CloudBoxError>> {
+                Box::pin(async { Ok(()) })
+            }
+        }
+
+        let id = "0b9d2f3e-1c4a-4f6b-8a7d-2e5c9f1b3a40";
+        let held = CloudBoxId::parse(id).unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let store = Arc::new(FileCloudBoxStore::new(folder.path().join("cloud-boxes")));
+        store
+            .append(
+                &held,
+                CloudBoxRecord::Provisioning {
+                    box_id: held.clone(),
+                    name: CloudBoxName::new("Cloud box").unwrap(),
+                    cloud: Cloud::Boat,
+                    created_at_ms: 1,
+                },
+            )
+            .unwrap();
+        let kept = Arc::new(Kept::default());
+        let boxes = Arc::new(CloudBoxes::new(
+            Vec::new(),
+            store,
+            kept.clone(),
+            kept.clone(),
+        ));
+        boxes.bind_homes(kept.clone());
+
+        let gateway = with_an_app_that(AppRight::DevicesChangeEverywhere).await;
+        let state = gateway.started_unchecked().with_cloud_boxes(boxes);
+        let (mut peer, _) = gateway.sign_in_to(state).await;
+        let listed = asked_of(&mut peer, "list", "cloud.boxes.list", json!({})).await;
+        assert_eq!(listed["payload"]["complete"], true, "{listed}");
+        let gone = asked_of(
+            &mut peer,
+            "gone",
+            "cloud.boxes.delete",
+            json!({ "boxId": id }),
+        )
+        .await;
+        assert_eq!(gone["error"]["code"], "cloud_box_in_use", "{gone}");
+        let records = kept.0.lock().unwrap();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].action, "delete_refused");
+        assert!(records[0].initiator.starts_with("app:"), "{records:?}");
+    }
+
+    #[tokio::test]
     async fn spec_appref_001_an_app_without_the_window_has_nothing_opened() {
         let gateway = with_an_app_that(AppRight::ChatsChange).await;
         let state = with_two_chats(&gateway).await;
@@ -3294,6 +3565,92 @@ mod admission {
                 "{initiator}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn spec_appright_012_an_app_that_sees_its_project_sees_no_other_and_changes_none() {
+        let gateway = with_an_app_that(AppRight::ProjectsRead).await;
+        let board = with_a_board(&gateway, gateway.started_unchecked()).await;
+        let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
+        assert_eq!(ready["ok"], true, "{ready}");
+        let listed = asked_of(&mut peer, "list", "channel.list", json!({})).await;
+        let channels = listed["payload"]["channels"].as_array().unwrap();
+        assert_eq!(channels.len(), 1, "{listed}");
+        assert_eq!(channels[0]["channelId"], json!(board.own), "{listed}");
+        for (id, project, answer) in [
+            ("r1", &board.own, "answered"),
+            ("r2", &board.another, "forbidden"),
+        ] {
+            let rules = json!({ "projectId": project });
+            assert_eq!(
+                code_asked(&mut peer, id, "project.rules", rules).await,
+                answer
+            );
+        }
+        let on = json!({ "requestId": "c1", "channelId": board.own, "on": true });
+        assert_eq!(
+            code_asked(&mut peer, "c1", "channel.setCoordinator", on).await,
+            "forbidden"
+        );
+        let records = gateway.journal.settled(3).await;
+        assert_eq!(
+            denials(&records),
+            ["channel.setCoordinator", "project.rules"]
+        );
+        let denied = records.last().unwrap().app.as_ref().unwrap();
+        assert_eq!(denied.target.as_deref(), Some(board.own.as_str()));
+    }
+
+    #[tokio::test]
+    async fn spec_appright_012_an_app_that_changes_all_projects_makes_one_for_its_person() {
+        let gateway = with_an_app_that(AppRight::ProjectsChangeEverywhere).await;
+        let board = with_a_board(&gateway, gateway.started_unchecked()).await;
+        let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
+        assert_eq!(ready["ok"], true, "{ready}");
+        let on = json!({ "requestId": "c1", "channelId": board.another, "on": true });
+        assert_eq!(
+            code_asked(&mut peer, "c1", "channel.setCoordinator", on).await,
+            "answered"
+        );
+        let new = json!({ "requestId": "n1", "name": "Made", "agent": "claude", "model": "test" });
+        let made = asked_of(&mut peer, "n1", "channel.create", new.clone()).await;
+        assert_eq!(made["ok"], true, "{made}");
+        assert_eq!(
+            made["payload"]["channel"]["owner"],
+            json!({ "kind": "person", "id": "owner" }),
+            "{made}"
+        );
+        let listed = asked_of(&mut peer, "list", "channel.list", json!({})).await;
+        assert!(
+            listed["payload"]["channels"].as_array().unwrap().len() >= 3,
+            "{listed}"
+        );
+        let mut team = new.clone();
+        team["requestId"] = json!("n2");
+        team["owner"] = json!({ "kind": "group", "id": "team" });
+        let mut tracked = new;
+        tracked["requestId"] = json!("n3");
+        tracked["issues"] = json!({ "kind": "github", "repository": "a/b" });
+        let mut full = tracked.clone();
+        full.as_object_mut().unwrap().remove("issues");
+        full["requestId"] = json!("n4");
+        full["approvalMode"] = json!("full");
+        for (id, params) in [("n2", team), ("n3", tracked), ("n4", full)] {
+            assert_eq!(
+                code_asked(&mut peer, id, "channel.create", params).await,
+                "forbidden",
+                "{id}"
+            );
+        }
+        let missing = json!({ "requestId": "n5", "name": "Gone", "agent": "claude", "model": "test", "folder": "/no/such/folder" });
+        assert_eq!(
+            code_asked(&mut peer, "n5", "channel.create", missing).await,
+            "channel_folder_not_found"
+        );
+        let records = gateway.journal.settled(5).await;
+        assert_eq!(denials(&records), ["channel.create"; 4]);
+        let denied = records.last().unwrap().app.as_ref().unwrap();
+        assert_eq!(denied.target.as_deref(), Some("/no/such/folder"));
     }
 
     #[tokio::test]

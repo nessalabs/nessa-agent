@@ -437,7 +437,9 @@ requests, and releases subscriptions. It is safe to call repeatedly.
 
 ## Available product APIs
 
-- `client.server.health()` reads authorized gateway health.
+- `client.server.health()` reads authorized gateway health, `client.server.reach()` the
+  addresses it is reached at beyond the local network, and `client.server.activity()` how
+  much is at work on it.
 - `client.conversation.create({ conversationId? })` creates or reopens an agent conversation.
 - `client.conversation.prepare(id, text, attachments, files, { mode? })` captures one immutable message before any effects. `submit(prepared)` sends it; mode is `queued` by default or `steering`. The wrapper fills omitted execution/action IDs and delegates to the same `prepareSubmission` owner used by optimistic surfaces.
 - `client.attachments.begin(id, file)` and `client.attachments.upload(ticket, file)` stage bytes so a message can refer to them by digest.

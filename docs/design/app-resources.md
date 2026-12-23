@@ -31,7 +31,9 @@ conversations, and only as policy allows:
   answer a review (`app_call.shape`).
 - **Projects and environments.** These are the owner's. An app names a project
   other than its own only with a right that reaches everywhere
-  (`app_call.right`), and never an environment (`app_call.shape`).
+  (`app_call.right`), and never an environment (`app_call.shape`). It sees its
+  own project with `projects.read` and changes its settings with
+  `projects.change`.
 - **Files and uploads on this computer.** An app may not link them to a
   message (`app_call.shape`).
 - **Agent leads.** An app may open an issue with an agent lead only in its

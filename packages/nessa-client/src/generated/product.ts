@@ -4196,10 +4196,16 @@ export const AppRight = {
   WorkspaceChange: "workspace.change",
   WorkspaceReadEverywhere: "workspace.read.everywhere",
   WorkspaceChangeEverywhere: "workspace.change.everywhere",
+  DevicesReadEverywhere: "devices.read.everywhere",
+  DevicesChangeEverywhere: "devices.change.everywhere",
   UsageReadEverywhere: "usage.read.everywhere",
   UsageChangeEverywhere: "usage.change.everywhere",
   AgentsRead: "agents.read",
   AgentsChangeEverywhere: "agents.change.everywhere",
+  ProjectsRead: "projects.read",
+  ProjectsChange: "projects.change",
+  ProjectsReadEverywhere: "projects.read.everywhere",
+  ProjectsChangeEverywhere: "projects.change.everywhere",
 } as const
 export type AppRight = (typeof AppRight)[keyof typeof AppRight]
 /** Where a list of an app's records stopped. Give it back as it was answered. */
@@ -11790,10 +11796,21 @@ export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> 
     "workspace.read.everywhere",
     "workspace.change.everywhere",
   ],
+  "devices.read.everywhere": ["devices.read.everywhere"],
+  "devices.change.everywhere": ["devices.read.everywhere", "devices.change.everywhere"],
   "usage.read.everywhere": ["usage.read.everywhere"],
   "usage.change.everywhere": ["usage.read.everywhere", "usage.change.everywhere"],
   "agents.read": ["agents.read"],
   "agents.change.everywhere": ["agents.read", "agents.change.everywhere"],
+  "projects.read": ["projects.read"],
+  "projects.change": ["projects.read", "projects.change"],
+  "projects.read.everywhere": ["projects.read", "projects.read.everywhere"],
+  "projects.change.everywhere": [
+    "projects.read",
+    "projects.change",
+    "projects.read.everywhere",
+    "projects.change.everywhere",
+  ],
 }
 export const ProductHandshakeMethod = "session.authenticate" as const
 export const productReadyMethods = [

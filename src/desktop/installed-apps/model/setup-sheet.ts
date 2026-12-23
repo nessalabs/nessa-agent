@@ -18,10 +18,16 @@ export type GatewayAsk =
   | "workspace.change"
   | "workspace.read.everywhere"
   | "workspace.change.everywhere"
+  | "devices.read.everywhere"
+  | "devices.change.everywhere"
   | "usage.read.everywhere"
   | "usage.change.everywhere"
   | "agents.read"
   | "agents.change.everywhere"
+  | "projects.read"
+  | "projects.change"
+  | "projects.read.everywhere"
+  | "projects.change.everywhere"
 
 export type ComputerAsk = "localCode" | "notifications" | "tray"
 
@@ -85,6 +91,24 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     group: "Nessa’s window",
     critical: false,
   },
+  "projects.read": {
+    label: "See its project’s rules and what changed in its files",
+    group: "Its project",
+    critical: false,
+  },
+  "projects.change": {
+    label: "Change its project’s settings and read all its files",
+    group: "Its project",
+    critical: false,
+  },
+  "projects.read.everywhere": everywhere(
+    "See all your projects",
+    "It can see their folders, instructions and rules, and what changed in their files",
+  ),
+  "projects.change.everywhere": everywhere(
+    "Change all your projects",
+    "It can make a project in any folder on this computer, read every file in your projects, change their settings, and write instructions that agents follow as yours",
+  ),
   "agents.read": {
     label: "See your agents, their models and setup",
     group: "Your agents",
@@ -115,6 +139,14 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
   "artifacts.change.everywhere": everywhere(
     "Use all your artifacts",
     "It can read, edit, comment on and delete any of them",
+  ),
+  "devices.read.everywhere": everywhere(
+    "See your computers and cloud boxes",
+    "It can see this computer’s name, system, load and disks, the address it is reached at, your other computers and cloud boxes, and how much is running",
+  ),
+  "devices.change.everywhere": everywhere(
+    "Manage your computers and cloud boxes",
+    "It can see all of them, wake, stop, rename or delete a cloud box for good, choose the cloud new work runs on, and forget a computer you added",
   ),
   "usage.read.everywhere": everywhere(
     "See all tokens and spend",
@@ -203,10 +235,21 @@ export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {
     "workspace.read.everywhere",
     "workspace.change.everywhere",
   ],
+  "devices.read.everywhere": ["devices.read.everywhere"],
+  "devices.change.everywhere": ["devices.read.everywhere", "devices.change.everywhere"],
   "usage.read.everywhere": ["usage.read.everywhere"],
   "usage.change.everywhere": ["usage.read.everywhere", "usage.change.everywhere"],
   "agents.read": ["agents.read"],
   "agents.change.everywhere": ["agents.read", "agents.change.everywhere"],
+  "projects.read": ["projects.read"],
+  "projects.change": ["projects.read", "projects.change"],
+  "projects.read.everywhere": ["projects.read", "projects.read.everywhere"],
+  "projects.change.everywhere": [
+    "projects.read",
+    "projects.change",
+    "projects.read.everywhere",
+    "projects.change.everywhere",
+  ],
 }
 
 function given(name: AskName): readonly AskName[] {
