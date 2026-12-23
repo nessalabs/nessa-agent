@@ -5053,6 +5053,9 @@ impl ProductMethod {
             ProductMethod::ConversationWebhookCursor => {
                 within::<nessa_contract_sessions::methods::ConversationWebhookCursor>()
             }
+            ProductMethod::ConversationResetSandbox => {
+                within::<nessa_contract_sessions::methods::ConversationResetSandbox>()
+            }
             ProductMethod::EnterpriseJoin => {
                 within::<nessa_contract_people::methods::EnterpriseJoin>()
             }

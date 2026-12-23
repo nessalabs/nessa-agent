@@ -516,7 +516,6 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "approval_mode_not_applied",
       "model_change_not_applied",
     ],
-    anyErrorDetails: "ConversationPermissionAnswerErrorDetails",
     answeredWithin: { ms: 363000 },
   },
   "conversation.setUsageLimitAutoContinue": {
@@ -936,7 +935,6 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "turn_running",
       "profile_not_usable",
     ],
-    anyErrorDetails: "ConversationSelectionErrorDetails",
     answeredWithin: { ms: 363000 },
   },
   "conversation.switchAgent": {
@@ -977,7 +975,6 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "turn_running",
       "profile_not_usable",
     ],
-    anyErrorDetails: "ConversationSelectionErrorDetails",
     answeredWithin: { ms: 363000 },
   },
   "conversation.startFresh": {
@@ -1081,6 +1078,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "turn_running",
       "conversation_configuration_changed",
     ],
+    answeredWithin: { ms: 363000 },
   },
   "voice.status": {
     changes: false,

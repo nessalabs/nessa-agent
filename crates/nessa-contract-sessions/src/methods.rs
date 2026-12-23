@@ -2009,7 +2009,7 @@ impl Method for ConversationResetSandbox {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sessions.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(363000));
     type Params = shapes::ConversationResetSandboxParams;
     type Answer = shapes::ConversationResetSandboxResult;
     type Error = ConversationResetSandboxError;

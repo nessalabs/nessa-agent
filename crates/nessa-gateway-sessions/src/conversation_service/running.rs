@@ -24,10 +24,21 @@ fn beside(error: &ConversationError) -> Option<Beside> {
     }
 }
 
-fn not_run(method: &'static str, command: ChatCommand) -> impl FnOnce(ConversationError) -> NotRun {
+fn command(method: &str) -> ChatCommand {
+    match method {
+        names::CONVERSATION_SET_MODEL | names::CONVERSATION_SWITCH_AGENT => {
+            ChatCommand::ChooseAgentOrModel
+        }
+        names::CONVERSATION_RESET_SANDBOX => ChatCommand::ResetSandbox,
+        names::CONVERSATION_CLOSE => ChatCommand::Close,
+        _ => ChatCommand::Other,
+    }
+}
+
+fn not_run(method: &'static str) -> impl FnOnce(ConversationError) -> NotRun {
     move |error| NotRun {
         code: told(method, &error),
-        applied: applied(command, &error),
+        applied: applied(command(method), &error),
         beside: beside(&error),
     }
 }
@@ -43,10 +54,7 @@ impl HowItRuns for ServiceRunning {
         self.0
             .set_model(chat.chat, chat.acting, only_on, model)
             .await
-            .map_err(not_run(
-                names::CONVERSATION_SET_MODEL,
-                ChatCommand::ChooseAgentOrModel,
-            ))
+            .map_err(not_run(names::CONVERSATION_SET_MODEL))
     }
 
     async fn switch_agent(
@@ -58,10 +66,7 @@ impl HowItRuns for ServiceRunning {
         self.0
             .switch_agent(chat.chat, chat.acting, agent, model)
             .await
-            .map_err(not_run(
-                names::CONVERSATION_SWITCH_AGENT,
-                ChatCommand::ChooseAgentOrModel,
-            ))
+            .map_err(not_run(names::CONVERSATION_SWITCH_AGENT))
     }
 
     async fn set_approval_mode(
@@ -72,17 +77,14 @@ impl HowItRuns for ServiceRunning {
         self.0
             .set_approval_mode(chat.chat, chat.acting, mode)
             .await
-            .map_err(not_run(
-                names::CONVERSATION_SET_APPROVAL_MODE,
-                ChatCommand::Other,
-            ))
+            .map_err(not_run(names::CONVERSATION_SET_APPROVAL_MODE))
     }
 
     async fn start_fresh(&self, chat: Opened) -> Result<bool, NotRun> {
         self.0
             .start_fresh(chat.chat, chat.acting)
             .await
-            .map_err(not_run(names::CONVERSATION_START_FRESH, ChatCommand::Other))
+            .map_err(not_run(names::CONVERSATION_START_FRESH))
     }
 
     async fn reset_sandbox(
@@ -94,10 +96,7 @@ impl HowItRuns for ServiceRunning {
             .reset_sandbox(chat.chat, chat.acting, expected_lease)
             .await
             .and_then(|sandbox| sandbox.ok_or(ConversationError::Unavailable))
-            .map_err(not_run(
-                names::CONVERSATION_RESET_SANDBOX,
-                ChatCommand::ResetSandbox,
-            ))
+            .map_err(not_run(names::CONVERSATION_RESET_SANDBOX))
     }
 }
 
@@ -111,20 +110,65 @@ impl WaitingTurns for ServiceRunning {
         self.0
             .reorder(chat.chat, chat.acting, turns)
             .await
-            .map_err(not_run(names::CONVERSATION_REORDER, ChatCommand::Other))
+            .map_err(not_run(names::CONVERSATION_REORDER))
     }
 
     async fn remove(&self, chat: Opened, turn: String) -> Result<bool, NotRun> {
         self.0
             .remove(chat.chat, chat.acting, turn)
             .await
-            .map_err(not_run(names::CONVERSATION_REMOVE, ChatCommand::Other))
+            .map_err(not_run(names::CONVERSATION_REMOVE))
     }
 
     async fn close(&self, chat: Opened) -> Result<(), NotRun> {
         self.0
             .close(chat.chat, chat.acting)
             .await
-            .map_err(not_run(names::CONVERSATION_CLOSE, ChatCommand::Close))
+            .map_err(not_run(names::CONVERSATION_CLOSE))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use nessa_agent_ports::agent_execution::agents::AgentError;
+    use nessa_product_values::shapes::ConversationErrorCode;
+    use nessa_product_values::Applied;
+
+    use super::*;
+
+    fn certain(error: fn() -> ConversationError) -> Vec<&'static str> {
+        [
+            names::CONVERSATION_SET_MODEL,
+            names::CONVERSATION_SWITCH_AGENT,
+            names::CONVERSATION_SET_APPROVAL_MODE,
+            names::CONVERSATION_START_FRESH,
+            names::CONVERSATION_RESET_SANDBOX,
+            names::CONVERSATION_REORDER,
+            names::CONVERSATION_REMOVE,
+            names::CONVERSATION_CLOSE,
+        ]
+        .into_iter()
+        .filter(|method| not_run(method)(error()).applied == Applied::No)
+        .collect()
+    }
+
+    #[test]
+    fn spec_sessarea_016_each_way_to_run_a_chat_knows_what_it_refused() {
+        assert_eq!(
+            certain(|| ConversationError::SelectionNotApplied {
+                code: ConversationErrorCode::TemporarilyUnavailable,
+            }),
+            [
+                names::CONVERSATION_SET_MODEL,
+                names::CONVERSATION_SWITCH_AGENT
+            ]
+        );
+        assert_eq!(
+            certain(|| ConversationError::RevisionChanged),
+            [names::CONVERSATION_RESET_SANDBOX]
+        );
+        let gone = certain(|| ConversationError::Agent(AgentError::AgentUnavailable));
+        assert_eq!(gone.len(), 7);
+        assert!(!gone.contains(&names::CONVERSATION_CLOSE));
     }
 }

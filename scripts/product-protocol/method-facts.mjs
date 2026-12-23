@@ -176,7 +176,10 @@ export function typescriptMethodRules(facts, { ordinaryMs, travelMs }) {
         errors !== undefined ||
         answeredWithin !== undefined,
     )
-    .map(([method, rule]) => `  ${JSON.stringify(method)}: ${JSON.stringify(rule)},`)
+    .map(
+      ([method, { anyErrorDetails: _, ...rule }]) =>
+        `  ${JSON.stringify(method)}: ${JSON.stringify(rule)},`,
+    )
   return `/** What a caller may do about a method when its answer is lost. */
 export interface ProductMethodRule {
   readonly changes: boolean

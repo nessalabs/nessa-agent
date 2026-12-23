@@ -936,7 +936,8 @@
         "environment_not_configured",
         "turn_running",
         "conversation_configuration_changed"
-      ]
+      ],
+      "answeredWithin": "workspaceStart"
     },
     "voice.status": {
       "changes": false,

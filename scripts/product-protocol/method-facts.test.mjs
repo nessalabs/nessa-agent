@@ -189,7 +189,7 @@ test("[CONTRACT-014|test|the-count-only-falls] a new change takes a request id",
 test("[CONTRACT-015|test|missing-means-careful] the client's table leaves out only the careful default", async () => {
   const { productMethodRules } = await import(at(productOutputs.methodRules))
   const careful = { changes: true, repeat: "once", requestId: false }
-  for (const [method, rule] of Object.entries(facts))
+  for (const [method, { anyErrorDetails: _, ...rule }] of Object.entries(facts))
     assert.deepEqual(productMethodRules[method] ?? careful, rule, method)
   assert.equal(Object.hasOwn(productMethodRules, "boat.disconnect"), false)
   assert.doesNotMatch(

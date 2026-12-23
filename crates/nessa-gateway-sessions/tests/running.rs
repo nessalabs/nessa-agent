@@ -426,9 +426,15 @@ fn may_meet(method: &str) -> Vec<ConversationError> {
         E::ApprovalModeUnavailable,
         E::ApprovalModeUncertain,
         E::Agent(AgentError::Closed),
+        E::RevisionChanged,
+        E::Audit,
     ];
     let own = match method {
-        "conversation.resetSandbox" => return reaching,
+        "conversation.resetSandbox" => {
+            return reaching.into_iter().chain([E::RevisionChanged]).collect()
+        }
+        "conversation.close" => vec![E::AttachmentRelease(Box::new(E::Unavailable))],
+        "conversation.reorder" => vec![E::Agent(AgentError::SubmissionUnresolved)],
         "conversation.setModel" => vec![
             E::ProfileNotUsable,
             E::SelectionChanged,
