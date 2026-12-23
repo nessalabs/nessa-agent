@@ -1,17 +1,6 @@
 use async_trait::async_trait;
 use nessa_auth::domain::{OrganizationId, PersonName};
-use nessa_enterprise::application::{AdminCaller, AdminChange, AdminRelayAnswer};
-use nessa_enterprise::domain::{InviteRef, Milliseconds, OrgName, PersonId, Refusal, Revision};
-use nessa_enterprise::link::application::LinkedOrganization;
-use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
-    EnterpriseAdminsSetParams, EnterpriseInviteParams, EnterpriseInviteResult,
-    EnterprisePersonRenameParams, EnterprisePersonStandingParams, EnterpriseRemoveOrgParams,
-    EnterpriseRevisionResult, EnterpriseSetIdentityParams, EnterpriseSetPolicyParams,
-    EnterpriseWithdrawInviteParams,
-};
-use nessa_protocol::product::methods::{
+use nessa_contract_people::methods::{
     EnterpriseAdminsSet, EnterpriseAdminsSetError, EnterpriseInvite, EnterpriseInviteError,
     EnterprisePersonRemove, EnterprisePersonRemoveError, EnterprisePersonRename,
     EnterprisePersonRenameError, EnterprisePersonRestore, EnterprisePersonRestoreError,
@@ -20,6 +9,17 @@ use nessa_protocol::product::methods::{
     EnterpriseSetPolicy, EnterpriseSetPolicyError, EnterpriseWithdrawInvite,
     EnterpriseWithdrawInviteError,
 };
+use nessa_contract_people::shapes::{
+    EnterpriseAdminsSetParams, EnterpriseInviteParams, EnterpriseInviteResult,
+    EnterprisePersonRenameParams, EnterprisePersonStandingParams, EnterpriseRemoveOrgParams,
+    EnterpriseRevisionResult, EnterpriseSetIdentityParams, EnterpriseSetPolicyParams,
+    EnterpriseWithdrawInviteParams,
+};
+use nessa_enterprise::application::{AdminCaller, AdminChange, AdminRelayAnswer};
+use nessa_enterprise::domain::{InviteRef, Milliseconds, OrgName, PersonId, Refusal, Revision};
+use nessa_enterprise::link::application::LinkedOrganization;
+use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::SharedRefusal;
 
 use super::prepared::{admin_set, identity_source, policy};
 use super::refusals::OfAdmin;

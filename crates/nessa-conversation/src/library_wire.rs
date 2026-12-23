@@ -1,5 +1,5 @@
 use nessa_artifacts::domain::Place;
-use nessa_protocol::product::generated::ArtifactPlace;
+use nessa_product_values::shapes::ArtifactPlace;
 
 use crate::application::library_place;
 

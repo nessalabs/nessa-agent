@@ -1,6 +1,6 @@
 use super::{library_code, name, named_file, names_no_chat};
 use crate::conversation::application::{ConversationError, LibraryRefusal};
-use nessa_protocol::product::generated::{ArtifactReadParams, LibraryErrorCode};
+use nessa_contract_work::shapes::{ArtifactReadParams, LibraryErrorCode};
 use nessa_protocol::protocol::RequestFrame;
 use serde_json::{json, Value};
 

@@ -21,10 +21,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::{
-    product::generated::PreviewOpenParams,
-    protocol::{OutgoingMessage, RequestFrame},
-};
+use nessa_contract_desk::shapes::PreviewOpenParams;
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_session_view::domain::ConversationId;
 use std::{
     collections::HashMap,

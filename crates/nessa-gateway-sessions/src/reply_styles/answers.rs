@@ -1,7 +1,7 @@
-use nessa_conversation::domain::{ReplyStyle, ReplyStyleSettings, RoleStyles, StyleRole};
-use nessa_protocol::product::generated::{
+use nessa_contract_sessions::shapes::{
     ReplyStyleChoice, ReplyStyleEffective, ReplyStyleMode, ReplyStyleRoles, ReplyStyles,
 };
+use nessa_conversation::domain::{ReplyStyle, ReplyStyleSettings, RoleStyles, StyleRole};
 
 fn choice(style: &ReplyStyle) -> ReplyStyleChoice {
     let (mode, text) = match style {

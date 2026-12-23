@@ -1,8 +1,8 @@
 use async_trait::async_trait;
 use nessa_conversation::application::{AccessAction, ConversationCaller};
 use nessa_gateway_frame::{Caller, Refused};
+use nessa_product_values::UnlistedCode;
 use nessa_product_values::{ErrorCode, Method, SharedRefusal};
-use nessa_protocol::product::methods::UnlistedCode;
 use nessa_session_view::domain::ConversationId;
 
 #[derive(Clone, Debug, PartialEq, Eq)]

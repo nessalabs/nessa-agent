@@ -3,7 +3,7 @@ use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::conversation::application::ConversationError;
 use nessa_auth::application::session::ScopedAppSession;
-use nessa_protocol::product::generated::{ReferenceOpenParams, ReferenceOpenResult};
+use nessa_contract_desk::shapes::{ReferenceOpenParams, ReferenceOpenResult};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_session_view::domain::ConversationId;
 
