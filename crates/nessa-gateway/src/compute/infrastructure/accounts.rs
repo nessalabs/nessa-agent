@@ -14,7 +14,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use crate::compute::application::{on_entry, AccountMaker, OfferedKey};
-use crate::secrets::{SecretStore, SecretUnavailable};
+use nessa_vault::application::{SecretStore, SecretUnavailable};
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]

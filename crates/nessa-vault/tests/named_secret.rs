@@ -70,9 +70,34 @@ fn a_named_secret_reaches_its_own_entry_only_while_the_vault_is_open() {
 
     let opened = vault.unlocked_generation().unwrap();
     assert!(voice.write_in(opened, b"this time").is_ok());
+    let kept = voice.read_in(opened).unwrap().unwrap();
+    assert_eq!(kept.as_slice(), b"this time");
+    assert_eq!(voice.read_in(opened + 1), Err(Failure::Locked));
     assert_eq!(voice.write_in(opened + 1, b"later"), Err(Failure::Locked));
+    assert_eq!(voice.delete_in(opened + 1), Err(Failure::Locked));
     assert_eq!(voice.read().unwrap().unwrap().as_slice(), b"this time");
 
     owner.close().unwrap();
     assert_eq!(other.read(), Err(SecretUnavailable::Locked));
+}
+
+#[test]
+fn a_damaged_vault_is_told_apart_from_a_locked_one() {
+    let root = tempfile::tempdir().unwrap();
+    let vault = locked_vault(&root);
+    let voice = secret(&vault, "voice-key");
+    let owner = vault.session(
+        "window".into(),
+        Caller {
+            principal: "owner".into(),
+            credential: "device".into(),
+        },
+    );
+    vault.unlock(&owner.lease(), phrase()).unwrap();
+    voice.write(b"kept").unwrap();
+    std::fs::write(root.path().join("vault/entries.enc"), b"damaged").unwrap();
+
+    assert_eq!(voice.read(), Err(SecretUnavailable::Unavailable));
+    assert_eq!(voice.write(b"new"), Err(SecretUnavailable::Unavailable));
+    assert_eq!(voice.delete(), Err(SecretUnavailable::Unavailable));
 }

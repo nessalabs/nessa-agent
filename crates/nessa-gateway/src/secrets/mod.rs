@@ -10,5 +10,3 @@ pub use macos::{
 
 #[cfg(target_os = "linux")]
 mod linux;
-
-pub use nessa_vault::application::{SecretStore, SecretUnavailable, VaultSecret};

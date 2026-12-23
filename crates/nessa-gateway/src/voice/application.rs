@@ -11,7 +11,7 @@ use uuid::Uuid;
 use super::decision::CallSetup;
 use super::domain::{CallGrant, VoiceKey, MODEL};
 use crate::conversation::application::{ConversationService, VoiceLeaseAuthority};
-use crate::secrets::{SecretStore, SecretUnavailable};
+use nessa_vault::application::{SecretStore, SecretUnavailable};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VoiceCaller {
