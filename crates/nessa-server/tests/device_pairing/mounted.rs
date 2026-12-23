@@ -524,7 +524,10 @@ async fn mounted_gateway_issues_a_device_credential_and_revokes_it() {
             "credential.manage"
         ])
         .into_iter()
-        .map(|action| (action.to_owned(), action == "sessions.history"))
+        .map(|action| (
+            action.to_owned(),
+            nessa_types::permissions::PAIRED_READER.contains(&action)
+        ))
         .collect()),
         "the gateway accepts the key as the issued credential, for reading only"
     );
