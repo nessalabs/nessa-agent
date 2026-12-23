@@ -1599,7 +1599,7 @@ impl SessionManager {
                 applied: Applied::Unknown,
                 owed: observed.owed || saved.is_none_or(|saved| saved.owed),
                 ran: observed.ran || saved.is_some_and(|saved| saved.ran),
-                stopped_itself: observed.stopped_itself,
+                ending: observed.ending,
             },
         })
     }

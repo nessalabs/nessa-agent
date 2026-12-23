@@ -88,7 +88,7 @@ impl SchedulingTransition {
             (
                 Some(InvocationStage::Queued | InvocationStage::Running),
                 InvocationStage::Cancelled,
-                SchedulingCause::SessionClosed,
+                SchedulingCause::SessionClosed | SchedulingCause::TurnStopped,
                 SchedulingInitiator::Caller,
             ) => true,
             (

@@ -2,6 +2,8 @@
 //!
 //! ```text
 //! caller ──▶ Agent ──send──▶ Turn ──next, result──▶ TurnEvent, TurnError
+//!              │                     └─stop
+//!              ├──queue────▶ Queue ──▶ list, reorder, remove
 //!              ├──reviews──▶ Reviews ──▶ allow, deny, answer
 //!              └──close───▶ CloseReport
 //! ```
@@ -14,6 +16,7 @@
 mod agent;
 mod closing;
 mod errors;
+mod queue;
 mod reviews;
 mod turn;
 
@@ -22,7 +25,9 @@ pub use agent::{Agent, AgentParts};
 pub use closing::CloseReport;
 pub use errors::{
     Aftermath, Applied, CloseError, EvidenceFault, InputRefusal, Leftover, ProviderFault,
-    ReviewError, SendError, StartError, StartFault, TurnError, TurnFault, UsageLimit,
+    QueueError, ReviewError, SendError, StartError, StartFault, StopError, TurnError, TurnFault,
+    UsageLimit,
 };
+pub use queue::Queue;
 pub use reviews::{Permission, Question, Review, ReviewId, Reviews};
 pub use turn::{NewTurn, Turn, TurnEvent};

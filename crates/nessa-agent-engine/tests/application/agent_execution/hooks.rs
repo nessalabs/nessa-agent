@@ -77,7 +77,7 @@ fn hook(index: usize, calls: &Calls) -> RecordingHook {
         panic_after: false,
     }
 }
-fn request(id: &str) -> ExecutionRequest {
+pub(super) fn request(id: &str) -> ExecutionRequest {
     ExecutionRequest {
         execution_id: ExecutionId::new(id).unwrap(),
         user_message: UserMessage::text_only(PromptText::new("hello").unwrap()),
@@ -651,4 +651,46 @@ async fn observation_failure_retains_confirmed_execution_in_storage_and_after_ho
     );
     assert_eq!(calls.lock().unwrap()[1].3, Some(result));
     agent.close(close_action()).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_hook_that_refuses_a_stopped_turn_leaves_the_others() {
+    for refuses in [true, false] {
+        let backend = recording();
+        let agent = client(backend.clone(), vec![]).await;
+        let stopping = agent.clone();
+        agent.add_hook(BeforeInvocation, move |context: &InvocationContext<'_>| {
+            if context.request.execution_id.as_str() != "stopped" {
+                return Ok(());
+            }
+            let stop = std::pin::pin!(stopping.cancel_turn(context.request.execution_id.clone()));
+            let mut wake = std::task::Context::from_waker(std::task::Waker::noop());
+            assert!(matches!(
+                std::future::Future::poll(stop, &mut wake),
+                Poll::Ready(Ok(()))
+            ));
+            if refuses {
+                return Err(HookError::Failed("refused".into()));
+            }
+            Ok(())
+        });
+        let send = |id| agent.enqueue(request(id), Submitter::owner(close_action()));
+        let (stopped, behind) = tokio::join!(send("stopped"), send("behind"));
+        let stopped = stopped.unwrap().wait().await;
+        assert_eq!(stopped, Ok(ExecutionOutcome::Cancelled));
+        behind.unwrap().wait().await.unwrap();
+        assert_eq!(backend.prompts.load(Ordering::SeqCst), 1);
+        let history = agent.session_manager().snapshot().await.unwrap();
+        let causes = history.invocations.iter().map(|record| {
+            let ending = record.ending().unwrap();
+            ending.cause
+        });
+        assert_eq!(
+            causes.collect::<Vec<_>>(),
+            [
+                SchedulingCause::TurnStopped,
+                SchedulingCause::ExecutionSettled
+            ]
+        );
+    }
 }
