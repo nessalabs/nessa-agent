@@ -3554,10 +3554,8 @@ mod admission {
             Arc::new(Now),
         )
         .unwrap();
-        let state = gateway
-            .started_unchecked()
-            .with_native_hooks(hooks)
-            .with_caller_kinds(gateway.registry.clone());
+        let state = gateway.started_unchecked().with_native_hooks(hooks);
+        let state = answering_agents(state, gateway.registry.clone());
         (state, folder.join("audit").join("native-hooks"))
     }
 

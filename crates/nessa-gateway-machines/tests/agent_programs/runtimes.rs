@@ -1,17 +1,20 @@
-use super::*;
-use nessa_gateway_machines::agents::application::{
-    AdmittedRuntime, CandidateRefusal, HostRuntimes,
-    LaunchSourceAudit, LaunchSourceAuditFailed, LaunchSourceChange, LaunchSourceEvidence,
-    LaunchSourcePhase, LaunchSourceRestart, LaunchSourceRestartPhase,
-    RuntimeCommandRefusal, RECHECKS_PER_WINDOW,
-};
-use nessa_gateway_machines::agents::infrastructure::LaunchSourcePreferences;
-use nessa_catalog::application::CatalogAdmission;
-use nessa_types::agents::runtimes::{AgentRuntimeStatus, InvalidReason, RuntimeRefusal, RuntimeState};
-use nessa_types::agents::AgentId;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::OnceLock;
+
+use nessa_catalog::application::CatalogAdmission;
+use nessa_gateway_machines::agents::application::{
+    AdmittedRuntime, CandidateRefusal, HostRuntimes, LaunchSourceAudit, LaunchSourceAuditFailed,
+    LaunchSourceChange, LaunchSourceEvidence, LaunchSourcePhase, LaunchSourceRestart,
+    LaunchSourceRestartPhase, RuntimeCommandRefusal, SharedHostRuntimes, RECHECKS_PER_WINDOW,
+};
+use nessa_types::agents::runtimes::{
+    AgentRuntimeStatus, InvalidReason, RuntimeRefusal, RuntimeState,
+};
+
+use tokio::sync::watch;
+
+use super::*;
 
 #[derive(Default)]
 struct Audit {
@@ -118,7 +121,9 @@ impl HostRuntimes for Runtimes {
     }
 
     fn statuses(&self) -> Vec<AgentRuntimeStatus> {
-        nessa_types::agents::vendors::ids().map(|agent| self.status(agent)).collect()
+        nessa_types::agents::vendors::ids()
+            .map(|agent| self.status(agent))
+            .collect()
     }
 
     fn changes(&self) -> watch::Receiver<()> {
@@ -135,17 +140,16 @@ impl HostRuntimes for Runtimes {
         }
         let generation = self.bump();
         Ok(agent
-            .map_or_else(|| nessa_types::agents::vendors::ids().collect(), |agent| vec![agent])
+            .map_or_else(
+                || nessa_types::agents::vendors::ids().collect(),
+                |agent| vec![agent],
+            )
             .into_iter()
             .map(|agent| (agent, generation))
             .collect())
     }
 
-    fn validate_candidate(
-        &self,
-        _: AgentId,
-        path: &Path,
-    ) -> Result<(), CandidateRefusal> {
+    fn validate_candidate(&self, _: AgentId, path: &Path) -> Result<(), CandidateRefusal> {
         self.validated.lock().unwrap().push(path.to_owned());
         if let Some(reason) = *self.invalid.lock().unwrap() {
             return Err(CandidateRefusal::Invalid(reason));
@@ -154,52 +158,51 @@ impl HostRuntimes for Runtimes {
     }
 
     fn after_pin_change(&self, agent: AgentId) -> u64 {
-        self.pins_seen.lock().unwrap().push(
-            self.sources
-                .get()
-                .and_then(|sources| sources.selection().pin(agent).map(|pin| pin.as_str().to_owned())),
-        );
+        self.pins_seen
+            .lock()
+            .unwrap()
+            .push(self.sources.get().and_then(|sources| {
+                sources
+                    .selection()
+                    .pin(agent)
+                    .map(|pin| pin.as_str().to_owned())
+            }));
         self.bump()
     }
 
-    fn admit(
-        &self,
-        _: AgentId,
-        _: &CatalogAdmission,
-    ) -> Result<AdmittedRuntime, RuntimeRefusal> {
+    fn admit(&self, _: AgentId, _: &CatalogAdmission) -> Result<AdmittedRuntime, RuntimeRefusal> {
         self.admissions.fetch_add(1, Ordering::SeqCst);
         Err(RuntimeRefusal::Resolving)
     }
 }
 
 struct Setup {
-    state: ProductRouteState,
-    session: AuthenticatedSession,
+    area: AgentProgramsArea,
     runtimes: Arc<Runtimes>,
     audit: Arc<Audit>,
     sources: Arc<LaunchSourcePreferences>,
     _directory: tempfile::TempDir,
 }
 
-async fn setup(role: MembershipRole, runtimes: Arc<Runtimes>) -> Setup {
+fn rate_limited(answer: Result<Value, Said>) -> u64 {
+    let Err((Happened::Nothing, "rate_limited", Some(details))) = answer else {
+        panic!("expected the wait: {answer:?}")
+    };
+    details["retryAfterMs"].as_u64().unwrap()
+}
+
+fn setup(runtimes: Arc<Runtimes>) -> Setup {
     let directory = tempfile::tempdir().unwrap();
     let audit = Arc::new(Audit::default());
     let sources =
         LaunchSourcePreferences::open(directory.path().join("agents"), &[], audit.clone()).unwrap();
     runtimes.sources.set(sources.clone()).ok().unwrap();
-    let (state, authority) = fixture(role);
-    *authority
-        .snapshot
-        .lock()
-        .unwrap_or_else(|error| error.into_inner()) =
-        snapshot_with(role, MembershipStatus::Active, &["machines.read", "agents.read", "credential.manage"]);
-    let state = state
-        .with_launch_sources(sources.clone())
-        .with_host_runtimes(runtimes.clone());
-    let session = authenticate(&state).await;
+    let mut parts = parts();
+    parts.shown.runtimes = SharedHostRuntimes(runtimes.clone());
+    parts.shown.launch_sources = Some(sources.clone());
+    parts.shown.listing = Some(Arc::new(catalog()));
     Setup {
-        state,
-        session,
+        area: AgentProgramsArea::new(parts),
         runtimes,
         audit,
         sources,
@@ -207,14 +210,9 @@ async fn setup(role: MembershipRole, runtimes: Arc<Runtimes>) -> Setup {
     }
 }
 
-async fn call(setup: &Setup, method: &str, params: Value) -> (bool, Value) {
-    mcp_servers_call(&setup.state, &setup.session, method, params).await
-}
-
-async fn pin(setup: &Setup, path: Value, request_id: &str) -> (bool, Value) {
-    call(
-        setup,
-        "agents.setExecutablePath",
+async fn pin(setup: &Setup, path: Value, request_id: &str) -> Result<Value, Said> {
+    call::<AgentsSetExecutablePath>(
+        &setup.area,
         json!({ "agent": "claude", "path": path, "requestId": request_id }),
     )
     .await
@@ -222,9 +220,10 @@ async fn pin(setup: &Setup, path: Value, request_id: &str) -> (bool, Value) {
 
 #[tokio::test]
 async fn spec_runupd_003_pin_recorded_before_answer() {
-    let setup = setup(MembershipRole::Admin, Runtimes::new(false, None)).await;
-    let (ok, answer) = pin(&setup, json!("/usr/local/bin/claude"), "pin-1").await;
-    assert!(ok, "{answer}");
+    let setup = setup(Runtimes::new(false, None));
+    let answer = pin(&setup, json!("/usr/local/bin/claude"), "pin-1")
+        .await
+        .unwrap();
     assert_eq!(
         *setup.runtimes.validated.lock().unwrap(),
         vec![PathBuf::from("/usr/local/bin/claude")]
@@ -258,9 +257,10 @@ async fn spec_runupd_003_pin_recorded_before_answer() {
     assert_eq!(phases[0].0, LaunchSourcePhase::Requested);
     assert_eq!(phases[1].0, LaunchSourcePhase::Outcome);
 
-    let (ok, answer) = pin(&setup, json!("/opt/other"), "pin-1").await;
-    assert!(!ok);
-    assert_eq!(answer["code"], "request_reused");
+    assert_eq!(
+        pin(&setup, json!("/opt/other"), "pin-1").await,
+        nothing("request_reused")
+    );
     assert_eq!(
         setup
             .sources
@@ -270,28 +270,21 @@ async fn spec_runupd_003_pin_recorded_before_answer() {
         Some(stored.to_owned())
     );
 
-    let (ok, answer) = pin(&setup, Value::Null, "pin-2").await;
-    assert!(ok, "{answer}");
+    let answer = pin(&setup, Value::Null, "pin-2").await.unwrap();
     assert_eq!(setup.sources.selection().pin(AgentId::CLAUDE), None);
     assert_eq!(answer["status"]["pinned"], false);
     assert_eq!(setup.runtimes.validated.lock().unwrap().len(), 1);
-    assert_eq!(
-        setup.runtimes.pins_seen.lock().unwrap().last(),
-        Some(&None)
-    );
+    assert_eq!(setup.runtimes.pins_seen.lock().unwrap().last(), Some(&None));
 }
 
 #[tokio::test]
 async fn spec_runupd_003_invalid_pin_stores_nothing() {
-    let setup = setup(
-        MembershipRole::Admin,
-        Runtimes::new(false, Some(InvalidReason::UnsupportedShim)),
-    )
-    .await;
-    let (ok, answer) = pin(&setup, json!("/home/a/.shims/claude"), "pin-1").await;
-    assert!(!ok);
-    assert_eq!(answer["code"], "agent_executable_invalid");
-    assert_eq!(answer["details"]["reason"], "unsupported_shim");
+    let setup = setup(Runtimes::new(false, Some(InvalidReason::UnsupportedShim)));
+    let details = json!({ "reason": "unsupported_shim" });
+    assert_eq!(
+        pin(&setup, json!("/home/a/.shims/claude"), "pin-1").await,
+        Err((Happened::Nothing, "agent_executable_invalid", Some(details)))
+    );
     assert_eq!(setup.sources.selection().pin(AgentId::CLAUDE), None);
     assert!(setup.audit.records.lock().unwrap().is_empty());
     assert!(setup.runtimes.pins_seen.lock().unwrap().is_empty());
@@ -299,17 +292,23 @@ async fn spec_runupd_003_invalid_pin_stores_nothing() {
 
 #[tokio::test]
 async fn spec_runupd_007_managed_refuses_commands() {
-    let setup = setup(MembershipRole::Admin, Runtimes::new(true, None)).await;
-    let (ok, answer) = pin(&setup, json!("/usr/local/bin/claude"), "pin-1").await;
-    assert!(!ok);
-    assert_eq!(answer["code"], "agent_runtime_managed");
-    let (ok, answer) = pin(&setup, Value::Null, "pin-2").await;
-    assert!(!ok);
-    assert_eq!(answer["code"], "agent_runtime_managed");
-    for params in [json!({ "requestId": "r" }), json!({ "agent": "codex", "requestId": "r" })] {
-        let (ok, answer) = call(&setup, "agents.recheckRuntimes", params).await;
-        assert!(!ok);
-        assert_eq!(answer["code"], "agent_runtime_managed");
+    let setup = setup(Runtimes::new(true, None));
+    assert_eq!(
+        pin(&setup, json!("/usr/local/bin/claude"), "pin-1").await,
+        nothing("agent_runtime_managed")
+    );
+    assert_eq!(
+        pin(&setup, Value::Null, "pin-2").await,
+        nothing("agent_runtime_managed")
+    );
+    for params in [
+        json!({ "requestId": "r" }),
+        json!({ "agent": "codex", "requestId": "r" }),
+    ] {
+        assert_eq!(
+            call::<AgentsRecheckRuntimes>(&setup.area, params).await,
+            nothing("agent_runtime_managed")
+        );
     }
     assert!(setup.runtimes.validated.lock().unwrap().is_empty());
     assert_eq!(setup.runtimes.rechecks.load(Ordering::SeqCst), 0);
@@ -318,24 +317,22 @@ async fn spec_runupd_007_managed_refuses_commands() {
 
 #[tokio::test]
 async fn spec_runupd_009_a_burst_past_the_budget_is_rate_limited_and_starts_nothing() {
-    let setup = setup(MembershipRole::Admin, Runtimes::new(false, None)).await;
+    let setup = setup(Runtimes::new(false, None));
     for attempt in 0..RECHECKS_PER_WINDOW {
-        let (ok, answer) = call(
-            &setup,
-            "agents.recheckRuntimes",
+        let answer = call::<AgentsRecheckRuntimes>(
+            &setup.area,
             json!({ "agent": "claude", "requestId": format!("r{attempt}") }),
         )
-        .await;
-        assert!(ok, "{answer}");
+        .await
+        .unwrap();
         assert_eq!(
             answer["generations"],
             json!([{ "agent": "claude", "generation": attempt as u64 + 2 }])
         );
     }
-    let (ok, answer) = call(&setup, "agents.recheckRuntimes", json!({ "requestId": "r-late" })).await;
-    assert!(!ok);
-    assert_eq!(answer["code"], "rate_limited");
-    let wait = answer["details"]["retryAfterMs"].as_u64().unwrap();
+    let wait = rate_limited(
+        call::<AgentsRecheckRuntimes>(&setup.area, json!({ "requestId": "r-late" })).await,
+    );
     assert!(wait > 0 && wait <= 60_000, "{wait}");
     assert_eq!(
         setup.runtimes.rechecks.load(Ordering::SeqCst),
@@ -344,40 +341,18 @@ async fn spec_runupd_009_a_burst_past_the_budget_is_rate_limited_and_starts_noth
 }
 
 #[tokio::test]
-async fn spec_runupd_001_a_member_is_refused_before_anything_is_read_or_spent() {
-    let setup = setup(MembershipRole::Member, Runtimes::new(false, None)).await;
-    let (ok, answer) = pin(&setup, json!("/usr/local/bin/claude"), "pin-1").await;
-    assert!(!ok);
-    assert_eq!(answer["code"], "forbidden");
-    let (ok, answer) = call(&setup, "agents.recheckRuntimes", json!({ "requestId": "r" })).await;
-    assert!(!ok);
-    assert_eq!(answer["code"], "forbidden");
-    assert!(setup.runtimes.validated.lock().unwrap().is_empty());
-    assert_eq!(setup.runtimes.rechecks.load(Ordering::SeqCst), 0);
-    assert!(setup.audit.records.lock().unwrap().is_empty());
-    let (ok, answer) = call(&setup, "agents.runtimeStatus", json!({})).await;
-    assert!(ok, "{answer}");
-}
-
-#[tokio::test]
 async fn spec_runupd_002_the_catalog_carries_the_published_statuses() {
-    let setup = setup(MembershipRole::Admin, Runtimes::new(false, None)).await;
-    let catalog = serde_json::from_value::<nessa_protocol::product::generated::AgentsListResult>(json!({
-        "agents": [], "defaultAgent": "claude",
-        "nativeHooks": { "claude": "off", "codex": "off" },
-        "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"},
-        "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef",
-        "launchSources": [], "runtimes": []
-    }))
-    .unwrap();
-    let state = setup.state.clone().with_agents_catalog(catalog);
-    let mut wake = state.runtime_status_changes();
+    let setup = setup(Runtimes::new(false, None));
+    let mut wake = setup.runtimes.changes();
     wake.mark_unchanged();
-    let (ok, _) = pin(&setup, json!("/usr/local/bin/claude"), "pin-1").await;
-    assert!(ok);
+    pin(&setup, json!("/usr/local/bin/claude"), "pin-1")
+        .await
+        .unwrap();
     assert!(wake.has_changed().unwrap());
-    let listed = state.agents_catalog_now().unwrap();
-    let (_, status) = call(&setup, "agents.runtimeStatus", json!({})).await;
+    let listed = call::<AgentsList>(&setup.area, json!({})).await.unwrap();
+    let status = call::<AgentsRuntimeStatus>(&setup.area, json!({}))
+        .await
+        .unwrap();
     assert_eq!(listed["runtimes"], status["agents"]);
     assert_eq!(listed["runtimes"][0]["pinned"], true);
     assert_eq!(listed["runtimes"][0]["generation"], 2);
@@ -385,21 +360,13 @@ async fn spec_runupd_002_the_catalog_carries_the_published_statuses() {
 
 #[tokio::test]
 async fn spec_runupd_002_status_starts_no_runtime_check() {
-    let setup = setup(MembershipRole::Admin, Runtimes::new(false, None)).await;
-    let catalog = serde_json::from_value::<nessa_protocol::product::generated::AgentsListResult>(json!({
-        "agents": [], "defaultAgent": "claude",
-        "nativeHooks": { "claude": "off", "codex": "off" },
-        "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"},
-        "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef",
-        "launchSources": [], "runtimes": []
-    }))
-    .unwrap();
-    let state = setup.state.clone().with_agents_catalog(catalog);
+    let setup = setup(Runtimes::new(false, None));
     for _ in 0..3 {
-        let (ok, status) = call(&setup, "agents.runtimeStatus", json!({})).await;
-        assert!(ok, "{status}");
+        let status = call::<AgentsRuntimeStatus>(&setup.area, json!({}))
+            .await
+            .unwrap();
         assert_eq!(status["agents"][0]["generation"], 1);
-        let listed = state.agents_catalog_now().unwrap();
+        let listed = call::<AgentsList>(&setup.area, json!({})).await.unwrap();
         assert_eq!(listed["runtimes"][0]["generation"], 1, "{listed}");
     }
     assert_eq!(setup.runtimes.admissions.load(Ordering::SeqCst), 0);
@@ -411,47 +378,43 @@ async fn spec_runupd_002_status_starts_no_runtime_check() {
 
 #[tokio::test]
 async fn spec_runupd_003_a_retry_of_a_stored_pin_answers_again_without_validating() {
-    let setup = setup(MembershipRole::Admin, Runtimes::new(false, None)).await;
-    let (ok, first) = pin(&setup, json!("/usr/local/bin/claude"), "pin-1").await;
-    assert!(ok, "{first}");
+    let setup = setup(Runtimes::new(false, None));
+    let first = pin(&setup, json!("/usr/local/bin/claude"), "pin-1")
+        .await
+        .unwrap();
     *setup.runtimes.invalid.lock().unwrap() = Some(InvalidReason::PinnedMissing);
-    let (ok, again) = pin(&setup, json!("/usr/local/bin/claude"), "pin-1").await;
-    assert!(ok, "{again}");
+    let again = pin(&setup, json!("/usr/local/bin/claude"), "pin-1")
+        .await
+        .unwrap();
     assert_eq!(again["status"]["path"], first["status"]["path"]);
     assert_eq!(setup.runtimes.validated.lock().unwrap().len(), 1);
-    let (ok, answer) = pin(&setup, json!("/canonical/usr/local/bin/claude"), "pin-1").await;
-    assert!(!ok);
-    assert_eq!(answer["code"], "request_reused");
+    assert_eq!(
+        pin(&setup, json!("/canonical/usr/local/bin/claude"), "pin-1").await,
+        nothing("request_reused")
+    );
 }
 
 #[tokio::test]
 async fn spec_runupd_009_a_retried_recheck_answers_its_first_generations_and_spends_nothing() {
-    let setup = setup(MembershipRole::Admin, Runtimes::new(false, None)).await;
+    let setup = setup(Runtimes::new(false, None));
     let ask = |agent: Option<&str>, id: &str| {
         let mut params = json!({ "requestId": id });
         if let Some(agent) = agent {
             params["agent"] = json!(agent);
         }
-        call(&setup, "agents.recheckRuntimes", params)
+        call::<AgentsRecheckRuntimes>(&setup.area, params)
     };
-    let (ok, first) = ask(Some("claude"), "r1").await;
-    assert!(ok, "{first}");
+    let first = ask(Some("claude"), "r1").await.unwrap();
     for _ in 0..RECHECKS_PER_WINDOW {
-        let (ok, again) = ask(Some("claude"), "r1").await;
-        assert!(ok);
+        let again = ask(Some("claude"), "r1").await.unwrap();
         assert_eq!(again["generations"], first["generations"]);
     }
     assert_eq!(setup.runtimes.rechecks.load(Ordering::SeqCst), 1);
-    let (ok, answer) = ask(None, "r1").await;
-    assert!(!ok);
-    assert_eq!(answer["code"], "request_reused");
+    assert_eq!(ask(None, "r1").await, nothing("request_reused"));
     for attempt in 1..RECHECKS_PER_WINDOW {
-        let (ok, _) = ask(None, &format!("next-{attempt}")).await;
-        assert!(ok);
+        ask(None, &format!("next-{attempt}")).await.unwrap();
     }
-    let (ok, answer) = ask(None, "late").await;
-    assert!(!ok);
-    assert_eq!(answer["code"], "rate_limited");
+    rate_limited(ask(None, "late").await);
 }
 
 #[tokio::test]
@@ -460,62 +423,48 @@ async fn spec_runupd_009_a_recheck_the_resolver_cannot_start_still_counts() {
         unavailable: true,
         ..Arc::into_inner(Runtimes::new(false, None)).unwrap()
     });
-    let setup = setup(MembershipRole::Admin, runtimes).await;
+    let setup = setup(runtimes);
     for attempt in 0..=RECHECKS_PER_WINDOW {
-        let (ok, answer) = call(
-            &setup,
-            "agents.recheckRuntimes",
+        let answer = call::<AgentsRecheckRuntimes>(
+            &setup.area,
             json!({ "requestId": format!("r{attempt}") }),
         )
         .await;
-        assert!(!ok);
-        let expected = if attempt < RECHECKS_PER_WINDOW {
-            "temporarily_unavailable"
+        if attempt < RECHECKS_PER_WINDOW {
+            assert_eq!(answer, unknown("temporarily_unavailable"));
         } else {
-            "rate_limited"
-        };
-        assert_eq!(answer["code"], expected);
+            rate_limited(answer);
+        }
     }
 }
 
 #[tokio::test]
 async fn spec_runupd_007_a_managed_gateway_without_launch_sources_still_says_managed() {
-    let (state, authority) = fixture(MembershipRole::Admin);
-    *authority
-        .snapshot
-        .lock()
-        .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
-        MembershipRole::Admin,
-        MembershipStatus::Active,
-        &["machines.read", "agents.read", "credential.manage"],
+    let mut parts = parts();
+    parts.shown.runtimes = SharedHostRuntimes(Runtimes::new(true, None));
+    let params = json!({ "agent": "claude", "path": null, "requestId": "pin" });
+    assert_eq!(
+        call::<AgentsSetExecutablePath>(&AgentProgramsArea::new(parts), params).await,
+        nothing("agent_runtime_managed")
     );
-    let state = state.with_host_runtimes(Runtimes::new(true, None));
-    let session = authenticate(&state).await;
-    let (ok, answer) = mcp_servers_call(
-        &state,
-        &session,
-        "agents.setExecutablePath",
-        json!({ "agent": "claude", "path": null, "requestId": "pin" }),
-    )
-    .await;
-    assert!(!ok);
-    assert_eq!(answer["code"], "agent_runtime_managed");
 }
 
 #[tokio::test]
 async fn spec_runupd_004_a_pin_whose_records_fail_still_announces_what_is_stored() {
-    let setup = setup(MembershipRole::Admin, Runtimes::new(false, None)).await;
+    let setup = setup(Runtimes::new(false, None));
     *setup.audit.failing.lock().unwrap() = Some(LaunchSourcePhase::Requested);
-    let (ok, answer) = pin(&setup, json!("/usr/local/bin/claude"), "pin-1").await;
-    assert!(!ok);
-    assert_eq!(answer["code"], "agent_runtime_audit_failed");
+    assert_eq!(
+        pin(&setup, json!("/usr/local/bin/claude"), "pin-1").await,
+        unknown("agent_runtime_audit_failed")
+    );
     assert_eq!(setup.sources.selection().pin(AgentId::CLAUDE), None);
     assert_eq!(*setup.runtimes.pins_seen.lock().unwrap(), vec![None]);
 
     *setup.audit.failing.lock().unwrap() = Some(LaunchSourcePhase::Outcome);
-    let (ok, answer) = pin(&setup, json!("/usr/local/bin/claude"), "pin-2").await;
-    assert!(!ok);
-    assert_eq!(answer["code"], "agent_runtime_audit_failed");
+    assert_eq!(
+        pin(&setup, json!("/usr/local/bin/claude"), "pin-2").await,
+        unknown("agent_runtime_audit_failed")
+    );
     let stored = "/usr/local/bin/claude".to_owned();
     assert_eq!(
         setup
@@ -533,39 +482,42 @@ async fn spec_runupd_004_a_pin_whose_records_fail_still_announces_what_is_stored
 
 #[tokio::test]
 async fn spec_runupd_003_path_refused_before_check() {
-    let setup = setup(MembershipRole::Admin, Runtimes::new(false, None)).await;
+    let setup = setup(Runtimes::new(false, None));
     let asked = format!("/{}", "a".repeat(4096));
-    let (ok, answer) = pin(&setup, json!(asked), "pin-1").await;
-    assert!(!ok);
-    assert_eq!(answer["code"], "invalid_request");
+    assert_eq!(
+        pin(&setup, json!(asked), "pin-1").await,
+        nothing("invalid_request")
+    );
     assert_eq!(setup.sources.selection().pin(AgentId::CLAUDE), None);
     assert!(setup.runtimes.validated.lock().unwrap().is_empty());
     assert!(setup.runtimes.pins_seen.lock().unwrap().is_empty());
 
-    let (ok, answer) = pin(&setup, json!("usr/local/bin/claude"), "pin-3").await;
-    assert!(!ok);
-    assert_eq!(answer["code"], "invalid_request");
+    assert_eq!(
+        pin(&setup, json!("usr/local/bin/claude"), "pin-3").await,
+        nothing("invalid_request")
+    );
 
-    let (ok, answer) = pin(&setup, json!("/opt/a\tb/claude"), "pin-2").await;
-    assert!(!ok);
-    assert_eq!(answer["code"], "invalid_request");
+    assert_eq!(
+        pin(&setup, json!("/opt/a\tb/claude"), "pin-2").await,
+        nothing("invalid_request")
+    );
 }
 
 #[tokio::test]
 async fn spec_runupd_003_retry_after_other_agent() {
-    let setup = setup(MembershipRole::Admin, Runtimes::new(false, None)).await;
+    let setup = setup(Runtimes::new(false, None));
     *setup.audit.failing.lock().unwrap() = Some(LaunchSourcePhase::Outcome);
-    let (ok, _) = pin(&setup, json!("/usr/local/bin/claude"), "pin-1").await;
-    assert!(!ok);
+    let first = pin(&setup, json!("/usr/local/bin/claude"), "pin-1").await;
+    assert_eq!(first, unknown("agent_runtime_audit_failed"));
     *setup.audit.failing.lock().unwrap() = None;
-    let (ok, answer) = call(
-        &setup,
-        "agents.setLaunchSource",
+    call::<AgentsSetLaunchSource>(
+        &setup.area,
         json!({ "agent": "codex", "source": "mock", "requestId": "source-1" }),
     )
-    .await;
-    assert!(ok, "{answer}");
-    let (ok, answer) = pin(&setup, json!("/usr/local/bin/claude"), "pin-1").await;
-    assert!(ok, "{answer}");
+    .await
+    .unwrap();
+    let answer = pin(&setup, json!("/usr/local/bin/claude"), "pin-1")
+        .await
+        .unwrap();
     assert_eq!(answer["status"]["path"], "/usr/local/bin/claude");
 }

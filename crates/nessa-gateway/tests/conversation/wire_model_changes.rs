@@ -84,7 +84,7 @@ async fn an_unopened_view_carries_the_conversations_model() {
         "defaultAgent":"claude","nativeHooks":{"claude":"off","codex":"off"}, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef","launchSources":[],"runtimes":[]
     }))
     .unwrap();
-    state.agents.catalog = Some(Arc::new(catalog));
+    state.agents.listing = Some(Arc::new(catalog));
     let mut projection = Projection::new(
         "11111111-1111-4111-8111-111111111111".into(),
         ConversationCapabilities::read_only(),
@@ -133,7 +133,7 @@ async fn confirmed_effect(effect: ConversationModelChangeEffect, expected: &str)
         "defaultAgent":"claude","nativeHooks":{"claude":"off","codex":"off"}, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef","launchSources":[],"runtimes":[]
     }))
     .unwrap();
-    state.agents.catalog = Some(Arc::new(catalog));
+    state.agents.listing = Some(Arc::new(catalog));
     let mut projection = Projection::new(
         "11111111-1111-4111-8111-111111111111".into(),
         ConversationCapabilities::read_only(),
@@ -184,7 +184,7 @@ async fn wire_control_budget(
     .unwrap();
     let mut listed = state.agents_listing().unwrap();
     listed.agents[0].models[0].model_id = model.as_str().to_owned();
-    state.agents.catalog = Some(Arc::new(listed));
+    state.agents.listing = Some(Arc::new(listed));
     projection.model_selection(
         model.as_str().to_owned(),
         ConversationApprovalMode::Ask,
@@ -550,7 +550,7 @@ async fn a_selection_whose_approval_mode_is_not_listed_is_a_passive_view() {
 #[tokio::test]
 async fn no_listing_is_unavailable_for_a_local_read_and_passive_for_a_replica() {
     let mut state = reading_state();
-    state.agents.catalog = None;
+    state.agents.listing = None;
     assert!(matches!(
         wire_view(
             &state,
@@ -596,7 +596,7 @@ fn reading_state() -> ProductRouteState {
         "defaultAgent":"claude","nativeHooks":{"claude":"off","codex":"off"}, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef","launchSources":[],"runtimes":[]
     }))
     .unwrap();
-    state.agents.catalog = Some(Arc::new(catalog));
+    state.agents.listing = Some(Arc::new(catalog));
     state
 }
 

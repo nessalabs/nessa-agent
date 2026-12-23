@@ -20,7 +20,7 @@ sources:
   - crates/nessa-types/src/agents/vendors/mod.rs
   - crates/nessa-acp/src/vendors/mod.rs
   - crates/nessa-acp/src/vendors/fixture/mod.rs
-  - crates/nessa-gateway/src/product/agents_describe.rs
+  - crates/nessa-gateway-machines/src/agent_programs/describe.rs
   - crates/nessa-types/src/agents/launch.rs
   - crates/nessa-types/src/agents/standard.rs
   - crates/nessa-acp/src/vendors/standard/mod.rs

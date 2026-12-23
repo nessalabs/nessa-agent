@@ -16,7 +16,7 @@ sources:
   - crates/nessa-gateway-machines/src/agents/application/standard_sign_ins.rs
   - crates/nessa-gateway-machines/src/agents/application/readiness_cache.rs
   - crates/nessa-gateway-machines/src/agents/application/runtime_commands.rs
-  - crates/nessa-gateway/src/product/agent_runtime.rs
+  - crates/nessa-gateway-machines/src/agent_programs/mod.rs
   - crates/nessa-server/src/composition/current_agent.rs
   - crates/nessa-server/src/composition/local_auth.rs
   - verification/eval/turns/stories/registry-standard-agent-sign-in.ts

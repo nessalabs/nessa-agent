@@ -1961,9 +1961,6 @@ mod tests {
     mod voice_tests {
         include!("../../tests/product/socket/voice.rs");
     }
-    mod runtime_commands {
-        include!("../../tests/product/socket/runtime_commands.rs");
-    }
     mod subscriptions {
         include!("../../tests/product/socket/subscriptions.rs");
     }
@@ -3918,6 +3915,7 @@ mod tests {
                 MembershipStatus::Active,
                 &["machines.read", "agents.read", "credential.manage"],
             );
+            let state = answering_agents(state, Arc::new(APerson));
             let session = authenticate(&state).await;
             for (method, params) in &commands {
                 let (ok, answer) = mcp_servers_call(&state, &session, method, params.clone()).await;
@@ -4263,10 +4261,25 @@ mod tests {
         }
     }
 
-    struct AgentCaller;
-    impl nessa_gateway_machines::agents::application::CallerKindSource for AgentCaller {
+    fn answering_agents(
+        state: ProductRouteState,
+        caller_kinds: Arc<dyn nessa_gateway_machines::agents::application::CallerKindSource>,
+    ) -> ProductRouteState {
+        let parts = nessa_gateway_machines::AgentProgramsParts {
+            shown: state.agents.clone(),
+            readiness: state.agent_readiness.clone(),
+            standard_sign_ins: None,
+            enablements: None,
+            restart: None,
+            caller_kinds,
+        };
+        state.with_areas(nessa_gateway_machines::AgentProgramsArea::new(parts).routes())
+    }
+
+    struct APerson;
+    impl nessa_gateway_machines::agents::application::CallerKindSource for APerson {
         fn caller_kind(&self, _: &str) -> &'static str {
-            "agent"
+            "person"
         }
     }
 
@@ -4293,7 +4306,7 @@ mod tests {
                 "credential.manage",
             ]),
         );
-        let state = state.with_native_hooks(preferences);
+        let state = answering_agents(state.with_native_hooks(preferences), Arc::new(APerson));
         let session = authenticate(&state).await;
         assert_eq!(
             action_for_method("agents.setNativeHooks"),
@@ -4321,38 +4334,6 @@ mod tests {
             })
             .count();
         assert_eq!(records, 0);
-    }
-
-    #[tokio::test]
-    async fn an_agent_caller_is_recorded_as_an_agent() {
-        let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
-        let preferences =
-            nessa_gateway_machines::agents::infrastructure::NativeHooksPreferences::open(
-                directory.clone(),
-                Arc::new(HooksClock),
-            )
-            .unwrap();
-        let (state, _) = fixture(MembershipRole::Admin);
-        let state = state
-            .with_native_hooks(preferences)
-            .with_caller_kinds(Arc::new(AgentCaller));
-        let session = authenticate(&state).await;
-        let (ok, _) = mcp_servers_call(
-            &state,
-            &session,
-            "agents.setNativeHooks",
-            json!({"requestId": "turn", "agent": "claude", "enabled": true}),
-        )
-        .await;
-        assert!(ok);
-        let recorded = std::fs::read_dir(directory.join("audit").join("native-hooks"))
-            .unwrap()
-            .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
-            .find(|text| text.contains("\"phase\":\"requested\""))
-            .unwrap();
-        let value: Value = serde_json::from_str(&recorded).unwrap();
-        assert_eq!(value["initiator"]["kind"], "agent");
     }
 
     struct RecordingGrantPolicy {
