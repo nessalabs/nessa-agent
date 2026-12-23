@@ -319,8 +319,6 @@ pub struct AccountRoutes {
     pub sessions: Option<Arc<dyn nessa_auth::application::session::SessionJournal>>,
     pub admin: Option<Arc<dyn CredentialAdmin>>,
     pub windows: Option<Arc<dyn nessa_auth::application::credential_admin::WindowCredentials>>,
-    /// The organization's groups, for the budgets and owners that name one.
-    /// `group.*` itself is answered by its area.
     pub groups: Option<Arc<dyn GroupAdmin>>,
     pub people: Option<Arc<dyn nessa_auth::application::people_admin::PersonAdmin>>,
     pub hosted_people: Option<HostedPeopleRoutes>,

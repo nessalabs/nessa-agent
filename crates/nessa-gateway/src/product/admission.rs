@@ -14,9 +14,7 @@
 //! permit is a cheap local check, and a burst refused for capacity never
 //! reaches the policy. Each stage's value is made only by that stage, so a
 //! handler, which takes [`Authorized`], cannot be reached by a frame that was
-//! not admitted and authorized. A method an area answers goes from `Admitted`
-//! to `nessa_gateway_frame::WayIn` instead (`areas`), whose handlers take a
-//! `Caller` only the way in can make.
+//! not admitted and authorized.
 
 use std::sync::Arc;
 
