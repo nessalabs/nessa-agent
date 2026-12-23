@@ -20,29 +20,49 @@ use tracing_subscriber::layer::{Context, SubscriberExt};
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::{EnvFilter, Layer, Registry};
 
-/// Every Nessa crate the gateway is built from has its own directive here: a
-/// filter made of named targets drops every target it does not name, errors
-/// included, so a crate split out of the gateway would otherwise go silent
-/// (`every_nessa_crate_the_gateway_is_built_from_has_a_directive`).
-pub const DEFAULT_FILTER: &str = concat!(
-    // The gateway, and the crates split out of it: their lines are its lines.
-    "nessa_server=info,nessa_gateway=info,nessa_conversation=info,",
-    "nessa_gateway_frame=info,nessa_gateway_follows=info,nessa_gateway_frame_core=off,nessa_product_values=off,nessa_gateway_people=info,nessa_gateway_machines=info,",
-    "nessa_gateway_sessions=info,nessa_gateway_work=info,nessa_gateway_desk=info,",
-    "nessa_https_archives=info,nessa_login_shell=info,nessa_catalog=info,nessa_deployment=info,nessa_postgres=info,nessa_sql=info,",
-    "nessa_artifacts=info,nessa_attachments=info,nessa_backup=info,nessa_changes=info,nessa_compute=info,nessa_copies=info,nessa_device_pairing=info,",
-    "nessa_env_serve=info,nessa_enterprise=info,nessa_issues=info,nessa_docs=info,nessa_shared_docs=info,nessa_publish=info,nessa_github_provider=info,nessa_mcp_authorization=info,nessa_peer_gateways=info,",
-    "nessa_agent_launch=info,nessa_login_shell=info,nessa_model_egress=info,nessa_sandbox=info,nessa_webhooks=info,",
-    "nessa_secrets=info,nessa_kms_aws=info,nessa_aws=info,nessa_aws_setup=info,nessa_cognito_aws=info,",
-    "nessa_sdk=warn,nessa_sdk::timing=info,nessa_agent_domain=warn,nessa_agent_engine=warn,nessa_session_records=warn,nessa_session_store=warn,nessa_mcp_client=warn,nessa_acp=warn,",
+const DEFAULT_FILTER: &str = concat!(
+    "nessa_=info,",
+    "nessa_account_key=off,",
+    "nessa_acp=warn,",
+    "nessa_agent_credentials=off,",
+    "nessa_agent_domain=warn,",
+    "nessa_agent_engine=warn,",
+    "nessa_app_package=off,",
+    "nessa_apps_core=off,",
+    "nessa_auth=off,",
+    "nessa_browser_contracts=off,",
+    "nessa_builders=off,",
+    "nessa_client_core=off,",
+    "nessa_cloud_client=off,",
+    "nessa_cloud_contract=off,",
+    "nessa_cloud_sealing=off,",
+    "nessa_copies_core=off,",
+    "nessa_device_client=off,",
+    "nessa_docs_core=off,",
+    "nessa_eval_control=off,",
     "nessa_gateway_endpoint=error,",
-    // Libraries it uses, quiet unless RUST_LOG asks for them.
-    "nessa_agent_credentials=off,nessa_app_package=off,nessa_apps_core=off,nessa_auth=off,nessa_browser_contracts=off,nessa_client_core=off,",
-    "nessa_account_key=off,nessa_builders=off,nessa_cloud_client=off,nessa_cloud_client_core=off,nessa_cloud_contract=off,nessa_cloud_sealing=off,nessa_copies_core=off,nessa_hpke=off,",
-    "nessa_device_client=off,nessa_docs_core=off,nessa_eval_control=off,nessa_host_core=off,nessa_images=off,nessa_lambda_client=off,nessa_local_database=off,",
-    "nessa_local_storage=off,nessa_policy_table=off,nessa_product_values=off,nessa_projection=off,nessa_publish_core=off,nessa_protocol=off,nessa_ssh_forward=off,",
+    "nessa_gateway_frame_core=off,",
+    "nessa_host_core=off,",
+    "nessa_hpke=off,",
+    "nessa_images=off,",
+    "nessa_lambda_client=off,",
+    "nessa_local_database=off,",
+    "nessa_local_storage=off,",
+    "nessa_mcp_client=warn,",
+    "nessa_policy_table=off,",
+    "nessa_product_values=off,",
+    "nessa_projection=off,",
+    "nessa_protocol=off,",
+    "nessa_publish_core=off,",
+    "nessa_sdk=warn,",
+    "nessa_sdk::timing=info,",
+    "nessa_session_records=warn,",
+    "nessa_session_store=warn,",
+    "nessa_ssh_forward=off,",
     "nessa_telemetry=warn,",
-    "nessa_timer=off,nessa_types=off,nessa_vault=off",
+    "nessa_timer=off,",
+    "nessa_types=off,",
+    "nessa_vault=off",
 );
 
 /// Install the process-global tracing subscriber. Call once at startup, before any log line.
@@ -167,26 +187,24 @@ mod tests {
         assert!(written(true).contains('\u{1b}'));
     }
 
-    /// A Nessa crate this one depends on, with no directive of its own,
-    /// would have its errors dropped by the default filter.
     #[test]
-    fn every_nessa_crate_the_gateway_is_built_from_has_a_directive() {
-        let manifest = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"));
-        let named: Vec<&str> = DEFAULT_FILTER
-            .split(',')
-            .map(|directive| directive.split('=').next().unwrap_or_default())
-            .collect();
-        let mut crates: Vec<String> = manifest
-            .lines()
-            .filter(|line| line.starts_with("nessa-") && line.contains("path = \"../"))
-            .filter_map(|line| line.split_whitespace().next())
-            .map(|name| name.replace('-', "_"))
-            .collect();
-        crates.push(env!("CARGO_CRATE_NAME").to_owned());
-        assert!(crates.len() > 10, "the manifest's Nessa crates: {crates:?}");
-        for name in crates {
-            assert!(named.contains(&name.as_str()), "no directive for {name}");
-        }
+    fn a_crate_the_default_filter_does_not_name_is_logged() {
+        let captured = Captured::default();
+        let writer = captured.clone();
+        tracing::subscriber::with_default(
+            subscriber(move || writer.clone(), false, default_filter()),
+            || {
+                tracing::error!(target: "nessa_brand_new::application", "a new crate failed");
+                tracing::info!(target: "nessa_brand_new", "a new crate started");
+                tracing::debug!(target: "nessa_brand_new", "a new crate mumbled");
+                tracing::error!(target: "someone_elses_crate", "another crate failed");
+            },
+        );
+        let log = captured.text();
+        assert!(log.contains("a new crate failed"), "{log}");
+        assert!(log.contains("a new crate started"), "{log}");
+        assert!(!log.contains("a new crate mumbled"), "{log}");
+        assert!(!log.contains("another crate failed"), "{log}");
     }
 
     /// A crate split out of the gateway keeps the gateway's logs: an error the

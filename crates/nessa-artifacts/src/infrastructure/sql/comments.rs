@@ -6,8 +6,8 @@ use crate::domain::{
     admit_change, ArtifactCommentLimits, CommentAnchor, CommentAuthor, CommentAuthorKind,
     CommentChange, CommentId, CommentRefusal, CommentReply, CommentText, CommentThread, Refusal,
 };
+use nessa_agent_engine::agent_execution::sessions::ArtifactId;
 use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use nessa_sql::{params, Row, Tx};
 use std::collections::HashMap;
 
