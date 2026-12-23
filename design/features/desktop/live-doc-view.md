@@ -88,8 +88,8 @@ try and don't start again when a new version is shown.
   Required scenarios: told-after-closing, a-refusal-that-passed
 - **LIVEUI-006**: A document whose access ended or that was deleted shows the reason and none of its text.
   Required scenarios: access-ends, access-ends-while-opening, deleted
-- **LIVEUI-007**: The outline, copying, saving as a file and comments use the live text. A comment on a passage is offered only while the live text is the saved version, because a comment names a version. It keeps the version that it was started on, and so does a question to the agent. Its highlight stays on that passage when words nearby change, and goes when the passage does.
-  Required scenarios: outline-follows, comment-on-the-saved-text, copies-what-is-shown, the-same-passage, the-version-it-was-started-on
+- **LIVEUI-007**: The outline, copying, saving as a file and comments use the live text. A copy that fails is told. A comment on a passage is offered only while the live text is the saved version, because a comment names a version. It keeps the version that it was started on, and so does a question to the agent. Its highlight stays on that passage when words nearby change, and goes when the passage does.
+  Required scenarios: outline-follows, comment-on-the-saved-text, copies-what-is-shown, a-copy-that-failed, the-same-passage, the-version-it-was-started-on
 
 ## Decisions
 

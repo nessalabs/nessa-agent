@@ -1,103 +1,64 @@
-use super::yrs_scan::{scan, scan_state, ROOT};
-use crate::application::{DocMerge, Inspected, MergeRefusal, MergedDoc};
-use crate::domain::WriterId;
+use crate::application::{DocMerge, MergedDoc};
 use nessa_docs_core::edits::Splice;
-use std::panic::{catch_unwind, AssertUnwindSafe};
-use yrs::block::ClientID;
-use yrs::updates::decoder::Decode;
-use yrs::updates::encoder::Encode;
-use yrs::{
-    Doc, GetString, OffsetKind, Options, ReadTxn, StateVector, Text, TextRef, Transact, Update,
-};
+use nessa_sync::shared_log::application::{Inspected, Merge, MergeProblem, Merged};
+use nessa_sync::shared_log::domain::{Growth, TextEdit, WriterId};
+use nessa_sync::shared_log::infrastructure::{self as engine, YrsDoc};
+use std::any::Any;
+
+const TEXT: &str = "markdown";
 
 pub struct YrsMerge;
 
-impl DocMerge for YrsMerge {
-    fn open(&self, writer: WriterId) -> Result<Box<dyn MergedDoc>, MergeRefusal> {
-        let doc = Doc::with_options(Options {
-            client_id: ClientID::new(u64::from(writer.get())),
-            offset_kind: OffsetKind::Utf16,
-            ..Options::default()
-        });
-        let text = doc.get_or_insert_text(ROOT);
-        Ok(Box::new(YrsDoc { doc, text }))
+struct Markdown(YrsDoc);
+
+fn edit(splice: &Splice) -> TextEdit {
+    TextEdit {
+        text: TEXT.into(),
+        at: splice.at,
+        delete: splice.delete,
+        insert: splice.insert.clone(),
     }
 }
 
-struct YrsDoc {
-    doc: Doc,
-    text: TextRef,
+impl DocMerge for YrsMerge {
+    fn open(&self, writer: WriterId) -> Result<Box<dyn MergedDoc>, MergeProblem> {
+        let doc = engine::YrsMerge::new([TEXT]).open(writer)?;
+        Ok(Box::new(Markdown(doc)))
+    }
+
+    fn adds(&self, splice: &Splice) -> Growth {
+        YrsDoc::size_of(&[edit(splice)])
+    }
 }
 
-impl MergedDoc for YrsDoc {
+impl MergedDoc for Markdown {
     fn text(&self) -> String {
-        self.text.get_string(&self.doc.transact())
+        self.0.text(TEXT).unwrap_or_default()
     }
 
     fn state(&self) -> Vec<u8> {
-        self.doc.transact().state_vector().encode_v1()
+        self.0.state()
     }
 
-    fn lacking(&self, have: Option<&[u8]>) -> Result<Vec<u8>, MergeRefusal> {
-        let have = match have {
-            Some(have) => {
-                scan_state(have)?;
-                held(|| StateVector::decode_v1(have))?.map_err(|_| MergeRefusal::Malformed)?
-            }
-            None => StateVector::default(),
-        };
-        held(|| self.doc.transact().encode_state_as_update_v1(&have))
+    fn lacking(&self, have: Option<&[u8]>) -> Result<Vec<u8>, MergeProblem> {
+        self.0.lacking(have)
     }
 
-    fn inspect(&self, change: &[u8]) -> Result<Inspected, MergeRefusal> {
-        let state = self.doc.transact().state_vector();
-        scan(change, |client| {
-            state.get(&ClientID::new(u64::from(client)))
-        })
+    fn missing_in(&self, other: &dyn MergedDoc) -> Result<Option<Vec<u8>>, MergeProblem> {
+        let other: &dyn Any = other;
+        let other: &Self = other.downcast_ref().ok_or(MergeProblem::OtherContent)?;
+        self.0.missing_in(&other.0)
     }
 
-    fn merge(&mut self, change: &[u8]) -> Result<Option<Vec<u8>>, MergeRefusal> {
-        self.inspect(change)?;
-        held(|| {
-            let update = Update::decode_v1(change).map_err(|_| MergeRefusal::Malformed)?;
-            let mut txn = self.doc.transact_mut();
-            txn.apply_update(update).map_err(|_| MergeRefusal::Broken)?;
-            if txn.store().pending_update().is_some() || txn.store().pending_ds().is_some() {
-                return Err(MergeRefusal::Broken);
-            }
-            Ok(added(&txn))
-        })?
+    fn inspect(&self, change: &[u8]) -> Result<Inspected, MergeProblem> {
+        self.0.inspect(change)
     }
 
-    fn splice(&mut self, splices: &[Splice]) -> Result<Option<Vec<u8>>, MergeRefusal> {
-        let mut now = self.text();
-        held(|| {
-            let mut txn = self.doc.transact_mut();
-            for splice in splices {
-                let at = units(&now[..splice.at])?;
-                let delete = units(&now[splice.at..splice.at + splice.delete])?;
-                if delete > 0 {
-                    self.text.remove_range(&mut txn, at, delete);
-                }
-                if !splice.insert.is_empty() {
-                    self.text.insert(&mut txn, at, &splice.insert);
-                }
-                splice.apply(&mut now);
-            }
-            Ok(added(&txn))
-        })?
+    fn merge(&mut self, change: &[u8]) -> Result<Option<Vec<u8>>, MergeProblem> {
+        self.0.merge(change)
     }
-}
 
-fn added(txn: &yrs::TransactionMut<'_>) -> Option<Vec<u8>> {
-    let changed = txn.before_state() != &txn.state_vector() || !txn.delete_set().is_empty();
-    changed.then(|| txn.encode_update_v1())
-}
-
-fn units(text: &str) -> Result<u32, MergeRefusal> {
-    u32::try_from(text.encode_utf16().count()).map_err(|_| MergeRefusal::Broken)
-}
-
-fn held<T>(step: impl FnOnce() -> T) -> Result<T, MergeRefusal> {
-    catch_unwind(AssertUnwindSafe(step)).map_err(|_| MergeRefusal::Broken)
+    fn splice(&mut self, splices: &[Splice]) -> Result<Option<Vec<u8>>, MergeProblem> {
+        self.0.edit(&splices.iter().map(edit).collect::<Vec<_>>())
+    }
 }

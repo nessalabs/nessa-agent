@@ -38,6 +38,7 @@ import { useLibraryPlace } from "./library-provider"
 import type { RowActions } from "./library-row-menu"
 import { useLibraryFeed } from "./use-library-feed"
 import { LibraryHost } from "../library-host"
+import type { LibraryOpening } from "../open-library"
 import { useLibraryShelf } from "./use-library-shelf"
 import "./library.css"
 
@@ -76,13 +77,23 @@ export function useTypedQuery(
 export function useRowActions(
   refresh: () => void,
   leave: () => void,
-  place?: Pick<LibraryPlace, "tab" | "where">,
+  place?: Omit<LibraryPlace, "naming">,
+  question?: LibraryQuestion,
 ): RowActions {
   const dispatch = useWorkspaceDispatch()
   const show = useSidebarView()?.dispatch
   const from = useMemo(
-    () => (place ? { tab: place.tab, where: place.where } : {}),
-    [place],
+    (): Omit<LibraryOpening, "page"> =>
+      place
+        ? {
+            tab: place.tab,
+            where: place.where,
+            project: place.project,
+            folder: place.folder,
+            ...(question ? { question } : {}),
+          }
+        : {},
+    [place, question],
   )
   const { openTab } = useContext(LibraryHost)
   return useMemo(
@@ -120,18 +131,28 @@ export function LibraryPage() {
   const gateways = useWorkspaceSelector(selectReadableGateways)
   const sidebar = useSidebarView()
   const channels = useWorkspaceSelector(selectChannels)
-  const [question, setQuestion] = useState<LibraryQuestion>(everything)
-  const [typed, setTyped] = useTypedQuery(question, setQuestion)
-  const clear = useCallback(() => {
-    setTyped("")
-    setQuestion(everything)
-  }, [setTyped])
   const { opening, openingTaken } = useContext(LibraryHost)
-  const opened = useCallback(() => {
-    clear()
-    openingTaken()
-  }, [clear, openingTaken])
-  const control = useLibraryPlace(sidebar?.state.library ?? opening, opened)
+  const openedAt = sidebar?.state.library ?? opening
+  const [question, setQuestion] = useState<LibraryQuestion>(
+    openedAt?.question ?? everything,
+  )
+  const [typed, setTyped] = useTypedQuery(question, setQuestion)
+  const ask = useCallback(
+    (next: LibraryQuestion) => {
+      setTyped(next.query)
+      setQuestion(next)
+    },
+    [setTyped],
+  )
+  const clear = useCallback(() => ask(everything), [ask])
+  const opened = useCallback(
+    (at: LibraryOpening) => {
+      ask(at.question ?? everything)
+      openingTaken()
+    },
+    [ask, openingTaken],
+  )
+  const control = useLibraryPlace(openedAt, opened)
   const [place, go] = control
   const { tab, project, folder } = place
   const [layout, setLayout] = layoutPreference.usePreference()
@@ -152,7 +173,7 @@ export function LibraryPage() {
     () => sidebar?.dispatch({ type: "workspaceMoved" }),
     [sidebar],
   )
-  const actions = useRowActions(refresh, leave, place)
+  const actions = useRowActions(refresh, leave, place, question)
   const projectName = channels.find((channel) => channel.id === project)?.name
   const folderName = shelf.folders.nameOf(folder)
   const openCopy = useOpenCopy(useArtifactPorts().source)
@@ -240,6 +261,7 @@ export function LibraryPage() {
               actions={actions}
               shelf={shelf}
               onMore={wantMore}
+              onAgain={refresh}
             />
           </>
         )}

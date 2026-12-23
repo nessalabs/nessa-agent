@@ -1,4 +1,4 @@
-use crate::world::{fails_after, merges, whole, Window, World};
+use crate::world::{fails_after, whole, Window, World};
 use nessa_docs::application::{keep_tended, AccessAsk, LiveDocs, TEND_EVERY};
 use nessa_docs::domain::{ConnectionEnd, DocId, DocRefusal, PersonId};
 use nessa_docs::stand_ins::Fault;
@@ -32,8 +32,7 @@ async fn ticks(world: &World, time: Duration) {
 }
 
 async fn typed_then_restarted() -> World {
-    let [yrs, _] = merges();
-    let mut world = World::new(yrs, "one");
+    let mut world = World::new("one");
     let mut ana = world.join("ana").await;
     world.types(&mut ana, "one", " two").await;
     world.live = Arc::new(LiveDocs::new(world.ports.clone()));
@@ -42,8 +41,7 @@ async fn typed_then_restarted() -> World {
 
 #[tokio::test(start_paused = true)]
 async fn spec_livedoc_015_open_documents_are_asked_again() {
-    let [yrs, _] = merges();
-    let world = World::new(yrs, "text");
+    let world = World::new("text");
     let mut ana = world.join("ana").await;
     let mut ben = world.join("ben").await;
     let tended = tokio::spawn(keep_tended(world.live.clone()));
@@ -59,8 +57,7 @@ async fn spec_livedoc_015_open_documents_are_asked_again() {
 #[tokio::test(start_paused = true)]
 async fn spec_livedoc_011_a_deleted_document_is_noticed() {
     for asked in [false, true] {
-        let [yrs, _] = merges();
-        let world = World::new(yrs, "text");
+        let world = World::new("text");
         let mut ana = world.join("ana").await;
         world.types(&mut ana, "text", " on").await;
         world.versions.delete(&world.doc);
@@ -99,8 +96,7 @@ async fn spec_livedoc_016_recovery_is_tried_again() {
 
 #[tokio::test(start_paused = true)]
 async fn spec_livedoc_016_typing_nobody_comes_back_to() {
-    let [yrs, _] = merges();
-    let world = World::new(yrs, "one");
+    let world = World::new("one");
     let mut ana = world.join("ana").await;
     world.types(&mut ana, "one", " two").await;
     let tended = tokio::spawn(keep_tended(world.live.clone()));
@@ -129,8 +125,7 @@ async fn typed(world: &mut World, doc: &str) -> Window {
 async fn spec_livedoc_016_a_stuck_document_holds_up_no_other() {
     let documents = 200;
     for at_start in [true, false] {
-        let [_, plain] = merges();
-        let mut world = World::new(plain, "");
+        let mut world = World::new("");
         let mut windows = Vec::new();
         for number in 0..documents {
             windows.push(typed(&mut world, &format!("many-{number:03}")).await);
@@ -170,8 +165,7 @@ async fn spec_livedoc_016_a_stuck_document_holds_up_no_other() {
 
 #[tokio::test(start_paused = true)]
 async fn spec_livedoc_015_a_stuck_version_does_not_stop_access_checks() {
-    let [yrs, _] = merges();
-    let world = World::new(yrs, "one");
+    let world = World::new("one");
     let mut ana = world.join("ana").await;
     let mut ben = world.join("ben").await;
     world.types(&mut ana, "one", " two").await;
@@ -197,8 +191,7 @@ async fn spec_livedoc_015_a_stuck_version_does_not_stop_access_checks() {
 #[tokio::test(start_paused = true)]
 async fn spec_livedoc_016_a_document_that_cannot_be_opened_is_left_alone() {
     for was_open in [false, true] {
-        let [yrs, _] = merges();
-        let world = World::sized(yrs, "one", 1024);
+        let world = World::sized("one", 1024);
         if was_open {
             let mut ana = world.join("ana").await;
             let change = ana.writes("one", "!");
@@ -220,8 +213,7 @@ async fn spec_livedoc_016_a_document_that_cannot_be_opened_is_left_alone() {
 #[tokio::test(start_paused = true)]
 async fn spec_livedoc_011_a_deletion_met_by_someone_joining() {
     for log_fails in [false, true] {
-        let [yrs, _] = merges();
-        let world = World::new(yrs, "text");
+        let world = World::new("text");
         let mut ana = world.join("ana").await;
         world.types(&mut ana, "text", " on").await;
         world.versions.delete(&world.doc);
@@ -240,8 +232,7 @@ async fn spec_livedoc_011_a_deletion_met_by_someone_joining() {
 #[tokio::test(start_paused = true)]
 async fn spec_livedoc_011_a_deletion_the_store_could_not_confirm() {
     for (typed, access_fails) in [(false, false), (false, true), (true, false), (true, true)] {
-        let [yrs, _] = merges();
-        let world = World::new(yrs, "text");
+        let world = World::new("text");
         let mut ana = world.join("ana").await;
         if typed {
             world.types(&mut ana, "text", " on").await;
@@ -264,8 +255,7 @@ async fn spec_livedoc_011_a_deletion_the_store_could_not_confirm() {
 #[tokio::test(start_paused = true)]
 async fn spec_livedoc_011_a_deletion_as_everyone_leaves() {
     for typed in [false, true] {
-        let [yrs, _] = merges();
-        let world = World::new(yrs, "text");
+        let world = World::new("text");
         let mut ana = world.join("ana").await;
         if typed {
             world.types(&mut ana, "text", " on").await;
@@ -281,8 +271,7 @@ async fn spec_livedoc_011_a_deletion_as_everyone_leaves() {
 #[tokio::test(start_paused = true)]
 async fn spec_livedoc_008_an_edit_whose_session_is_lost_before_its_version() {
     for edit in [("one", "two"), ("one", "one")] {
-        let [yrs, _] = merges();
-        let world = World::new(yrs, "one");
+        let world = World::new("one");
         let mut ana = world.join("ana").await;
         if edit.0 == edit.1 {
             world.types(&mut ana, "one", " more").await;
@@ -290,10 +279,12 @@ async fn spec_livedoc_008_an_edit_whose_session_is_lost_before_its_version() {
         let saving = Arc::new(Semaphore::new(0));
         let edited = {
             let world = world.clone();
-            world
-                .log
-                .faults
-                .push(Fault::Slow(Arc::new(Semaphore::new(1))));
+            for _ in 0..2 {
+                world
+                    .log
+                    .faults
+                    .push(Fault::Slow(Arc::new(Semaphore::new(1))));
+            }
             world.log.faults.push(Fault::Slow(saving.clone()));
             world.log.faults.push(Fault::Offline);
             tokio::spawn(async move { world.agent("r1", &[edit]).await })
@@ -319,8 +310,7 @@ async fn spec_livedoc_008_an_edit_whose_session_is_lost_before_its_version() {
 
 #[tokio::test]
 async fn spec_livedoc_011_a_closed_document_found_gone_leaves_the_log() {
-    let [yrs, _] = merges();
-    let world = World::new(yrs, "text");
+    let world = World::new("text");
     let ana = world.join("ana").await;
     world.live.leave(ana.live()).await;
     world.versions.delete(&world.doc);
