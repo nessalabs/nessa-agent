@@ -721,16 +721,12 @@ impl nessa_auth::application::people_admin::PersonAdmin for ViewCachePersonNames
                 AdminRelayAnswer::Refused(Refusal::UnknownPerson) => {
                     Err(PersonAdminError::NotFound)
                 }
-                AdminRelayAnswer::Conflict => {
-                    let current = self
-                        .linked
-                        .link
-                        .cache()
-                        .held()
-                        .map(|held| held.revision().get())
-                        .unwrap_or_else(|| view.revision().get());
-                    Err(PersonAdminError::RevisionConflict { revision: current })
-                }
+                AdminRelayAnswer::Conflict => Err(self.linked.moved_from(expected).await.map_or(
+                    PersonAdminError::Unavailable,
+                    |revision| PersonAdminError::RevisionConflict {
+                        revision: revision.get(),
+                    },
+                )),
                 _ => Err(PersonAdminError::Unavailable),
             }
         })
@@ -1596,6 +1592,17 @@ impl LinkedOrganization {
         }
     }
 
+    pub async fn may_list_invites(&self, principal: &PrincipalId) -> bool {
+        let Some(person) = self.local_person(principal).await else {
+            return false;
+        };
+        let view = self.link.cache().held();
+        match (&self.policy, view) {
+            (Some(policy), Some(view)) => policy.may_list_invites(&person, &view),
+            _ => false,
+        }
+    }
+
     pub fn invites(&self) -> Option<Vec<OpenInvite>> {
         let view = self.link.cache().held()?;
         Some(
@@ -1667,6 +1674,15 @@ impl LinkedOrganization {
             let _ = self.link.refresh().await;
         }
         answer
+    }
+
+    pub async fn moved_from(&self, expected: Revision) -> Option<Revision> {
+        let read = matches!(
+            self.link.refresh().await,
+            Refreshed::Applied | Refreshed::Kept | Refreshed::Dropped(Dropped::NotNewer)
+        );
+        let now = self.link.cache().held()?.revision();
+        (read && now != expected).then_some(now)
     }
 
     pub fn encode_invite_token(&self, token: &crate::domain::InviteToken) -> Option<String> {

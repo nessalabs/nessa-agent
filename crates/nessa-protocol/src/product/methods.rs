@@ -1,7 +1,7 @@
 #![allow(clippy::enum_variant_names)]
 use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane};
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::generated as dto;
 use crate::product_contract::generated as outcomes;
@@ -11,11 +11,6 @@ pub struct UnlistedCode(pub &'static str);
 impl ErrorCode for UnlistedCode {
     fn code(&self) -> &'static str {
         self.0
-    }
-}
-impl ErrorCode for dto::OrgPolicyErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
     }
 }
 impl ErrorCode for dto::ShareErrorCode {
@@ -149,11 +144,6 @@ impl ErrorCode for dto::NessaCloudErrorCode {
     }
 }
 impl ErrorCode for dto::NessaCloudHooksErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::DirectoryErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
@@ -537,6 +527,452 @@ pub enum OwnerPeopleError {}
 impl ErrorCode for OwnerPeopleError {
     fn code(&self) -> &'static str {
         match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnterpriseStatusError {
+    EnterpriseNotConfigured,
+    EnterpriseUnavailable,
+}
+impl ErrorCode for EnterpriseStatusError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnterpriseLeaveError {
+    EnterpriseNotConfigured,
+    EnterpriseUnavailable,
+    EnterpriseOfOne,
+    EnterpriseRefused { refusal: &'static str },
+    EnterprisePublicationTooLarge,
+}
+impl ErrorCode for EnterpriseLeaveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+            Self::EnterpriseOfOne => "enterprise_of_one",
+            Self::EnterpriseRefused { .. } => "enterprise_refused",
+            Self::EnterprisePublicationTooLarge => "enterprise_publication_too_large",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match *self {
+            Self::EnterpriseRefused { refusal } => Some(json!({ "refusal": refusal })),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnterpriseInspectInviteError {
+    EnterpriseNotConfigured,
+    EnterpriseUnavailable,
+    InviteTokenInvalid,
+}
+impl ErrorCode for EnterpriseInspectInviteError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+            Self::InviteTokenInvalid => "invite_token_invalid",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnterpriseJoinError {
+    EnterpriseNotConfigured,
+    EnterpriseUnavailable,
+    InviteTokenInvalid,
+    EnterpriseRefused { refusal: &'static str },
+}
+impl ErrorCode for EnterpriseJoinError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+            Self::InviteTokenInvalid => "invite_token_invalid",
+            Self::EnterpriseRefused { .. } => "enterprise_refused",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match *self {
+            Self::EnterpriseRefused { refusal } => Some(json!({ "refusal": refusal })),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnterpriseRepinError {
+    EnterpriseNotConfigured,
+    EnterpriseUnavailable,
+    InviteTokenInvalid,
+}
+impl ErrorCode for EnterpriseRepinError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+            Self::InviteTokenInvalid => "invite_token_invalid",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnterpriseInvitesError {
+    EnterpriseNotConfigured,
+    EnterpriseUnavailable,
+}
+impl ErrorCode for EnterpriseInvitesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnterprisePrepareAdminError {
+    EnterpriseNotConfigured,
+    EnterpriseUnavailable,
+}
+impl ErrorCode for EnterprisePrepareAdminError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnterpriseInviteError {
+    EnterpriseNotConfigured,
+    EnterpriseUnavailable,
+    EnterpriseRefused { refusal: &'static str },
+    EnterpriseSignInRequired,
+}
+impl ErrorCode for EnterpriseInviteError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+            Self::EnterpriseRefused { .. } => "enterprise_refused",
+            Self::EnterpriseSignInRequired => "enterprise_sign_in_required",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match *self {
+            Self::EnterpriseRefused { refusal } => Some(json!({ "refusal": refusal })),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnterpriseWithdrawInviteError {
+    EnterpriseNotConfigured,
+    EnterpriseUnavailable,
+    EnterpriseRefused { refusal: &'static str },
+    EnterpriseSignInRequired,
+}
+impl ErrorCode for EnterpriseWithdrawInviteError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+            Self::EnterpriseRefused { .. } => "enterprise_refused",
+            Self::EnterpriseSignInRequired => "enterprise_sign_in_required",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match *self {
+            Self::EnterpriseRefused { refusal } => Some(json!({ "refusal": refusal })),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnterpriseRemoveOrgError {
+    EnterpriseNotConfigured,
+    EnterpriseUnavailable,
+    EnterpriseRefused { refusal: &'static str },
+    EnterpriseSignInRequired,
+}
+impl ErrorCode for EnterpriseRemoveOrgError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+            Self::EnterpriseRefused { .. } => "enterprise_refused",
+            Self::EnterpriseSignInRequired => "enterprise_sign_in_required",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match *self {
+            Self::EnterpriseRefused { refusal } => Some(json!({ "refusal": refusal })),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnterpriseSetPolicyError {
+    EnterpriseNotConfigured,
+    EnterpriseUnavailable,
+    EnterpriseRefused { refusal: &'static str },
+    EnterpriseSignInRequired,
+}
+impl ErrorCode for EnterpriseSetPolicyError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+            Self::EnterpriseRefused { .. } => "enterprise_refused",
+            Self::EnterpriseSignInRequired => "enterprise_sign_in_required",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match *self {
+            Self::EnterpriseRefused { refusal } => Some(json!({ "refusal": refusal })),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnterpriseSetIdentityError {
+    EnterpriseNotConfigured,
+    EnterpriseUnavailable,
+    EnterpriseRefused { refusal: &'static str },
+    EnterpriseSignInRequired,
+}
+impl ErrorCode for EnterpriseSetIdentityError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+            Self::EnterpriseRefused { .. } => "enterprise_refused",
+            Self::EnterpriseSignInRequired => "enterprise_sign_in_required",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match *self {
+            Self::EnterpriseRefused { refusal } => Some(json!({ "refusal": refusal })),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnterpriseAdminsSetError {
+    EnterpriseNotConfigured,
+    EnterpriseUnavailable,
+    EnterpriseRefused { refusal: &'static str },
+    EnterpriseSignInRequired,
+}
+impl ErrorCode for EnterpriseAdminsSetError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+            Self::EnterpriseRefused { .. } => "enterprise_refused",
+            Self::EnterpriseSignInRequired => "enterprise_sign_in_required",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match *self {
+            Self::EnterpriseRefused { refusal } => Some(json!({ "refusal": refusal })),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnterprisePersonRenameError {
+    EnterpriseNotConfigured,
+    EnterpriseUnavailable,
+    EnterpriseRefused { refusal: &'static str },
+    EnterpriseSignInRequired,
+}
+impl ErrorCode for EnterprisePersonRenameError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+            Self::EnterpriseRefused { .. } => "enterprise_refused",
+            Self::EnterpriseSignInRequired => "enterprise_sign_in_required",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match *self {
+            Self::EnterpriseRefused { refusal } => Some(json!({ "refusal": refusal })),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnterprisePersonSuspendError {
+    EnterpriseNotConfigured,
+    EnterpriseUnavailable,
+    EnterpriseRefused { refusal: &'static str },
+    EnterpriseSignInRequired,
+}
+impl ErrorCode for EnterprisePersonSuspendError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+            Self::EnterpriseRefused { .. } => "enterprise_refused",
+            Self::EnterpriseSignInRequired => "enterprise_sign_in_required",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match *self {
+            Self::EnterpriseRefused { refusal } => Some(json!({ "refusal": refusal })),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnterprisePersonRemoveError {
+    EnterpriseNotConfigured,
+    EnterpriseUnavailable,
+    EnterpriseRefused { refusal: &'static str },
+    EnterpriseSignInRequired,
+}
+impl ErrorCode for EnterprisePersonRemoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+            Self::EnterpriseRefused { .. } => "enterprise_refused",
+            Self::EnterpriseSignInRequired => "enterprise_sign_in_required",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match *self {
+            Self::EnterpriseRefused { refusal } => Some(json!({ "refusal": refusal })),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnterprisePersonRestoreError {
+    EnterpriseNotConfigured,
+    EnterpriseUnavailable,
+    EnterpriseRefused { refusal: &'static str },
+    EnterpriseSignInRequired,
+}
+impl ErrorCode for EnterprisePersonRestoreError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+            Self::EnterpriseRefused { .. } => "enterprise_refused",
+            Self::EnterpriseSignInRequired => "enterprise_sign_in_required",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match *self {
+            Self::EnterpriseRefused { refusal } => Some(json!({ "refusal": refusal })),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnterprisePeopleError {
+    EnterpriseNotConfigured,
+    EnterpriseUnavailable,
+    EnterpriseRefused { refusal: &'static str },
+}
+impl ErrorCode for EnterprisePeopleError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+            Self::EnterpriseRefused { .. } => "enterprise_refused",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match *self {
+            Self::EnterpriseRefused { refusal } => Some(json!({ "refusal": refusal })),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrgPolicyGetError {
+    OrgPolicyUnavailable,
+}
+impl ErrorCode for OrgPolicyGetError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::OrgPolicyUnavailable => "org_policy_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrgPolicySetError {
+    OrgPolicyUnavailable,
+    OrgPolicyCapacity,
+}
+impl ErrorCode for OrgPolicySetError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::OrgPolicyUnavailable => "org_policy_unavailable",
+            Self::OrgPolicyCapacity => "org_policy_capacity",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectorySearchError {
+    EnterpriseNotConfigured,
+    EnterpriseUnavailable,
+    DirectoryViewTooOld,
+    DirectoryCursorStale,
+}
+impl ErrorCode for DirectorySearchError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+            Self::DirectoryViewTooOld => "directory_view_too_old",
+            Self::DirectoryCursorStale => "directory_cursor_stale",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectoryTeamsError {
+    EnterpriseNotConfigured,
+    EnterpriseUnavailable,
+    DirectoryViewTooOld,
+}
+impl ErrorCode for DirectoryTeamsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+            Self::DirectoryViewTooOld => "directory_view_too_old",
+        }
     }
 }
 
@@ -3833,7 +4269,7 @@ impl Method for EnterpriseStatus {
     const GRANT: Option<&'static str> = Some("organization.read");
     type Params = NoParams;
     type Answer = dto::EnterpriseStatusResult;
-    type Error = UnlistedCode;
+    type Error = EnterpriseStatusError;
 }
 pub struct EnterpriseLeave;
 impl Method for EnterpriseLeave {
@@ -3843,7 +4279,7 @@ impl Method for EnterpriseLeave {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
     type Answer = dto::EnterpriseLeaveResult;
-    type Error = UnlistedCode;
+    type Error = EnterpriseLeaveError;
 }
 pub struct EnterpriseInspectInvite;
 impl Method for EnterpriseInspectInvite {
@@ -3853,7 +4289,7 @@ impl Method for EnterpriseInspectInvite {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::EnterpriseTokenParams;
     type Answer = dto::EnterpriseInspectInviteResult;
-    type Error = UnlistedCode;
+    type Error = EnterpriseInspectInviteError;
 }
 pub struct EnterpriseJoin;
 impl Method for EnterpriseJoin {
@@ -3863,7 +4299,7 @@ impl Method for EnterpriseJoin {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::EnterpriseTokenParams;
     type Answer = dto::EnterpriseJoinResult;
-    type Error = UnlistedCode;
+    type Error = EnterpriseJoinError;
 }
 pub struct EnterpriseRepin;
 impl Method for EnterpriseRepin {
@@ -3873,7 +4309,7 @@ impl Method for EnterpriseRepin {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::EnterpriseTokenParams;
     type Answer = dto::EnterpriseRevisionResult;
-    type Error = UnlistedCode;
+    type Error = EnterpriseRepinError;
 }
 pub struct EnterpriseInvites;
 impl Method for EnterpriseInvites {
@@ -3883,7 +4319,7 @@ impl Method for EnterpriseInvites {
     const GRANT: Option<&'static str> = Some("organization.read");
     type Params = NoParams;
     type Answer = dto::EnterpriseInvitesResult;
-    type Error = UnlistedCode;
+    type Error = EnterpriseInvitesError;
 }
 pub struct EnterprisePrepareAdmin;
 impl Method for EnterprisePrepareAdmin {
@@ -3893,7 +4329,7 @@ impl Method for EnterprisePrepareAdmin {
     const GRANT: Option<&'static str> = Some("organization.read");
     type Params = dto::EnterprisePrepareAdminParams;
     type Answer = dto::EnterprisePrepareAdminResult;
-    type Error = UnlistedCode;
+    type Error = EnterprisePrepareAdminError;
 }
 pub struct EnterpriseInvite;
 impl Method for EnterpriseInvite {
@@ -3903,7 +4339,7 @@ impl Method for EnterpriseInvite {
     const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::EnterpriseInviteParams;
     type Answer = dto::EnterpriseInviteResult;
-    type Error = UnlistedCode;
+    type Error = EnterpriseInviteError;
 }
 pub struct EnterpriseWithdrawInvite;
 impl Method for EnterpriseWithdrawInvite {
@@ -3913,7 +4349,7 @@ impl Method for EnterpriseWithdrawInvite {
     const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::EnterpriseWithdrawInviteParams;
     type Answer = dto::EnterpriseRevisionResult;
-    type Error = UnlistedCode;
+    type Error = EnterpriseWithdrawInviteError;
 }
 pub struct EnterpriseRemoveOrg;
 impl Method for EnterpriseRemoveOrg {
@@ -3923,7 +4359,7 @@ impl Method for EnterpriseRemoveOrg {
     const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::EnterpriseRemoveOrgParams;
     type Answer = dto::EnterpriseRevisionResult;
-    type Error = UnlistedCode;
+    type Error = EnterpriseRemoveOrgError;
 }
 pub struct EnterpriseSetPolicy;
 impl Method for EnterpriseSetPolicy {
@@ -3933,7 +4369,7 @@ impl Method for EnterpriseSetPolicy {
     const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::EnterpriseSetPolicyParams;
     type Answer = dto::EnterpriseRevisionResult;
-    type Error = UnlistedCode;
+    type Error = EnterpriseSetPolicyError;
 }
 pub struct EnterpriseSetIdentity;
 impl Method for EnterpriseSetIdentity {
@@ -3943,7 +4379,7 @@ impl Method for EnterpriseSetIdentity {
     const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::EnterpriseSetIdentityParams;
     type Answer = dto::EnterpriseRevisionResult;
-    type Error = UnlistedCode;
+    type Error = EnterpriseSetIdentityError;
 }
 pub struct EnterpriseAdminsSet;
 impl Method for EnterpriseAdminsSet {
@@ -3953,7 +4389,7 @@ impl Method for EnterpriseAdminsSet {
     const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::EnterpriseAdminsSetParams;
     type Answer = dto::EnterpriseRevisionResult;
-    type Error = UnlistedCode;
+    type Error = EnterpriseAdminsSetError;
 }
 pub struct EnterprisePersonRename;
 impl Method for EnterprisePersonRename {
@@ -3963,7 +4399,7 @@ impl Method for EnterprisePersonRename {
     const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::EnterprisePersonRenameParams;
     type Answer = dto::EnterpriseRevisionResult;
-    type Error = UnlistedCode;
+    type Error = EnterprisePersonRenameError;
 }
 pub struct EnterprisePersonSuspend;
 impl Method for EnterprisePersonSuspend {
@@ -3973,7 +4409,7 @@ impl Method for EnterprisePersonSuspend {
     const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::EnterprisePersonStandingParams;
     type Answer = dto::EnterpriseRevisionResult;
-    type Error = UnlistedCode;
+    type Error = EnterprisePersonSuspendError;
 }
 pub struct EnterprisePersonRemove;
 impl Method for EnterprisePersonRemove {
@@ -3983,7 +4419,7 @@ impl Method for EnterprisePersonRemove {
     const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::EnterprisePersonStandingParams;
     type Answer = dto::EnterpriseRevisionResult;
-    type Error = UnlistedCode;
+    type Error = EnterprisePersonRemoveError;
 }
 pub struct EnterprisePersonRestore;
 impl Method for EnterprisePersonRestore {
@@ -3993,7 +4429,7 @@ impl Method for EnterprisePersonRestore {
     const GRANT: Option<&'static str> = Some("organization.change");
     type Params = dto::EnterprisePersonStandingParams;
     type Answer = dto::EnterpriseRevisionResult;
-    type Error = UnlistedCode;
+    type Error = EnterprisePersonRestoreError;
 }
 pub struct EnterprisePeople;
 impl Method for EnterprisePeople {
@@ -4003,7 +4439,7 @@ impl Method for EnterprisePeople {
     const GRANT: Option<&'static str> = Some("conversation.read");
     type Params = dto::EnterprisePeopleParams;
     type Answer = dto::EnterprisePeopleResult;
-    type Error = UnlistedCode;
+    type Error = EnterprisePeopleError;
 }
 pub struct OrgPolicyGet;
 impl Method for OrgPolicyGet {
@@ -4013,7 +4449,7 @@ impl Method for OrgPolicyGet {
     const GRANT: Option<&'static str> = Some("organization.read");
     type Params = NoParams;
     type Answer = dto::OrgPolicyGetResult;
-    type Error = dto::OrgPolicyErrorCode;
+    type Error = OrgPolicyGetError;
 }
 pub struct OrgPolicySet;
 impl Method for OrgPolicySet {
@@ -4023,7 +4459,7 @@ impl Method for OrgPolicySet {
     const GRANT: Option<&'static str> = Some("org.policy.set");
     type Params = dto::OrgPolicySetParams;
     type Answer = dto::OrgPolicySetResult;
-    type Error = dto::OrgPolicyErrorCode;
+    type Error = OrgPolicySetError;
 }
 pub struct DirectorySearch;
 impl Method for DirectorySearch {
@@ -4033,7 +4469,7 @@ impl Method for DirectorySearch {
     const GRANT: Option<&'static str> = Some("organization.read");
     type Params = dto::DirectorySearchParams;
     type Answer = dto::DirectorySearchResult;
-    type Error = dto::DirectoryErrorCode;
+    type Error = DirectorySearchError;
 }
 pub struct DirectoryTeams;
 impl Method for DirectoryTeams {
@@ -4043,7 +4479,7 @@ impl Method for DirectoryTeams {
     const GRANT: Option<&'static str> = Some("organization.read");
     type Params = dto::DirectoryTeamsParams;
     type Answer = dto::DirectoryTeamsResult;
-    type Error = dto::DirectoryErrorCode;
+    type Error = DirectoryTeamsError;
 }
 pub struct OrgLinkStatus;
 impl Method for OrgLinkStatus {
