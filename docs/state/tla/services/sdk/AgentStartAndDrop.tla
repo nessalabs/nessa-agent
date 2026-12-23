@@ -1,13 +1,19 @@
 ---------------- MODULE AgentStartAndDrop ----------------
-\* Starting an agent, and what is left when its caller goes away. `held` is
-\* whether a caller still waits for start or holds an Agent or Turn handle.
-\* One turn stands for the work; AgentHandles follows an asked-for close.
+\* Opening an agent, starting its program, and what is left when its caller goes
+\* away. `held` is whether anything that can answer a review is left: an Agent,
+\* one of its views, or a failed start that still carries the Agent. A Turn does
+\* not count. `start` is the answer of the call that starts the program. One turn
+\* stands for the work; AgentHandles follows closes in full.
 VARIABLES start, life, proc, turn, held, saved
 vars == <<start, life, proc, turn, held, saved>>
 Live == {"Queued", "Running", "Review"}
+Before == {"Opened", "Starting"}
 Init ==
-  /\ start = "Waiting" /\ life = "Starting" /\ proc = "None" /\ turn = "None"
+  /\ start = "No" /\ life = "Opened" /\ proc = "None" /\ turn = "None"
   /\ held = TRUE /\ saved = FALSE
+Begin ==
+  /\ held /\ life = "Opened" /\ life' = "Starting" /\ start' = "Waiting"
+  /\ UNCHANGED <<proc, turn, held, saved>>
 ProgramStarts ==
   /\ life = "Starting" /\ proc = "None" /\ proc' = "Up" /\ UNCHANGED <<start, life, turn, held, saved>>
 Ready ==
@@ -15,9 +21,15 @@ Ready ==
   /\ start' = (IF held THEN "Ok" ELSE "Gone")
   /\ UNCHANGED <<proc, turn, held, saved>>
 StartFails ==
-  /\ life = "Starting" /\ life' = "Closing" /\ UNCHANGED <<start, proc, turn, held, saved>>
+  /\ life = "Starting" /\ life' = "Closing"
+  /\ turn' = (IF turn \in Live THEN "Ended" ELSE turn)
+  /\ UNCHANGED <<start, proc, held, saved>>
+AskClose ==
+  /\ held /\ life \in Before \cup {"Open"} /\ life' = "Closing"
+  /\ turn' = (IF turn \in Live THEN "Ended" ELSE turn)
+  /\ UNCHANGED <<start, proc, held, saved>>
 Send ==
-  /\ held /\ life = "Open" /\ turn = "None" /\ turn' = "Queued"
+  /\ held /\ life \in Before \cup {"Open"} /\ turn = "None" /\ turn' = "Queued"
   /\ UNCHANGED <<start, life, proc, held, saved>>
 Dispatch ==
   /\ life = "Open" /\ turn = "Queued" /\ turn' = "Running" /\ UNCHANGED <<start, life, proc, held, saved>>
@@ -28,9 +40,15 @@ Answer ==
 DeclineUnheld ==
   /\ ~held /\ turn = "Review" /\ turn' = "Running" /\ UNCHANGED <<start, life, proc, held, saved>>
 Finish ==
-  /\ life = "Open" /\ turn = "Running" /\ turn' = "Done" /\ UNCHANGED <<start, life, proc, held, saved>>
+  /\ life = "Open" /\ turn = "Running" /\ turn' = "Ended" /\ UNCHANGED <<start, life, proc, held, saved>>
 CallerGoes ==
-  /\ held /\ held' = FALSE /\ UNCHANGED <<start, life, proc, turn, saved>>
+  /\ held /\ held' = FALSE /\ start' = (IF start = "Failed" THEN "Gone" ELSE start)
+  /\ UNCHANGED <<life, proc, turn, saved>>
+\* Nobody is left to start the program, so a message that waits for it stays owed.
+UnheldUnstarted ==
+  /\ ~held /\ life = "Opened" /\ life' = "Closing"
+  /\ turn' = (IF turn = "Queued" THEN "Owed" ELSE turn)
+  /\ UNCHANGED <<start, proc, held, saved>>
 Unheld ==
   /\ ~held /\ life = "Open" /\ turn \notin Live /\ life' = "Closing"
   /\ UNCHANGED <<start, proc, turn, held, saved>>
@@ -42,33 +60,37 @@ Told == IF start = "Waiting" THEN (IF held THEN "Failed" ELSE "Gone") ELSE start
 Closes ==
   /\ life = "Closing" /\ proc # "Up" /\ saved /\ life' = "Closed" /\ start' = Told
   /\ UNCHANGED <<proc, turn, held, saved>>
+FailureKeepsAgent == held
 CleanupFails ==
   /\ life = "Closing" /\ (proc = "Up" \/ ~saved) /\ life' = "Stuck" /\ start' = Told
-  /\ UNCHANGED <<proc, turn, held, saved>>
+  /\ held' = FailureKeepsAgent /\ UNCHANGED <<proc, turn, saved>>
 Cleanup == Release \/ Record \/ Closes \/ CleanupFails
 Retry ==
   /\ held /\ life = "Stuck" /\ life' = "Closing" /\ UNCHANGED <<start, proc, turn, held, saved>>
 Next ==
-  \/ ProgramStarts \/ Ready \/ StartFails \/ Send \/ Dispatch \/ AskReview \/ Answer
-  \/ DeclineUnheld \/ Finish \/ CallerGoes \/ Unheld \/ Cleanup \/ Retry
+  \/ Begin \/ ProgramStarts \/ Ready \/ StartFails \/ AskClose \/ Send \/ Dispatch
+  \/ AskReview \/ Answer \/ DeclineUnheld \/ Finish \/ CallerGoes \/ UnheldUnstarted
+  \/ Unheld \/ Cleanup \/ Retry
 Fairness ==
   /\ WF_vars(ProgramStarts \/ Ready \/ StartFails) /\ WF_vars(Dispatch) /\ SF_vars(Finish)
-  /\ WF_vars(DeclineUnheld) /\ WF_vars(Unheld) /\ WF_vars(Cleanup)
+  /\ WF_vars(DeclineUnheld) /\ WF_vars(UnheldUnstarted \/ Unheld) /\ WF_vars(Cleanup)
 Spec == Init /\ [][Next]_vars /\ Fairness
 
 TypeOK ==
-  /\ start \in {"Waiting", "Ok", "Failed", "Gone"}
-  /\ life \in {"Starting", "Open", "Closing", "Stuck", "Closed"}
-  /\ proc \in {"None", "Up", "Down"} /\ turn \in {"None", "Done", "Cut"} \cup Live
+  /\ start \in {"No", "Waiting", "Ok", "Failed", "Gone"}
+  /\ life \in Before \cup {"Open", "Closing", "Stuck", "Closed"}
+  /\ proc \in {"None", "Up", "Down"} /\ turn \in {"None", "Ended", "Owed", "Cut"} \cup Live
   /\ held \in BOOLEAN /\ saved \in BOOLEAN
-OkMeansUsable == start = "Ok" => proc # "None"
+OkMeansUsable == (life = "Open" => proc = "Up") /\ (start = "Ok" => life \notin Before)
 FailedStartSaysWhatIsLeft == start = "Failed" /\ proc = "Up" => life \in {"Closing", "Stuck"}
+FailedStartCanBeEnded == start = "Failed" /\ life = "Stuck" => held
 ClosedLeavesNothing == life = "Closed" => proc # "Up" /\ saved
-WorkKeepsTheAgent == turn \in Live => life = "Open"
+WorkKeepsTheAgent == turn \in Live => life \in Before \cup {"Open"}
 LeavingCutsNothing == turn # "Cut"
 StartCanAnswer == start = "Waiting" => life \in {"Starting", "Closing"}
 LeftAgentCanGo ==
-  ~held /\ life = "Open" => ENABLED (Dispatch \/ Finish \/ DeclineUnheld \/ Unheld)
+  ~held /\ life \in {"Opened", "Open"} =>
+    ENABLED (Dispatch \/ Finish \/ DeclineUnheld \/ UnheldUnstarted \/ Unheld)
 StartAnswers == (start = "Waiting") ~> (start # "Waiting")
 LeftAgentGoes == (~held) ~> (life \in {"Closed", "Stuck"})
 =============================================================================

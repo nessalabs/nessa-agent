@@ -14,8 +14,8 @@ export const probes = [
     mutate: (spec) =>
       withoutPromise(
         spec.replace(
-          `  /\\ open /\\ ~ended /\\ Skipped /\\ told' = TRUE`,
-          `  /\\ open /\\ ~ended /\\ Skipped /\\ told' = told`,
+          `told' = told \\cup {e \\in Events : e < next' /\\ e \\notin seen}`,
+          `told' = told`,
         ),
         "ReaderEnds",
         `open ~> ended`,
@@ -27,7 +27,7 @@ export const probes = [
     expectedRules: ["GapIsTold"],
     mutate: (spec) =>
       spec.replace(
-        `Skipped == next < Oldest \\/ (late /\\ ~told /\\ next > 1 /\\ seen = {})`,
+        `Skipped == next < Oldest \\/ (late /\\ next > 1 /\\ seen \\cup told = {})`,
         `Skipped == next < Oldest`,
       ),
   },
@@ -69,7 +69,7 @@ export const probes = [
       withoutPromise(
         spec.replace(
           `  /\\ open /\\ settled /\\ result = "None"`,
-          `  /\\ open /\\ settled /\\ ~told /\\ result = "None"`,
+          `  /\\ open /\\ settled /\\ told = {} /\\ result = "None"`,
         ),
         "ResultArrives",
         `open ~> (result = "Read")`,
@@ -83,10 +83,27 @@ export const probes = [
       withoutPromise(
         spec.replace(
           `  /\\ open /\\ ~ended /\\ settled /\\ ~Skipped /\\`,
-          `  /\\ open /\\ ~ended /\\ settled /\\ ~told /\\ ~Skipped /\\`,
+          `  /\\ open /\\ ~ended /\\ settled /\\ told = {} /\\ ~Skipped /\\`,
         ),
         "ReaderEnds",
         `open ~> ended`,
       ),
+  },
+  {
+    document,
+    name: "Tell the reader about the first gap only",
+    expectedRules: ["GapIsTold"],
+    mutate: (spec) =>
+      spec.replace(
+        `told' = told \\cup {e \\in Events : e < next' /\\ e \\notin seen}`,
+        `told' = IF told = {} THEN {e \\in Events : e < next' /\\ e \\notin seen} ELSE told`,
+      ),
+  },
+  {
+    document,
+    name: "Give the newest event before the older ones",
+    expectedRules: ["GivenInOrder"],
+    mutate: (spec) =>
+      spec.replace(`seen' = seen \\cup {next} /\\`, `seen' = seen \\cup {published} /\\`),
   },
 ]

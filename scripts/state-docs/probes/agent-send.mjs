@@ -61,4 +61,11 @@ export const probes = [
         `  /\\ Arriving /\\ record' = "No" /\\ place' = First`,
       ),
   },
+  {
+    document,
+    name: "Say nothing happened for a message a restart close left owed",
+    expectedRules: ["NoMeansNever"],
+    mutate: (spec) =>
+      spec.replace(`ELSE IF restart THEN "Unknown" ELSE "No"`, `ELSE "No"`),
+  },
 ]

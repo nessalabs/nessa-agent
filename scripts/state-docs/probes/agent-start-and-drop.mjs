@@ -24,7 +24,7 @@ export const probes = [
     mutate: (spec) =>
       spec
         .replace(
-          `  /\\ life = "Starting" /\\ life' = "Closing" /\\ UNCHANGED <<start, proc, turn, held, saved>>`,
+          `  /\\ life = "Starting" /\\ life' = "Closing"\n  /\\ turn' = (IF turn \\in Live THEN "Ended" ELSE turn)\n  /\\ UNCHANGED <<start, proc, held, saved>>`,
           `  /\\ life = "Starting" /\\ life' = "Closed" /\\ start' = Told0 /\\ UNCHANGED <<proc, turn, held, saved>>`,
         )
         .replace(`Ready ==\n`, `Told0 == IF held THEN "Failed" ELSE "Gone"\nReady ==\n`),
@@ -55,8 +55,8 @@ export const probes = [
     expectedRules: ["LeavingCutsNothing"],
     mutate: (spec) =>
       spec.replace(
-        `  /\\ held /\\ held' = FALSE /\\ UNCHANGED <<start, life, proc, turn, saved>>`,
-        `  /\\ held /\\ held' = FALSE /\\ turn' = (IF turn \\in Live THEN "Cut" ELSE turn)\n  /\\ UNCHANGED <<start, life, proc, saved>>`,
+        `  /\\ held /\\ held' = FALSE /\\ start' = (IF start = "Failed" THEN "Gone" ELSE start)\n  /\\ UNCHANGED <<life, proc, turn, saved>>`,
+        `  /\\ held /\\ held' = FALSE /\\ start' = (IF start = "Failed" THEN "Gone" ELSE start)\n  /\\ turn' = (IF turn \\in Live THEN "Cut" ELSE turn)\n  /\\ UNCHANGED <<life, proc, saved>>`,
       ),
   },
   {
@@ -82,6 +82,27 @@ export const probes = [
         spec.replace(
           `  /\\ ~held /\\ turn = "Review" /\\ turn' = "Running"`,
           `  /\\ FALSE /\\ turn = "Review" /\\ turn' = "Running"`,
+        ),
+        "LeftAgentGoes",
+        `(~held) ~> (life \\in {"Closed", "Stuck"})`,
+      ),
+  },
+  {
+    document,
+    name: "Answer that start failed without a way to release what is left",
+    expectedRules: ["FailedStartCanBeEnded"],
+    mutate: (spec) =>
+      spec.replace(`FailureKeepsAgent == held`, `FailureKeepsAgent == FALSE`),
+  },
+  {
+    document,
+    name: "Forget an opened agent that was left before it started",
+    expectedRules: ["LeftAgentCanGo"],
+    mutate: (spec) =>
+      withoutPromise(
+        spec.replace(
+          `/\\ ~held /\\ life = "Opened" /\\`,
+          `/\\ FALSE /\\ life = "Opened" /\\`,
         ),
         "LeftAgentGoes",
         `(~held) ~> (life \\in {"Closed", "Stuck"})`,

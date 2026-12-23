@@ -4,8 +4,9 @@ title: Start an agent and let its handles go
 kind: statechart
 status: proposed
 parent: sdk
-summary: Start answers with a usable agent or with what it could not release.
-  Dropping the last handle lets taken work finish, then releases the agent.
+summary: Opening gives an agent that takes messages before its program runs. Start
+  answers with a usable agent or with one that can still be closed. Dropping the last
+  handle lets taken work finish, then releases the agent.
 sources:
   - docs/state/tla/services/sdk/AgentStartAndDrop.tla
   - design/features/agents/agent-api.md
@@ -17,14 +18,15 @@ model:
   config: tla/services/sdk/AgentStartAndDrop.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T08:05:14.237Z
+  date: 2026-12-23T08:13:33.757Z
   config: tla/services/sdk/AgentStartAndDrop.cfg
-  modelDigest: 235471142fddd921d5dc6d4175854b9d3b569cc2975601034ad0e3f7d4a53024
-  states: 77
+  modelDigest: dad300340efe607a420cad09d31c5a287d6baaaa4a2b1447996ea2e3d92dc4f0
+  states: 151
   held:
     - TypeOK
     - OkMeansUsable
     - FailedStartSaysWhatIsLeft
+    - FailedStartCanBeEnded
     - ClosedLeavesNothing
     - WorkKeepsTheAgent
     - LeavingCutsNothing
@@ -37,9 +39,14 @@ modelCheck:
 ---
 # Start an agent and let its handles go
 
-`start()` is one call for what is three today: prepare, authorize and attach.
-It answers once the agent program can take a turn. Dropping is not closing: it
-never blocks, never cuts a turn, and reports to nobody. See the
+Two calls replace today's three. `builder.open()` opens the session and returns
+an `Agent` with no program yet: it can queue messages, be closed, and be used by
+a host that has its own work to do first, such as issuing a lease.
+`agent.start()` starts the program and answers once it can take a turn.
+`builder.start()` is both, for a program that needs nothing in between.
+
+Dropping is not closing: it never blocks, never cuts a turn, and reports to
+nobody. See the
 [agent API plan](../../../../design/features/agents/agent-api.md).
 
 ## Who owns what
@@ -47,19 +54,25 @@ never blocks, never cuts a turn, and reports to nobody. See the
 | Fact | Owner |
 | --- | --- |
 | Whether the agent program runs | the attachment in the agent's lifecycle |
-| Whether anyone still holds a handle | the count of `Agent` and `Turn` handles, and a waiting `start()` |
-| What a failed start left behind | the cleanup report carried by `StartError` |
+| Whether anyone is left who can answer a review | the count of `Agent`s and their views |
+| What a failed start left behind | the `Agent` that `StartError::Left` carries |
 
-The queue runner's own reference is not a handle. Counting it would keep an
-abandoned agent alive for ever.
+The queue runner's own reference does not count, or an abandoned agent would live
+for ever. A `Turn` does not count either: it cannot answer a review, so a program
+that kept only its `Turn` would wait on that review for ever. The turn still
+finishes, and the `Turn` still gives its events and result.
 
 ## States and events
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Starting
+    [*] --> Opened
+    Opened --> Starting: start
+    Opened --> Closing: close, or no handle is left (queued messages stay owed)
+    Starting --> Closing: close
     Starting --> Open: the program can take a turn (start answers)
     Starting --> Closing: any step failed, or its time ran out
+    Open --> Closing: close
     Open --> Closing: no handle is left and no turn is live
     Closing --> Closed: program released and close recorded
     Closing --> Stuck: release or record failed
@@ -71,9 +84,12 @@ stateDiagram-v2
 
 | First | Then | What holds |
 | --- | --- | --- |
-| `start()` runs | its caller stops waiting | the start finishes, then the unheld agent closes |
+| a message is sent | the program starts | it is queued, and runs once the program is ready |
+| `start()` runs | its caller stops waiting | the start goes on; with no handle left, the agent then closes |
+| `start()` runs | a close | the start is cut and answers that it was closed |
+| an opened agent has a queued message | the last handle is dropped | nobody can start it, so it closes and the message stays owed |
 | a start step fails | the program is already running | the program is released first; then `StartError` answers |
-| that release fails | | `StartError` says what is left and that the outcome is unknown |
+| a start fails | releasing the program fails too | `StartError::Left` carries the `Agent`; closing it tries again |
 | a turn runs | the last handle is dropped | the turn finishes, then the agent closes |
 | a review waits | the last handle is dropped | the review is declined and the turn goes on |
 | a review arrives | after the last handle was dropped | the same |
@@ -84,17 +100,19 @@ handle is gone nobody can answer it. The decline is recorded with that reason.
 ## Bounded rule model
 
 [AgentStartAndDrop.tla](../../tla/services/sdk/AgentStartAndDrop.tla) follows one
-start, one turn, a caller that may leave at any point, and a cleanup that may fail.
+opened agent, one turn sent at any point, a caller that may close or leave at any
+point, and a cleanup that may fail.
 
 | Rule | What it says |
 | --- | --- |
-| `OkMeansUsable` | A start that answered ok had a running program. |
+| `OkMeansUsable` | Start answers ok only for an agent that opened up, and an open agent has a running program. |
 | `FailedStartSaysWhatIsLeft` | If the program outlives a failed start, the agent still owns it. |
+| `FailedStartCanBeEnded` | While the caller keeps a failed start, it can close what is left. |
 | `ClosedLeavesNothing` | A closed agent has no program running and its close is recorded. |
-| `WorkKeepsTheAgent` | The agent stays open while a turn is live. |
+| `WorkKeepsTheAgent` | The agent does not close while a turn is live, unless it was asked to or could not start. |
 | `LeavingCutsNothing` | Dropping handles never cuts a turn. |
 | `StartCanAnswer` | A start that waits is still starting or cleaning up. |
-| `LeftAgentCanGo` | An open agent nobody holds always has a step left that ends it. |
+| `LeftAgentCanGo` | An opened or open agent nobody holds always has a step left that ends it. |
 | `StartAnswers` | Start always answers. |
 | `LeftAgentGoes` | An agent nobody holds ends closed, or stuck with its failure logged. |
 
@@ -105,6 +123,6 @@ them carry the controls.
 
 ## What the model leaves out
 
-An asked-for close, the program dying during a turn, and more than one turn are
+A waiting close, the program dying during a turn, and more than one turn are
 in [Use and close a started agent](agent-handles.md). The end of the whole
 process is there too: what it leaves is recovered from the saved session.

@@ -19,10 +19,10 @@ model:
   config: tla/services/sdk/AgentHandles.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T08:05:12.520Z
+  date: 2026-12-23T08:13:32.052Z
   config: tla/services/sdk/AgentHandles.cfg
-  modelDigest: 74e6ca74f8a12868064bac8bed3889bb9a95b226cae6299266bbe678b015200b
-  states: 831
+  modelDigest: 39fa048837fc46cc608d1e21a487a2f8fb797380962599d8cf24ef0bc7657b70
+  states: 863
   held:
     - TypeOK
     - ClosedHoldsNoWork
@@ -76,14 +76,19 @@ stateDiagram-v2
     Closed --> [*]
 ```
 
-`Draining` is the one state today's lifecycle does not have. `Stuck` is today's
-`awaits_close`.
+`Draining` is the one state today's lifecycle does not have. `Stuck` covers two
+of today's: a cleanup that did not finish (`awaits_close`), and a program that
+could not be started again.
 
 ## What each handle answers
 
+A sent message is refused with `Closed` once somebody asked for a close. An agent
+that is `Stuck` because its program failed answers `NotReady` with that failure,
+so a caller can still tell a sign-in from a program that exited.
+
 | Call | Open | Draining | Closing or Stuck | Closed |
 | --- | --- | --- | --- | --- |
-| `send`, `steer` | taken | `Closed`, nothing happened | `Closed`, nothing happened | `Closed`, nothing happened |
+| `send`, `steer` | taken | `Closed` | `Closed`, or `NotReady` with the failure | `Closed` |
 | `turn.next`, `turn.result` | events, then the result | the same | the same | what is left, then the result |
 | `turn.stop` | stops that turn | stops that turn | the turn has already ended | the turn has already ended |
 | `queue().list` | the queue | the queue | empty | empty |
@@ -101,7 +106,8 @@ lists it under `recovery()`.
 | First | Then | What holds |
 | --- | --- | --- |
 | close when idle | a send | the send is refused; nothing is saved |
-| a send is taken | close when idle | the turn finishes before the agent closes |
+| a send is taken, saved or not yet | close when idle | the turn finishes before the agent closes |
+| close when idle | its caller stops waiting | the close goes on |
 | close when idle | close now | live turns are cut with the second close's cause; both calls answer |
 | close now | any other close | the turns keep the first cause; both calls get one report |
 | a review waits | close when idle | the review can still be answered; the close waits for it |
@@ -137,6 +143,7 @@ them carry the controls.
 
 Starting, dropping handles, events, and what one message became are the other
 three pages. More than two turns, two closes of the same kind, reordering the
-queue, steering, and subagents are left out. Every kind of cleanup failure is
+queue, steering, and subagents are left out. A save that fails or never
+answers is on the [send page](agent-send.md). Every kind of cleanup failure is
 one step. The model proves the design; the engine's tests must show the code
 follows it.

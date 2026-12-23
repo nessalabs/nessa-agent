@@ -101,4 +101,14 @@ export const probes = [
         `(cut = "Waiting") ~> (cut # "Waiting")`,
       ),
   },
+  {
+    document,
+    name: "Close when idle while a taken message is still being saved",
+    expectedRules: ["ClosedHoldsNoWork"],
+    mutate: (spec) =>
+      spec.replace(
+        `life = "Draining" /\\ Unsettled = {} /\\`,
+        `life = "Draining" /\\ (\\A t \\in Unsettled : turn[t] = "Saving") /\\`,
+      ),
+  },
 ]

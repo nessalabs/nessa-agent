@@ -19,10 +19,10 @@ model:
   config: tla/services/sdk/AgentSend.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T08:05:13.362Z
+  date: 2026-12-23T08:13:32.888Z
   config: tla/services/sdk/AgentSend.cfg
-  modelDigest: 423600aae918f609de4fd8e948c0a0f66759f46dda6617e558d1f71301a6ae00
-  states: 64
+  modelDigest: 3492408ce4db76c3efb1c4582c52a1127ac43df65804903637e9ca0ff6b379b2
+  states: 70
   held:
     - TypeOK
     - GivenOnce
@@ -36,14 +36,15 @@ modelCheck:
 
 `agent.send` starts a turn or queues one. `agent.steer` offers a message to the
 turn that is running, and queues it when the agent declines. Both fail with
-`SendError`, and `SendError::applied()` says what the caller may do next. See
+`SendError`. A message that was taken can still fail later, and then its
+`TurnError` says so. `applied()` on either says what the caller may do next. See
 the [agent API plan](../../../../design/features/agents/agent-api.md).
 
 | Answer | What it means | What a caller may do |
 | --- | --- | --- |
 | ok | The message is saved. It will run, or it joined the running turn. | read the turn |
 | `Applied::No` | The agent was not given these words and never will be. | send them again under a new id |
-| `Applied::Unknown` | It may have been given them, or the save may still land. | ask again with the same id |
+| `Applied::Unknown` | It may have been given them, may still be, or is owed them. | ask again with the same id |
 
 ## Who owns what
 
@@ -70,7 +71,8 @@ stateDiagram-v2
     Offering --> Ended: the agent never answered (Unknown)
     Offering --> Ended: the process stopped
     Queued --> Ended: it ran
-    Queued --> Owed: the process stopped
+    Queued --> Owed: the process stopped, or a close for restart (Unknown)
+    Queued --> Ended: a close cut it before it ran (No)
     Owed --> Queued: recovery
 ```
 
@@ -83,13 +85,15 @@ stateDiagram-v2
 | a steer never gets an answer | the same id is sent again | still unknown; it is never queued or offered twice |
 | the process stops while a steer is offered | it starts again | the message is not offered again |
 | the process stops with a message queued | it starts again | the message is owed and runs once |
+| a message waits | a close for restart | it is owed, so the answer is unknown; recovery runs it once |
+| a message waits | any other cutting close | it never ran and never will: nothing happened |
 | an answer of nothing happened | the words go out under a new id | the agent gets them once in total |
 
 ## Bounded rule model
 
 [AgentSend.tla](../../tla/services/sdk/AgentSend.tla) follows one message, sent
 or steered, through a save that is confirmed, refused or unanswered, an agent
-that takes, declines or ignores it, a caller that leaves, and restarts.
+that takes, declines or ignores it, a caller that leaves, closes, and restarts.
 
 | Rule | What it says |
 | --- | --- |

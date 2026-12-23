@@ -16,13 +16,14 @@ model:
   config: tla/services/sdk/TurnEvents.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T08:05:15.167Z
+  date: 2026-12-23T08:13:34.700Z
   config: tla/services/sdk/TurnEvents.cfg
-  modelDigest: f6d386c8657b169a8683ed5549086fb160e05ccb00701329d6db65ce6eaaf292
+  modelDigest: eb77c64801e05274f43ff3047f4e3b58be9414d77826a18a288236763c6c1882
   states: 279
   held:
     - TypeOK
     - GapIsTold
+    - GivenInOrder
     - EndsOnlySettled
     - LastIsGiven
     - ResultNeedsSettlement
@@ -64,6 +65,9 @@ stateDiagram-v2
     Ended --> [*]
 ```
 
+A skipped event may have been a review. After a gap the reader asks
+`agent.reviews().list()`, which reads the waiting reviews and not the events.
+
 The result does not go through this buffer. It is read from the settlement, so
 a reader that skipped events still gets it.
 
@@ -83,7 +87,8 @@ handle that holds two, and a second handle that joins at any point.
 
 | Rule | What it says |
 | --- | --- |
-| `GapIsTold` | A reader that did not get every event was told so. |
+| `GapIsTold` | A reader is told about every gap, not only the first. |
+| `GivenInOrder` | Events are given oldest first, each at most once. |
 | `EndsOnlySettled` | The events end only after the turn did. |
 | `LastIsGiven` | A handle that was there from the start is given the last event. |
 | `ResultNeedsSettlement` | There is no result before the turn settled. |

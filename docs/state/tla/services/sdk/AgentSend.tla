@@ -1,7 +1,7 @@
 ---------------- MODULE AgentSend ----------------
 EXTENDS Naturals
 \* One message from send or steer to what the agent got of it, and what the
-\* caller was told. `effects` counts the times the agent was given the words,
+\* caller was told, by the call itself or by the turn's result. `effects` counts the times the agent was given the words,
 \* under this id or a fresh one. A caller sends the words again under a fresh
 \* id only after an answer that says nothing happened. `steering` never changes:
 \* it is whether the message was sent with steer, into a running turn, or send.
@@ -48,6 +48,12 @@ Run ==
   /\ place = "Queued" /\ ~down /\ effects' = effects + 1 /\ place' = "Ended"
   /\ UNCHANGED <<call, record, fresh, down>>
 
+\* A close cuts a message that waits. After a close for restart it is still owed.
+CloseCuts(restart) ==
+  /\ place = "Queued" /\ ~down /\ down' = TRUE
+  /\ place' = IF restart THEN "Owed" ELSE "Ended"
+  /\ call' = IF call = "Gone" THEN call ELSE IF restart THEN "Unknown" ELSE "No"
+  /\ UNCHANGED <<record, effects, fresh>>
 CallerLeaves ==
   /\ call = "Waiting" /\ call' = "Gone" /\ UNCHANGED <<record, place, effects, fresh, down>>
 GoesDown ==
@@ -76,7 +82,7 @@ FreshId ==
 
 Next ==
   \/ Refuse \/ SaveOk \/ SaveRefused \/ SaveUnanswered \/ AgentTakes \/ AgentDeclines
-  \/ NotHandedOver \/ AgentSilent \/ Run \/ CallerLeaves \/ GoesDown \/ ComesBack
+  \/ NotHandedOver \/ AgentSilent \/ Run \/ CloseCuts(TRUE) \/ CloseCuts(FALSE) \/ CallerLeaves \/ GoesDown \/ ComesBack
   \/ SameIdAgain \/ FreshId
 Spec == Init /\ [][Next /\ UNCHANGED steering]_vars
 

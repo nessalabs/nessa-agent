@@ -8,7 +8,7 @@ EXTENDS Naturals
 VARIABLES life, why, proc, saved, turn, kept, idle, cut
 vars == <<life, why, proc, saved, turn, kept, idle, cut>>
 T == 1..2
-Live == {"Queued", "Running", "Review"}
+Live == {"Saving", "Queued", "Running", "Review"}
 Cuts == {"Now", "Restart"}
 Unsettled == {t \in T : turn[t] \in Live}
 Admitted == {t \in T : turn[t] # "None"}
@@ -22,7 +22,10 @@ Init ==
 MaySend == life = "Open"
 Send(t) ==
   /\ MaySend /\ turn[t] = "None" /\ (t = 2 => turn[1] # "None")
-  /\ turn' = [turn EXCEPT ![t] = "Queued"]
+  /\ turn' = [turn EXCEPT ![t] = "Saving"]
+  /\ UNCHANGED <<life, why, proc, saved, kept, idle, cut>>
+Admit(t) ==
+  /\ Working /\ turn[t] = "Saving" /\ turn' = [turn EXCEPT ![t] = "Queued"]
   /\ UNCHANGED <<life, why, proc, saved, kept, idle, cut>>
 Dispatch(t) ==
   /\ Working /\ proc = "Up" /\ turn[t] = "Queued" /\ Active = {}
@@ -99,12 +102,12 @@ Cleanup == Release \/ Record \/ CleanupFails \/ Closes
 Next ==
   \/ ProgramDies \/ Recover \/ RecoverFails
   \/ CloseWhenIdle \/ (\E k \in Cuts : CloseCut(k)) \/ Drained \/ Cleanup
-  \/ \E t \in T : Send(t) \/ Dispatch(t) \/ AskReview(t) \/ Answer(t) \/ Finish(t) \/ StopTurn(t)
+  \/ \E t \in T : Send(t) \/ Admit(t) \/ Dispatch(t) \/ AskReview(t) \/ Answer(t) \/ Finish(t) \/ StopTurn(t)
 \* The agent program ends its turns, and somebody answers its reviews.
 Fairness ==
   /\ WF_vars(Cleanup) /\ WF_vars(Drained)
   /\ WF_vars(Recover \/ RecoverFails)
-  /\ \A t \in T : SF_vars(Dispatch(t)) /\ SF_vars(Finish(t)) /\ WF_vars(Answer(t))
+  /\ \A t \in T : WF_vars(Admit(t)) /\ SF_vars(Dispatch(t)) /\ SF_vars(Finish(t)) /\ WF_vars(Answer(t))
 Spec == Init /\ [][Next]_vars /\ Fairness
 
 TypeOK ==
