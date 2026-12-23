@@ -640,6 +640,11 @@
     "compute.readJob": {"name": "computeJobs.get", "area": "machines", "client": "machines.getComputeJob", "permission": "machines.manage", "right": null},
     "compute.stopJob": {"name": "computeJobs.stop", "area": "machines", "client": "machines.stopComputeJob", "permission": "machines.manage", "right": null}
   },
+  "ownRequestIds": {
+    "agents.recheckRuntimes": "It runs the checks again, which is an action.",
+    "conversation.permissionRules": "The list answers it back and does nothing else with it.",
+    "mcp.readResource": "Reading for an MCP app is written down as an action of its own."
+  },
   "comingMethods": {},
   "rightsApart": {
     "channel.folderRead": "Reading the packed folder goes with the right to pack it, so a plugin needs projects.change."
@@ -1610,7 +1615,8 @@
     "ConversationSendParams": {"conversationId": "sessionId", "executionId": "turnId", "expectedAskId": "ifAskId", "expectedSelection": "ifSelection"},
     "ConversationRemoveParams": {"conversationId": "sessionId", "executionId": "turnId"},
     "ConversationStopParams": {"conversationId": "sessionId", "executionId": "turnId"},
-    "ConversationReceiptParams": {"conversationId": "sessionId", "executionId": "turnId", "expectedAskId": "ifAskId", "channelId": "projectId"},
+    "ConversationReceiptParams": {"conversationId": "sessionId", "requestId": "ofRequestId", "executionId": "turnId", "expectedAskId": "ifAskId", "channelId": "projectId"},
+    "ConversationReceiptResult": {"requestId": "ofRequestId"},
     "ConversationAnswerParams": {"conversationId": "sessionId", "executionId": "turnId", "review": "reviewId"},
     "ConversationPermissionReviewParams": {"conversationId": "sessionId", "review": "reviewId"},
     "ConversationQuestionReviewParams": {"conversationId": "sessionId", "question": "questionSetId"},
@@ -1691,6 +1697,7 @@
     "ConversationRecordsPageParams": {"conversationId": "sessionId"},
     "ConversationRecordsPageResult": {"records": "items"},
     "ConversationCatalogueManifestResult": {"entries": "items"},
+    "PhoneStatusParams": {"requestId": "ofRequestId"},
     "ProviderCloseParams": {"providerSourceVersion": "ifSourceRevision"},
     "ServerActivityResult": {"runningConversations": "runningSessions"},
     "BrowserLoginCodeResult": {"expiresAt": "expiresAtSeconds"},
@@ -1716,8 +1723,8 @@
     "ConversationHandoff": {"afterExecutionId": "afterTurnId"},
     "ConversationMessageParams": {"conversationId": "sessionId"},
     "ConversationMessageReceipt": {"executionId": "turnId"},
-    "ConversationMessageStatusParams": {"conversationId": "sessionId"},
-    "ConversationMessageStatusResult": {"executionId": "turnId"},
+    "ConversationMessageStatusParams": {"conversationId": "sessionId", "requestId": "ofRequestId"},
+    "ConversationMessageStatusResult": {"requestId": "ofRequestId", "executionId": "turnId"},
     "PermissionRule": {"id": "ruleId"},
     "ConversationPermissionRulesResult": {"rules": "items"},
     "PermissionReviewNotice": {"conversationId": "sessionId", "executionId": "turnId"},
@@ -1765,7 +1772,7 @@
     "ReplyStyleSetParams": {"channelId": "projectId"},
     "ReplyStyles": {"channelId": "projectId", "channel": "project"},
     "TerminalOpenParams": {"channelId": "projectId", "conversationId": "sessionId"},
-    "TerminalSummary": {"channelId": "projectId", "conversationId": "sessionId"},
+    "TerminalSummary": {"channelId": "projectId", "conversationId": "sessionId", "requestId": "ofRequestId"},
     "TerminalListResult": {"terminals": "items"},
     "IssueAssignment": {"threadId": "sessionId", "startedAt": "startedAtMs"},
     "Issue": {"createdAt": "createdAtMs", "updatedAt": "updatedAtMs", "version": "revision", "lastEntryAt": "lastEntryAtMs"},

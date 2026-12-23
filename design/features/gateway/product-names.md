@@ -260,6 +260,7 @@ rule, so nobody chooses it.
 | --- | --- |
 | Ids | `sessionId`, `projectId`, `turnId`, `issueId`: the thing, then `Id` |
 | A guard against an old copy | `ifRevision`, with the `revision` that was read. Another guard is `if` and what it guards: `ifName`, `ifDraft` |
+| A request | `requestId` is this call's own id. `ofRequestId` names an earlier one, as when a receipt is read |
 | Two counts that differ | `revision` counts changes. `version` names one saved state of a file |
 | Pages of a list | `after` and `limit` in, `items` and `next` out |
 | Where a change stands, to follow on from | `place` |
@@ -402,7 +403,7 @@ the place. `moving` in `names.json` lists them.
 - **NAMES-002**: No two methods, client calls, events, types, fields of one type, or error codes get the same new name, unless the table lists them as merged.
   Required scenarios: one-name-twice, listed-merge
 - **NAMES-003**: A new name is a listed noun and a listed verb. Its area and its client call follow from it. What is called `list` answers `items`. No retired word is left, and a guard, a page and a moment are spelled one way.
-  Required scenarios: unknown-words, area-and-client, client-calls, list-answers-items, retired-words, one-spelling
+  Required scenarios: unknown-words, area-and-client, client-calls, list-answers-items, retired-words, one-spelling, earlier-request
 - **NAMES-004**: A method has one permission, about the thing it touches and what it does to it. Each permission stands for one decision of today's policy, so no credential can do more, except where the table says a holder loses it. The policy's other actions, what a paired gateway reaches and every second question to the policy are listed.
   Required scenarios: right-fits, no-wider-holder, policy-actions, reading-policies
 - **NAMES-005**: A plugin's right for a method is the one the manifest declares, with the group's new word, once the manifest declares rights. A right and the method's permission name one group. Every method our own plugins and examples call is marked with who calls it, and a plugin page calls only what plugins may.

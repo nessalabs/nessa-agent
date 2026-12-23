@@ -53,10 +53,21 @@ export function fieldsOf(schema) {
   return found
 }
 
-function valuesOf(place, definitions) {
-  const [type, field] = place.split(".")
-  const schema = own(definitions, type)
-  return (field ? schema?.properties?.[field]?.enum : schema?.enum) ?? []
+export function valuesOf(definition, field) {
+  const found = new Set()
+  const visit = (node, at) => {
+    if (Array.isArray(node)) for (const part of node) visit(part, at)
+    else if (node && typeof node === "object")
+      for (const [key, part] of Object.entries(node))
+        if (key === "properties")
+          for (const [name, inner] of Object.entries(part)) visit(inner, name)
+        else if (key === "enum" && at === field)
+          for (const value of part) found.add(value)
+        else if (key === "const" && at === field) found.add(part)
+        else visit(part, at)
+  }
+  visit(definition, undefined)
+  return found
 }
 
 function differences(have, want, what, add) {
@@ -93,10 +104,12 @@ function rows({ names, manifest, definitions }, add) {
   for (const [place, values] of [
     ...Object.entries(names.errors),
     ...Object.entries(names.values),
-  ])
+  ]) {
+    const [type, field] = place.split(".")
+    const held = valuesOf(own(definitions, type), field)
     for (const value of Object.keys(values))
-      if (!valuesOf(place, definitions).includes(value))
-        add(`value ${place} ${value} is not in the schema`)
+      if (!held.has(value)) add(`value ${place} ${value} is not in the schema`)
+  }
 }
 
 function sharedNames(pairs, merged, what, add) {
@@ -256,6 +269,20 @@ function wording({ names, manifest, definitions }, add) {
 }
 
 function shapes({ names, manifest, definitions }, add) {
+  for (const [today, row] of Object.entries(names.methods)) {
+    const params = own(manifest.methods, today)?.params
+    const definition = params && own(definitions, params)
+    const fromEarlier = own(own(names.fields, params) ?? {}, "requestId")
+    const keeps =
+      readingVerbs.has(wordsOf(row.name, names.verbs)?.verb) &&
+      Boolean(definition) &&
+      fieldsOf(definition).has("requestId") &&
+      !fromEarlier
+    if (keeps !== Object.hasOwn(names.ownRequestIds, today))
+      add(
+        `${today}: a read names an earlier request ofRequestId; ownRequestIds says why not`,
+      )
+  }
   const nameOf = (type, field) => own(own(names.fields, type) ?? {}, field) ?? field
   const typesOf = (part) =>
     new Set(
