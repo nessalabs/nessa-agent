@@ -26,9 +26,9 @@ transcript reads any record that says what it should, whoever hands it over.
 
 | ID | Rule | Check |
 | --- | --- | --- |
-| RECORDS-001 | nessa-session-records, built on its own with default or all features, links no database and none of our I/O tools or adapters, directly or through another crate. | `[RECORDS-001]` in `database-free-crates.test.mjs`, and `node scripts/check-runtime-dependencies.mjs`, which takes our crates from `crate-layers.json` |
+| RECORDS-001 | nessa-session-records, built on its own with default or all features, links no database and none of our I/O tools or adapters, directly or through another crate. | `[RECORDS-001]` in `database-free-crates.test.mjs`, and `node scripts/check-runtime-dependencies.mjs`, which takes our crates from `crate-layers.json`. The step `Compile the session records alone` in `local-auth.yml` builds it without the store |
 | RECORDS-002 | nessa-session-records reads no clock and starts no process, and it names only the crates listed for it in `crate-layers.json`. | Clippy's refused calls in the crate, and `node scripts/check-architecture.mjs` |
-| RECORDS-003 | Records and checkpoints written before the split are read as they were. The split changes no saved format, so there is no conversion. | The recorded bytes in `crates/nessa-session-records/src/fixtures` and `verification/agents/golden`, read by tests whose cases did not change with the move |
+| RECORDS-003 | The split changes no saved format, so there is no conversion. Bytes of another version, or that contradict themselves, are refused as before. | The code that writes and reads was moved, not rewritten. The recorded bytes in `crates/nessa-session-records/src/fixtures` are refused by tests whose cases did not change with the move |
 
 What the format and the store promise is unchanged, and written in
 [history](../../../docs/state/services/sdk/history.md) and
@@ -41,8 +41,11 @@ link SQLite, and RECORDS-001 is about the crate alone, as a phone uses it.
 ## Not covered
 
 - nessa-session-records still names nessa-agent-engine, for the types of a
-  session fact. `crate-layers.json` lists it as a debt, with the piece of issue
-  2634 that removes it.
+  session fact, and nessa-types. `crate-layers.json` lists both as debts, with
+  the piece of issue 2634 that removes each.
 - Three modules, `save_group`, `snapshot` and `stream_fact`, are public for the
   store alone. They are hidden from the documentation and `nessa_sdk` leaves
   them out. A few items beside them are hidden too, such as `frame_payload`.
+  Some hidden methods come along on types that `nessa_sdk` does pass on:
+  `RecordStreamIdentity::{observed, stream, origin}` and
+  `TranscriptFold::{capture_events, take_events, committed_session, retained_bytes}`.

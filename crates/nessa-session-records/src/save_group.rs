@@ -153,7 +153,7 @@ struct Extent {
     complete: bool,
 }
 checkpoint_metadata! {
-    pub struct GroupCheckpoint {
+    pub(crate) struct GroupCheckpoint {
         identity: SaveIdentity,
         count: u64,
         chain: [u8; 32],
@@ -196,13 +196,13 @@ impl GroupProgress {
             checkpoint: None,
         }
     }
-    pub fn allocation_bytes(&self) -> usize {
+    pub(crate) fn allocation_bytes(&self) -> usize {
         self.prefix.capacity()
     }
-    pub fn checkpoint(&self) -> Option<GroupCheckpoint> {
+    pub(crate) fn checkpoint(&self) -> Option<GroupCheckpoint> {
         self.checkpoint.clone()
     }
-    pub fn restore(
+    pub(crate) fn restore(
         published: u64,
         checkpoint: Option<GroupCheckpoint>,
         stream: &str,

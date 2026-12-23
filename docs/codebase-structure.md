@@ -1938,6 +1938,9 @@ while allowing the unrelated desktop application graph. Cargo metadata includes
 dependencies for every target; features are conservatively unified within each
 queried workspace configuration. The check and its Cargo fixture run once in the
 platform-independent `gateway-contract` job with bare Node and Cargo.
+`scripts/architecture/database-free-crates.mjs`, run by the same check, asks
+Cargo about nessa-session-records alone and refuses a database, one of our I/O
+tools or an adapter anywhere below it.
 
 ### New-context layout from day one
 

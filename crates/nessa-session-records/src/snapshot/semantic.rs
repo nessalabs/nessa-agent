@@ -575,7 +575,7 @@ pub fn decode_batch(
 }
 
 /// One change inside a batch the preflight accepted.
-pub enum ReadChange {
+pub(crate) enum ReadChange {
     /// The change decoded.
     Decoded(Box<SessionChange>),
     /// The change did not decode. `lease` is set when the object is a lease.
@@ -584,7 +584,7 @@ pub enum ReadChange {
 
 /// A save unit read one change at a time. [`BatchRead::Whole`] means the unit
 /// itself cannot be read, so none of its changes apply.
-pub enum BatchRead {
+pub(crate) enum BatchRead {
     /// Preflight failed, or the body is not a batch of changes. `lease` is
     /// set when that failure is a lease object of a current record.
     Whole { lease: bool },
@@ -595,7 +595,7 @@ pub enum BatchRead {
 /// Read a save unit without refusing the chat. A version or shape this build
 /// does not read is [`BatchRead::Whole`]. A single change that does not decode
 /// is [`ReadChange::Failed`] and the changes after it are not returned.
-pub fn read_batch(bytes: &[u8], context: &ProviderContext) -> BatchRead {
+pub(crate) fn read_batch(bytes: &[u8], context: &ProviderContext) -> BatchRead {
     let walk = super::decode::walk_semantic_batch(bytes);
     if walk.result.is_err() {
         return BatchRead::Whole {

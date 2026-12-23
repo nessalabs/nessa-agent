@@ -311,7 +311,7 @@ impl FrameValidator {
     }
 
     /// Dynamic key storage; the enclosing receiver counts the inline validator.
-    pub fn allocation_bytes(&self) -> usize {
+    pub(crate) fn allocation_bytes(&self) -> usize {
         self.pending
             .as_ref()
             .and_then(|pending| pending.key.execution_id())
@@ -324,13 +324,13 @@ impl FrameValidator {
 
     /// Advance past a frame that cannot be read. Returns whether a fact in
     /// progress was abandoned. The caller has already checked the position.
-    pub fn skip(&mut self, position: u64) -> bool {
+    pub(crate) fn skip(&mut self, position: u64) -> bool {
         let abandoned = self.pending.take().is_some();
         self.offset = position;
         abandoned
     }
 
-    pub fn is_pending(&self) -> bool {
+    pub(crate) fn is_pending(&self) -> bool {
         self.pending.is_some()
     }
 
