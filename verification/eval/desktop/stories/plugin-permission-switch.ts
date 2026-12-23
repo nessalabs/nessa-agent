@@ -51,7 +51,9 @@ export default story(
       await page
         .locator(`[data-plugin="app:${WEEK_HELPER}"] .settings-plugin-open`)
         .click()
-      const row = page.locator('[data-tone="critical"] [data-app-permission="allChats"]')
+      const row = page.locator(
+        '[data-tone="critical"] [data-app-permission="chats.change.everywhere"]',
+      )
       const control = row.getByRole("switch", { name: "Use all your chats" })
       await control.waitFor()
       assert.equal(await control.getAttribute("aria-checked"), String(from))
@@ -69,7 +71,7 @@ export default story(
       )
       assert.deepEqual(
         (await owner.apps.permissions(WEEK_HELPER)).turnedOff,
-        from ? ["allChats"] : [],
+        from ? ["chats.change.everywhere"] : [],
       )
       await closeSettings(page, abort)
     }

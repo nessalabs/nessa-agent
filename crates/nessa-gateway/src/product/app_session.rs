@@ -1,24 +1,3 @@
-//! An installed app's own session on the Product socket.
-//!
-//! An app signs in with the credential the owner issued it
-//! (`apps.issueCredential`), on the same `/session` route and handshake as
-//! any client, so `@nessa/client` works unchanged. What it may then do is
-//! decided here and nowhere else:
-//!
-//! ```text
-//! request ──▶ a method the app dispatcher routes at all? ────────── no ──▶ forbidden
-//!         ──▶ its params decode? ─────────────────────────────────── no ──▶ invalid_request
-//!         ──▶ AdmitAppCall: credential still current? ──────────── no ──▶ close
-//!             Cedar `appCredential.call` admits the method, with
-//!             what the request asks for (`full`, a channel, an
-//!             environment, linked files), for the operations
-//!             the owner approved? ─────────────────────────────── no ──▶ forbidden
-//!         ──▶ conversation handler, as the app's own principal
-//! ```
-//!
-//! How much an app may keep and run is not decided here: the conversation
-//! service asks Cedar (`appCredential.use`) where a create or a send takes
-//! effect, and answers `app_limit_reached` itself (`principals`).
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -28,13 +7,17 @@ use futures_util::{Sink, Stream, StreamExt};
 use nessa_auth::application::app_credential::AppCredentialBinding;
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{
-    AdmitAppCall, AppCallAsk, AuthenticateAppSession, ReadCurrentAppSession, ScopedAppSession,
+    AdmitAppCall, AppCallAsk, AppCallFacts, AuthenticateAppSession, ReadCurrentAppSession,
+    ScopedAppSession,
 };
-use nessa_protocol::product::generated::{ApprovalMode, AppsErrorCode, ConversationCreateParams};
+use nessa_protocol::product::generated::{
+    ApprovalMode, AppsErrorCode, ConversationCreateParams, ProductMethod,
+};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_sdk::domain::agent_execution::executions::Initiation;
 use nessa_timer::clock::{interval, timeout};
 use nessa_types::app_identity::ExtensionAppId;
+use nessa_types::app_rights::{AppMethodRight, AppRightReach};
 use serde_json::Value;
 use tokio::time::MissedTickBehavior;
 
@@ -45,31 +28,15 @@ use super::wire::ready_frame;
 use crate::installed_apps::application::{AppCredentialAuthority, AppsError, InstalledApps};
 use nessa_protocol::product_contract::generated::SessionCloseReason;
 
-/// Every method the app dispatcher routes. Which of them a given app may
-/// call is Cedar's (`appCredential.call`, policy `app_call.*`), from the
-/// operations its owner approved; any other method is `forbidden`.
-pub(super) const APP_METHODS: [&str; 20] = [
-    "conversation.list",
-    "conversation.read",
-    "conversation.readEarlier",
-    "conversation.receipt",
-    "conversation.messageStatus",
-    "conversation.create",
-    "conversation.fork",
-    "conversation.observe",
-    "conversation.stop",
-    "conversation.send",
-    "conversation.steer",
-    "issue.create",
-    "issue.list",
-    "issue.read",
-    "artifact.save",
-    "record.list",
-    "record.read",
-    "record.write",
-    "record.delete",
-    "reference.open",
-];
+pub(super) fn right_of(method: &str) -> Option<AppMethodRight> {
+    ProductMethod::parse(method).and_then(ProductMethod::right)
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct Asked {
+    reach: AppRightReach,
+    asks: Vec<AppCallAsk>,
+}
 
 /// The app session `evidence` proves, when this gateway issues app
 /// credentials at all (`None` when it does not).
@@ -152,17 +119,14 @@ fn authority(
     Some((apps, apps.credentials()?))
 }
 
-/// Policy's answer to the app calling `method`, asking for `asks`, now:
-/// `Ok(false)` refuses this one call, `Err` ends the session.
 async fn admit(
     state: &ProductRouteState,
     session: &ScopedAppSession,
-    method: &str,
-    asks: &[AppCallAsk],
+    call: AppCallFacts<'_>,
 ) -> Result<bool, AccessError> {
     timeout(state.settings.handshake_timeout(), async {
         app_admitted(state, session).await?;
-        call_admitted(state, session, method, asks).await
+        call_admitted(state, session, call).await
     })
     .await
     .map_err(|_| AccessError::Unavailable)?
@@ -180,11 +144,23 @@ pub(super) async fn still_reaches(
     state: &ProductRouteState,
     session: &ScopedAppSession,
     method: &str,
-    asks: &[AppCallAsk],
+    reach: AppRightReach,
 ) -> Result<bool, AccessError> {
+    let Some(right) = right_of(method) else {
+        return Ok(false);
+    };
     timeout(
         state.settings.handshake_timeout(),
-        call_admitted(state, session, method, asks),
+        call_admitted(
+            state,
+            session,
+            AppCallFacts {
+                method,
+                right,
+                reach,
+                asks: &[],
+            },
+        ),
     )
     .await
     .map_err(|_| AccessError::Unavailable)?
@@ -193,8 +169,7 @@ pub(super) async fn still_reaches(
 async fn call_admitted(
     state: &ProductRouteState,
     session: &ScopedAppSession,
-    method: &str,
-    asks: &[AppCallAsk],
+    call: AppCallFacts<'_>,
 ) -> Result<bool, AccessError> {
     let (_, credentials) = authority(state).ok_or(AccessError::CredentialRevoked)?;
     match (AdmitAppCall {
@@ -202,7 +177,7 @@ async fn call_admitted(
         clock: state.clock.as_ref(),
         policy: state.policy.as_ref(),
     })
-    .execute(session, method, asks)
+    .execute(session, call)
     .await
     {
         Ok(_) => Ok(true),
@@ -222,8 +197,12 @@ async fn offered(
     .await
     .map_err(|_| AccessError::Unavailable)??;
     let mut methods = Vec::new();
-    for method in APP_METHODS {
-        if still_reaches(state, session, method, &[]).await? {
+    for method in ProductMethod::ALL
+        .iter()
+        .filter(|method| method.right().is_some())
+        .map(|method| method.as_str())
+    {
+        if still_reaches(state, session, method, AppRightReach::Own).await? {
             methods.push(method.to_owned());
         }
     }
@@ -316,14 +295,22 @@ pub(super) async fn serve<S>(
             }
             continue;
         }
-        let response = if !APP_METHODS.contains(&frame.method.as_str()) {
-            journal.denied_to_app(&session, &frame.method, target(&frame));
-            failure(&frame.id, "forbidden")
-        } else {
+        let response = if let Some(right) = right_of(&frame.method) {
             let project = own_project(&state, &session).await;
-            match asks(&mut frame, project.as_deref()) {
+            match asked(&mut frame, project.as_deref()) {
                 Err(code) => failure(&frame.id, code),
-                Ok(asks) => match admit(&state, &session, &frame.method, &asks).await {
+                Ok(Asked { reach, asks }) => match admit(
+                    &state,
+                    &session,
+                    AppCallFacts {
+                        method: &frame.method,
+                        right,
+                        reach,
+                        asks: &asks,
+                    },
+                )
+                .await
+                {
                     Ok(true) => {
                         let project = project.as_deref();
                         answer(&state, &session, &journal, frame, &client, project).await
@@ -338,6 +325,9 @@ pub(super) async fn serve<S>(
                     }
                 },
             }
+        } else {
+            journal.denied_to_app(&session, &frame.method, target(&frame));
+            failure(&frame.id, "forbidden")
         };
         if send(write_timeout, &mut socket, response).await.is_err() {
             break None;
@@ -445,15 +435,20 @@ async fn dispatch(
     .await
 }
 
-/// What `frame` asks for beyond its method, for policy to decide
-/// (`app_call.shape`), or `invalid_request` when its params do not decode.
 /// A new conversation that names no approval mode is given `auto`, never
 /// the gateway's default: an app cannot answer a review.
-fn asks(
-    frame: &mut RequestFrame,
-    own_project: Option<&str>,
-) -> Result<Vec<AppCallAsk>, &'static str> {
-    let mut asks = Vec::new();
+fn asked(frame: &mut RequestFrame, own_project: Option<&str>) -> Result<Asked, &'static str> {
+    let reach_of = |project: Option<&str>| {
+        if project == own_project {
+            AppRightReach::Own
+        } else {
+            AppRightReach::Everywhere
+        }
+    };
+    let mut asked = Asked {
+        reach: AppRightReach::Own,
+        asks: Vec::new(),
+    };
     match frame.method.as_str() {
         "conversation.create" => {
             let Ok(params) =
@@ -461,16 +456,14 @@ fn asks(
             else {
                 return Err("invalid_request");
             };
-            match params.channel_id.as_deref() {
-                None => {}
-                Some(channel) if Some(channel) == own_project => asks.push(AppCallAsk::OwnProject),
-                Some(_) => asks.push(AppCallAsk::Channel),
+            if let Some(channel) = params.channel_id.as_deref() {
+                asked.reach = reach_of(Some(channel));
             }
             if params.environment.is_some() {
-                asks.push(AppCallAsk::Environment);
+                asked.asks.push(AppCallAsk::Environment);
             }
             match params.approval_mode {
-                Some(ApprovalMode::Full) => asks.push(AppCallAsk::FullAccess),
+                Some(ApprovalMode::Full) => asked.asks.push(AppCallAsk::FullAccess),
                 Some(_) => {}
                 None => {
                     if let Value::Object(fields) = &mut frame.params {
@@ -484,13 +477,12 @@ fn asks(
         }
         "issue.create" | "issue.list" | "issue.read" | "artifact.save" => {
             let named = frame.params.get("projectId").and_then(Value::as_str);
-            match (named, own_project) {
-                (Some(named), Some(own)) if named != own => asks.push(AppCallAsk::OtherProject),
-                (_, Some(_)) => asks.push(AppCallAsk::OwnProject),
-                (_, None) => asks.push(AppCallAsk::Channel),
-            }
+            asked.reach = match own_project {
+                Some(own) => reach_of(named.or(Some(own))),
+                None => AppRightReach::Everywhere,
+            };
             if frame.method == "issue.create" && frame.params.get("startLead").is_some() {
-                asks.push(AppCallAsk::StartLead);
+                asked.asks.push(AppCallAsk::StartLead);
             }
         }
         "conversation.send" | "conversation.steer" => {
@@ -502,12 +494,12 @@ fn asks(
                     .is_some_and(|linked| !linked.is_empty())
             };
             if links("files") || links("uploads") {
-                asks.push(AppCallAsk::LinkedFiles);
+                asked.asks.push(AppCallAsk::LinkedFiles);
             }
         }
         _ => {}
     }
-    Ok(asks)
+    Ok(asked)
 }
 
 #[cfg(test)]

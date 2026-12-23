@@ -96,7 +96,7 @@ export async function connectApp(
   return connectPerson(gateway, `app-${randomUUID()}`, credential)
 }
 
-export const FULL = ["send", "stop", "list", "read", "create"] as const
+export const FULL = ["chats.change", "chats.read"] as const
 
 export async function installedApp(
   world: World,

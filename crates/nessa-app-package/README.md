@@ -21,9 +21,9 @@ or use a Windows device name.
 The parser rejects unknown fields and bounds the manifest JSON to 64 KiB and
 128 asset declarations. The portable verifier accepts bytes that the caller
 already holds. A separate Product transport would bound these bytes before
-delivery. The five possible capability declarations are `list`, `read`,
-`create`, `subscribe`, and `stop`, each at most once. Declarations confer no
-authority. Integrity checks confirm correspondence with the manifest.
+delivery. `requestedCapabilities` lists the
+rights the app asks for (`AppRight` in `nessa-types`), each at most once.
+Declarations confer no authority. Integrity checks confirm correspondence with the manifest.
 
 The optional `disposable-store` feature adds a private SQLite adapter for
 local fixtures. An install writes the manifest and assets in one transaction.

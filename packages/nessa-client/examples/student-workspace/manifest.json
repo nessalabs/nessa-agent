@@ -4,7 +4,7 @@
   "packageVersion": "0.1.0",
   "entrypoint": "index.html",
   "icon": null,
-  "requestedCapabilities": ["artifacts", "issues", "tabs"],
+  "requestedCapabilities": ["artifacts.change", "chats.change", "issues.change"],
   "assets": [
     {
       "path": "index.html",

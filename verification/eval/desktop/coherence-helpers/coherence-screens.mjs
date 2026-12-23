@@ -1228,7 +1228,7 @@ export const screens = [
     size: { width: 1440, height: 900 },
     open: async (page) => {
       await page.locator('[data-plugin="app:lab-notes"] .settings-plugin-open').click()
-      await page.locator('[data-app-permission="allChats"]').waitFor()
+      await page.locator('[data-app-permission="chats.change.everywhere"]').waitFor()
     },
     sources: [
       "src/desktop/installed-apps/model/app-permissions.ts",
@@ -1342,7 +1342,7 @@ export const screens = [
     size: { width: 1440, height: 900 },
     open: async (page) => {
       await page.locator('[data-plugins-section="team"] [data-plugin-add]').click()
-      await page.locator('[data-setup-critical="allChats"]').waitFor()
+      await page.locator('[data-setup-critical="chats.change.everywhere"]').waitFor()
     },
     sources: [
       "src/desktop/installed-apps/model/setup-sheet.ts",
@@ -2793,6 +2793,19 @@ export const screens = [
   {
     name: "app-setup-sheet-update",
     page: "/__lightbox/?state=apps-setup-sheet--update-asks-again",
+    ready: "[data-setup-sheet]",
+    size: { width: 1280, height: 860 },
+    sources: [
+      "src/desktop/installed-apps/ui/ask-cards.",
+      "src/desktop/installed-apps/ui/setup-sheet.tsx",
+      "src/desktop/installed-apps/ui/setup-sheet.css",
+      "src/desktop/installed-apps/ui/setup-sheet.states.tsx",
+      "src/desktop/installed-apps/model/setup-sheet.ts",
+    ],
+  },
+  {
+    name: "app-setup-sheet-group-apart",
+    page: "/__lightbox/?state=apps-setup-sheet--update-group-apart",
     ready: "[data-setup-sheet]",
     size: { width: 1280, height: 860 },
     sources: [
