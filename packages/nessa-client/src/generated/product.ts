@@ -4354,7 +4354,7 @@ export interface AppsInstallParams {
   transfer?: string
   /** The digest the owner was shown and approved. A package whose digest differs is refused app_review_stale. */
   reviewedDigest: string
-  /** What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts. Absent turns nothing off. */
+  /** What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts, and what is not listed is on. Absent leaves off everything it requests that reaches everywhere. */
   turnedOff?: AppRight[]
   /** The person left the sheet's Show in the sidebar on: the app is pinned in the same write as the installed row. Counts only for a package with a view that asks for the sidebar. Absent pins nothing. */
   mountedSidebar?: boolean
@@ -4451,16 +4451,16 @@ export interface AppsUpdateParams {
   transfer?: string
   /** The digest the person was shown on the setup sheet and approved. Absent asks the gateway whether the version installs on its check alone. A package whose digest differs is refused app_review_stale. */
   reviewedDigest?: string
-  /** With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts. Absent turns nothing off. Without reviewedDigest it is refused as invalid_request: what was off stays off. */
+  /** With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts, and what is not listed is on. Absent keeps what was off, and leaves off what the version newly requests that reaches everywhere, unless a right that stays on already gives it. Without reviewedDigest it is refused as invalid_request: what was off stays off. */
   turnedOff?: AppRight[]
 }
-/** What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what the person has off now that the version still asks for, so the setup sheet opens with them off, and added names what it asks for the first time. */
+/** What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what is off unless the person says otherwise, so the setup sheet opens with them off, and added names what it asks for the first time. */
 export interface AppsUpdateResult {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   review: AppReview
   app?: InstalledApp
-  /** When the version asks again, what the person has turned off now that it still requests. */
+  /** When the version asks again, what is off unless the person says otherwise: what they turned off that it still requests, and what it newly requests that reaches everywhere, unless a right that stays on already gives it. */
   turnedOff?: AppRight[]
   /** When the version asks again, what it requests that the installed version did not. */
   added?: AppRight[]
@@ -11927,6 +11927,31 @@ export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> 
     "everything",
   ],
 }
+/** The rights that are off until the person turns them on. */
+export const appRightsStartOff: readonly AppRight[] = [
+  "chats.read.everywhere",
+  "chats.change.everywhere",
+  "issues.read.everywhere",
+  "issues.change.everywhere",
+  "artifacts.read.everywhere",
+  "artifacts.change.everywhere",
+  "workspace.read.everywhere",
+  "workspace.change.everywhere",
+  "devices.read.everywhere",
+  "devices.change.everywhere",
+  "terminals.read.everywhere",
+  "terminals.change.everywhere",
+  "sharing.read.everywhere",
+  "sharing.change.everywhere",
+  "voice.read.everywhere",
+  "voice.change.everywhere",
+  "usage.read.everywhere",
+  "usage.change.everywhere",
+  "agents.change.everywhere",
+  "projects.read.everywhere",
+  "projects.change.everywhere",
+  "everything",
+]
 export const ProductHandshakeMethod = "session.authenticate" as const
 export const productReadyMethods = [
   "auth.session",

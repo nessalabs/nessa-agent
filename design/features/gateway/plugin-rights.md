@@ -261,13 +261,16 @@ authorizes by, so it is never handed to that one.
   Required scenarios: own-chat-forked, persons-chat-refused
 - **APPRIGHT-004**: The setup sheet, and the plugin's page in Settings, name each
   right in plain words. One that reaches everywhere is its own critical card and
-  starts off, on setup and when an update asks for it the first time. A switch
+  starts off, on setup and when an update asks for it the first time. The gateway
+  holds the same when an install or an approved update names no choice at all: what
+  reaches everywhere stays off, and what was already off or on stays as it was. A
+  list that is sent is the whole choice, an empty one included. A switch
   that is off gives nothing: turning a right off turns off every right that
   includes it, and turning one on turns on every right it includes, of those the
   plugin asks for. A group whose rights disagree is drawn as one row each, so no
   switch reads off while part of what it stands for is on. The audit of a change
   names the others that moved.
-  Required scenarios: critical-cards, everywhere-critical, off-until-allowed, switches-agree
+  Required scenarios: critical-cards, everywhere-critical, off-until-allowed, switches-agree, unnamed-stays-off
 - **APPRIGHT-005**: A credential kept under names that are no rights now admits no
   call, and says so as a refusal rather than failing to load.
   Required scenarios: old-credential-admits-nothing
@@ -398,9 +401,13 @@ authorizes by, so it is never handed to that one.
 - APPRIGHT-003: `spec_appright_003_*` in
   `crates/nessa-conversation/tests/conversation/app_chats.rs`.
 - APPRIGHT-004: `setup-sheet.test.ts`, `plugins-tab.test.tsx`,
-  `spec_appright_004_*` in `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
+  `spec_appright_004_*` in `crates/nessa-gateway/tests/installed_apps/mod.rs` (an
+  install and an update that name no choice), and in
+  `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
   (the gateway's answer and its audit, whatever the window sends), and eval story
-  `verification/eval/desktop/stories/plugin-chat-access.ts`.
+  `verification/eval/desktop/stories/plugin-chat-access.ts`, and
+  `verification/eval/desktop/stories/app-install-names-no-choice.ts` over a running
+  gateway (unnamed-stays-off).
 - APPRIGHT-005: `spec_appright_005_*` in
   `crates/nessa-auth/src/adapters/local/registry/app_credentials.rs`.
 - APPRIGHT-006: `spec_appright_006_*` in

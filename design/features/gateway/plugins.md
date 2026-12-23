@@ -94,8 +94,9 @@ trust tag, and the app then shows under Installed.
   signature check is the verifier's digest check: a
   package that fails it is refused as invalid before trust is asked.
 - An update that asks again changes nothing and is recorded as asked. The
-  answer carries the version's review and what the person has off now that
-  it still asks for; the desktop shows the setup sheet again ("Update
+  answer carries the version's review and what is off unless the person says
+  otherwise: what they have off now that it still asks for, and what it newly
+  asks for that reaches everywhere (APPRIGHT-004); the desktop shows the setup sheet again ("Update
   <app>"), opened with those off and with the computer asks the person has
   off, and with no sidebar switch (where the app sits stays as it is). The
   person's Update sends `apps.update` again with the reviewed digest and
