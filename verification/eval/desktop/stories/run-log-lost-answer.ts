@@ -107,6 +107,24 @@ export default story(
       const before = failed?.before?.map(([, step]) => step) ?? []
       assert.ok(before.includes("nessa-pages POST /pages"), before.join())
 
+      await owner.agents.setNativeHooks("codex", false, "own-hooks-off")
+      const hooks = await waitFor(
+        () =>
+          readFileSync(path, "utf8")
+            .trimEnd()
+            .split("\n")
+            .map((line) => JSON.parse(line) as Line)
+            .filter(({ by }) => by === "agents.setNativeHooks"),
+        (found) => found.length === 2,
+        abort,
+        "the change of the agent's own hooks to be in the records",
+      )
+      assert.deepEqual(
+        hooks.map(({ event }) => event),
+        ["agent.own_hooks_change_requested", "agent.own_hooks_set"],
+      )
+      assert.equal(new Set(hooks.map(({ run }) => run)).size, 1)
+
       const kept = readFileSync(path, "utf8")
       const all = kept
         .trimEnd()
