@@ -23,6 +23,8 @@ pub struct Shelf {
     pub running: Option<Vec<u32>>,
     pub long_places: bool,
     pub hides_its_start: bool,
+    pub places_end_with_the_follow: bool,
+    pub follows: usize,
     pub per_read: usize,
     pub closed: bool,
     pub panics: bool,
@@ -60,6 +62,8 @@ impl FakeLog {
                 running: None,
                 long_places: false,
                 hides_its_start: false,
+                places_end_with_the_follow: false,
+                follows: 0,
                 per_read: 2,
                 closed: false,
                 panics: false,
@@ -93,7 +97,13 @@ impl FakeLog {
     }
 
     pub fn source(&self) -> LogSource {
+        let own = {
+            let mut shelf = self.shelf();
+            shelf.follows += usize::from(shelf.places_end_with_the_follow);
+            shelf.follows
+        };
         LogSource {
+            own,
             log: self.clone(),
             wake: self.0.wake.subscribe(),
             gathers: Duration::ZERO,
@@ -102,6 +112,7 @@ impl FakeLog {
 }
 
 pub struct LogSource {
+    own: usize,
     log: FakeLog,
     wake: watch::Receiver<u64>,
     pub gathers: Duration,
@@ -154,13 +165,13 @@ impl Followed for LogSource {
                 ..Read::whole(vec![Value::from(1)])
             });
         }
+        let reach = shelf.reach as usize + self.own;
         let filler = "x".repeat(if shelf.long_places { 1_024 } else { 0 });
-        let place =
-            |count: usize| Place::new(format!("{}{filler}/{}/{count}", shelf.store, shelf.reach));
+        let place = |count: usize| Place::new(format!("{}{filler}/{reach}/{count}", shelf.store));
         let from = after.and_then(|after| {
             let (history, count) = after.as_str().rsplit_once('/')?;
             let count: usize = count.parse().ok()?;
-            let known = history == format!("{}/{}", shelf.store, shelf.reach);
+            let known = history == format!("{}/{reach}", shelf.store);
             (known && count <= shelf.changes.len()).then_some(count)
         });
         let first = from.unwrap_or(0);
@@ -223,6 +234,10 @@ impl LogHarness for FakeLogHarness {
     async fn change_the_reach(&self) -> bool {
         self.0.shelf().reach += 1;
         true
+    }
+
+    fn places_outlive_a_follow(&self) -> bool {
+        !self.0.shelf().places_end_with_the_follow
     }
 }
 

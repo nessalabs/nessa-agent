@@ -288,13 +288,13 @@ retires the page and its model, or cuts them down to what is left.
   Required scenarios: ends-at-once, gone-for-good, throws, clock-throws, refused-unwatch-throws, lost-by-stopping, stop-leaves-again, late-frames
   Tier: pr
 - **FOLLOW-014**: A follow gets a start and then each change, each with its place, and one answer at once when nothing changed. A place that moves without a change to tell is told within a minute.
-  Required scenarios: a-start-then-each-change, a-first-answer-without-changes, a-place-moves-without-a-change-to-tell, a-busy-place-is-told-within-a-minute
+  Required scenarios: a-start-then-each-change, a-first-answer-without-changes, a-place-moves-without-a-change-to-tell, a-busy-place-is-told-within-a-minute, a-burst-with-nothing-to-tell, a-burst-that-ends-with-nothing-to-tell, a-long-way-with-nothing-to-tell
   Tier: pr
 - **FOLLOW-015**: Only a place this gateway gave counts. One from before a restore gets a fresh start.
   Required scenarios: only-places-this-gateway-gave-count, a-place-of-the-gateway-before-a-restore
   Tier: pr
 - **FOLLOW-016**: Every source passes one set of tests. Each change wakes it, also one made during a read or after a wait that was dropped. With places, it tells each change after one, in order, and a foreign place, a replaced store or another reach starts afresh. Without places, it is told whole and reads the same while nothing changes.
-  Required scenarios: fake-log, fake-whole
+  Required scenarios: fake-log, fake-log-with-places-of-one-follow, fake-whole
   Tier: pr
 - **FOLLOW-017**: The facts, and a thing without places, are told when they differ from the last ones told, also when nothing is left of them. Every fact is told again with a fresh start.
   Required scenarios: facts-are-told-when-they-change, a-whole-list-is-told-when-it-differs, a-fresh-start-tells-every-fact-again
@@ -303,7 +303,7 @@ retires the page and its model, or cuts them down to what is left.
   Required scenarios: how-a-follow-ends
   Tier: pr
 - **FOLLOW-019**: A follow asks each minute whether its caller may still read, when it is quiet and while it writes a long start. It reads again when the source asked for that, and gathers changes before one read when the source wants it.
-  Required scenarios: a-quiet-follow-notices-ended-access-within-a-minute, a-long-start-notices-ended-access, reads-again-when-the-source-asks-for-it, never-looks-without-a-pause, gathers-changes-before-one-read
+  Required scenarios: a-quiet-follow-notices-ended-access-within-a-minute, a-long-start-notices-ended-access, slow-reads-hide-no-ended-access, reads-again-when-the-source-asks-for-it, never-looks-without-a-pause, gathers-changes-before-one-read
   Tier: pr
 - **FOLLOW-020**: A connection has 64 follows and four reads at once. An id is used by one open follow, a stop or an ending frees its place, and all of them end with the connection.
   Required scenarios: a-stop-frees-its-place-and-follows-stay-apart, a-follow-that-ended-frees-its-place, a-closed-connection-opens-nothing, four-reads-at-once

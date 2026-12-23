@@ -34,6 +34,11 @@ pub trait LogHarness: SourceHarness {
     /// The same, because the caller may read other things now. `false` when
     /// that can't happen to this thing.
     async fn change_the_reach(&self) -> bool;
+    /// `false` when a place counts only in the follow that gave it, and any
+    /// other starts afresh.
+    fn places_outlive_a_follow(&self) -> bool {
+        true
+    }
 }
 
 /// A thing whose follower goes on from a place.
@@ -114,6 +119,7 @@ async fn told<H: SourceHarness>(harness: &H, source: &mut H::Source, after: Opti
             seen.starts = true;
             seen.rows.clear();
         }
+        let before = seen.rows.len();
         for row in read.changes {
             let json = serde_json::to_string(&row.change).expect("a change is JSON");
             seen.rows.push((json, row.place));
@@ -136,6 +142,10 @@ async fn told<H: SourceHarness>(harness: &H, source: &mut H::Source, after: Opti
                 place.as_str().len() < Place::MOST_BYTES / 2,
                 "a place is short"
             );
+        }
+        // The engine gives the last row the place of its whole read.
+        if let (true, Some((_, last))) = (seen.rows.len() > before, seen.rows.last_mut()) {
+            last.clone_from(&place);
         }
         seen.place = place;
         if !reads_on {
@@ -192,14 +202,19 @@ async fn starts_with_a_place<H: LogHarness>(harness: &H) {
 }
 
 async fn tells_each_change_after_a_place<H: LogHarness>(harness: &H) {
-    let place = newest_place(harness).await;
+    let mut source = harness.follow().await;
+    let first = told(harness, &mut source, None).await;
     let mut made = Vec::new();
     for _ in 0..3 {
         made.push(harness.change().await);
     }
-    let mut source = harness.follow().await;
-    let seen = told(harness, &mut source, Some(place)).await;
+    let seen = told(harness, &mut source, first.place).await;
     assert!(!seen.starts, "the place still counts");
+    assert_eq!(
+        seen.facts.is_empty(),
+        first.facts.is_empty(),
+        "a fact is there also when it is empty"
+    );
     let changes = seen.changes();
     assert_eq!(changes.len(), made.len(), "only what changed is told");
     for (told, made) in changes.iter().zip(&made) {
@@ -217,8 +232,10 @@ async fn goes_on_from_its_own_places<H: LogHarness>(harness: &H) {
         let Some(place) = place else { continue };
         let mut source = harness.follow().await;
         let rest = told(harness, &mut source, Some(place.clone())).await;
-        assert!(!rest.starts, "{place:?} still counts");
-        assert_eq!(rest.changes(), all.changes()[at + 1..], "after {place:?}");
+        assert_eq!(rest.starts, !harness.places_outlive_a_follow(), "{place:?}");
+        if !rest.starts {
+            assert_eq!(rest.changes(), all.changes()[at + 1..], "after {place:?}");
+        }
     }
 }
 

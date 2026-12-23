@@ -1,10 +1,10 @@
 use super::{
     ports::{Access, Followed, Writer},
-    serving::{LastWord, Serving},
+    serving::{LastWord, Serving, Turns},
 };
 use crate::domain::{limits::Limits, place::GatewayName};
 use std::{collections::HashMap, sync::Arc};
-use tokio::{sync::Semaphore, task::AbortHandle};
+use tokio::task::AbortHandle;
 
 /// Why an open was turned down.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,7 +31,7 @@ pub struct Follows<W> {
     writer: W,
     name: Arc<GatewayName>,
     limits: Limits,
-    turns: Arc<Semaphore>,
+    turns: Arc<Turns>,
     open: HashMap<String, AbortHandle>,
 }
 
@@ -41,7 +41,7 @@ impl<W: Writer> Follows<W> {
             writer,
             name,
             limits,
-            turns: Arc::new(Semaphore::new(limits.reads_at_once)),
+            turns: Arc::new(Turns::new(limits.reads_at_once)),
             open: HashMap::new(),
         }
     }

@@ -4718,6 +4718,7 @@ dependencies = [
  "nessa-docs-core",
  "nessa-enterprise",
  "nessa-gateway-endpoint",
+ "nessa-gateway-follows",
  "nessa-gateway-frame",
  "nessa-host-core",
  "nessa-hpke",

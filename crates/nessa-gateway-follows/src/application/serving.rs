@@ -23,8 +23,24 @@ pub(super) struct Serving<S, A, O: Outlet> {
     pub outlet: LastWord<O>,
     pub after: Option<Place>,
     pub name: Arc<GatewayName>,
-    pub turns: Arc<Semaphore>,
+    pub turns: Arc<Turns>,
     pub limits: Limits,
+}
+
+/// The turns of one connection's follows. A question who may read never waits
+/// for a slow read.
+pub(super) struct Turns {
+    read: Semaphore,
+    ask: Semaphore,
+}
+
+impl Turns {
+    pub fn new(at_once: usize) -> Self {
+        Self {
+            read: Semaphore::new(at_once),
+            ask: Semaphore::new(at_once),
+        }
+    }
 }
 
 /// What the caller was told so far.
@@ -85,13 +101,20 @@ where
         let found = self.found(read)?;
         let (reads_on, look_again) = (found.reads_on, found.look_again);
         self.after = found.place.clone();
-        for told in found.tell(caller) {
+        let parts = found.tell(caller);
+        // What a level caller lacks is only a place while nothing is told.
+        caller.level = !reads_on || (caller.level && parts.is_empty());
+        for told in parts {
             self.ask_when_due(caller).await?;
             self.write(caller, told).await?;
         }
-        caller.level = !reads_on;
+        if self.after == caller.place {
+            caller.behind_since = None;
+        } else {
+            caller.behind_since.get_or_insert_with(clock::now);
+        }
         if reads_on {
-            return Ok(());
+            return self.keep_up(caller).await;
         }
         self.rest(caller, look_again).await
     }
@@ -100,7 +123,7 @@ where
     /// read is dropped when the answer changed meanwhile.
     async fn read(&mut self) -> Result<Read<S::Change>, NotRead> {
         let (access, source, after) = (&self.access, &mut self.source, self.after.as_ref());
-        in_turn(&self.turns, self.limits.read, async {
+        in_turn(&self.turns.read, self.limits.read, async {
             let caller = access.admit().await?;
             let read = source.read(&caller, after).await?;
             access.admit().await?;
@@ -116,7 +139,7 @@ where
             return Ok(());
         }
         let ask = async { self.access.admit().await.map(drop) };
-        in_turn(&self.turns, self.limits.read, ask).await?;
+        in_turn(&self.turns.ask, self.limits.read, ask).await?;
         caller.asked_at = clock::now();
         Ok(())
     }
@@ -144,14 +167,8 @@ where
         look_again: Option<Duration>,
     ) -> Result<(), Ended> {
         let read_by = look_again.map(|wait| clock::now() + wait.max(SOONEST_LOOK));
-        if self.after == caller.place {
-            caller.behind_since = None;
-        } else {
-            caller.behind_since.get_or_insert_with(clock::now);
-        }
         loop {
-            self.ask_when_due(caller).await?;
-            self.tell_how_far(caller).await?;
+            self.keep_up(caller).await?;
             let since = caller
                 .behind_since
                 .map_or(caller.asked_at, |at| at.min(caller.asked_at));
@@ -169,6 +186,12 @@ where
         }
     }
 
+    /// What is due once a minute, however busy the follow is.
+    async fn keep_up(&mut self, caller: &mut Caller) -> Result<(), Ended> {
+        self.ask_when_due(caller).await?;
+        self.tell_how_far(caller).await
+    }
+
     /// Tells the place that changes nobody follows led to, so an open after a
     /// long quiet time does not read them all again.
     async fn tell_how_far(&mut self, caller: &mut Caller) -> Result<(), Ended> {
@@ -179,6 +202,7 @@ where
         caller.behind_since = None;
         let told = Told {
             place: self.after.clone(),
+            more: !caller.level,
             ..Told::default()
         };
         self.write(caller, told).await
@@ -235,12 +259,13 @@ impl Found {
         } = self;
         if start {
             caller.place = None;
+            caller.facts = None;
         }
         let facts = if reads_on {
             Vec::new()
         } else {
             let known = caller.facts.replace(fingerprint(&facts));
-            let news = start || caller.facts != known;
+            let news = caller.facts != known;
             if news {
                 facts
             } else {

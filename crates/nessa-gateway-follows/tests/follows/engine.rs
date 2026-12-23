@@ -142,6 +142,70 @@ async fn spec_follow_014_a_busy_place_is_told_within_a_minute() {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn spec_follow_014_a_burst_with_nothing_to_tell() {
+    let (log, writer) = (FakeLog::new(1), FakeWriter::new());
+    log.shelf().untold = (2..200).collect();
+    let mut follows = follows(&writer);
+    follows.open(opening("a", &log, None)).unwrap();
+    for _ in 0..10 {
+        quiet().await;
+        for _ in 0..5 {
+            log.add();
+        }
+        clock::sleep(Duration::from_secs(1)).await;
+    }
+    assert_eq!(writer.told().len(), 1, "no frame for each burst");
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_follow_014_a_burst_that_ends_with_nothing_to_tell() {
+    let (log, writer) = (FakeLog::new(1), FakeWriter::new());
+    log.shelf().untold = vec![4, 5, 6];
+    let mut follows = follows(&writer);
+    follows.open(opening("a", &log, None)).unwrap();
+    quiet().await;
+    for _ in 0..5 {
+        log.add();
+    }
+    quiet().await;
+    assert_eq!(
+        writer.told()[1..],
+        [
+            json!({"followId": "a", "place": "g1.s0/0/2", "more": true, "change": 2}),
+            json!({"followId": "a", "place": "g1.s0/0/3", "more": true, "change": 3}),
+            json!({"followId": "a", "place": "g1.s0/0/6"}),
+        ],
+        "the caller learns that it has everything"
+    );
+    clock::sleep(Duration::from_secs(5)).await;
+    log.shelf().untold.push(7);
+    log.add();
+    clock::sleep(MINUTE / 2).await;
+    log.add();
+    clock::sleep(MINUTE * 3).await;
+    assert_eq!(changes(&writer.told()[4..]), [json!(8)]);
+    assert_eq!(writer.told().len(), 5, "a told place is not told again");
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_follow_014_a_long_way_with_nothing_to_tell() {
+    let (log, writer) = (FakeLog::gated(100, 0), FakeWriter::new());
+    log.shelf().untold = (2..=99).collect();
+    let mut follows = follows(&writer);
+    follows.open(opening("a", &log, None)).unwrap();
+    for _ in 0..50 {
+        clock::sleep(Duration::from_secs(5)).await;
+        log.0.reads.add_permits(1);
+        quiet().await;
+    }
+    let told = writer.told();
+    assert_eq!(changes(&told), [json!(1), json!(100)]);
+    let bare = &told[1..told.len() - 1];
+    assert_eq!(bare.len(), 3, "one each minute");
+    assert!(bare.iter().all(|told| told["more"] == true));
+}
+
 fn running(chats: &[u32]) -> Value {
     json!({ "running": chats })
 }
@@ -202,7 +266,7 @@ async fn spec_follow_017_a_whole_list_is_told_when_it_differs() {
 
 #[tokio::test(start_paused = true)]
 async fn spec_follow_017_a_fresh_start_tells_every_fact_again() {
-    let (log, writer) = (FakeLog::new(1), FakeWriter::new());
+    let (log, writer) = (FakeLog::new(5), FakeWriter::new());
     log.shelf().running = Some(vec![7]);
     let mut follows = follows(&writer);
     follows.open(opening("a", &log, None)).unwrap();
@@ -210,12 +274,11 @@ async fn spec_follow_017_a_fresh_start_tells_every_fact_again() {
     log.shelf().store = "s1".into();
     log.wake();
     quiet().await;
+    let mut start: Vec<_> = (1..=5).map(Value::from).collect();
+    start.push(running(&[7]));
     let told = writer.told();
-    assert_eq!(
-        changes(&told),
-        [json!(1), running(&[7]), json!(1), running(&[7])]
-    );
-    assert_eq!(told[2]["whole"], true);
+    assert_eq!(changes(&told), [start.clone(), start].concat());
+    assert_eq!(told[6]["whole"], true);
 }
 
 #[tokio::test(start_paused = true)]
@@ -318,6 +381,29 @@ async fn spec_follow_019_a_long_start_notices_ended_access() {
     }
     assert_eq!(writer.ended(), Some(refused(SharedRefusal::NotAllowed)));
     assert_eq!(writer.told().len(), 15);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_follow_019_slow_reads_hide_no_ended_access() {
+    let (log, slow) = (FakeLog::new(1), FakeLog::new(1));
+    let (writer, access) = (FakeWriter::new(), FakeAccess::new());
+    let mut follows = follows(&writer);
+    follows
+        .open(Opening {
+            access: access.clone(),
+            ..opening("a", &log, None)
+        })
+        .unwrap();
+    quiet().await;
+    slow.shelf().hangs = true;
+    for id in 0..60 {
+        follows.open(opening(&id.to_string(), &slow, None)).unwrap();
+    }
+    access.revoke();
+    clock::sleep(MINUTE).await;
+    quiet().await;
+    let refused = refused(SharedRefusal::NotAllowed);
+    assert!(writer.said().contains(&Said::Ended("a".into(), refused)));
 }
 
 #[tokio::test(start_paused = true)]

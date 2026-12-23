@@ -5,7 +5,7 @@
 //! connection: it asks who may read, reads, sends one change at a time and
 //! says when it ends. Nothing here knows a socket, a store or a method.
 
-#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
+#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
 mod application;
 #[cfg(feature = "contract-tests")]
