@@ -23,7 +23,9 @@ const forms = (name) => [
   `let a: import("${name}").A`,
   `import a = require("${name}")`,
   "import(`" + name + "`)",
-  `vi.mock("${name}", () => ({}))`,
+  ...["mock", "unmock", "doMock", "doUnmock", "importActual", "importMock"].map(
+    (load) => `vi.${load}("${name}")`,
+  ),
   `require("${name}")`,
 ]
 const APPS = ["src/desktop/a.ts", "verification/eval/src/a.ts"]
@@ -38,6 +40,7 @@ test("[CALL-010|test|each-side-keeps-its-entrance] our apps use the internal ent
     valid: [
       ...APPS.flatMap((path) => forms("@nessa/client/internal").map((f) => at(path, f))),
       ...APPS.map((path) => at(path, `import { a } from "@nessa/client/node"`)),
+      ...APPS.map((path) => at(path, "import(`@nessa/client${rest}`)")),
       ...OTHERS.flatMap((path) => forms("@nessa/client").map((f) => at(path, f))),
     ],
     invalid: [
