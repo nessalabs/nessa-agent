@@ -390,6 +390,218 @@ impl ErrorCode for FollowsStopError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalOpenError {
+    TerminalUnavailable,
+    ChannelNotFound,
+    ConversationNotFound,
+    TerminalFolderMissing,
+    TerminalLimit,
+    TerminalStartFailed,
+    TerminalNotFound,
+}
+impl ErrorCode for TerminalOpenError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::ChannelNotFound => "channel_not_found",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::TerminalFolderMissing => "terminal_folder_missing",
+            Self::TerminalLimit => "terminal_limit",
+            Self::TerminalStartFailed => "terminal_start_failed",
+            Self::TerminalNotFound => "terminal_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalListError {
+    TerminalUnavailable,
+}
+impl ErrorCode for TerminalListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalAttachError {
+    TerminalUnavailable,
+    TerminalNotFound,
+    TerminalLimit,
+}
+impl ErrorCode for TerminalAttachError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::TerminalNotFound => "terminal_not_found",
+            Self::TerminalLimit => "terminal_limit",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalFocusError {
+    TerminalUnavailable,
+    TerminalNotFound,
+}
+impl ErrorCode for TerminalFocusError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::TerminalNotFound => "terminal_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalFitError {
+    TerminalUnavailable,
+    TerminalNotFound,
+}
+impl ErrorCode for TerminalFitError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::TerminalNotFound => "terminal_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalDetachError {
+    TerminalUnavailable,
+    TerminalNotFound,
+}
+impl ErrorCode for TerminalDetachError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::TerminalNotFound => "terminal_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalInputError {
+    TerminalUnavailable,
+    TerminalNotFound,
+}
+impl ErrorCode for TerminalInputError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::TerminalNotFound => "terminal_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalHistoryError {
+    TerminalUnavailable,
+    TerminalNotFound,
+}
+impl ErrorCode for TerminalHistoryError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::TerminalNotFound => "terminal_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalCloseError {
+    TerminalUnavailable,
+    TerminalNotFound,
+    TerminalClosing,
+    TerminalResumeStorageUnavailable,
+}
+impl ErrorCode for TerminalCloseError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::TerminalNotFound => "terminal_not_found",
+            Self::TerminalClosing => "terminal_closing",
+            Self::TerminalResumeStorageUnavailable => "terminal_resume_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalRenameError {
+    TerminalUnavailable,
+    TerminalNotFound,
+    TerminalClosing,
+    TerminalResumeStorageUnavailable,
+}
+impl ErrorCode for TerminalRenameError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::TerminalNotFound => "terminal_not_found",
+            Self::TerminalClosing => "terminal_closing",
+            Self::TerminalResumeStorageUnavailable => "terminal_resume_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalResumeSettingsError {
+    TerminalUnavailable,
+}
+impl ErrorCode for TerminalResumeSettingsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TerminalSetResumeSettingsError {
+    TerminalUnavailable,
+    TerminalResumeStorageUnavailable,
+    TerminalResumeRulesLimit,
+    TerminalResumeRuleInvalid(dto::TerminalResumeRuleDetails),
+}
+impl ErrorCode for TerminalSetResumeSettingsError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::TerminalResumeStorageUnavailable => "terminal_resume_storage_unavailable",
+            Self::TerminalResumeRulesLimit => "terminal_resume_rules_limit",
+            Self::TerminalResumeRuleInvalid(_) => "terminal_resume_rule_invalid",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::TerminalResumeRuleInvalid(details) => serde_json::to_value(details).ok(),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalForgetSavedError {
+    TerminalUnavailable,
+    TerminalNotFound,
+    TerminalClosing,
+    TerminalResumeStorageUnavailable,
+}
+impl ErrorCode for TerminalForgetSavedError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::TerminalNotFound => "terminal_not_found",
+            Self::TerminalClosing => "terminal_closing",
+            Self::TerminalResumeStorageUnavailable => "terminal_resume_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArtifactFollowError {
     FollowLimitReached,
     ArtifactNotFound,
@@ -3162,7 +3374,7 @@ impl Method for TerminalOpen {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::TerminalOpenParams;
     type Answer = dto::TerminalOpenResult;
-    type Error = UnlistedCode;
+    type Error = TerminalOpenError;
 }
 pub struct TerminalList;
 impl Method for TerminalList {
@@ -3172,7 +3384,7 @@ impl Method for TerminalList {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
     type Answer = dto::TerminalListResult;
-    type Error = UnlistedCode;
+    type Error = TerminalListError;
 }
 pub struct TerminalAttach;
 impl Method for TerminalAttach {
@@ -3182,7 +3394,7 @@ impl Method for TerminalAttach {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::TerminalViewParams;
     type Answer = dto::EmptyResult;
-    type Error = UnlistedCode;
+    type Error = TerminalAttachError;
 }
 pub struct TerminalFocus;
 impl Method for TerminalFocus {
@@ -3192,7 +3404,7 @@ impl Method for TerminalFocus {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::TerminalViewParams;
     type Answer = dto::EmptyResult;
-    type Error = UnlistedCode;
+    type Error = TerminalFocusError;
 }
 pub struct TerminalFit;
 impl Method for TerminalFit {
@@ -3202,7 +3414,7 @@ impl Method for TerminalFit {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::TerminalViewParams;
     type Answer = dto::EmptyResult;
-    type Error = UnlistedCode;
+    type Error = TerminalFitError;
 }
 pub struct TerminalDetach;
 impl Method for TerminalDetach {
@@ -3212,7 +3424,7 @@ impl Method for TerminalDetach {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::TerminalDetachParams;
     type Answer = dto::EmptyResult;
-    type Error = UnlistedCode;
+    type Error = TerminalDetachError;
 }
 pub struct TerminalInput;
 impl Method for TerminalInput {
@@ -3222,7 +3434,7 @@ impl Method for TerminalInput {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::TerminalInputParams;
     type Answer = dto::EmptyResult;
-    type Error = UnlistedCode;
+    type Error = TerminalInputError;
 }
 pub struct TerminalHistory;
 impl Method for TerminalHistory {
@@ -3232,7 +3444,7 @@ impl Method for TerminalHistory {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::TerminalHistoryParams;
     type Answer = dto::EmptyResult;
-    type Error = UnlistedCode;
+    type Error = TerminalHistoryError;
 }
 pub struct TerminalClose;
 impl Method for TerminalClose {
@@ -3242,7 +3454,7 @@ impl Method for TerminalClose {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::TerminalCloseParams;
     type Answer = dto::EmptyResult;
-    type Error = UnlistedCode;
+    type Error = TerminalCloseError;
 }
 pub struct TerminalRename;
 impl Method for TerminalRename {
@@ -3252,7 +3464,7 @@ impl Method for TerminalRename {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::TerminalRenameParams;
     type Answer = dto::EmptyResult;
-    type Error = UnlistedCode;
+    type Error = TerminalRenameError;
 }
 pub struct TerminalResumeSettings;
 impl Method for TerminalResumeSettings {
@@ -3262,7 +3474,7 @@ impl Method for TerminalResumeSettings {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
     type Answer = dto::TerminalResumeState;
-    type Error = UnlistedCode;
+    type Error = TerminalResumeSettingsError;
 }
 pub struct TerminalSetResumeSettings;
 impl Method for TerminalSetResumeSettings {
@@ -3272,7 +3484,7 @@ impl Method for TerminalSetResumeSettings {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::TerminalResumeSettings;
     type Answer = dto::TerminalResumeState;
-    type Error = UnlistedCode;
+    type Error = TerminalSetResumeSettingsError;
 }
 pub struct TerminalForgetSaved;
 impl Method for TerminalForgetSaved {
@@ -3282,7 +3494,7 @@ impl Method for TerminalForgetSaved {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::TerminalForgetSavedParams;
     type Answer = dto::TerminalResumeState;
-    type Error = UnlistedCode;
+    type Error = TerminalForgetSavedError;
 }
 pub struct IssueCreate;
 impl Method for IssueCreate {

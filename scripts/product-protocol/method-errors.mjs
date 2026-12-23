@@ -101,6 +101,7 @@ export const methodErrorEnums = {
   RecordReadErrorCode: ["conversation.recordsHead", "conversation.recordsPage"],
   ShareErrorCode: ["share."],
   TabErrorCode: ["tab.open"],
+  TerminalErrorCode: ["terminal."],
   VaultErrorCode: ["vault."],
 }
 

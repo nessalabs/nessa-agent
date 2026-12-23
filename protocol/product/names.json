@@ -1985,6 +1985,7 @@
     "CopiesErrorCode": {"not_available_yet": "not_supported", "nessa_cloud_not_configured": "cloud_not_set_up", "nessa_cloud_not_connected": "cloud_not_connected", "nessa_cloud_upstream_unavailable": "cloud_unreachable", "request_conflict": "request_reused", "copies_storage_unavailable": "unavailable", "copies_audit_unavailable": "audit_unavailable"},
     "AccountKeyErrorCode": {"not_available_yet": "not_supported", "nessa_cloud_not_configured": "cloud_not_set_up", "nessa_cloud_not_connected": "cloud_not_connected", "nessa_cloud_upstream_unavailable": "cloud_unreachable", "request_conflict": "request_reused", "account_key_storage_unavailable": "unavailable", "account_key_audit_unavailable": "audit_unavailable"},
     "CloudUsageErrorCode": {"nessa_cloud_not_configured": "cloud_not_set_up", "nessa_cloud_not_connected": "cloud_not_connected", "nessa_cloud_upstream_unavailable": "cloud_unreachable"},
+    "TerminalErrorCode": {"terminal_unavailable": "unavailable", "channel_not_found": "project_not_found", "conversation_not_found": "session_not_found", "terminal_limit": "terminal_limit_reached", "terminal_resume_rules_limit": "terminal_resume_rule_limit_reached", "terminal_resume_storage_unavailable": "terminal_resume_unavailable"},
     "TabErrorCode": {"app_tabs_off": "plugin_tabs_off", "app_tab_not_its_own": "plugin_tab_not_its_own", "forbidden": "not_allowed", "temporarily_unavailable": "busy"}
   },
   "mergedErrors": {

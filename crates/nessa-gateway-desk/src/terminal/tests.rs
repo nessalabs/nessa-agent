@@ -522,6 +522,42 @@ impl TerminalEngine for OrderedRename {
 }
 
 #[test]
+fn a_kept_program_stays_kept_when_the_helper_went_away_as_it_started() {
+    for (error, kept) in [
+        (TerminalError::Unavailable, true),
+        (TerminalError::Unknown, true),
+        (TerminalError::Spawn("no such shell".into()), false),
+        (TerminalError::StartUnanswered, false),
+    ] {
+        let store = Arc::new(MemoryResumeStore::default());
+        store
+            .save_settings(&ResumeSettings {
+                enabled: true,
+                rules: vec![ResumeRule {
+                    program: "nvim".into(),
+                    folder: None,
+                    args: Vec::new(),
+                    action: RuleAction::Allow,
+                }],
+            })
+            .unwrap();
+        store.save(&kept_nvim()).unwrap();
+        let engine = Arc::new(FakeEngine::default());
+        *engine.next_error.lock().unwrap() = Some(error.clone());
+        let hub = TerminalHub::with_resume(
+            Some(engine),
+            Arc::new(Fixed),
+            Some(ResumeParts {
+                store: store.clone(),
+                processes: Arc::new(OneAccount),
+            }),
+        );
+        assert_eq!(hub.resume_saved(&Here), 0);
+        assert_eq!(store.saved().len(), usize::from(kept), "{error:?}");
+    }
+}
+
+#[test]
 fn a_second_rename_runs_only_after_the_first_commits() {
     let store = Arc::new(MemoryResumeStore::default());
     store

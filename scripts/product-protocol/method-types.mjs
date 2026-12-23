@@ -66,20 +66,33 @@ impl ErrorCode for UnlistedCode {
     }
 }
 ${used.map((name) => `impl ErrorCode for ${errorPath(name)} { fn code(&self) -> &'static str { self.as_str() } }`).join("\n")}
-${unions}${listed.map((method) => methodErrorType(`${methodTypeName(method)}Error`, facts[method].errors)).join("\n")}${markers.join("")}`
+${unions}${listed.map((method) => methodErrorType(`${methodTypeName(method)}Error`, facts[method], path)).join("\n")}${markers.join("")}`
 }
 
 const variantName = (code) => methodTypeName(code.replaceAll("_", "."))
 
-function methodErrorType(name, codes) {
+function methodErrorType(name, { errors: codes, errorDetails = {} }, path) {
   if (new Set(codes.map(variantName)).size !== codes.length)
     throw new Error(`Two codes of ${name} have the same Rust name`)
-  const arms = codes.map(
-    (code) => `Self::${variantName(code)} => ${JSON.stringify(code)}`,
+  const has = (code) => Object.hasOwn(errorDetails, code)
+  const variants = codes.map((code) =>
+    has(code) ? `${variantName(code)}(${path(errorDetails[code])})` : variantName(code),
   )
-  return `#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ${name} { ${codes.map(variantName).join(",")} }
-impl ErrorCode for ${name} { fn code(&self) -> &'static str { match *self { ${arms.join(",")} } } }
+  const arms = codes.map(
+    (code) =>
+      `Self::${variantName(code)}${has(code) ? "(_)" : ""} => ${JSON.stringify(code)}`,
+  )
+  const detailed = codes.filter(has)
+  const matched = detailed.length ? "self" : "*self"
+  const copies = detailed.length ? "" : "Copy, "
+  const details = detailed.map(
+    (code) => `Self::${variantName(code)}(details) => serde_json::to_value(details).ok()`,
+  )
+  const rest = detailed.length < codes.length ? ["_ => None"] : []
+  return `#[derive(Debug, Clone, ${copies}PartialEq, Eq)]
+pub enum ${name} { ${variants.join(",")} }
+impl ErrorCode for ${name} { fn code(&self) -> &'static str { match ${matched} { ${arms.join(",")} } }
+${detailed.length ? `fn details(&self) -> Option<Value> { match self { ${[...details, ...rest].join(",")} } }` : ""} }
 `
 }
 

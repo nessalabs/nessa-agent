@@ -97,8 +97,8 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: missing-means-careful
 - **CONTRACT-016**: The request id of a change is given with the call, not among its params. An id that names an earlier request, such as the capture a webhook reset takes, stays a param.
   Required scenarios: only-a-changes-own-id
-- **CONTRACT-017**: A refusal because the revision moved says the revision there is now, in its type.
-  Required scenarios: a-moved-revision-says-the-new-one, details-are-declared
+- **CONTRACT-017**: A refusal because the revision moved says the revision there is now, in its type. A method's own code may bring details too, as a shape of the schema.
+  Required scenarios: a-moved-revision-says-the-new-one, details-are-declared, a-code-brings-its-details
 - **CONTRACT-018**: A method that lists its errors has a type with exactly those codes, on both sides. A shared refusal, or a code outside its handler's enum, is not accepted there. When every method of an enum has its list, each code of the enum is on one of them.
   Required scenarios: only-its-own-codes, both-sides-have-the-codes, no-codes-of-its-own, every-code-is-given, two-codes-one-name
 - **CONTRACT-019**: Every refusal on the wire says `applied`: `no` when nothing happened, `unknown` when it may have. One that nobody says it of is `unknown`.

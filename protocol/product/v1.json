@@ -22016,6 +22016,41 @@
       },
       "required": ["terminalId", "title", "command", "savedAtMs", "comesBack", "open"]
     },
+    "TerminalErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "terminal_unavailable",
+        "channel_not_found",
+        "conversation_not_found",
+        "terminal_folder_missing",
+        "terminal_limit",
+        "terminal_start_failed",
+        "terminal_not_found",
+        "terminal_closing",
+        "terminal_resume_storage_unavailable",
+        "terminal_resume_rules_limit",
+        "terminal_resume_rule_invalid"
+      ],
+      "description": "Why the gateway refused a terminal method. invalid_request: a size, title, origin or view the method does not take. terminal_unavailable: this gateway runs no terminals, its terminal helper did not answer, or it is stopping. terminal_not_found: the caller has no such terminal, or this connection no such view of it; a terminal that ended takes no input. channel_not_found and conversation_not_found: the place the terminal was to open in. terminal_folder_missing: that place's folder is not on this machine. terminal_limit: the caller holds as many terminals, or the terminal as many views, as it may. terminal_start_failed: the program did not start, or the helper did not say in time that it did. terminal_closing: a close of this terminal waits for its answer. terminal_resume_storage_unavailable: the programs that come back could not be read or saved. terminal_resume_rules_limit: too many rules. terminal_resume_rule_invalid: a rule names no program, folder or arguments it could match (details: TerminalResumeRuleDetails)."
+    },
+    "TerminalResumeRuleDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field"],
+      "properties": {
+        "field": {
+          "$ref": "#/$defs/TerminalResumeRulePart",
+          "description": "The part of the rule that was refused."
+        }
+      },
+      "description": "Attached to a refusal coded terminal_resume_rule_invalid."
+    },
+    "TerminalResumeRulePart": {
+      "type": "string",
+      "enum": ["program", "folder", "args"],
+      "description": "A part of a resume rule."
+    },
     "TerminalResumeState": {
       "type": "object",
       "additionalProperties": false,

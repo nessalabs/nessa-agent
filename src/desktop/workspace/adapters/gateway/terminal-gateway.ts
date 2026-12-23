@@ -47,7 +47,6 @@ export interface TerminalClient {
 const openFailures: Readonly<Record<string, TerminalOpenFailure>> = {
   terminal_unavailable: "unavailable",
   terminal_limit: "limit",
-  terminal_place_unsupported: "elsewhere",
   terminal_folder_missing: "folder-missing",
   terminal_start_failed: "start-failed",
   channel_not_found: "not-found",

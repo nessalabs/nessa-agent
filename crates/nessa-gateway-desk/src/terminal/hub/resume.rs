@@ -687,7 +687,9 @@ impl TerminalHub {
                 id: id.to_owned(),
             };
             let outcome = match self.open(request, shell) {
-                Err(TerminalError::Unavailable) => RestoreOpen::Unavailable,
+                Err(TerminalError::Unavailable | TerminalError::Unknown) => {
+                    RestoreOpen::Unavailable
+                }
                 Ok(entry) => {
                     tracing::info!(
                         target: "nessa::terminal",

@@ -136,6 +136,9 @@ const facts = methodFacts({
   hints: surfaceHints,
   names,
 })
+const refusalDetails = new Set(
+  Object.values(facts).flatMap(({ errorDetails = {} }) => Object.values(errorDetails)),
+)
 const readyMethods = Object.keys(productMethods).filter(
   (method) => method !== manifest.handshakeMethod,
 )
@@ -540,7 +543,7 @@ for (const [name, def] of Object.entries(schema.$defs)) {
   const externalRust = Boolean(def["x-rust-type"])
   // No Debug or Clone: some payloads contain one-time credentials.
   if (!externalRust)
-    rs += `#[derive(Deserialize, Serialize)]\n#[serde(rename_all = "camelCase", deny_unknown_fields)]\npub struct ${name} {\n`
+    rs += `#[derive(${refusalDetails.has(name) ? "Debug, Clone, PartialEq, Eq, " : ""}Deserialize, Serialize)]\n#[serde(rename_all = "camelCase", deny_unknown_fields)]\npub struct ${name} {\n`
   for (const [field, node] of Object.entries(def.properties)) {
     const optional = !def.required.includes(field)
     ts += doc(node.description)

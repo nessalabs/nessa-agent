@@ -410,19 +410,101 @@
     "voice.read": { "changes": false, "repeat": "safe" },
     "voice.renewCall": { "changes": true, "repeat": "once" },
     "voice.endCall": { "changes": true, "repeat": "safe", "ends": "grantId" },
-    "terminal.open": { "changes": true, "repeat": "once" },
-    "terminal.list": { "changes": false, "repeat": "safe" },
-    "terminal.attach": { "changes": true, "repeat": "once" },
-    "terminal.focus": { "changes": true, "repeat": "once" },
-    "terminal.fit": { "changes": true, "repeat": "once" },
-    "terminal.detach": { "changes": true, "repeat": "once" },
-    "terminal.input": { "changes": true, "repeat": "once" },
-    "terminal.history": { "changes": false, "repeat": "safe" },
-    "terminal.close": { "changes": true, "repeat": "safe", "ends": "terminalId" },
-    "terminal.rename": { "changes": true, "repeat": "once" },
-    "terminal.resumeSettings": { "changes": false, "repeat": "safe" },
-    "terminal.setResumeSettings": { "changes": true, "repeat": "once" },
-    "terminal.forgetSaved": { "changes": true, "repeat": "once" },
+    "terminal.open": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "terminal_unavailable",
+        "channel_not_found",
+        "conversation_not_found",
+        "terminal_folder_missing",
+        "terminal_limit",
+        "terminal_start_failed",
+        "terminal_not_found"
+      ]
+    },
+    "terminal.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["terminal_unavailable"]
+    },
+    "terminal.attach": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["terminal_unavailable", "terminal_not_found", "terminal_limit"]
+    },
+    "terminal.focus": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["terminal_unavailable", "terminal_not_found"]
+    },
+    "terminal.fit": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["terminal_unavailable", "terminal_not_found"]
+    },
+    "terminal.detach": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["terminal_unavailable", "terminal_not_found"]
+    },
+    "terminal.input": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["terminal_unavailable", "terminal_not_found"]
+    },
+    "terminal.history": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["terminal_unavailable", "terminal_not_found"]
+    },
+    "terminal.close": {
+      "changes": true,
+      "repeat": "safe",
+      "ends": "terminalId",
+      "errors": [
+        "terminal_unavailable",
+        "terminal_not_found",
+        "terminal_closing",
+        "terminal_resume_storage_unavailable"
+      ]
+    },
+    "terminal.rename": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "terminal_unavailable",
+        "terminal_not_found",
+        "terminal_closing",
+        "terminal_resume_storage_unavailable"
+      ]
+    },
+    "terminal.resumeSettings": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["terminal_unavailable"]
+    },
+    "terminal.setResumeSettings": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "terminal_unavailable",
+        "terminal_resume_storage_unavailable",
+        "terminal_resume_rules_limit",
+        "terminal_resume_rule_invalid"
+      ],
+      "errorDetails": { "terminal_resume_rule_invalid": "TerminalResumeRuleDetails" }
+    },
+    "terminal.forgetSaved": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "terminal_unavailable",
+        "terminal_not_found",
+        "terminal_closing",
+        "terminal_resume_storage_unavailable"
+      ]
+    },
     "issue.create": { "changes": true, "repeat": "once" },
     "issue.list": { "changes": false, "repeat": "safe" },
     "issue.read": { "changes": false, "repeat": "safe" },

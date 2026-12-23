@@ -1417,27 +1417,90 @@ export interface ProductMethods {
     params: Omit<TerminalOpenParams, "requestId">
     result: TerminalOpenResult
     requestId: true
+    errors:
+      | "terminal_unavailable"
+      | "channel_not_found"
+      | "conversation_not_found"
+      | "terminal_folder_missing"
+      | "terminal_limit"
+      | "terminal_start_failed"
+      | "terminal_not_found"
   }
-  "terminal.list": { params: Record<string, never>; result: TerminalListResult }
-  "terminal.attach": { params: TerminalViewParams; result: EmptyResult }
-  "terminal.focus": { params: TerminalViewParams; result: EmptyResult }
-  "terminal.fit": { params: TerminalViewParams; result: EmptyResult }
-  "terminal.detach": { params: TerminalDetachParams; result: EmptyResult }
-  "terminal.input": { params: TerminalInputParams; result: EmptyResult }
-  "terminal.history": { params: TerminalHistoryParams; result: EmptyResult }
-  "terminal.close": { params: TerminalCloseParams; result: EmptyResult }
-  "terminal.rename": { params: TerminalRenameParams; result: EmptyResult }
+  "terminal.list": {
+    params: Record<string, never>
+    result: TerminalListResult
+    errors: "terminal_unavailable"
+  }
+  "terminal.attach": {
+    params: TerminalViewParams
+    result: EmptyResult
+    errors: "terminal_unavailable" | "terminal_not_found" | "terminal_limit"
+  }
+  "terminal.focus": {
+    params: TerminalViewParams
+    result: EmptyResult
+    errors: "terminal_unavailable" | "terminal_not_found"
+  }
+  "terminal.fit": {
+    params: TerminalViewParams
+    result: EmptyResult
+    errors: "terminal_unavailable" | "terminal_not_found"
+  }
+  "terminal.detach": {
+    params: TerminalDetachParams
+    result: EmptyResult
+    errors: "terminal_unavailable" | "terminal_not_found"
+  }
+  "terminal.input": {
+    params: TerminalInputParams
+    result: EmptyResult
+    errors: "terminal_unavailable" | "terminal_not_found"
+  }
+  "terminal.history": {
+    params: TerminalHistoryParams
+    result: EmptyResult
+    errors: "terminal_unavailable" | "terminal_not_found"
+  }
+  "terminal.close": {
+    params: TerminalCloseParams
+    result: EmptyResult
+    errors:
+      | "terminal_unavailable"
+      | "terminal_not_found"
+      | "terminal_closing"
+      | "terminal_resume_storage_unavailable"
+  }
+  "terminal.rename": {
+    params: TerminalRenameParams
+    result: EmptyResult
+    errors:
+      | "terminal_unavailable"
+      | "terminal_not_found"
+      | "terminal_closing"
+      | "terminal_resume_storage_unavailable"
+  }
   "terminal.resumeSettings": {
     params: Record<string, never>
     result: TerminalResumeState
+    errors: "terminal_unavailable"
   }
   "terminal.setResumeSettings": {
     params: TerminalResumeSettings
     result: TerminalResumeState
+    errors:
+      | "terminal_unavailable"
+      | "terminal_resume_storage_unavailable"
+      | "terminal_resume_rules_limit"
+      | "terminal_resume_rule_invalid"
   }
   "terminal.forgetSaved": {
     params: TerminalForgetSavedParams
     result: TerminalResumeState
+    errors:
+      | "terminal_unavailable"
+      | "terminal_not_found"
+      | "terminal_closing"
+      | "terminal_resume_storage_unavailable"
   }
   "issue.create": { params: IssueCreateParams; result: IssueCreateResult }
   "issue.list": { params: IssueListParams; result: IssueListResult }

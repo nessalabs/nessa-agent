@@ -1,5 +1,14 @@
 const promises = ["safe", "remembered", "once"]
-const fields = ["changes", "repeat", "guard", "ends", "proofs", "requestIdOf", "errors"]
+const fields = [
+  "changes",
+  "repeat",
+  "guard",
+  "ends",
+  "proofs",
+  "requestIdOf",
+  "errors",
+  "errorDetails",
+]
 const endingVerb = /^(delete|remove|revoke|cancel|close|end|deny)([A-Z]|$)/
 
 export function methodFacts({
@@ -27,7 +36,8 @@ export function methodFacts({
       }
       for (const key of Object.keys(fact))
         if (!fields.includes(key)) refuse(`unknown field ${key}`)
-      const { changes, repeat, guard, ends, proofs, requestIdOf, errors } = fact
+      const { changes, repeat, guard, ends, proofs, requestIdOf, errors, errorDetails } =
+        fact
       if (typeof changes !== "boolean") refuse("changes must be true or false")
       if (!promises.includes(repeat))
         refuse(`repeat must be one of ${promises.join(", ")}`)
@@ -46,6 +56,15 @@ export function methodFacts({
             )
         }
         own.errors = errors
+      }
+      if (errorDetails !== undefined) {
+        for (const [code, shape] of Object.entries(errorDetails)) {
+          if (!errors?.includes(code))
+            refuse(`details of ${code}, which it does not list`)
+          if (!Object.hasOwn(defs, shape) || defs[shape].type !== "object")
+            refuse(`details of ${code}: ${shape} is not an object of the schema`)
+        }
+        own.errorDetails = errorDetails
       }
       const params = methods[method].params
       const takes = params === null ? {} : (defs[params].properties ?? {})
@@ -135,6 +154,8 @@ export interface ProductMethodRule {
   readonly requestId: boolean
   /** The codes this method adds to the ones any method may be refused with. Missing when they are not listed yet. */
   readonly errors?: readonly string[]
+  /** The shape of the details a code comes with, for each code that has them. */
+  readonly errorDetails?: { readonly [code: string]: string }
 }
 
 /** A method missing here changes something, may happen twice when repeated and takes no request id. Its errors are not listed yet. */

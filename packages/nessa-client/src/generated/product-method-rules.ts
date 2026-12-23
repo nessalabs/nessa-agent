@@ -8,6 +8,8 @@ export interface ProductMethodRule {
   readonly requestId: boolean
   /** The codes this method adds to the ones any method may be refused with. Missing when they are not listed yet. */
   readonly errors?: readonly string[]
+  /** The shape of the details a code comes with, for each code that has them. */
+  readonly errorDetails?: { readonly [code: string]: string }
 }
 
 /** A method missing here changes something, may happen twice when repeated and takes no request id. Its errors are not listed yet. */
@@ -280,11 +282,113 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
   "voice.status": { changes: false, repeat: "safe", requestId: false },
   "voice.read": { changes: false, repeat: "safe", requestId: false },
   "voice.endCall": { changes: true, repeat: "safe", requestId: false },
-  "terminal.open": { changes: true, repeat: "once", requestId: true },
-  "terminal.list": { changes: false, repeat: "safe", requestId: false },
-  "terminal.history": { changes: false, repeat: "safe", requestId: false },
-  "terminal.close": { changes: true, repeat: "safe", requestId: false },
-  "terminal.resumeSettings": { changes: false, repeat: "safe", requestId: false },
+  "terminal.open": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: [
+      "terminal_unavailable",
+      "channel_not_found",
+      "conversation_not_found",
+      "terminal_folder_missing",
+      "terminal_limit",
+      "terminal_start_failed",
+      "terminal_not_found",
+    ],
+  },
+  "terminal.list": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["terminal_unavailable"],
+  },
+  "terminal.attach": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    errors: ["terminal_unavailable", "terminal_not_found", "terminal_limit"],
+  },
+  "terminal.focus": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    errors: ["terminal_unavailable", "terminal_not_found"],
+  },
+  "terminal.fit": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    errors: ["terminal_unavailable", "terminal_not_found"],
+  },
+  "terminal.detach": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    errors: ["terminal_unavailable", "terminal_not_found"],
+  },
+  "terminal.input": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    errors: ["terminal_unavailable", "terminal_not_found"],
+  },
+  "terminal.history": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["terminal_unavailable", "terminal_not_found"],
+  },
+  "terminal.close": {
+    changes: true,
+    repeat: "safe",
+    requestId: false,
+    errors: [
+      "terminal_unavailable",
+      "terminal_not_found",
+      "terminal_closing",
+      "terminal_resume_storage_unavailable",
+    ],
+  },
+  "terminal.rename": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    errors: [
+      "terminal_unavailable",
+      "terminal_not_found",
+      "terminal_closing",
+      "terminal_resume_storage_unavailable",
+    ],
+  },
+  "terminal.resumeSettings": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["terminal_unavailable"],
+  },
+  "terminal.setResumeSettings": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    errors: [
+      "terminal_unavailable",
+      "terminal_resume_storage_unavailable",
+      "terminal_resume_rules_limit",
+      "terminal_resume_rule_invalid",
+    ],
+    errorDetails: { terminal_resume_rule_invalid: "TerminalResumeRuleDetails" },
+  },
+  "terminal.forgetSaved": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    errors: [
+      "terminal_unavailable",
+      "terminal_not_found",
+      "terminal_closing",
+      "terminal_resume_storage_unavailable",
+    ],
+  },
   "issue.list": { changes: false, repeat: "safe", requestId: false },
   "issue.read": { changes: false, repeat: "safe", requestId: false },
   "issue.slotClose": { changes: true, repeat: "safe", requestId: false },

@@ -443,6 +443,14 @@ impl Drop for SupervisedEngine {
     }
 }
 
+fn start_error(failure: ControlFailure) -> TerminalError {
+    match failure {
+        ControlFailure::Failed(reason) => TerminalError::Spawn(reason),
+        ControlFailure::TimedOut => TerminalError::StartUnanswered,
+        ControlFailure::Stopped => TerminalError::Unknown,
+    }
+}
+
 impl TerminalEngine for SupervisedEngine {
     fn start(
         &self,
@@ -500,13 +508,7 @@ impl TerminalEngine for SupervisedEngine {
                         token: 0,
                     });
                 }
-                Err(match failure {
-                    ControlFailure::Failed(reason) => TerminalError::Spawn(reason),
-                    ControlFailure::TimedOut => {
-                        TerminalError::Spawn("terminal helper did not open the session".into())
-                    }
-                    ControlFailure::Stopped => TerminalError::Unavailable,
-                })
+                Err(start_error(failure))
             }
         }
     }
@@ -2962,6 +2964,23 @@ mod delivery {
             std::thread::yield_now();
         }
         call.join().unwrap();
+    }
+
+    #[test]
+    fn a_start_that_was_asked_says_nothing_happened_only_when_the_helper_does() {
+        for (failure, error) in [
+            (
+                super::ControlFailure::Failed("no such shell".into()),
+                TerminalError::Spawn("no such shell".into()),
+            ),
+            (
+                super::ControlFailure::TimedOut,
+                TerminalError::StartUnanswered,
+            ),
+            (super::ControlFailure::Stopped, TerminalError::Unknown),
+        ] {
+            assert_eq!(super::start_error(failure), error);
+        }
     }
 
     #[test]

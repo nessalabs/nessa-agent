@@ -375,10 +375,6 @@ pub enum ResumeSettingsError {
     Unavailable,
     Invalid(RuleError),
     Storage(String),
-    /// The helper refused the change. The stored settings are unchanged.
-    Rejected,
-    /// The helper went away. The stored settings are unchanged, and retention is reconciled on the next inventory.
-    Unknown,
 }
 
 /// The person's terminals on this gateway.

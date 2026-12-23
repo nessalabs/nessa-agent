@@ -34,7 +34,7 @@ const real = {
 }
 const facts = methodFacts(real)
 
-const METHODS_WITHOUT_LISTED_ERRORS = 442
+const METHODS_WITHOUT_LISTED_ERRORS = 429
 const CHANGES_WITHOUT_REQUEST_ID = 171
 
 const small = (fact, { hint, name = "things.rename", requestId = {} } = {}) =>
@@ -317,6 +317,37 @@ test("[CONTRACT-018|test|two-codes-one-name] codes that read the same in Rust ar
   assert.throws(() => types(["a_1", "a1"]), /same Rust name/)
 })
 
+test("[CONTRACT-017|test|a-code-brings-its-details] a listed code may bring a shape of the schema", () => {
+  const change = (errors, errorDetails) =>
+    methodFacts({
+      ...real,
+      methods: { "group.rename": methods["group.rename"] },
+      facts: { "group.rename": { ...table["group.rename"], errors, errorDetails } },
+    })["group.rename"].errorDetails
+  const details = { group_cycle: "GroupRevisionConflictDetails" }
+  assert.deepEqual(change(["group_cycle"], details), details)
+  assert.throws(() => change(["group_too_deep"], details), /which it does not list/)
+  assert.throws(() => change(undefined, details), /which it does not list/)
+  assert.throws(() => change(["group_cycle"], { group_cycle: "Gone" }), /not an object/)
+  assert.throws(
+    () => change(["group_cycle"], { group_cycle: "GroupErrorCode" }),
+    /not an object/,
+  )
+  const [plain, detailed] = [undefined, { a_b: "D" }].map((errorDetails) =>
+    rustMethodTypes({
+      methods: { "a.b": { params: null, result: null, lane: "requests", grant: null } },
+      facts: { "a.b": { changes: false, errors: ["a_b", "c"], errorDetails } },
+      defs,
+      sharedEnums: new Set(),
+      externalTypes: {},
+      errorTable: {},
+    }),
+  )
+  assert.doesNotMatch(plain, /fn details/)
+  assert.match(detailed, /pub enum ABError \{ AB\(dto::D\),C \}/)
+  assert.match(detailed, /Self::AB\(details\) => serde_json::to_value\(details\)\.ok\(\)/)
+})
+
 test("[CONTRACT-010|test|the-count-only-falls] a new method lists its errors", () => {
   const without = withoutListedErrors(facts).length
   assert.ok(
@@ -364,12 +395,12 @@ test("[CONTRACT-017|test|details-are-declared] details of a shared refusal are a
 function parsed(source) {
   const rows = [
     ...source.matchAll(
-      /^ {2}"([^"]+)": \{\s*changes: (\w+),\s*repeat: "(\w+)",\s*requestId: (\w+),?\s*(?:errors: \[([^\]]*)\],?\s*)?\}/gm,
+      /^ {2}"([^"]+)": \{\s*changes: (\w+),\s*repeat: "(\w+)",\s*requestId: (\w+),?\s*(?:errors: \[([^\]]*)\],?\s*)?(?:errorDetails: (\{[^}]*\}),?\s*)?\}/gm,
     ),
   ]
   return {
     productMethodRules: Object.fromEntries(
-      rows.map(([, method, changes, repeat, requestId, errors]) => [
+      rows.map(([, method, changes, repeat, requestId, errors, details]) => [
         method,
         {
           changes: changes === "true",
@@ -378,6 +409,13 @@ function parsed(source) {
           ...(errors === undefined
             ? {}
             : { errors: [...errors.matchAll(/"([^"]+)"/g)].map(([, code]) => code) }),
+          ...(details === undefined
+            ? {}
+            : {
+                errorDetails: Object.fromEntries(
+                  [...details.matchAll(/(\w+): "([^"]+)"/g)].map(([, ...pair]) => pair),
+                ),
+              }),
         },
       ]),
     ),

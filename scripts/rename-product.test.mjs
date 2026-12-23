@@ -327,6 +327,7 @@ test("[RENAME-002|test|method-facts] what is known of a method moves with it", (
         changes: true,
         guard: "revision",
         errors: ["chat_ended", "chat_deleted", "other"],
+        errorDetails: { chat_ended: "Gone" },
       },
       "chat.list": { changes: false },
     },
@@ -338,10 +339,16 @@ test("[RENAME-002|test|method-facts] what is known of a method moves with it", (
   assert.deepEqual(run(), {
     sharedErrorDetails: { busy: "Missing" },
     methods: {
-      "sessions.get": { changes: true, guard: "ifRevision", errors: ["session_gone"] },
+      "sessions.get": {
+        changes: true,
+        guard: "ifRevision",
+        errors: ["session_gone"],
+        errorDetails: { session_gone: "Missing" },
+      },
       "sessions.list": { changes: false },
     },
   })
+  delete from.facts.methods["chat.read"].errorDetails
   names.values["Chat.state"].chat_open = "x"
   from.facts.methods["chat.read"].errors = ["chat_open", "gone"]
   names.values["Chat.state"].gone = "a"

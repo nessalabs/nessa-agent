@@ -9489,6 +9489,74 @@ pub struct TerminalSavedProgram {
     pub comes_back: bool,
     pub open: bool,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum TerminalErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "terminal_unavailable")]
+    TerminalUnavailable,
+    #[serde(rename = "channel_not_found")]
+    ChannelNotFound,
+    #[serde(rename = "conversation_not_found")]
+    ConversationNotFound,
+    #[serde(rename = "terminal_folder_missing")]
+    TerminalFolderMissing,
+    #[serde(rename = "terminal_limit")]
+    TerminalLimit,
+    #[serde(rename = "terminal_start_failed")]
+    TerminalStartFailed,
+    #[serde(rename = "terminal_not_found")]
+    TerminalNotFound,
+    #[serde(rename = "terminal_closing")]
+    TerminalClosing,
+    #[serde(rename = "terminal_resume_storage_unavailable")]
+    TerminalResumeStorageUnavailable,
+    #[serde(rename = "terminal_resume_rules_limit")]
+    TerminalResumeRulesLimit,
+    #[serde(rename = "terminal_resume_rule_invalid")]
+    TerminalResumeRuleInvalid,
+}
+impl TerminalErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::ChannelNotFound => "channel_not_found",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::TerminalFolderMissing => "terminal_folder_missing",
+            Self::TerminalLimit => "terminal_limit",
+            Self::TerminalStartFailed => "terminal_start_failed",
+            Self::TerminalNotFound => "terminal_not_found",
+            Self::TerminalClosing => "terminal_closing",
+            Self::TerminalResumeStorageUnavailable => "terminal_resume_storage_unavailable",
+            Self::TerminalResumeRulesLimit => "terminal_resume_rules_limit",
+            Self::TerminalResumeRuleInvalid => "terminal_resume_rule_invalid",
+        }
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalResumeRuleDetails {
+    pub field: TerminalResumeRulePart,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum TerminalResumeRulePart {
+    #[serde(rename = "program")]
+    Program,
+    #[serde(rename = "folder")]
+    Folder,
+    #[serde(rename = "args")]
+    Args,
+}
+impl TerminalResumeRulePart {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Program => "program",
+            Self::Folder => "folder",
+            Self::Args => "args",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TerminalResumeState {

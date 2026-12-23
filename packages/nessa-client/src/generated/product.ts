@@ -8593,6 +8593,35 @@ export interface TerminalSavedProgram {
   /** Whether its terminal is running now. */
   open: boolean
 }
+/** Why the gateway refused a terminal method. invalid_request: a size, title, origin or view the method does not take. terminal_unavailable: this gateway runs no terminals, its terminal helper did not answer, or it is stopping. terminal_not_found: the caller has no such terminal, or this connection no such view of it; a terminal that ended takes no input. channel_not_found and conversation_not_found: the place the terminal was to open in. terminal_folder_missing: that place's folder is not on this machine. terminal_limit: the caller holds as many terminals, or the terminal as many views, as it may. terminal_start_failed: the program did not start, or the helper did not say in time that it did. terminal_closing: a close of this terminal waits for its answer. terminal_resume_storage_unavailable: the programs that come back could not be read or saved. terminal_resume_rules_limit: too many rules. terminal_resume_rule_invalid: a rule names no program, folder or arguments it could match (details: TerminalResumeRuleDetails). */
+export const TerminalErrorCode = {
+  InvalidRequest: "invalid_request",
+  TerminalUnavailable: "terminal_unavailable",
+  ChannelNotFound: "channel_not_found",
+  ConversationNotFound: "conversation_not_found",
+  TerminalFolderMissing: "terminal_folder_missing",
+  TerminalLimit: "terminal_limit",
+  TerminalStartFailed: "terminal_start_failed",
+  TerminalNotFound: "terminal_not_found",
+  TerminalClosing: "terminal_closing",
+  TerminalResumeStorageUnavailable: "terminal_resume_storage_unavailable",
+  TerminalResumeRulesLimit: "terminal_resume_rules_limit",
+  TerminalResumeRuleInvalid: "terminal_resume_rule_invalid",
+} as const
+export type TerminalErrorCode = (typeof TerminalErrorCode)[keyof typeof TerminalErrorCode]
+/** Attached to a refusal coded terminal_resume_rule_invalid. */
+export interface TerminalResumeRuleDetails {
+  /** The part of the rule that was refused. */
+  field: TerminalResumeRulePart
+}
+/** A part of a resume rule. */
+export const TerminalResumeRulePart = {
+  Program: "program",
+  Folder: "folder",
+  Args: "args",
+} as const
+export type TerminalResumeRulePart =
+  (typeof TerminalResumeRulePart)[keyof typeof TerminalResumeRulePart]
 /** The person's terminal resume settings and the programs kept under them. */
 export interface TerminalResumeState {
   /** The settings as kept. */
