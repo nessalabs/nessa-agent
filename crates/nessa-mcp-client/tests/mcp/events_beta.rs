@@ -270,7 +270,7 @@ async fn a_different_configured_endpoint_or_existing_revocation_never_sends() {
         result,
         Err(ExperimentalEventsError::Mcp(McpError::ConfigurationChanged))
     ));
-    servers.revoke(&owner);
+    owner.revoke();
     let result = servers
         .open_remote_events_experimental_as(&remote, owner, NAME.into(), Map::new())
         .await;
@@ -296,7 +296,7 @@ async fn a_held_reply_cannot_publish_after_revoke_or_config_replacement() {
         let change = async {
             peer.entered.notified().await;
             if revoke {
-                servers.revoke(&owner);
+                owner.revoke();
             } else {
                 servers.replace_all(vec![], vec![remote.clone()]).unwrap();
             }
@@ -505,7 +505,7 @@ async fn scope_refusal_records_challenge_without_replay_or_late_diagnostic() {
         let change = async {
             peer.entered.notified().await;
             if revoke {
-                servers.revoke(&owner);
+                owner.revoke();
             }
             peer.finish.notify_one();
         };

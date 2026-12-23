@@ -57,6 +57,10 @@ import {
   catalogRevisionFailures,
   readsCatalogFile,
 } from "./architecture/catalog-files.mjs"
+import {
+  mcpClientNameFailures,
+  namesMcpClient,
+} from "./architecture/mcp-client-names.mjs"
 import { evalBuildFailures } from "./architecture/eval-build.mjs"
 import { coreCrateViolations } from "./architecture/core-crates.mjs"
 import { gitBase } from "./check-changed.mjs"
@@ -626,14 +630,17 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
     readFileSync(join(root, path), "utf8"),
   ))
     failures.push(failure)
+  const mcpClientNames = []
   const catalogSources = {}
   for (const file of files) {
     if (!/\.(rs|mjs|js|ts|tsx|sh)$/.test(file) || !statSync(join(root, file)).isFile())
       continue
     const text = readFileSync(join(root, file), "utf8")
     if (readsCatalogFile(file, text)) catalogSources[file] = text
+    if (namesMcpClient(file, text, rustTests.has(file))) mcpClientNames.push(file)
   }
   for (const failure of catalogFileFailures(catalogSources)) failures.push(failure)
+  failures.push(...mcpClientNameFailures(mcpClientNames))
   const show = (args) => {
     try {
       return execFileSync("git", args, {

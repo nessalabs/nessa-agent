@@ -526,8 +526,10 @@ impl crate::mcp_servers::infrastructure::TeamRelay for EveryChatPersonal {
         _: &nessa_sdk::domain::agent_execution::sessions::SessionId,
         _: &crate::mcp_servers::application::TeamStandIn,
         _: nessa_sdk::infrastructure::mcp::McpOwner,
-    ) -> Result<nessa_sdk::infrastructure::mcp::McpSession, nessa_sdk::infrastructure::mcp::McpError>
-    {
+    ) -> Result<
+        Box<dyn nessa_sdk::application::agent_execution::mcp_servers::OpenMcpSession>,
+        nessa_sdk::infrastructure::mcp::McpError,
+    > {
         Err(nessa_sdk::infrastructure::mcp::McpError::Unreachable)
     }
 }

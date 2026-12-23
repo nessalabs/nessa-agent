@@ -457,6 +457,7 @@
         "nessa-contract-work",
         "nessa-gateway-follows",
         "nessa-gateway-frame",
+        "nessa-mcp-protocol",
         "nessa-product-values",
         "nessa-projection-core",
         "nessa-protocol",
@@ -855,16 +856,6 @@
     {
       "from": "nessa-github-provider",
       "to": "nessa-gateway",
-      "piece": "M"
-    },
-    {
-      "from": "nessa-github-provider",
-      "to": "nessa-sdk",
-      "piece": "M"
-    },
-    {
-      "from": "nessa-mcp-authorization",
-      "to": "nessa-sdk",
       "piece": "M"
     },
     {

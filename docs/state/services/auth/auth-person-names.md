@@ -16,7 +16,7 @@ sources:
   - crates/nessa-auth/src/adapters/local/registry/people.rs
   - crates/nessa-auth/src/adapters/local/registry/external.rs
   - crates/nessa-auth/src/adapters/cedar/policies.cedar
-  - crates/nessa-gateway/src/product/people.rs
+  - crates/nessa-gateway-people/src/people/changes.rs
   - crates/nessa-server/src/composition/account_name.rs
   - src/conversation/model/person-name.ts
   - crates/nessa-gateway/src/product/conversation.rs

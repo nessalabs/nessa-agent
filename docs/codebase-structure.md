@@ -679,7 +679,7 @@ own current lifecycle and API contracts.
 | `nessa-acp/src/`, and `vendors/` in it | Shared transport lifecycle, and one module per provider for its own configuration and tool translation. Verification shared by more than one provider moves up out of `vendors/`, as ordered session configuration did once Codex and Opencode both needed it. |
 | `nessa-mcp-client/src/` | The MCP client: server connections over stdio and HTTP, stand-ins for the tools a harness calls, reading and verifying a server's skills, and app resources. |
 | `nessa-mcp-protocol/src/` | What Nessa's own MCP servers answer, with no I/O: the protocol revision (`versions.rs`, also what the client speaks) and the skills methods (`skills.rs`). |
-| `nessa-agent-engine/src/agent_execution/mcp_servers/` | What the ACP and MCP adapters both say about MCP servers, below both of them: a configured server and what it may be started with (`server.rs`, `launch.rs`), a remote one and its authorization and HTTP ports (`remote.rs`, `authorization.rs`, `http_exchange.rs`), the gate on a session's calls (`gate.rs`), a tool list read page by page (`listed.rs`), and why talking to a server failed (`error.rs`). |
+| `nessa-agent-engine/src/agent_execution/mcp_servers/` | What the ACP and MCP adapters both say about MCP servers, below both of them: a configured server and what it may be started with (`server.rs`, `launch.rs`), a remote one and its authorization and HTTP ports (`remote.rs`, `authorization.rs`, `http_exchange.rs`), the gate on a session's calls (`gate.rs`), a tool list read page by page (`listed.rs`), why talking to a server failed (`error.rs`), a grant and the sessions registered under it (`owner.rs`), the ports the client's callers hold (`ports.rs`), and an in-memory client for their tests (`fake.rs`, `test-support`). |
 | `nessa-session-records/src/` | What saved session records say, with no database: `physical_record.rs` holds the stream identity, record schema and size limit; `stream_fact.rs` cuts one fact into records and puts it together again; `save_group.rs` owns the shared unpublished-unit/completion lineage codec; `snapshot/` serializes explicit evidence; `transcript.rs` folds records into a transcript, with chunked semantic checkpoints. |
 | `nessa-session-store/src/` | Memory snapshots, SQLite semantic record persistence, physical source construction, bounded terminal-discovery progress for sync-engine, shared read/write admission and shutdown ownership, the Tokio streaming commit clock adapter, and the ownership snapshot file `ownership.sqlite3`: `nessa-local-storage::physical_operation` owns physical admission and captured cleanup, with an independent Worker per adapter; sibling `ownership/tests.rs` holds queue, cancellation, poison and runtime watchdog regressions; `ownership/settlement.rs` owns the strict typed close-proof/Completion codec and `ownership/tests/settlement.rs` its real reopen and contradiction cases. |
 | `nessa-acp/src/json_rpc/`, `nessa-acp/src/process.rs`, `nessa-agent-engine/src/model_metadata_json.rs` | Framing, process supervision, and model catalog parsing. |
@@ -1653,9 +1653,9 @@ ports (`application/ports.rs`), with the adapters
 `infrastructure/stored_servers.rs` (the one reader and writer of
 `agents.mcpServers`), `infrastructure/config_store.rs` (`config.json`, its
 lock and the lock's bounded wait), `infrastructure/live_set.rs` (the live set
-over `McpServers`, and `LaunchSettings`, the one place a stored server becomes
+over the `McpServerSet` port, and `LaunchSettings`, the one place a stored server becomes
 a launch), `infrastructure/inspector.rs` (one server started once with
-`McpServers::open_once`, read within its bounds, then stopped; tested against
+`McpOnceOpener::open_once`, read within its bounds, then stopped; tested against
 real processes in `tests/mcp_servers/inspect.rs`) and
 `infrastructure/settings_audit.rs`
 ([design](design/mcp-connections.md#managing-the-stored-servers)); in
@@ -1665,8 +1665,7 @@ real processes in `tests/mcp_servers/inspect.rs`) and
 `protocol/mcp-servers-validate.ts`;
 `crates/nessa-mcp-authorization/` (crate `nessa-mcp-authorization`) owns one remote server's consent, token
 generation, refresh and revoke (ADR 392): the domain statechart, the
-owner that fences a URL change before the live set is replaced, the
-transport adapter that names an admitted token for the HTTP session, HTTPS
+owner that fences a URL change before the live set is replaced, HTTPS
 discovery and token calls, the loopback callback, and the non-secret
 record beside the sealed token files. The optional local-storage
 `physical_operation` capability serves `FileRecords` and `FileAuthorizationAudit`
@@ -1680,6 +1679,8 @@ names the adapter lifecycle boundary. `mcpServers.authorize` and
 refuses, cannot reach, or answers with insufficient scope is
 `mcp_unauthorized`, `mcp_unreachable`, or `mcp_insufficient_scope`, not
 `mcp_session_unavailable`.
+`composition/mcp_transport_authorization.rs` in nessa-server answers the
+client's `RemoteAuthorization` port with that owner.
 `composition/mcp_servers.rs` takes the configured servers
 into `McpServers`, the one owner of the live set, gives every provider open
 the stand-ins for that set as it is then (`StandIns`, an
@@ -1687,7 +1688,7 @@ the stand-ins for that set as it is then (`StandIns`, an
 on Unix even with no server configured — and the ticket store, before any
 agent is built, and builds the settings over the live set. The relay admits
 each stand-in against the set's digests at its hello, then opens only what it
-admitted (`McpServers::open_as`). The digest it compares is keyed per gateway
+admitted (`McpOpener::open_as`). The digest it compares is keyed per gateway
 process (`domain::ConfigurationKey`) over a server's command, arguments and
 environment, its fields chosen once by `infrastructure::launch_digest`. The policy an MCP App's calls are held to is
 `mcp_servers/domain/app_call.rs`, its session port's adapter

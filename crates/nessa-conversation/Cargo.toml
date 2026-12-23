@@ -30,6 +30,7 @@ nessa-auth = { path = "../nessa-auth" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-types = { path = "../nessa-types" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
+nessa-mcp-protocol = { path = "../nessa-mcp-protocol" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-projection = { path = "../nessa-projection" }
 nessa-projection-core = { path = "../nessa-projection-core" }
@@ -64,6 +65,7 @@ zeroize = "=1.9.0"
 libc = "0.2"
 
 [dev-dependencies]
+nessa-mcp-client = { path = "../nessa-mcp-client" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
 cedar-policy = { version = "=4.12.0", default-features = false }

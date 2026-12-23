@@ -1,43 +1,14 @@
-//! `mcpServers.inspect`'s look at one stored server, over the SDK's
-//! [`McpServers::open_once`]: started outside any conversation, with no relay
-//! and no session token, read within its bounds, then stopped.
-//!
-//! ```text
-//! McpServerInspector ──LaunchSettings::launch──▶ McpServerLaunch
-//!                    ──McpServers::open_once──▶ McpSession ──list_tool_pages──▶ tools (page cap)
-//!                                                          ──read_ui_resource──▶ each distinct UI (read cap)
-//!                                                          ──close──▶ stdin closed, process group killed
-//! ```
-//!
-//! Arrows are calls, in order. One deadline on the injected clock covers the
-//! launch, the handshake, every read and the close. Shutdown's stop
-//! ([`InspectStop`]) is observed beside it at each step: given before the
-//! launch, nothing is launched (`stopping`); given after, the inspection is
-//! cut ([`InspectCut::Stopping`]). The opening is polled before the stop,
-//! so a stop that lands as it begins never cuts a server that was not
-//! asked to start: one the SDK refuses before launching — a stored server
-//! breaking its rules is [`InspectFailure::Invalid`] — answers as refused
-//! (`a_stop_landing_as_the_opening_begins_never_cuts_a_server_never_started`).
-//! Past the deadline, or once stopped —
-//! while opening, reading or closing — the session is dropped, which kills
-//! the process group at once rather than waiting out the SDK's grace for a
-//! server whose stdin closed
-//! (`i2_a_server_that_never_initializes_times_out_and_its_group_is_killed`,
-//! `a_server_that_hangs_after_initialize_is_killed_at_the_deadline`,
-//! `a_stop_mid_read_cuts_the_inspection_and_kills_its_group`). Any other end
-//! of the reading closes the session gracefully, within what is left of the
-//! deadline. Either way the server is stopped before the answer.
 use super::live_set::{problem, LaunchSettings};
 use crate::mcp_servers::application::{
     InspectBounds, InspectCut, InspectFailure, InspectFuture, InspectStop, InspectedTool,
     InspectedUi, Inspection, LaunchBegun, ServerInspector,
 };
 use crate::mcp_servers::domain::StoredMcpServer;
-use nessa_sdk::domain::mcp_apps::UiResourceUri;
-use nessa_sdk::infrastructure::{
-    clock::Clock,
-    mcp::{McpError, McpServers, McpSession, RemoteMcpServer},
+use nessa_sdk::application::agent_execution::mcp_servers::{
+    McpError, McpOnceOpener, McpServerLaunch, OpenMcpSession, RemoteMcpServer,
 };
+use nessa_sdk::domain::mcp_apps::UiResourceUri;
+use nessa_sdk::infrastructure::clock::Clock;
 use std::{collections::BTreeMap, sync::Arc};
 
 /// Inspections on the live set's SDK client — registered there, so the
@@ -45,13 +16,17 @@ use std::{collections::BTreeMap, sync::Arc};
 /// them first — launched as the live set launches a server, with deadlines
 /// on `clock`.
 pub struct McpServerInspector {
-    servers: McpServers,
+    servers: Arc<dyn McpOnceOpener>,
     launches: LaunchSettings,
     clock: Arc<dyn Clock>,
 }
 
 impl McpServerInspector {
-    pub fn new(servers: McpServers, launches: LaunchSettings, clock: Arc<dyn Clock>) -> Self {
+    pub fn new(
+        servers: Arc<dyn McpOnceOpener>,
+        launches: LaunchSettings,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
         Self {
             servers,
             launches,
@@ -92,12 +67,12 @@ impl ServerInspector for McpServerInspector {
             // launched. Polled first: its first poll refuses or launches.
             let session = tokio::select! {
                 biased;
-                opened = open_target(&self.servers, &opening_target) => opened.map_err(opening)?,
+                opened = open_target(self.servers.as_ref(), &opening_target) => opened.map_err(opening)?,
                 () = self.clock.sleep_until(deadline) => return Err(InspectFailure::TimedOut),
                 () = stop.wait() => return Ok(stopped()),
             };
             let read = tokio::select! {
-                read = read(&session, bounds) => read,
+                read = read(session.as_ref(), bounds) => read,
                 () = self.clock.sleep_until(deadline) => Err(InspectFailure::TimedOut),
                 () = stop.wait() => Ok(stopped()),
             };
@@ -126,11 +101,14 @@ impl ServerInspector for McpServerInspector {
 
 /// What an inspection opens: a local process, or a remote endpoint.
 enum OpenTarget {
-    Stdio(nessa_sdk::infrastructure::mcp::McpServerLaunch),
+    Stdio(McpServerLaunch),
     Remote(RemoteMcpServer),
 }
 
-async fn open_target(servers: &McpServers, target: &OpenTarget) -> Result<McpSession, McpError> {
+async fn open_target(
+    servers: &dyn McpOnceOpener,
+    target: &OpenTarget,
+) -> Result<Box<dyn OpenMcpSession>, McpError> {
     match target {
         OpenTarget::Stdio(launch) => servers.open_once(launch).await,
         OpenTarget::Remote(remote) => servers.open_remote_once(remote).await,
@@ -148,7 +126,10 @@ fn stopped() -> Inspection {
 /// The session's tools on at most `bounds.max_tool_pages` pages, and the
 /// first `bounds.max_ui_reads` distinct UI resources they declare, each read
 /// once.
-async fn read(session: &McpSession, bounds: InspectBounds) -> Result<Inspection, InspectFailure> {
+async fn read(
+    session: &dyn OpenMcpSession,
+    bounds: InspectBounds,
+) -> Result<Inspection, InspectFailure> {
     let listed = session
         .list_tool_pages(bounds.max_tool_pages)
         .await
@@ -174,7 +155,7 @@ async fn read(session: &McpSession, bounds: InspectBounds) -> Result<Inspection,
 /// The UI at `uri`: read before, read now within the cap, or — past it —
 /// none, with the cut said (the first cut found is the one said).
 async fn ui(
-    session: &McpSession,
+    session: &dyn OpenMcpSession,
     uri: &UiResourceUri,
     read: &mut BTreeMap<String, InspectedUi>,
     bounds: InspectBounds,
