@@ -34,7 +34,7 @@ pub mod vendors;
 pub(crate) mod wire;
 pub mod workspace_paths;
 
-pub(crate) use nessa_agent_engine::agent_execution::provider_fields as fields;
+pub(crate) use nessa_agent_ports::agent_execution::provider_fields as fields;
 
 // Kept in the shared tests tree, compiled internally for crate-private controls.
 #[cfg(all(test, unix))]

@@ -6,15 +6,15 @@ status: "mixed"
 summary: "An agent's review asks for an answer to a specific tool action in the current execution."
 parent: "sdk-runtime"
 sources:
-  - "crates/nessa-agent-engine/src/agent_execution/permissions/answer.rs"
-  - "crates/nessa-agent-engine/src/agent_execution/permissions/approval.rs"
-  - "crates/nessa-agent-engine/src/agent_execution/executions/controller.rs"
+  - "crates/nessa-agent-ports/src/agent_execution/permissions/answer.rs"
+  - "crates/nessa-agent-ports/src/agent_execution/permissions/approval.rs"
+  - "crates/nessa-agent-ports/src/agent_execution/executions/controller.rs"
   - "crates/nessa-agent-domain/src/agent_execution/sessions/aggregates/execution_session.rs"
   - "crates/nessa-agent-domain/src/agent_execution/permissions/entities/permission_request.rs"
   - "crates/nessa-acp/src/executions/worker.rs"
   - "crates/nessa-conversation/src/application/service.rs"
   - "crates/nessa-conversation-stores/src/infrastructure/audit.rs"
-  - "crates/nessa-agent-engine/src/agent_execution/executions/question.rs"
+  - "crates/nessa-agent-ports/src/agent_execution/executions/question.rs"
   - "crates/nessa-agent-domain/src/agent_execution/questions/value_objects/refusal.rs"
   - "crates/nessa-acp/tests/acp/contracts/permissions/answers.rs"
   - "crates/nessa-acp/tests/acp/contracts/permissions.rs"
@@ -57,7 +57,7 @@ stateDiagram-v2
 
 ## Further reading
 
-[Source](../../../../../crates/nessa-agent-engine/src/agent_execution/permissions/answer.rs) · [Related source](../../../../../crates/nessa-agent-engine/src/agent_execution/permissions/approval.rs) · [Related tests](../../../../../crates/nessa-acp/tests/acp/contracts/permissions/answers.rs)
+[Source](../../../../../crates/nessa-agent-ports/src/agent_execution/permissions/answer.rs) · [Related source](../../../../../crates/nessa-agent-ports/src/agent_execution/permissions/approval.rs) · [Related tests](../../../../../crates/nessa-acp/tests/acp/contracts/permissions/answers.rs)
 
 ## Model coverage
 

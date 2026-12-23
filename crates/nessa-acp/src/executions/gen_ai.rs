@@ -5,9 +5,9 @@
 use crate::tools::wire::{kind_from_spelling, kind_spelling};
 use nessa_agent_domain::agent_execution::executions::{ExecutionOutcome, MessageKind};
 use nessa_agent_domain::agent_execution::tools::{ToolCallUpdate, ToolContentView, ToolStatus};
-use nessa_agent_engine::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
-use nessa_agent_engine::agent_execution::permissions::{ApprovalBasis, CancellationOrigin};
-use nessa_agent_engine::agent_execution::traces::{
+use nessa_agent_ports::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
+use nessa_agent_ports::agent_execution::permissions::{ApprovalBasis, CancellationOrigin};
+use nessa_agent_ports::agent_execution::traces::{
     FinishReason, ModelChannel, PermissionFact, ToolFact, ToolProgress, TraceRecorder,
 };
 use std::time::Duration;
@@ -192,12 +192,12 @@ mod tests {
     use nessa_agent_domain::agent_execution::tools::{
         McpTool, ToolCallId, ToolCallUpdate, ToolContent, ToolKind, ToolObservation, ToolStatus,
     };
-    use nessa_agent_engine::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
-    use nessa_agent_engine::agent_execution::permissions::{
+    use nessa_agent_ports::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
+    use nessa_agent_ports::agent_execution::permissions::{
         ActionContext, ApprovalBasis, ApprovalModeSnapshot, ApprovalRuleReference, HookRefusal,
     };
-    use nessa_agent_engine::agent_execution::tools::ToolReviewInput;
-    use nessa_agent_engine::agent_execution::traces::{
+    use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
+    use nessa_agent_ports::agent_execution::traces::{
         ContentCapture, FinishReason, GenAiSpan, LocalTraceStore, TraceRecorder, TurnIdentity,
     };
     use std::time::Duration;

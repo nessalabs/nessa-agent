@@ -6,7 +6,7 @@ use nessa_agent_domain::{
     agent_execution::sessions::SessionId,
     effective_capabilities::value_objects::EffectiveCapabilities,
 };
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::{
     HandoffIntent, RuntimeMessageCommitClock, SessionStorage,
 };
 use nessa_session_store::RecordStorage;

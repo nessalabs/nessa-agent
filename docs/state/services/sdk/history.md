@@ -12,20 +12,25 @@ sources:
   - "crates/nessa-session-store/src/stream_fact.rs"
   - "crates/nessa-session-records/src/stream_fact.rs"
   - "crates/nessa-session-records/src/snapshot/semantic.rs"
-  - "crates/nessa-agent-engine/src/agent_execution/sessions/validation.rs"
-  - "crates/nessa-agent-engine/src/agent_execution/sessions/records.rs"
+  - "crates/nessa-agent-ports/src/agent_execution/sessions/validation.rs"
+  - "crates/nessa-agent-ports/src/agent_execution/sessions/records.rs"
   - "crates/nessa-agent-engine/src/agent_execution/agents/resumption.rs"
   - "crates/nessa-agent-domain/src/agent_execution/sessions/value_objects/attachm\
     ent.rs"
   - "crates/nessa-session-records/src/snapshot/context.rs"
   - "crates/nessa-session-records/src/snapshot/checkpoint.rs"
   - "crates/nessa-acp/src/vendors/claude/sessions/binding.rs"
+<<<<<<< HEAD
   - "crates/nessa-gateway-machines/src/agents/infrastructure/vendors/claude/credentialed.rs"
   - "crates/nessa-agent-engine/tests/application/agent_execution/sessions/context_admiss\
+=======
+  - "crates/nessa-gateway/src/agents/infrastructure/vendors/claude/credentialed.rs"
+  - "crates/nessa-agent-ports/tests/application/agent_execution/sessions/context_admiss\
+>>>>>>> origin/build/sdk
     ion.rs"
   - "crates/nessa-acp/tests/acp/contracts/current_context.rs"
-  - "crates/nessa-agent-engine/src/agent_execution/sessions/authorship.rs"
-  - "crates/nessa-agent-engine/src/agent_execution/sessions/handoffs.rs"
+  - "crates/nessa-agent-ports/src/agent_execution/sessions/authorship.rs"
+  - "crates/nessa-agent-ports/src/agent_execution/sessions/handoffs.rs"
   - "crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/carried_\
     history.rs"
   - "crates/nessa-session-records/src/snapshot/agent_source.\
@@ -150,7 +155,7 @@ invocations again.
 The [ACP restoration regressions](../../../../crates/nessa-acp/tests/acp/contracts/current_context.rs)
 exercise agent switch and fingerprint change with zero or one new input, native
 history loss, and both pending and withdrawn admission while fresh opening waits. The
-[custom snapshot checks](../../../../crates/nessa-agent-engine/tests/application/agent_execution/sessions/context_admission.rs)
+[custom snapshot checks](../../../../crates/nessa-agent-ports/tests/application/agent_execution/sessions/context_admission.rs)
 and [checkpoint mapping checks](../../../../crates/nessa-session-records/src/snapshot/context.rs)
 inspect malformed boundaries and retained classification.
 

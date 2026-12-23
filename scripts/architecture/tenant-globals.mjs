@@ -18,13 +18,13 @@ export const TENANT_GLOBALS = {
       "counts work for tests; only `test-support` builds compile it",
     ),
   },
-  "crates/nessa-agent-engine/src/agent_execution/sessions/retained.rs": {
+  "crates/nessa-agent-ports/src/agent_execution/sessions/retained.rs": {
     SNAPSHOT_ACCOUNTING_CALLS: numbers(
       "Cell<usize>",
       "counts work for tests; only `test-support` builds compile it",
     ),
   },
-  "crates/nessa-agent-engine/src/agent_execution/sessions/validation.rs": {
+  "crates/nessa-agent-ports/src/agent_execution/sessions/validation.rs": {
     VALIDATION_CALLS: numbers(
       "Cell<(usize, usize)>",
       "counts work for tests; only `test-support` builds compile it",
@@ -250,7 +250,7 @@ export const TENANT_GLOBALS = {
       "the process's cap on permission hook threads; one deployment's stuck hooks take from every deployment's",
     ),
   },
-  "crates/nessa-agent-engine/src/agent_execution/traces/store.rs": {
+  "crates/nessa-agent-ports/src/agent_execution/traces/store.rs": {
     EXPORTING: fixed(
       "RefCell<Vec<usize>>",
       "per thread, the trace stores exporting right now, by address; empty between exports",
@@ -278,7 +278,7 @@ export const TENANT_GLOBALS = {
   "crates/nessa-acp/src/sessions/binding.rs": {
     NEXT_LAUNCH_ID: numbers("AtomicU64", "numbers launches in diagnostics only"),
   },
-  "crates/nessa-agent-engine/src/clock.rs": {
+  "crates/nessa-agent-ports/src/clock.rs": {
     ANCHOR: fixed(
       "OnceLock<(std::time::Instant, u64)>",
       "the process's start on both clocks",

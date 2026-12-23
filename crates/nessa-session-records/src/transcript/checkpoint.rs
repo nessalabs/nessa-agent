@@ -1,6 +1,6 @@
 //! Immutable chunks stream one semantic checkpoint codec without an aggregate buffer.
 use super::TranscriptError;
-use nessa_agent_engine::agent_execution::sessions::StorageError;
+use nessa_agent_ports::agent_execution::sessions::StorageError;
 use std::io::{self, ErrorKind, Read, Write};
 use std::sync::Arc;
 

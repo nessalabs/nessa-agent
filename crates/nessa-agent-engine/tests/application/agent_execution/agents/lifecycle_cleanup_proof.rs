@@ -6,7 +6,7 @@ use crate::agent_execution::{
     executions::{ExecutionAudit, ExecutionAuditRecord},
     providers::CloseOutcome,
 };
-use crate::in_memory_storage::InMemoryStorage;
+use nessa_session_store::InMemoryStorage;
 use std::sync::atomic::AtomicUsize;
 use std::time::Duration;
 
@@ -65,14 +65,17 @@ async fn new_attachment_evidence_waits_for_admitted_cleanup_proof_writer() {
         .await
         .unwrap()
         .unwrap();
-    let record = ExecutionAuditRecord::Attachment(AttachmentAuditRecord {
-        session_id: manager.id().clone(),
-        generation: 0,
-        before: AttachmentAuditStage::Waiting,
-        after: AttachmentAuditStage::Absent,
-        cause: AttachmentAuditCause::AuthorizationAbandoned,
-        actor: Some(ActionContext::new("owner", "test", "abandoned").unwrap()),
-    });
+    let record = ExecutionAuditRecord::Attachment(
+        AttachmentTransition {
+            session_id: manager.id().clone(),
+            generation: 0,
+            before: AttachmentAuditStage::Waiting,
+            after: AttachmentAuditStage::Absent,
+            cause: AttachmentAuditCause::AuthorizationAbandoned,
+            actor: Some(ActionContext::new("owner", "test", "abandoned").unwrap()),
+        }
+        .recorded(),
+    );
     let mut evidence = Box::pin(lifecycle.record_new_attachment_evidence(record));
     let pending =
         std::future::poll_fn(|context| Poll::Ready(evidence.as_mut().poll(context).is_pending()))

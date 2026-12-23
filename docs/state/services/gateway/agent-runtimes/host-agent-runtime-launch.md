@@ -16,7 +16,7 @@ sources:
   - crates/nessa-gateway-machines/src/agents/application/local_host_runtimes.rs
   - crates/nessa-acp/src/executions/worker.rs
   - crates/nessa-acp/src/sessions/binding.rs
-  - crates/nessa-agent-engine/src/agent_execution/providers/executable_use.rs
+  - crates/nessa-agent-ports/src/agent_execution/providers/executable_use.rs
 sourceRevision: "5f9b6d46f9d6eef603e2c8973c83344d7689377a"
 diagramLinks: {}
 model:

@@ -29,13 +29,13 @@ use nessa_agent_domain::model_metadata::entities::ModelMetadata;
 use nessa_agent_domain::model_metadata::value_objects::{
     EffortLevel, Modalities, ModelFeatures, ModelProvider,
 };
-use nessa_agent_engine::agent_execution::agents::{AccountPlan, AgentError, UsageLimit};
-use nessa_agent_engine::agent_execution::executions::ExecutionRequest;
-use nessa_agent_engine::agent_execution::providers::{
+use nessa_agent_ports::agent_execution::agents::{AccountPlan, AgentError, UsageLimit};
+use nessa_agent_ports::agent_execution::executions::ExecutionRequest;
+use nessa_agent_ports::agent_execution::providers::{
     ApprovalMode, ApprovalModeChoice, HarnessHost, HarnessLaunch, ModelChangeTiming,
     ProviderSessionDeletion,
 };
-use nessa_agent_engine::agent_execution::tools::ToolReviewInput;
+use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
 use nessa_types::agents::AgentDescriptor;
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, ffi::OsString, path::Path, sync::Arc};

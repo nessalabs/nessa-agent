@@ -11,7 +11,7 @@ use super::{
 };
 use event_stream::{Cursor, Error as StreamError, EventReader, PageLimits, StreamId, StreamKey};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
-use nessa_agent_engine::agent_execution::sessions::{CommittedSession, StorageError};
+use nessa_agent_ports::agent_execution::sessions::{CommittedSession, StorageError};
 use nessa_session_records::{
     frame_payload, incarnation_id, physical_record_schema, RecordReadStatus, RecordStreamIdentity,
     TranscriptError, TranscriptFold,
@@ -1172,7 +1172,7 @@ mod tests {
         prompts::{PromptText, UserMessage},
         sessions::ExecutionSessionId,
     };
-    use nessa_agent_engine::agent_execution::{
+    use nessa_agent_ports::agent_execution::{
         executions::{ExecutionRequest, SubmissionMode},
         permissions::ActionContext,
         providers::ProviderIdentity,

@@ -19,6 +19,7 @@ pub(super) use nessa_agent_engine::clock::manual::{ManualClock, Wait};
 pub(super) use nessa_agent_engine::dto::{
     ImageInputLimitsDto, ModalitiesDto, ModelMetadataDto, ReasoningDto,
 };
+pub(super) use nessa_agent_ports::runner::ProviderSessionControls;
 pub(super) use std::{
     collections::BTreeMap,
     path::PathBuf,

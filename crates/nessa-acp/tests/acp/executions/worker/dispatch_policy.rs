@@ -7,8 +7,8 @@ use nessa_agent_domain::agent_execution::{
     sessions::SessionId,
     tools::ToolCallUpdate,
 };
-use nessa_agent_engine::agent_execution::traces::{ContentCapture, LocalTraceStore, TraceRecorder};
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::traces::{ContentCapture, LocalTraceStore, TraceRecorder};
+use nessa_agent_ports::agent_execution::{
     agents::ProviderDiagnostic,
     executions::{ExecutionRequest, SubmissionMode},
     permissions::ActionContext,
@@ -346,7 +346,7 @@ async fn worker_with_ready_frames_boundary(
             failure_cause: ObservationFailureCause::ExecutionFailed,
             launch_id: 0,
             launch_cause:
-                nessa_agent_engine::agent_execution::executions::NativeHooksLaunchCause::Open,
+                nessa_agent_ports::agent_execution::executions::NativeHooksLaunchCause::Open,
             session_key: None,
             admitted_version: None,
             hold_remembered_allows: Arc::new(std::sync::atomic::AtomicBool::new(false)),

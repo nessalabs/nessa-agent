@@ -1,7 +1,7 @@
 //! Confirmed physical cleanup and durable use release remain separate facts.
 use super::*;
 use nessa_agent_domain::agent_execution::permissions::PermissionOfferPolicy;
-use nessa_agent_engine::agent_execution::providers::{
+use nessa_agent_ports::agent_execution::providers::{
     ExecutableUseError, ExecutableUseGuard, ExecutableUseSnapshot, ResourceCleanup,
 };
 #[cfg(unix)]
@@ -62,7 +62,7 @@ fn cleanup_config() -> (tempfile::TempDir, AcpConfig) {
         mcp_servers: crate::sessions::McpServerList::none(),
         stand_ins: crate::sessions::StandInSessions::none(),
         permissions: PermissionOfferPolicy::once_only(),
-        refusal: nessa_agent_engine::agent_execution::permissions::ConfiguredRefusal::continue_turn(
+        refusal: nessa_agent_ports::agent_execution::permissions::ConfiguredRefusal::continue_turn(
         ),
         permission_deadlines:
             nessa_agent_domain::agent_execution::permissions::PermissionDeadlinePolicy::standard(),
@@ -75,13 +75,13 @@ fn cleanup_config() -> (tempfile::TempDir, AcpConfig) {
         max_frame_bytes: 1024,
         max_incoming_frame_bytes: 1024,
         images: None,
-        clock: Arc::new(nessa_agent_engine::clock::RuntimeClock::new()),
+        clock: Arc::new(nessa_agent_ports::clock::RuntimeClock::new()),
         workspace_paths: Arc::new(crate::workspace_paths::FilesystemPaths),
         permission_rules: std::sync::Arc::new(
-            nessa_agent_engine::agent_execution::permissions::IdlePermissionRules,
+            nessa_agent_ports::agent_execution::permissions::IdlePermissionRules,
         ),
         review_notices: std::sync::Arc::new(
-            nessa_agent_engine::agent_execution::permissions::IdleReviewNotices,
+            nessa_agent_ports::agent_execution::permissions::IdleReviewNotices,
         ),
     };
     assert!(config.executable.executable().is_absolute());

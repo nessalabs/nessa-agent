@@ -19,8 +19,8 @@ use event_stream::{
     ReadConfig, RuntimeConfig, SchedulingConfig, StreamId,
 };
 use nessa_agent_domain::agent_execution::sessions::SessionId;
-use nessa_agent_engine::agent_execution::caller_wake::contain_caller_wake;
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::caller_wake::contain_caller_wake;
+use nessa_agent_ports::agent_execution::sessions::{
     storage::{
         CommittedSession, SessionLoad, SessionSaveGeneration, SessionSaveReceipt, SessionSaveUnit,
         SessionStorage, SessionStorageLease, StorageError, StorageFuture,
@@ -149,7 +149,7 @@ impl RecordStorage {
     ///
     /// ```no_run
     /// use nessa_agent_domain::agent_execution::sessions::SessionId;
-    /// use nessa_agent_engine::agent_execution::sessions::{ChangeWatchState, SessionStorage};
+    /// use nessa_agent_ports::agent_execution::sessions::{ChangeWatchState, SessionStorage};
     /// use nessa_session_store::RecordStorage;
     /// # async fn example(storage: &RecordStorage, id: SessionId) {
     /// // The host first authorizes this owner; a watch is not permission.
@@ -181,7 +181,7 @@ impl RecordStorage {
     /// # Example
     ///
     /// ```no_run
-    /// use nessa_agent_engine::agent_execution::sessions::ChangeWatchState;
+    /// use nessa_agent_ports::agent_execution::sessions::ChangeWatchState;
     /// use nessa_session_store::RecordStorage;
     /// # async fn example(storage: &RecordStorage) {
     /// let mut watch = storage.watch_any_committed().expect("watch admission open");
@@ -375,8 +375,8 @@ impl RecordStorage {
         let unit = Header::unit(identity.clone(), 0, EMPTY_CHAIN, &payload);
         let mut frames = frame_fact(
             &FramedFact {
-                key: nessa_agent_engine::agent_execution::sessions::records::FactKey::new(
-                    nessa_agent_engine::agent_execution::sessions::records::FactKind::SaveUnit,
+                key: nessa_agent_ports::agent_execution::sessions::records::FactKey::new(
+                    nessa_agent_ports::agent_execution::sessions::records::FactKind::SaveUnit,
                     None,
                     0,
                 )
@@ -389,8 +389,8 @@ impl RecordStorage {
         let complete = Header::unit(identity, 1, unit.chain(payload.len() as u64), &[]);
         frames.extend(frame_fact(
             &FramedFact {
-                key: nessa_agent_engine::agent_execution::sessions::records::FactKey::new(
-                    nessa_agent_engine::agent_execution::sessions::records::FactKind::SaveComplete,
+                key: nessa_agent_ports::agent_execution::sessions::records::FactKey::new(
+                    nessa_agent_ports::agent_execution::sessions::records::FactKind::SaveComplete,
                     None,
                     1,
                 )
@@ -760,7 +760,7 @@ mod tests {
         sessions::{ExecutionSession, ExecutionSessionId, SessionId},
         tools::{ToolCallId, ToolCallUpdate, ToolObservation},
     };
-    use nessa_agent_engine::agent_execution::{
+    use nessa_agent_ports::agent_execution::{
         agents::AgentError,
         executions::{ExecutionEvent, ExecutionRequest, ExecutionUpdate, SubmissionMode},
         permissions::{ActionContext, CancellationOrigin, PermissionCancellation},
@@ -3675,7 +3675,7 @@ mod tests {
             AgentWork, EnvironmentRef, LeaseDeadline, LeaseGrants, LeaseId, LeaseRevision,
             LeaseTerms, LeaseWork, SandboxProfile,
         };
-        use nessa_agent_engine::agent_execution::sessions::LeaseRecord;
+        use nessa_agent_ports::agent_execution::sessions::LeaseRecord;
 
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().join("sessions");

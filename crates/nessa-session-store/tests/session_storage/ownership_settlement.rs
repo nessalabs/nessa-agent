@@ -7,7 +7,7 @@ use nessa_agent_domain::agent_execution::{
         SpawnOrigin, SpawnRequestId, TaskDigest,
     },
 };
-use nessa_agent_engine::agent_execution::subagents::OwnershipStore;
+use nessa_agent_ports::agent_execution::subagents::OwnershipStore;
 use nessa_session_store::SqliteOwnershipStore;
 use serde_json::{json, Value};
 
