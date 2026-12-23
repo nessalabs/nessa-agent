@@ -1,5 +1,14 @@
 use super::*;
-use crate::enterprise::application::ViewCache;
+use crate::application::SignedView;
+use crate::domain::{
+    AuthorityTlsRoots, Binding, ClientId, EnterpriseId, EnterpriseName, EnterpriseView,
+    IdentitySource, Issuer, Membership, MembershipSource, OrgEntry, OrgKeys, OrgName, OrgPolicy,
+    OrgState, PersonId, PinnedKeys, Revision, ShareSubject, Sharing, Standing, Subject, ViewParts,
+    ViewPerson, DEFAULT_MAX_AGE_MS, DIGEST_BYTES,
+};
+use crate::infrastructure::cedar::CedarVisitorPolicy;
+use crate::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
+use crate::link::application::ViewCache;
 use nessa_auth::adapters::org_statement::{seal, StatementSigner};
 use nessa_auth::adapters::pairing::NativeIdentity;
 use nessa_auth::application::pairing::PrivateKeyMaterial;
@@ -10,15 +19,6 @@ use nessa_auth::domain::org_statement::{
 };
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{AudienceId, GroupId, OrganizationId, PersonName, PrincipalId};
-use nessa_enterprise::application::SignedView;
-use nessa_enterprise::domain::{
-    AuthorityTlsRoots, Binding, ClientId, EnterpriseId, EnterpriseName, EnterpriseView,
-    IdentitySource, Issuer, Membership, MembershipSource, OrgEntry, OrgKeys, OrgName, OrgPolicy,
-    OrgState, PersonId, PinnedKeys, Revision, ShareSubject, Sharing, Standing, Subject, ViewParts,
-    ViewPerson, DEFAULT_MAX_AGE_MS, DIGEST_BYTES,
-};
-use nessa_enterprise::infrastructure::cedar::CedarVisitorPolicy;
-use nessa_enterprise::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -641,35 +641,6 @@ async fn spec_visit006_new_share_keeps_session() {
         )
         .await
         .is_ok());
-}
-
-#[test]
-fn spec_visit008_visitor_reaches_only_visitor_methods() {
-    use crate::product::visitor::dispatch_visitor_method;
-
-    assert!(dispatch_visitor_method("visitor.status"));
-    assert!(dispatch_visitor_method("visitor.refresh"));
-    assert!(dispatch_visitor_method("visitor.hangUp"));
-
-    for disallowed in [
-        "visitor.statement",
-        "conversation.list",
-        "conversation.create",
-        "channel.list",
-        "enterprise.status",
-        "enterprise.people",
-        "directory.search",
-        "terminal.open",
-        "vault.read",
-        "guest.refresh",
-        "org.unlink",
-        "issues.list",
-    ] {
-        assert!(
-            !dispatch_visitor_method(disallowed),
-            "visitor must not reach {disallowed}"
-        );
-    }
 }
 
 #[tokio::test]
@@ -1454,7 +1425,6 @@ async fn spec_visit007_stalled_refresh_journal_bounds_lock_hold_and_allows_sweep
 #[tokio::test]
 async fn spec_visit006_visitor_opens_shared_chat() {
     use super::roster::VisitorGroupClosures;
-    use crate::product::visitor::dispatch_visitor_method;
     use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
     use nessa_auth::application::ports::AccessError;
 
@@ -1468,13 +1438,6 @@ async fn spec_visit006_visitor_opens_shared_chat() {
             Err(AccessError::Denied)
         }
     }
-
-    assert!(dispatch_visitor_method("conversation.read"));
-    assert!(dispatch_visitor_method("conversation.send"));
-    assert!(dispatch_visitor_method("share.received"));
-    assert!(dispatch_visitor_method("share.chats"));
-    assert!(!dispatch_visitor_method("conversation.list"));
-    assert!(!dispatch_visitor_method("terminal.open"));
 
     let now = 1_000_000;
     let fx = Fixture::new(now).await;

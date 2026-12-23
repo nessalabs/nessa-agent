@@ -79,7 +79,7 @@ rows without any share; needs are now tied to live offers.
 - ENTDIR-008: `spec_entdir_008_sibling_teams_only_while_listed` in
   `crates/nessa-enterprise/tests/view.rs`;
   `spec_entdir_008_own_teams_from_registry` in
-  `crates/nessa-gateway/src/enterprise/link_tests.rs`;
+  `crates/nessa-enterprise/src/link/link_tests.rs`;
   `verification/eval/enterprise/stories/enterprise-directory-teams.ts`;
   `verification/eval/enterprise/stories/enterprise-directory-cross-org.ts`
   (sibling-teams-only-while-listed).
