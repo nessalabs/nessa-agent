@@ -3,12 +3,14 @@ import type { TerminalEntry } from "./terminal"
 import {
   durationWords,
   latestRun,
+  nextRunBox,
   runCommand,
   runEndWords,
   runLimitBytes,
   runnableFence,
   runRequestBase,
   runRequestId,
+  type RunBox,
 } from "./run-block"
 
 const run = (over: Partial<TerminalEntry>): TerminalEntry => ({
@@ -91,5 +93,47 @@ describe("a block's runs", () => {
     expect(runEndWords(run({ state: "exited" }))).toBe("ended")
     expect(durationWords(42_000)).toBe("42s")
     expect(durationWords(185_000)).toBe("3m 5s")
+  })
+})
+
+describe("the height of a run's output box", () => {
+  const boxes: readonly RunBox[] = ["whole", "printed"]
+  const either = [false, true]
+
+  it("keeps its height when a watched run ends under the pointer", () => {
+    const running = nextRunBox("printed", {
+      running: true,
+      shut: false,
+      pointerInside: true,
+    })
+    const ended = nextRunBox(running, {
+      running: false,
+      shut: false,
+      pointerInside: true,
+    })
+    const left = nextRunBox(ended, { running: false, shut: false, pointerInside: false })
+    const back = nextRunBox(left, { running: false, shut: false, pointerInside: true })
+    expect([running, ended, left, back]).toEqual(["whole", "whole", "printed", "printed"])
+  })
+
+  it("fits an ended run at once when the pointer is elsewhere", () => {
+    expect(
+      nextRunBox("whole", { running: false, shut: false, pointerInside: false }),
+    ).toBe("printed")
+  })
+
+  it("decides every state, and settles in one step", () => {
+    for (const box of boxes)
+      for (const running of either)
+        for (const shut of either)
+          for (const pointerInside of either) {
+            const now = { running, shut, pointerInside }
+            const open = running || (box === "whole" && pointerInside)
+            const next = nextRunBox(box, now)
+            expect(next, JSON.stringify({ box, ...now })).toBe(
+              !shut && open ? "whole" : "printed",
+            )
+            expect(nextRunBox(next, now)).toBe(next)
+          }
   })
 })

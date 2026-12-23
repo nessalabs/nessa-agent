@@ -72,9 +72,14 @@ export default story(
         ])
           assert.equal(await refusal(closed), "forbidden")
 
-        const before = lambda.running()
+        await waitFor(
+          () => lambda.running(),
+          (running) => running === 0,
+          abort,
+          "a machine whose time was up before to be ended",
+        )
         await renter.compute.start(ask)
-        assert.equal(lambda.running(), before + 1)
+        assert.equal(lambda.running(), 1)
 
         const asked = async (app: typeof renter, appId: string) => {
           const project = (await owner.apps.installed()).find(
