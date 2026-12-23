@@ -16,7 +16,7 @@ of the wire, and the compiler should tell them when they disagree.
 
 - `protocol/product/manifest.json` is the only list of methods and
   `protocol/product/v1.json` the only owner of their shapes. Everything here is
-  generated from those two and `surface-hints.json`.
+  generated from those two, `method-facts.json` and `names.json`.
 - Nothing on the wire changes. A shared refusal has its new name in code and is
   spelled as today's answers spell it, so `busy` and `unavailable` are still one
   code on the wire. Handlers spell some of them in other ways: a reused
@@ -34,9 +34,25 @@ of the wire, and the compiler should tell them when they disagree.
   errors with them.
 - Four handlers decode through `decode_params` today. The others decode by hand
   and move to it with the shared frame.
-- Whether a method changes something is known for methods offered to the CLI and
-  MCP (`readOnly`). Any other method counts as changing something, which is the
-  safe side: a refused call is then not said to have changed nothing.
+- What a method changes and what a repeat does is in
+  `protocol/product/method-facts.json`, one row for each method. The rows move
+  into the manifest once the main branch is merged into this build.
+- "Changes something" means something that outlives the connection. Following and
+  its end change nothing in that sense. A read may carry on work that was asked
+  for before, as reading the account key's state does while a device is joining.
+- A change is `remembered` only when a test of that same method repeats it
+  unchanged and with other params. Creating a session or a folder, renaming,
+  linking, adding a version, leaving one artifact out of the copies, the account
+  key, and page changes other than publishing are `once` for now. The account
+  key's owner keeps request ids in memory only, so a repeat after a restart would
+  run again.
+- An ending is safe only when its id is never used again. Uninstalling a plugin,
+  deleting a box, removing a remote gateway, a helper note and a permission rule
+  are `once`: their ids come back or carry a newer decision. So is a change
+  guarded by a digest, because old content brings an old digest back.
+- Owners keep what they answered for a while, not for ever: artifacts and folders
+  the last 4096 requests, copies 30 days. A repeat comes soon after the first
+  send, never days later.
 - Nineteen method names are also names of shapes (`person.invite` and
   `PersonInvite`), so the method types have a module of their own.
 
@@ -52,8 +68,8 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: todays-spelling, a-bad-declaration-is-refused
 - **CONTRACT-005**: Whether a refused call happened has two answers, `no` and `unknown`.
   Required scenarios: two-spellings
-- **CONTRACT-006**: A method counts as changing something unless it is declared read-only.
-  Required scenarios: only-declared-reads-change-nothing
+- **CONTRACT-006**: Each method says whether it changes something, and one offered as read-only does not.
+  Required scenarios: reads-change-nothing, as-the-table-says
 - **CONTRACT-007**: The client has one map from every manifest method to its params and answer.
   Required scenarios: every-method-in-the-client
 - **CONTRACT-008**: A method's error type is an enum of the schema or says that its errors are not listed. An entry that names no enum or covers no method stops the generator.
@@ -62,11 +78,24 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: nothing-is-written
 - **CONTRACT-010**: The number of methods whose errors are not listed never grows.
   Required scenarios: the-count-only-falls
+- **CONTRACT-011**: Each method has one row saying whether it changes something and what a repeat does. A method without a row stops the generator.
+  Required scenarios: every-method-has-a-row, unknown-words
+- **CONTRACT-012**: A change is safe to repeat only when it needs the revision the caller read, a number that only grows, or ends one thing by an id that is never used again.
+  Required scenarios: safe-for-a-reason
+- **CONTRACT-013**: A change whose first answer is remembered names the tests that repeat it.
+  Required scenarios: remembered-is-proven
+- **CONTRACT-014**: The number of changes that take no request id never grows.
+  Required scenarios: the-count-only-falls
+- **CONTRACT-015**: At run time the client knows this for each method. One it does not find changes something, may happen twice and takes no request id.
+  Required scenarios: missing-means-careful
+- **CONTRACT-016**: The request id of a change is given with the call, not among its params. An id that names an earlier request, such as the capture a webhook reset takes, stays a param.
+  Required scenarios: only-a-changes-own-id
 
 ## Checks
 
 | Rule | Check |
 | --- | --- |
+| CONTRACT-006, 011 to 016 | `scripts/product-protocol/method-facts.test.mjs` |
 | CONTRACT-001, 006, 007, 008, 010 | `scripts/product-protocol/method-types.test.mjs` |
 | CONTRACT-001, 002 | `crates/nessa-protocol/tests/product_methods.rs` |
 | CONTRACT-003, 004, 005 | `crates/nessa-product-values/tests/values.rs` |

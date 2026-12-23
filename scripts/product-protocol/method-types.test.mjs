@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { errorEnumByMethod } from "./method-errors.mjs"
 import {
-  methodChanges,
   methodTypeName,
   rustMethodTypes,
   sharedErrorEntries,
@@ -15,7 +14,7 @@ import { productOutputs } from "./outputs.mjs"
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8")
 const { methods, sharedErrors } = JSON.parse(read("protocol/product/manifest.json"))
 const { $defs } = JSON.parse(read("protocol/product/v1.json"))
-const hints = JSON.parse(read("protocol/product/surface-hints.json"))
+const facts = JSON.parse(read("protocol/product/method-facts.json"))
 const names = Object.keys(methods)
 
 const published = [
@@ -76,7 +75,7 @@ test("[CONTRACT-001|test|one-of-several-answers] several answers become one unta
     methods: {
       "a.b": { params: null, result: ["One", "Two"], lane: "requests", grant: null },
     },
-    hints: {},
+    facts: { "a.b": { changes: false } },
     defs: Object.fromEntries(
       Object.entries($defs).filter(([, def]) => Array.isArray(def.enum)),
     ),
@@ -91,16 +90,9 @@ test("[CONTRACT-001|test|one-of-several-answers] several answers become one unta
   assert.match(rust, /type Answer = ABAnswer;/)
 })
 
-test("[CONTRACT-006|test|only-declared-reads-change-nothing] a method without a read-only hint changes", () => {
-  assert.deepEqual(
-    methodChanges(["a.read", "a.write", "a.hidden"], {
-      "a.read": { readOnly: true },
-      "a.write": { readOnly: false },
-    }),
-    { "a.read": false, "a.write": true, "a.hidden": true },
-  )
+test("[CONTRACT-006|test|as-the-table-says] a method type changes something when its row says so", () => {
   for (const { name, changes } of published)
-    assert.equal(changes, hints[name]?.readOnly !== true, name)
+    assert.equal(changes, facts[name].changes, name)
 })
 
 test("[CONTRACT-007|test|every-method-in-the-client] the client map names every method with its shapes", () => {
@@ -116,7 +108,8 @@ test("[CONTRACT-007|test|every-method-in-the-client] the client map names every 
   )
   for (const [, name, params, result] of rows) {
     const spec = methods[name]
-    assert.equal(params, spec.params ?? "Record<string, never>", name)
+    const shown = params.match(/^Omit<(\w+), "requestId">$/)?.[1] ?? params
+    assert.equal(shown, spec.params ?? "Record<string, never>", name)
     assert.equal(
       result,
       spec.result === null ? "unknown" : [spec.result].flat().join(" | "),
@@ -124,7 +117,7 @@ test("[CONTRACT-007|test|every-method-in-the-client] the client map names every 
     )
   }
   assert.match(
-    typescriptMethodMap({ "a.b": { params: null, result: null } }),
+    typescriptMethodMap({ "a.b": { params: null, result: null } }, { "a.b": {} }),
     /"a\.b": \{ params: Record<string, never>; result: unknown \}/,
   )
 })
