@@ -1,12 +1,10 @@
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-use nessa_auth::application::ports::{
-    AccessError, AccessReader, AccessSnapshot, Clock, PortFuture,
-};
-use nessa_auth::domain::{CredentialId, MembershipRole};
+use nessa_auth::application::ports::{AccessError, Clock};
+use nessa_auth::domain::MembershipRole;
 use nessa_conversation::application::stand_ins::StandInPermissionRules;
 use nessa_conversation::application::RuleCatalogError;
-use nessa_gateway_frame::testing::{owner, person, standing};
+use nessa_gateway_frame::testing::{owner, person, SignedIn};
 use nessa_gateway_frame::{Handle, Refused};
 use nessa_gateway_sessions::{CatalogRules, NoConversations, PermissionRulesArea};
 use nessa_product_values::SharedRefusal;
@@ -18,15 +16,6 @@ use nessa_protocol::product::generated::{
 use nessa_protocol::product::methods::{
     ConversationPermissionRules, ConversationRevokePermissionRule, UnlistedCode,
 };
-
-struct Membership(Mutex<Result<AccessSnapshot, AccessError>>);
-
-impl AccessReader for Membership {
-    fn read<'a>(&'a self, _: &'a CredentialId) -> PortFuture<'a, AccessSnapshot> {
-        let now = self.0.lock().unwrap().clone();
-        Box::pin(async move { now })
-    }
-}
 
 struct At(u64);
 
@@ -54,9 +43,10 @@ fn setup(membership: Result<MembershipRole, AccessError>, now: u64) -> Setup {
     ]));
     Setup {
         area: PermissionRulesArea {
-            access: Arc::new(Membership(Mutex::new(
-                membership.map(|role| standing("person", "org", role)),
-            ))),
+            access: Arc::new(match membership {
+                Ok(role) => SignedIn::now("person", "org", role),
+                Err(error) => SignedIn::unreadable(error),
+            }),
             clock: Arc::new(At(now)),
             rules: Arc::new(CatalogRules(rules.clone())),
         },

@@ -131,7 +131,8 @@ file in `crates/nessa-gateway/src/product` at a time.
    old file with what only it used from `ProductRouteState`. Update what named
    the old file: `sources:` on the state pages, `docs/codebase-structure.md`, and
    the limit for the area in `scripts/architecture/rebuild-budgets.json`.
-8. **Put it together** in `crates/nessa-server/src/composition/areas.rs`.
+8. **Put it together** in a file of its area in
+   `crates/nessa-server/src/composition/`.
 9. **Test it.** Test each handler against stand-ins in its own crate: what
    reaches the ports, every refusal and whether it happened. Keep the old tests
    that go through the gateway, without changing what they expect. Their state
@@ -147,7 +148,7 @@ no area sets up fails the test that composes a real server.
 
 - A handler that breaks used to close the whole connection without an answer.
   Now that one request is refused and the connection stays.
-- A group, person or owner method that takes more than two minutes is now refused as unknown. It
+- A method of the people area that takes more than two minutes is now refused as unknown. It
   used to stay unanswered for as long as it ran.
 - A gateway without groups refuses a group method as `unknown_method` instead of
   `group_store_unavailable`.
@@ -159,10 +160,20 @@ no area sets up fails the test that composes a real server.
   who may read them. They used to ask only after a change that was known to be saved.
 - `person.*` and `owner.*`: params that can't be read are refused as
   `invalid_request` first, also where the identity provider manages people. A
-  gateway without groups or people refuses `person.*` and `owner.*` as
+  gateway without groups or people refuses every method of the people area as
   `unknown_method`, after the checks of who may ask. When the user pool refuses the second half of a
   change, the answer is `person_store_unavailable`, and it says that the change may
   have happened. It used to be a code that promised nothing had changed.
+- `enterprise.*`, `directory.search`, `directory.teams` and `org.policy.*`: a
+  paired device is refused before its params are read. A `revision_conflict` now
+  says the revision there is, after asking the authority for its newest view. If
+  that can't be read, the answer is `enterprise_unavailable`, and a
+  `person.rename` in an enterprise answers `person_store_unavailable`. Params that can't be
+  read are refused before a missing enterprise is. A refused leave says that
+  nothing happened, which is said of the leave: that it was asked is recorded. A
+  join, a leave or an admin's change whose answer was lost says that it may have
+  happened. When it isn't known whether an organization rule was saved, open
+  visits are checked again.
 - Everything else answers as before, with the same codes.
 
 ## Adversarial review

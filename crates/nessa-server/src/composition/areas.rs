@@ -1,19 +1,21 @@
 use std::sync::Arc;
 
-use async_trait::async_trait;
 use nessa_auth::application::group_admin::OwnerWorkStores;
-use nessa_conversation::application::{AccessAction, PermissionRuleCatalog};
+use nessa_auth::application::org_publication::OrganizationRegistry;
 use nessa_gateway::live_docs::DocHub;
-use nessa_gateway::product::{ChatAccess, ProductRouteState};
-use nessa_gateway_frame::{Caller, Routes};
-use nessa_gateway_people::{GroupsArea, OwnersArea, PeopleArea, Roster, WhoReaches};
-use nessa_gateway_sessions::{ChatDoor, Opened, SessionsArea, Shut};
-use nessa_session_view::domain::ConversationId;
+use nessa_gateway::product::visitor::VisitorRuntime;
+use nessa_gateway::product::ProductRouteState;
+use nessa_gateway_frame::Routes;
+use nessa_gateway_people::{
+    EnterpriseArea, GroupsArea, OrgPolicyArea, OwnersArea, PeopleArea, Roster, RuleFollower,
+    WhoReaches,
+};
 
 pub(super) fn people(
     product: &ProductRouteState,
     owned_work: OwnerWorkStores,
     roster: Option<Roster>,
+    registry: Arc<dyn OrganizationRegistry>,
 ) -> Option<Routes> {
     let groups = product.accounts.groups.clone()?;
     let people = product.accounts.people.clone()?;
@@ -32,7 +34,19 @@ pub(super) fn people(
         roster,
         clock: product.clock.clone(),
     };
-    Some(groups.routes().join(owners.routes()).join(people.routes()))
+    let enterprise = EnterpriseArea {
+        linked: product.accounts.enterprise.clone(),
+        access: product.access.clone(),
+        clock: product.clock.clone(),
+    };
+    let org_policy = OrgPolicyArea {
+        registry,
+        linked: product.accounts.enterprise.clone(),
+        follower: Arc::new(Visitors(product.accounts.visitor.clone())),
+        clock: product.clock.clone(),
+    };
+    let own = groups.routes().join(owners.routes()).join(people.routes());
+    Some(own.join(enterprise.routes()).join(org_policy.routes()))
 }
 
 struct LiveDocuments(Option<DocHub>);
@@ -45,40 +59,12 @@ impl WhoReaches for LiveDocuments {
     }
 }
 
-pub(super) fn sessions(product: &ProductRouteState) -> Routes {
-    let conversation = &product.conversation;
-    SessionsArea {
-        door: Arc::new(Door(ChatAccess::over(product.clone()))),
-        service: conversation.service.as_deref().cloned(),
-        rules: conversation
-            .permission_rules
-            .clone()
-            .map(|rules| rules as Arc<dyn PermissionRuleCatalog>),
-        access: product.access.clone(),
-        clock: product.clock.clone(),
-    }
-    .routes()
-}
+struct Visitors(Option<Arc<VisitorRuntime>>);
 
-struct Door(ChatAccess);
-
-#[async_trait]
-impl ChatDoor for Door {
-    async fn open(
-        &self,
-        method: &'static str,
-        caller: &Caller,
-        chat: ConversationId,
-        request_id: String,
-        when_deleted: AccessAction,
-    ) -> Result<Opened, Shut> {
-        match self
-            .0
-            .open(method, caller, &chat, request_id, when_deleted)
-            .await
-        {
-            Ok(acting) => Ok(Opened { chat, acting }),
-            Err(code) => Err(Shut::told(code)),
+impl RuleFollower for Visitors {
+    fn rule_changed(&self) {
+        if let Some(visitors) = &self.0 {
+            visitors.roster.wake_sweep();
         }
     }
 }

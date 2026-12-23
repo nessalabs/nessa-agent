@@ -7,8 +7,8 @@ use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::dto::CredentialTransitionDto;
 use nessa_auth::application::origin::CredentialOrigin;
 use nessa_auth::application::ports::{
-    AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier, PersonStanding,
-    PortFuture, VerifiedCredential,
+    AccessError, AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier,
+    PersonStanding, PortFuture, VerifiedCredential,
 };
 use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
 use nessa_auth::domain::{
@@ -27,7 +27,7 @@ const NOW: u64 = 100;
 const GATEWAY: &str = "gateway";
 
 pub fn person(principal: &str, organization: &str) -> AuthenticatedSession {
-    let standing = SignedIn(standing(principal, organization, MembershipRole::Admin));
+    let standing = SignedIn::now(principal, organization, MembershipRole::Admin);
     AuthenticateSession {
         policy: &CedarPolicyEvaluator::new().expect("the shipped policies load"),
         verifier: &standing,
@@ -51,7 +51,7 @@ pub fn owner(session: AuthenticatedSession) -> Caller {
     Caller::new(session, AdmittedAs::Owner, "frame".to_owned())
 }
 
-pub fn standing(principal: &str, organization: &str, role: MembershipRole) -> AccessSnapshot {
+fn snapshot(principal: &str, organization: &str, role: MembershipRole) -> AccessSnapshot {
     let principal = PrincipalId::new(principal).expect("a principal id");
     let organization = OrganizationId::new(organization).expect("an organization id");
     let credential = Credential::new(
@@ -91,7 +91,17 @@ pub fn standing(principal: &str, organization: &str, role: MembershipRole) -> Ac
     }
 }
 
-struct SignedIn(AccessSnapshot);
+pub struct SignedIn(Result<AccessSnapshot, AccessError>);
+
+impl SignedIn {
+    pub fn now(principal: &str, organization: &str, role: MembershipRole) -> Self {
+        Self(Ok(snapshot(principal, organization, role)))
+    }
+
+    pub fn unreadable(error: AccessError) -> Self {
+        Self(Err(error))
+    }
+}
 
 impl CredentialVerifier for SignedIn {
     fn verify<'a>(
@@ -99,10 +109,9 @@ impl CredentialVerifier for SignedIn {
         _: &'a CredentialEvidence,
         _: &'a AudienceId,
     ) -> PortFuture<'a, VerifiedCredential> {
-        let credential_id = self.0.credential.id().clone();
         Box::pin(async move {
             Ok(VerifiedCredential {
-                credential_id,
+                credential_id: self.0.clone()?.credential.id().clone(),
                 expires_at: None,
             })
         })
@@ -111,7 +120,7 @@ impl CredentialVerifier for SignedIn {
 
 impl AccessReader for SignedIn {
     fn read<'a>(&'a self, _: &'a CredentialId) -> PortFuture<'a, AccessSnapshot> {
-        Box::pin(async move { Ok(self.0.clone()) })
+        Box::pin(async move { self.0.clone() })
     }
 }
 

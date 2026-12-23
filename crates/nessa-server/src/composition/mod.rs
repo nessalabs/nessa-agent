@@ -35,6 +35,7 @@ mod restore_command;
 mod restore_planning;
 mod root;
 mod serving_restore;
+mod sessions_area;
 mod stress_restore;
 
 pub use backup_verification::run_backup_verifier;

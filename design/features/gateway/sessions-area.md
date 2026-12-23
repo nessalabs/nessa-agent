@@ -98,7 +98,7 @@ use a temporary folder where the real store needs one.
   the owner's, so it refuses whoever came in through a grant or a share. The
   first method a share may use brings that part with it. A live chat is
   asked for as `Act` whatever the handler named, a deleted one as what it named.
-  `composition/areas.rs` in nessa-server puts the area together. A gateway
+  `composition/sessions_area.rs` in nessa-server puts the area together. A gateway
   without conversations gets the same area over `NoConversations`.
 - The other chat methods are still arms of `product/conversation.rs`. They move
   here group by group.
