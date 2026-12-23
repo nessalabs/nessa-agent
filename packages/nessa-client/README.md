@@ -64,9 +64,8 @@ client.close()
 - When the connection is lost, a call that is safe to repeat is repeated by
   itself, with the same request ID. A change that is not fails with `"unknown"`.
 - A call waits for the connection's `requestTimeoutMs`, or longer when its method
-  needs it. `timeoutMs` replaces both. Pass
-  `timeoutMs: conversationWorkspaceTimeoutMs` to `sessions.send` when the session's
-  workspace may have to start first.
+  needs it. `timeoutMs` replaces both. `sessions.send` waits long enough for a
+  workspace to start first; pass a shorter `timeoutMs` when none has to.
 - `client.connectionState`, `onConnectionStateChange`, `onClose` and `close` are
   about the connection.
 - `client.files` has what travels as bytes. `upload` sends a file with the ticket

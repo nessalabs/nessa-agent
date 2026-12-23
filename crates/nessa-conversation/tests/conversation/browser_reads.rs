@@ -2,6 +2,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
+use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
+use nessa_agent_ports::agent_execution::permissions::{
+    IdlePermissionRules, PermissionCaller, PermissionRules, RememberRequest,
+};
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_browser_contracts::{
@@ -11,11 +16,6 @@ use nessa_browser_contracts::{
     ShotWire, TabId, WireRead, MAX_SCREENSHOT_BYTES, MAX_SCREENSHOT_LONG_EDGE_PX,
 };
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::permissions::{
-    IdlePermissionRules, PermissionCaller, PermissionRules, RememberRequest,
-};
-use nessa_sdk::domain::agent_execution::executions::ExecutionId;
-use nessa_sdk::domain::agent_execution::permissions::PermissionEffect;
 use serde_json::json;
 
 use super::{
@@ -448,7 +448,7 @@ impl BrowserReadReview for Person<'_> {
 
 fn by() -> CardAnswerer {
     CardAnswerer {
-        by: nessa_sdk::application::agent_execution::permissions::ActionContext::new(
+        by: nessa_agent_ports::agent_execution::permissions::ActionContext::new(
             "owner", "surface", "answer-1",
         )
         .unwrap(),
@@ -458,7 +458,7 @@ fn by() -> CardAnswerer {
 
 fn peer() -> CardAnswerer {
     CardAnswerer {
-        by: nessa_sdk::application::agent_execution::permissions::ActionContext::new(
+        by: nessa_agent_ports::agent_execution::permissions::ActionContext::new(
             "peer", "surface", "answer-2",
         )
         .unwrap(),
@@ -929,7 +929,7 @@ async fn spec_bread_005_remembered_site_only() {
             tool: "browser_read",
             site: Some("wiki.corp.example"),
             effect: PermissionEffect::Allow,
-            granted_by: &nessa_sdk::application::agent_execution::permissions::ActionContext::new(
+            granted_by: &nessa_agent_ports::agent_execution::permissions::ActionContext::new(
                 "owner", "surface", "request",
             )
             .unwrap(),

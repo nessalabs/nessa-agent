@@ -54,12 +54,10 @@ pub type PassiveReadAuthorities = (
     Arc<dyn ShareGrants>,
 );
 
-/// The process's one wall timeline, the one every agent's `dueAtMs` is
-/// promised on (`nessa_sdk::infrastructure::clock::process_unix_ms`).
 struct ProcessTimeline;
 impl Clock for ProcessTimeline {
     fn unix_milliseconds(&self) -> u64 {
-        nessa_sdk::infrastructure::clock::process_unix_ms()
+        nessa_agent_ports::clock::process_unix_ms()
     }
 }
 
@@ -354,17 +352,7 @@ pub struct AccountRoutes {
     pub visitor: Option<Arc<super::visitor::VisitorRuntime>>,
 }
 
-pub trait GatewayProver: Send + Sync {
-    fn prove(
-        &self,
-        organization: &nessa_auth::domain::OrganizationId,
-        person: &nessa_auth::domain::PrincipalId,
-        proved_at_ms: u64,
-    ) -> Option<[u8; 64]>;
-}
-
 pub struct GuestRoutes {
-    pub prover: Arc<dyn GatewayProver>,
     pub roster: Arc<nessa_auth::adapters::guest_roster::GuestRoster>,
     pub this_gateway: nessa_auth::domain::pairing::DeviceKey,
     pub organization: nessa_auth::domain::OrganizationId,
@@ -429,6 +417,11 @@ pub struct ProductDependencies {
     pub agent_probe: Arc<dyn AgentProbe>,
 }
 
+fn name_of(stores: uuid::Uuid) -> nessa_gateway_follows::GatewayName {
+    nessa_gateway_follows::GatewayName::new(stores.simple().to_string())
+        .expect("an id has letters and digits")
+}
+
 impl ProductRouteState {
     /// Begin host cleanup: every authenticated socket closes
     /// `temporary_unavailable` ([`Self::closed`]).
@@ -469,10 +462,7 @@ impl ProductRouteState {
             runs: Runs::default(),
             areas: Arc::new(super::areas::none_set_up()),
             admission: Admission::new(limits),
-            follow_name: Arc::new(
-                nessa_gateway_follows::GatewayName::new(uuid::Uuid::new_v4().simple().to_string())
-                    .expect("a random name has letters and digits"),
-            ),
+            follow_name: Arc::new(name_of(uuid::Uuid::new_v4())),
             closing: Arc::new(tokio::sync::watch::Sender::new(false)),
             drains: Arc::new(tokio::sync::Mutex::new(())),
             gateway: Resource::new(gateway_organization_id, gateway_id),
@@ -904,6 +894,11 @@ impl ProductRouteState {
         journal: Arc<dyn nessa_auth::application::session::SessionJournal>,
     ) -> Self {
         self.accounts.sessions = Some(journal);
+        self
+    }
+
+    pub fn with_store_incarnation(mut self, store: nessa_deployment::StoreIncarnation) -> Self {
+        self.follow_name = Arc::new(name_of(uuid::Uuid::from_bytes(*store.as_bytes())));
         self
     }
 

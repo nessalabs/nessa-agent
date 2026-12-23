@@ -5,8 +5,8 @@
 //! a relay reads its session token from its environment, never its arguments.
 #![cfg(unix)]
 
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::infrastructure::{
+use nessa_sdk::sessions::SessionId;
+use nessa_sdk::{
     acp::sessions::{StandInGrant, StandInGrants, StdioMcpServer},
     clock::RuntimeClock,
     mcp::{McpServerLaunch, McpServers, MCP_SESSION_VARIABLE},

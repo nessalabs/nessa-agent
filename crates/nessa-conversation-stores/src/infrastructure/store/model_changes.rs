@@ -10,13 +10,13 @@ use crate::application::{
 };
 use crate::application::{ModelRecovery, SelectionRecord};
 use crate::domain::Conversation;
+use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::selection::Cause;
 use nessa_conversation_core::ConversationId;
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use nessa_local_database::OpenError;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::view::ConversationModelChangeEffect;
 use nessa_types::agents::AgentId;

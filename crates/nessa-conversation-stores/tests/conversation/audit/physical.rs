@@ -1,8 +1,8 @@
 use super::{finished, DurableExecutionAudit, ExecutionAudit, ExecutionOutcome, TestClock};
 use crate::infrastructure::ExecutionAuditFileWriter;
 use futures_util::FutureExt;
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_auth::application::ports::Clock;
-use nessa_sdk::application::agent_execution::agents::AgentError;
 use serde_json::Value;
 use std::{
     fs,
@@ -452,14 +452,14 @@ fn malformed_oversized_or_duplicate_decline_receipts_are_never_replaced() {
 
 fn prepared_cancellation(
     actor: &str,
-) -> nessa_sdk::application::agent_execution::executions::ExecutionAuditRecord {
-    use nessa_sdk::application::agent_execution::{
-        executions::{ExecutionAuditRecord, QueueSettlementRecord},
-        permissions::ActionContext,
-    };
-    use nessa_sdk::domain::agent_execution::{
+) -> nessa_agent_ports::agent_execution::executions::ExecutionAuditRecord {
+    use nessa_agent_domain::agent_execution::{
         executions::{ExecutionId, InvocationKind, SchedulingCause},
         sessions::SessionId,
+    };
+    use nessa_agent_ports::agent_execution::{
+        executions::{ExecutionAuditRecord, QueueSettlementRecord},
+        permissions::ActionContext,
     };
     ExecutionAuditRecord::QueueSettled(
         QueueSettlementRecord::cancelled(

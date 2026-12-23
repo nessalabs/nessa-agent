@@ -31,15 +31,15 @@
 //! answering the saved mode alone.
 use super::LiveConversation;
 use crate::application::ConversationError;
-use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::agents::AgentError;
-use nessa_sdk::application::agent_execution::permissions::{
+use nessa_agent_domain::agent_execution::permissions::{
+    PendingReview, PermissionEffect, PermissionOption, PermissionOptionId,
+};
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::permissions::{
     is_remember_option, ActionContext, ApprovalAttribution, ApprovalBasis, ApprovalModeSnapshot,
     PermissionAnswer,
 };
-use nessa_sdk::domain::agent_execution::permissions::{
-    PendingReview, PermissionEffect, PermissionOption, PermissionOptionId,
-};
+use nessa_conversation_core::ConversationId;
 
 /// The mode name an answer made by raising to Full is recorded under.
 const FULL_ACCESS: &str = "full";
@@ -182,10 +182,10 @@ async fn allow_reviews(
 #[cfg(test)]
 mod tests {
     use super::once_allow;
-    use nessa_sdk::application::agent_execution::permissions::REMEMBER_ALLOW;
-    use nessa_sdk::domain::agent_execution::permissions::{
+    use nessa_agent_domain::agent_execution::permissions::{
         PermissionDecision, PermissionEffect, PermissionOption, PermissionOptionId, PermissionScope,
     };
+    use nessa_agent_ports::agent_execution::permissions::REMEMBER_ALLOW;
 
     fn option(id: &str, effect: PermissionEffect) -> PermissionOption {
         PermissionOption::new(

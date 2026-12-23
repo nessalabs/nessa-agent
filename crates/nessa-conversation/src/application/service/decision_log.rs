@@ -1,11 +1,11 @@
 use std::collections::{BTreeMap, HashMap};
 
+use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::decision_explain::{cut_utf8_prefix, day_bucket_start, DAY_MS};
 use nessa_conversation_core::decision_helper::MAX_DECISION_CHANGE_BYTES;
 use nessa_conversation_core::project_rules::{RuleState, MAX_OVERVIEW_GUESSES};
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::domain::agent_execution::executions::Initiator;
 use nessa_session_view::view::{
     is_interaction_key, AssumptionBasis, DecisionActor, OwnerAsk, OwnerDecisionOutcome,
     MAX_DECISION_ANSWER_BYTES,

@@ -24,6 +24,7 @@
 //! ```
 use std::sync::Arc;
 
+use super::refusals::{chat_refused, nothing_done};
 use super::{
     conversation::{caller, conversation_id},
     socket::{admit_grant, failure, failure_with_details, success},
@@ -40,6 +41,10 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::{ShareAccess, ToolChoice, ToolPolicy, ToolPreset, ToolRules};
 use crate::webhooks::application::{AdmitDelivery, ShareWebhookConversation};
+use nessa_agent_domain::agent_execution::{
+    executions::{ExecutionId, GrantInitiator, Initiation},
+    permissions::PermissionId,
+};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{CredentialId, PrincipalId};
 use nessa_protocol::product::generated::{
@@ -50,10 +55,6 @@ use nessa_protocol::product::generated::{
 };
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
-use nessa_sdk::domain::agent_execution::{
-    executions::{ExecutionId, GrantInitiator, Initiation},
-    permissions::PermissionId,
-};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::read_scope::ReadRefusal;
 use nessa_types::permissions::WORK;
@@ -766,14 +767,14 @@ pub(super) async fn dispatch_share(
     frame: RequestFrame,
 ) -> OutgoingMessage {
     let Some((receivers, conversations, grants)) = state.reads.passive_read.as_ref() else {
-        return failure(
+        return nothing_done(
             &frame.id,
             ConversationErrorCode::ConversationsNotConfigured.as_str(),
         );
     };
     let policy = match access_policy(state) {
         Ok(policy) => policy,
-        Err(code) => return failure(&frame.id, code),
+        Err(code) => return nothing_done(&frame.id, code),
     };
     let shares = ShareConversation {
         conversations: conversations.as_ref(),
@@ -791,10 +792,10 @@ pub(super) async fn dispatch_share(
         Ok(None) => {}
         Ok(Some(binding)) => {
             if let Err(code) = paired_share(state, session, &binding, &frame).await {
-                return failure(&frame.id, code);
+                return nothing_done(&frame.id, code);
             }
         }
-        Err(code) => return failure(&frame.id, code),
+        Err(code) => return nothing_done(&frame.id, code),
     }
     let now = state.clock.unix_milliseconds();
     let result: Result<OutgoingMessage, ConversationError> = async {
@@ -997,13 +998,16 @@ pub(super) async fn dispatch_share(
         }
     }
     .await;
-    result.unwrap_or_else(|error| match &error {
-        ConversationError::CapabilitiesRefused { policies } => failure_with_details(
-            &frame.id,
-            error_code(&error).as_str(),
-            serde_json::json!({ "policies": policies }),
-        ),
-        _ => failure(&frame.id, error_code(&error).as_str()),
+    result.unwrap_or_else(|error| {
+        let response = match &error {
+            ConversationError::CapabilitiesRefused { policies } => failure_with_details(
+                &frame.id,
+                error_code(&error).as_str(),
+                serde_json::json!({ "policies": policies }),
+            ),
+            _ => failure(&frame.id, error_code(&error).as_str()),
+        };
+        chat_refused(&frame.method, &error, response)
     })
 }
 

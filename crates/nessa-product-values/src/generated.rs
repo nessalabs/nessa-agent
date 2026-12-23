@@ -1,7 +1,15 @@
 //! Generated from protocol/product/manifest.json, method-facts.json and v1.json. Do not edit.
+use std::time::Duration;
+
 use serde_json::{json, Value};
 
 use crate::ErrorCode;
+
+/// How long the gateway may work on a call to a method that names no limit.
+pub const ORDINARY_TIME_LIMIT: Duration = Duration::from_millis(25000);
+
+/// How much longer than the gateway a client waits, for the way there and back.
+pub const TRAVEL_TIME: Duration = Duration::from_millis(5000);
 
 /// An admission lane: the capacity a method waits in on the gateway. Each has
 /// its own, so a burst of one kind of request never takes another lane's place.

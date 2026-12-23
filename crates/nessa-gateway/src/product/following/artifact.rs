@@ -2,12 +2,12 @@ use super::access::request_turn;
 use crate::conversation::application::{error_code, ArtifactIndexEntry, ConversationService};
 use crate::product::{conversation::caller, state::ProductRouteState};
 use async_trait::async_trait;
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Refusal, Then, Woken};
 use nessa_product_values::SharedRefusal;
 use nessa_protocol::product::generated::{product_method, ArtifactFollowed, FOLLOW_ASK_AGAIN_MS};
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use std::{sync::Arc, time::Duration};
 use tokio::sync::watch;
 

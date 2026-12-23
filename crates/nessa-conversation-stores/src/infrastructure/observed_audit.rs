@@ -20,21 +20,19 @@ use super::execution_facts::{
     launched, question_answered, question_not_shown, queue_reordered, untested_version,
 };
 use crate::for_stores::{turn_ended, turn_point, turn_resumed};
-use nessa_auth::application::ports::Clock;
-use nessa_sdk::{
-    application::agent_execution::{
-        agents::AgentFuture,
-        executions::{
-            AttachmentAuditCause, AttachmentAuditStage, ExecutionAudit, ExecutionAuditRecord,
-            TurnResumption,
-        },
-    },
-    domain::agent_execution::{
-        executions::{ExecutionId, ExecutionOutcome, InvocationStage},
-        permissions::PermissionCancellationReasonView,
-        sessions::AttachmentCause,
+use nessa_agent_domain::agent_execution::{
+    executions::{ExecutionId, ExecutionOutcome, InvocationStage},
+    permissions::PermissionCancellationReasonView,
+    sessions::AttachmentCause,
+};
+use nessa_agent_ports::agent_execution::{
+    agents::AgentFuture,
+    executions::{
+        AttachmentAuditCause, AttachmentAuditStage, ExecutionAudit, ExecutionAuditRecord,
+        TurnResumption,
     },
 };
+use nessa_auth::application::ports::Clock;
 use nessa_telemetry::{Event, Fact, Run, Telemetry};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};

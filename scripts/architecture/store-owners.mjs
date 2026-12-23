@@ -42,13 +42,15 @@ export const STORE_OWNERS = [
   {
     fact: "a new store incarnation",
     pattern:
-      /\b(?:write_)?fresh_incarnation\(|(?<!\bfn\s+)\badopt_restore\(|(?<!\b(?:WHERE|AND|OR|ON)\s+(?:\w+\.)?)\bstore_incarnation\s*=(?!=)|\bstore_incarnation\s+uuid\b/,
+      /\b(?:write_fresh|fresh|forget)_incarnation\(|(?<!\bfn\s+)\badopt_restore\(|(?<!\b(?:WHERE|AND|OR|ON)\s+(?:\w+\.)?)\bstore_incarnation\s*=(?!=)|\bstore_incarnation\s+uuid\b/,
     owners: [
       "crates/nessa-deployment/src/infrastructure/incarnation.rs",
       "crates/nessa-deployment/src/infrastructure/memory_lease.rs",
       "crates/nessa-postgres/src/lease.rs",
       "crates/nessa-gateway/src/env/namespace_lock.rs",
+      "crates/nessa-gateway/src/host_install/infrastructure/files.rs",
       "crates/nessa-server/src/composition/restore_command.rs",
+      "crates/nessa-server/src/composition/serving_restore.rs",
       "crates/nessa-server/src/composition/deployment_restore.rs",
     ],
   },

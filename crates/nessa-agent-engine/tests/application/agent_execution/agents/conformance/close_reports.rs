@@ -22,9 +22,13 @@ async fn close_reports_preserve_actual_resources_and_independent_failures_in_bot
                     .with_completion_failure(Some(AgentError::CleanupUncertain));
                 *backend.cleanup.lock().unwrap() = expected.clone();
                 let reported = if suspend {
-                    bounded(agent.suspend_report(close_action())).await.unwrap()
+                    bounded(agent.close_report(Close::ForRestart, close_action()))
+                        .await
+                        .unwrap()
                 } else {
-                    bounded(agent.close_report(close_action())).await.unwrap()
+                    bounded(agent.close_report(Close::Now, close_action()))
+                        .await
+                        .unwrap()
                 };
                 assert_eq!(reported.cleanup(), &expected);
                 assert_eq!(reported.scheduling(), &Ok(()));
@@ -32,7 +36,9 @@ async fn close_reports_preserve_actual_resources_and_independent_failures_in_bot
                 assert_eq!(backend.shutdowns.lock().unwrap().len(), 1);
                 *backend.cleanup.lock().unwrap() =
                     CleanupReport::confirmed(CloseOutcome { forced });
-                let _ = bounded(agent.close_report(close_action())).await.unwrap();
+                let _ = bounded(agent.close_report(Close::Now, close_action()))
+                    .await
+                    .unwrap();
             }
         }
     }
@@ -44,14 +50,14 @@ async fn report_and_result_callers_join_the_same_confirmed_close_owner() {
         let (agent, backend, _) = workflow().await;
         let reported = if suspend {
             let (report, result) = tokio::join!(
-                agent.suspend_report(close_action()),
+                agent.close_report(Close::ForRestart, close_action()),
                 agent.suspend(close_action())
             );
             assert_eq!(result, Ok(CloseOutcome { forced: false }));
             report.unwrap()
         } else {
             let (report, result) = tokio::join!(
-                agent.close_report(close_action()),
+                agent.close_report(Close::Now, close_action()),
                 agent.close(close_action())
             );
             assert_eq!(result, Ok(CloseOutcome { forced: false }));

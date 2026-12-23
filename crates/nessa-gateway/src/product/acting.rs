@@ -1,6 +1,6 @@
+use nessa_agent_domain::agent_execution::executions::SharedInitiator;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::PrincipalId;
-use nessa_sdk::domain::agent_execution::executions::SharedInitiator;
 use nessa_session_view::domain::ConversationId;
 
 use super::state::ProductRouteState;

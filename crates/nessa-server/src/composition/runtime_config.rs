@@ -473,7 +473,7 @@ pub(super) async fn remove_catalog_key(namespace: &Path) -> Result<(), RunError>
                 without_catalog_key(bytes).is_some_and(|bytes| RuntimeConfig::parse(&bytes).is_ok())
             }),
         },
-        std::sync::Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        std::sync::Arc::new(nessa_sdk::clock::RuntimeClock::new()),
     );
     let failed = |error| invalid(format!("config.json: {error:?}"));
     let _lock = config.lock().await.map_err(failed)?;

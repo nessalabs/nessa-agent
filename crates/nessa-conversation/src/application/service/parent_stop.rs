@@ -17,18 +17,20 @@ use super::{
     ConversationService, LiveConversation,
 };
 use crate::timer::clock;
-use nessa_auth::domain::PrincipalId;
-use nessa_sdk::application::agent_execution::agents::{owed_turn_ids, OwedTurn};
-use nessa_sdk::application::agent_execution::commands::{
-    CreationStorage, CreationStorageError, CreationTaskFault, MutationBinding, MutationCoordinator,
-    MutationFailure, MutationOperation, MutationOutcome, MutationPlan, MutationReceipt,
-    MutationStage, MutationTarget,
-};
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::application::agent_execution::sessions::StorageError;
-use nessa_sdk::domain::agent_execution::subagents::{
+use nessa_agent_domain::agent_execution::subagents::{
     LifetimeState, OwnershipSnapshot, MAX_READ_PAGE,
 };
+use nessa_agent_engine::agent_execution::agents::OwedTurn;
+use nessa_agent_engine::agent_execution::commands::MutationCoordinator;
+use nessa_agent_ports::agent_execution::agents::owed_turn_ids;
+use nessa_agent_ports::agent_execution::commands::{
+    CreationStorage, CreationStorageError, CreationTaskFault, MutationBinding, MutationFailure,
+    MutationOperation, MutationOutcome, MutationPlan, MutationReceipt, MutationStage,
+    MutationTarget,
+};
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::sessions::StorageError;
+use nessa_auth::domain::PrincipalId;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -192,7 +194,12 @@ impl ConversationService {
                 }
             }
             if let Some(error) = failure {
-                return Err(error);
+                return Err(match error {
+                    MutationFailure::Target(error) => {
+                        MutationFailure::Target(error.after_it_began())
+                    }
+                    error => error,
+                });
             }
             root_result.ok_or_else(unavailable)
         })

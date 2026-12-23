@@ -13,7 +13,7 @@ use nessa_auth::adapters::local::LocalCredentialStore;
 use nessa_auth::domain::{AudienceId, OrganizationId, PrincipalId};
 use nessa_installed_apps::application::{reason, AppsError, InstalledApps};
 use nessa_installed_apps::records::RecordsError;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
+use nessa_sdk::sessions::SessionId;
 use nessa_session_view::domain::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::AppRight;
@@ -23,8 +23,7 @@ use std::sync::{Arc, OnceLock};
 use tokio::sync::watch;
 
 const SERVER_NAME: &str = "nessa-records";
-const MAX_RESULT_BYTES: usize =
-    nessa_sdk::domain::agent_execution::tools::MAX_STRUCTURED_RESULT_BYTES;
+const MAX_RESULT_BYTES: usize = nessa_sdk::tools::MAX_STRUCTURED_RESULT_BYTES;
 const LIST: &str = "list_records";
 const READ: &str = "read_record";
 const WRITE: &str = "write_record";

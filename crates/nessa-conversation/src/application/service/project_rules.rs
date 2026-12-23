@@ -1,5 +1,8 @@
 use std::sync::Arc;
 
+use nessa_agent_domain::agent_execution::executions::Initiator;
+use nessa_agent_domain::agent_execution::prompts::ProjectRuleContext;
+use nessa_agent_ports::agent_execution::sessions::NoteDelivery;
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_conversation_core::decision_explain::cut_utf8_prefix;
 use nessa_conversation_core::project_rules::{
@@ -9,9 +12,6 @@ use nessa_conversation_core::project_rules::{
     MAX_RULE_TEXT_BYTES,
 };
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::sessions::NoteDelivery;
-use nessa_sdk::domain::agent_execution::executions::Initiator;
-use nessa_sdk::domain::agent_execution::prompts::ProjectRuleContext;
 use nessa_session_view::domain::{ConversationSummary, SettledAsk};
 use nessa_session_view::view::{
     is_interaction_key, AssumptionBasis, AutoPick, DecisionActor, OwnerAsk, OwnerAskChoice,

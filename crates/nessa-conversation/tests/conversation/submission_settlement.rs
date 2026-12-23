@@ -26,6 +26,7 @@ fn only_a_dispatch_counts_as_taken_and_a_spent_or_conflicting_request_is_read_fr
         ConversationError::Deleted,
         ConversationError::Revoked,
         ConversationError::RevokedAfterSave,
+        ConversationError::AfterItBegan(Box::new(ConversationError::Deleted)),
     ] {
         assert_eq!(
             settled_by_answer(&failed(gone), false),

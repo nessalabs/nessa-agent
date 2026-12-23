@@ -9,12 +9,13 @@ use std::time::UNIX_EPOCH;
 
 use nessa_gateway::env::{MissingNamespace, NamespaceLock, NamespaceLockError};
 use nessa_local_storage::create_directory;
+use nessa_telemetry::{Fact, Run};
 
 use super::backup_output::print;
 use super::serving_restore::{
     deletion_fenced, exclude_deleted_streams, install_serving_stores_audited,
     merge_published_session, namespace_is_restore_root, remove_imported_stream, serving_has_stream,
-    serving_namespace_is_foreign,
+    serving_namespace_is_foreign, Merged,
 };
 use crate::conversation::application::{ConversationError, OpenPreparation};
 use crate::core::RunError;
@@ -711,25 +712,80 @@ impl GatewayDeferredOpen {
 
 impl DeferredConversationOpen for GatewayDeferredOpen {
     fn open(&self, conversation_id: &str) -> Result<(), DeferredOpenFailure> {
-        match self.step(conversation_id) {
+        let fetched = match self.step(conversation_id) {
             DeferredStep::Nothing => return Ok(()),
-            DeferredStep::Unknown => return Err(DeferredOpenFailure::Unavailable),
+            DeferredStep::Unknown => Err(NotFetched::unavailable("deletions_unreadable")),
             DeferredStep::RemoveImported => {
                 remove_imported_stream(&self.namespace, conversation_id)
                     .map_err(|_| DeferredOpenFailure::Unavailable)?;
                 return Ok(());
             }
-            DeferredStep::Fetch => {}
+            DeferredStep::Fetch => self.fetch(conversation_id),
+        };
+        match fetched {
+            Ok(Merged::Deleted) => Ok(()),
+            Ok(Merged::Kept) => {
+                Run::here().raise(
+                    Fact::new("backup.conversation_restored").id("conversation", conversation_id),
+                );
+                Ok(())
+            }
+            Err(NotFetched::NotDeferred) => Ok(()),
+            Err(NotFetched::Failed { open, failure }) => {
+                Run::here().raise(
+                    Fact::new("backup.conversation_not_restored")
+                        .id("conversation", conversation_id)
+                        .word("failure", failure),
+                );
+                Err(open)
+            }
         }
+    }
+}
+
+enum NotFetched {
+    NotDeferred,
+    Failed {
+        open: DeferredOpenFailure,
+        failure: &'static str,
+    },
+}
+
+impl NotFetched {
+    fn unavailable(failure: &'static str) -> Self {
+        Self::Failed {
+            open: DeferredOpenFailure::Unavailable,
+            failure,
+        }
+    }
+}
+
+impl From<RestoreFault> for NotFetched {
+    fn from(fault: RestoreFault) -> Self {
+        let open = match fault {
+            RestoreFault::NotDeferred => return Self::NotDeferred,
+            RestoreFault::SourceMissing => DeferredOpenFailure::SourceMissing,
+            RestoreFault::SourceChanged => DeferredOpenFailure::SourceChanged,
+            _ => DeferredOpenFailure::Unavailable,
+        };
+        Self::Failed {
+            open,
+            failure: fault.cause(),
+        }
+    }
+}
+
+impl GatewayDeferredOpen {
+    fn fetch(&self, conversation_id: &str) -> Result<Merged, NotFetched> {
         let audit = FileRestoreAudit::open(&self.binding.audit, WallClock)
-            .map_err(|_| DeferredOpenFailure::Unavailable)?;
+            .map_err(|_| NotFetched::unavailable("audit"))?;
         let held: Box<dyn nessa_backup::application::DeferredSessionSource> =
             match &self.binding.source {
                 Some(path) if path.is_file() => Box::new(SqliteDeferredSource::new(path)),
                 _ => Box::new(AbsentSessionSource),
             };
         let mut progress = Quiet;
-        match open_accepted_conversation(&mut AcceptedFetch {
+        open_accepted_conversation(&mut AcceptedFetch {
             live: &self.binding.live,
             conversation_id,
             facts: surface(),
@@ -739,18 +795,8 @@ impl DeferredConversationOpen for GatewayDeferredOpen {
             source: held.as_ref(),
             ids: &OsPublicationIds,
             progress: &mut progress,
-        }) {
-            Ok(_) => {
-                // The merge itself omits a conversation fenced while the bytes
-                // were copied. Exclusion is that commit, not a step after it.
-                merge_published_session(&self.namespace, &self.binding.live, conversation_id)
-                    .map_err(|_| DeferredOpenFailure::Unavailable)?;
-                Ok(())
-            }
-            Err(RestoreFault::NotDeferred) => Ok(()),
-            Err(RestoreFault::SourceMissing) => Err(DeferredOpenFailure::SourceMissing),
-            Err(RestoreFault::SourceChanged) => Err(DeferredOpenFailure::SourceChanged),
-            Err(_) => Err(DeferredOpenFailure::Unavailable),
-        }
+        })?;
+        merge_published_session(&self.namespace, &self.binding.live, conversation_id)
+            .map_err(|_| NotFetched::unavailable("not_merged"))
     }
 }

@@ -1,6 +1,7 @@
+use super::guest_bridge_route::bridge_admits;
 use super::session_journal::SocketJournal;
 use super::state::{ProductDependencies, ProductRouteState};
-use super::{guest_dial, org_link, second_right, shares};
+use super::{second_right, shares};
 use crate::agents::application::{AgentProbe, AgentProbeEvidence};
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::dto::CredentialTransitionDto;
@@ -222,7 +223,18 @@ async fn paired_device_is_denied_via_cedar_at_all_five_owner_surface_sites() {
         .map(|method| method.as_str())
         .filter(|name| {
             let enterprise = name.starts_with("enterprise.") && !anyone_signed_in.contains(name);
-            let others = ["directory.search", "directory.teams", "org.keys"];
+            let others = [
+                "directory.search",
+                "directory.teams",
+                "org.keys",
+                "org.link",
+                "org.unlink",
+                "org.linkStatus",
+                "org.gatewayProof",
+                "guest.key",
+                "guest.dial",
+                "guest.hangUp",
+            ];
             enterprise
                 || others.contains(name)
                 || name.starts_with("org.attest")
@@ -253,57 +265,22 @@ async fn paired_device_is_denied_via_cedar_at_all_five_owner_surface_sites() {
     assert_ne!(error_code(&owner_shares).as_deref(), Some("forbidden"));
     assert_ne!(error_code(&owner_shares).as_deref(), Some("unauthorized"));
 
-    let paired_org_link = org_link::dispatch(
-        &state,
-        &paired,
-        frame("org.linkStatus", serde_json::json!({})),
-    )
-    .await;
-    assert_eq!(error_code(&paired_org_link).as_deref(), Some("forbidden"));
-    let owner_org_link = org_link::dispatch(
-        &state,
-        &owner,
-        frame("org.linkStatus", serde_json::json!({})),
-    )
-    .await;
-    assert_ne!(error_code(&owner_org_link).as_deref(), Some("forbidden"));
-
-    let paired_dial = guest_dial::dispatch(
-        &state,
-        &paired,
-        ProductMethod::GuestKey,
-        frame("guest.key", serde_json::json!({})),
-    )
-    .await;
-    assert_eq!(error_code(&paired_dial).as_deref(), Some("forbidden"));
-    let owner_dial = guest_dial::dispatch(
-        &state,
-        &owner,
-        ProductMethod::GuestKey,
-        frame("guest.key", serde_json::json!({})),
-    )
-    .await;
-    assert_ne!(error_code(&owner_dial).as_deref(), Some("forbidden"));
-
     let paired_journal = SocketJournal::enter(&state, SessionKind::Person, paired.clone())
         .await
         .unwrap();
     assert_eq!(
-        guest_dial::bridge_admits(&state, &paired, &paired_journal).await,
+        bridge_admits(&state, &paired, &paired_journal).await,
         Err(SessionCloseReason::AuthorizationLost)
     );
     let owner_journal = SocketJournal::enter(&state, SessionKind::Person, owner.clone())
         .await
         .unwrap();
-    assert_eq!(
-        guest_dial::bridge_admits(&state, &owner, &owner_journal).await,
-        Ok(())
-    );
+    assert_eq!(bridge_admits(&state, &owner, &owner_journal).await, Ok(()));
     let unavail_journal = SocketJournal::enter(&state, SessionKind::Person, unavailable.clone())
         .await
         .unwrap();
     assert_eq!(
-        guest_dial::bridge_admits(&state, &unavailable, &unavail_journal).await,
+        bridge_admits(&state, &unavailable, &unavail_journal).await,
         Err(SessionCloseReason::TemporaryUnavailable)
     );
 }

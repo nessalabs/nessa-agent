@@ -1,50 +1,13 @@
 import { normalizedPath } from "./rust-boundaries.mjs"
-import { withoutRustComments } from "./without-comments.mjs"
+import {
+  withoutRustComments,
+  withoutRustCommentsAndStrings,
+} from "./without-comments.mjs"
 
-const MAY_NAME_IT = ["crates/nessa-acp/", "crates/nessa-sdk/", "crates/nessa-server/"]
-
-const ITS_MODULES = new Set(["acp", "harness_process", "workspace_paths"])
-
-function readPaths(tokens, at, before) {
-  if (tokens[at] === "{") {
-    const paths = []
-    at += 1
-    while (at < tokens.length && tokens[at] !== "}") {
-      if (tokens[at] === ",") {
-        at += 1
-        continue
-      }
-      const read = readPaths(tokens, at, before)
-      paths.push(...read.paths)
-      at = Math.max(read.at, at + 1)
-    }
-    return { paths, at: at + 1 }
-  }
-  const path = tokens[at] === "self" ? before : [...before, tokens[at]]
-  at += 1
-  if (tokens[at] === "::" && /^(?:[\w{*])/.test(tokens[at + 1] ?? ""))
-    return readPaths(tokens, at + 1, path)
-  if (tokens[at] === "as") at += 2
-  return { paths: [path], at }
-}
-
-function holdsTheAdapter([, layer, module]) {
-  if (layer === undefined || layer === "*") return true
-  if (layer !== "infrastructure") return false
-  return module === undefined || module === "*" || ITS_MODULES.has(module)
-}
+const MAY_NAME_IT = ["crates/nessa-acp/", "crates/nessa-sdk/"]
 
 function namesTheAdapter(source) {
-  const code = withoutRustComments(source)
-  if (!/\bnessa_(?:acp|sdk)\b/.test(code)) return false
-  const tokens = code.match(
-    /r(#*)"[\s\S]*?"\1|"(?:\\[\s\S]|[^"\\])*"|'(?:\\.[^']*|[^\\'])'|\w+|::|\S/g,
-  )
-  return tokens.some((token, at) => {
-    if (token === "nessa_acp") return true
-    if (token !== "nessa_sdk") return false
-    return readPaths(tokens, at, []).paths.some(holdsTheAdapter)
-  })
+  return /\bnessa_acp\b/.test(withoutRustCommentsAndStrings(source))
 }
 
 const REGISTRY = "crates/nessa-acp/src/vendors/mod.rs"
@@ -86,7 +49,7 @@ export function agentProgramViolations(path, source) {
   if (MAY_NAME_IT.some((crate) => file.startsWith(crate))) return []
   return namesTheAdapter(source)
     ? [
-        "only nessa-server wires the agent program adapter; ask a port for what you need from it, and import what you use from nessa_sdk::infrastructure by name (design/features/agents/agent-programs.md, PROGRAM-002)",
+        "only nessa-server wires the agent program adapter; ask a port in nessa_agent_ports for what you need from it (design/features/agents/agent-programs.md, PROGRAM-002)",
       ]
     : []
 }

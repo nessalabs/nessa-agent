@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
+use nessa_agent_domain::agent_execution::executions::{Initiation, Initiator};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_frame::{
     AdmittedAs, Allowed, End, Ends, Gate, How, NotAdmitted, Refusal, Routes, WayIn, Wire,
@@ -9,7 +10,6 @@ use nessa_gateway_frame::{
 use nessa_product_values::{ErrorCode, SharedRefusal};
 use nessa_protocol::product::methods;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
-use nessa_sdk::domain::agent_execution::executions::{Initiation, Initiator};
 use nessa_telemetry::Run;
 use serde_json::Value;
 use tracing::Instrument;
@@ -99,6 +99,18 @@ answered_by_areas! {
     ShareOffer
     ShareOfferRevoke
     ShareOffers
+    OrgLink
+    OrgUnlink
+    OrgLinkStatus
+    OrgGatewayProof
+    GuestKey
+    GuestDial
+    GuestHangUp
+    CredentialIssue
+    CredentialIssueWindow
+    CredentialList
+    CredentialRevoke
+    BrowserLoginCode
 }
 
 pub(super) use answered_by_an_area;

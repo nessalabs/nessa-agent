@@ -52,6 +52,8 @@ export function adapterPath(path, adapters = []) {
   return /\/(?:adapters|infrastructure)(?:\/|\.rs$)/.test(path)
 }
 
+const FRONT = "crates/nessa-sdk/src/lib.rs"
+
 const aliases = (adapters) =>
   adapters.map((root) => root.replace(/^crates\//, "").replaceAll("-", "_"))
 const vendorNames = (adapters) => [...VENDOR_CRATES, ...aliases(adapters)].join("|")
@@ -72,7 +74,7 @@ export function vendorPlacementViolations(path, source, adapters = []) {
   const violations = []
   if (!adapterPath(path, adapters)) {
     const masked = maskRustNonCode(source)
-    for (const match of masked.matchAll(vendorUse(adapters))) {
+    for (const match of masked.matchAll(vendorUse(path === FRONT ? [] : adapters))) {
       const name = match[1] ?? match[2] ?? match[3]
       violations.push({
         path,

@@ -3,6 +3,7 @@ use super::{
     state::ProductRouteState,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
+use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_attachments::application::{
     AttachmentCaller, BeginError, BeginOutcome, BeginUpload, HeldReadError, UploadError,
     UploadRejection,
@@ -16,7 +17,6 @@ use nessa_protocol::product::generated::{
 };
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use nessa_session_view::domain::ConversationId;
 
 pub(super) async fn dispatch(
@@ -319,10 +319,10 @@ async fn read_published(
         return not_held();
     };
     let file =
-        nessa_sdk::domain::common::value_objects::MediaType::parse(stored.media_type().as_str())
+        nessa_agent_domain::common::value_objects::MediaType::parse(stored.media_type().as_str())
             .ok()
             .and_then(|media_type| {
-                nessa_sdk::application::agent_execution::sessions::PublishedFile::new(
+                nessa_agent_ports::agent_execution::sessions::PublishedFile::new(
                     stored.digest(),
                     media_type,
                     stored.size(),

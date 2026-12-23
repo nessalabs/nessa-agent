@@ -17,12 +17,12 @@ use crate::{
         ProviderSessionLink, ShareAccess, ToolPolicy, ToolPreset, ToolRules,
     },
 };
+use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::{OrganizationId, PrincipalId, MAX_IDENTIFIER_BYTES};
 use nessa_conversation_core::ConversationId;
 use nessa_local_database::rusqlite::{params, Connection, StatementStatus};
 use nessa_local_database::{OpenError, Schema};
-use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_session_view::domain::conversation_catalogue_schema;
 use nessa_session_view::domain::{
     conversation_catalogue_stream, ConversationApprovalMode, ConversationModelId,

@@ -1,4 +1,5 @@
 use super::*;
+use nessa_gateway_people::{GatewayProver, LinkingArea, ThisGateway};
 use crate::conversation::application::{
     ResourceShareChange, ResourceShareTransition, ResourceShares, SharedTarget,
 };
@@ -193,7 +194,7 @@ async fn linked() -> Linked {
         |metadata| metadata.clone(),
         |storage| {
             storage.clone()
-                as Arc<dyn nessa_sdk::application::agent_execution::commands::CreationStorage>
+                as Arc<dyn nessa_agent_ports::agent_execution::commands::CreationStorage>
         },
         move |private| {
             let channels = private.join("channels.sqlite3");
@@ -261,7 +262,6 @@ async fn linked() -> Linked {
                 .unwrap(),
         ))
         .with_guests(Arc::new(GuestRoutes {
-            prover: Arc::new(NoProof),
             roster,
             this_gateway: org.gateway,
             organization,
@@ -278,13 +278,8 @@ async fn linked() -> Linked {
 
 struct NoProof;
 
-impl crate::product::GatewayProver for NoProof {
-    fn prove(
-        &self,
-        _: &OrganizationId,
-        _: &nessa_auth::domain::PrincipalId,
-        _: u64,
-    ) -> Option<[u8; 64]> {
+impl GatewayProver for NoProof {
+    fn prove(&self, _: &OrganizationId, _: &PrincipalId, _: u64) -> Option<[u8; 64]> {
         None
     }
 }
@@ -596,6 +591,18 @@ async fn unlinking_ends_a_live_guest_session() {
     let mut guest = Guest::open(state.clone(), key);
     let ready = guest.authenticate(&org.session(&key, now, 1)).await;
     assert_eq!(ready["ok"], true, "{ready}");
+    let guests = state.accounts.guests.clone().unwrap();
+    let linking = LinkingArea {
+        links: Some(fixture.service.clone()),
+        this_gateway: Some(ThisGateway {
+            key: guests.this_gateway,
+            prover: Arc::new(NoProof),
+            guests: guests.roster.clone(),
+        }),
+        visits: None,
+        clock: state.clock.clone(),
+    };
+    let state = state.with_areas(linking.routes());
     let frame = RequestFrame::new("unlink", "org.unlink", &json!({})).unwrap();
     let OutgoingMessage::Response(unlinked) = dispatch(&state, &fixture.session, frame).await
     else {

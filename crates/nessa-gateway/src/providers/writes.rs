@@ -2,11 +2,11 @@ use super::board::{Job, Scope};
 use super::mcp::{validator, Client, Failure};
 use super::{McpSource, Probe, ProbeError};
 use futures_util::future::BoxFuture;
+use nessa_agent_ports::clock::Clock as McpClock;
 use nessa_auth::application::{ports::Clock, session::AuthenticatedSession};
 use nessa_issues::application::{
     Journaled, MirrorBinding, ProviderWriteJournal, WriteAct, WriteKey, WriteReceipt, WriteSettled,
 };
-use nessa_sdk::infrastructure::clock::Clock as McpClock;
 use serde_json::{json, Value};
 use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
