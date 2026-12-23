@@ -65,6 +65,11 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
   `start` means: drop what you hold. A caller that has shown a whole start gets the
   next one in one piece. A first start comes in parts, newest first, so a list appears
   from its first frame, and the state stays `opening` until it is complete.
+- **An abort ends the loop quietly.** The caller asked for it, so nothing is thrown, and
+  nothing is yielded after it. Only a first start can be half shown then, and the state
+  said `opening`: the caller has part of a list it never had whole. A later start that is
+  not complete is dropped before the caller saw any of it, so it keeps what it had. A
+  caller that must tell an abort from an ending reads its own `signal`.
 - **A start is sent by the source, not fetched by the caller.** The board's paging and
   `grants.page` go. `issue.page` also reads the tasks inside a task, which is no
   follow: that becomes a plain `issues.children` read.
@@ -227,6 +232,7 @@ The rules below get their numbers with the code that proves them.
 |---|---|---|
 | Client | Every state of the pure follow, explored in full, keeps the model's rules, and TLC's traces replay on it | `model/**` reachability, trace replay |
 | Client | Leaving the loop, `return`, `throw` and the signal each stop once, also before the answer | Fake wire |
+| Client | An abort during a first start, during a later start and between changes ends the loop without throwing, yields nothing more, and leaves what a whole start gave | Fake wire |
 | Client | The state it tells is `live` only after a complete start | Fake wire |
 | Client | An open whose answer never comes is given up with the call's time limit and tried again | Fake wire and clock |
 | Gateway | The pure engine keeps the model's rules for any source | Kani, trace replay |
