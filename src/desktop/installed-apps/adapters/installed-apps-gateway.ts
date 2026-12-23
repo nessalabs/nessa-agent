@@ -255,7 +255,7 @@ export type AppChangeGateway = Pick<
   | "issueCredential"
   | "revokeCredentials"
   | "stop"
-> & { readonly ensureLive: () => void }
+> & { readonly ensureLive: () => void; readonly isLive: () => boolean }
 
 export function whileLive(
   gateway: InstalledAppsGateway,
@@ -275,6 +275,7 @@ export function whileLive(
   }
   return {
     ensureLive,
+    isLive: live,
     read: (...args) => checked(gateway.read(...args)),
     review: (...args) => checked(gateway.review(...args)),
     installed: (...args) => checked(gateway.installed(...args)),
