@@ -3,7 +3,6 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
-  NessaCloudAccountError,
   NessaRpcError,
   type NessaCloudStatus,
 } from "@nessa/client/internal"
@@ -173,9 +172,7 @@ describe("NessaCloudRow and native sign-in modal", () => {
     const gateway: NessaCloudGateway = {
       read: async () => ({ state: "disconnected" }),
       signIn: async () => {
-        throw new NessaCloudAccountError(
-          new NessaRpcError("nessa_cloud_callback_unavailable", "raw"),
-        )
+        throw new NessaRpcError("nessa_cloud_callback_unavailable", "raw")
       },
       cancelSignIn: async () => ({ state: "disconnected" }),
       disconnect: async () => ({ state: "disconnected" }),
@@ -209,9 +206,7 @@ describe("NessaCloudRow and native sign-in modal", () => {
     "[DEVRUN-008|test|sign-in] shows a code in the dialog and the row for an outage only: %s",
     async (code, shown) => {
       const refuse = async () => {
-        throw new NessaCloudAccountError(
-          new NessaRpcError(code, "raw", undefined, "7K2MQ4RT9XWB"),
-        )
+        throw new NessaRpcError(code, "raw", undefined, "7K2MQ4RT9XWB")
       }
       const gateway: NessaCloudGateway = {
         read: async () => ({ state: "disconnected" }),

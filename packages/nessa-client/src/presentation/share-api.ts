@@ -1,5 +1,5 @@
+import { refusalAmong } from "../application/refusal-code.js"
 import type { RpcRequester } from "../ports/session-port.js"
-import { NessaRpcError } from "../ports/rpc-error.js"
 import {
   ProductMethod,
   ShareErrorCode,
@@ -82,11 +82,4 @@ export function createShareApi(port: RpcRequester): ShareApi {
   }
 }
 
-const refusals = new Set<string>(Object.values(ShareErrorCode))
-
-/** The typed reason a share call was refused, when it was one this build knows. */
-export function shareRefusal(error: unknown): ShareErrorCode | undefined {
-  return error instanceof NessaRpcError && refusals.has(error.code)
-    ? (error.code as ShareErrorCode)
-    : undefined
-}
+export const shareRefusal = refusalAmong(ShareErrorCode)

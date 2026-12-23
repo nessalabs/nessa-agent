@@ -8,6 +8,7 @@ import {
   type McpServersRevisionConflictDetails,
   type McpServersStorageUnavailableDetails,
 } from "../generated/product.js"
+import { refusalCode, refusalDetails } from "./refusal-code.js"
 import { mcpRemoteErrorDetails } from "../protocol/mcp-app-validate.js"
 import {
   mcpServersAuditUnavailableDetails,
@@ -79,23 +80,24 @@ export type McpServersMethod =
 /** The session's refusal of a caller its policy does not allow, before the method is dispatched. */
 const forbiddenCode = "forbidden"
 
-function refusalOf(cause: NessaRpcError): McpServersRefusal | undefined {
-  const code = mcpServersErrorCode(cause.code)
+export function mcpServersRefusal(error: unknown): McpServersRefusal | undefined {
+  const code = mcpServersErrorCode(refusalCode(error))
+  const details = refusalDetails(error)
   switch (code) {
     case undefined:
       return undefined
     case McpServersErrorCode.McpServersInvalid:
-      return { code, details: mcpServersInvalidDetails(cause.details) }
+      return { code, details: mcpServersInvalidDetails(details) }
     case McpServersErrorCode.McpServersRevisionConflict:
-      return { code, details: mcpServersRevisionConflictDetails(cause.details) }
+      return { code, details: mcpServersRevisionConflictDetails(details) }
     case McpServersErrorCode.AuditUnavailable:
-      return { code, details: mcpServersAuditUnavailableDetails(cause.details) }
+      return { code, details: mcpServersAuditUnavailableDetails(details) }
     case McpServersErrorCode.McpServersStorageUnavailable:
-      return { code, details: mcpServersStorageUnavailableDetails(cause.details) }
+      return { code, details: mcpServersStorageUnavailableDetails(details) }
     case McpServersErrorCode.McpServerRemoteError:
-      return { code, details: mcpRemoteErrorDetails(cause.details) }
+      return { code, details: mcpRemoteErrorDetails(details) }
     case McpServersErrorCode.McpServersConfigTooLarge:
-      return { code, details: mcpServersConfigTooLargeDetails(cause.details) }
+      return { code, details: mcpServersConfigTooLargeDetails(details) }
     default:
       return { code }
   }
@@ -123,7 +125,7 @@ export class NessaMcpServersError extends Error {
     readonly method: McpServersMethod,
     cause: unknown,
   ) {
-    const refusal = cause instanceof NessaRpcError ? refusalOf(cause) : undefined
+    const refusal = mcpServersRefusal(cause)
     const forbidden = cause instanceof NessaRpcError && cause.code === forbiddenCode
     super(
       refusal

@@ -3,9 +3,9 @@ import {
   NessaCloudErrorCode,
   NessaCloudSignInCause,
   NessaCloudTier,
-  type NessaCloudApi,
   type NessaCloudStatus,
 } from "@nessa/client/internal"
+import { answeringClient } from "@nessa/client/testing"
 import {
   accountLabel,
   nessaCloudDetail,
@@ -18,15 +18,15 @@ import {
 describe("nessaCloudGateway and presentation mappings", () => {
   it("forwards status, signIn, cancelSignIn, disconnect, and external open", async () => {
     const disconnected: NessaCloudStatus = { state: "disconnected" }
-    const api: NessaCloudApi = {
-      status: vi.fn(async () => disconnected),
-      signIn: vi.fn(async () => disconnected),
-      cancelSignIn: vi.fn(async () => disconnected),
-      disconnect: vi.fn(async () => disconnected),
-      usage: vi.fn(),
-    }
+    const answered = () => disconnected
+    const { calls, asked } = answeringClient({
+      "nessaCloud.status": answered,
+      "nessaCloud.signIn": answered,
+      "nessaCloud.cancelSignIn": answered,
+      "nessaCloud.disconnect": answered,
+    })
     const open = vi.fn()
-    const gateway = nessaCloudGateway(async () => ({ nessaCloud: api }), open, 1500)
+    const gateway = nessaCloudGateway(async () => calls, open, 1500)
 
     expect(gateway.pollMs).toBe(1500)
     await gateway.read()
@@ -35,10 +35,12 @@ describe("nessaCloudGateway and presentation mappings", () => {
     await gateway.disconnect()
     gateway.open("https://cloud.nessalabs.ai/device?state=1")
 
-    expect(api.status).toHaveBeenCalledTimes(1)
-    expect(api.signIn).toHaveBeenCalledTimes(1)
-    expect(api.cancelSignIn).toHaveBeenCalledTimes(1)
-    expect(api.disconnect).toHaveBeenCalledTimes(1)
+    expect(asked).toEqual([
+      { method: "nessaCloud.status", params: {} },
+      { method: "nessaCloud.signIn", params: {} },
+      { method: "nessaCloud.cancelSignIn", params: {} },
+      { method: "nessaCloud.disconnect", params: {} },
+    ])
     expect(open).toHaveBeenCalledWith("https://cloud.nessalabs.ai/device?state=1")
   })
 

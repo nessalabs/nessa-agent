@@ -1,5 +1,5 @@
+import { refusalAmong } from "../application/refusal-code.js"
 import type { RpcRequester } from "../ports/session-port.js"
-import { NessaRpcError } from "../ports/rpc-error.js"
 import {
   AwsSetupErrorCode,
   ProductMethod,
@@ -82,11 +82,4 @@ export function createAwsSetupApi(port: RpcRequester): AwsSetupApi {
   }
 }
 
-const refusals = new Set<string>(Object.values(AwsSetupErrorCode))
-
-/** The typed reason an AWS setup call was refused, when this build knows it. */
-export function awsSetupRefusal(error: unknown): AwsSetupErrorCode | undefined {
-  return error instanceof NessaRpcError && refusals.has(error.code)
-    ? (error.code as AwsSetupErrorCode)
-    : undefined
-}
+export const awsSetupRefusal = refusalAmong(AwsSetupErrorCode)

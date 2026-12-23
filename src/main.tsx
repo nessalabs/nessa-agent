@@ -57,7 +57,7 @@ if (!container) throw new Error("missing #root")
 // else, and the panel window paints the panel and nothing else. So the setup
 // branch is given no children: the panel tree below belongs to the other window
 // and mounting it here would create a panel in a window that is closing.
-const terminalSignIn = gatewaySignIn(() => dependencies.session.get() ?? undefined, {
+const terminalSignIn = gatewaySignIn(() => dependencies.session.get()?.calls, {
   open: signInToProvider,
   available: providerLoginAvailable,
 })

@@ -1,6 +1,6 @@
 import {
-  NessaRpcError,
   pageSessionClosed,
+  refusalCode,
   type AppRelayApi,
   type ConnectionState,
 } from "@nessa/client/internal"
@@ -88,7 +88,7 @@ export function appSessions({
               run(appId, {
                 type: "refused",
                 epoch: effect.epoch,
-                ended: issueEnds(cause instanceof NessaRpcError ? cause.code : undefined),
+                ended: issueEnds(refusalCode(cause)),
               }),
           )
       } else if (effect.kind === "close") {
