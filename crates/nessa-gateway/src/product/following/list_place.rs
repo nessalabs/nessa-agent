@@ -44,18 +44,16 @@ impl Reach {
 
 impl Places {
     pub fn give(&mut self, reach: &Reach, position: Position) -> Place {
-        if let Some(place) = written(reach, &position) {
-            return place;
-        }
-        self.given += 1;
-        let Reach(reach) = reach;
-        let place = Place::new(format!("{reach}/~{}", self.given));
+        let place = self.on_the_way(reach, &position);
         self.kept = Some((place.clone(), position));
         place
     }
 
-    pub fn on_the_way(&self, reach: &Reach, position: &Position, after: &Place) -> Place {
-        written(reach, position).unwrap_or_else(|| after.clone())
+    pub fn on_the_way(&mut self, reach: &Reach, position: &Position) -> Place {
+        written(reach, position).unwrap_or_else(|| {
+            self.given += 1;
+            Place::new(format!("{}/~{}", reach.0, self.given))
+        })
     }
 
     pub fn read(&self, reach: &Reach, catalogues: usize, place: &Place) -> Option<Position> {
@@ -71,7 +69,11 @@ impl Places {
         }
         let marks: Vec<u64> = marks
             .split('.')
-            .map(|mark| mark.parse().ok())
+            .map(|mark| {
+                mark.parse()
+                    .ok()
+                    .filter(|mark| i64::try_from(*mark).is_ok())
+            })
             .collect::<Option<_>>()?;
         (marks.len() == catalogues).then(|| Position {
             incarnation: incarnation.to_owned(),
@@ -124,7 +126,8 @@ mod tests {
         ] {
             assert_eq!(fresh.read(&other, 2, &place), None);
         }
-        for foreign in ["", "x", "x/y/1.2", "~1", "//", "a/b/c/d"] {
+        let too_far = format!("{}/i1/1.{}", reach.0, u64::MAX);
+        for foreign in ["", "x", "x/y/1.2", "~1", "//", "a/b/c/d", &too_far] {
             assert_eq!(fresh.read(&reach, 2, &Place::new(foreign)), None);
         }
     }
@@ -137,7 +140,10 @@ mod tests {
         let mut places = Places::default();
         let first = places.give(&reach, marks.clone());
         assert!(first.as_str().len() < 64);
-        assert_eq!(places.on_the_way(&reach, &marks, &first), first);
+        let on_the_way = [(); 2].map(|()| places.on_the_way(&reach, &marks));
+        assert_ne!(on_the_way[0], on_the_way[1], "each change leads on");
+        assert_eq!(places.read(&reach, 300, &on_the_way[1]), None);
+        assert_eq!(places.read(&reach, 300, &first), Some(marks.clone()));
         let second = places.give(&reach, marks.clone());
         assert_eq!(places.read(&reach, 300, &second), Some(marks));
         assert_eq!(places.read(&reach, 300, &first), None);

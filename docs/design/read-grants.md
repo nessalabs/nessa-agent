@@ -173,7 +173,10 @@ credential already hold takes no catalogue revision (row J4). The catalogue
 says which conversations a device can read, and that has not changed; moving
 the row would make every reader of the owner's catalogue page it again for
 nothing. The device's head does not move either: it moves with its own grants,
-revokes, and credential replacement. A grant for another receiver of the same
+revokes, and credential replacement, and with changes of the rows granted to it. A
+row that moves to another owner, such as a team, is such a change of the catalogue
+it left: it has a revision there, and only a device it was granted to is told
+(`a_chat_that_moves_away_is_a_change_only_its_readers_are_told`). A grant for another receiver of the same
 principal is a separate row with its own epoch. Replacing which device can read
 requires explicitly revoking the former credential and granting the next one.
 After removal, the former receiver's head stays fixed during later R2/R3 activity
@@ -203,10 +206,10 @@ is another capability set or its constraints
 
 | Transition | Who causes it | Audit evidence | What subscribers see |
 | --- | --- | --- | --- |
-| Grant | The owner calls `conversation.share`. Cedar has allowed `owner.share`, and `grant.comment` and `grant.drive` when the set includes them. | One journal row: capabilities `none` then the set, the principal, receiver, and credential, and the initiator, surface, and request. The grant epoch is that row's sequence. The conversation's catalogue revision moves. | The owner's list subscriptions wake. The new receiver's head moves and its next pass includes the conversation. `conversation.shares` lists the grant. |
+| Grant | The owner calls `conversation.share`. Cedar has allowed `owner.share`, and `grant.comment` and `grant.drive` when the set includes them. | One journal row: capabilities `none` then the set, the principal, receiver, and credential, and the initiator, surface, and request. The grant epoch is that row's sequence. The conversation's catalogue revision moves. | The owner's followed lists wake. The new receiver's head moves and its next pass includes the conversation. `conversation.shares` lists the grant. |
 | Change receivers | The owner explicitly unshares the former credential and shares the next receiver, even for the same principal. | Each operation has its own normal journal and commit. Removal records the former receiver; the new receiver has a separate grant and epoch. Other receiver grants stay. | The former receiver observes removal; the new receiver observes its own grant. Later activity for R2/R3 does not move departed R1's head (J35). Export fences the removed receiver. Each operation asks deletion inventory after its commit. |
 | Epoch bump | The owner calls `conversation.share` with a different capability set or constraints, for the same receiver and credential. | One journal row: capabilities and constraints before and after, the same receiver. The epoch becomes that row's sequence. The catalogue revision stays. | No list subscription wakes, and device heads stay. `conversation.shares` shows the new epoch. The next drive turn is admitted at that epoch. |
-| Revoke | The owner calls `conversation.unshare`. The grant is found by credential. | One journal row: the capability set then `none`, the receiver the row held, and the initiator. The grant row is deleted. The catalogue revision moves. | The owner's list subscriptions wake. The receiver's head moves and the conversation leaves its pages. The deletion inventory is reconciled and fences that receiver. |
+| Revoke | The owner calls `conversation.unshare`. The grant is found by credential. | One journal row: the capability set then `none`, the receiver the row held, and the initiator. The grant row is deleted. The catalogue revision moves. | The owner's followed lists wake. The receiver's head moves and the conversation leaves its pages. The deletion inventory is reconciled and fences that receiver. |
 | Backup capture | After an applied share, or any unshare, `ShareConversation` asks the deletion inventory. Export reads the journal. | A revocation fact for each receiver whose latest row is a revoke, and for each receiver the grant moved off, naming the capabilities they held and that journal sequence. A capture that fails after a revoke is logged and the revoke stays (`a_failed_inventory_capture_leaves_the_revoke`). | The deletion log gains or drops those fences. A later capture that no longer names a receiver drops its fence. List subscriptions are not this path. |
 
 A revoke removes the row from the device's pages; it is not sent as deleted

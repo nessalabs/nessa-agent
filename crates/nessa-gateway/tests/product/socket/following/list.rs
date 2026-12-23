@@ -7,7 +7,8 @@ use crate::product::following::{ConversationList, LIST_GATHERS};
 use crate::product::shared_chat::{
     OpenedReplica, SharedCatalogue, SharedChats, SharedFileRead, SharedFileRequest,
 };
-use crate::conversation::application::TransferredWork;
+use crate::conversation::application::{ConversationRepository, OwnerTransfer, TransferredWork};
+use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy;
 use nessa_session_view::view::{ConversationBound, ConversationEarlier};
 use async_trait::async_trait;
@@ -122,7 +123,7 @@ async fn spec_follow_030_the_list_keeps_what_every_source_promises() {
 }
 
 #[tokio::test]
-async fn spec_follow_030_the_list_of_a_paired_gateway_keeps_what_every_source_promises() {
+async fn spec_follow_030_the_list_of_a_paired_device_keeps_what_every_source_promises() {
     log_contract(&Log::new(true).await).await;
 }
 
@@ -308,7 +309,7 @@ async fn spec_follow_031_what_runs_is_known_before_the_rows() {
 }
 
 #[tokio::test]
-async fn spec_follow_030_a_grant_changes_what_a_paired_gateway_is_told() {
+async fn spec_follow_030_a_grant_changes_what_a_paired_device_is_told() {
     let fixture = SubscriptionFixture::new()
         .await
         .with_devices(this_device(true));
@@ -449,6 +450,96 @@ async fn spec_follow_031_who_sees_shared_chats_is_asked_at_every_read() {
         let chats = fact(&facts, "shared")["conversations"].as_array();
         assert_eq!(chats.unwrap().len(), sees);
     }
+}
+
+async fn left(
+    list: &mut ConversationList,
+    fixture: &SubscriptionFixture,
+    after: &mut Option<Place>,
+) -> Vec<String> {
+    let read = list.read(&fixture.session, after.as_ref()).await.ok().unwrap();
+    assert_eq!(read.start, after.is_none());
+    if let Then::Rest { place, .. } = read.then {
+        *after = place;
+    }
+    let told = read.changes.into_iter();
+    told.filter_map(|row| Some(row.change["removed"].as_str()?.to_owned()))
+        .collect()
+}
+
+async fn moves(fixture: &SubscriptionFixture, chats: &[ConversationId]) {
+    let me = fixture.session.context();
+    let transfer = OwnerTransfer {
+        from: Owner::person(me.organization_id().clone(), me.principal_id().clone()),
+        to: Owner::new(
+            me.organization_id().clone(),
+            OwnerRef::Group(GroupId::new("elsewhere").unwrap()),
+        ),
+        initiator: me.principal_id().clone(),
+        surface: "panel".into(),
+        action: "give".into(),
+        at_ms: 5,
+    };
+    let moving = OwnerMoves::default().moving().await;
+    for chat in chats {
+        let moved = fixture.metadata.transfer(chat, &transfer, &moving).await;
+        assert!(moved.unwrap());
+    }
+}
+
+#[tokio::test]
+async fn spec_follow_030_a_device_is_told_which_of_its_chats_moved_away() {
+    let fixture = SubscriptionFixture::new().await;
+    let fixture = fixture.with_devices(this_device(true));
+    grants(&fixture.authority, &["sessions.history"]);
+    let private = stored_row(&fixture, 1, false).await;
+    let shared = stored_row(&fixture, 2, true).await;
+    let newest = stored_row(&fixture, 3, true).await;
+    let mut list = ConversationList::new(&fixture.state, "list", false);
+    let mut place = None;
+    left(&mut list, &fixture, &mut place).await;
+    moves(&fixture, &[private, shared.clone()]).await;
+    let told = left(&mut list, &fixture, &mut place).await;
+    assert_eq!(told, [shared.to_string()]);
+    says(&fixture, &newest, "on", 9).await;
+    assert!(left(&mut list, &fixture, &mut place).await.is_empty());
+}
+
+#[tokio::test]
+async fn spec_follow_030_a_chat_that_is_not_on_the_list_is_told_once_at_most() {
+    let fixture = SubscriptionFixture::new().await;
+    let chat = stored_row(&fixture, 1, false).await;
+    let mut archived = ConversationList::new(&fixture.state, "archived", true);
+    let mut place = None;
+    left(&mut archived, &fixture, &mut place).await;
+    let mut told = Vec::new();
+    for at in 0..5 {
+        says(&fixture, &chat, &format!("said {at}"), 10 + at).await;
+        told.extend(left(&mut archived, &fixture, &mut place).await);
+    }
+    assert_eq!(told, [chat.to_string()]);
+    for (now, leaves) in [(true, 0), (false, 1)] {
+        archive(&fixture, &chat, now).await;
+        assert_eq!(left(&mut archived, &fixture, &mut place).await.len(), leaves);
+    }
+}
+
+#[tokio::test]
+async fn spec_follow_031_one_read_answers_every_wake_before_it() {
+    let fixture = SubscriptionFixture::new().await;
+    let chats = [1, 2, 3].map(|at| stored_row(&fixture, at, false));
+    let chats = futures_util::future::join_all(chats).await;
+    let mut list = ConversationList::new(&fixture.state, "list", false);
+    let mut place = None;
+    for _ in 0..2 {
+        left(&mut list, &fixture, &mut place).await;
+    }
+    for chat in &chats {
+        says(&fixture, chat, "again", 9).await;
+    }
+    left(&mut list, &fixture, &mut place).await;
+    let more = tokio::time::timeout(Duration::from_millis(200), list.changed());
+    assert!(more.await.is_err(), "what was read wakes nobody again");
 }
 
 struct OneTeam(GroupId);

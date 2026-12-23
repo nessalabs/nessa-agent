@@ -1249,7 +1249,7 @@ impl ConversationListing for MemoryListing {
                         }
                     }
                 };
-                changed.rows.push((Some(cursor), row));
+                changed.rows.push((cursor, row));
             }
             Ok(changed)
         })

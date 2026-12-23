@@ -15,7 +15,7 @@ use crate::product::{
     subscription::retry_after,
 };
 use async_trait::async_trait;
-use futures_util::future::select_all;
+use futures_util::{future::select_all, FutureExt};
 use nessa_agent_ports::agent_execution::sessions::{ChangeWatchState, CommittedChangeWatch};
 use nessa_auth::{application::session::AuthenticatedSession, domain::Owner};
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Row, Then, Woken};
@@ -29,7 +29,7 @@ use nessa_timer::clock;
 use serde::Serialize;
 use serde_json::Value;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     future::{pending, Future},
     time::Duration,
 };
@@ -40,6 +40,7 @@ const LOOKS_AGAIN: Duration = Duration::from_millis(FOLLOW_ASK_AGAIN_MS);
 const SHARED_RETRY: Duration = Duration::from_secs(5);
 const READ_AT_ONCE: usize = 256;
 const START_TRIES: usize = 3;
+const MOST_WAKES_AT_ONCE: usize = 64;
 
 pub(in crate::product) struct ConversationList {
     state: ProductRouteState,
@@ -47,6 +48,7 @@ pub(in crate::product) struct ConversationList {
     archived: bool,
     watched: Option<Watched>,
     owes_a_look: bool,
+    left: HashSet<ConversationId>,
     places: Places,
     live: Vec<Live>,
     shared: Vec<Value>,
@@ -98,6 +100,7 @@ impl ConversationList {
             archived,
             watched: None,
             owes_a_look: false,
+            left: HashSet::new(),
             places: Places::default(),
             live: Vec::new(),
             shared: Vec::new(),
@@ -130,6 +133,26 @@ impl ConversationList {
         });
         self.owes_a_look = true;
         Ok(())
+    }
+
+    fn take_waiting_wakes(&mut self) {
+        for _ in 0..MOST_WAKES_AT_ONCE {
+            if self.changed().now_or_never() != Some(Woken::Changed) {
+                return;
+            }
+        }
+    }
+
+    fn tell_who_left_once(&mut self, told: &mut Vec<(Vec<u64>, Told)>) {
+        told.retain(|(_, told)| match told {
+            Told::Left(id) => self.left.insert(id.clone()),
+            Told::Row(row) => {
+                if let Ok(id) = ConversationId::new(&row.conversation_id) {
+                    self.left.remove(&id);
+                }
+                true
+            }
+        });
     }
 
     fn tell_live(&mut self, chats: Vec<ConversationLive>) {
@@ -210,6 +233,7 @@ impl Followed for ConversationList {
         session: &AuthenticatedSession,
         after: Option<&Place>,
     ) -> Result<Read<Value>, NotRead> {
+        self.take_waiting_wakes();
         let state = self.state.clone();
         let service = state.conversation.service.clone();
         let service = service.ok_or_else(not_offered)?;
@@ -228,7 +252,7 @@ impl Followed for ConversationList {
         let reach = reading.reach(&owners).await?;
         let at = after.and_then(|place| self.places.read(&reach, owners.len(), place));
         let since = at.as_ref();
-        let found = patiently(|| reading.found(&owners, since)).await?;
+        let mut found = patiently(|| reading.found(&owners, since)).await?;
         let live = patiently(|| reading.live()).await?;
         let mut ids = row_ids(&found.told);
         ids.extend(live.iter().map(|chat| chat.conversation_id.clone()));
@@ -237,7 +261,9 @@ impl Followed for ConversationList {
             .map_err(not_read)?;
         if found.start {
             self.live.clear();
+            self.left.clear();
         }
+        self.tell_who_left_once(&mut found.told);
         let sees_shared = reading.sees_shared().await?;
         if self.shared_is_old || sees_shared != self.sees_shared {
             let (shared, complete) = reading.shared(sees_shared).await?;
@@ -250,8 +276,7 @@ impl Followed for ConversationList {
         let changes = if found.start {
             first_rows(found.told)
         } else {
-            let after = after.unwrap_or(&place);
-            let places = &self.places;
+            let places = &mut self.places;
             let row = |(marks, told)| {
                 let at = Position {
                     incarnation: incarnation.clone(),
@@ -259,7 +284,7 @@ impl Followed for ConversationList {
                 };
                 Row {
                     change: change(told),
-                    place: Some(places.on_the_way(&reach, &at, after)),
+                    place: Some(places.on_the_way(&reach, &at)),
                 }
             };
             found.told.into_iter().map(row).collect()
@@ -398,8 +423,7 @@ impl Reading<'_> {
                     }
                 }
             }
-            let ends = ends(from, changes.iter().map(|(cursor, _)| cursor.as_ref()));
-            for (end, (_, change)) in ends.into_iter().zip(changes) {
+            for (cursor, change) in changes {
                 let change = match change {
                     ListChange::Listed(entry) => Told::Row(Box::new(wire_row(*entry))),
                     ListChange::Removed(_) if since.is_none() => continue,
@@ -408,7 +432,7 @@ impl Reading<'_> {
                     ),
                 };
                 let mut marks = marks.clone();
-                marks[at] = end;
+                marks[at] = cursor.revision;
                 told.push((marks, change));
             }
         }
@@ -502,21 +526,6 @@ impl Reading<'_> {
         };
         Ok((parts.into_iter().enumerate().map(part).collect(), complete))
     }
-}
-
-fn ends<'a>(from: u64, cursors: impl Iterator<Item = Option<&'a ChangeCursor>>) -> Vec<u64> {
-    let mut ends: Vec<_> = cursors
-        .map(|cursor| cursor.map_or(from, |cursor| cursor.revision))
-        .collect();
-    let mut next = u64::MAX;
-    for end in ends.iter_mut().rev() {
-        let revision = *end;
-        if revision == next && revision > from {
-            *end = revision - 1;
-        }
-        next = revision;
-    }
-    ends
 }
 
 fn say_where_they_are_now(told: &mut [(Vec<u64>, Told)], listed: Vec<ConversationListEntry>) {

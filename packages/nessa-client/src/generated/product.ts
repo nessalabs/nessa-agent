@@ -6841,7 +6841,7 @@ export interface ConversationSubscriptionEnded {
   code?: string
   /** Last semantic event cursor written, or the supplied after cursor if no batch was written. A written cursor records socket delivery, not application processing. Resume from your application's own last-applied batch cursor. */
   lastEventCursor?: ConversationEventCursor
-  /** Where a view subscription resumes from: the cursor of the last view frame written or, when none was, the after it was opened with. Absent for a list, and for a view subscription opened without after that wrote no frame. */
+  /** Where a view subscription resumes from: the cursor of the last view frame written or, when none was, the after it was opened with. Absent for a view subscription opened without after that wrote no frame. */
   lastDelivered?: ConversationViewCursor
 }
 /** Follow what is shared with this paired gateway. A fresh start has each session shared with it now; then each grant that is given, changed or taken away. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */

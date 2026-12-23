@@ -19,7 +19,7 @@ pub enum ListChange {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ListChanges {
     pub head: CatalogueHead,
-    pub rows: Vec<(Option<ChangeCursor>, ListChange)>,
+    pub rows: Vec<(ChangeCursor, ListChange)>,
     pub unreadable: bool,
     pub next: Option<ChangeCursor>,
 }

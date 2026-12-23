@@ -69,8 +69,9 @@ left one is looked up once more before it is told as gone, and the place names o
 numbers the walk met. What was written later is found by the next read.
 
 Each change after the start has a place of its own. A follow that is cut goes on
-after the last change taken. When two changes have the same number, the first one's
-place is one lower, so none is skipped.
+after the last change taken. No two changes of a catalogue have the same number,
+also not one that moves a chat out of it, so each leads on. When the reader has so many
+catalogues that the numbers don't fit in a place, a cut on the way starts afresh.
 
 What runs and the shared chats are told whole and before the rows, so that a running
 chat is never shown as idle first. A list of shared chats that could not be read whole says so, and

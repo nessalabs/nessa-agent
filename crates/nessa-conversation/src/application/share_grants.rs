@@ -20,11 +20,6 @@
 //!
 //! - a paired device's record head, page and records watch
 //!   (`AdmitPassiveRead::execute`);
-//! - the socket's `conversation.read`, `artifact.read` and every view
-//!   subscription batch (`product::read_access`). The socket's lists
-//!   (`conversation.list`, `conversation.observe`, list subscriptions) are
-//!   the owner's own and refuse a paired device, which lists through its
-//!   catalogue.
 //!
 //! A paired device's catalogue pages are narrowed by the store in SQL, because
 //! a filtered page must still be a whole page; that is an index, and each

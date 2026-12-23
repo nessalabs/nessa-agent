@@ -532,19 +532,59 @@ fn admit_catalogue_target(reader: &Reader, owner: &Owner) -> Result<(), Conversa
     Ok(())
 }
 
-/// A paired reader's head: the latest revision among the owner's rows granted
-/// to `receiver`, among `receiver`'s grants and revokes, and among later
-/// journal rows immediately replacing a grant this receiver held, or its
-/// credential. Later replacements after it lost the grant do not move its head
-/// (`a_replaced_receivers_head_stops_at_its_own_replacement`,
-/// `a_revoked_receivers_head_does_not_follow_a_later_grant`). A change of
-/// capabilities or constraints, with the same receiver and credential, is
-/// none of those: it leaves what the receiver reads as it was, and takes no
-/// revision of its own (`docs/design/read-grants.md`, row J4). A revoke, and
-/// a switch of the grant onto another receiver, stamps a new revision, so
-/// the head moves forward and never back: the journal only grows and
-/// conversation rows are never removed. Zero when the receiver was never
-/// granted anything.
+type ChangeRow = (i64, Option<ChangeCursor>, Option<Changed>);
+
+fn departures(
+    connection: &Connection,
+    owner: &Owner,
+    reader: &Reader,
+    (after_revision, after_id): (i64, &str),
+    until: i64,
+    limit: i64,
+) -> Result<Vec<ChangeRow>, ConversationError> {
+    let mut statement = connection
+        .prepare_cached(&format!(
+            "SELECT t.departure_revision, t.conversation_id FROM owner_transfers AS t
+             WHERE t.organization_id = ?1 AND t.from_kind = ?2 AND t.from_id = ?3
+               AND (t.departure_revision > ?4
+                    OR (t.departure_revision = ?4 AND t.conversation_id > ?5))
+               AND t.departure_revision <= ?6
+               AND (?7 IS NULL OR {})
+             ORDER BY t.departure_revision LIMIT ?8",
+            share_grants::granted("t.conversation_id", "?7"),
+        ))
+        .map_err(failed)?;
+    let [organization_id, owner_kind, owner_id] = owned_by(owner);
+    let found = statement
+        .query_map(
+            params![
+                organization_id,
+                owner_kind,
+                owner_id,
+                after_revision,
+                after_id,
+                until,
+                granted_to(reader),
+                limit,
+            ],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+        )
+        .map_err(failed)?;
+    let until = u64::try_from(until).map_err(|_| ConversationError::Metadata)?;
+    found
+        .map(|row| {
+            let (revision, id) = row.map_err(failed)?;
+            let id = ConversationId::new(&id).map_err(|_| unreadable("owner_transfers", &id))?;
+            let cursor = ChangeCursor {
+                revision: u64::try_from(revision).map_err(|_| ConversationError::Metadata)?,
+                id: id.clone(),
+                until,
+            };
+            Ok((revision, Some(cursor), Some(Changed::Removed(id))))
+        })
+        .collect()
+}
+
 fn granted_head(
     connection: &Connection,
     owner: &Owner,
@@ -557,6 +597,9 @@ fn granted_head(
                      COALESCE((SELECT MAX(c.change_revision) FROM conversations AS c
                                WHERE c.organization_id = ?1 AND c.owner_kind = ?2
                                  AND c.owner_id = ?3 AND {}), 0),
+                     COALESCE((SELECT MAX(t.departure_revision) FROM owner_transfers AS t
+                               WHERE t.organization_id = ?1 AND t.from_kind = ?2
+                                 AND t.from_id = ?3 AND {}), 0),
                      COALESCE((SELECT MAX(j.revision) FROM grants.share_grant_changes AS j
                                JOIN conversations AS c ON c.id = j.resource_id
                                WHERE c.organization_id = ?1 AND c.owner_kind = ?2
@@ -587,6 +630,7 @@ fn granted_head(
                                  AND c.owner_id = ?3
                                  AND later.resource_kind = '{kind}'), 0))",
                 share_grants::granted("c.id", "?4"),
+                share_grants::granted("t.conversation_id", "?4"),
                 kind = share_grants::CONVERSATION,
             ),
             params![
@@ -3518,30 +3562,18 @@ impl ConversationListing for LocalConversationStore {
             }
             let until = i64::try_from(head.revision).map_err(|_| ConversationError::Metadata)?;
             let [organization_id, owner_kind, owner_id] = owned_by(&owner);
-            let mut rows = Vec::new();
-            if after.is_none() && since > 0 {
-                let mut departed = transaction
-                    .prepare_cached(
-                        "SELECT conversation_id FROM owner_transfers
-                         WHERE organization_id = ?1 AND from_kind = ?2 AND from_id = ?3
-                           AND departure_revision > ?4 AND departure_revision <= ?5
-                         ORDER BY departure_revision",
-                    )
-                    .map_err(failed)?;
-                let ids = departed
-                    .query_map(
-                        params![organization_id, owner_kind, owner_id, since, until],
-                        |row| row.get::<_, String>(0),
-                    )
-                    .map_err(failed)?
-                    .collect::<Result<Vec<_>, _>>()
-                    .map_err(failed)?;
-                for id in ids {
-                    let id =
-                        ConversationId::new(&id).map_err(|_| unreadable("owner_transfers", &id))?;
-                    rows.push((None, Changed::Removed(id)));
-                }
-            }
+            let mut rows = if since > 0 {
+                departures(
+                    &transaction,
+                    &owner,
+                    &reader,
+                    (after_revision, &after_id),
+                    until,
+                    fetch,
+                )?
+            } else {
+                Vec::new()
+            };
             let mut statement = transaction
                 .prepare_cached(&format!(
                     "SELECT {}, c.change_revision,
@@ -3576,16 +3608,7 @@ impl ConversationListing for LocalConversationStore {
                 ])
                 .map_err(failed)?;
             let width = StoredConversation::WIDTH;
-            let mut seen = 0;
-            let mut last: Option<ChangeCursor> = None;
-            let mut unreadable_rows = 0;
-            let mut next = None;
             while let Some(row) = found.next().map_err(failed)? {
-                if seen == limit {
-                    next = Some(last.clone().ok_or(ConversationError::Metadata)?);
-                    break;
-                }
-                seen += 1;
                 let revision: i64 = row.get(width).map_err(failed)?;
                 let position = row
                     .get::<_, String>(width + 9)
@@ -3597,13 +3620,10 @@ impl ConversationListing for LocalConversationStore {
                         id,
                         until: head.revision,
                     });
-                if let Some(position) = &position {
-                    last = Some(position.clone());
-                }
                 let stored = cells(StoredConversation::from_row(row))?;
-                let (Some(stored), Some(cursor)) = (stored, position) else {
-                    unreadable_rows += 1;
+                let (Some(stored), Some(cursor)) = (stored, position.clone()) else {
                     unreadable("conversations", "unreadable");
+                    rows.push((revision, position, None));
                     continue;
                 };
                 let name = stored.id.clone();
@@ -3639,23 +3659,36 @@ impl ConversationListing for LocalConversationStore {
                         }
                         (Some(_), Some(_)) => Changed::Removed(cursor.id.clone()),
                         (conversation, _) => {
-                            unreadable_rows += 1;
                             let table = if conversation.is_none() {
                                 "conversations"
                             } else {
                                 "summaries"
                             };
                             unreadable(table, &name);
+                            rows.push((revision, position, None));
                             continue;
                         }
                     }
                 };
-                rows.push((Some(cursor), changed));
+                rows.push((revision, position, Some(changed)));
             }
+            rows.sort_by_key(|(revision, ..)| *revision);
+            let more = rows.len() > limit;
+            rows.truncate(limit);
+            let last = rows.iter().rev().find_map(|(_, cursor, _)| cursor.clone());
+            let next = match more {
+                true => Some(last.ok_or(ConversationError::Metadata)?),
+                false => None,
+            };
+            let read = rows.len();
+            let rows: Vec<_> = rows
+                .into_iter()
+                .filter_map(|(_, cursor, changed)| cursor.zip(changed))
+                .collect();
             Ok(ChangedConversations {
                 head,
+                unreadable: read - rows.len(),
                 rows,
-                unreadable: unreadable_rows,
                 next,
             })
         })

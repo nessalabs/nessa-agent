@@ -724,8 +724,6 @@ struct Frame {
     name: &'static str,
     payload: Value,
     cursor: Option<Cursor>,
-    // What the client would see: the view or the list, without the
-    // subscription id, compared with the last frame written.
     key: Value,
     more: bool,
 }
