@@ -56,8 +56,8 @@ impl ReviewId {
 impl fmt::Display for ReviewId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.0 {
-            Named::Permission(id) => write!(f, "permission-{id}"),
-            Named::Question(id) => write!(f, "question-{id}"),
+            Named::Permission(id) => write!(f, "permission:{id}"),
+            Named::Question(id) => write!(f, "question:{id}"),
         }
     }
 }

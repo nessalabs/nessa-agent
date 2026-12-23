@@ -180,6 +180,7 @@ async function main() {
     const example = build(EXAMPLE, "outside-example", target)
     converse(example.program, scratch)
     const server = build(SERVER, "outside-server", target)
+    run(SERVER, "cargo", ["test", "--target-dir", target], { stdio: "inherit" })
     await talkToServer({
       program: server.program,
       agent: scriptedClaude(scratch, "outside-server"),

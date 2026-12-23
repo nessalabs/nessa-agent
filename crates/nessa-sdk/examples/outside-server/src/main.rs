@@ -52,13 +52,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if failed.is_none() {
         let _ = timeout(LAST_ANSWERS, &mut server).await;
     }
-    records.shutdown().await?;
-    if let Some(ended) = failed {
-        ended??;
-    }
+    let shut = records.shutdown().await;
     if !left.is_empty() {
         return Err(format!("agent programs that may still run: {}", left.join(", ")).into());
     }
+    if let Some(ended) = failed {
+        ended??;
+    }
+    shut?;
     println!("stopped");
     Ok(())
 }

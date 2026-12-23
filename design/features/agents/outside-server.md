@@ -23,9 +23,15 @@ carries the key in `OUTSIDE_SERVER_KEY`.
 | `POST /sessions/{session}/messages/{message}/reviews/{review}` | Answers one of them with `allow` or `deny`. A question can only be denied. |
 | `DELETE /sessions/{session}/agent` | Ends the agent program. The next message starts one that continues the session. |
 
-A failure answers `{"error": …, "mayHaveHappened": …}`. The second field is
-nessa-sdk's `applied()`: when it is false, the message can be sent again under a new
-id.
+A line is one of `text`, `review`, `reviewClosed`, `skipped`, and last `ended` or
+`error`. After `skipped`, list the reviews: one may be among what was missed.
+
+What a session refuses is `{"error": …, "mayHaveHappened": …}`. For a message, the
+second field is nessa-sdk's `applied()`: when it is false, the agent was not given
+the message and never will be, so it can be sent again under a new id. Where the
+server could not ask the session's records, it is true. A repeated answer to a
+review is told that no such review waits, also when the first one was taken.
+Requests that reach no session, such as an unknown path, get axum's own answers.
 
 ```text
 main.rs       puts it together: arguments, records, listener, and the order of a stop
@@ -38,14 +44,15 @@ sessions.rs   owns which agent each session has
 | ID | Rule | Check |
 | --- | --- | --- |
 | OUTSIDE-001 | The example names nessa-sdk and nothing else of ours, with the features a plain dependency turns on, and only versions the workspace has. | `outsiderFailures` and `versionFailures` in `scripts/outside-example.mjs`, on every run, with their own tests |
-| OUTSIDE-002 | A session has one agent at a time. A broken one is replaced, a late report never closes its successor, and the records are shut down after the last agent. | Model: `sdk-outside-server`, in [the state page](../../../docs/state/services/sdk/outside-server.md) |
-| OUTSIDE-003 | A review is answered by its message and its id, from a request other than the one that reads the turn. Another message's review, a review that is over and an answer it doesn't take are refused. | `firstRun` in `scripts/outside-server.mjs` |
+| OUTSIDE-002 | A session has one agent at a time. A broken one is replaced, a late report never closes its successor, an ended session opens again once nobody uses the old agent, and the records are shut down after the last agent. | [model] Model rules: sdk-outside-server#OneAgent, sdk-outside-server#SessionIsFree, sdk-outside-server#LettingGoCanFinish, sdk-outside-server#NoneIsForgotten, sdk-outside-server#OnlyBrokenIsReported, sdk-outside-server#StoreOutlivesAgents, sdk-outside-server#StopCanFinish. In the code: `src/sessions/tests.rs`, and `brokenAgent` and `endedWhileStarting` in `scripts/outside-server.mjs` |
+| OUTSIDE-003 | A review is answered by its message and its id, from a request other than the one that reads the turn. Another message's review, a review that is over and an answer it doesn't take are refused. | `firstRun`, there |
 | OUTSIDE-004 | After a restart the agent program continues the session it had, a message sent before is not run again, and a turn that waited for a review was ended for its caller. | `secondRun` and `talkToServer`, there |
 | OUTSIDE-005 | A caller that hangs up while its session opens leaves a session the next message can use. | `hungUp`, there |
-| OUTSIDE-006 | A request without the key reaches no session, and an agent that cannot start says that nothing was sent. | `firstRun` and `withoutAnAgent`, there |
+| OUTSIDE-006 | A request without the key reaches no session. | `strangers`, there |
+| OUTSIDE-007 | Whether a message may have happened is read from the session, also when its agent cannot start: one that ran is answered with its ending, and a new one says that nothing happened. | `brokenAgent` and `firstRun`, there; `src/sessions/tests.rs` for a server that stops |
 
-`just outside-example` checks all of them in about a minute and a half, most of it
-building. CI runs the same script for every change that reaches nessa-sdk.
+`just outside-example` runs all of these but the model, in about two minutes, most
+of it building. CI runs the same script for every change that reaches nessa-sdk.
 
 ## What nessa-sdk was missing
 
@@ -53,7 +60,8 @@ building. CI runs the same script for every change that reaches nessa-sdk.
   comparable. It has a text now, so an answer that comes back later is matched to
   the review it is for and to no other.
 - **A turn that a restart cut cannot be run again.** `Close::ForRestart` leaves it
-  owed, and nothing public resumes it yet. It arrives with `recovery()`; the
+  owed, and nothing on the root `Agent` resumes it yet. No check here shows yet
+  that it stays owed. It arrives with `recovery()`; the
   example resumes the turn then, and answers the review it stopped at.
 
 ## Assumptions and limits
@@ -61,6 +69,9 @@ building. CI runs the same script for every change that reaches nessa-sdk.
 - One lock for all sessions keeps the example readable. While an agent closes, other
   sessions wait.
 - Nothing ends an agent that nobody uses. A server for many people needs a limit.
+- An agent that can run a command as the same user can read the key from the server's
+  process and answer its own reviews. `Claude` runs no commands here. A real host
+  keeps its key elsewhere.
 - Nothing is audited: the builder's default keeps no record of who answered what.
 - It runs on macOS and Linux, like `Claude`.
 - Building the second project after the first compiles some crates again, because it

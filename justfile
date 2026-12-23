@@ -246,7 +246,7 @@ rebuild-cost *crates:
 rebuild-cost *crates:
     node scripts/architecture/rebuild-cost.mjs %*
 
-# Build and run the example that uses nessa-sdk from outside the workspace, and count its crates.
+# Build and run the examples that use nessa-sdk from outside the workspace, and count the first one's crates.
 outside-example:
     node scripts/outside-example.mjs
 

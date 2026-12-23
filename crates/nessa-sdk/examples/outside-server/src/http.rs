@@ -109,7 +109,7 @@ async fn answer(
 async fn end(State(sessions): State<Arc<Sessions>>, Path(session): Path<String>) -> Response {
     match tokio::spawn(async move { sessions.end(&session).await }).await {
         Ok(Ok(())) => StatusCode::NO_CONTENT.into_response(),
-        Ok(Err(error)) => problem(StatusCode::INTERNAL_SERVER_ERROR, &error, true),
+        Ok(Err(error)) => problem(StatusCode::SERVICE_UNAVAILABLE, &error, true),
         Err(_) => broke_off(),
     }
 }
@@ -180,7 +180,7 @@ async fn ending(turn: &Turn) -> Value {
 fn refused(refusal: &Refusal) -> Response {
     let (status, sentence) = match refusal {
         Refusal::Stopping => (StatusCode::SERVICE_UNAVAILABLE, "the server stops".into()),
-        Refusal::Start(error) => (StatusCode::BAD_GATEWAY, error.to_string()),
+        Refusal::Open(error) => (StatusCode::BAD_GATEWAY, error.to_string()),
         Refusal::Send(error) => (
             match error {
                 SendError::Refused(_) => StatusCode::BAD_REQUEST,

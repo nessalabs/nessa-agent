@@ -1,26 +1,56 @@
 use futures_util::future::join_all;
-use nessa_sdk::{sessions::SessionStorage, Applied};
-use nessa_sdk::{Agent, AgentBuilder, Claude, Close, NewTurn, SendError, StartError, Turn};
-use std::{collections::HashMap, path::PathBuf, sync::Arc};
-use tokio::sync::Mutex;
+use nessa_sdk::{
+    sessions::SessionStorage, Agent, AgentBuilder, Applied, Claude, Close, NewTurn, SendError,
+    StartError, Turn,
+};
+use std::{
+    collections::HashMap,
+    ops::Deref,
+    path::PathBuf,
+    sync::{Arc, Weak},
+};
+use tokio::sync::{oneshot, Mutex};
 
 pub enum Refusal {
     Stopping,
-    Start(StartError),
+    Open(StartError),
     Send(SendError),
 }
 
 impl Refusal {
     pub fn may_have_happened(&self) -> bool {
-        matches!(self, Self::Send(error) if error.applied() != Applied::No)
+        match self {
+            Self::Stopping | Self::Open(_) => true,
+            Self::Send(error) => error.applied() != Applied::No,
+        }
     }
 }
+
+pub struct InUse {
+    agent: Agent,
+    _until_dropped: oneshot::Sender<()>,
+}
+
+impl Deref for InUse {
+    type Target = Agent;
+
+    fn deref(&self) -> &Agent {
+        &self.agent
+    }
+}
+
+struct Kept {
+    agent: Arc<InUse>,
+    unused: oneshot::Receiver<()>,
+}
+
+type Agents = HashMap<String, Kept>;
 
 pub struct Sessions {
     program: String,
     workspace: PathBuf,
     records: Arc<dyn SessionStorage>,
-    agents: Mutex<Option<HashMap<String, Arc<Agent>>>>,
+    agents: Mutex<Option<Agents>>,
 }
 
 impl Sessions {
@@ -35,59 +65,46 @@ impl Sessions {
 
     pub async fn send(&self, session: &str, message: NewTurn) -> Result<Turn, Refusal> {
         let agent = self.open(session).await?;
-        if let Err(error) = agent.start().await {
-            self.let_go_of(session, &agent).await;
-            return Err(Refusal::Start(error));
+        let started = agent.start().await.is_ok();
+        let sent = agent.send(message).await;
+        let usable = started
+            && !matches!(
+                sent,
+                Err(SendError::Closed | SendError::NeedsClose | SendError::NotReady(_))
+            );
+        let used = Arc::downgrade(&agent);
+        drop(agent);
+        if !usable {
+            self.let_go_of(session, &used).await;
         }
-        match agent.send(message).await {
-            Ok(turn) => Ok(turn),
-            Err(error) => {
-                if matches!(
-                    error,
-                    SendError::Closed | SendError::NeedsClose | SendError::NotReady(_)
-                ) {
-                    self.let_go_of(session, &agent).await;
-                }
-                Err(Refusal::Send(error))
-            }
-        }
+        sent.map_err(Refusal::Send)
     }
 
-    pub async fn running(&self, session: &str) -> Option<Arc<Agent>> {
-        self.agents.lock().await.as_ref()?.get(session).cloned()
+    pub async fn running(&self, session: &str) -> Option<Arc<InUse>> {
+        let agents = self.agents.lock().await;
+        Some(agents.as_ref()?.get(session)?.agent.clone())
     }
 
     pub async fn end(&self, session: &str) -> Result<(), String> {
         let mut agents = self.agents.lock().await;
-        let Some(agents) = agents.as_mut() else {
-            return Ok(());
-        };
-        if let Some(agent) = agents.get(session) {
-            agent
-                .close(Close::Now)
-                .await
-                .map_err(|error| error.to_string())?;
-            agents.remove(session);
-        }
-        Ok(())
+        let agents = agents.as_mut().ok_or("the server stops")?;
+        close(agents, session, Close::Now).await
     }
 
     pub async fn stop(&self) -> Vec<String> {
         let agents = self.agents.lock().await.take().unwrap_or_default();
-        let closed = agents.into_iter().map(|(session, agent)| async move {
-            agent.close(Close::ForRestart).await.err().map(|error| {
-                eprintln!("{session}: {error}");
-                session
-            })
+        let closed = agents.into_iter().map(|(session, kept)| async move {
+            let released = released(&session, &kept.agent, Close::ForRestart).await;
+            released.is_err().then_some(session)
         });
         join_all(closed).await.into_iter().flatten().collect()
     }
 
-    async fn open(&self, session: &str) -> Result<Arc<Agent>, Refusal> {
+    async fn open(&self, session: &str) -> Result<Arc<InUse>, Refusal> {
         let mut agents = self.agents.lock().await;
         let agents = agents.as_mut().ok_or(Refusal::Stopping)?;
-        if let Some(agent) = agents.get(session) {
-            return Ok(agent.clone());
+        if let Some(kept) = agents.get(session) {
+            return Ok(kept.agent.clone());
         }
         let agent = AgentBuilder::new(Claude::at(&self.program), &self.workspace)
             .sessions(self.records.clone())
@@ -95,26 +112,55 @@ impl Sessions {
             .acting_as("owner", "outside-server")
             .open()
             .await
-            .map_err(Refusal::Start)?;
-        let agent = Arc::new(agent);
-        agents.insert(session.to_owned(), agent.clone());
+            .map_err(Refusal::Open)?;
+        let (until_dropped, unused) = oneshot::channel();
+        let agent = Arc::new(InUse {
+            agent,
+            _until_dropped: until_dropped,
+        });
+        let kept = Kept {
+            agent: agent.clone(),
+            unused,
+        };
+        agents.insert(session.to_owned(), kept);
         Ok(agent)
     }
 
-    async fn let_go_of(&self, session: &str, broken: &Arc<Agent>) {
+    async fn let_go_of(&self, session: &str, broken: &Weak<InUse>) {
         let mut agents = self.agents.lock().await;
         let Some(agents) = agents.as_mut() else {
             return;
         };
-        if !agents
-            .get(session)
-            .is_some_and(|held| Arc::ptr_eq(held, broken))
-        {
-            return;
-        }
-        match broken.close(Close::ForRestart).await {
-            Ok(_) => drop(agents.remove(session)),
-            Err(error) => eprintln!("{session}: {error}"),
+        let same = |kept: &Kept| Arc::as_ptr(&kept.agent) == broken.as_ptr();
+        if agents.get(session).is_some_and(same) {
+            let _ = close(agents, session, Close::ForRestart).await;
         }
     }
 }
+
+async fn close(agents: &mut Agents, session: &str, how: Close) -> Result<(), String> {
+    let Some(kept) = agents.get(session) else {
+        return Ok(());
+    };
+    released(session, &kept.agent, how).await?;
+    if let Some(Kept { agent, unused }) = agents.remove(session) {
+        drop(agent);
+        let _ = unused.await;
+    }
+    Ok(())
+}
+
+async fn released(session: &str, agent: &Agent, how: Close) -> Result<(), String> {
+    let Err(error) = agent.close(how).await else {
+        return Ok(());
+    };
+    eprintln!("{session}: {error}");
+    if error.report().released() {
+        Ok(())
+    } else {
+        Err(error.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests;

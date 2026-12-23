@@ -98,8 +98,8 @@ fn spec_embed_009_a_review_that_ends_by_itself_is_told_as_closed() {
     let permission = ReviewId::of_permission(&PermissionId::new("review").unwrap());
     let question = ReviewId::of_question(&QuestionId::new("review").unwrap());
     assert_ne!(permission, question);
-    assert_eq!(permission.to_string(), "permission-review");
-    assert_eq!(question.to_string(), "question-review");
+    assert_eq!(permission.to_string(), "permission:review");
+    assert_eq!(question.to_string(), "question:review");
     assert_eq!(
         seen(ExecutionUpdate::PermissionCancelled(withdrawn())),
         Some(TurnEvent::ReviewClosed(permission))

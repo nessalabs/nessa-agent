@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { once } from "node:events"
+import { writeFileSync } from "node:fs"
 import { createInterface } from "node:readline"
 import { setTimeout } from "node:timers/promises"
 
@@ -113,11 +114,8 @@ async function rest(lines) {
 
 const COMPLETED = { ended: "completed" }
 
-async function firstRun(server) {
-  const stranger = await fetch(`${server.address}/sessions/main/reviews`)
-  assert.equal(stranger.status, 401)
-  await stranger.body.cancel()
-
+async function firstRun(server, key) {
+  await strangers(server, key)
   const opened = await whole(await server.send("main", "m1", "Which session"))
   assert.deepEqual(opened.at(-1), COMPLETED)
   const [, id] = /^session\/new (\S+)$/.exec(saidIn(opened)) ?? []
@@ -150,8 +148,7 @@ async function firstRun(server) {
   await hungUp(server)
 
   const conflict = await server.send("main", "m1", "Something else")
-  assert.equal(conflict.status, 409)
-  await conflict.body.cancel()
+  assert.deepEqual(await refusal(conflict), { status: 409, mayHaveHappened: true })
   const cut = await untilReview(await server.send("main", "m4", "Write it down"))
   return { id, cut }
 }
@@ -181,12 +178,74 @@ async function secondRun(server, id) {
   assert.deepEqual(resumed.at(-1), COMPLETED)
 }
 
-async function withoutAnAgent(parts) {
-  const server = await startServer({ ...parts, agent: `${parts.agent}-missing` })
+async function strangers({ address }, key) {
+  const review = "main/messages/m1/reviews/permission:1"
+  for (const authorization of [undefined, "Bearer wrong", key, `Basic ${key}`])
+    for (const [method, path] of [
+      ["GET", "main/reviews"],
+      ["PUT", "main/messages/m1"],
+      ["POST", review],
+      ["DELETE", "main/agent"],
+    ]) {
+      const refused = await fetch(`${address}/sessions/${path}`, {
+        method,
+        body: method === "GET" ? undefined : "allow",
+        headers: authorization ? { authorization } : {},
+        signal: patience(),
+      })
+      assert.equal(refused.status, 401, `${method} with ${authorization}`)
+      await refused.body.cancel()
+    }
+}
+
+async function refusal(response) {
+  const { mayHaveHappened } = await response.json()
+  return { status: response.status, mayHaveHappened }
+}
+
+function agentThat(parts, name, shell) {
+  const agent = `${parts.agent}-${name}`
+  writeFileSync(agent, `#!/bin/sh\n${shell}\n`, { mode: 0o755 })
+  return agent
+}
+
+async function brokenAgent(parts) {
+  const agent = agentThat(parts, "mended", "exit 3")
+  const server = await startServer({ ...parts, agent })
   try {
-    const refused = await server.send("main", "m1", "Which session")
-    assert.equal(refused.status, 502)
-    assert.equal((await refused.json()).mayHaveHappened, false)
+    const known = await whole(await server.send("main", "m1", "Which session"))
+    assert.deepEqual(known.at(-1), COMPLETED)
+    const failed = await Promise.all(
+      ["a", "b", "c", "d"].map((message) =>
+        server.send("main", message, "Which session").then(refusal),
+      ),
+    )
+    for (const answer of failed)
+      assert.deepEqual(answer, { status: 503, mayHaveHappened: false })
+    agentThat(parts, "mended", `exec '${parts.agent}'`)
+    const mended = await whole(await server.send("main", "a", "Which session"))
+    assert.match(saidIn(mended), /^session\/resume /)
+    await server.stop()
+  } finally {
+    server.kill()
+  }
+}
+
+async function endedWhileStarting(parts) {
+  const agent = agentThat(parts, "slow", `sleep 0.4; exec '${parts.agent}'`)
+  const server = await startServer({ ...parts, agent })
+  try {
+    const cut = ["a", "b", "c"].map(async (message) => {
+      const response = await server.send("slow", message, "Which session")
+      await response.text()
+    })
+    await setTimeout(100)
+    const ended = server.end("slow")
+    await setTimeout(5)
+    const next = await whole(await server.send("slow", "d", "Which session"))
+    assert.deepEqual(next.at(-1), COMPLETED)
+    assert.equal((await ended).status, 204)
+    await Promise.all(cut)
     await server.stop()
   } finally {
     server.kill()
@@ -195,10 +254,9 @@ async function withoutAnAgent(parts) {
 
 export async function talkToServer({ program, agent, records }) {
   const parts = { program, agent, records, key: randomUUID() }
-  await withoutAnAgent(parts)
   let server = await startServer(parts)
   try {
-    const { id, cut } = await firstRun(server)
+    const { id, cut } = await firstRun(server, parts.key)
     const [, last] = await Promise.all([server.stop(), rest(cut.lines)])
     assert.deepEqual(last.at(-1), { ended: "cancelled" })
     server = await startServer(parts)
@@ -207,4 +265,8 @@ export async function talkToServer({ program, agent, records }) {
   } finally {
     server.kill()
   }
+  await Promise.all([
+    brokenAgent(parts),
+    endedWhileStarting({ ...parts, records: `${records}-slow` }),
+  ])
 }
