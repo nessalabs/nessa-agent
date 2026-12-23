@@ -28,6 +28,11 @@ impl SubscriptionFixture {
     }
 }
 
+async fn renamed(fixture: &SubscriptionFixture, artifact: &str, from: &str, to: &str) {
+    let ask = json!({"requestId": to, "artifactId": artifact, "expectedName": from, "name": to});
+    fixture.carried_out("artifact.rename", ask).await;
+}
+
 async fn follow(client: &mut Client, request: &str, artifact: &str) -> Value {
     client.send(request, "artifact.subscribe", json!({"artifactId": artifact}));
     client.reply(request).await.0
@@ -98,12 +103,37 @@ async fn spec_artstore_028_a_follower_hears_each_change() {
         at = change["change"].as_u64().unwrap();
     }
     let stop = json!({"subscriptionId": answer["payload"]["subscriptionId"]});
-    client.send("stop", "artifact.unsubscribe", stop);
+    client.send("stop", "artifact.unsubscribe", stop.clone());
     let (stopped, before) = client.reply("stop").await;
     assert_eq!(stopped["ok"], true, "{stopped}");
+    assert_eq!(stopped["payload"], stop);
     assert_eq!(before, Vec::<Value>::new());
     fixture.delete_note(&artifact).await;
     assert_eq!(client.within(QUIET).await, None);
+    client.close().await;
+}
+
+#[tokio::test]
+async fn spec_artstore_028_a_chats_follower_hears_a_rename_and_a_move() {
+    let fixture = library().await;
+    let folder = json!({"requestId": "folder", "name": "Trips", "place": {}});
+    let folder = fixture.carried_out("folder.create", folder).await["folder"]["folderId"].clone();
+    let artifact = fixture.note("plan.md").await;
+    let link = json!({"requestId": "link", "artifactId": artifact, "conversationId": fixture.id.to_string()});
+    fixture.carried_out("artifact.link", link).await;
+    let mut client = fixture.connect();
+    client.subscribe("chat", &fixture.id).await;
+    assert_eq!(client.next().await["event"], "conversation.view");
+    renamed(&fixture, &artifact, "plan.md", "trip.md").await;
+    let change = heard(&mut client).await;
+    assert_eq!(change["kind"], "renamed", "{change}");
+    assert_eq!(change["conversationId"], fixture.id.to_string());
+    let move_in = json!({"requestId": "move", "artifactId": artifact, "place": {"folderId": folder}});
+    fixture.carried_out("artifact.move", move_in).await;
+    assert_eq!(heard(&mut client).await["kind"], "moved");
+    let emptied = json!({"requestId": "empty", "folderId": folder});
+    fixture.carried_out("folder.delete", emptied).await;
+    assert_eq!(heard(&mut client).await["kind"], "moved");
     client.close().await;
 }
 
@@ -166,4 +196,25 @@ async fn spec_artstore_029_followed_once_and_at_most_eight() {
         "subscription_capacity"
     );
     client.close().await;
+}
+
+#[tokio::test]
+async fn spec_artstore_029_a_paired_device_and_another_person_follow_nothing() {
+    let allowed = ["conversation.read", "conversation.write", "server.read"];
+    for (principal, paired, refused) in [
+        ("someone-else", false, "artifact_not_found"),
+        ("principal", true, "forbidden"),
+    ] {
+        let fixture = library().await;
+        let artifact = fixture.note("plan.md").await;
+        let fixture = if paired {
+            fixture.with_devices(this_device(true))
+        } else {
+            fixture.signed_in_as(principal, &allowed).await
+        };
+        let mut client = fixture.connect();
+        let code = refusal(&mut client, "follow", &artifact).await;
+        assert_eq!(code, refused, "{principal}");
+        client.close().await;
+    }
 }

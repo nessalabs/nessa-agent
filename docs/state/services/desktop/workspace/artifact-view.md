@@ -60,11 +60,12 @@ stateDiagram-v2
   versions answer gives the newest version and, from the same read, every
   version an agent made for a comment thread (the thread's "Edited · vN"), so
   both apply or drop together under the version's change number. The `artifact.changed`
-  stream event says a newer version or comment change exists and is only a
-  reason to read again. One change number counts every version and comment
-  change of an artifact, and the gateway names a change that carried both a
-  new version and comments as a version; so a version announcement past the
-  comments shown reads the comments too. After a person's commit the draft owner's answer
+  stream event says that something changed and is only a reason to read again.
+  One change number counts every version, comment, name and place of an
+  artifact. Whatever kind the event names, each part whose number is lower is
+  read again, so a name changed and changed back is not missed. The answer to
+  following the artifact carries the number too, after a lost connection as
+  well. After a person's commit the draft owner's answer
   causes the same read.
 - **Newer only, per part.** The view keeps one change number for the
   version it shows and another for the comment list it shows. An answer

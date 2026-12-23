@@ -697,7 +697,12 @@ describe("subscription API", () => {
 
   it("follows one artifact from where it stands, once at a time, until it is closed or ended", async () => {
     const artifactId = "a".repeat(32)
-    const wire = port(() => ({ subscriptionId: "7", artifactId, change: 4 }))
+    const wire = port((method) =>
+      method === ProductMethod.ArtifactUnsubscribe
+        ? { subscriptionId: "7" }
+        : { subscriptionId: "7", artifactId, change: 4 },
+    )
+    const complained = vi.spyOn(console, "error")
     const api = createSubscriptionApi(wire.session)
     const ended = vi.fn()
     const followed = await api.artifact(artifactId, { ended })
@@ -712,6 +717,7 @@ describe("subscription API", () => {
       subscriptionId: "7",
     })
     expect(ended).not.toHaveBeenCalled()
+    expect(complained).not.toHaveBeenCalled()
 
     await api.artifact(artifactId, { ended })
     const end = { reason: "refused", code: "artifact_not_found" }

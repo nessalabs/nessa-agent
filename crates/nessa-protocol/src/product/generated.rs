@@ -18566,7 +18566,7 @@ impl ProductMethod {
             ProductMethod::ArtifactLink => Some(&["LibraryChangeResult"]),
             ProductMethod::ArtifactUnlink => Some(&["LibraryChangeResult"]),
             ProductMethod::ArtifactSubscribe => Some(&["ArtifactSubscribeResult"]),
-            ProductMethod::ArtifactUnsubscribe => Some(&["EmptyResult"]),
+            ProductMethod::ArtifactUnsubscribe => Some(&["ConversationSubscribeResult"]),
             ProductMethod::FolderList => Some(&["FolderListResult"]),
             ProductMethod::FolderCreate => Some(&["FolderChangeResult"]),
             ProductMethod::FolderRename => Some(&["FolderChangeResult"]),

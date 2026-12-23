@@ -4,7 +4,7 @@ title: A window follows one artifact
 kind: statechart
 status: implemented
 parent: gateway
-summary: A window that shows an artifact outside a chat is told of each change,
+summary: A window that shows an artifact is told of each change,
   also after a lost connection, and of nothing once it may not read it.
 sources:
   - design/features/gateway/artifact-store.md

@@ -55,7 +55,7 @@ describe("an artifact followed by itself", () => {
       hub.follow(alone, () => undefined),
     ]
     await vi.waitFor(() =>
-      expect(first).toEqual([{ kind: "caughtUp", key: alone, change: 1 }]),
+      expect(first).toEqual([{ kind: "changed", key: alone, change: 1 }]),
     )
     expect(opened).toHaveLength(1)
     stops[0]?.()
@@ -67,10 +67,12 @@ describe("an artifact followed by itself", () => {
     await vi.waitFor(() => expect(opened).toHaveLength(2))
   })
 
-  it("[ARTIFACT-023|test|followed-by-its-chat] is left to the chat when it is looked at in one", () => {
+  it("[ARTIFACT-023|test|made-in-a-chat] is followed by itself also when it belongs to a chat, which may not be shown", async () => {
     const { hub, opened } = gateway()
     hub.follow(artifactIn(conversationId, artifactId), () => undefined)
-    expect(opened).toEqual([])
+    hub.follow({ gatewayId: "local", artifactId }, () => undefined)
+    await vi.waitFor(() => expect(opened).toHaveLength(1))
+    expect(opened[0]?.artifactId).toBe(artifactId)
   })
 
   it("[ARTIFACT-023|test|followed-again] is followed again after the connection was lost, waiting longer each time it is refused", async () => {
@@ -102,7 +104,7 @@ describe("an artifact followed by itself", () => {
     answers(async () => 9)
     passWait()
     await vi.waitFor(() =>
-      expect(heard.at(-1)).toEqual({ kind: "caughtUp", key: alone, change: 9 }),
+      expect(heard.at(-1)).toEqual({ kind: "changed", key: alone, change: 9 }),
     )
     opened.at(-1)?.handlers.ended({ reason: "lagging" })
     expect(waits.map(({ ms }) => ms)).toEqual([1_000])
@@ -116,17 +118,21 @@ describe("an artifact followed by itself", () => {
     hub.follow(alone, (change) => heard.push(change))
     await vi.waitFor(() => expect(heard).toHaveLength(1))
     opened[0]?.handlers.ended({ reason: "refused", code: "artifact_not_found" })
-    expect(heard.at(-1)).toEqual({ kind: "removed", key: alone, change: 0 })
+    expect(heard.at(-1)).toEqual({ kind: "removed", key: alone })
     expect(waits).toEqual([])
   })
 
-  it("[ARTIFACT-023|test|renamed] hears of a new name, and not of a place it does not show", () => {
+  it("[ARTIFACT-023|test|renamed] hears the number of every kind of change", async () => {
     const { hub } = gateway()
     const heard: ArtifactChange[] = []
     hub.follow(alone, (change) => heard.push(change))
-    hub.take("gw-2", { artifactId, kind: "renamed", version: 1, change: 2 })
-    hub.take("gw-2", { artifactId, kind: "moved", version: 1, change: 3 })
-    expect(heard).toEqual([{ kind: "renamed", key: alone, change: 2 }])
+    await vi.waitFor(() => expect(heard).toHaveLength(1))
+    const kinds = ["version", "comments", "renamed", "moved"] as const
+    for (const [at, kind] of kinds.entries())
+      hub.take("gw-2", { artifactId, kind, version: 1, change: at + 2 })
+    expect(heard.slice(1)).toEqual(
+      [2, 3, 4, 5].map((change) => ({ kind: "changed", key: alone, change })),
+    )
   })
 })
 
@@ -151,10 +157,10 @@ describe("artifact changes", () => {
     stop()
     hub.take("gw-2", { conversationId, artifactId, kind: "unpublished", change: 5 })
     expect(far).toEqual([
-      { kind: "version", key: artifactIn(remote, artifactId), version: 2, change: 3 },
+      { kind: "changed", key: artifactIn(remote, artifactId), change: 3 },
     ])
     expect(local).toEqual([
-      { kind: "comments", key: artifactIn(conversationId, artifactId), change: 4 },
+      { kind: "changed", key: artifactIn(conversationId, artifactId), change: 4 },
     ])
   })
 })

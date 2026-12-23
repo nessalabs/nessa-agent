@@ -1196,7 +1196,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "artifact.link": ["LibraryChangeResult"],
   "artifact.unlink": ["LibraryChangeResult"],
   "artifact.subscribe": ["ArtifactSubscribeResult"],
-  "artifact.unsubscribe": ["EmptyResult"],
+  "artifact.unsubscribe": ["ConversationSubscribeResult"],
   "folder.list": ["FolderListResult"],
   "folder.create": ["FolderChangeResult"],
   "folder.rename": ["FolderChangeResult"],
