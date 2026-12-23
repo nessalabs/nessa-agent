@@ -1446,7 +1446,11 @@ export interface ProductMethods {
   "agent37.disconnect": { params: Record<string, never>; result: Agent37Status }
   "cloud.read": { params: Record<string, never>; result: CloudChoice }
   "cloud.choose": { params: CloudChooseParams; result: CloudChoice }
-  "preview.open": { params: PreviewOpenParams; result: unknown }
+  "preview.open": {
+    params: PreviewOpenParams
+    result: unknown
+    errors: "preview_unavailable" | "preview_service_unavailable" | "preview_limit"
+  }
   "cloud.aws.profiles": { params: Record<string, never>; result: AwsProfilesResult }
   "cloud.aws.begin": { params: AwsSetupBeginParams; result: AwsSetupResult }
   "cloud.aws.read": { params: Record<string, never>; result: AwsSetupReadResult }

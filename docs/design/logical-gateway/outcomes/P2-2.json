@@ -624,7 +624,7 @@
   {
     "id": "A30",
     "item": "Port preview grants **[new]**",
-    "sites": ["crates/nessa-gateway/src/product/preview/mod.rs"],
+    "sites": ["crates/nessa-gateway-desk/src/previews/tickets.rs"],
     "parts": [
       {
         "outcome": "disabled"

@@ -120,8 +120,7 @@ pub struct ProductRouteState {
     /// Issues (`issue.*`, nessa-agent#1540). Without it every method answers
     /// `issues_unavailable`.
     pub issues: Option<Arc<nessa_issues::application::IssuesService>>,
-    pub(crate) preview_connections: Option<Arc<dyn super::preview::PreviewConnections>>,
-    pub(crate) previews: super::preview::Previews,
+    pub(crate) previews: Option<Arc<nessa_gateway_desk::previews::Previews>>,
 }
 
 #[derive(Clone, Default)]
@@ -496,20 +495,15 @@ impl ProductRouteState {
             #[cfg(test)]
             provider_slots: None,
             slot_pages: None,
-            preview_connections: None,
-            previews: Default::default(),
+            previews: None,
             uptime_clock: dependencies.uptime_clock,
             view_clock: Arc::new(ProcessTimeline),
             agent_readiness: Arc::new(AgentReadinessCache::new(dependencies.agent_probe)),
         }
     }
 
-    /// Supply the gateway's loopback dialer and the worker socket ownership authority.
-    pub fn with_preview_connections(
-        mut self,
-        connections: Arc<dyn super::preview::PreviewConnections>,
-    ) -> Self {
-        self.preview_connections = Some(connections);
+    pub fn with_previews(mut self, previews: Arc<nessa_gateway_desk::previews::Previews>) -> Self {
+        self.previews = Some(previews);
         self
     }
 

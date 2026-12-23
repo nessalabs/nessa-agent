@@ -576,6 +576,22 @@ impl ErrorCode for OwnerPeopleError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PreviewOpenError {
+    PreviewUnavailable,
+    PreviewServiceUnavailable,
+    PreviewLimit,
+}
+impl ErrorCode for PreviewOpenError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PreviewUnavailable => "preview_unavailable",
+            Self::PreviewServiceUnavailable => "preview_service_unavailable",
+            Self::PreviewLimit => "preview_limit",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TerminalOpenError {
     TerminalUnavailable,
     ChannelNotFound,
@@ -4072,7 +4088,7 @@ impl Method for PreviewOpen {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PreviewOpenParams;
     type Answer = Value;
-    type Error = UnlistedCode;
+    type Error = PreviewOpenError;
 }
 pub struct CloudAwsProfiles;
 impl Method for CloudAwsProfiles {

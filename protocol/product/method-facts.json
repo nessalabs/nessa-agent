@@ -512,7 +512,11 @@
     "agent37.disconnect": { "changes": true, "repeat": "once" },
     "cloud.read": { "changes": false, "repeat": "safe" },
     "cloud.choose": { "changes": true, "repeat": "once" },
-    "preview.open": { "changes": true, "repeat": "once" },
+    "preview.open": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["preview_unavailable", "preview_service_unavailable", "preview_limit"]
+    },
     "cloud.aws.profiles": { "changes": false, "repeat": "safe" },
     "cloud.aws.begin": { "changes": true, "repeat": "once" },
     "cloud.aws.read": { "changes": false, "repeat": "safe" },

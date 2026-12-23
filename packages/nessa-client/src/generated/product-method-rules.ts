@@ -448,6 +448,12 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
   "boat.status": { changes: false, repeat: "safe", requestId: false },
   "agent37.status": { changes: false, repeat: "safe", requestId: false },
   "cloud.read": { changes: false, repeat: "safe", requestId: false },
+  "preview.open": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    errors: ["preview_unavailable", "preview_service_unavailable", "preview_limit"],
+  },
   "cloud.aws.profiles": { changes: false, repeat: "safe", requestId: false },
   "cloud.aws.read": { changes: false, repeat: "safe", requestId: false },
   "cloud.aws.gateway": { changes: false, repeat: "safe", requestId: false },

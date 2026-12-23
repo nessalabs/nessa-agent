@@ -125,6 +125,7 @@ export const methodErrorEnums = {
   PeerErrorCode: ["peer."],
   PersonErrorCode: ["person."],
   ProfileErrorCode: ["profile."],
+  PreviewErrorCode: ["preview."],
   RecordReadErrorCode: ["conversation.recordsHead", "conversation.recordsPage"],
   ShareErrorCode: ["share."],
   TabErrorCode: ["tab.open"],

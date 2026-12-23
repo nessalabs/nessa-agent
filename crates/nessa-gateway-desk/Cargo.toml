@@ -15,6 +15,7 @@ terminals = []
 terminal-engine = ["dep:pty-runtime", "dep:pty-runtime-infrastructure"]
 
 [dependencies]
+nessa-auth = { path = "../nessa-auth" }
 nessa-client-core = { path = "../nessa-client-core", default-features = false }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-host-core = { path = "../nessa-host-core" }
@@ -41,7 +42,7 @@ sha2 = "0.10"
 subtle = "2.6"
 tar = "0.4"
 tempfile = "3"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
 

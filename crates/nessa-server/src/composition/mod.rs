@@ -159,6 +159,7 @@ mod mcp_servers;
 #[cfg(unix)]
 mod mcp_transport_authorization;
 
+mod previews;
 mod provisioning;
 
 #[cfg(unix)]

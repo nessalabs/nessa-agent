@@ -9514,6 +9514,24 @@ pub struct TerminalSavedProgram {
     pub open: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum PreviewErrorCode {
+    #[serde(rename = "preview_unavailable")]
+    PreviewUnavailable,
+    #[serde(rename = "preview_service_unavailable")]
+    PreviewServiceUnavailable,
+    #[serde(rename = "preview_limit")]
+    PreviewLimit,
+}
+impl PreviewErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::PreviewUnavailable => "preview_unavailable",
+            Self::PreviewServiceUnavailable => "preview_service_unavailable",
+            Self::PreviewLimit => "preview_limit",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum TerminalErrorCode {
     #[serde(rename = "invalid_request")]
     InvalidRequest,

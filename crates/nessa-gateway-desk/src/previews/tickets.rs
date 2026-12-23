@@ -64,7 +64,7 @@ pub struct Held(Arc<Preview>);
 
 impl Held {
     pub async fn closed(&self) {
-        let _ = self.0.closed.subscribe().wait_for(|closed| *closed).await;
+        is_set(&mut self.0.closed.subscribe()).await;
     }
 }
 
@@ -81,8 +81,12 @@ pub struct StreamPlace {
 
 impl StreamPlace {
     pub async fn ends(&mut self) {
-        let _ = self.closed.wait_for(|closed| *closed).await;
+        is_set(&mut self.closed).await;
     }
+}
+
+async fn is_set(signal: &mut watch::Receiver<bool>) {
+    let _ = signal.wait_for(|set| *set).await;
 }
 
 pub struct Previews {
@@ -149,7 +153,10 @@ impl Previews {
         Ok(Held(preview))
     }
 
-    pub async fn connect(&self, ticket: Uuid) -> Result<(Box<dyn PreviewStream>, StreamPlace), NotShown> {
+    pub async fn connect(
+        &self,
+        ticket: Uuid,
+    ) -> Result<(Box<dyn PreviewStream>, StreamPlace), NotShown> {
         let preview = self.shown(ticket).await?;
         if !preview.held.load(Ordering::Acquire) {
             return Err(NotShown::OutOfTurn);
@@ -207,7 +214,7 @@ impl Previews {
         let mut closed = preview.closed.subscribe();
         tokio::select! {
             biased;
-            _ = closed.wait_for(|closed| *closed) => None,
+            () = is_set(&mut closed) => None,
             stream = connect_owned(self.connections.as_ref(), preview.port, &preview.worker) => stream,
         }
     }
@@ -246,8 +253,8 @@ impl Previews {
         loop {
             tokio::select! {
                 _ = worker.changed() => return "worker closed",
-                _ = gateway_closes.wait_for(|closes| *closes) => return "gateway closed",
-                _ = closed.wait_for(|closed| *closed) => return "control closed",
+                () = is_set(&mut gateway_closes) => return "gateway closed",
+                () = is_set(&mut closed) => return "control closed",
                 () = &mut held_too_late, if !preview.held.load(Ordering::Acquire) => {
                     return "control timed out";
                 }

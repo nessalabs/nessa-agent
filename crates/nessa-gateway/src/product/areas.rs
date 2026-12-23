@@ -72,6 +72,7 @@ answered_by_areas! {
     PersonRestore
     PersonSetRole
     ConversationSetUsageLimitAutoContinue
+    PreviewOpen
     ServerHealth
     ServerReach
     ServerActivity

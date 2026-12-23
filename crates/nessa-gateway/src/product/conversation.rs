@@ -11,11 +11,11 @@ use crate::conversation::application::{
     error_code, refusal_causes, rule_principal, ArtifactReach, ArtifactRevise, CatalogueHead,
     CommentReader, ConversationCaller, ConversationError, ConversationService, EasyChoices,
     FailureRetry, GrantedConversationRead, HelperSettingsChange, HelperSettingsKey,
-    ObservationPage, PreferenceUpdate, ProjectRuleProposalView, QuestionChoiceInput, ReadOpening,
-    Reader, RequestedAgent, RequestedConversation, RuleCatalogError, RuleChange, RuleChangeOp,
+    ObservationPage, ProjectRuleProposalView, QuestionChoiceInput, ReadOpening, Reader,
+    RequestedAgent, RequestedConversation, RuleCatalogError, RuleChange, RuleChangeOp,
     RuleChangeRequest, RulePrincipal, SentFrom, StoredHelperSettings, StoredProjectRule,
     StoredRuleSource, SubmissionMode, SubmittedArtifact, SubmittedFile, SubmittedImage,
-    SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts, UsageLimitPreferenceGrant,
+    SubmittedMessage, SubmittedUpload,
 };
 use base64::Engine as _;
 use nessa_agent_domain::agent_execution::executions::{Initiation, Initiator};
@@ -30,9 +30,8 @@ use nessa_agent_ports::agent_execution::{
     permissions::{is_remember_option, PermissionCaller, PermissionSelectionState},
     sessions::{NoteDelivery, NoteRetirementReason, NoteState},
 };
-use nessa_auth::application::ports::AccessSnapshot;
-use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
-use nessa_auth::domain::{GroupId, MembershipRole, OwnerRef, PrincipalId, Resource};
+use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth::domain::{GroupId, OwnerRef, PrincipalId};
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_projection::CommittedCursor;
 use nessa_protocol::product::generated::{
@@ -54,7 +53,6 @@ use nessa_protocol::product::generated::{
     ConversationSelectionErrorDetails, ConversationSelectionOutcome, ConversationSendParams,
     ConversationSetApprovalModeParams, ConversationSetApprovalModeResult,
     ConversationSetModelParams, ConversationSetModelResult, ConversationSetProfileParams,
-    ConversationSetUsageLimitAutoContinueParams, ConversationSetUsageLimitAutoContinueResult,
     ConversationStartFreshParams, ConversationStopParams, ConversationSummary,
     ConversationSwitchAgentParams, ConversationSwitchAgentResult,
     ConversationView as WireConversationView, DecisionAgentGuess, DecisionChangeNote,

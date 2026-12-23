@@ -952,9 +952,6 @@ pub(super) async fn product_state(
             agent_probe: agent_probe.0,
         },
     )
-    .with_preview_connections(Arc::new(
-        nessa_gateway::product::preview::GatewayPreviewConnections,
-    ))
     .with_vault(vault)
     .with_caller_kinds(caller_kinds)
     .with_windows(admin.clone())
@@ -1624,6 +1621,7 @@ pub(super) async fn product_state(
     let desk = super::desk_area::desk(&product, terminal_host);
     product = product
         .with_areas(desk.routes)
+        .with_previews(desk.previews)
         .with_connection_work(OnConnections::default().and("terminals", desk.terminals));
     // The auth directory's parent is the stage namespace. Timings sit in its
     // logs folder, the same place `nessa doctor` reads, and stay on this machine.

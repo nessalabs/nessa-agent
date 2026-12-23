@@ -1384,9 +1384,6 @@ fn dispatch_authorized<'a>(
     let (frame, initiation) = authorized.into_parts();
     let window = places.window;
     match method {
-        ProductMethod::PreviewOpen => {
-            Box::pin(async move { super::preview::open(state, session, frame).await })
-        }
         ProductMethod::WorkspacePublish => {
             Box::pin(std::future::ready(super::workspace::publish(window, frame)))
         }

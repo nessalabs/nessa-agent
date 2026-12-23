@@ -22035,6 +22035,10 @@
       },
       "required": ["terminalId", "title", "command", "savedAtMs", "comesBack", "open"]
     },
+    "PreviewErrorCode": {
+      "type": "string",
+      "enum": ["preview_unavailable", "preview_service_unavailable", "preview_limit"]
+    },
     "TerminalErrorCode": {
       "type": "string",
       "enum": [

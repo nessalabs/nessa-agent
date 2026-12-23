@@ -10,6 +10,7 @@ use nessa_conversation::application::{
 use nessa_conversation::domain::ChannelId;
 use nessa_device_pairing::tunnel::application::TunnelView;
 use nessa_gateway::product::ProductRouteState;
+use nessa_gateway_desk::previews::{PreviewArea, Previews};
 use nessa_gateway_desk::terminal::{SystemTerminalClock, TerminalHost, TerminalHub};
 use nessa_gateway_desk::{
     AboutThisGateway, AutoContinueArea, ChatWork, GatewayArea, NoPlace, RunningChats, StartsIn,
@@ -26,6 +27,7 @@ use crate::webhooks::infrastructure::WebhookRuntime;
 pub(super) struct Desk {
     pub(super) terminals: Arc<TerminalsArea>,
     pub(super) routes: Routes,
+    pub(super) previews: Arc<Previews>,
 }
 
 pub(super) fn desk(product: &ProductRouteState, host: Arc<dyn TerminalHost>) -> Desk {
@@ -47,6 +49,7 @@ pub(super) fn desk(product: &ProductRouteState, host: Arc<dyn TerminalHost>) -> 
         clock: product.clock.clone(),
         gateway: product.gateway.clone(),
     }));
+    let previews = super::previews::previews(product);
     let work = Arc::new(Chats(chats.clone()));
     let gateway = GatewayArea::new(Arc::new(about), work, hub.clone());
     let terminals = TerminalsArea::new(hub, host, Arc::new(ChatFolders(chats)));
@@ -54,7 +57,9 @@ pub(super) fn desk(product: &ProductRouteState, host: Arc<dyn TerminalHost>) -> 
         routes: terminals
             .routes()
             .join(gateway.routes())
-            .join(auto_continue.routes()),
+            .join(auto_continue.routes())
+            .join(PreviewArea::new(previews.clone()).routes()),
+        previews,
         terminals,
     }
 }

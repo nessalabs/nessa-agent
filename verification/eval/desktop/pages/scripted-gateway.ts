@@ -8,7 +8,11 @@ export type RpcResponse =
   | { readonly ok: true; readonly payload: unknown }
   | {
       readonly ok: false
-      readonly error: { readonly code: string; readonly message: string }
+      readonly error: {
+        readonly code: string
+        readonly message: string
+        readonly applied?: "no" | "unknown"
+      }
     }
 
 export type ScriptedGatewayHandler = (

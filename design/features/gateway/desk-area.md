@@ -27,9 +27,11 @@ and [terminals](../../../docs/design/terminals.md) what a terminal does.
 - **DESKAREA-005**: A window that is slow still hears that its terminal ended, after everything told before. A view that is shown again does not hear its old ending.
   Required scenarios: a-full-queue, shown-again, the-window-has-gone
 - **DESKAREA-006**: A start that may have happened is not offered again: the person is shown their terminals. A program kept across restarts keeps its record then.
-  Required scenarios: the-window-says-so, the-record-stays
+  Required scenarios: terminal-that-may-have-started-is-shown-not-started-again, the-record-stays
 - **DESKAREA-007**: The switch that lets chats carry on after a usage limit answers with what the gateway kept. A refusal says whether the switch may have moved, and a gateway without chats does not offer it.
   Required scenarios: on, off, kept-otherwise, each-refusal
+- **DESKAREA-008**: A preview is a ticket for one port of the worker a chat has attached, given only when an HTTP server that worker owns answers there. It carries connections only while a window holds it, and ends with the window, the worker, the person's permission or the gateway, whichever goes first, and its connections with it. A ticket nobody holds within 15 seconds ends. One worker has at most 12 previews, a gateway 32, and a preview 16 connections.
+  Required scenarios: held, each-refusal, each-limit, each-ending, nobody-holds-it
 
 ## Plan
 
@@ -43,6 +45,12 @@ answers both. The switch is asked of the port `AutoContinue`, which
 `nessa-server/src/composition/auto_continue.rs` answers with the person's standing
 of that moment; Cedar's own rule for it stays with the chats.
 
+`previews/tickets.rs` owns the tickets and when one ends. It asks the ports
+`MayPreview` for the person's permission of that moment, `AttachedWorkers` for the
+chat's worker, and `PreviewConnections` for a connection and whose process holds its
+other end. The WebSocket that carries a preview stays in
+`crates/nessa-gateway/src/product/preview.rs` and decides nothing.
+
 ## Verification
 
 - DESKAREA-001 to 004: `crates/nessa-gateway-desk/tests/gateway_methods.rs`. That
@@ -51,6 +59,8 @@ of that moment; Cedar's own rule for it stays with the chats.
 - DESKAREA-007: `crates/nessa-gateway-desk/tests/auto_continue.rs`.
 - DESKAREA-005: `crates/nessa-gateway-desk/src/terminal/view_queue.rs` and
   `a_window_with_no_room_still_hears_that_the_helper_ended`.
-- DESKAREA-006: `say why a terminal did not open` in
+- DESKAREA-008: `crates/nessa-gateway-desk/tests/previews.rs` and
+  `crates/nessa-gateway-desk/src/previews/connections/tests.rs`.
+- DESKAREA-006: `verification/eval/desktop/stories/terminal-start-unsure.ts`, `say why a terminal did not open` in
   `src/desktop/workspace/adapters/gateway/terminal-gateway.test.ts`, and
   `a_kept_program_stays_kept_when_the_helper_went_away_as_it_started`.
