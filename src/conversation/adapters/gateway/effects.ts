@@ -1,10 +1,16 @@
 import {
   clientDueAtMs,
+  executionTargetConversation,
   conversationErrorCode,
   heldConversationList,
-  NessaConversationControlError,
-  NessaConversationMutationError,
+  CallFailed,
+  conversationCommandFailed,
+  conversationControlUnanswered,
+  conversationRefusalText,
+  endedCall,
   NessaRpcError,
+  refusalCode,
+  reviewSelection,
   questionDetails,
   Refusal,
   reviewDetails,
@@ -420,29 +426,21 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   mcp_remote_error: "unavailable",
 }
 
-/**
- * Any rejected read, as the one thing the panel knows for certain about it: the
- * view on screen is older than the gateway's, and here is what that is worth.
- *
- * Unlike a command this translates every failure rather than passing unknown
- * ones on, because there is no second fact to preserve — a read carries no
- * outcome and no message worth showing — and because the panel has to store
- * something for every failed read. `conversationErrorCode` is what keeps a code
- * this build has never heard of from being read as one it has: the table is
- * consulted only for a code it narrowed, so an arbitrary wire string — `""`, or
- * `"constructor"`, which every object answers to — cannot become a reason.
- * A code this build has no name for is the one thing the table cannot answer,
- * and it lands on `unavailable` with the rest. So does an index TypeScript
- * will not promise is there: `noUncheckedIndexedAccess` widens every lookup,
- * which is why the `??` survives a table that is now total. The table's own
- * type is what asks the question — a `Record` over the whole vocabulary does
- * not compile with a code missing from it.
- */
+function codeOf(error: unknown): ConversationErrorCode | undefined {
+  const code = refusalCode(error)
+  return code === undefined ? undefined : conversationErrorCode(code)
+}
+
+function wordFor(error: unknown): CommandFailure | undefined {
+  const code = codeOf(error)
+  return code === undefined ? undefined : failures[code]
+}
+
+const said = (error: Refusal | CallFailed, otherwise: string): Error =>
+  new Error(conversationRefusalText(error) ?? otherwise, { cause: error })
+
 function readFailure(error: unknown): ConversationReadFailedError {
-  const code =
-    error instanceof NessaRpcError || error instanceof Refusal
-      ? conversationErrorCode(error.code)
-      : undefined
+  const code = codeOf(error)
   const named = code === undefined ? undefined : readFailures[code]
   return new ConversationReadFailedError(named ?? "unavailable", error)
 }
@@ -452,83 +450,35 @@ const notFollowedNow = (what: string, code?: string) =>
     ? new Error(`The ${what} is not followed now`)
     : new NessaRpcError(code, code)
 
-/**
- * A conversation, send, or steer that was refused rather than lost, as the
- * application's own typed refusal. Anything else is passed on untouched: a lost
- * acknowledgement is not a refusal, and the store already knows what to do with
- * one.
- *
- * Two things are refusals. The gateway's own pre-admission rejection, and the
- * client refusing the arguments — the client is the one boundary that validates
- * a message's images, and it does so before anything reaches the wire, so that
- * is as certain as a refusal gets: nothing was sent, and the draft comes back.
- * Either way the client's own sentence is kept, because it names what is wrong.
- */
 function submissionFailure(error: unknown, agent?: string): unknown {
-  const named =
-    error instanceof NessaConversationMutationError && !error.uncertain && error.code
-      ? failures[error.code]
-      : undefined
-  const refused =
-    error instanceof TypeError
-      ? new SubmissionRefusedError("invalid-request", error)
-      : named
-        ? new SubmissionRefusedError(
-            named,
-            error,
-            error instanceof NessaConversationMutationError ? error.code : undefined,
-            agent,
-          )
-        : undefined
-  if (!refused) return error
-  return refused
+  if (error instanceof TypeError)
+    return new SubmissionRefusedError("invalid-request", error)
+  if (!endedCall(error)) return error
+  if (
+    error instanceof CallFailed &&
+    error.reason === "not_connected" &&
+    error.applied === "no"
+  )
+    return new ConversationUnavailableError()
+  const cause = said(error, conversationCommandFailed)
+  const named = error.applied === "no" ? wordFor(error) : undefined
+  return named ? new SubmissionRefusedError(named, cause, codeOf(error), agent) : cause
 }
 
-/**
- * What the gateway said became of a control that failed.
- *
- * The review's selection state is read before the diagnostic code, because the
- * protocol says exactly that: it is "authoritative knowledge of whether the
- * reviewed option was selected", and "independent of the diagnostic error
- * code". A consumed option is the gateway stating the choice took effect, which
- * no error code beside it can withdraw; a pending one is it stating the choice
- * did not. Only with neither does the code decide, through the client's own
- * verdict on whether the command was rejected before anything was applied.
- */
-function controlOutcome(error: NessaConversationControlError): ControlOutcome {
-  if (error.permissionSelection === "consumed") return "applied"
-  if (error.permissionSelection === "pending") return "refused"
-  return error.uncertain ? "unknown" : "refused"
-}
+const controlOutcome = (error: Refusal | CallFailed): ControlOutcome =>
+  error.applied === "no" ? "refused" : "unknown"
 
-/**
- * A control the gateway answered with a reason, in the panel's words, and with
- * what became of it. Anything else is passed on untouched.
- *
- * Unlike a message, a control is translated whatever the client's `uncertain`
- * says, because the reason is worth passing on either way — the case that makes
- * the difference is `attachment_cleanup_unavailable`, a close that did happen
- * and whose cleanup did not, which the client can only report as uncertain.
- *
- * And the outcome travels even when the reason cannot. A review the gateway
- * reports as still pending is certainly not applied whatever code came with it,
- * and it sends an ordinary diagnostic code there rather than a dedicated one —
- * so discarding the outcome for want of a word would throw away the certain
- * half of the answer precisely where the panel has nothing else to go on.
- */
-function controlFailure(error: unknown): unknown {
-  if (!(error instanceof NessaConversationControlError)) return error
-  const named = error.code ? failures[error.code] : undefined
-  const outcome = controlOutcome(error)
-  // Neither a word for the reason nor anything to say about the outcome that
-  // the client's own sentence does not already say. Left exactly as it came.
-  if (!named && outcome === "unknown") return error
-  const failed = new ControlFailedError(named, outcome, error)
-  // The client has one constant for every control — "did not return a
-  // trustworthy acknowledgement" — which names neither the command nor its
-  // cause. Kept as the text to fall back to, and the application decides where
-  // that sentence is still the honest one.
-  failed.message = error.message
+const answerOutcome = (error: Refusal | CallFailed): ControlOutcome =>
+  reviewSelection(error) === "consumed" ? "applied" : controlOutcome(error)
+
+function controlFailure(error: unknown, outcomeOf = controlOutcome): unknown {
+  if (!endedCall(error)) return error
+  const cause = said(error, conversationControlUnanswered)
+  const named = wordFor(error)
+  const outcome = outcomeOf(error)
+  if (!named && outcome === "unknown") return cause
+  const failed = new ControlFailedError(named, outcome, cause)
+  failed.message = cause.message
   return failed
 }
 
@@ -567,7 +517,8 @@ export function gatewayEffects(
       throw new ConversationUnavailableError()
     return current
   }
-  const api = () => connected().conversation
+  const sessions = () => connected().calls.sessions
+  const chat = () => connected().chat
   /** Whether a command would leave this window at all. */
   const reachable = () => {
     try {
@@ -581,14 +532,16 @@ export function gatewayEffects(
   return {
     async setApprovalMode(conversationId, mode) {
       try {
-        return (await api().setApprovalMode(conversationId, mode)).mode
+        return (await sessions().setApprovalMode({ conversationId, mode })).mode
       } catch (error) {
         throw controlFailure(error)
       }
     },
     async setUsageLimitAutoContinue(enabled) {
       try {
-        const stored = await api().setUsageLimitAutoContinue(enabled)
+        const stored = await connected().calls.connection.setGatewayAutoContinue({
+          enabled,
+        })
         await Promise.all([...preferenceFollows].map((refresh) => refresh()))
         return stored.enabled
       } catch (error) {
@@ -607,13 +560,13 @@ export function gatewayEffects(
       // away rather than held across the await: asking the host is a round
       // trip, and a session that was retired inside it must not be the one
       // this create is sent over.
-      api()
+      connected()
       const request = (selection ? Promise.resolve(selection.agent) : chosenAgent())
         .then(async (agent) => {
           try {
-            return await api().create({
+            return await sessions().create({
               conversationId,
-              agent,
+              ...(agent === undefined ? {} : { agent }),
               ...(selection
                 ? { model: selection.model, approvalMode: selection.approvalMode }
                 : {}),
@@ -633,7 +586,7 @@ export function gatewayEffects(
       // A list is a read: the gateway's refusal, or no gateway at all, is a
       // stale list and nothing more, in the same words a stale view uses.
       return Promise.resolve()
-        .then(() => api().list({ archived }))
+        .then(() => sessions().list({ archived }))
         .then(({ conversations, complete }) => ({
           conversations: conversations.map((row) => ({
             conversationId: row.conversationId,
@@ -698,12 +651,12 @@ export function gatewayEffects(
       }
       const reviews = reviewDetails({
         read: (review, signal) =>
-          api().permissionReview(conversationId, review, { signal }),
+          chat().readReview({ conversationId, review }, { signal }),
         changed: () => show(),
       })
       const questions = questionDetails({
         read: (question, signal) =>
-          api().questionReview(conversationId, question, { signal }),
+          chat().readQuestion({ conversationId, question }, { signal }),
         changed: () => show(),
       })
       const show = () => {
@@ -773,7 +726,7 @@ export function gatewayEffects(
     },
     async submit(input) {
       try {
-        return await api().submit(input)
+        return await chat().send(input)
       } catch (error) {
         throw submissionFailure(error)
       }
@@ -786,28 +739,36 @@ export function gatewayEffects(
     readHeldFile: heldFileReader(() => connected().files),
     async reorder(conversationId, executionIds) {
       try {
-        return (await api().reorder(conversationId, executionIds)).outcome
+        return (
+          await sessions().reorderTurns({
+            conversationId,
+            executionIds: [...executionIds],
+          })
+        ).outcome
       } catch (error) {
         throw controlFailure(error)
       }
     },
     async remove(target) {
       try {
-        await api().remove(target)
+        await sessions().removeTurn({
+          conversationId: executionTargetConversation(target),
+          executionId: target.executionId,
+        })
       } catch (error) {
         throw controlFailure(error)
       }
     },
     async answer(target, optionId) {
       try {
-        await api().answer(target, optionId)
+        await chat().answerReview(target, optionId)
       } catch (error) {
-        throw controlFailure(error)
+        throw controlFailure(error, answerOutcome)
       }
     },
     async answerQuestion(target, choices) {
       try {
-        await api().answerQuestion(
+        await chat().answerQuestion(
           target,
           choices === null
             ? null
@@ -823,21 +784,24 @@ export function gatewayEffects(
     },
     async cancel(target) {
       try {
-        await api().cancel(target, "Dismissed from the conversation panel")
+        await chat().cancelReview(target, "Dismissed from the conversation panel")
       } catch (error) {
         throw controlFailure(error)
       }
     },
     async close(conversationId) {
       try {
-        await api().close(conversationId)
+        await sessions().close({ conversationId })
       } catch (error) {
         throw controlFailure(error)
       }
     },
     async stop(target) {
       try {
-        await api().stop(target)
+        await sessions().stopTurn({
+          conversationId: executionTargetConversation(target),
+          executionId: target.executionId,
+        })
       } catch (error) {
         throw controlFailure(error)
       }
@@ -846,8 +810,8 @@ export function gatewayEffects(
       if (!reachable()) throw new ControlFailedError("not-connected", "refused")
       try {
         const answer = archived
-          ? await api().archive(conversationId)
-          : await api().unarchive(conversationId)
+          ? await sessions().archive({ conversationId })
+          : await sessions().unarchive({ conversationId })
         return answer.applied
       } catch (error) {
         throw controlFailure(error)
@@ -856,24 +820,24 @@ export function gatewayEffects(
     async delete(conversationId) {
       if (!reachable()) throw new ControlFailedError("not-connected", "refused")
       try {
-        await api().delete(conversationId)
+        await sessions().delete({ conversationId })
       } catch (error) {
-        // The delete's own contract: its two news codes mean it is deleted,
-        // and any other code means only that whether it was is not known.
-        if (!(error instanceof NessaConversationControlError)) throw error
-        if (error.code === "audit_unavailable")
+        if (!endedCall(error)) throw error
+        const cause = said(error, conversationControlUnanswered)
+        const code = codeOf(error)
+        if (code === "audit_unavailable")
           throw new ControlFailedError(
             "deletion-unrecorded",
             controlOutcome(error),
-            error,
+            cause,
           )
-        if (error.code === "conversation_erasure_incomplete")
+        if (code === "conversation_erasure_incomplete")
           throw new ControlFailedError(
             "conversation-erasure-incomplete",
             controlOutcome(error),
-            error,
+            cause,
           )
-        throw new ControlFailedError(undefined, "unknown", error)
+        throw new ControlFailedError(undefined, "unknown", cause)
       }
     },
   }
