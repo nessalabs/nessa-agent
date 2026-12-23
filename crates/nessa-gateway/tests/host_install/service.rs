@@ -625,11 +625,18 @@ fn an_unhealthy_version_rolls_code_and_data_back_exactly() {
 fn spec_follow_027_a_rollback_renames_the_stores() {
     let machine = installed(&["2"]);
     stage(&machine, "2").unwrap();
-    let stores = crate::env::write_fresh_incarnation(&machine.paths.data).unwrap();
+    crate::env::write_fresh_incarnation(&machine.paths.data).unwrap();
     activate(&machine, "2").unwrap_err();
     settled(&machine);
-    let named = std::fs::read_to_string(crate::env::incarnation_file(&machine.paths.data));
-    assert_ne!(named.unwrap(), stores.to_string());
+    let named = crate::env::incarnation_file(&machine.paths.data);
+    assert!(!named.exists(), "the next start names them");
+
+    std::fs::create_dir(&named).unwrap();
+    activate(&machine, "2").unwrap_err();
+    assert!(
+        !machine.paths.data.exists(),
+        "named as before, not put back"
+    );
 }
 
 #[test]

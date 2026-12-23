@@ -451,6 +451,13 @@ fn spec_follow_027_every_restore_renames_the_stores_before_it_replaces_one() {
         .unwrap()
         .to_string();
 
+    let next = namespace.join("deployment.incarnation.next");
+    fs::create_dir(&next).unwrap();
+    assert!(install_serving_stores(&namespace, &live).is_err());
+    let begun = namespace.join("conversations/restore-installing.txt");
+    assert!(!begun.exists(), "nothing is replaced under the old name");
+    fs::remove_dir(&next).unwrap();
+
     fs::write(live.join("deferred.txt"), b"not a deferred list\n").unwrap();
     assert!(install_serving_stores(&namespace, &live).is_err());
     let halfway = named();
