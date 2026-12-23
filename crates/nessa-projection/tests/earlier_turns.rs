@@ -295,6 +295,7 @@ fn a_forks_copied_turns_come_with_the_page_that_reaches_the_start() {
     snapshot.handoffs.push(HandoffRecord {
         id: HandoffId::of_request(&actor),
         kind: HandoffKind::Fork {
+            side: false,
             root: SessionId::new("source").unwrap(),
             source: SessionId::new("source").unwrap(),
             history: CarriedHistory::new(
@@ -325,6 +326,16 @@ fn a_forks_copied_turns_come_with_the_page_that_reaches_the_start() {
         first.handoffs[0].turns[0].agent,
         Some((&origin).into_view())
     );
+    let HandoffKind::Fork { side, .. } = &mut snapshot.handoffs[0].kind else {
+        unreachable!()
+    };
+    *side = true;
+    let view = view_of(&snapshot);
+    assert!(view.handoffs.is_empty());
+    assert_eq!(view.side_of.as_deref(), Some("source"));
+    let first = page(&snapshot, &before(&view.messages[0]), None);
+    assert!(!first.more);
+    assert!(first.handoffs.is_empty());
 }
 
 /// A view with no turn has nothing to read before: copied turns too long for

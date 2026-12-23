@@ -20,7 +20,7 @@ use nessa_agent_engine::agent_execution::{
     },
     sessions::{
         CommittedViewState, HandoffKind, HandoffRecord, NoteDelivery, NoteRecord,
-        NoteRetirementReason, NoteState,
+        NoteRetirementReason, NoteState, SessionSnapshot,
     },
 };
 use nessa_protocol::conversation::view::*;
@@ -249,6 +249,19 @@ pub fn note(note: &NoteRecord, state: &NoteState) -> ConversationNote {
             },
         },
     }
+}
+
+pub(crate) fn side_source(handoff: &HandoffRecord) -> Option<&str> {
+    match &handoff.kind {
+        HandoffKind::Fork {
+            source, side: true, ..
+        } => Some(source.as_str()),
+        _ => None,
+    }
+}
+
+pub(crate) fn side_of(snapshot: &SessionSnapshot) -> Option<&str> {
+    snapshot.handoffs.first().and_then(side_source)
 }
 
 /// `handoff` as a view shows it.

@@ -449,7 +449,9 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   from a conversation view's MCP tools, with an app plugin registered per
   server (`app/adapters/gateway/`, #384); the proxy itself and the dev server's listener for
   it (`app/sandbox/`, served
-  in the desktop app by `src-tauri/src/app_sandbox.rs`); the view the hosts
+  in the desktop app by `src-tauri/src/app_sandbox.rs`), and the build of the client a
+  plugin's page is given (`app/sandbox/page-client.ts`, bundling
+  `packages/nessa-client/src/entrances/page.ts`); the view the hosts
   draw (`app/ui/`); and a fixture server's app, whose messages land in the
   sample workspace (`app/fixture/`). How an app's
   widgets are named — `mcp:` and the server, and the call's session, execution
@@ -906,6 +908,22 @@ host compose the shared ports without depending on one another, and the Node
 client is held to the same canonical record by the cross-runtime fixture in
 `protocol/fixtures/gateway-endpoint.json`.
 
+`crates/nessa-compute` rents GPU machines from Modal and Lambda
+([rules](../design/features/gateway/compute.md), #2595). `domain/` holds the
+values and the plan of a group; `application/compute.rs` starts, stops and
+sweeps groups through the `ComputeProvider` port, `application/jobs.rs` makes
+long jobs out of its commands, and `application/audit.rs` is the port their
+evidence goes to. `infrastructure/lambda.rs` uses `crates/nessa-lambda-client`
+(Lambda's API, with no knowledge of groups) and SSH;
+`infrastructure/modal.rs` runs Modal's own JavaScript client in Node, once for
+each call. That client is `packages/modal-client`, built into
+`infrastructure/modal/helper.mjs` by `pnpm --dir packages/modal-client build`.
+Machines are recorded only by their tags at the provider.
+`crates/nessa-gateway/src/compute` keeps the two accounts in the vault, decides
+when one may be connected or let go, runs the sweep and writes the evidence to
+`conversations/audit/compute`; `product/compute.rs` answers the `compute.*`
+methods from it, and `crates/nessa-server/src/composition/compute.rs` wires it.
+
 `crates/nessa-images` fits one image to a consumer's limits: it reads the
 encoding from the bytes, turns the image upright, scales it down, and converts or
 compresses it to PNG or JPEG, or says by type why it could not. It knows nothing
@@ -1209,6 +1227,14 @@ work can't hold up another:
 | Change reads | git runs over the owner's repositories and may be slow |
 | Deletions | A delete may start the agent to ask about its record of a session, and take minutes |
 | App calls | No pool in the frame: the conversation service counts them and holds each until it ends |
+
+[`nessa-agent-core`](../crates/nessa-agent-core/src/fate.rs) will own what became of
+a message sent to an agent: whether the agent may have been given it, and whether its
+work is owed. `fate` folds one message and the turns that resumed it, one saved step
+at a time, with Kani proofs in `src/fate_proofs.rs`; `messages` adds what later
+messages do to it and forgets the ones that can change nothing. nessa-agent-engine's
+`resumption.rs` still decides this in production; the comparison between the two is
+`crates/nessa-agent-engine/tests/application/agent_execution/fates.rs`.
 
 [`nessa-conversation-core`](../crates/nessa-conversation-core/src/selection.rs)
 owns the pure decision to accept a native model change, recover its effect,
@@ -1972,7 +1998,10 @@ the crate's `tests/infrastructure/outbox.rs`, with shared reset ownership cases 
 `composition/webhooks.rs` loads private registration configuration;
 the server's `webhooks/infrastructure/runtime.rs` owns public issue/revoke/grant commands and shutdown.
 `runtime/delivery.rs` composes canonical principal reads, contiguous durable
-queueing, fresh dispatch admission and signed HTTPS. `composition/root.rs` starts
+queueing, fresh dispatch admission and signed HTTPS. It finds the chats a
+registration may deliver through `ShareGrants::principal_conversations`, a
+bounded list of candidates and not permission to read them: each one is admitted
+afresh before its records are read. `composition/root.rs` starts
 that worker after fallible startup and joins it through product cleanup.
 The server's `tests/webhooks/infrastructure/product{,_delivery}.rs` exercises public product
 commands with disposable authorities and an isolated TLS recipient. Whole-feature
@@ -2061,8 +2090,8 @@ or logs.
 
 The gateway's export cut and deletion inventory (#271, the capture half of
 #272) is the `crates/nessa-backup/` crate; paths below without a crate are
-in it. What meets the conversation context stays in
-`crates/nessa-gateway/src/backup/infrastructure/`: `gateway.rs`
+in it. What meets the conversation context is in the server,
+`crates/nessa-server/src/composition/backup/`: `gateway.rs`
 (`capture_namespace`, the sources over the namespace's stores),
 `outbox.rs` (both outboxes), `admission.rs` (the conversation service's
 admission lock) and `committed.rs` (`CommittedInventory`, the
@@ -2505,6 +2534,13 @@ event without a row there fails the product protocol check.
 `scripts/product-protocol/names.mjs` holds the rules, and `names-input.mjs` reads
 what they compare.
 
+`scripts/rename-product.mjs` applies that table to the whole repository
+([rules](../design/features/gateway/product-rename.md)). In
+`scripts/rename-product/`, `plan.mjs`, `contract.mjs`, `align.mjs`, `text.mjs` and
+`edits.mjs` decide what changes and touch no file. `tree.mjs`, `typescript.mjs` and
+`rust.mjs` reach the files, TypeScript's language service and rust-analyzer.
+`decisions.json` says what happens to names in text.
+
 `protocol/product/manifest.json` currently generates method-name constants, the
 advertised ready-method list and grant lookup. It does not generate a closed Rust
 method identity or prove gateway dispatch. [ADR 921](adr/todo/921-close-product-method-classification.md)
@@ -2584,7 +2620,7 @@ source files to it. Tests may cross layers.
 | --- | --- |
 | `generated/`, `protocol/` | The wire types and their checks |
 | `domain/` | Rules and values that need no connection, such as targets, stages and the [step of one call](state/services/client/call.md) |
-| `ports/` | What the client needs from outside, and the errors an adapter may raise |
+| `ports/` | What the client needs from outside, and the errors an adapter may raise. `ports/testing/` has the fakes, and the wire tests that the fake and the WebSocket both pass |
 | `application/` | Connecting, reconnecting, sign-in and what a refusal means |
 | `transport/` | The WebSocket, HTTP and private file adapters |
 | `presentation/` | The method groups and `NessaClient` |
@@ -3118,6 +3154,15 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
 - `crates/nessa-cloud-sealing`: the bytes of locks, sealed parts, signatures and
   approval numbers, held to the contract's test values by `tests/vectors.rs`. Its
   README maps each file to the library it uses.
+- `crates/nessa-cloud-client-core`: after each try of a call, try again, wait or stop,
+  and whether the change may have happened; no I/O. `*_proofs.rs` hold the Kani proofs.
+- `crates/nessa-cloud-client`: the one client for Nessa Cloud, for a gateway and a phone.
+  `domain/` has the token, addresses and what a device signs; `application/client.rs`
+  tries, `signed_in.rs` calls for one sign-in and renews its token, `signing_in.rs` and
+  `devices.rs` are the device routes, `ports.rs` names what a caller supplies.
+  `infrastructure/http.rs` sends (feature `http`), `stand_in/` is the service in memory,
+  which checks every signature and fails on demand (feature `stand-in`). Rules:
+  [cloud-client.md](../design/features/gateway/cloud-client.md).
 - `crates/nessa-account-key-core`: what a device decides about the account key, with no
   I/O: letting a device in, which record to believe, the next upkeep step. Each
   `*_proofs.rs` holds the Kani proofs of the file beside it. Rules:
@@ -3134,6 +3179,13 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   the gateway's sign-in, history and clock. `product/account_key.rs` answers the app,
   `nessa-server/src/composition/account_key.rs` composes it. Rules:
   [account-key-connection.md](../design/features/gateway/account-key-connection.md).
+
+## Following changes
+
+- `crates/nessa-gateway-follows`: the one engine that tells a caller what changes, and
+  `Followed`, the port a thing implements to be followed. `contract_tests.rs` holds the
+  tests every such thing passes. Rules: [following.md](../design/features/gateway/following.md).
+- `packages/nessa-client/src/application/following.ts` is the caller's side of it.
 
 ## Publishing pages
 

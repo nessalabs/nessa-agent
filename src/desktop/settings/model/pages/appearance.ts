@@ -12,6 +12,11 @@ export const appearancePage = {
       keywords: "light colour color icons",
       settings: [
         {
+          id: "color-scheme",
+          label: "Light or dark",
+          keywords: "theme mode night day system",
+        },
+        {
           id: "theme-colour",
           label: "Theme",
           keywords: "theme colour color light graphite ocean ember dusk",
@@ -35,7 +40,7 @@ export const appearancePage = {
         },
         {
           id: "picture-in-conversations",
-          label: "Show picture in conversations",
+          label: "Show picture in chats",
           keywords: "image scene sliver pane band",
         },
         {
@@ -70,7 +75,7 @@ export const appearancePage = {
       settings: [
         {
           id: "new-tab-recents",
-          label: "Show recent sites",
+          label: "Show recent sites in new tabs",
           keywords: "history browser visited",
         },
       ],

@@ -1534,6 +1534,13 @@
       "destructive": false
     },
     {
+      "name": "workspace.read",
+      "params": null,
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "workspace.arrange",
       "params": "WorkspaceArrangeParams",
       "grant": "conversation.write",
@@ -2813,6 +2820,97 @@
       "grant": "credential.manage",
       "readOnly": true,
       "destructive": false
+    },
+    {
+      "name": "compute.accounts",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "compute.connect",
+      "params": "ComputeConnectParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "compute.disconnect",
+      "params": "ComputeDisconnectParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "compute.offers",
+      "params": "ComputeCloudParams",
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "compute.groups",
+      "params": "ComputeCloudParams",
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "compute.group",
+      "params": "ComputeGroupParams",
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "compute.start",
+      "params": "ComputeStartParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "compute.stop",
+      "params": "ComputeGroupParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "compute.addresses",
+      "params": "ComputeGroupParams",
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "compute.run",
+      "params": "ComputeRunParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "compute.startJob",
+      "params": "ComputeStartJobParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "compute.readJob",
+      "params": "ComputeReadJobParams",
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "compute.stopJob",
+      "params": "ComputeJobParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
     }
   ]
 }

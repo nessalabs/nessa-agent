@@ -1,3 +1,4 @@
+import type { Clock } from "../ports/clock.js"
 import { RetryableConnectError } from "../ports/retryable-connect-error.js"
 import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 
@@ -6,6 +7,7 @@ const OPEN_TIMEOUT_MS = 10_000
 /** Wait until the WebSocket is open, or reject on error, close, or timeout. */
 export function waitForSocketOpen(
   socket: WebSocket,
+  clock: Clock,
   timeoutMs = OPEN_TIMEOUT_MS,
   signal?: AbortSignal,
 ): Promise<void> {
@@ -13,7 +15,7 @@ export function waitForSocketOpen(
 
   return new Promise((resolve, reject) => {
     const cleanup = () => {
-      clearTimeout(timeout)
+      stopTimer()
       signal?.removeEventListener("abort", onAbort)
       socket.removeEventListener("open", onOpen)
       socket.removeEventListener("error", onError)
@@ -41,10 +43,10 @@ export function waitForSocketOpen(
       cleanup()
       reject(new Error("WebSocket opening cancelled"))
     }
-    const timeout = setTimeout(() => {
+    const stopTimer = clock.after(timeoutMs, () => {
       cleanup()
       reject(new RetryableConnectError("WebSocket open timeout"))
-    }, timeoutMs)
+    })
 
     socket.addEventListener("open", onOpen)
     socket.addEventListener("error", onError)

@@ -166,7 +166,7 @@ function deliver(
           messageId: message.id,
           reason: "unavailable",
           model: runsOn,
-          diagnostic: { message: "This channel is no longer available." },
+          diagnostic: { message: "This project is no longer available." },
         }),
       )
       return "not-asked"

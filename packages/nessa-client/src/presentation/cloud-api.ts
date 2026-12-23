@@ -115,7 +115,10 @@ export class NessaCloudError extends Error {
   constructor(cause: unknown) {
     const code = cause instanceof NessaRpcError ? cause.code : undefined
     const refusal = Object.values(CloudErrorCode).find((value) => value === code)
-    super(refusal ? `Cloud choice refused (${refusal})` : "Cloud choice unavailable")
+    super(
+      refusal ? `Cloud choice refused (${refusal})` : "Cloud choice unavailable",
+      code === undefined ? undefined : { cause },
+    )
     this.name = "NessaCloudError"
     this.refusal = refusal
   }
@@ -128,7 +131,10 @@ export class NessaCloudBoxError extends Error {
   constructor(cause: unknown) {
     const code = cause instanceof NessaRpcError ? cause.code : undefined
     const refusal = Object.values(CloudBoxErrorCode).find((value) => value === code)
-    super(refusal ? `Cloud box refused (${refusal})` : "Cloud box operation unavailable")
+    super(
+      refusal ? `Cloud box refused (${refusal})` : "Cloud box operation unavailable",
+      code === undefined ? undefined : { cause },
+    )
     this.name = "NessaCloudBoxError"
     this.refusal = refusal
   }

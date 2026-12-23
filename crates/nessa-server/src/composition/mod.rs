@@ -25,6 +25,7 @@
 
 mod account_key;
 mod account_name;
+pub mod backup;
 mod backup_output;
 mod backup_verification;
 mod cloud_copies;
@@ -105,6 +106,7 @@ mod voice;
 
 #[cfg(unix)]
 mod cell;
+mod compute;
 mod deployment_command;
 mod deployment_restore;
 mod egress;

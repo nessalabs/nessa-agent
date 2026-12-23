@@ -91,7 +91,7 @@ it("renders an action button when offered, runs it on click, and dismisses the t
       body: "The chat's folder is gone.",
       details: "ignored when action is shown",
       action: {
-        label: "Channel settings",
+        label: "Project settings",
         run: () => {
           ran += 1
         },
@@ -99,7 +99,7 @@ it("renders an action button when offered, runs it on click, and dismisses the t
     }),
   )
   const next = host.querySelector<HTMLButtonElement>("[data-toast-action='next']")
-  expect(next?.textContent).toBe("Channel settings")
+  expect(next?.textContent).toBe("Project settings")
   expect(host.querySelector("[data-toast-action='copy']")).toBeNull()
   await act(async () => next?.click())
   expect(ran).toBe(1)

@@ -341,6 +341,26 @@ async fn k7_a_caller_gone_mid_mint_still_leaves_the_outcome_on_record() {
 }
 
 #[tokio::test]
+async fn spec_devrun_010_a_call_and_its_answer_are_told_in_one_run() {
+    let folder = tempfile::tempdir().unwrap();
+    let secret = Arc::new(MemorySecret::default());
+    secret.write(b"sk-1").unwrap();
+    let audit = crate::voice::infrastructure::DurableVoiceAudit::new(
+        folder.path().join("voice"),
+        Arc::new(crate::told_facts::Stopped),
+    );
+    let calls = VoiceCalls::new(secret, Scripted::answering(Ok(grant())), Arc::new(audit));
+    let told = crate::told_facts::told_in(async {
+        calls
+            .start_call(caller(), CONVERSATION.into())
+            .await
+            .unwrap();
+    })
+    .await;
+    assert_eq!(told, ["voice.call_requested", "voice.call_allowed"]);
+}
+
+#[tokio::test]
 async fn k7_a_call_that_cannot_be_recorded_is_not_minted() {
     let f = fixture(Ok(grant()));
     f.calls.save_key(caller(), key("sk-1")).await.unwrap();

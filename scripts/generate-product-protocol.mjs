@@ -33,6 +33,14 @@ import {
   typescriptMethodMap,
   typescriptSharedErrors,
 } from "./product-protocol/method-types.mjs"
+import {
+  appRightConversionsRust,
+  appRights,
+  appRightsIncludedTs,
+  appRightsRust,
+  methodRightRust,
+  publishAppRights,
+} from "./product-protocol/app-rights.mjs"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const pairingValues = JSON.parse(
@@ -40,6 +48,13 @@ const pairingValues = JSON.parse(
 )
 const pairing = pairingValueSchema(pairingValues)
 const schema = JSON.parse(readFileSync(resolve(root, productOutputs.schema), "utf8"))
+const issueThreads = new Set([
+  "IssueAssignment",
+  "IssueEvent",
+  "IssueDecision",
+  "IssueHandOffParams",
+  "IssueSetHelperParams",
+])
 const commonDefs = JSON.parse(
   readFileSync(resolve(root, "protocol/schemas/v1/common.json"), "utf8"),
 ).$defs
@@ -79,6 +94,7 @@ const manifest = JSON.parse(
 // Each method names its params schema and the grant Cedar is asked for.
 // `grant: null` is a declaration that another owner admits the method.
 const productMethods = methodCatalog(manifest.methods)
+const rights = appRights(manifest)
 if (
   typeof manifest.handshakeMethod !== "string" ||
   !Object.hasOwn(productMethods, manifest.handshakeMethod)
@@ -114,6 +130,7 @@ const readyMethods = Object.keys(productMethods).filter(
 const ownedSchema = JSON.stringify(schema)
 const core = coreWireContract(root)
 applyCoreWireBounds(schema, core)
+publishAppRights(schema, rights)
 schema.$defs.ConversationListResult.properties.sharedConversationIds.maxItems =
   core.catalogue_max_entries
 // Pairing identity, key and code widths have one owner: Auth's wire-values.json.
@@ -955,8 +972,11 @@ const bounds = {
     schema.$defs.ConversationTool.properties.backgroundTaskId.pattern,
   conversationIdPattern: agreeing(
     "conversationId pattern",
-    Object.values(schema.$defs).flatMap((def) =>
-      def.properties?.conversationId ? [def.properties.conversationId.pattern] : [],
+    Object.entries(schema.$defs).flatMap(([name, def]) =>
+      def.properties?.conversationId &&
+      (def.properties.conversationId.pattern || !issueThreads.has(name))
+        ? [def.properties.conversationId.pattern]
+        : [],
     ),
   ),
   maxConversationTitleBytes: agreeing("conversation title bytes", [
@@ -1277,7 +1297,9 @@ rs += `pub const PRODUCT_HANDSHAKE_METHOD: &str = ${JSON.stringify(manifest.hand
 pub const PRODUCT_READY_METHODS: &[&str] = &[${readyMethods.map(JSON.stringify).join(",")}];
 `
 rs += actionForMethodRust()
-rs += methodEnumRust(productMethods)
+rs += methodEnumRust(productMethods, facts)
+rs += appRightConversionsRust(rights)
+ts += appRightsIncludedTs(rights)
 ts += `export const ProductHandshakeMethod = ${JSON.stringify(manifest.handshakeMethod)} as const
 export const productReadyMethods = ${JSON.stringify(readyMethods)} as const
 `
@@ -1353,6 +1375,11 @@ const methodRulesTs = await format(
     parser: "typescript",
   },
 )
+const formattedRights = spawnSync("rustfmt", ["--edition", "2021"], {
+  input: appRightsRust(rights),
+  encoding: "utf8",
+})
+if (formattedRights.status !== 0) throw new Error(formattedRights.stderr)
 const formattedContract = spawnSync("rustfmt", ["--edition", "2021"], {
   input: contractRs,
   encoding: "utf8",
@@ -1409,6 +1436,7 @@ const outputs = [
   [productOutputs.rust, formatted.stdout],
   [productOutputs.rustMethods, formattedMethods.stdout],
   [productOutputs.rustValues, formattedValues.stdout],
+  [productOutputs.appRights, formattedRights.stdout],
   [productOutputs.rustContract, formattedContract.stdout],
 ]
 for (const [path, contents] of outputs) {
@@ -1445,7 +1473,8 @@ function methodCatalog(methods) {
         key !== "grant" &&
         key !== "lane" &&
         key !== "result" &&
-        key !== "guest"
+        key !== "guest" &&
+        key !== "right"
       )
         throw new Error(`Product method ${method} has unknown field ${key}`)
     }
@@ -1513,7 +1542,7 @@ pub fn action_for_method(method: &str) -> Option<&'static str> {
  *
  * @param {Record<string, { params: string | null, grant: string | null, lane: string, guest: boolean }>} methods
  */
-function methodEnumRust(methods) {
+function methodEnumRust(methods, facts) {
   const entries = Object.entries(methods)
   const variants = entries.map(([method]) => methodTypeName(method))
   if (new Set(variants).size !== variants.length)
@@ -1556,12 +1585,24 @@ impl ProductMethod {
         }
     }
 
+    pub const fn right(self) -> Option<nessa_types::app_rights::AppMethodRight> {
+        match self {
+            ${entries.map(([method]) => `ProductMethod::${methodTypeName(method)} => ${methodRightRust(rights.methods[method])},`).join("\n            ")}
+        }
+    }
+
     /// Whether a guest session may call the method (manifest \`guest: true\`):
     /// a teammate from another gateway, who reaches work here only through
     /// a share, so the work's own admission still decides each call.
     pub const fn guest(self) -> bool {
         match self {
             ${entries.map(([method, spec]) => `ProductMethod::${methodTypeName(method)} => ${spec.guest},`).join("\n            ")}
+        }
+    }
+
+    pub const fn changes(self) -> bool {
+        match self {
+            ${entries.map(([method]) => `ProductMethod::${methodTypeName(method)} => ${facts[method].changes},`).join("\n            ")}
         }
     }
 

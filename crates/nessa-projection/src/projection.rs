@@ -1089,6 +1089,7 @@ impl Projection {
                 // Not the projection's: the service fills it from the summary.
                 title: None,
                 sandbox: None,
+                side_of: snapshot.and_then(records::side_of).map(str::to_owned),
                 lease: snapshot
                     .and_then(|snapshot| snapshot.lease.as_ref())
                     .map(lease_view),
@@ -1114,6 +1115,7 @@ impl Projection {
                     );
                     snapshot.handoffs[start..]
                         .iter()
+                        .filter(|handoff| records::side_source(handoff).is_none())
                         .map(records::handoff)
                         .collect()
                 }),
@@ -2987,6 +2989,7 @@ pub fn earlier_turns(
         snapshot
             .handoffs
             .iter()
+            .filter(|handoff| records::side_source(handoff).is_none())
             .map(records::handoff)
             .filter(|handoff| handoff.kind == ConversationHandoffKind::Fork)
             .collect::<Vec<_>>()

@@ -29,6 +29,10 @@
     "nessa-apps-core": {
       "layer": "domain"
     },
+    "nessa-cloud-client-core": {
+      "layer": "domain",
+      "only": []
+    },
     "nessa-artifacts-core": {
       "layer": "domain"
     },
@@ -212,6 +216,12 @@
       "layer": "use cases",
       "whole": true
     },
+    "nessa-cloud-client": {
+      "layer": "adapters"
+    },
+    "nessa-compute": {
+      "layer": "adapters"
+    },
     "nessa-backup": {
       "layer": "use cases",
       "beside": ["nessa-auth", "nessa-protocol"],
@@ -280,6 +290,10 @@
       "layer": "use cases",
       "beside": ["nessa-auth", "nessa-secrets"],
       "whole": true
+    },
+    "nessa-gateway-follows": {
+      "layer": "use cases",
+      "only": ["nessa-product-values", "nessa-timer"]
     },
     "nessa-gateway-frame": {
       "layer": "use cases",
@@ -382,6 +396,9 @@
     "nessa-ssh-forward": {
       "layer": "I/O tools"
     },
+    "nessa-lambda-client": {
+      "layer": "I/O tools"
+    },
     "nessa-telemetry": {
       "layer": "I/O tools"
     },
@@ -414,6 +431,7 @@
         "nessa-contract-people",
         "nessa-contract-sessions",
         "nessa-contract-work",
+        "nessa-gateway-follows",
         "nessa-gateway-frame",
         "nessa-product-values",
         "nessa-projection-core",
@@ -500,7 +518,6 @@
     }
   },
   "expected": {
-    "nessa-agent-core": "E",
     "nessa-agent-ports": "S",
     "nessa-contract-cloud": "C",
     "nessa-contract-desk": "C",
@@ -627,11 +644,6 @@
     {
       "from": "nessa-gateway",
       "to": "nessa-aws-setup",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-backup",
       "piece": "P"
     },
     {
@@ -802,6 +814,11 @@
     {
       "from": "nessa-gateway",
       "to": "nessa-ssh-forward",
+      "piece": "P"
+    },
+    {
+      "from": "nessa-gateway",
+      "to": "nessa-compute",
       "piece": "P"
     },
     {

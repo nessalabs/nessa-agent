@@ -13,37 +13,17 @@ impl ErrorCode for UnlistedCode {
         self.0
     }
 }
-impl ErrorCode for dto::AccountKeyErrorCode {
+impl ErrorCode for dto::OrgPolicyErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
-impl ErrorCode for dto::Agent37ErrorCode {
+impl ErrorCode for dto::ShareErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
-impl ErrorCode for dto::AgentRuntimeCommandErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::AppsErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::AwsSetupErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::BudgetErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for outcomes::CatalogueReadErrorCode {
+impl ErrorCode for dto::PersonErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
@@ -53,67 +33,7 @@ impl ErrorCode for dto::ChangesErrorCode {
         self.as_str()
     }
 }
-impl ErrorCode for dto::ChannelErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::CloudBoxErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::CloudErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::CloudUsageErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::ConnectorErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::CopiesErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::DirectoryErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::DocErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::GithubErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::GuestDialErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::GuestErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::IssueErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::LibraryErrorCode {
+impl ErrorCode for dto::AppsErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
@@ -123,17 +43,67 @@ impl ErrorCode for dto::McpServersErrorCode {
         self.as_str()
     }
 }
-impl ErrorCode for dto::ModelAccountErrorCode {
+impl ErrorCode for dto::AgentRuntimeCommandErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
-impl ErrorCode for dto::NessaCloudErrorCode {
+impl ErrorCode for outcomes::RecordReadErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
-impl ErrorCode for dto::NessaCloudHooksErrorCode {
+impl ErrorCode for outcomes::CatalogueReadErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::PairingErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::GithubErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::PeerErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::ChannelErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::VaultErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::Agent37ErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::CloudErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::AwsSetupErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::CloudBoxErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::IssueErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
@@ -148,27 +118,27 @@ impl ErrorCode for dto::OrgLinkErrorCode {
         self.as_str()
     }
 }
-impl ErrorCode for dto::OrgPolicyErrorCode {
+impl ErrorCode for dto::GuestDialErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
-impl ErrorCode for dto::PageErrorCode {
+impl ErrorCode for dto::GuestErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
-impl ErrorCode for dto::PairingErrorCode {
+impl ErrorCode for dto::BudgetErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
-impl ErrorCode for dto::PeerErrorCode {
+impl ErrorCode for dto::ConnectorErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
-impl ErrorCode for dto::PersonErrorCode {
+impl ErrorCode for dto::ModelAccountErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
@@ -178,12 +148,47 @@ impl ErrorCode for dto::ProfileErrorCode {
         self.as_str()
     }
 }
-impl ErrorCode for outcomes::RecordReadErrorCode {
+impl ErrorCode for dto::NessaCloudErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
-impl ErrorCode for dto::ShareErrorCode {
+impl ErrorCode for dto::NessaCloudHooksErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::DirectoryErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::LibraryErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::DocErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::PageErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::CopiesErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::AccountKeyErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::CloudUsageErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
@@ -193,7 +198,7 @@ impl ErrorCode for dto::TabErrorCode {
         self.as_str()
     }
 }
-impl ErrorCode for dto::VaultErrorCode {
+impl ErrorCode for dto::ComputeErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
@@ -2281,6 +2286,16 @@ impl Method for WorkspaceAnswer {
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::WorkspaceAnswerParams;
     type Answer = dto::WorkspaceAnswerResult;
+    type Error = UnlistedCode;
+}
+pub struct WorkspaceRead;
+impl Method for WorkspaceRead {
+    const NAME: &'static str = "workspace.read";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = NoParams;
+    type Answer = dto::WorkspaceReadResult;
     type Error = UnlistedCode;
 }
 pub struct WorkspaceArrange;
@@ -4812,4 +4827,134 @@ impl Method for NessaCloudUsage {
     type Params = NoParams;
     type Answer = dto::CloudUsage;
     type Error = dto::CloudUsageErrorCode;
+}
+pub struct ComputeAccounts;
+impl Method for ComputeAccounts {
+    const NAME: &'static str = "compute.accounts";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::ComputeAccounts;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeConnect;
+impl Method for ComputeConnect {
+    const NAME: &'static str = "compute.connect";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeConnectParams;
+    type Answer = dto::ComputeAccounts;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeDisconnect;
+impl Method for ComputeDisconnect {
+    const NAME: &'static str = "compute.disconnect";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeDisconnectParams;
+    type Answer = dto::ComputeAccounts;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeOffers;
+impl Method for ComputeOffers {
+    const NAME: &'static str = "compute.offers";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeCloudParams;
+    type Answer = dto::ComputeOffers;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeGroups;
+impl Method for ComputeGroups {
+    const NAME: &'static str = "compute.groups";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeCloudParams;
+    type Answer = dto::ComputeGroups;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeGroup;
+impl Method for ComputeGroup {
+    const NAME: &'static str = "compute.group";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeGroupParams;
+    type Answer = dto::ComputeGroup;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeStart;
+impl Method for ComputeStart {
+    const NAME: &'static str = "compute.start";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeStartParams;
+    type Answer = dto::ComputeGroup;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeStop;
+impl Method for ComputeStop {
+    const NAME: &'static str = "compute.stop";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeGroupParams;
+    type Answer = dto::ComputeStopResult;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeAddresses;
+impl Method for ComputeAddresses {
+    const NAME: &'static str = "compute.addresses";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeGroupParams;
+    type Answer = dto::ComputeAddresses;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeRun;
+impl Method for ComputeRun {
+    const NAME: &'static str = "compute.run";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeRunParams;
+    type Answer = dto::ComputeRunResult;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeStartJob;
+impl Method for ComputeStartJob {
+    const NAME: &'static str = "compute.startJob";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeStartJobParams;
+    type Answer = dto::EmptyResult;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeReadJob;
+impl Method for ComputeReadJob {
+    const NAME: &'static str = "compute.readJob";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeReadJobParams;
+    type Answer = dto::ComputeJobRead;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeStopJob;
+impl Method for ComputeStopJob {
+    const NAME: &'static str = "compute.stopJob";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeJobParams;
+    type Answer = dto::EmptyResult;
+    type Error = dto::ComputeErrorCode;
 }

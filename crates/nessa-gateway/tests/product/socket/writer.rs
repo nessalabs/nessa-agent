@@ -1043,6 +1043,7 @@ async fn physical_read_timeout_retains_socket_admission(catalogue: bool) {
     drop(peer.input);
     first.await.unwrap();
     assert_eq!(initial["error"]["code"], "read_timeout");
+    assert_eq!(initial["error"]["applied"], "no");
     assert_eq!(
         capacities,
         vec![3; 4],
@@ -1254,6 +1255,7 @@ async fn slot_busy_passive_refusal(method: &str, stalled: bool, overflow: bool) 
     drop(release);
     assert_eq!(initial["id"], "initial");
     assert_eq!(initial["error"]["code"], "read_timeout");
+    assert_eq!(initial["error"]["applied"], "no");
     assert_eq!(
         received,
         if overflow { 3 } else { 1 },
@@ -1288,6 +1290,7 @@ async fn slot_busy_passive_refusal(method: &str, stalled: bool, overflow: bool) 
             response["error"]["code"], "temporarily_unavailable",
             "{method}"
         );
+        assert_eq!(response["error"]["applied"], "no", "{method}");
     }
     ended_at_deadline
 }

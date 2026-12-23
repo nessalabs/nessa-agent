@@ -243,6 +243,99 @@ API). Synthetic boundary tests live alongside the adapter;
 `src/composition/conversation-read-tools.test.ts` exercises the authenticated socket
 composition. Package and presentation entry points export the optional factory.
 
+## In a plugin's page
+
+Nessa gives a plugin's page this client when it opens the page, as `window.nessa`
+(`NessaPage`). The page packs no copy and connects to nothing: a request goes to
+the window, which sends it on the plugin's own session. The gateway decides
+whether it runs, by the permissions the person gave the plugin.
+
+```ts
+import type { NessaPage } from "@nessa/client"
+declare const nessa: NessaPage
+
+nessa.onContext(({ projectId }) => {
+  document.title = projectId ?? "Not set up yet"
+})
+document.querySelector("#start")?.addEventListener("click", async () => {
+  const { conversationId } = await nessa.client.createThread({
+    channelId: nessa.context?.projectId,
+  })
+  await nessa.client.sendMessage(conversationId, "Check the build")
+  await nessa.open({ kind: "chat", conversationId })
+})
+```
+
+| Member | What it does |
+| --- | --- |
+| `client` | This client, ready at once. `appRecords` keeps the plugin's own data; writing a key at another revision than `ifRevision` is refused `app_record_conflict`. |
+| `refusal` | The code a call was refused with, whichever error it rejected with. Undefined when nothing refused it. |
+| `context`, `onContext` | The page's view, place and project; `projectId` is absent until the window has read the plugin's setup. A subscriber is given the current one, then each change. |
+| `onCommand` | A command of the plugin's that the person picked. One picked before anyone listened goes to the first listener. |
+| `open` | Shows something in Nessa's window, while the page has the keyboard or once after a picked command. Otherwise refused `not_focused`. |
+| `theme`, `onTheme` | Light or dark. Nessa's CSS tokens on `:root` follow by themselves. |
+
+Each `on…` returns a function that stops listening.
+
+`nessa.refusal(error)` says why a call was refused. Use it rather than
+`error.code`: a chat command rejects with an error whose `code` names only
+conversation codes, so `forbidden` is on its cause. Only what
+`attachments.upload` finds wrong with the upload itself, such as `ticket_invalid`,
+is on `error.code`. Beside the gateway's codes,
+the window answers these:
+
+| Code | Did the call run? |
+| --- | --- |
+| `too_many_requests`, `request_too_large` | No. |
+| `app_session_closed` | Unknown. The next call opens a new session. |
+| `app_unavailable` | Unknown for a call already out. The plugin was removed or blocked. |
+| `unavailable` | Unknown. It may have run out of time and still run. |
+
+`artifacts` reads and changes artifacts as far as the plugin's permissions reach:
+its project's with `artifacts.read` or `artifacts.change`, all the person's with
+`….everywhere`. To write a new version, upload it into the chat that holds the
+artifact, then name the stored file. A page has no network, so `attachments.upload`
+sends the bytes over the plugin's session, 32 KiB at a time.
+
+```ts
+const text = new Blob(["# Plan\n\nShip it.\n"], { type: "text/markdown" })
+const bytes = await crypto.subtle.digest("SHA-256", await text.arrayBuffer())
+const digest = `sha256:${Array.from(new Uint8Array(bytes), (byte) =>
+  byte.toString(16).padStart(2, "0"),
+).join("")}`
+const file = { digest, mimeType: text.type, size: text.size }
+const { attachments, artifacts } = nessa.client
+const begun = await attachments.begin(conversationId, file)
+const upload =
+  begun.state === "stored"
+    ? begun.stored
+    : await attachments.upload(begun.ticket, { mimeType: text.type, bytes: text })
+await artifacts.revise({
+  conversationId,
+  requestId,
+  artifactId,
+  baseVersion,
+  upload: { digest: upload.digest, size: upload.size },
+  replace: false,
+})
+```
+
+`artifacts.opened` is refused `forbidden`: opening an artifact is what the person
+does.
+
+Events, subscriptions and `productSession` do not work in a page: the gateway
+pushes nothing to a plugin's session. Read
+again to see what changed. `stopThread` needs an `executionId` in a page, because
+finding the running turn uses `conversation.peek`, which no plugin may call yet.
+
+`src/composition/page.test.ts` checks these orderings:
+
+| Ordering | Result |
+| --- | --- |
+| A command arrives while only context is subscribed | The latest is kept for the first command subscriber. |
+| The client is closed while a call is out | The call rejects as closed; its late answer changes nothing. |
+| A call after `close()` | Rejects with `NessaSessionUnavailableError`; nothing is sent. |
+
 ## Configure retries and lifecycle
 
 ```ts
@@ -349,7 +442,9 @@ requests, and releases subscriptions. It is safe to call repeatedly.
 
 ## Available product APIs
 
-- `client.server.health()` reads authorized gateway health.
+- `client.server.health()` reads authorized gateway health, `client.server.reach()` the
+  addresses it is reached at beyond the local network, and `client.server.activity()` how
+  much is at work on it.
 - `client.conversation.create({ conversationId? })` creates or reopens an agent conversation.
 - `client.conversation.prepare(id, text, attachments, files, { mode? })` captures one immutable message before any effects. `submit(prepared)` sends it; mode is `queued` by default or `steering`. The wrapper fills omitted execution/action IDs and delegates to the same `prepareSubmission` owner used by optimistic surfaces.
 - `client.attachments.begin(id, file)` and `client.attachments.upload(ticket, file)` stage bytes so a message can refer to them by digest.
@@ -367,7 +462,8 @@ requests, and releases subscriptions. It is safe to call repeatedly.
 - `client.credentials.revoke(credentialId, requestId?)` revokes a credential.
 
 The server authorizes every operation using current state.
-`NessaRpcError` carries server RPC rejection details;
+`NessaRpcError` carries server RPC rejection details, and `applied` when the gateway says
+whether the request happened: `no`, or `unknown` when it may have;
 `NessaProtocolCompatibilityError` reports incompatible version ranges before any
 credential is sent. Transport errors do not imply a mutation was rolled back.
 
@@ -536,14 +632,17 @@ later surfaces as `unexpected_response` (or `refusal: "unexpected"`) until this
 list is taught it; it is never passed through as if known.
 
 A failed `send` or `steer` is a `NessaConversationMutationError`. When the
-gateway refused the message before admitting it, `uncertain` is `false` and
-`rejection` names why: `invalid_request`, `agent_not_configured`,
+message was refused before it was admitted, `uncertain` is `false` and `code`
+names why: `invalid_request`, `agent_not_configured`,
 `image_input_unsupported`, `attachment_not_found` (a named image is not held by
 the conversation — never uploaded into it, expired, or released when the
 conversation was closed), `attachment_unavailable` (held but unreadable),
 `conversation_not_found`, or `conversation_capacity`. After
 `attachment_not_found` the reference is dead: upload the bytes again and send
-the new one. Any other failure leaves admission uncertain. A retried `send`
+the new one. `uncertain` is also `false`, with `code` undefined, when the message
+was `forbidden`, `too_many_requests` or too large: `refusalCode(error)` names the
+gateway's and the window's codes. A refused create may still have recorded who
+owns the conversation; repeating it with its ID is safe. Any other failure leaves admission uncertain. A retried `send`
 re-sends the same references, so one execution ID always names one message.
 
 Views echo each message's and each waiting input's `attachments` as references.

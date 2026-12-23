@@ -78,7 +78,7 @@ fn lost_correlated_and_invalid_change_answers_preserve_uncertainty() {
                     json!({"type":"res","id":request["id"],"ok":true,"payload":{"state":"unrecognized"}})
                 }
                 _ => {
-                    json!({"type":"res","id":request["id"],"ok":false,"error":{"code":"unknown-provider-text","message":"redacted synthetic refusal"}})
+                    json!({"type":"res","id":request["id"],"ok":false,"error":{"code":"unknown-provider-text","message":"redacted synthetic refusal","applied":"unknown"}})
                 }
             };
             send(&mut socket, response);
@@ -111,7 +111,7 @@ fn recognized_change_publication_audit_and_preseal_refusals_are_preserved() {
         let (mut client, worker) = peer(move |mut socket, request| {
             send(
                 &mut socket,
-                json!({"type":"res","id":request["id"],"ok":false,"error":{"code":code,"message":"redacted synthetic refusal"}}),
+                json!({"type":"res","id":request["id"],"ok":false,"error":{"code":code,"message":"redacted synthetic refusal","applied":"unknown"}}),
             );
         });
         let result: Result<Value, _> = client.request(
@@ -228,7 +228,7 @@ fn a_recognized_preseal_refusal_keeps_the_existing_owner_connection() {
     let (mut client, worker) = peer(move |mut socket, first| {
         send(
             &mut socket,
-            json!({"type":"res","id":first["id"],"ok":false,"error":{"code":"vault_busy","message":"redacted synthetic refusal"}}),
+            json!({"type":"res","id":first["id"],"ok":false,"error":{"code":"vault_busy","message":"redacted synthetic refusal","applied":"unknown"}}),
         );
         let second = socket.read().unwrap();
         let second: Value = serde_json::from_str(second.to_text().unwrap()).unwrap();
@@ -270,9 +270,9 @@ fn value_callers_cannot_trust_malformed_change_envelopes_or_success_payloads() {
                 "payload-null" => json!({"type":"res","id":id,"ok":true,"payload":null}).to_string(),
                 "payload-unknown" => json!({"type":"res","id":id,"ok":true,"payload":{"state":"unrecognized"}}).to_string(),
                 "payload-unlocked" => json!({"type":"res","id":id,"ok":true,"payload":{"state":"unlocked"}}).to_string(),
-                "missing-ok" => json!({"type":"res","id":id,"error":{"code":"vault_change_unchanged","message":"redacted synthetic refusal"}}).to_string(),
-                "string-ok" => json!({"type":"res","id":id,"ok":"false","error":{"code":"vault_change_unchanged","message":"redacted synthetic refusal"}}).to_string(),
-                "contradictory" => json!({"type":"res","id":id,"ok":true,"payload":{"state":"locked"},"error":{"code":"vault_change_unchanged","message":"redacted synthetic refusal"}}).to_string(),
+                "missing-ok" => json!({"type":"res","id":id,"error":{"code":"vault_change_unchanged","message":"redacted synthetic refusal","applied":"unknown"}}).to_string(),
+                "string-ok" => json!({"type":"res","id":id,"ok":"false","error":{"code":"vault_change_unchanged","message":"redacted synthetic refusal","applied":"unknown"}}).to_string(),
+                "contradictory" => json!({"type":"res","id":id,"ok":true,"payload":{"state":"locked"},"error":{"code":"vault_change_unchanged","message":"redacted synthetic refusal","applied":"unknown"}}).to_string(),
                 "extra" => json!({"type":"res","id":id,"ok":true,"payload":{"state":"locked"},"extra":true}).to_string(),
                 "duplicate-ok" => format!("{{\"type\":\"res\",\"id\":{id},\"ok\":true,\"ok\":true,\"payload\":{{\"state\":\"locked\"}}}}"),
                 _ => format!("{{\"type\":\"res\",\"id\":{id},\"ok\":true,\"payload\":{{\"state\":\"unlocked\",\"state\":\"locked\"}}}}"),

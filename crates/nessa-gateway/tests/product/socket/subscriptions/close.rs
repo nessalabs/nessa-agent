@@ -260,6 +260,7 @@ async fn revoke_after_apply_withholds_close_outcome() {
     fs::write(root.path().join("release"), "").unwrap();
     let response = client.reply("held").await.0;
     assert_eq!(response["ok"], false);
+    assert_eq!(response["error"]["applied"], "unknown", "{response}");
     assert!(response.get("payload").is_none());
     assert_eq!(
         fs::read_to_string(root.path().join("upstream")).unwrap(),

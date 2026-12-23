@@ -8,6 +8,7 @@ import {
   selectView,
 } from "../../adapters/store/selectors"
 import { ChannelSettingsButton } from "../channel-settings/channel-settings"
+import { usePageInFront } from "../chrome/sidebar-view"
 import { SidebarRow } from "./sidebar-row"
 import { useOverviewQuiet } from "./overview-quiet"
 
@@ -22,9 +23,9 @@ export const ChannelRow = memo(function ChannelRow({ channelId }: { channelId: s
   const channel = useWorkspaceSelector((state) => selectChannel(state, channelId))
   // Chosen beside the panes. The overview paints the row quiet from
   // `data-overview-glass` (`source-list.css`) instead of re-rendering it.
-  const active = useWorkspaceSelector(
-    (state) => selectView(state).channelId === channelId,
-  )
+  const page = usePageInFront()
+  const active =
+    useWorkspaceSelector((state) => selectView(state).channelId === channelId) && !page
   // After the open paint, so the key does not render the row (`layouts.test.tsx`).
   const quiet = useOverviewQuiet()
   const activity = useWorkspaceSelector(

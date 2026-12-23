@@ -738,7 +738,7 @@ describe("a write's live (L1–L5)", () => {
     expect(state.pending?.kind).toBe("list")
     state = answer(state, ok(listOf(charts, nessa)))
     expect(state.notice?.text).toBe(
-      "Saved. The gateway is stopping, so new conversations get it once it starts again.",
+      "Saved. The gateway is stopping, so new chats get it once it starts again.",
     )
   })
 
@@ -835,7 +835,7 @@ describe("removing", () => {
     expect(state.pending).toBeNull()
     expect(sentences.removeTitle("charts")).toBe("Remove “charts”?")
     expect(sentences.removeAsk).toBe(
-      "New conversations stop getting it. Open ones keep it until they close.",
+      "New chats stop getting it. Open ones keep it until they close.",
     )
   })
 })
@@ -1528,7 +1528,7 @@ describe("stored servers sharing a name (G1–G9)", () => {
     expect(sentences.removeFirst("charts")).toBe("Remove the first server named “charts”")
     // It names the first one's command: the one the gateway removes (M5).
     expect(sentences.removeFirstAsk("charts", "/usr/bin/node")).toBe(
-      "Remove the first server named “charts”, which runs /usr/bin/node? New conversations stop getting it. Open ones keep it until they close.",
+      "Remove the first server named “charts”, which runs /usr/bin/node? New chats stop getting it. Open ones keep it until they close.",
     )
     expect(run(state, { type: "cancelRemove" }).confirming).toBeNull()
   })
@@ -1590,7 +1590,7 @@ describe("stored servers sharing a name (G1–G9)", () => {
 
   it("G9: removing by a typed name says it removes the first stored under it", () => {
     expect(sentences.removeByNameAsk("big")).toBe(
-      "Remove “big”? This removes the first server stored under that name. New conversations stop getting it. Open ones keep it until they close.",
+      "Remove “big”? This removes the first server stored under that name. New chats stop getting it. Open ones keep it until they close.",
     )
   })
 })

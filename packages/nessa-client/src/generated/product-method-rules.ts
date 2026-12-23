@@ -238,6 +238,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
   "directory.grants": { changes: false, repeat: "safe", requestId: false },
   "conversation.permissionRules": { changes: false, repeat: "safe", requestId: false },
   "conversation.revokePermissionRule": { changes: true, repeat: "once", requestId: true },
+  "workspace.read": { changes: false, repeat: "safe", requestId: false },
   "channel.create": { changes: true, repeat: "once", requestId: true },
   "owner.transfer": { changes: true, repeat: "once", requestId: true },
   "owner.choices": { changes: false, repeat: "safe", requestId: false },
@@ -413,4 +414,10 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
   "accountKey.setServerAccess": { changes: true, repeat: "once", requestId: true },
   "accountKey.unlocks": { changes: false, repeat: "safe", requestId: false },
   "nessaCloud.usage": { changes: false, repeat: "safe", requestId: false },
+  "compute.accounts": { changes: false, repeat: "safe", requestId: false },
+  "compute.offers": { changes: false, repeat: "safe", requestId: false },
+  "compute.groups": { changes: false, repeat: "safe", requestId: false },
+  "compute.group": { changes: false, repeat: "safe", requestId: false },
+  "compute.addresses": { changes: false, repeat: "safe", requestId: false },
+  "compute.readJob": { changes: false, repeat: "safe", requestId: false },
 }

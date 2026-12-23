@@ -53,10 +53,21 @@ export function fieldsOf(schema) {
   return found
 }
 
-function valuesOf(place, definitions) {
-  const [type, field] = place.split(".")
-  const schema = own(definitions, type)
-  return (field ? schema?.properties?.[field]?.enum : schema?.enum) ?? []
+export function valuesOf(definition, field) {
+  const found = new Set()
+  const visit = (node, at) => {
+    if (Array.isArray(node)) for (const part of node) visit(part, at)
+    else if (node && typeof node === "object")
+      for (const [key, part] of Object.entries(node))
+        if (key === "properties")
+          for (const [name, inner] of Object.entries(part)) visit(inner, name)
+        else if (key === "enum" && at === field)
+          for (const value of part) found.add(value)
+        else if (key === "const" && at === field) found.add(part)
+        else visit(part, at)
+  }
+  visit(definition, undefined)
+  return found
 }
 
 function differences(have, want, what, add) {
@@ -93,10 +104,12 @@ function rows({ names, manifest, definitions }, add) {
   for (const [place, values] of [
     ...Object.entries(names.errors),
     ...Object.entries(names.values),
-  ])
+  ]) {
+    const [type, field] = place.split(".")
+    const held = valuesOf(own(definitions, type), field)
     for (const value of Object.keys(values))
-      if (!valuesOf(place, definitions).includes(value))
-        add(`value ${place} ${value} is not in the schema`)
+      if (!held.has(value)) add(`value ${place} ${value} is not in the schema`)
+  }
 }
 
 function sharedNames(pairs, merged, what, add) {
@@ -256,6 +269,20 @@ function wording({ names, manifest, definitions }, add) {
 }
 
 function shapes({ names, manifest, definitions }, add) {
+  for (const [today, row] of Object.entries(names.methods)) {
+    const params = own(manifest.methods, today)?.params
+    const definition = params && own(definitions, params)
+    const fromEarlier = own(own(names.fields, params) ?? {}, "requestId")
+    const keeps =
+      readingVerbs.has(wordsOf(row.name, names.verbs)?.verb) &&
+      Boolean(definition) &&
+      fieldsOf(definition).has("requestId") &&
+      !fromEarlier
+    if (keeps !== Object.hasOwn(names.ownRequestIds, today))
+      add(
+        `${today}: a read names an earlier request ofRequestId; ownRequestIds says why not`,
+      )
+  }
   const nameOf = (type, field) => own(own(names.fields, type) ?? {}, field) ?? field
   const typesOf = (part) =>
     new Set(
@@ -473,19 +500,36 @@ export function namesProblems(input) {
   return problems
 }
 
+const groupNouns = { appRecords: ["record"] }
+
 export function callsIn(source, methods, flat = {}) {
   const found = new Set()
   for (const [, name] of source.matchAll(/["'`]([a-zA-Z]+(?:\.[a-zA-Z]+)+)["'`]/g))
     if (methods.has(name)) found.add(name)
-  if (/nessa\/open|\bnessa\.open\(/.test(source)) found.add("reference.open")
-  for (const [, group, call] of source.matchAll(/\bclient\.(\w+)\.(\w+)\(/g)) {
-    const method = [group, group.replace(/s$/, "")]
+  if (/nessa\/open|\bnessa\.open\(|\.open\(\{\s*kind:/.test(source))
+    found.add("reference.open")
+  const methodOf = (group, call) =>
+    [group, group.replace(/s$/, ""), ...(own(groupNouns, group) ?? [])]
       .map((noun) => `${noun}.${call}`)
       .find((name) => methods.has(name))
+  for (const [, group, call] of source.matchAll(/\bclient\.(\w+)\.(\w+)\(/g)) {
+    const method = methodOf(group, call)
     if (!method)
       throw new Error(`client.${group}.${call}() is not a method the check knows`)
     found.add(method)
   }
+  for (const [, taken] of source.matchAll(/\{([^{}]*)\}\s*=\s*[\w.]*\bclient\b/g))
+    for (const part of taken.split(",").filter((text) => text.trim())) {
+      const [group, name = group] = part.split(":").map((text) => text.trim())
+      if (!/^\w+$/.test(group) || !/^\w+$/.test(name))
+        throw new Error(`{ ${part.trim()} } = client is not a form the check reads`)
+      const calls = [...source.matchAll(new RegExp(`\\b${name}\\.(\\w+)\\(`, "g"))]
+        .map(([, call]) => methodOf(group, call))
+        .filter((method) => method !== undefined)
+      if (!calls.length)
+        throw new Error(`{ ${group} } = client leads to no method the check knows`)
+      for (const method of calls) found.add(method)
+    }
   for (const [, call] of source.matchAll(/\bclient\.(\w+)\(/g)) {
     if (call === "close" || call === "onClose") continue
     if (!Object.hasOwn(flat, call))

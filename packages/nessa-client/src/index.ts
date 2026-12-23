@@ -33,7 +33,10 @@ export {
   type TerminalApi,
   terminalInputLimit,
   type ChannelApi,
+  type AppRecordsApi,
   type AppRelayApi,
+  type NessaPage,
+  type PageOpenOptions,
   type AppsApi,
   channelRefusal,
   type AgentEnablementChoice,
@@ -60,6 +63,18 @@ export {
   type IssueGithubFrame,
   type IssueFeedSubscription,
 } from "./presentation/index.js"
+export {
+  pageMessages,
+  pageTokensCss,
+  pageTokensStyleId,
+  type PageCommand,
+  type PageContext,
+  type PageHostContext,
+  type PageReference,
+  type PageTheme,
+} from "./protocol/page-messages.js"
+export { longestTimerMs } from "./domain/longest-timer.js"
+export { refusalCode } from "./application/refusal-code.js"
 export { issueRefusal } from "./application/issue-error.js"
 export { issueBounds, credentialBounds } from "./presentation/index.js"
 export {
@@ -221,6 +236,22 @@ export type {
   EnterpriseViewAge,
 } from "./generated/product.js"
 export { RecordReadErrorCode } from "./generated/product.js"
+export {
+  AppRecordErrorCode,
+  type AppRecord,
+  type AppRecordConflict,
+  type AppRecordCursor,
+  type AppRecordDeleteParams,
+  type AppRecordDeleteResult,
+  type AppRecordListParams,
+  type AppRecordListResult,
+  type AppRecordReadParams,
+  type AppRecordReadResult,
+  type AppRecordWriteParams,
+  type AppRecordWriteResult,
+  type ArtifactSaveParams,
+  type ArtifactSaveResult,
+} from "./generated/product.js"
 export { PairingEnrollee } from "./generated/product.js"
 export {
   channelRules,
@@ -351,7 +382,8 @@ export {
 } from "./presentation/apps-api.js"
 export {
   AppsErrorCode,
-  AppCapability,
+  AppRight,
+  appRightsIncluded,
   type AppCatalogueEntry,
   type AppPackage,
   type AppPackageAsset,
@@ -366,6 +398,36 @@ export {
   type AppsIssueCredentialResult,
   type AppsPermissionsResult,
   type InstalledApp,
+} from "./generated/product.js"
+export { type ComputeApi } from "./presentation/compute-api.js"
+export { ComputeRefusalCode, NessaComputeError } from "./application/compute-error.js"
+export {
+  ComputeCloud,
+  ComputeErrorCode,
+  ComputeJobState,
+  ComputeMachineState,
+  type ComputeAccount,
+  type ComputeAccounts,
+  type ComputeAddress,
+  type ComputeAddresses,
+  type ComputeCloudParams,
+  type ComputeConnectParams,
+  type ComputeDisconnectParams,
+  type ComputeGroup,
+  type ComputeGroupParams,
+  type ComputeGroupSummary,
+  type ComputeGroups,
+  type ComputeJobParams,
+  type ComputeJobRead,
+  type ComputeMachine,
+  type ComputeOffer,
+  type ComputeOffers,
+  type ComputeReadJobParams,
+  type ComputeRunParams,
+  type ComputeRunResult,
+  type ComputeStartJobParams,
+  type ComputeStartParams,
+  type ComputeStopResult,
 } from "./generated/product.js"
 export { type VoiceApi } from "./presentation/voice-api.js"
 export {
@@ -425,6 +487,11 @@ export type {
   McpServersStorageUnavailableDetails,
   McpServersWriteResult,
 } from "./generated/product.js"
+export { CallFailed, Refusal } from "./application/call-errors.js"
+export { isRefusal } from "./application/product-refusal.js"
+export type { Applied, CallFailure } from "./domain/model/call.js"
+export type { CallOptions, Requester } from "./ports/requester.js"
+export type { ProductMethods } from "./generated/product-methods.js"
 export { NessaRequestTooLargeError } from "./ports/request-too-large-error.js"
 export {
   NessaMcpResourceError,

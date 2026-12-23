@@ -23,7 +23,7 @@ beforeEach(() => {
   host = document.createElement("div")
   host.innerHTML = `<div data-surface="window" data-desktop-theme="ember">
       <button aria-label="Close Pane (⌘W)" data-tooltip="Close Pane" data-tooltip-shortcut="⌘W">×</button>
-      <button aria-label="Add channel" data-tooltip="Adding channels isn’t available yet">+</button>
+      <button aria-label="Add channel" data-tooltip="Adding projects isn’t available yet">+</button>
     </div>`
   document.body.append(host)
   root = createRoot(document.createElement("div"))
@@ -98,6 +98,6 @@ it("shows the next at once while one has only just hidden", () => {
   hover(add)
   act(() => vi.advanceTimersByTime(0))
   expect(tooltip()?.querySelector("span")?.textContent).toBe(
-    "Adding channels isn’t available yet",
+    "Adding projects isn’t available yet",
   )
 })

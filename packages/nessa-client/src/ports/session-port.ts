@@ -1,3 +1,4 @@
+import type { RequestSender } from "./connection.js"
 import type { NessaConnectionClosedError } from "./connection-closed-error.js"
 
 /**
@@ -18,7 +19,8 @@ export interface RpcRequester {
 }
 
 /** Replaceable transport owned by a client connection. */
-export interface SessionTransport extends RpcRequester {
+export interface SessionTransport extends RpcRequester, RequestSender {
+  readonly isOpen: boolean
   readonly termination: NessaConnectionClosedError | undefined
   onEvent(event: string, handler: (payload: unknown) => void): () => void
   onClose(handler: (error: NessaConnectionClosedError) => void): () => void

@@ -67,7 +67,7 @@ function labNotes() {
     packageVersion: "1.0.0",
     entrypoint: "index.html",
     icon: null,
-    requestedCapabilities: ["records", "create", "send", "tabs"],
+    requestedCapabilities: ["records.change", "chats.change", "workspace.change"],
     views: [{ id: "home", title: "Lab notes", places: ["sidebar", "pane"] }],
     assets: [
       {

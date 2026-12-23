@@ -98,8 +98,12 @@ html:not(.dark) .workspace-switcher {
   overscroll-behavior: contain;
   padding: 6px;
   /* A row scrolled into view clears the field above it, never tucks under it. */
-  scroll-padding-block: 6px;
+  scroll-padding-block: 6px 40px;
   scrollbar-width: thin;
+}
+
+.workspace-results[data-more] {
+  mask-image: linear-gradient(#000 calc(100% - 40px), transparent);
 }
 
 /* The kit's dense GroupHeader, held to the switcher's caption: 11px/600 at 50% ink. */

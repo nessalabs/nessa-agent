@@ -40,7 +40,7 @@ export const TerminalPeek = memo(function TerminalPeek({
   const title = status?.title || terminal.title
   const subtitleParts = [
     agent ? `${terminalAgentName(agent)} in terminal` : "Terminal",
-    channel ? `#${channel}` : undefined,
+    channel || undefined,
     sessionTime(status?.updatedAtMs ?? terminal.startedAtMs, now),
   ].filter(Boolean)
   return (

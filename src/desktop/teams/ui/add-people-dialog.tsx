@@ -113,19 +113,12 @@ export function AddPeopleDialog({
             <span />
           )}
           <div className="teams-dialog-actions">
-            <Button
-              variant="tinted"
-              size="30"
-              shape="pill"
-              disabled={sending}
-              onClick={onCancel}
-            >
+            <Button variant="tinted" size="30" disabled={sending} onClick={onCancel}>
               Cancel
             </Button>
             <Button
               variant="inverse"
               size="30"
-              shape="pill"
               disabled={picks.length === 0 || sending}
               onClick={onAdd}
             >
@@ -170,7 +163,6 @@ export function AddPeopleDialog({
                 <Button
                   variant="tinted"
                   size="30"
-                  shape="pill"
                   disabled={sending}
                   onClick={() =>
                     invite.onInvite(trimmed.includes("@") ? trimmed : undefined)
@@ -184,7 +176,6 @@ export function AddPeopleDialog({
                 <Button
                   variant="tinted"
                   size="30"
-                  shape="pill"
                   disabled={sending}
                   data-join-organization=""
                   onClick={invite.onJoinOrganization}

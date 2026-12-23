@@ -3993,6 +3993,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-agent-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-agent-credentials"
 version = "0.1.0"
 dependencies = [
@@ -4020,6 +4024,7 @@ dependencies = [
  "base64 0.22.1",
  "data-encoding",
  "libc",
+ "nessa-agent-core",
  "nessa-agent-domain",
  "nessa-local-storage",
  "nessa-session-store",
@@ -4435,6 +4440,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-cloud-client"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "bytes",
+ "futures-util",
+ "getrandom 0.3.4",
+ "hex",
+ "nessa-cloud-client",
+ "nessa-cloud-client-core",
+ "nessa-cloud-contract",
+ "nessa-cloud-sealing",
+ "nessa-telemetry",
+ "nessa-timer",
+ "reqwest 0.13.4",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "url",
+ "zeroize",
+]
+
+[[package]]
+name = "nessa-cloud-client-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-cloud-contract"
 version = "0.1.0"
 dependencies = [
@@ -4473,6 +4508,26 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "nessa-compute"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "nessa-compute",
+ "nessa-lambda-client",
+ "nessa-local-storage",
+ "nessa-ssh-forward",
+ "nessa-timer",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "zeroize",
 ]
 
 [[package]]
@@ -4780,6 +4835,7 @@ dependencies = [
  "nessa-client-core",
  "nessa-cloud-contract",
  "nessa-cloud-sealing",
+ "nessa-compute",
  "nessa-conversation",
  "nessa-copies",
  "nessa-deployment",
@@ -4789,6 +4845,7 @@ dependencies = [
  "nessa-docs-core",
  "nessa-enterprise",
  "nessa-gateway-endpoint",
+ "nessa-gateway-follows",
  "nessa-gateway-frame",
  "nessa-host-core",
  "nessa-hpke",
@@ -4872,6 +4929,21 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "nessa-gateway-follows"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-gateway-follows",
+ "nessa-product-values",
+ "nessa-timer",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -5015,6 +5087,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-lambda-client"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "nessa-timer",
+ "nessa-types",
+ "reqwest 0.13.4",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "nessa-local-database"
 version = "0.1.0"
 dependencies = [
@@ -5129,6 +5216,7 @@ dependencies = [
  "nessa-agent-launch",
  "nessa-deployment-core",
  "nessa-egress-core",
+ "nessa-eval-control",
  "nessa-local-storage",
  "nessa-model-egress",
  "nessa-postgres",
@@ -5435,7 +5523,9 @@ dependencies = [
  "nessa-catalog",
  "nessa-changes",
  "nessa-client-core",
+ "nessa-cloud-client",
  "nessa-cognito-aws",
+ "nessa-compute",
  "nessa-conversation",
  "nessa-copies",
  "nessa-deployment",
@@ -5458,6 +5548,7 @@ dependencies = [
  "nessa-images",
  "nessa-issues",
  "nessa-kms-aws",
+ "nessa-lambda-client",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-mcp-authorization",

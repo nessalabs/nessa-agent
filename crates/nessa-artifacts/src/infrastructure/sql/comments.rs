@@ -266,23 +266,23 @@ fn next_position(
 }
 
 fn recent_writes(tx: &mut dyn Tx, write: &CommentWrite) -> Result<usize, RecordsError> {
-    let person = write.by.principal_id();
+    let budget = write.author().budget();
     tx.execute(
         "INSERT INTO comment_authors(principal) VALUES (?)
          ON CONFLICT(principal) DO UPDATE SET principal = excluded.principal",
-        params![person],
+        params![budget],
     )?;
     tx.execute(
         "DELETE FROM comment_writes WHERE principal = ? AND at <= ?",
         params![
-            person,
+            budget,
             write.at_ms.saturating_sub(ArtifactCommentLimits::WINDOW_MS)
         ],
     )?;
     count(
         tx,
         "SELECT CAST(COUNT(*) AS BIGINT) FROM comment_writes WHERE principal = ?",
-        params![person],
+        params![budget],
     )
 }
 
@@ -404,7 +404,7 @@ pub(super) fn write(tx: &mut dyn Tx, write: &CommentWrite) -> Result<CommentWrit
     )?;
     tx.execute(
         "INSERT INTO comment_writes(principal, at) VALUES (?, ?)",
-        params![author.person, write.at_ms],
+        params![author.budget(), write.at_ms],
     )?;
     let changed = bump(tx, &head)?;
     if let Some((action, before, after)) = turned {
