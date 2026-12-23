@@ -38,6 +38,7 @@ const rules: MethodTable = {
 }
 const isRefusal = refusalTest<Sample, Shared>()
 const TIME_LIMIT = 1_000
+const waits: Record<string, number> = { "group.count": 5_000, "group.leave": 10 }
 
 function client(connection = new FakeConnection()) {
   const clock = new ManualClock()
@@ -48,6 +49,7 @@ function client(connection = new FakeConnection()) {
     rules,
     sharedRefusals: ["forbidden", "temporarily_unavailable"],
     timeoutMs: TIME_LIMIT,
+    longestWait: (method) => waits[method],
     readAnswer: (_method, payload) => {
       if (payload === "garbled") throw new TypeError("not an answer")
       return payload
@@ -272,6 +274,34 @@ describe("a call over a connection that can be lost", () => {
     expect(clock.waiting).toBe(1)
     await clock.advance(1)
     await long
+    nothingLeft()
+  })
+
+  it("[GROUPS-004|test|waits-for-the-method] waits as long as the method may take", async () => {
+    const { clock, calls, nothingLeft } = client()
+    const counted = failure(calls.request("group.count", {}))
+    await clock.advance(4_999)
+    expect(clock.waiting).toBe(1)
+    await clock.advance(1)
+    expect(await counted).toMatchObject({ reason: "timed_out" })
+    nothingLeft()
+  })
+
+  it("[GROUPS-004|test|configured-longer] keeps a longer configured limit", async () => {
+    const { clock, leave, nothingLeft } = client()
+    const left = failure(leave())
+    await clock.advance(TIME_LIMIT - 1)
+    expect(clock.waiting).toBe(1)
+    await clock.advance(1)
+    expect(await left).toMatchObject({ reason: "timed_out" })
+    nothingLeft()
+  })
+
+  it("[GROUPS-004|test|caller-decides] takes the caller's limit over the method's", async () => {
+    const { clock, calls, nothingLeft } = client()
+    const counted = failure(calls.request("group.count", {}, { timeoutMs: 5 }))
+    await clock.advance(5)
+    expect(await counted).toMatchObject({ reason: "timed_out" })
     nothingLeft()
   })
 

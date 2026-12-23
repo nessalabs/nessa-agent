@@ -71,6 +71,7 @@ nessa-changes = { path = "../nessa-changes" }
 # Issues (nessa-agent#1540), composed in composition/issues.rs.
 nessa-issues = { path = "../nessa-issues" }
 nessa-app-package = { path = "../nessa-app-package" }
+nessa-installed-apps = { path = "../nessa-installed-apps" }
 nessa-apps-core = { path = "../nessa-apps-core" }
 nessa-github-provider = { path = "../nessa-github-provider" }
 # Turn and decision spans, sent only where config.json turns a sink on.
@@ -130,7 +131,7 @@ nessa-sql = { path = "../nessa-sql" }
 nessa-sandbox = { path = "../nessa-sandbox" }
 
 [target.'cfg(unix)'.dependencies]
-workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "f665dbf2972efed3d6f34518c8bd1d14554a4de4" }
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "8c9968e07bf6b168fcdd3fedee890e09057821f0" }
 # Opening the gateway log without following a link where it should be.
 libc = "0.2"
 # `nessa env serve` runs command leases' commands in process scopes of their

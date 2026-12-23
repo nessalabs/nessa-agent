@@ -14,11 +14,8 @@ import {
   NessaConversationControlError,
 } from "../application/conversation-mutation-error.js"
 import type { RequestDeadline, RpcRequester } from "../ports/session-port.js"
-import {
-  conversationDeleteTimeoutMs,
-  conversationWorkspaceTimeoutMs,
-} from "../domain/agent-budgets.js"
-import { bounds, passiveReadTiming, ProductMethod } from "../generated/product.js"
+import { conversationWorkspaceTimeoutMs } from "../domain/agent-budgets.js"
+import { bounds, ProductMethod } from "../generated/product.js"
 import type {
   ConversationArtifactReference,
   ConversationCreateResult,
@@ -1004,7 +1001,6 @@ export function createConversationApi(
     fields: Record<string, string | boolean>,
     options: ConversationActionOptions = {},
     permissionAnswer = false,
-    deadline?: RequestDeadline,
   ) {
     validConversationId(conversationId)
     const requestId = boundedText(options.requestId ?? newId(), "Request ID", 256)
@@ -1017,7 +1013,6 @@ export function createConversationApi(
       (value) => conversationMutation(value, requestId),
       false,
       permissionAnswer,
-      deadline,
     )
   }
   /**
@@ -1160,11 +1155,6 @@ export function createConversationApi(
           ...channelId,
         },
         (value) => conversationId(value, id),
-        true,
-        false,
-        options.channelId !== undefined || options.environment === "boat:thread"
-          ? { atLeastMs: conversationWorkspaceTimeoutMs }
-          : undefined,
       )
     },
     setModel: (id, model, options = {}) => {
@@ -1659,8 +1649,6 @@ export function createConversationApi(
         id,
         deleteArtifacts === undefined ? {} : { deleteArtifacts },
         options,
-        false,
-        { atLeastMs: conversationDeleteTimeoutMs },
       ),
     share: (id, credentialId, capabilities, policy, options = {}) => {
       validConversationId(id)
@@ -1707,11 +1695,7 @@ export function createConversationApi(
         credentialId,
         ...(includeSourceHead === undefined ? {} : { includeSourceHead }),
       }
-      const value = includeSourceHead
-        ? await session.request(ProductMethod.ConversationWebhookCursor, params, {
-            atLeastMs: passiveReadTiming.minRequestTimeoutMs,
-          })
-        : await session.request(ProductMethod.ConversationWebhookCursor, params)
+      const value = await session.request(ProductMethod.ConversationWebhookCursor, params)
       return webhookCursorResult(value, id, includeSourceHead === true)
     },
     resetWebhookCursor: (id, credentialId, requestId) => {

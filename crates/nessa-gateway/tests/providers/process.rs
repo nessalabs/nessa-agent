@@ -38,6 +38,7 @@ fn persistent_registration_uses_the_launched_executable() {
             "organization".into(),
             "principal".into(),
             "/audit".into(),
+            crate::core::local_programs::tests::supervised(),
         )
         .unwrap()
         .for_project("tracker".into(), "default")

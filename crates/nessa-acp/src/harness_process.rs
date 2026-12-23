@@ -24,7 +24,7 @@ use nessa_agent_engine::agent_execution::{
     agents::AgentError,
     providers::{CloseOutcome, HarnessCleanupFuture, HarnessControl, HarnessProcess},
 };
-use std::time::Duration;
+use std::{ffi::OsString, path::Path, time::Duration};
 use tokio::process::{ChildStdin, ChildStdout, Command};
 
 /// One harness process tree this machine runs and is answerable for.
@@ -58,6 +58,27 @@ impl SupervisedHarness {
         })
     }
 
+    /// [`Self::start`] for `executable` in `workspace`, with exactly
+    /// `arguments` and `environment`: nothing of this process's own
+    /// environment is passed on.
+    ///
+    /// # Errors
+    /// As [`Self::spawn`].
+    pub fn start_program(
+        executable: &Path,
+        arguments: &[OsString],
+        workspace: &Path,
+        environment: &[(String, String)],
+    ) -> Result<HarnessProcess, AgentError> {
+        let mut command = Command::new(executable);
+        command
+            .args(arguments)
+            .current_dir(workspace)
+            .env_clear()
+            .envs(environment.iter().map(|(name, value)| (name, value)));
+        Self::start(command)
+    }
+
     /// Start an isolated harness whose private directory remains owned until
     /// process-tree cleanup is confirmed, including failed or dropped cleanup.
     /// The command factory is given the private directory before spawning,
@@ -69,7 +90,7 @@ impl SupervisedHarness {
     /// The private directory could not be made; no unowned process is
     /// returned.
     pub fn start_private(
-        command: impl FnOnce(&std::path::Path) -> Result<Command, AgentError>,
+        command: impl FnOnce(&Path) -> Result<Command, AgentError>,
     ) -> Result<HarnessProcess, AgentError> {
         let mut scope = match ProcessScope::spawn_with_private_directory(command) {
             Ok((scope, _)) => scope,

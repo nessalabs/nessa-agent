@@ -39,9 +39,6 @@ export type CommonConnectOptions = {
 
 /**
  * Mandatory-authentication product profile served at `/session`.
- * Connection setup retries transient transport failures up to three attempts by default,
- * with a fresh socket/challenge each time. Authentication and protocol rejection
- * are not retried. Established-session RPCs are never automatically replayed.
  */
 export type ProductConnectOptions = CommonConnectOptions & {
   profile?: "product"

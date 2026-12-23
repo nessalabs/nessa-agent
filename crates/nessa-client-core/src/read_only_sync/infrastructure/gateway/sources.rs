@@ -24,7 +24,7 @@ use nessa_protocol::product::{catalogue_read, passive_read::ReadWireError, recor
 use nessa_protocol::product_contract::generated::{
     CatalogueReadErrorCode, ConversationErrorCode, RecordReadErrorCode,
 };
-use nessa_sdk::infrastructure::session_storage::physical_record_schema;
+use nessa_session_records::physical_record_schema;
 use nessa_sync::replication::{
     application::{Access, RecordSource, ScopeAuthorizer, SourceError},
     catalogue::{

@@ -1,7 +1,9 @@
 export type ParamsOf<Methods, M extends keyof Methods> = Methods[M] extends {
   params: infer Params
 }
-  ? Params
+  ? [keyof Params] extends [never]
+    ? Record<string, never>
+    : Params
   : never
 
 export type ResultOf<Methods, M extends keyof Methods> = Methods[M] extends {

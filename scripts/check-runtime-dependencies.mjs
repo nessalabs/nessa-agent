@@ -6,8 +6,10 @@ import { fileURLToPath } from "node:url"
 import { CRATE_LAYERS } from "./architecture/crate-layers.mjs"
 import {
   DATABASE_FREE_CRATES,
+  STORE_FREE_CRATES,
   databaseTreeArguments,
   databaseViolations,
+  storeViolations,
 } from "./architecture/database-free-crates.mjs"
 import {
   PORTABLE_RUST_PACKAGES,
@@ -41,14 +43,20 @@ for (const [configuration, arguments_] of configurations) {
     PORTABLE_RUST_PACKAGES,
   ))
     failures.push(`${configuration}: ${violation}`)
-  for (const name of DATABASE_FREE_CRATES) {
-    const tree = execFileSync("cargo", databaseTreeArguments(name, arguments_), {
+  const treeOf = (name) =>
+    execFileSync("cargo", databaseTreeArguments(name, arguments_), {
       cwd: root,
       encoding: "utf8",
     })
-    for (const violation of databaseViolations(name, tree, crates))
-      failures.push(`${configuration}: ${violation}`)
-  }
+  for (const violation of [
+    ...DATABASE_FREE_CRATES.flatMap((name) =>
+      databaseViolations(name, treeOf(name), crates),
+    ),
+    ...Object.entries(STORE_FREE_CRATES).flatMap(([name, refused]) =>
+      storeViolations(name, treeOf(name), refused),
+    ),
+  ])
+    failures.push(`${configuration}: ${violation}`)
 }
 
 if (failures.length > 0) {
@@ -63,3 +71,4 @@ console.log(
 console.log(
   `no database in ${DATABASE_FREE_CRATES.join(", ")} (default and all features)`,
 )
+console.log(`no session store in ${Object.keys(STORE_FREE_CRATES).join(", ")}`)

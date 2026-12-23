@@ -1,8 +1,8 @@
 //! Canonical bytes for one phone send. One encoding, so a retry cannot drift.
 
 use super::intent::{IntentError, PhoneCommandId, PhoneImage, PhoneIntent};
-use nessa_sdk::domain::agent_execution::executions::ExecutionId;
-use nessa_sdk::domain::common::value_objects::{ImageMediaType, Sha256Digest};
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
+use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
 
 const MARK: &[u8] = b"NESSA_PHONE_SEND_1";
 

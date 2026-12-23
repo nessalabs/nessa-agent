@@ -1,7 +1,7 @@
 import { NessaSessionUnavailableError } from "../application/managed-session.js"
 import { failedRun } from "../application/failed-run.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
-import type { RequestDeadline, RpcRequester } from "../ports/session-port.js"
+import type { RpcRequester } from "../ports/session-port.js"
 import {
   PageErrorCode,
   ProductMethod,
@@ -120,24 +120,15 @@ export const pageBounds = {
   },
 }
 
-export const PAGE_FILES_TIMEOUT_MS = 120_000
-
 export function createPagesApi(port: RpcRequester): PagesApi {
   const session = checkedRequests(port)
-  const call = async <T>(
-    method: string,
-    params: object,
-    deadline?: RequestDeadline,
-  ): Promise<T> => {
+  const call = async <T>(method: string, params: object): Promise<T> => {
     try {
-      return (await (deadline
-        ? session.request(method, { ...params }, deadline)
-        : session.request(method, { ...params }))) as T
+      return (await session.request(method, { ...params })) as T
     } catch (cause) {
       throw new NessaPagesError(cause)
     }
   }
-  const withFiles = { atLeastMs: PAGE_FILES_TIMEOUT_MS }
   return {
     list: (params = {}) => call(ProductMethod.PageList, params),
     find: (params) => call(ProductMethod.PageFind, params),
@@ -147,9 +138,9 @@ export function createPagesApi(port: RpcRequester): PagesApi {
     visits: (params) => call(ProductMethod.PageVisits, params),
     saves: (params) => call(ProductMethod.PageSaves, params),
     people: (params) => call(ProductMethod.PagePeople, params),
-    publish: (params) => call(ProductMethod.PagePublish, params, withFiles),
+    publish: (params) => call(ProductMethod.PagePublish, params),
     restore: (params) => call(ProductMethod.PageRestore, params),
-    setAccess: (params) => call(ProductMethod.PageSetAccess, params, withFiles),
+    setAccess: (params) => call(ProductMethod.PageSetAccess, params),
     setOptions: (params) => call(ProductMethod.PageSetOptions, params),
     setLive: (params) => call(ProductMethod.PageSetLive, params),
     setServerUnlock: (params) => call(ProductMethod.PageSetServerUnlock, params),
@@ -159,9 +150,9 @@ export function createPagesApi(port: RpcRequester): PagesApi {
     invite: (params) => call(ProductMethod.PageInvite, params),
     setRole: (params) => call(ProductMethod.PageSetRole, params),
     removePerson: (params) => call(ProductMethod.PageRemovePerson, params),
-    publishDraft: (params) => call(ProductMethod.PagePublishDraft, params, withFiles),
+    publishDraft: (params) => call(ProductMethod.PagePublishDraft, params),
     closeDraft: (params) => call(ProductMethod.PageCloseDraft, params),
-    copy: (params) => call(ProductMethod.PageCopy, params, withFiles),
-    checkOut: (params) => call(ProductMethod.PageCheckOut, params, withFiles),
+    copy: (params) => call(ProductMethod.PageCopy, params),
+    checkOut: (params) => call(ProductMethod.PageCheckOut, params),
   }
 }
