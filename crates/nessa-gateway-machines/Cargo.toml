@@ -40,6 +40,8 @@ workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "8c9
 zeroize = "=1.9.0"
 
 [dev-dependencies]
+nessa-types = { path = "../nessa-types" }
+nessa-session-view = { path = "../nessa-session-view" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
