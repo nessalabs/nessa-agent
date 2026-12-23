@@ -13,8 +13,8 @@ summary: An agent's create_thread makes a thread and sends it the work the
 sources:
   - docs/state/tla/services/gateway/CreateThreadFirstMessage.tla
   - crates/nessa-conversation/src/mcp_servers/conversation_tools.rs
-  - crates/nessa-conversation/src/application/service/submission_settlement.rs
-  - crates/nessa-conversation/src/application/service/owned_threads.rs
+  - crates/nessa-conversation/src/application/service/sending/submission_settlement.rs
+  - crates/nessa-conversation/src/application/service/creating/owned_threads.rs
   - crates/nessa-server/src/composition/issue_briefs.rs
 model:
   spec: tla/services/gateway/CreateThreadFirstMessage.tla
@@ -73,7 +73,7 @@ Which access the thread starts at is
 - **The thread's history** owns whether the first message's turn is on
   record. A send cut off after its attempt was saved is *spent*: it answers
   the same forever and never says whether its turn is there. The call reads
-  the history ([`settle_submission`](../../../../crates/nessa-conversation/src/application/service/submission_settlement.rs)),
+  the history ([`settle_submission`](../../../../crates/nessa-conversation/src/application/service/sending/submission_settlement.rs)),
   the same rule the [issue brief relay](issue-lead-brief.md) settles its
   sends by. A turn there is sent; none moves the call to the next
   generation, a new request and turn id, which a retry reaches in the same

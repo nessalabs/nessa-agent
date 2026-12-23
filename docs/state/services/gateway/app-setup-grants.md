@@ -16,7 +16,7 @@ sources:
   - crates/nessa-apps-core/src/update.rs
   - crates/nessa-apps-core/src/setup.rs
   - crates/nessa-apps-core/src/source_request.rs
-  - crates/nessa-conversation/src/application/service/principals.rs
+  - crates/nessa-conversation/src/application/service/sharing/principals.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AppSetupGrants.tla

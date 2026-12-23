@@ -19,11 +19,11 @@ sources:
   - docs/design/agent-accounts.md
   - docs/design/conversation-handoffs.md
   - docs/design/usage-limit-continuation.md
-  - crates/nessa-conversation/src/application/service/handoffs.rs
-  - crates/nessa-conversation/src/application/service/group_owners.rs
-  - crates/nessa-conversation/src/application/service/parking.rs
-  - crates/nessa-conversation/src/application/service/resumption.rs
-  - crates/nessa-conversation/src/application/service/scheduled_messages.rs
+  - crates/nessa-conversation/src/application/service/moving/handoffs.rs
+  - crates/nessa-conversation/src/application/service/moving/group_owners.rs
+  - crates/nessa-conversation/src/application/service/ending/parking.rs
+  - crates/nessa-conversation/src/application/service/sending/resumption.rs
+  - crates/nessa-conversation/src/application/service/sending/scheduled_messages.rs
   - crates/nessa-conversation/src/domain/scheduled_message.rs
   - crates/nessa-conversation-stores/src/infrastructure/schema.sql
   - crates/nessa-server/src/composition/current_agent.rs

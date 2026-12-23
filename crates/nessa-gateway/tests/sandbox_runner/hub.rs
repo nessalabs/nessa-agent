@@ -26,7 +26,7 @@ use nessa_sandbox::{
         EgressError, EgressHostPolicy, EgressOrigin, EgressVerdict, Initiator, InstanceState,
         IssueError, NativeSnapshots, Presence, ProfileGitHosts, RunnerAdmission, RunnerLink,
         RunnerTokens, SandboxController, SandboxProvider, SandboxState, SandboxStore, SpecTemplate,
-        Woken, WorkloadCertificate, WorkloadIssuer, BOOTSTRAP_TOKEN,
+        TellingAudit, Woken, WorkloadCertificate, WorkloadIssuer, BOOTSTRAP_TOKEN,
     },
     infrastructure::{
         write_test_root, MemoryProvider, MemoryRunnerTokenSigner, MemorySandboxAudit,
@@ -228,7 +228,7 @@ impl World {
                 let clock = clock.clone();
                 Arc::new(move || clock.load(Ordering::SeqCst))
             },
-            audit: Arc::new(audit.clone()),
+            audit: Arc::new(TellingAudit::new(Arc::new(audit.clone()))),
         });
         controller.acquire().unwrap();
         let controller = Arc::new(controller);

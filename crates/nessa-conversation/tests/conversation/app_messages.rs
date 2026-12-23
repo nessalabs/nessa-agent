@@ -1730,7 +1730,7 @@ impl<F: std::future::Future> std::future::Future for Gated<F> {
 
 #[tokio::test]
 async fn m10_a_release_after_a_turn_running_refusal_keeps_turn_running() {
-    use super::super::{SubmitFailure, Writer};
+    use super::super::super::{SubmitFailure, Writer};
     use nessa_agent_domain::agent_execution::{
         executions::ExecutionId, prompts::McpAppSource, tools::McpTool,
     };
@@ -2599,7 +2599,7 @@ async fn c11_a_refused_submission_drops_what_it_took_on_record() {
     );
 }
 
-use super::super::{Carried, Writer};
+use super::super::super::{Carried, Writer};
 
 /// An offer of `execution`, carrying what `carried` holds from an earlier
 /// offer refused for now, and settled.
@@ -2862,14 +2862,14 @@ async fn c13_a_saved_steer_refused_after_save_does_not_drop_the_contexts_it_carr
                 ..SubmittedMessage::default()
             },
             SubmissionMode::Steer,
-            super::super::Writer::Person(
+            super::super::super::Writer::Person(
                 Initiation::grant(GrantInitiator::new("phone", 1).unwrap()),
                 false,
             ),
         )
         .await;
     match sent {
-        Err(super::super::SubmitFailure::Asked(ConversationError::RevokedAfterSave)) => {}
+        Err(super::super::super::SubmitFailure::Asked(ConversationError::RevokedAfterSave)) => {}
         other => panic!("the saved steer was not revoked after save, got {other:?}"),
     }
     assert_eq!(grants.holds.load(Ordering::SeqCst), 2);
@@ -2921,14 +2921,15 @@ async fn c13_a_saved_steer_unavailable_after_save_does_not_drop_the_contexts_it_
                 ..SubmittedMessage::default()
             },
             SubmissionMode::Steer,
-            super::super::Writer::Person(
+            super::super::super::Writer::Person(
                 Initiation::grant(GrantInitiator::new("phone", 1).unwrap()),
                 false,
             ),
         )
         .await;
     match sent {
-        Err(super::super::SubmitFailure::Asked(ConversationError::UnavailableAfterSave)) => {}
+        Err(super::super::super::SubmitFailure::Asked(ConversationError::UnavailableAfterSave)) => {
+        }
         other => panic!("the saved steer was not unavailable after save, got {other:?}"),
     }
     assert_eq!(grants.holds.load(Ordering::SeqCst), 2);
@@ -3279,7 +3280,7 @@ async fn c15c_a_delete_giving_way_before_its_stop_reached_the_apps_drops_once_as
     // Its agent's slot is an opening not yet live — the live one gone
     // without its apps' end, as `c15_a_delete_drops_what_is_still_held_as_the_deleters`
     // has it — so the delete's stop waits for it, and has ended no app.
-    let opening = Arc::new(super::super::Slot {
+    let opening = Arc::new(super::super::super::Slot {
         acquisition: Arc::new(crate::application::service::OpeningResources::default()),
         value: tokio::sync::OnceCell::new(),
         ready: Notify::new(),

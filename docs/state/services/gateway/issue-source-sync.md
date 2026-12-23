@@ -27,7 +27,7 @@ sources:
   - crates/nessa-gateway/src/product/provider_probe.rs
   - crates/nessa-gateway/src/product/channel.rs
   - crates/nessa-gateway/src/product/issues.rs
-  - crates/nessa-conversation/src/application/service/channels.rs
+  - crates/nessa-conversation/src/application/service/moving/channels.rs
   - crates/nessa-gateway/src/github_relay/application/live_events.rs
 diagramLinks: {}
 model:
