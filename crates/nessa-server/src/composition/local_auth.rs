@@ -180,6 +180,7 @@ pub(super) struct LocalProduct {
     pub(super) sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     pub(super) deployment_secrets: Option<super::stores::secrets::DeploymentSecrets>,
     pub(super) github_app: Option<super::github_app::TeamGithubApp>,
+    pub(super) github_live: Option<Arc<crate::github_relay::application::LiveEvents>>,
 }
 
 #[cfg(unix)]
@@ -1042,8 +1043,16 @@ pub(super) async fn product_state(
         }
     }
     #[cfg(unix)]
+    let github_live = github.as_ref().and_then(|github| github.live.clone());
+    #[cfg(unix)]
+    let github_answered = github
+        .as_ref()
+        .map(super::github::GithubComposition::answered);
+    #[cfg(not(unix))]
+    let (github_live, github_answered) = (None, None);
+    #[cfg(unix)]
     if let Some(github) = github {
-        product = product.with_github(github.routes);
+        product = product.with_github(github.connections);
     }
     product = product.with_compute(compute);
     if let Some(voice) = voice {
@@ -1624,7 +1633,7 @@ pub(super) async fn product_state(
     }
     let sessions = super::sessions_area::sessions(&product);
     product = product.with_areas(sessions);
-    let work = super::work_area::work(&product);
+    let work = super::work_area::work(&product, github_answered);
     product = product.with_areas(work);
     // The auth directory's parent is the stage namespace. Timings sit in its
     // logs folder, the same place `nessa doctor` reads, and stay on this machine.
@@ -1650,6 +1659,7 @@ pub(super) async fn product_state(
         sandboxes,
         deployment_secrets,
         github_app,
+        github_live,
     })
 }
 
