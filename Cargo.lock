@@ -4974,6 +4974,19 @@ version = "0.1.0"
 [[package]]
 name = "nessa-gateway-sessions"
 version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-artifacts",
+ "nessa-auth",
+ "nessa-conversation",
+ "nessa-gateway-frame",
+ "nessa-gateway-sessions",
+ "nessa-product-values",
+ "nessa-protocol",
+ "nessa-types",
+ "tokio",
+ "uuid",
+]
 
 [[package]]
 name = "nessa-gateway-work"
