@@ -140,8 +140,8 @@ piped directly to a JSON reader.
 It needs no credentials and performs no provider requests.
 
 Host composition opens its selected file and calls
-`infrastructure::model_metadata_json::load_catalog(reader)` once at startup. Pass the
-resulting `application::model_catalog::ModelCatalog` by ownership or `Arc` to
+`models::load_catalog(reader)` once at startup. Pass the
+resulting `models::ModelCatalog` by ownership or `Arc` to
 consumers. Applications can import typed DTOs with `ModelCatalog::from_metadata`, or inject
 a validated domain `model_metadata::aggregates::Catalog` into `ModelCatalog::new`. All construction paths
 pass through the same domain invariants. The SDK neither
@@ -157,7 +157,7 @@ consumer to update data; there is no watcher, resolver service, or discovery.
 
 ## Effective capabilities
 
-`domain::effective_capabilities::value_objects::EffectiveCapabilities::new`
+`models::EffectiveCapabilities::new`
 accepts a selected `ModelMetadata`, typed `BindingRestrictions` (declared features
 and token ceilings), and configured `TokenLimits`. Reuse the validated model from
 the domain catalog; a selected application metadata DTO can also be mapped through
@@ -205,7 +205,7 @@ reasoning in the applicable output budget. This is local budget validation, not
 a tokenizer or provider-exact accounting. An empty requirements slice means no
 feature requirement; it does not validate message structure.
 
-`application::dto::EffectiveCapabilitiesDto::from(&snapshot)` projects the same
+`models::EffectiveCapabilitiesDto::from(&snapshot)` projects the same
 snapshot for future UI consumers. Changing that DTO cannot change validation.
 This model-capability value performs no resolver, discovery, global-state, or
 provider I/O work. Agent separately exposes negotiated
@@ -403,8 +403,8 @@ nessa-agent-domain/src/
 ```
 
 Consumers import execution concepts through feature exports, such as
-`domain::agent_execution::tools::ToolCall`. Shared primitives keep their own boundary,
-for example `domain::common::value_objects::TokenLimits`. Related value objects share
+`tools::ToolCall`. Shared primitives keep their own boundary,
+for example `values::TokenLimits`. Related value objects share
 files; domain features do not accumulate in a flat namespace.
 
 Each `mod.rs` is a module guide with plain-English context and ASCII diagrams,

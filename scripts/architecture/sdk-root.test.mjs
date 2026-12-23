@@ -3,11 +3,13 @@ import test from "node:test"
 import { SDK_ROOT, sdkRootFailures } from "./sdk-root.mjs"
 
 const ROOT = `
+use nessa_agent_domain::runner;
+pub(crate) use nessa_agent_domain::runner as made;
 pub use nessa_agent_engine::agent_execution::agents::Agent;
 /// nessa_agent_domain::runner is not here.
 pub mod sessions {
     pub use nessa_agent_domain::agent_execution::sessions::*;
-    pub use nessa_agent_ports::agent_execution::sessions::*;
+    pub use nessa_agent_engine::agent_execution::sessions::*;
 }
 pub mod executions {
     pub use nessa_agent_domain::agent_execution::{executions::*, ExecutionError};
@@ -17,18 +19,19 @@ pub mod acp {
     pub use nessa_acp::{binding, vendors};
 }
 `
+const ENGINE = [
+  "crates/nessa-agent-engine/src/agent_execution/sessions/mod.rs",
+  "use nessa_agent_ports::agent_execution::sessions::notes;\npub use nessa_agent_ports::agent_execution::sessions::{SessionStorage, StorageError};",
+]
 const CALLER = "crates/nessa-conversation/src/application/service.rs"
 const failures = (source, path = CALLER) =>
-  sdkRootFailures([
-    [SDK_ROOT, ROOT],
-    [path, source],
-  ])
+  sdkRootFailures([[SDK_ROOT, ROOT], ENGINE, [path, source]])
 
-test("[EMBED-017|test|offered] what our own crates use and the root offers is left alone", () => {
+test("[EMBED-020|test|offered] what our own crates use and the root offers is left alone", () => {
   for (const source of [
     "use nessa_agent_domain::agent_execution::sessions::SessionId;",
-    "use nessa_agent_ports::agent_execution::{sessions, sessions::{SessionStorage, StorageError as E}};",
-    "use nessa_agent_ports::agent_execution::sessions::*;",
+    "use nessa_agent_ports::agent_execution::sessions::{SessionStorage, StorageError as E};",
+    "use nessa_agent_engine::agent_execution::sessions::*;",
     "use nessa_agent_domain::agent_execution::ExecutionError;",
     "fn f(agent: &nessa_agent_engine::agent_execution::agents::Agent) {}",
     "use nessa_acp::vendors::claude::Claude;",
@@ -38,12 +41,13 @@ test("[EMBED-017|test|offered] what our own crates use and the root offers is le
     assert.deepEqual(failures(source), [], source)
 })
 
-test("[EMBED-017|test|not-offered] a name the root doesn't offer is refused", () => {
+test("[EMBED-020|test|not-offered] a name the root doesn't offer is refused", () => {
   for (const source of [
     "use nessa_agent_domain::agent_execution::prompts::PromptText;",
     "use nessa_agent_ports::agent_execution::{sessions::StorageError, providers::AgentProvider};",
     "use nessa_agent_engine::agent_execution::agents::AttachmentWait;",
-    "use nessa_agent_engine::agent_execution::sessions::SessionStorage;",
+    "use nessa_agent_ports::agent_execution::sessions::notes::admit;",
+    "use nessa_agent_ports::agent_execution::sessions::*;",
     "use nessa_agent_ports::agent_execution;",
     "use nessa_agent_domain as domain;",
     "use nessa_agent_domain::agent_execution::sessions_of::Other;",
@@ -56,7 +60,7 @@ test("[EMBED-017|test|not-offered] a name the root doesn't offer is refused", ()
   )
 })
 
-test("[EMBED-017|test|not-offered] the crates behind the front, tests and a missing root", () => {
+test("[EMBED-020|test|not-offered] the crates behind the front, tests and a missing root", () => {
   const hidden = "use nessa_agent_domain::runner;"
   assert.deepEqual(failures(hidden, "crates/nessa-agent-engine/src/lib.rs"), [])
   assert.deepEqual(failures(hidden, "crates/nessa-gateway/tests/agents.rs"), [])

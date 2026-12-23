@@ -25,7 +25,7 @@ and the separate [session deletion specification](https://agentclientprotocol.co
 
 ## Execution sessions and shared ACP infrastructure
 
-`domain::agent_execution::sessions::ExecutionSession` owns one opened execution
+`sessions::ExecutionSession` owns one opened execution
 context: its `ExecutionSessionId`, admission state, active `ExecutionId`, observed
 `ToolCall` entities, and pending `PermissionRequest` entities. It admits one
 execution at a time, isolates tool observations, rejects stale answers, and cancels
@@ -345,7 +345,7 @@ process-wide, so concurrent tests can hide an event from a thread-local
 subscriber.
 
 The owned coordinator rows use tests under
-`application::agent_execution::subagents`. The small
+`subagents`. The small
 `effects::panicking_caller_waker_and_payload_do_not_strand_other_close_waiters`
 fixture checks retained close progress, but sender destruction can rescue its
 notification when an uncontained wake unwinds; that fixture alone does not

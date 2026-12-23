@@ -31,9 +31,11 @@ test("every command over the SDK selects all of its crates", () => {
   for (const name of SDK_CRATES) assert.ok(tested.includes(name), name)
 })
 
-test("[EMBED-017|test|one-user] nessa-server alone builds on nessa-sdk", () => {
+test("[EMBED-020|test|one-user] nessa-server alone builds on nessa-sdk", () => {
   const users = workspaceMembers().filter((dir) =>
-    /^nessa-sdk\b/m.test(read(`${dir}/Cargo.toml`)),
+    /^nessa-sdk\b|^\[.*dependencies\.nessa-sdk\]|package\s*=\s*"nessa-sdk"/m.test(
+      read(`${dir}/Cargo.toml`),
+    ),
   )
   assert.deepEqual(users, ["crates/nessa-server"])
 })

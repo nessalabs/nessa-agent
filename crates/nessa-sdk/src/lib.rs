@@ -28,7 +28,6 @@ pub use nessa_agent_engine::agent_execution::agents::Agent;
 /// For a host: opening, attaching and closing an agent, and what its queue answers.
 pub mod agents {
     pub use nessa_agent_engine::agent_execution::agents::*;
-    pub use nessa_agent_ports::agent_execution::agents::*;
 }
 
 /// For a host: files an agent hands over.
@@ -38,28 +37,18 @@ pub mod artifacts {
 
 /// For a host: creating and changing a session once, however often it is asked.
 pub mod commands {
-    pub use nessa_agent_engine::agent_execution::commands::{
-        CreationCoordinator, MutationCoordinator,
-    };
-    pub use nessa_agent_ports::agent_execution::commands::*;
+    pub use nessa_agent_engine::agent_execution::commands::*;
 }
 
 /// For a host: one turn, from its submission to its outcome.
 pub mod executions {
     pub use nessa_agent_domain::agent_execution::{executions::*, ExecutionError};
-    pub use nessa_agent_engine::agent_execution::executions::Submitter;
-    pub use nessa_agent_ports::agent_execution::executions::*;
+    pub use nessa_agent_engine::agent_execution::executions::*;
 }
 
 /// For a host: watching a turn and refusing its tool calls.
 pub mod hooks {
-    pub use nessa_agent_engine::agent_execution::hooks::{
-        AfterInvocation, AfterInvocationEvent, BeforeInvocation, BeforePermissionReview,
-        HookRegistration, InvocationContext, InvocationHook, InvocationHooks,
-        InvocationObservationWindow, ObservationKind, PhrasePresence, ProposedToolCall,
-        ToolRefusal, ToolVerdict,
-    };
-    pub use nessa_agent_ports::agent_execution::hooks::*;
+    pub use nessa_agent_engine::agent_execution::hooks::*;
 }
 
 /// For a host: what an agent's program may reach while it runs.
@@ -116,17 +105,12 @@ pub mod questions {
 pub mod sessions {
     pub use nessa_agent_domain::agent_execution::sessions::*;
     pub use nessa_agent_engine::agent_execution::sessions::*;
-    pub use nessa_agent_ports::agent_execution::sessions::*;
 }
 
 /// For a host: agents that start agents.
 pub mod subagents {
     pub use nessa_agent_domain::agent_execution::subagents::*;
-    pub use nessa_agent_engine::agent_execution::subagents::{
-        CloseCommand, LiveCapacity, MemoryOwnershipStore, OwnershipCoordinator,
-        OwnershipDependencies, SpawnCommand, SpawnReceipt,
-    };
-    pub use nessa_agent_ports::agent_execution::subagents::*;
+    pub use nessa_agent_engine::agent_execution::subagents::*;
 }
 
 /// For a host: the tools an agent calls, and what they answer.

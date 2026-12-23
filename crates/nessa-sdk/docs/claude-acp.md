@@ -14,7 +14,7 @@ the context saved under the manager's local session key. There are no global
 backend handles, environment reads in the adapter, or fallback models.
 
 `Agent` owns public invocation, controls, hooks, and automatic snapshot persistence.
-`application::agent_execution::providers` owns the adapter ports and its
+`providers` owns the adapter ports and its
 `OpenedProviderSession` return value: a `ProviderSession` control handle and one
 `ExecutionEventStream` reader consumed by Agent. JSON, subprocess handles, and ACP
 request IDs stay in infrastructure.

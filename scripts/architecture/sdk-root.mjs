@@ -9,7 +9,26 @@ const BEHIND = new Set(
   ),
 )
 
-const offeredBy = (root) => rustPaths(withoutRustCommentsAndStrings(root), BEHIND)
+const publicUses = (text) =>
+  rustPaths(
+    [...withoutRustCommentsAndStrings(text).matchAll(/\bpub\s+use\s[^;]*;/g)].join("\n"),
+    BEHIND,
+  )
+
+const ENGINE = /^nessa_agent_engine::(.+)::\*$/
+
+function offeredBy(root, files) {
+  const offered = publicUses(root)
+  const passedOn = offered.flatMap((offer) => {
+    const module = ENGINE.exec(offer)?.[1].replaceAll("::", "/")
+    const place = `crates/nessa-agent-engine/src/${module}`
+    const found = files.find(([path]) =>
+      [`${place}/mod.rs`, `${place}.rs`].includes(path),
+    )
+    return module && found ? publicUses(found[1]) : []
+  })
+  return [...offered, ...passedOn]
+}
 
 function isOffered(path, offered) {
   return offered.some((offer) => {
@@ -21,7 +40,7 @@ function isOffered(path, offered) {
 export function sdkRootFailures(files) {
   const root = files.find(([path]) => path === SDK_ROOT)
   if (!root) return [`${SDK_ROOT}: missing, so nothing says what nessa-sdk offers`]
-  const offered = offeredBy(root[1])
+  const offered = offeredBy(root[1], files)
   return files.flatMap(([path, text]) => {
     const crate = path.split("/")[1]
     if (!isRustProduct(path) || SDK_CRATES.includes(crate)) return []
