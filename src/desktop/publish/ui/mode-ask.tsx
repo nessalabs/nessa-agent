@@ -9,7 +9,7 @@ import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { AddressField } from "./address-field"
 import { SharingNote, isBusy, isMoving } from "./change-note"
 import { useAddress } from "./first-publish"
-import { useKeyFirst } from "./key-first"
+import { waitingForKey, useKeyFirst } from "./key-first"
 import { PersonAvatar } from "./person-row"
 import { FrameCancel, ShareFrame } from "./share-frame"
 import { refusalWords } from "./refusal-words"
@@ -118,9 +118,11 @@ export function GoPrivate({ sharing, page, people: known, onDone }: ModeAskProps
               ? isMoving(sharing)
                 ? "Removing…"
                 : "Remove them"
-              : going !== null && isMoving(sharing)
-                ? "Making it private…"
-                : "Make private"}
+              : keyFirst.isAsking
+                ? waitingForKey
+                : going !== null && isMoving(sharing)
+                  ? "Making it private…"
+                  : "Make private"}
           </Button>
         </>
       }

@@ -80,6 +80,7 @@ export function ProjectArtifacts({ project }: { project: string }) {
           actions={actions}
           shelf={shelf}
           onMore={wantMore}
+          onAgain={refresh}
         />
       </div>
     </LibraryArea>

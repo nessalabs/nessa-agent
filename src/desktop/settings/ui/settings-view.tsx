@@ -23,11 +23,18 @@ export const settingsClosedEvent = "nessa:close-settings"
  * Opens Settings from anywhere in the window: on `tab` when one is named, as
  * where a sentence elsewhere sends the person ("Settings › Linked devices").
  */
-export function openSettings(tab?: SettingsTabId) {
+export function openSettings(tab?: SettingsTabId, environment?: string) {
   window.dispatchEvent(
-    new CustomEvent<SettingsTabId | undefined>(openEvent, { detail: tab }),
+    new CustomEvent<SettingsOpening>(openEvent, { detail: { tab, environment } }),
   )
 }
+
+interface SettingsOpening {
+  readonly tab?: SettingsTabId | undefined
+  readonly environment?: string | undefined
+}
+
+const plainOpening: SettingsOpening = {}
 
 interface SettingsHostProps {
   hostKind: HostKind
@@ -41,11 +48,11 @@ interface SettingsHostProps {
  */
 export function useSettingsOpening(): {
   open: boolean
-  tab: unknown
+  at: SettingsOpening
   close: () => void
 } {
   const [open, setOpen] = useState(false)
-  const [tab, setTab] = useState<unknown>(undefined)
+  const [at, setAt] = useState(plainOpening)
   const close = useCallback(() => {
     setOpen(false)
     window.dispatchEvent(new CustomEvent(settingsClosedEvent))
@@ -56,7 +63,11 @@ export function useSettingsOpening(): {
   }, [open])
   useEffect(() => {
     const show = (event: Event) => {
-      setTab(event instanceof CustomEvent ? (event.detail as unknown) : undefined)
+      setAt(
+        event instanceof CustomEvent
+          ? ((event.detail as SettingsOpening | null) ?? plainOpening)
+          : plainOpening,
+      )
       setOpen(true)
     }
     const onKeyDown = (event: KeyboardEvent) => {
@@ -71,7 +82,7 @@ export function useSettingsOpening(): {
           close()
           return
         }
-        setTab(undefined)
+        setAt(plainOpening)
         setOpen(true)
       }
     }
@@ -82,7 +93,7 @@ export function useSettingsOpening(): {
       window.removeEventListener("keydown", onKeyDown)
     }
   }, [close])
-  return { open, tab, close }
+  return { open, at, close }
 }
 
 /**
@@ -95,7 +106,12 @@ export function SettingsHost({
   open,
   onClose,
   ...props
-}: SettingsHostProps & { open: boolean; tab?: unknown; onClose: () => void }) {
+}: SettingsHostProps & {
+  open: boolean
+  tab?: unknown
+  environment?: string | undefined
+  onClose: () => void
+}) {
   if (!open) return null
   return (
     <SurfaceBoundary place="overlay" onClose={onClose}>

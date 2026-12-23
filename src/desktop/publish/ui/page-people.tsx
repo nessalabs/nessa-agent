@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react"
 import { ChevronLeft } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
 import { useNow } from "../../../clock"
@@ -21,23 +21,27 @@ interface PeopleProps {
   readonly sharing: Sharing
   readonly page: PublishedPage
   readonly people: readonly PagePerson[] | null
+  readonly email: TypedEmail
 }
+
+export type TypedEmail = readonly [string, Dispatch<SetStateAction<string>>]
 
 export function AddByEmail({
   label,
   disabled,
   refused,
+  typed: [email, setEmail],
   onAdd,
 }: {
   label: string
+  typed: TypedEmail
   refused?: string | undefined
   disabled: boolean
   onAdd: (email: string) => boolean
 }) {
-  const [email, setEmail] = useState("")
   useEffect(() => {
     if (refused !== undefined) setEmail((typed) => typed || refused)
-  }, [refused])
+  }, [refused, setEmail])
   const asked = email.trim()
   const good = /^\S+@\S+\.\S+$/.test(asked)
   return (
@@ -75,6 +79,7 @@ function ReadPeople({
   sharing,
   page,
   people,
+  email,
 }: PeopleProps & { people: readonly PagePerson[] }) {
   const { change } = sharing
   const busy = isBusy(sharing)
@@ -86,6 +91,7 @@ function ReadPeople({
     <>
       <AddByEmail
         label="Add someone by email"
+        typed={email}
         disabled={busy}
         refused={
           change.kind === "refused" && change.change.kind === "invite"
@@ -176,7 +182,7 @@ function EarlierCopies({
   source,
   sharing,
   page,
-}: Omit<PeopleProps, "people"> & { source: PublishSource }) {
+}: Omit<PeopleProps, "people" | "email"> & { source: PublishSource }) {
   const { pageId } = page
   const now = useNow(60_000)
   const { read } = useHeld<{

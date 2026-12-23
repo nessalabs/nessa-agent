@@ -5,6 +5,7 @@ import { expect, it } from "vitest"
 import { CloudRefused } from "../../cloud/model/refusal"
 import { createToasts, ToastsProvider } from "../../toasts"
 import { useChangeFailure } from "./change-failure"
+import { titleOf } from "./use-library-folders"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -30,4 +31,17 @@ it("[LIBACT-004|test|refused-after-leaving] says that a move was refused though 
   await expect(change).rejects.toThrow()
   expect(JSON.stringify(toasts.state().toasts)).toContain("Couldn’t move Trip planner")
   act(() => root.unmount())
+})
+
+it("[LIBACT-004|test|refused-name-is-said] says the name that was typed when a folder could not be made or renamed", () => {
+  expect(titleOf({ kind: "create", gatewayId: "local", name: "Holiday plans" })).toBe(
+    "Couldn’t make the folder “Holiday plans”",
+  )
+  expect(
+    titleOf({
+      kind: "rename",
+      folder: { gatewayId: "local", folderId: "f" },
+      name: "Lisbon",
+    }),
+  ).toBe("Couldn’t rename the folder to “Lisbon”")
 })

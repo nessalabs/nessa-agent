@@ -35,6 +35,7 @@ export function LiveApp({
 }: LiveProps & { onClose: () => void; onSettings?: () => void }) {
   const { sharing, page, clash } = live
   const [tab, setTab] = useState<Tab>("link")
+  const email = useState("")
   return (
     <ShareFrame title={page.name} onClose={onClose}>
       <Tabs
@@ -54,7 +55,7 @@ export function LiveApp({
       </Tabs>
       <div className="publish-panel">
         {tab === "people" ? (
-          <AppPeople {...live} />
+          <AppPeople {...live} email={email} />
         ) : (
           <>
             <LinkRow url={page.url} />
@@ -86,6 +87,7 @@ export function LiveDoc({
   ...live
 }: LiveProps & { onClose: () => void; onSettings?: () => void }) {
   const { sharing, page, people } = live
+  const email = useState("")
   return (
     <ShareFrame title={`Share ${page.name}`} onClose={onClose}>
       <AccessRow
@@ -98,7 +100,7 @@ export function LiveDoc({
       <LinkRow url={page.url} />
       <ReadyVersion {...live} />
       <div className="publish-gap" />
-      <PeopleList sharing={sharing} page={page} people={people} />
+      <PeopleList sharing={sharing} page={page} people={people} email={email} />
       <div className="publish-foot">
         <span>{unlockNote(page)}</span>
         <AllSettings onSettings={onSettings} />

@@ -77,8 +77,8 @@ stateDiagram-v2
 
 ## Requirements
 
-- **PAGEUI-001**: The box shows one screen for each standing: signed out, no username, at the limit, paused, not published, live, taken down or stopped. A page taken down comes back at the version people last saw. An answer that has not come yet is not shown as "not published".
-  Required scenarios: people-not-yet, down-brings-back, every-standing, toolbar-label, standing-screens, not-read-yet
+- **PAGEUI-001**: The box shows one screen for each standing: signed out, no username, at the limit, paused, not published, live, taken down or stopped. A page taken down comes back at the version people last saw. Signing in and choosing a username open Accounts for the computer that holds the artifact. An answer that has not come yet is not shown as "not published".
+  Required scenarios: sign-in-on-its-computer, people-not-yet, down-brings-back, every-standing, toolbar-label, standing-screens, not-read-yet
 - **PAGEUI-002**: A first publish says where the page will be and who can open it before the press. An app starts open to anyone with the link, and a doc starts with only the people added.
   Required scenarios: first-access, first-app, first-doc, address-faults, address-taken
 - **PAGEUI-003**: Going private never lets in a person the owner left out. They are removed before the page is private, and a person invited meanwhile is kept. When the page went private somewhere else, a left-out person who is still on it is removed too, and nobody is removed when the page cannot go private. An app with shared content cannot switch between public and private yet, and the control says so before anyone is removed. Closing the question while a change is on its way lets it go on to private. It stops when a change is refused, when a lost answer is put aside or comes with no question open, when the page cannot be read after a step and no question is open, and when the page is gone, and it never starts again by itself.
@@ -95,10 +95,12 @@ stateDiagram-v2
   Required scenarios: whole-lists, settings-tabs, visits-chart, go-back-version, earlier-copies, settings-gone, settings-place, settings-in-tabs
 - **PAGEUI-009**: When an agent asks to publish, the card says what would be published, where, and who can open it. The Agents list says who can open it first. Publish allows that one request, and Not now and Change… publish nothing.
   Required scenarios: ask-in-agents, ask-card, ask-from-gateway, ask-update, ask-answers, ask-change, agent-asks-then-the-person-publishes-privately-opens-it-up-and-deletes, person-publishes-through-the-gateway-once
-- **PAGEUI-010**: In the Share box, publishing for the people added, and making a page private, first see that this computer holds the account key, through the account key's own step, on the computer that holds the artifact. Nothing is sent, and nobody is removed, unless that step ended as ready. A public page never asks for it. A gateway that still finds no key says so in words of its own, and an agent whose card was allowed without a key is told so.
-  Required scenarios: key-of-its-computer, publish-opens-the-key, key-put-off, private-asks-for-the-key-in-the-window, private-asks-for-the-key-in-the-window-webkit
+- **PAGEUI-010**: In the Share box, publishing for the people added, and making a page private, first see that this computer holds the account key, through the account key's own step, on the computer that holds the artifact. Nothing is sent, and nobody is removed, unless that step ended as ready. The button says that it waits for the key meanwhile. A public page never asks for it. A gateway that still finds no key says so in words of its own, and an agent whose card was allowed without a key is told so.
+  Required scenarios: key-wait-is-said, key-of-its-computer, publish-opens-the-key, key-put-off, private-asks-for-the-key-in-the-window, private-asks-for-the-key-in-the-window-webkit
 - **PAGEUI-011**: Where a page can't be read or changed because the vault is locked, the note offers Unlock in place of Try again. Once the vault is open, a failed read is read again and a press whose answer was lost is sent again as the same press. A refused press is only put aside, so nothing is published until the person presses again. Putting the unlock off changes nothing.
   Required scenarios: unlock-to-read, unlock-after-a-press, unlock-and-retry, unlock-in-the-builders, unlock-in-the-window, unlock-in-the-window-webkit
+- **PAGEUI-012**: An address that is being typed stays in its field while another tab of the box or of the page's settings shows.
+  Required scenarios: typed-email-stays
 
 ## Alternatives
 
