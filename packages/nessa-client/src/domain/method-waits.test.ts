@@ -53,6 +53,7 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "github.addComment": 120_000 + travelMs,
     "github.reactComment": 120_000 + travelMs,
     "github.unreactComment": 120_000 + travelMs,
+    "issue.readGithub": 120_000 + travelMs,
     "github.status": 150_000 + travelMs,
     "github.liveEvents": 150_000 + travelMs,
     "github.connect": 150_000 + travelMs,
