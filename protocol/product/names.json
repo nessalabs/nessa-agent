@@ -3897,7 +3897,6 @@
   ],
   "secondChecks": {
     "org_link.rs": { "owner.surface": "window.own" },
-    "org_attest.rs": { "owner.surface": "window.own" },
     "guest_dial.rs": { "owner.surface": "window.own" },
     "shares.rs": { "owner.surface": "window.own" },
     "second_right.rs": { "owner.surface": "window.own" },

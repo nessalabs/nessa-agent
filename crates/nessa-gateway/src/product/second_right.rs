@@ -41,7 +41,13 @@ pub(super) async fn admit(
             | ProductMethod::EnterprisePersonRestore
             | ProductMethod::EnterprisePeople
             | ProductMethod::DirectorySearch
-            | ProductMethod::DirectoryTeams,
+            | ProductMethod::DirectoryTeams
+            | ProductMethod::OrgKeys
+            | ProductMethod::OrgAttestGateway
+            | ProductMethod::OrgAttestSession
+            | ProductMethod::ShareOffer
+            | ProductMethod::ShareOfferRevoke
+            | ProductMethod::ShareOffers,
         ) => admit_grant(state, session, "owner.surface").await,
         _ => Ok(()),
     }
