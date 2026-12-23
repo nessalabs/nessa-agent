@@ -42,6 +42,13 @@ import { sharedListFollows } from "./shared-list-follow"
 
 export { BUSY_RETRY_DELAYS_MS } from "./stage-image"
 
+export type ChatConnection = Pick<
+  NessaClient,
+  "calls" | "chat" | "files" | "connectionState"
+> & {
+  readonly subscriptions: Pick<NessaClient["subscriptions"], "list" | "view">
+}
+
 /**
  * The gateway's view as the panel's own, received at `receivedAtMs` on the
  * panel's clock. Each deadline's `dueAtMs` is the gateway's clock's; here, and
@@ -486,7 +493,7 @@ export const FOLLOW_RETRY_MS = 2000
 
 /** One application-scoped adapter; a disconnected transport never becomes a fake conversation. */
 export function gatewayEffects(
-  client: () => NessaClient | null,
+  client: () => ChatConnection | null,
   /** Resolves after `ms`. Composition supplies the real clock; tests resolve it by hand. */
   wait: (ms: number) => Promise<void>,
   /** The panel's wall clock, the one its countdowns are read against: a

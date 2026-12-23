@@ -136,8 +136,8 @@ Sources:
 - [ ] `screens` (piece D) Our own screens move, and the class goes. Moved:
   shares, devices, installed apps, settings (webhooks go with their folder's rewrite),
   the workspace's channels, artifacts, outputs, changes, terminals and decisions, issues,
-  installed apps' windows, and the conversation panel, whose following stays on the
-  class until that moves.
+  installed apps' windows, the conversation panel and the check that opens a session. Outside
+  `src/desktop`, only connecting and following are still on the class.
 
 ## Verification
 

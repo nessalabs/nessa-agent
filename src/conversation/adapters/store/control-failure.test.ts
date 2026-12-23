@@ -1,7 +1,7 @@
 import { answeringClient, refusing } from "@nessa/client/testing"
 import { executionTargets } from "@nessa/client/internal"
 import { permissionTargets } from "@nessa/client/internal"
-import { ConversationErrorCode, type NessaClient } from "@nessa/client/internal"
+import { ConversationErrorCode } from "@nessa/client/internal"
 import { expect, it } from "vitest"
 import { makeStore } from "../../../store"
 import { createDependencies } from "../../../composition/dependencies"
@@ -12,7 +12,7 @@ import {
 } from "../../application/ports"
 import { textContent, type CommandFailure } from "../../model"
 import { conversationNotice } from "../../ui/notification"
-import { gatewayEffects } from "../gateway/effects"
+import { gatewayEffects, type ChatConnection } from "../gateway/effects"
 import { scenarioEffects } from "../scenario/effects"
 import { bindConversation, controlConversation, sendDraft } from "./slice"
 
@@ -138,7 +138,7 @@ it("carries a refused creation's reason through the control that asked for it", 
     }),
     // The read the control runs before reporting has nothing to read.
     subscriptions: { view: () => Promise.reject(new Error("no conversation")) },
-  } as unknown as NessaClient
+  } as unknown as ChatConnection
   const store = makeStore(
     createDependencies({
       conversation: gatewayEffects(
@@ -182,7 +182,7 @@ it.each([
         },
       }),
       subscriptions: { view: () => Promise.reject(new Error("no conversation")) },
-    } as unknown as NessaClient
+    } as unknown as ChatConnection
     const store = makeStore(
       createDependencies({
         conversation: gatewayEffects(

@@ -1,5 +1,8 @@
 import {
+  CallFailed,
+  endedCall,
   NessaClient,
+  RetryableConnectError,
   type HealthResult,
   type ProductSessionReady,
   type CredentialSource,
@@ -34,7 +37,12 @@ export class SessionHealthError extends Error {
  * for every rule that asks why an attempt failed.
  */
 export function attemptFailure(error: unknown): unknown {
-  return error instanceof SessionHealthError ? error.cause : error
+  const failure = error instanceof SessionHealthError ? error.cause : error
+  if (!endedCall(failure)) return failure
+  if (failure.cause !== undefined) return failure.cause
+  return failure instanceof CallFailed
+    ? new RetryableConnectError(failure.message, failure.runId)
+    : failure
 }
 
 export type ConnectDevSessionDeps = {
@@ -79,12 +87,13 @@ export async function connectDevSession(
     },
   })
   try {
-    const health = await client.server.health()
+    const health = (await client.calls.connection.getGatewayHealth()) as HealthResult
     return { client, hello: client.productSession, health }
   } catch (error) {
     client.close()
+    const failure = attemptFailure(error)
     throw new SessionHealthError(
-      error instanceof Error ? error.message : "Session probe failed",
+      failure instanceof Error ? failure.message : "Session probe failed",
       error,
     )
   }

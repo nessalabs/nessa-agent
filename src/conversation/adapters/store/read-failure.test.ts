@@ -1,10 +1,6 @@
 import { answeringClient, losing } from "@nessa/client/testing"
 import { AttachmentResource } from "./slice"
-import {
-  ConversationErrorCode,
-  NessaRpcError,
-  type NessaClient,
-} from "@nessa/client/internal"
+import { ConversationErrorCode, NessaRpcError } from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
 import { makeStore } from "../../../store"
 import { createDependencies } from "../../../composition/dependencies"
@@ -15,7 +11,7 @@ import {
 } from "../../application/ports"
 import { textContent, type MessageContent } from "../../model"
 import { conversationNotice } from "../../ui/notification"
-import { gatewayEffects } from "../gateway/effects"
+import { gatewayEffects, type ChatConnection } from "../gateway/effects"
 import { scenarioEffects } from "../scenario/effects"
 import {
   attachFiles,
@@ -102,7 +98,7 @@ function subscribing(read: () => Promise<ConversationView>) {
 const never = () => new Promise<void>(() => {})
 
 function reading(read: () => Promise<ConversationView>) {
-  const client = { subscriptions: subscribing(read) } as unknown as NessaClient
+  const client = { subscriptions: subscribing(read) } as unknown as ChatConnection
   const store = makeStore(
     createDependencies({
       conversation: gatewayEffects(
@@ -321,7 +317,7 @@ function closedWithFailingRead(readCause: unknown) {
       },
     }),
     subscriptions: subscribing(() => Promise.reject(readCause)),
-  } as unknown as NessaClient
+  } as unknown as ChatConnection
   const store = makeStore(
     createDependencies({
       conversation: gatewayEffects(
