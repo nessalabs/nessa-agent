@@ -46,7 +46,7 @@ test("[GROUPS-001|test|every-method-once] only signing in and following are inte
   const { internal } = groupsOf()
   assert.equal(internal[handshakeMethod], "handshake")
   for (const [method, use] of Object.entries(internal))
-    if (method !== handshakeMethod && method !== "grants.page") {
+    if (method !== handshakeMethod) {
       assert.equal(use, "following")
       assert.match(method, /^follows\.|\.((un)?subscribe(List|Events)?|follow\w*)$/)
     }

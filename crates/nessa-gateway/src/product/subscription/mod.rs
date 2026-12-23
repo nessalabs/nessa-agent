@@ -2,7 +2,6 @@ mod artifacts;
 mod connection;
 mod delivery;
 mod events;
-mod grants;
 mod list_feed;
 mod target;
 mod visible_route;

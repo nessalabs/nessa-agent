@@ -19,10 +19,10 @@ use super::{
     cells, failed, next_revision, read, stored_time, time, unreadable, LocalConversationStore,
 };
 use crate::application::{
-    AccessAction, ConversationCaller, ConversationError, ConversationFuture, GrantLogEntry,
-    GrantSnapshotEntry, GrantStream, GrantUse, HeldGrant, OwnerAccess, ResourceKind, RevisionHold,
-    ShareGrant, ShareGrantChange, ShareGrantList, ShareGrantReceipt, ShareGrantTransition,
-    ShareGrants, EMPTY_GRANT_INCARNATION, GRANT_LOG_RETAINED, MAX_DRIVE_GRANTS_PER_CONVERSATION,
+    AccessAction, ConversationCaller, ConversationError, ConversationFuture, GrantHeld,
+    GrantLogEntry, GrantLogPlace, GrantLogRead, GrantUse, HeldGrant, OwnerAccess, ResourceKind,
+    RevisionHold, ShareGrant, ShareGrantChange, ShareGrantList, ShareGrantReceipt,
+    ShareGrantTransition, ShareGrants, GRANT_LOG_RETAINED, MAX_DRIVE_GRANTS_PER_CONVERSATION,
     MAX_POLICY_REVISION, MAX_SHARE_GRANTS_PER_CONVERSATION,
 };
 use crate::domain::{Capabilities, ShareAccess, ToolChoice, ToolPolicy, ToolPreset, ToolRules};
@@ -40,7 +40,7 @@ use std::path::Path;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
-use tokio::sync::Notify;
+use tokio::sync::watch;
 use uuid::Uuid;
 
 /// One target selector for gate acquisition and the transaction. An ordinary
@@ -428,6 +428,8 @@ fn count(transaction: &Transaction<'_>, sql: &str, id: &str) -> Result<i64, Conv
         .map_err(failed)
 }
 
+const NO_GRANT_LOG: &str = "none";
+
 impl ShareGrants for LocalConversationStore {
     fn principal_conversations(
         &self,
@@ -725,82 +727,33 @@ impl ShareGrants for LocalConversationStore {
         })
     }
 
-    fn grant_log_notify(&self) -> Arc<Notify> {
-        Arc::clone(&self.grant_log)
+    fn grant_log_changes(&self) -> watch::Receiver<u64> {
+        self.grant_log.subscribe()
     }
 
-    fn grant_stream<'a>(&'a self, receiver_id: &'a str) -> ConversationFuture<'a, GrantStream> {
-        let receiver_id = receiver_id.to_owned();
-        self.run(move |connection| read_grant_stream(connection, &receiver_id))
-    }
-
-    fn grant_log_after<'a>(
+    fn grant_log_since<'a>(
         &'a self,
         receiver_id: &'a str,
-        after: u64,
-    ) -> ConversationFuture<'a, Vec<GrantLogEntry>> {
+        after: Option<GrantLogPlace>,
+    ) -> ConversationFuture<'a, GrantLogRead> {
         let receiver_id = receiver_id.to_owned();
         self.run(move |connection| {
-            let after = i64::try_from(after).unwrap_or(i64::MAX);
-            let mut statement = connection
-                .prepare(
-                    "SELECT position, conversation_id, capabilities, policy, policy_revision
-                     FROM grants.grant_log
-                     WHERE receiver_id = ?1 AND position > ?2
-                     ORDER BY position",
-                )
-                .map_err(failed)?;
-            let rows = statement
-                .query_map(params![receiver_id, after], |row| {
-                    Ok(GrantLogEntry {
-                        position: u64::try_from(row.get::<_, i64>(0)?).unwrap_or(0),
-                        conversation_id: row.get(1)?,
-                        capabilities: row.get(2)?,
-                        policy: row.get(3)?,
-                        policy_revision: row
-                            .get::<_, Option<i64>>(4)?
-                            .and_then(|value| u64::try_from(value).ok()),
-                    })
-                })
-                .map_err(failed)?;
-            rows.collect::<Result<Vec<_>, _>>().map_err(failed)
-        })
-    }
-
-    fn grant_snapshot<'a>(
-        &'a self,
-        receiver_id: &'a str,
-    ) -> ConversationFuture<'a, Vec<GrantSnapshotEntry>> {
-        let receiver_id = receiver_id.to_owned();
-        self.run(move |connection| {
-            let mut statement = connection
-                .prepare(
-                    "SELECT resource_id, capabilities, policy, policy_revision
-                     FROM grants.share_grants
-                     WHERE resource_kind = 'conversation' AND receiver_id = ?1
-                     ORDER BY resource_id",
-                )
-                .map_err(failed)?;
-            let rows = statement
-                .query_map(params![receiver_id], |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, Option<String>>(2)?,
-                        row.get::<_, i64>(3)?,
-                    ))
-                })
-                .map_err(failed)?;
-            rows.map(|row| {
-                let (conversation_id, capabilities, policy, revision) = row.map_err(failed)?;
-                Ok(GrantSnapshotEntry {
-                    conversation_id,
-                    capabilities,
-                    policy,
-                    policy_revision: u64::try_from(revision).unwrap_or(0),
-                })
+            let transaction = connection.transaction().map_err(failed)?;
+            let (head, oldest) = grant_log_head(&transaction, &receiver_id)?;
+            let kept = after.filter(|after| {
+                after.incarnation == head.incarnation
+                    && after.position <= head.position
+                    && (after.position == head.position
+                        || oldest.is_some_and(|oldest| oldest <= after.position.saturating_add(1)))
+            });
+            Ok(GrantLogRead {
+                start: kept.is_none(),
+                entries: match kept {
+                    Some(after) => logged_after(&transaction, &receiver_id, after.position)?,
+                    None => held_now(&transaction, &receiver_id)?,
+                },
+                head,
             })
-            .collect()
         })
     }
 
@@ -814,37 +767,99 @@ impl ShareGrants for LocalConversationStore {
     }
 }
 
-fn read_grant_stream(
-    connection: &super::Connection,
+fn grant_log_head(
+    transaction: &Transaction<'_>,
     receiver_id: &str,
-) -> Result<GrantStream, ConversationError> {
-    let found: Option<(String, i64)> = connection
+) -> Result<(GrantLogPlace, Option<u64>), ConversationError> {
+    let found: Option<(String, i64, Option<i64>)> = transaction
         .query_row(
-            "SELECT incarnation, head FROM grants.grant_streams WHERE receiver_id = ?1",
+            "SELECT incarnation, head,
+                    (SELECT MIN(position) FROM grants.grant_log WHERE receiver_id = ?1)
+             FROM grants.grant_streams WHERE receiver_id = ?1",
             params![receiver_id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .optional()
         .map_err(failed)?;
-    let Some((incarnation, head)) = found else {
-        return Ok(GrantStream {
-            incarnation: EMPTY_GRANT_INCARNATION.to_owned(),
-            head: 0,
-            oldest: None,
-        });
+    let (incarnation, head, oldest) = found.unwrap_or_else(|| (NO_GRANT_LOG.to_owned(), 0, None));
+    let head = GrantLogPlace {
+        incarnation,
+        position: position(head)?,
     };
-    let oldest: Option<i64> = connection
-        .query_row(
-            "SELECT MIN(position) FROM grants.grant_log WHERE receiver_id = ?1",
-            params![receiver_id],
-            |row| row.get(0),
+    Ok((head, oldest.map(position).transpose()?))
+}
+
+fn logged_after(
+    transaction: &Transaction<'_>,
+    receiver_id: &str,
+    after: u64,
+) -> Result<Vec<GrantLogEntry>, ConversationError> {
+    let after = i64::try_from(after).map_err(|_| ConversationError::Metadata)?;
+    let mut statement = transaction
+        .prepare(
+            "SELECT position, conversation_id, capabilities, policy_revision
+             FROM grants.grant_log
+             WHERE receiver_id = ?1 AND position > ?2
+             ORDER BY position",
         )
         .map_err(failed)?;
-    Ok(GrantStream {
-        incarnation,
-        head: u64::try_from(head).unwrap_or(0),
-        oldest: oldest.and_then(|position| u64::try_from(position).ok()),
+    let rows = statement
+        .query_map(params![receiver_id, after], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+        })
+        .map_err(failed)?;
+    rows.map(|row| {
+        let (at, conversation_id, capabilities, revision): (i64, _, Option<_>, Option<_>) =
+            row.map_err(failed)?;
+        let held = capabilities.zip(revision);
+        Ok(GrantLogEntry {
+            position: Some(position(at)?),
+            conversation_id,
+            held: held
+                .map(|(capabilities, revision)| held_grant(capabilities, revision))
+                .transpose()?,
+        })
     })
+    .collect()
+}
+
+fn held_now(
+    transaction: &Transaction<'_>,
+    receiver_id: &str,
+) -> Result<Vec<GrantLogEntry>, ConversationError> {
+    let mut statement = transaction
+        .prepare(
+            "SELECT resource_id, capabilities, policy_revision
+             FROM grants.share_grants
+             WHERE resource_kind = 'conversation' AND receiver_id = ?1
+             ORDER BY resource_id",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map(params![receiver_id], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
+        .map_err(failed)?;
+    rows.map(|row| {
+        let (conversation_id, capabilities, revision) = row.map_err(failed)?;
+        Ok(GrantLogEntry {
+            position: None,
+            conversation_id,
+            held: Some(held_grant(capabilities, revision)?),
+        })
+    })
+    .collect()
+}
+
+fn held_grant(capabilities: String, revision: i64) -> Result<GrantHeld, ConversationError> {
+    Ok(GrantHeld {
+        capabilities,
+        policy_revision: position(revision)?,
+    })
+}
+
+fn position(stored: i64) -> Result<u64, ConversationError> {
+    u64::try_from(stored).map_err(|_| ConversationError::Metadata)
 }
 
 /// Append this commit to each receiver it changes, in the grant's transaction.
@@ -1552,7 +1567,7 @@ impl LocalConversationStore {
                     None => write(),
                 };
                 if matches!(wrote, Ok(ChangeAttempt::Applied(receipt)) if receipt.applied) {
-                    grant_log.notify_waiters();
+                    grant_log.send_modify(|changes| *changes = changes.wrapping_add(1));
                 }
                 wrote
             })

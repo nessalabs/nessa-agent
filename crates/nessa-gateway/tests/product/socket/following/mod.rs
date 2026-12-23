@@ -3,6 +3,7 @@ use nessa_protocol::product::generated::FollowsEnded;
 
 mod agents;
 mod artifact;
+mod grants;
 mod issues;
 
 impl Client {

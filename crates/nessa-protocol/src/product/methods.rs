@@ -1213,6 +1213,18 @@ impl ErrorCode for GithubUnreactCommentError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GrantsFollowError {
+    FollowLimitReached,
+}
+impl ErrorCode for GrantsFollowError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OwnerChoicesError {}
 impl ErrorCode for OwnerChoicesError {
     fn code(&self) -> &'static str {
@@ -4863,38 +4875,16 @@ impl Method for RemoteCredential {
     type Answer = dto::RemoteCredentialResult;
     type Error = UnlistedCode;
 }
-pub struct GrantsSubscribe;
-impl Method for GrantsSubscribe {
-    const NAME: &'static str = "grants.subscribe";
+pub struct GrantsFollow;
+impl Method for GrantsFollow {
+    const NAME: &'static str = "grants.follow";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sharing.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = dto::GrantsSubscribeParams;
-    type Answer = dto::GrantsSubscribeResult;
-    type Error = UnlistedCode;
-}
-pub struct GrantsPage;
-impl Method for GrantsPage {
-    const NAME: &'static str = "grants.page";
-    const CHANGES: bool = false;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("sharing.read");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = dto::GrantsPageParams;
-    type Answer = Value;
-    type Error = UnlistedCode;
-}
-pub struct GrantsUnsubscribe;
-impl Method for GrantsUnsubscribe {
-    const NAME: &'static str = "grants.unsubscribe";
-    const CHANGES: bool = false;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("sharing.read");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = dto::GrantsUnsubscribeParams;
-    type Answer = dto::ConversationSubscribeResult;
-    type Error = UnlistedCode;
+    type Params = dto::GrantsFollowParams;
+    type Answer = dto::EmptyResult;
+    type Error = GrantsFollowError;
 }
 pub struct ConversationSubscribe;
 impl Method for ConversationSubscribe {
