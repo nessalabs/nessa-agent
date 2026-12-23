@@ -17,7 +17,7 @@ use nessa_auth::application::group_admin::{GroupResources, OwnerWorkStores, Work
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
 use nessa_auth::domain::{GroupRefusal, MembershipRole, MembershipStatus, Owner};
-use nessa_gateway_people::{GroupsArea, WhoReaches};
+use nessa_gateway_people::{GroupsArea, OwnersArea, PeopleArea, Roster, WhoReaches};
 use nessa_protocol::product::generated::{
     GroupListResult, GroupMemberView, GroupMembersResult, GroupView,
 };
@@ -158,15 +158,29 @@ impl WhoReaches for Documents {
     }
 }
 
-pub(crate) fn with_groups_area(state: ProductRouteState) -> ProductRouteState {
-    let area = GroupsArea {
-        groups: state.accounts.groups.clone().unwrap(),
+pub(crate) fn with_people_area(
+    state: ProductRouteState,
+    roster: Option<Roster>,
+) -> ProductRouteState {
+    let groups = state.accounts.groups.clone().unwrap();
+    let people = state.accounts.people.clone().unwrap();
+    let owners = OwnersArea {
+        groups: groups.clone(),
+    };
+    let groups = GroupsArea {
+        groups,
         owned_work: owning_nothing(),
-        people: state.accounts.people.clone().unwrap(),
+        people: people.clone(),
         clock: state.clock.clone(),
         reaches: Arc::new(Documents(state.live_docs.clone())),
     };
-    state.with_areas(area.routes())
+    let people = PeopleArea {
+        names: people,
+        roster,
+        clock: state.clock.clone(),
+    };
+    let routes = groups.routes().join(owners.routes()).join(people.routes());
+    state.with_areas(routes)
 }
 
 pub(crate) async fn session(
@@ -174,7 +188,7 @@ pub(crate) async fn session(
     store: Arc<LocalCredentialStore>,
 ) -> (ProductRouteState, AuthenticatedSession) {
     let (state, session) = session_without_areas(role, store).await;
-    (with_groups_area(state), session)
+    (with_people_area(state, None), session)
 }
 
 pub(crate) async fn session_without_areas(
@@ -521,7 +535,7 @@ async fn spec_livedoc_015_a_group_change_asks_again() {
         clock: Arc::new(ManualClock::default()),
         document_bytes: 1024,
     }));
-    let state = with_groups_area(state.with_live_docs(DocHub::new(docs, None)));
+    let state = with_people_area(state.with_live_docs(DocHub::new(docs, None)), None);
     let (desk, mut signals) = state.live_docs.as_ref().unwrap().connect(DocOwner {
         organization: session.context().organization_id().clone(),
         principal: session.context().principal_id().clone(),
