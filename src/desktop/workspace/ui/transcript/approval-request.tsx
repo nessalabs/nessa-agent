@@ -112,7 +112,7 @@ export function approvalReason(
 ): Said {
   return approval.origin.kind === "app"
     ? naming(approval.reason, [approval.origin.tool, approval.origin.server])
-    : [approval.why ?? approval.reason]
+    : [approval.why === undefined ? approval.reason : named(approval.why)]
 }
 
 /**

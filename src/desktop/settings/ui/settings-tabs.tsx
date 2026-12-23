@@ -8,7 +8,7 @@ import { TeamsTab } from "./teams-tab"
 import { EnterpriseTab } from "../enterprise/ui/enterprise-tab"
 import { UsageTab } from "./usage-tab"
 import { DefaultCloudRow } from "../../clouds/ui/default-cloud-row"
-import { VaultPassphraseControl, useVaultTouchId } from "../../../vault"
+import { VaultPassphraseControl, useVaultSource, useVaultTouchId } from "../../../vault"
 import {
   useCallback,
   useContext,
@@ -16,6 +16,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react"
+import { replayOnboarding } from "../../../host"
 import { useIconFamilyPreference } from "../../adapters/icon-family-preference"
 import { useTintFromPicture } from "../../adapters/header-image"
 import { useColorSchemePreference } from "../../adapters/color-scheme-preference"
@@ -424,6 +425,13 @@ function AccountsPage() {
 }
 
 function SecurityPage() {
+  const vault = useVaultSource()
+  if (!vault)
+    return (
+      <p className="settings-footnote">
+        Open Nessa’s desktop app to change how it locks.
+      </p>
+    )
   return (
     <Group>
       <Row id="vault-passphrase">

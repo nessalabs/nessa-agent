@@ -381,7 +381,7 @@ export const settingsEntries = [
   {
     id: "picture-in-conversations",
     tab: "header",
-    label: "Show picture in conversations",
+    label: "Show picture in chats",
     keywords: "image scene sliver pane band",
   },
   {
@@ -561,7 +561,7 @@ export const settingsEntries = [
     id: "webhooks",
     tab: "webhooks",
     label: "Webhooks",
-    detail: "Receive incoming webhook events in conversations.",
+    detail: "Receive incoming webhook events in chats.",
     keywords: "webhook incoming events github linear stripe sentry hmac encrypted",
   },
   {

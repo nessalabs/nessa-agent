@@ -4,7 +4,8 @@ import { answerReviewCard, chat, openChat } from "../pages/chat.ts"
 import { STEP_MS, seedConversation, sendFromDock, waitForTurn } from "../turns.ts"
 
 const COMMAND = "cargo test -p nessa-retry"
-const REASON = "Check the retry fix before I commit"
+const REASON = "Check the retry fix \u202Ebefore I commit"
+const SHOWN = "Check the retry fix \uFFFDbefore I commit"
 
 export default story(
   {
@@ -28,14 +29,14 @@ export default story(
     const { page } = window
     const dock = await openChat(page, conversationId)
 
-    const ask = (rawInput: object) =>
+    const ask = (input: object) =>
       codex.queueTurn({
         steps: [
           {
             do: "permission",
             title: "mcp.nessa.shell",
             kind: "execute",
-            rawInput,
+            rawInput: { server: "nessa", tool: "shell", arguments: input },
             allow: [{ do: "text", chunks: ["allowed"] }, { do: "end" }],
             deny: [{ do: "text", chunks: ["denied"] }, { do: "end" }],
           },
@@ -61,13 +62,13 @@ export default story(
     const first = await sendFromDock(client, conversationId, dock, withReason)
     const card = page.locator(`${chat.focusedPane} ${chat.approvalCard}`).first()
     await card.getByText(COMMAND).first().waitFor({ timeout: STEP_MS })
-    await card.getByText(REASON).first().waitFor({ timeout: STEP_MS })
+    await card.getByText(SHOWN).first().waitFor({ timeout: STEP_MS })
 
     await showAgents()
     const row = page.locator(".agents-request").first()
-    await row.getByText(REASON).waitFor({ timeout: STEP_MS })
+    await row.getByText(SHOWN).waitFor({ timeout: STEP_MS })
     assert.equal(await row.getByText(COMMAND).count(), 0)
-    await row.getByText(REASON).click({ timeout: STEP_MS })
+    await row.getByText(SHOWN).click({ timeout: STEP_MS })
     await page
       .locator(".agents-peek .workspace-approval-command", { hasText: COMMAND })
       .first()

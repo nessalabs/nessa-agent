@@ -233,7 +233,7 @@ export default function ChannelSettingsSheet({
         event.preventDefault()
         onClosed()
       }}
-      title={`#${name}`}
+      title={name}
       description={
         scope === undefined ? "Defaults for every project" : "Project settings"
       }

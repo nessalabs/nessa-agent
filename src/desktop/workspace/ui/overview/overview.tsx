@@ -8,7 +8,6 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react"
-import {} from "@nessa-ui/react/segmented-control"
 import { DesktopIcon } from "../../../ui/icons"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { LoadingText } from "@nessa-ui/react/loading-text"

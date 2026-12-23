@@ -1472,14 +1472,13 @@ html
   overflow-wrap: anywhere;
 }
 
-/* ——— Cards picked by sight: themes, icon families, layouts ——— */
-
 .settings-theme-dot {
   display: block;
   width: 14px;
   height: 14px;
   border-radius: 50%;
   background: color-mix(in oklab, var(--desktop-light-edge), var(--foreground) 12%);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 22%, transparent);
 }
 
 .settings-segmented svg {

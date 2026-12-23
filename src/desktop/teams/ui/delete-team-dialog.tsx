@@ -52,19 +52,12 @@ export function DeleteTeamDialog({
               ref={cancel}
               variant="tinted"
               size="30"
-              shape="pill"
               disabled={sending}
               onClick={onCancel}
             >
               Cancel
             </Button>
-            <Button
-              variant="destructive"
-              size="30"
-              shape="pill"
-              disabled={sending}
-              onClick={onDelete}
-            >
+            <Button variant="destructive" size="30" disabled={sending} onClick={onDelete}>
               Delete team
             </Button>
           </>
@@ -89,19 +82,12 @@ export function DeleteTeamDialog({
             ref={cancel}
             variant="tinted"
             size="30"
-            shape="pill"
             disabled={sending}
             onClick={onCancel}
           >
             Done
           </Button>
-          <Button
-            variant="destructive"
-            size="30"
-            shape="pill"
-            disabled={sending}
-            onClick={onDelete}
-          >
+          <Button variant="destructive" size="30" disabled={sending} onClick={onDelete}>
             Delete team
           </Button>
         </>

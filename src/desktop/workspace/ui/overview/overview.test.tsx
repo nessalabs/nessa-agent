@@ -756,7 +756,7 @@ describe("the agents overview", () => {
       beforeLoad: (source) => source.refuse("transcript", "unavailable"),
     })
     await open()
-    const unread = "Nessa couldn’t read this conversation just now."
+    const unread = "Nessa couldn’t read this chat just now."
     expect(readFailureCopy("unavailable", "conversation")).toBe(unread)
     expect(failureCopy("unavailable")).not.toBe(unread)
     for (const id of ["first", "second"])

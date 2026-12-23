@@ -20,23 +20,33 @@ const clock = { turnEnded: false, serverNowMs: 1_000_000, receivedAtMs: 990_000 
 describe("why an agent asks for a command", () => {
   const args = JSON.stringify({ command: "cargo test", reason: " Check the retry fix " })
 
-  it.each(["mcp__nessa__shell", "mcp.nessa.shell", "nessa.shell", "nessa_shell"])(
-    "is the reason given to Nessa's shell, named %s",
-    (name) => expect(askedReason(name, args)).toBe("Check the retry fix"),
+  it.each([
+    "mcp__nessa__shell",
+    "mcp.nessa.shell",
+    "nessa.shell",
+    "nessa_shell",
+    "nessa/shell",
+  ])("is the reason given to Nessa's shell, named %s", (name) =>
+    expect(askedReason(name, args)).toBe("Check the retry fix"),
   )
 
-  it("is read from Codex's wrapped arguments", () => {
+  it("is read from Codex's wrapped arguments, whose review is named by its kind", () => {
     const wrapped = JSON.stringify({
       server: "nessa",
       tool: "shell",
       arguments: { command: "cargo test", reason: "Check the retry fix" },
     })
-    expect(askedReason("mcp.nessa.shell", wrapped)).toBe("Check the retry fix")
+    expect(askedReason("execute", wrapped)).toBe("Check the retry fix")
   })
 
   it.each([
     ["another tool", "Bash", args],
     ["another server's shell", "mcp__other__shell", args],
+    [
+      "another server in Codex's wrapping",
+      "execute",
+      `{"server":"other","tool":"shell","arguments":${args}}`,
+    ],
     ["a call with no reason", "nessa_shell", '{"command":"cargo test"}'],
     ["a blank reason", "nessa_shell", '{"command":"cargo test","reason":" "}'],
     ["arguments that are not JSON", "nessa_shell", "cargo test"],

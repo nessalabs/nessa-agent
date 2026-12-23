@@ -298,7 +298,7 @@ function Grants({
             }
             detail={
               confirming === grant.credentialId
-                ? "Revoke this device’s access to the conversation?"
+                ? "Revoke this device’s access to the chat?"
                 : `${
                     target
                       ? deviceDetail(target.credentialId, target.issuedAt, now)

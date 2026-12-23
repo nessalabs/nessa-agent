@@ -469,7 +469,7 @@ describe("the share dialog", () => {
     await open(store)
     const reason = find("[data-share-reason]")
     expect(reason.getAttribute("data-share-reason")).toBe("this-session")
-    expect(reason.textContent).toContain("your change to this conversation")
+    expect(reason.textContent).toContain("your change to this chat")
     expect(find<HTMLFieldSetElement>("[data-share-form]").disabled).toBe(true)
     await act(async () => {
       release()

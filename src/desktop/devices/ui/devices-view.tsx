@@ -170,7 +170,6 @@ export default function DevicesView() {
             <Button
               variant="inverse"
               size="30"
-              shape="pill"
               data-devices-action="connect"
               onClick={() => setPage({ kind: "add-organization" })}
             >
@@ -330,7 +329,6 @@ function DevicesList({
             className="devices-primary"
             variant="inverse"
             size="30"
-            shape="pill"
             onClick={onAdd}
             data-devices-action="add"
           >
@@ -763,7 +761,6 @@ function CloudPage({
             className="devices-detail-action"
             variant="danger"
             size="30"
-            shape="pill"
             disabled={connection.busy}
             onClick={() => void connection.disconnect()}
             data-devices-action="disconnect"

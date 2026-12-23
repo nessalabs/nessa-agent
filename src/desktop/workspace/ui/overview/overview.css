@@ -201,7 +201,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 0 10px 2px;
+  margin: 0 0 10px;
   color: var(--desktop-muted);
   font-size: var(--desktop-text-footnote);
   font-weight: 600;

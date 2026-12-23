@@ -267,6 +267,10 @@
   color: var(--desktop-muted);
 }
 
+.issues-side-new:not(.issues-side-clear + *) {
+  margin-left: auto;
+}
+
 .issues-side-space-end {
   display: grid;
   place-items: center;

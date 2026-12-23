@@ -59,7 +59,6 @@ export function SetupSheet({
           <Button
             variant="tinted"
             size="30"
-            shape="pill"
             onClick={() => dispatch({ type: "cancel" })}
             data-setup-cancel=""
           >
@@ -68,7 +67,6 @@ export function SetupSheet({
           <Button
             variant="inverse"
             size="30"
-            shape="pill"
             disabled={!settable}
             onClick={() => dispatch({ type: "setUp" })}
             data-setup-accept=""

@@ -284,7 +284,7 @@ describe("a refused change, in words", () => {
   })
 
   it("reports the confirmed access without guessing why it changed", () => {
-    expect(confirmedAskCopy).toBe("This conversation uses Ask for approval.")
+    expect(confirmedAskCopy).toBe("This chat uses Ask for approval.")
   })
 })
 

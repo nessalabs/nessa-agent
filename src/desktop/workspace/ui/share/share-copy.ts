@@ -19,19 +19,19 @@ import type {
 /** Why a share or a revoke did not happen. */
 export const changeFailureCopy: Record<SharingFailure, string> = {
   "not-paired":
-    "That device is no longer linked to you, or may not read conversations. Link it again in Settings › Linked devices.",
+    "That device is no longer linked to you, or may not read chats. Link it again in Settings › Linked devices.",
   invalid:
     "The gateway didn’t accept that grant. Check the tool patterns, then try again.",
-  deleted: "This conversation was deleted.",
-  "not-found": "The gateway doesn’t have this conversation.",
+  deleted: "This chat was deleted.",
+  "not-found": "The gateway doesn’t have this chat.",
   busy: "The gateway is busy. Nothing changed. Try again in a moment.",
-  storage: "The gateway couldn’t read or save who this conversation is shared with.",
+  storage: "The gateway couldn’t read or save who this chat is shared with.",
   audit: "The gateway couldn’t record the change, so it didn’t make it.",
-  "not-configured": "This gateway doesn’t run conversations.",
-  refused: "This sign-in isn’t allowed to share conversations.",
+  "not-configured": "This gateway doesn’t run chats.",
+  refused: "This sign-in isn’t allowed to share chats.",
   "signed-out": "The gateway no longer accepts this window’s sign-in. Sign in again.",
   unenforceable:
-    "The gateway can’t hold Drive to its tool policy in this conversation: it needs Ask mode and an agent that asks before every tool call.",
+    "The gateway can’t hold Drive to its tool policy in this chat: it needs Ask mode and an agent that asks before every tool call.",
   changed:
     "This device’s sharing changed since this list was read, so nothing was changed here. Reading the list again shows what it holds now.",
   other: "The gateway refused this change.",
@@ -42,18 +42,18 @@ export const changeFailureCopy: Record<SharingFailure, string> = {
 /** Why the dialog could not read who the conversation is shared with. */
 export const readFailureCopy: Record<SharingFailure, string> = {
   "not-paired": "The gateway couldn’t list your linked devices.",
-  invalid: "The gateway didn’t accept the request for this conversation’s sharing.",
-  deleted: "This conversation was deleted.",
-  "not-found": "The gateway doesn’t have this conversation.",
+  invalid: "The gateway didn’t accept the request for this chat’s sharing.",
+  deleted: "This chat was deleted.",
+  "not-found": "The gateway doesn’t have this chat.",
   busy: "The gateway is busy. Try again in a moment.",
-  storage: "The gateway couldn’t read who this conversation is shared with.",
-  audit: "The gateway couldn’t read who this conversation is shared with.",
-  "not-configured": "This gateway doesn’t run conversations.",
-  refused: "This sign-in isn’t allowed to share conversations.",
+  storage: "The gateway couldn’t read who this chat is shared with.",
+  audit: "The gateway couldn’t read who this chat is shared with.",
+  "not-configured": "This gateway doesn’t run chats.",
+  refused: "This sign-in isn’t allowed to share chats.",
   "signed-out": "The gateway no longer accepts this window’s sign-in. Sign in again.",
-  unenforceable: "The gateway couldn’t read who this conversation is shared with.",
-  changed: "The gateway couldn’t read who this conversation is shared with.",
-  other: "The gateway couldn’t read who this conversation is shared with.",
+  unenforceable: "The gateway couldn’t read who this chat is shared with.",
+  changed: "The gateway couldn’t read who this chat is shared with.",
+  other: "The gateway couldn’t read who this chat is shared with.",
   unanswered: "No answer this window could read came from the gateway.",
 }
 
@@ -82,10 +82,10 @@ export const choicesFailureCopy: Record<SharingFailure, string> = {
 }
 
 export const roleCopy: Record<ShareRole, { label: string; description: string }> = {
-  read: { label: "Read", description: "Can read and follow this conversation." },
+  read: { label: "Read", description: "Can read and follow this chat." },
   comment: {
     label: "Comment",
-    description: "Can also leave notes in this conversation.",
+    description: "Can also leave notes in this chat.",
   },
   drive: {
     label: "Drive",
@@ -158,9 +158,9 @@ export function draftReasonCopy(reason: DraftHold, limits: SharingLimits): strin
 
 /** Why the form waits on a change on its way (one change at a time), by whose sharing it changes. */
 export const waitingCopy = {
-  "this-session": "Waiting for your change to this conversation’s sharing to finish.",
+  "this-session": "Waiting for your change to this chat’s sharing to finish.",
   "another-session":
-    "Waiting for a change to another conversation’s sharing to finish. One change is made at a time.",
+    "Waiting for a change to another chat’s sharing to finish. One change is made at a time.",
 } as const
 
 export const doneCopy = { share: "Shared.", revoke: "No longer shared." } as const

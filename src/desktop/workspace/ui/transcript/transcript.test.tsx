@@ -182,7 +182,7 @@ const buttons = () =>
     ],
   )
 
-const unreadConversation = "Nessa couldn’t read this conversation just now."
+const unreadConversation = "Nessa couldn’t read this chat just now."
 
 async function failedRead(reason: "unavailable" | "signed-out") {
   const source = fakeSource()

@@ -147,7 +147,7 @@ export default story(
       const dialogText = (await confirm.innerText()).replace(/\s+/g, " ").trim()
       assert.match(
         dialogText,
-        /Switch to your cloud box\? 1 session is working on .+, and it stays there\. New chats will start on your cloud box\./,
+        /Switch to your cloud box\? 1 chat is working on .+, and it stays there\. New chats will start on your cloud box\./,
       )
 
       await confirm.locator('[data-place-action="cancel"]').click()
