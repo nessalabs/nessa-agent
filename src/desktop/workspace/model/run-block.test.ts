@@ -122,20 +122,17 @@ describe("the height of a run's output box", () => {
     ).toBe("printed")
   })
 
-  it("opens a folded run at its printed rows", () => {
-    for (const box of boxes)
-      for (const pointerInside of either)
-        for (const running of either)
-          expect(nextRunBox(box, { running, shut: true, pointerInside })).toBe("printed")
-  })
-
-  it("settles in one step", () => {
+  it("decides every state, and settles in one step", () => {
     for (const box of boxes)
       for (const running of either)
         for (const shut of either)
           for (const pointerInside of either) {
             const now = { running, shut, pointerInside }
+            const open = running || (box === "whole" && pointerInside)
             const next = nextRunBox(box, now)
+            expect(next, JSON.stringify({ box, ...now })).toBe(
+              !shut && open ? "whole" : "printed",
+            )
             expect(nextRunBox(next, now)).toBe(next)
           }
   })

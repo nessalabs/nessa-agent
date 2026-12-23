@@ -11,7 +11,7 @@
  * from the bar: a run that ended well before this block was drawn starts
  * folded, one that runs, fails, or ends while watched stays open. An
  * ended run's box stops at its last printed row, once the pointer is off the
- * block, so no button moves under a click. While a pane shows the
+ * block, so its own buttons stay under a click. While a pane shows the
  * run, the output is read there and this one stays folded.
  */
 import type * as React from "react"
@@ -110,8 +110,20 @@ export const RunBlock = memo(function RunBlock({
   const nextBox = nextRunBox(box, { running, shut, pointerInside })
   if (nextBox !== box) setBox(nextBox)
   const printed = usePrintedHeight(output, run?.id, nextBox === "whole", shut)
+  const block = useRef<HTMLDivElement>(null)
+  const heldForPointer = nextBox === "whole" && !running
+  useEffect(() => {
+    if (!heldForPointer) return
+    const follow = (event: PointerEvent) =>
+      setPointerInside(
+        event.target instanceof Node && block.current?.contains(event.target) === true,
+      )
+    document.addEventListener("pointermove", follow, { capture: true, passive: true })
+    return () => document.removeEventListener("pointermove", follow, { capture: true })
+  }, [heldForPointer])
   return (
     <div
+      ref={block}
       className="workspace-run-block"
       data-run-block
       data-run-state={run ? run.state : "idle"}

@@ -39,8 +39,9 @@ A fenced block in an agent reply whose language is `bash`, `sh`, `shell`,
   **Run again**, which starts a new session.
 - The output box keeps its running height until the pointer leaves the block,
   then stops at the last printed row. The stop icon sits before the terminal
-  icon, so the terminal icon keeps its place when stop goes. Neither change
-  moves a button under a click.
+  icon, so the terminal icon keeps its place when stop goes. A block's own
+  buttons therefore stay under the pointer as its run ends. Another block's
+  buttons can still move when this one's box shrinks.
 - A `console` block runs only the lines that start with `$ `, without the
   prompt; other lines are output from the agent's example and are not run.
 

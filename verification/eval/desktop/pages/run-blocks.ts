@@ -90,15 +90,40 @@ async function settledCentre(button: Locator, abort: AbortSignal): Promise<Place
   ).then(({ place }) => place)
 }
 
-async function placesAfterEnd(button: Locator, abort: AbortSignal): Promise<Place[]> {
-  const places: Place[] = []
-  await waitFor(
-    async () => places.push(await centre(button)),
-    (count) => count >= FRAMES_AFTER_END,
-    abort,
-    "Open Beside to be followed after the run ends",
-  )
-  return places
+async function followEveryFrame(button: Locator): Promise<() => Promise<Place[]>> {
+  const followed = await button.evaluateHandle((element) => {
+    const record = { places: [] as { x: number; y: number }[], on: true }
+    const look = () => {
+      const box = element.getBoundingClientRect()
+      record.places.push({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
+      if (record.on) requestAnimationFrame(look)
+    }
+    look()
+    return record
+  })
+  return () =>
+    followed.evaluate(
+      (record, frames) =>
+        new Promise<{ x: number; y: number }[]>((resolve) => {
+          const until = record.places.length + frames
+          const look = () => {
+            if (record.places.length < until) return void requestAnimationFrame(look)
+            record.on = false
+            resolve(record.places)
+          }
+          look()
+        }),
+      FRAMES_AFTER_END,
+    )
+}
+
+async function missPointerLeaves(page: Page): Promise<() => Promise<void>> {
+  const missed = await page.evaluateHandle(() => {
+    const swallow = (event: Event) => event.stopImmediatePropagation()
+    window.addEventListener("pointerout", swallow, { capture: true })
+    return () => window.removeEventListener("pointerout", swallow, { capture: true })
+  })
+  return () => missed.evaluate((restore) => restore())
 }
 
 export async function runBlockButtonsStay(
@@ -121,7 +146,10 @@ export async function runBlockButtonsStay(
   const output = block.locator("[data-run-output]")
   const grid = output.locator('[data-slot="terminal-grid"]')
 
-  const runUnderPointer = async () => {
+  const runUnderPointer = async (
+    on: Locator,
+    end: (terminalId: string) => Promise<unknown>,
+  ) => {
     await block.locator("[data-run-button]").click()
     await waitFor(
       () => block.getAttribute("data-run-state"),
@@ -136,20 +164,22 @@ export async function runBlockButtonsStay(
       "the run to print",
     )
     const place = await settledCentre(beside, abort)
-    await page.mouse.move(place.x, place.y)
+    const pointer = await centre(on)
+    await page.mouse.move(pointer.x, pointer.y)
     const terminal = (await client.terminals.list()).find(
       (each) =>
         each.kind === "run" && each.conversationId === chatId && each.state === "running",
     )
     assert.ok(terminal, "the gateway lists the running run")
-    await client.terminals.input(terminal.terminalId, new Uint8Array([3]))
+    const places = await followEveryFrame(beside)
+    await end(terminal.terminalId)
     await waitFor(
       () => block.getAttribute("data-run-state"),
       (state) => state === "exited",
       abort,
       "the run to end",
     )
-    const moved = (await placesAfterEnd(beside, abort)).map((after) =>
+    const moved = (await places()).map((after) =>
       Math.max(Math.abs(after.x - place.x), Math.abs(after.y - place.y)),
     )
     assert.ok(
@@ -159,8 +189,16 @@ export async function runBlockButtonsStay(
     return { terminalId: terminal.terminalId, place }
   }
 
-  const first = await runUnderPointer()
+  const clickPointer = async () => {
+    await page.mouse.down()
+    await page.mouse.up()
+  }
+  const first = await runUnderPointer(
+    block.getByRole("button", { name: "Stop" }),
+    clickPointer,
+  )
   const whole = await output.boundingBox()
+  const noticeLeaves = await missPointerLeaves(page)
   await page.getByRole("textbox", { name: "Message" }).first().hover()
   await waitFor(
     async () => ({ box: await output.boundingBox(), grid: await grid.boundingBox() }),
@@ -171,16 +209,18 @@ export async function runBlockButtonsStay(
     abort,
     "the box to fit its printed rows once the pointer leaves",
   )
+  await noticeLeaves()
   const fitted = await settledCentre(beside, abort)
   assert.ok(
     fitted.y - first.place.y > PLACE_TOLERANCE,
     "the chat is at its end, where the box shrinking moves Open Beside",
   )
 
-  const second = await runUnderPointer()
+  const second = await runUnderPointer(beside, (terminalId) =>
+    client.terminals.input(terminalId, new Uint8Array([3])),
+  )
   assert.notEqual(second.terminalId, first.terminalId, "Run again started a new run")
-  await page.mouse.down()
-  await page.mouse.up()
+  await clickPointer()
   await waitFor(
     () => page.locator(".workspace-terminal-pane").count(),
     (count) => count === 1,
