@@ -27,6 +27,7 @@ use std::{
 
 tokio::task_local! {
     static RUN: Run;
+    static BACKGROUND: &'static str;
 }
 
 /// Shorter than every limit a caller puts around a call.
@@ -100,7 +101,7 @@ impl Run {
 
     /// The run this work is part of, or one of its own.
     pub fn here() -> Self {
-        Self::current().unwrap_or_else(|| Self::of_work("background"))
+        Self::current().unwrap_or_else(|| Self::of_work(background_name().unwrap_or("background")))
     }
 
     /// A new run of work that nobody waits for: `name` says which.
@@ -121,6 +122,11 @@ impl Run {
     /// Its id.
     pub fn id(&self) -> RunId {
         self.0.id
+    }
+
+    /// Who or what started it.
+    pub fn started_by(&self) -> StartedBy {
+        self.0.by
     }
 
     /// Whether a failure of it was told.
@@ -173,14 +179,28 @@ impl Run {
     }
 }
 
+/// Do `work`, which goes on for long and which nobody waits for. What it does
+/// outside a run gets one of its own each time, called `name`.
+pub fn background<Work: Future>(
+    name: &'static str,
+    work: Work,
+) -> impl Future<Output = Work::Output> {
+    BACKGROUND.scope(name, work)
+}
+
+fn background_name() -> Option<&'static str> {
+    BACKGROUND.try_with(|name| *name).ok()
+}
+
 /// Do `work` in a task of its own, as part of the run it is asked in.
 pub fn spawn<Work>(work: Work) -> tokio::task::JoinHandle<Work::Output>
 where
     Work: Future<Output: Send + 'static> + Send + 'static,
 {
-    match Run::current() {
-        Some(run) => tokio::spawn(run.carry(work)),
-        None => tokio::spawn(work),
+    match (Run::current(), background_name()) {
+        (Some(run), _) => tokio::spawn(run.carry(work)),
+        (None, Some(name)) => tokio::spawn(background(name, work)),
+        (None, None) => tokio::spawn(work),
     }
 }
 
@@ -189,10 +209,11 @@ where
 pub fn blocking<Out: Send + 'static>(
     work: impl FnOnce() -> Out + Send + 'static,
 ) -> tokio::task::JoinHandle<Out> {
-    let run = Run::current();
-    tokio::task::spawn_blocking(move || match run {
-        Some(run) => run.within(work),
-        None => work(),
+    let (run, name) = (Run::current(), background_name());
+    tokio::task::spawn_blocking(move || match (run, name) {
+        (Some(run), _) => run.within(work),
+        (None, Some(name)) => BACKGROUND.sync_scope(name, work),
+        (None, None) => work(),
     })
 }
 

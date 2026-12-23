@@ -88,7 +88,10 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<AccountKey> {
         entropy: entropy.clone(),
     }));
     let keeper = Arc::new(AccountKeeper::new(keys.clone(), signed_in.clone()));
-    tokio::spawn(AccountKeeper::run(Arc::downgrade(&keeper)));
+    tokio::spawn(nessa_telemetry::background(
+        "account_key",
+        AccountKeeper::run(Arc::downgrade(&keeper)),
+    ));
     let names = SignedDeviceNames {
         client: devices,
         devices_url: config.devices_origin(),

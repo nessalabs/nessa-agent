@@ -55,9 +55,13 @@ Nessa's cloud has the same thing with the same ids
 
 **To raise a fact:** `Run::here().raise(Fact::new("page.changed").id("page", id))`,
 after it is true and after its audit record is written. The run is found by
-itself. `tokio::spawn` starts without one, so give it one:
-`tokio::spawn(run.carry(work))`. For work that blocks, use
-`nessa_telemetry::blocking(work)` instead of `spawn_blocking`.
+itself. `tokio::spawn` starts without one: use `nessa_telemetry::spawn(work)` for
+work that serves a request, and `nessa_telemetry::blocking(work)` instead of
+`spawn_blocking`. Work that Nessa does by itself for as long as it runs gets a name:
+`tokio::spawn(nessa_telemetry::background("copies", work))`. Each fact and each
+failure of it then has a run of its own with that name. A job of the leader's
+scheduler has the name it was started with. A loop whose rounds are known begins a
+run for each round, `Run::of_work("page_keys")`.
 
 Whoever begins runs is given a `Runs` by the composition: the requests in
 `ProductRouteState::with_runs`, the agent tools in `Relay::with_runs`. An error
@@ -84,7 +88,7 @@ records. A fact may be lost and never stops anything.
 | DEVRUN-007 | Nothing leaves this computer. The records never slow or stop the work: a full queue or a full disk loses them. | `a_full_queue_drops_and_counts`, `a_run_log_keeps_no_spans`, composition tests |
 | DEVRUN-008 | An outage, of our cloud or of the gateway, told in the share box, a page's settings, the toast of either, the account key's dialogs and rows, the syncing switch, the usage, the sign-in, the webhooks page and the toasts of the Library has its run as a code, `7K2M-Q4RT-9XWB`, which a button copies. A sign-in that ends after the browser opened keeps the run that started it, as `runId` of its status, when this computer could not save it or its record. A refusal, a connection that dropped and an answer that can't be read have none. | `[DEVRUN-008]`, `spec_devrun_008_*`, the stories `share-box-error-code`, `nessa-cloud-usage` and `nessa-cloud-webhooks` |
 | DEVRUN-009 | An error the window did not handle is one line in `host.log`: its name, the files and lines it came from and where it was drawn, never its words. Each kind is told once per window, and at most 50. | `[DEVRUN-009]` |
-| DEVRUN-010 | A change of a page, the sign-in, the account key, the vault, GitHub, voice, an app, an agent, a remote gateway, a conversation, its turns or a setting is a fact of the run that made it, told once its audit record is kept. A request that is carried out again is told again, in its own run. Its name says what happened, and it says why. It never says who, which app, a path, or the name of what is in the vault. | `spec_devrun_010_*`, the story `run-log-lost-answer` |
+| DEVRUN-010 | A change of a page, the sign-in, the account key, the vault, GitHub, voice, an app, an agent, a remote gateway, a conversation, its turns, a setting, the copies in our cloud or a shared page is a fact of the run that made it, told once its audit record is kept. A shared page has no such record: it is told once it is so. A request that is carried out again is told again, in its own run, except a choice about copies, which is kept once. Its name says what happened, and it says why. It never says who, which app, a path, or the name of what is in the vault. | `spec_devrun_010_*`, the story `run-log-lost-answer` |
 
 ## Events
 
@@ -123,6 +127,17 @@ name is not a valid record, and `fact` in the other audits.
 | `turn.requested` | somebody sends a message to an agent, in the run of that request. `origin`: a person, another agent, an app and so on | `conversation`, `turn`, `origin`, `request` |
 | `turn.admitted`, `finished`, `failed`, `stopped`, `cancelled`, `joined_running_one`, `resumed`, `left_ended` | the agent's queue takes the message, and what became of it. `cancelled`: it never started. `stopped`: it was cut short on purpose or because nobody was there for it any more. `joined_running_one`: the agent took it into the turn that was running | `conversation`, `turn`, `mode`, `outcome`, `cause`, `reason`, `running`, `next` |
 | `settings.change_requested`, `changed`, `unchanged`, `change_failed` | somebody changes something in Settings, or an app changes a project. `channel_folder_copied`: a project's folder was packed to be copied | `setting`, `channel`, `request` |
+| `copies.starting`, `started`, `stopping`, `stopped`, `change_refused`, `step_failed` | sending copies to our cloud is turned on or off, by a person, a sign-out or another device. `step_failed`: starting or stopping didn't work, told once until something changes | `asked`, `artifact`, `cause` |
+| `copies.artifact_left_out`, `artifact_included`, `copy_saved`, `copy_failed`, `copy_no_room`, `copy_removed`, `copy_remove_failed` | a person chooses whether an artifact is copied, or its copy changes. `change`: the count of its changes that was copied | `artifact`, `change`, `cause` |
+| `shared_page.key_set`, `content_set`, `ready`, `not_ready` | our cloud took a new key or new content for a shared document or app, as when it goes public or private; then what the person who asked for it was answered | `page`, `cause` |
+| `shared_page.in_step`, `connection_ended`, `not_carried` | a shared document has everything on both sides, or an app was moved; its connection ended and is made again; or it isn't carried for now, and `cause` says why | `page`, `cause` |
+
+A shared page has a run for each connection, called `shared_page`. What a person's
+change of it does until the page is ready is in the run of that request; when two
+wait for the same page, in the later one, and both are told `ready` or `not_ready`.
+A key or content whose answer was lost is told as the failure of that call only. A
+page that is no longer shared gets no last event, and a copy that was already in our
+cloud is told as `copy_saved` too, when this computer notes it.
 
 A turn has a run of its own, called `turn`, from `admitted` to its end, also when
 that comes much later. `turn` is the same in the request that sent it. A `turn` or
@@ -162,8 +177,8 @@ grep 7K2MQ4RT9XWB ~/.nessa/logs/runs.log
 
 ## Left for the next pull requests
 
-- Named runs for background work. Until then its failures are told as
-  `background`.
+- Names for the rest of the background work, such as devices and build services. Until
+  then its failures are told as `background`.
 - A change whose audit record could not be kept at once is told in the run that
   keeps it later, often a background one: of the account key, or an app that was
   removed. So is a sign-in to GitHub that ended because the vault locked, and a
@@ -176,6 +191,5 @@ grep 7K2MQ4RT9XWB ~/.nessa/logs/runs.log
   the read.
 - The start of an agent is told in a run of its own: `nessa-sdk` starts it in a
   task that doesn't carry the run.
-- Facts for shared docs and copies, then for what agents use in a
-  conversation (tools, the browser, apps, files, the window) and how it was answered,
+- Facts for what agents use in a conversation (tools, the browser, apps, files, the window) and how it was answered,
   the linking of devices, rented machines, and an app registered with GitHub.
