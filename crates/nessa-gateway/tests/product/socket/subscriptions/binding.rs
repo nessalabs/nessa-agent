@@ -766,7 +766,7 @@ async fn spec_provider_014_not_known_now_is_not_the_same_as_none_on_offer() {
     };
     let on_offer = offered(state.clone()).await;
     assert_eq!(on_offer.ok().flatten().as_deref(), Some("qa-tracker"));
-    grants(&authority, &nessa_types::permissions::work_and(&["server.read"]));
+    grants(&authority, &nessa_types::permissions::work_and(&["machines.read"]));
     assert!(matches!(offered(state.clone()).await, Ok(None)));
     state.access = Arc::new(NoAccessNow);
     assert!(offered(state).await.is_err());
