@@ -68,7 +68,7 @@ async fn written(file: &std::path::Path) {
 fn inspector(clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>) -> McpServerInspector {
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
     let launches = LaunchSettings::new(&[], false, std::env::temp_dir(), BTreeMap::new());
-    McpServerInspector::new(servers, launches, clock)
+    McpServerInspector::new(Arc::new(servers), launches, clock)
 }
 
 /// Whether `pid` is still running: a zombie is not.
@@ -186,8 +186,11 @@ async fn an_inspection_once_the_servers_stop_is_refused_as_stopping_and_starts_n
     let pid_file = directory.path().join("pid");
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
     let launches = LaunchSettings::new(&[], false, std::env::temp_dir(), BTreeMap::new());
-    let inspector =
-        McpServerInspector::new(servers.clone(), launches, Arc::new(RuntimeClock::new()));
+    let inspector = McpServerInspector::new(
+        Arc::new(servers.clone()),
+        launches,
+        Arc::new(RuntimeClock::new()),
+    );
     servers.stop().await;
     let failure = inspector
         .inspect(

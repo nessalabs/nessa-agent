@@ -2,7 +2,9 @@ use super::board::Scope;
 use super::mcp::{Client, MirrorAudit, MirrorOutcome, MirrorRun};
 use super::slot_reads::{self, SlotJob};
 use super::writes::{self, ProviderWrite, WriteDecision, WriteJob, WriteOutcome, WriteRefusal};
-use super::{McpSource, CLEANUP_GRACE, CLEANUP_KILL, EXCHANGE_TIMEOUT, MCP_EXCHANGE_TIMEOUT};
+use super::{
+    McpConnections, McpSource, CLEANUP_GRACE, CLEANUP_KILL, EXCHANGE_TIMEOUT, MCP_EXCHANGE_TIMEOUT,
+};
 use crate::core::local_programs::{LocalPrograms, ProgramStart};
 use crate::github::application::{GithubConnections, GithubLease, Renewed};
 use futures_util::future::BoxFuture;
@@ -12,7 +14,6 @@ use nessa_issues::application::{
     RunEnd, SyncOutcome, SyncReport, WallClock,
 };
 use nessa_sdk::application::agent_execution::providers::{HarnessControl, HarnessProcess};
-use nessa_sdk::infrastructure::clock::Clock as McpClock;
 use nessa_timer::clock::timeout;
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -117,7 +118,7 @@ pub struct BuiltInGithub {
     mirrors: Arc<dyn MirrorStore>,
     journal: Arc<dyn ProviderWriteJournal>,
     run: String,
-    clock: Arc<dyn McpClock>,
+    connections: McpConnections,
     wall: Arc<dyn WallClock>,
     turns: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<Tenant>>>>,
 }
@@ -129,7 +130,7 @@ impl BuiltInGithub {
         data: PathBuf,
         mirrors: Arc<dyn MirrorStore>,
         journal: Arc<dyn ProviderWriteJournal>,
-        clock: Arc<dyn McpClock>,
+        connections: McpConnections,
         wall: Arc<dyn WallClock>,
     ) -> Self {
         Self {
@@ -139,7 +140,7 @@ impl BuiltInGithub {
             mirrors,
             journal,
             run: uuid::Uuid::new_v4().to_string(),
-            clock,
+            connections,
             wall,
             turns: Mutex::new(HashMap::new()),
         }
@@ -193,7 +194,7 @@ impl BuiltInGithub {
             control,
         } = self.processes.start(&directory, lease)?;
         *held = Tenant::Unreleased(control);
-        match Client::open(input, output, self.clock.clone()).await {
+        match Client::open(input, output, self.connections.over.as_ref()).await {
             Ok(client) => Ok(Opened {
                 client,
                 _held: held,
@@ -250,7 +251,7 @@ impl BuiltInGithub {
             scopes: Vec::new(),
             mirrors: self.mirrors.clone(),
             journal: self.journal.clone(),
-            clock: self.clock.clone(),
+            connections: self.connections.clone(),
             run: self.run.clone(),
         };
         let lease = self.sign_ins.lease();

@@ -1704,7 +1704,7 @@ fn issue_provider(
             scopes,
             mirrors,
             journal,
-            Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+            super::issues::provider_connections()?,
         )?
     } else {
         probe
@@ -1885,9 +1885,9 @@ pub(super) fn mcp_app_ports(
 ) -> McpAppPorts {
     let dropped = mcp.start_recorders(audit.clone());
     McpAppPorts {
-        apps: Arc::new(crate::mcp_servers::infrastructure::SessionApps(
+        apps: Arc::new(crate::mcp_servers::infrastructure::SessionApps(Arc::new(
             mcp.servers.clone(),
-        )),
+        ))),
         audit,
         tickets: mcp.resource_tickets.clone(),
         dropped,
@@ -2614,9 +2614,9 @@ async fn conversations(
     resolver.register_session_eraser(&mut erasers);
     // The view finds each MCP call's UI in its server's open sessions' lists.
     let tool_uis: Arc<dyn McpToolUis> = match &mcp {
-        Some(mcp) => Arc::new(crate::mcp_servers::infrastructure::ListedToolUis(
+        Some(mcp) => Arc::new(crate::mcp_servers::infrastructure::ListedToolUis(Arc::new(
             mcp.servers.clone(),
-        )),
+        ))),
         None => Arc::new(NoMcpToolUis),
     };
     let environment = match &local_team {

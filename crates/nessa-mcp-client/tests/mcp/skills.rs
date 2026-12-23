@@ -1,11 +1,12 @@
 //! End-to-end tests for Skills over MCP (SEP-2640): client discovery,
 //! manifest-bound verified reads, directory reading, capability gating, and
 //! stand-in passthrough.
-use super::super::{handle_skill_method, insert_server_skills_capabilities, McpError};
+use super::super::McpError;
 use super::{session, Behaviour, Harness};
 use nessa_agent_domain::mcp_skills::{
     SkillCatalog, SkillDefinition, SkillFile, SkillFileUri, SkillUri, SkillsCapability, EXTENSION,
 };
+use nessa_mcp_protocol::{handle_skill_method, insert_server_skills_capabilities};
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
