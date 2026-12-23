@@ -31,7 +31,6 @@ use nessa_protocol::product::generated::{
 };
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sync::replication::catalogue::{EntryKey, MAX_CATALOGUE_ENTRIES};
-use tokio::task::spawn_blocking;
 use uuid::Uuid;
 
 use super::state::ProductRouteState;
@@ -142,7 +141,7 @@ impl SharedChats for PeerCacheChats {
         let records = Arc::clone(self.peers.records());
         let wall = Arc::clone(&self.wall);
         let monotonic = Arc::clone(&self.monotonic);
-        spawn_blocking(move || list_cached(&records, &active, wall, monotonic, archived))
+        nessa_telemetry::blocking(move || list_cached(&records, &active, wall, monotonic, archived))
             .await
             .map_err(|_| ConversationError::Unavailable)?
     }
@@ -168,7 +167,7 @@ impl SharedChats for PeerCacheChats {
         let id = id.clone();
         let before = before.clone();
         let after = after.cloned();
-        spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             find_earlier(
                 &records,
                 &active,
@@ -193,9 +192,11 @@ impl SharedChats for PeerCacheChats {
         let wall = Arc::clone(&self.wall);
         let monotonic = Arc::clone(&self.monotonic);
         let id = id.clone();
-        spawn_blocking(move || read_cached_file(&records, &active, wall, monotonic, &id, &file))
-            .await
-            .map_err(|_| ConversationError::Unavailable)?
+        nessa_telemetry::blocking(move || {
+            read_cached_file(&records, &active, wall, monotonic, &id, &file)
+        })
+        .await
+        .map_err(|_| ConversationError::Unavailable)?
     }
 }
 
@@ -211,9 +212,11 @@ impl PeerCacheChats {
         let monotonic = Arc::clone(&self.monotonic);
         let id = id.clone();
         let live = self.peers.live_records_enabled();
-        spawn_blocking(move || find_cached(&records, &active, wall, monotonic, &id, project, live))
-            .await
-            .map_err(|_| ConversationError::Unavailable)?
+        nessa_telemetry::blocking(move || {
+            find_cached(&records, &active, wall, monotonic, &id, project, live)
+        })
+        .await
+        .map_err(|_| ConversationError::Unavailable)?
     }
 }
 

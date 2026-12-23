@@ -69,7 +69,7 @@ impl ConversationDeletionAudit for DurableConversationDeletionAudit {
         });
         let directory = self.directory.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 let destination = directory.join(format!("{id}.json"));
                 if matches_stored(&destination, &id, &value)? {
                     return sync_directory(&directory).map_err(|_| ConversationError::Audit);

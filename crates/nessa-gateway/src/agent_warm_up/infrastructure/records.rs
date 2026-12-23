@@ -75,7 +75,7 @@ impl WarmUpRecords for FileWarmUpRecords {
         let path = self.path(runtime);
         let runtime = runtime.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 // Every way of failing to read this marker means the same
                 // thing: the runtime is not known to be warm. Warming again
                 // costs one background launch, while returning a failure here
@@ -123,7 +123,7 @@ impl WarmUpRecords for FileWarmUpRecords {
             completed_at_ms: observed_at_ms,
         };
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 let failed = |error: &dyn Display| WarmUpError::Records(error.to_string());
                 let mut file =
                     PrivateTempFile::new_in(&directory).map_err(|error| failed(&error))?;

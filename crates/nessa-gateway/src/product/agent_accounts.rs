@@ -118,7 +118,7 @@ pub(super) async fn dispatch(
             if frame.params != serde_json::json!({}) {
                 return failure(&id, "invalid_request");
             }
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 accounts.list(&caller).map(|views| {
                     let accounts = views
                         .iter()
@@ -143,7 +143,7 @@ pub(super) async fn dispatch(
                 kind: kind(params.kind),
                 request_id: params.request_id,
             };
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 let caller = add.caller.clone();
                 let view = accounts.view(&caller, accounts.add(add)?)?;
                 Ok(serde_json::to_value(wire(&view.account, view.is_default)))
@@ -158,7 +158,7 @@ pub(super) async fn dispatch(
             let Some((agent, account)) = target(&params.agent, &params.id) else {
                 return failure(&id, "invalid_request");
             };
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 let renamed = accounts.rename(
                     &caller,
                     agent,
@@ -179,7 +179,7 @@ pub(super) async fn dispatch(
             let Some((agent, account)) = target(&params.agent, &params.id) else {
                 return failure(&id, "invalid_request");
             };
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 accounts
                     .set_default(&caller, agent, &account)
                     .map(|()| serde_json::to_value(EmptyResult {}))
@@ -195,7 +195,7 @@ pub(super) async fn dispatch(
                 return failure(&id, "invalid_request");
             };
             let key = zeroize::Zeroizing::new(params.key);
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 let keyed = accounts.set_key(SetKey {
                     caller: &caller,
                     agent,
@@ -217,11 +217,11 @@ pub(super) async fn dispatch(
             let Some((agent, account)) = target(&params.agent, &params.id) else {
                 return failure(&id, "invalid_request");
             };
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 let marked = accounts.remove(&caller, agent, &account, params.expected_revision)?;
                 let finishing = accounts.clone();
                 let removed = account.clone();
-                std::mem::drop(tokio::task::spawn_blocking(move || {
+                std::mem::drop(nessa_telemetry::blocking(move || {
                     if let Err(error) = finishing.finish_removal(agent, &removed) {
                         tracing::warn!(
                             agent = agent.name(),
@@ -244,7 +244,7 @@ pub(super) async fn dispatch(
             let Some((agent, account)) = target(&params.agent, &params.id) else {
                 return failure(&id, "invalid_request");
             };
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 let command = accounts.sign_in_command(&caller, agent, &account)?;
                 let Some(program) = command.program.to_str() else {
                     return Err(AccountCommandError::Unavailable);

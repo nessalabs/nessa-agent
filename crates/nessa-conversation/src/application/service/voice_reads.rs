@@ -418,7 +418,7 @@ impl ConversationService {
             .cloned()
             .ok_or(VoiceReadFailure::Unavailable)?;
         let folder = folder.to_string_lossy().into_owned();
-        tokio::task::spawn_blocking(move || match files.folder(&folder) {
+        nessa_telemetry::blocking(move || match files.folder(&folder) {
             Ok(root) => read(files.as_ref(), &root),
             Err(_) => refused("no_folder", "This chat's folder is missing.".into()),
         })

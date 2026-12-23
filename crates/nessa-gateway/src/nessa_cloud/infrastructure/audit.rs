@@ -50,7 +50,7 @@ impl CloudAudit for DurableNessaCloudAudit {
     async fn record(&self, record: &CloudAuditRecord) -> Result<(), AuditUnavailable> {
         let writer = Self::new(self.directory.clone(), self.clock.clone());
         let written = record.clone();
-        tokio::task::spawn_blocking(move || writer.write_sync(&written))
+        nessa_telemetry::blocking(move || writer.write_sync(&written))
             .await
             .map_err(|_| AuditUnavailable)?
             .inspect_err(|_| {

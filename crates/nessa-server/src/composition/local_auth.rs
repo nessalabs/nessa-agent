@@ -3195,7 +3195,7 @@ impl nessa_auth::application::credential_admin::WindowCredentials for LocalAdmin
     ) -> PortFuture<'a, IssueCredentialOutcome, CredentialAdminError> {
         let store = self.store.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 store.issue_window(
                     request.credential_id,
                     &request.minter_credential_id,
@@ -3216,7 +3216,7 @@ impl CredentialAdmin for LocalAdmin {
     ) -> PortFuture<'a, IssueCredentialOutcome, CredentialAdminError> {
         let store = self.store.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || store.issue_sync(request))
+            nessa_telemetry::blocking(move || store.issue_sync(request))
                 .await
                 .map_err(|_| CredentialAdminError::Unavailable)?
                 .map_err(CredentialAdminError::from)
@@ -3228,7 +3228,7 @@ impl CredentialAdmin for LocalAdmin {
     ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
         let store = self.store.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || store.list_sync(&request))
+            nessa_telemetry::blocking(move || store.list_sync(&request))
                 .await
                 .map_err(|_| CredentialAdminError::Unavailable)?
                 .map_err(CredentialAdminError::from)
@@ -3246,7 +3246,7 @@ impl CredentialAdmin for LocalAdmin {
             // commits. A socket disappearing must not cancel a revocation
             // already handed to this owner, or occupy a socket runtime thread.
             let outcome =
-                tokio::task::spawn_blocking(move || runtime.block_on(store.revoke(request)))
+                nessa_telemetry::blocking(move || runtime.block_on(store.revoke(request)))
                     .await
                     .map_err(|_| CredentialAdminError::Unavailable)??;
             if let Some(inventory) = inventory {

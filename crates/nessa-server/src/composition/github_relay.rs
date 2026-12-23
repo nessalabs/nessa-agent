@@ -209,7 +209,7 @@ async fn cli_vault(
         .ok_or_else(|| RunError::Runtime("vault namespace unavailable".into()))?;
     let routes = super::vault::compose(root);
     let opened = routes.clone();
-    tokio::task::spawn_blocking(move || {
+    nessa_telemetry::blocking(move || {
         use std::io::{BufRead, Read};
         let mut input = zeroize::Zeroizing::new(Vec::new());
         std::io::stdin()

@@ -1790,7 +1790,7 @@ impl ConversationService {
     ) -> Result<Vec<u8>, FolderRefusal> {
         let folders = self.channel_folders().ok_or(FolderRefusal::Unavailable)?;
         let folder = folder.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             folders.read_beneath(&folder, name, MAX_MEMORY_FILE_BYTES + 1)
         })
         .await

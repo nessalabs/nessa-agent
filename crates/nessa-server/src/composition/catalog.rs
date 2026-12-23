@@ -66,7 +66,7 @@ impl TurnPriceStamp for CatalogTurnPrices {
         let stamps = Arc::clone(&self.0);
         let model_name = model.as_str().to_owned();
         let model = model_name.clone();
-        match tokio::task::spawn_blocking(move || stamps.stamp(provider, &model)).await {
+        match nessa_telemetry::blocking(move || stamps.stamp(provider, &model)).await {
             Ok(Ok(prices)) => Ok(prices),
             Ok(Err(StampRefused::ModelUnpriced)) => {
                 tracing::warn!(?provider, model = %model_name, "a team turn's model has no price in the catalog; the turn is refused");

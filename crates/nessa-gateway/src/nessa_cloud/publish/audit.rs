@@ -129,7 +129,7 @@ fn outcome(outcome: &Outcome) -> Value {
 impl PagesAudit for DurablePagesAudit {
     async fn record(&self, record: &AuditRecord) -> Result<(), AuditUnavailable> {
         let (audit, written) = (self.clone(), record.clone());
-        tokio::task::spawn_blocking(move || audit.write(&written))
+        nessa_telemetry::blocking(move || audit.write(&written))
             .await
             .map_err(|_| AuditUnavailable)?
             .map_err(|error| {

@@ -518,7 +518,7 @@ pub(super) async fn of_one(
     let config = config.clone();
     let epoch = leader.epoch();
     let held = leader.key_wraps();
-    let signer = tokio::task::spawn_blocking(move || {
+    let signer = nessa_telemetry::blocking(move || {
         let wraps = match held {
             Some(wraps) => wraps,
             None => key_wraps(&config, &auth)?,

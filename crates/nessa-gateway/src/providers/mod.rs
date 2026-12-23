@@ -369,7 +369,7 @@ impl Probe {
             at,
         };
         let host = self.host.clone();
-        tokio::task::spawn_blocking(move || host.record(evidence))
+        nessa_telemetry::blocking(move || host.record(evidence))
             .await
             .map_err(|_| Unavailable)?
     }

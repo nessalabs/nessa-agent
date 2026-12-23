@@ -518,7 +518,7 @@ async fn resolve(shared: Arc<Shared>, agent: AgentId, generation: u64) {
     let notes = {
         let source = shared.notes.clone();
         let captured = capture.clone();
-        tokio::task::spawn_blocking(move || source.notes(agent, &captured))
+        nessa_telemetry::blocking(move || source.notes(agent, &captured))
             .await
             .unwrap_or_else(|error| {
                 tracing::warn!(agent = agent.name(), %error, "reading readiness notes failed");
@@ -547,7 +547,7 @@ async fn resolve(shared: Arc<Shared>, agent: AgentId, generation: u64) {
         for _ in 0..PROBE_ATTEMPTS {
             let probe = shared.probe.clone();
             let inspected = path.clone();
-            let inspection = tokio::task::spawn_blocking(move || probe.inspect(&inspected))
+            let inspection = nessa_telemetry::blocking(move || probe.inspect(&inspected))
                 .await
                 .unwrap_or(Inspection::Invalid(InvalidReason::VersionUnreadable));
             result = match inspection {

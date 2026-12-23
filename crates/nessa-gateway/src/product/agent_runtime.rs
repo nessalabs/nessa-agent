@@ -73,7 +73,7 @@ pub(super) async fn recheck_runtimes(
     let rechecks = state.agents.rechecks.clone();
     let principal = session.context().principal_id().as_str().to_owned();
     let request_id = params.request_id;
-    let answered = tokio::task::spawn_blocking(move || {
+    let answered = nessa_telemetry::blocking(move || {
         rechecks.recheck(
             runtimes.as_ref(),
             &principal,
@@ -159,7 +159,7 @@ pub(super) async fn set_executable_path(
     let asked = params.path;
     let request_id = params.request_id;
     let catalog = state.agents.gateway_catalog.clone();
-    let answered = tokio::task::spawn_blocking(move || {
+    let answered = nessa_telemetry::blocking(move || {
         let change = |pin| LaunchSourceChange {
             agent,
             setting: LaunchSourceSetting::Pin(pin),
@@ -238,7 +238,7 @@ pub(super) async fn set_enabled(
             caller_kind: caller.caller_kind,
         },
     };
-    let answered = tokio::task::spawn_blocking(move || enablements.set(&command)).await;
+    let answered = nessa_telemetry::blocking(move || enablements.set(&command)).await;
     let code = match answered {
         Ok(Ok(outcome)) => {
             return success(

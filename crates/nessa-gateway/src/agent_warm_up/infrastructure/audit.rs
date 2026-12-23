@@ -192,7 +192,7 @@ impl WarmUpAudit for DurableWarmUpAudit {
         });
         let directory = self.directory.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 let failed = |error: &dyn Display| WarmUpError::Audit(error.to_string());
                 let mut file =
                     PrivateTempFile::new_in(&directory).map_err(|error| failed(&error))?;

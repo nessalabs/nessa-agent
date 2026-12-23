@@ -223,7 +223,7 @@ impl BrowserAudit for DurableBrowserAudit {
         value["observedAtMs"] = json!(self.clock.unix_milliseconds());
         let directory = self.directory.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || keep_attempt(&directory, &id, value))
+            nessa_telemetry::blocking(move || keep_attempt(&directory, &id, value))
                 .await
                 .map_err(|_| ConversationError::Audit)?
         })

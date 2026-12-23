@@ -15,6 +15,7 @@ import { overlayPlacementViolations } from "./architecture/overlay-placement.mjs
 import { relayLegViolations } from "./architecture/relay-legs.mjs"
 import { setupGatePlacementViolations } from "./architecture/setup-gate-placement.mjs"
 import { standDownPlacementViolations } from "./architecture/stand-down-placement.mjs"
+import { blockingRunViolations } from "./architecture/blocking-runs.mjs"
 import { environmentPortViolations } from "./architecture/environment-port.mjs"
 import {
   policyEngineDependencyViolations,
@@ -541,10 +542,11 @@ for (const crate of readdirSync(join(root, "crates"))) {
   const source = join(root, "crates", crate, "src")
   if (!existsSync(source)) continue
   for (const file of rustFiles(source)) {
-    for (const violation of environmentPortViolations(
-      rel(file),
-      readFileSync(file, "utf8"),
-    ))
+    const text = readFileSync(file, "utf8")
+    for (const violation of [
+      ...environmentPortViolations(rel(file), text),
+      ...blockingRunViolations(rel(file), text),
+    ])
       fail(file, violation)
   }
 }

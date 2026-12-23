@@ -248,7 +248,7 @@ impl RetirementAudit for RetirementFiles {
         let files = self.clone();
         let observed_at_ms = self.clock.unix_milliseconds();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 let prior = files
                     .evidence()?
                     .filter(|fence| fence.applies_to(&record.running));

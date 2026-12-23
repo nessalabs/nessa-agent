@@ -353,7 +353,7 @@ async fn read_credential_environment(
     let failure = |failure| credential_open_failure(agent, failure);
     nessa_timer::clock::timeout(
         deadline,
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             credential_environment(agent, environment, credentials.as_ref())
         }),
     )

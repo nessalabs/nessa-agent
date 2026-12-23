@@ -66,7 +66,7 @@ impl DurableAccountKeyAudit {
 impl AccountKeyAudit for DurableAccountKeyAudit {
     async fn record(&self, record: &AuditRecord) -> Result<(), AuditUnavailable> {
         let (writer, written) = (self.clone(), record.clone());
-        tokio::task::spawn_blocking(move || writer.write(&written))
+        nessa_telemetry::blocking(move || writer.write(&written))
             .await
             .map_err(|_| AuditUnavailable)?
             .map_err(|error| {
@@ -79,7 +79,7 @@ impl AccountKeyAudit for DurableAccountKeyAudit {
 
     async fn can_record(&self) -> Result<(), AuditUnavailable> {
         let writer = self.clone();
-        tokio::task::spawn_blocking(move || writer.tries())
+        nessa_telemetry::blocking(move || writer.tries())
             .await
             .map_err(|_| AuditUnavailable)?
             .map_err(|_| AuditUnavailable)

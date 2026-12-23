@@ -152,7 +152,7 @@ impl ConfigLinking {
             running: self.serves(change),
             phase,
         };
-        tokio::task::spawn_blocking(move || audit.record(&record))
+        nessa_telemetry::blocking(move || audit.record(&record))
             .await
             .map_err(|_| LinkingError::AuditUnavailable)?
             .map_err(|_| LinkingError::AuditUnavailable)
@@ -269,7 +269,7 @@ impl ConfigLinking {
             listen,
             moved,
             relay_named,
-        } = tokio::task::spawn_blocking(move || {
+        } = nessa_telemetry::blocking(move || {
             config
                 .document()
                 .map_err(refusal)
@@ -301,7 +301,7 @@ impl ConfigLinking {
             });
         };
         let config = self.config.clone();
-        let published = tokio::task::spawn_blocking(move || config.publish(document))
+        let published = nessa_telemetry::blocking(move || config.publish(document))
             .await
             .map_err(|_| LinkingError::Unavailable)?
             .map_err(refusal)?;
@@ -328,7 +328,7 @@ impl ConfigLinking {
         let config = self.config.clone();
         let asked = request.clone();
         let reading = files.clone();
-        let (edited, previous) = tokio::task::spawn_blocking(move || {
+        let (edited, previous) = nessa_telemetry::blocking(move || {
             let document = config.document().map_err(refusal)?;
             let previous = saved_token(&reading);
             let edited = edit_tunnel(document, &asked, previous.clone())?;
@@ -355,7 +355,7 @@ impl ConfigLinking {
         let replaced_token = edited.token.is_some();
         if let Some(token) = edited.token {
             let writing = files.clone();
-            tokio::task::spawn_blocking(move || writing.write_token(&token))
+            nessa_telemetry::blocking(move || writing.write_token(&token))
                 .await
                 .map_err(|_| LinkingError::Unavailable)?
                 .map_err(|_| LinkingError::Unavailable)?;
@@ -370,7 +370,7 @@ impl ConfigLinking {
         let written = match edited.document {
             Some(document) => {
                 let config = self.config.clone();
-                let published = tokio::task::spawn_blocking(move || config.publish(document))
+                let published = nessa_telemetry::blocking(move || config.publish(document))
                     .await
                     .map_err(|_| LinkingError::Unavailable)
                     .and_then(|published| published.map_err(refusal));
@@ -409,7 +409,7 @@ impl ConfigLinking {
     async fn read_tunnel(&self) -> Result<SavedTunnel, LinkingError> {
         let files = self.tunnel_files.clone().ok_or(LinkingError::Unavailable)?;
         let config = self.config.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let document = config.document().map_err(refusal)?;
             let section = saved_section(&document)?;
             let has_token = saved_token(&files).is_some();
@@ -557,7 +557,7 @@ struct EditedTunnel {
 /// written. When that fails too, the new token stays beside the old
 /// section: said loudly, since the tunnel may not start with them.
 async fn restore_token(files: TunnelFiles, previous: Option<TunnelToken>) {
-    let restored = tokio::task::spawn_blocking(move || match previous {
+    let restored = nessa_telemetry::blocking(move || match previous {
         Some(token) => files.write_token(&token),
         None => files.remove_token(),
     })

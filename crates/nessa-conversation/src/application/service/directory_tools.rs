@@ -191,7 +191,7 @@ impl ConversationService {
             .map_err(|_| "invalid_request".to_owned())?;
         let actor = ActionContext::new(&change.initiator, &change.surface, &change.request)
             .map_err(|_| "invalid_request".to_owned())?;
-        let revision = tokio::task::spawn_blocking(move || {
+        let revision = nessa_telemetry::blocking(move || {
             manage(&directory, &subject, "share", paired, target, &change)?;
             let folder = files.folder(&path).map_err(code)?;
             let resource = DirectoryResource::from_canonical(LOCAL_ENVIRONMENT.into(), folder)
@@ -252,7 +252,7 @@ impl ConversationService {
     ) -> Result<Option<i64>, String> {
         let (directory, _) = self.directory()?;
         let subject = receiver_subject(receiver)?;
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             manage(&directory, &subject, "revoke", paired, target, &change)?;
             directory.revoke(&subject, &change).map_err(store_code)
         })
@@ -275,7 +275,7 @@ impl ConversationService {
             owned: false,
             active: false,
         };
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             manage(&directory, &caller, "list", paired, anyone, &change)?;
             directory.list().map_err(store_code)
         })
@@ -315,7 +315,7 @@ impl ConversationService {
         let path = request.path().to_owned();
         let (walk, subject) = {
             let directory = directory.clone();
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 Walk::new(&directory, files.as_ref(), &subject, &path).map(|walk| (walk, subject))
             })
             .await
@@ -336,7 +336,7 @@ impl ConversationService {
             initiator: subject.id().to_owned(),
             surface: actor.surface_id().to_owned(),
         };
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             walk.finish(&directory, &subject, request, approval, &call)
         })
         .await

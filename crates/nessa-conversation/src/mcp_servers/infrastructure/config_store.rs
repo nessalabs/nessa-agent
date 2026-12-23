@@ -94,7 +94,7 @@ impl ConfigJson {
         let deadline = self.clock.now() + LOCK_WAIT;
         loop {
             let files = self.files.clone();
-            match tokio::task::spawn_blocking(move || files.try_lock()).await {
+            match nessa_telemetry::blocking(move || files.try_lock()).await {
                 Ok(Ok(Some(lock))) => return Ok(lock),
                 Ok(Ok(None)) if self.clock.now() >= deadline => return Err(StoreError::Busy),
                 Ok(Ok(None)) => {

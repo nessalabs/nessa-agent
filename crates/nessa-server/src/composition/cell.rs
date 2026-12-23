@@ -26,7 +26,7 @@ async fn tenancy(store: &CellStore) -> Result<Arc<dyn TenancyStore>, RunError> {
     match &store.tenancy {
         CellTenancy::File(file) => {
             let file = file.clone();
-            let opened = tokio::task::spawn_blocking(move || nessa_sql::SqliteTenancy::open(&file))
+            let opened = nessa_telemetry::blocking(move || nessa_sql::SqliteTenancy::open(&file))
                 .await
                 .map_err(|error| refused(&error))?
                 .map_err(|error| refused(&error))?;
@@ -132,7 +132,7 @@ async fn stopped() {
 async fn observe(host: DeploymentHost<ChildGateway>, files: Arc<SettingsFiles>) {
     loop {
         let reading = files.clone();
-        match tokio::task::spawn_blocking(move || reading.refresh()).await {
+        match nessa_telemetry::blocking(move || reading.refresh()).await {
             Ok(Ok(())) => {}
             Ok(Err(error)) => tracing::warn!(%error, "cell settings files could not be read"),
             Err(error) => tracing::warn!(%error, "cell settings files could not be read"),

@@ -99,7 +99,7 @@ async fn open_signer(
     let config = config.clone();
     let epoch = leader.epoch();
     let held = leader.key_wraps();
-    tokio::task::spawn_blocking(move || {
+    nessa_telemetry::blocking(move || {
         let wraps = match held {
             Some(wraps) => wraps,
             None => key_wraps(&config, &auth)?,
@@ -277,7 +277,7 @@ async fn serve_leading(
     let signer = Arc::new(open_signer(config, leader).await?);
     let kept = {
         let signer = Arc::clone(&signer);
-        tokio::task::spawn_blocking(move || signer.kept_rotations())
+        nessa_telemetry::blocking(move || signer.kept_rotations())
             .await
             .map_err(|error| failed("read authority signer rotations")(&error))?
             .map_err(|error| failed("read authority signer rotations")(&error))?

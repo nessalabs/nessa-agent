@@ -158,7 +158,7 @@ impl LocalScheduledMessages {
     ) -> ConversationFuture<'_, T> {
         let connection = self.connection.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 let mut connection = connection.lock().unwrap_or_else(PoisonError::into_inner);
                 work(&mut connection)
             })

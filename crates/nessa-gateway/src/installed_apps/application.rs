@@ -1575,7 +1575,7 @@ impl InstalledApps {
         work: impl FnOnce(&mut dyn AppStore) -> T + Send + 'static,
     ) -> Result<T, AppsError> {
         let store = self.store.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let mut store = store.lock().map_err(|_| AppsError::StorageUnavailable)?;
             Ok(work(store.as_mut()))
         })

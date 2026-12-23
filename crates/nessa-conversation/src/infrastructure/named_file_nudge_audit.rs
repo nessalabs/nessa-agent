@@ -44,7 +44,7 @@ impl NamedFileNudgeAudit for DurableNamedFileNudgeAudit {
             .directory
             .join(format!("{}.json", record_id(conversation, settled)));
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || destination.try_exists())
+            nessa_telemetry::blocking(move || destination.try_exists())
                 .await
                 .map_err(|_| ConversationError::Audit)?
                 .map_err(|_| ConversationError::Audit)

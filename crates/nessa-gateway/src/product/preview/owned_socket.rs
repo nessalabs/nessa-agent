@@ -30,7 +30,7 @@ impl PreviewConnections for GatewayPreviewConnections {
         service: SocketAddr,
         client: SocketAddr,
     ) -> io::Result<bool> {
-        tokio::task::spawn_blocking(move || held(group, service, client)).await?
+        nessa_telemetry::blocking(move || held(group, service, client)).await?
     }
 }
 

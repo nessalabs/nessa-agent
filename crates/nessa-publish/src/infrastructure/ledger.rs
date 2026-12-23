@@ -40,7 +40,7 @@ impl SqliteLedger {
         Work: FnOnce(&mut Connection) -> rusqlite::Result<Answer> + Send + 'static,
     {
         let connection = self.connection.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let mut connection = connection.lock().unwrap_or_else(PoisonError::into_inner);
             work(&mut connection)
         })

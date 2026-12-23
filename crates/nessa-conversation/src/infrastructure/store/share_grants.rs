@@ -759,7 +759,7 @@ impl ShareGrants for LocalConversationStore {
     fn record_use(&self, admitted: GrantUse) -> ConversationFuture<'_, ()> {
         let directory = self.grant_path.with_file_name("grant-uses");
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || commit_grant_use(&directory, &admitted))
+            nessa_telemetry::blocking(move || commit_grant_use(&directory, &admitted))
                 .await
                 .map_err(|_| ConversationError::Audit)?
         })
@@ -1032,7 +1032,7 @@ impl LocalConversationStore {
             .clone();
         Box::pin(async move {
             let links = links?;
-            tokio::task::spawn_blocking(move || {
+            nessa_telemetry::blocking(move || {
                 let write = move || {
                 // Held until this task returns, after the transaction commits
                 // or rolls back. Dropping the caller's future detaches the

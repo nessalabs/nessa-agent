@@ -134,7 +134,7 @@ fn earlier(placement: PathBuf) -> Result<(), PlacementError> {
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, PlacementError> + Send + 'static,
 ) -> Result<T, PlacementError> {
-    tokio::task::spawn_blocking(work)
+    nessa_telemetry::blocking(work)
         .await
         .map_err(|_| PlacementError::Unavailable)?
 }

@@ -154,7 +154,7 @@ pub(super) async fn write_once(
     id: String,
     value: Value,
 ) -> Result<(), ConversationError> {
-    tokio::task::spawn_blocking(move || commit_once(&directory, &id, &value))
+    nessa_telemetry::blocking(move || commit_once(&directory, &id, &value))
         .await
         .map_err(|_| ConversationError::Audit)?
 }

@@ -76,7 +76,7 @@ records. A fact may be lost and never stops anything.
 | ID | Rule | Check |
 | --- | --- | --- |
 | DEVRUN-001 | A failure names its run, what started it, the part, the step, the problem and the latest 30 steps before it. An answer that refuses is no failure. An answer that is an outage is one, told once, also when a full lane gives it. | `spec_devrun_001_*` |
-| DEVRUN-002 | Work belongs to the run it was given, and to no other. Work without one gets its own. A request that names its run by a well-formed id keeps that id. | `spec_devrun_002_*` |
+| DEVRUN-002 | Work belongs to the run it was given, and to no other. Work without one gets its own. A request that names its run by a well-formed id keeps that id. | `spec_devrun_002_*`; `pnpm architecture` refuses `spawn_blocking` (`blocking-runs.mjs`) |
 | DEVRUN-003 | Every call to our cloud carries the run's id as `x-request-id`. A service that isn't reached, is too slow, breaks off or answers 500 or above is a failure of the run. So is a call its caller stopped waiting for after two seconds or more. A call fails once at most. | `spec_devrun_003_*` |
 | DEVRUN-004 | No document or message text, key, password, code, sign-in or link is in a record. A word is written in the program. An id is told only when it looks like one and is shorter than a key. In a path only plain words are told. An error line tells its place in the program, not its words. | `spec_devrun_004_*` |
 | DEVRUN-005 | The records are one private file and the one before it, 4 MiB each. The newest lines are there and whole after any order of short and long lines, restarts and lines cut off. | `spec_devrun_005_*`, every order of 6 steps |
@@ -122,7 +122,7 @@ grep 7K2MQ4RT9XWB ~/.nessa/logs/runs.log
 - Named runs for background work. Until then its failures are told as
   `background`.
 - What the sign-in and the account key save in the vault still has a run of its
-  own.
+  own: the files in `NOT_YET` of `scripts/architecture/blocking-runs.mjs`.
 - Facts for shared docs and copies, then for the rest of the gateway.
 - The code on the other screens that can show an outage: the account key, the
   copies in the Library, sign-in and usage. Their adapters carry the run

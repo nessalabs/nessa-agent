@@ -98,7 +98,7 @@ impl McpAppAudit for DurableMcpAppAudit {
         });
         let directory = self.directory.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || write(&directory, &id, &value))
+            nessa_telemetry::blocking(move || write(&directory, &id, &value))
                 .await
                 .map_err(|_| ConversationError::Audit)?
         })

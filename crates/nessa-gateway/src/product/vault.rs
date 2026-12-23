@@ -36,7 +36,7 @@ async fn takes_short_password(routes: &VaultRoutes) -> bool {
     let vault = routes.vault.clone();
     let asked = async {
         let permit = routes.key_store.0.clone().acquire_owned().await.ok()?;
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let answer = vault.takes_short_password();
             drop(permit);
             answer
