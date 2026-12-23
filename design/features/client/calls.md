@@ -75,7 +75,8 @@ Sources:
 
 - [x] `model` The state page, the TLA+ model and its negative controls.
 - [x] `step` The pure step, explored in full and replayed against the model.
-- [ ] `layers` Files moved into the layers, with no change in behaviour.
+- [x] `layers` Files moved into the layers, with no change in behaviour.
+  `composition` and `nessa-client.ts` move with `entrances`.
 - [ ] `ports` `Wire`, `Clock` and `Ids`, with the shared tests.
 - [ ] `requester` (needs the table from piece C) Requests typed by the contract, and the two errors.
 - [ ] `repeat` Repeats by the contract's `repeat`. Update what promises that

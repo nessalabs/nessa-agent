@@ -1,6 +1,6 @@
 import { failedRun } from "../application/failed-run.js"
-import { NessaRpcError } from "../application/rpc-error.js"
-import type { RpcRequester } from "../application/session-port.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
+import type { RpcRequester } from "../ports/session-port.js"
 import {
   CopiesErrorCode,
   ProductMethod,

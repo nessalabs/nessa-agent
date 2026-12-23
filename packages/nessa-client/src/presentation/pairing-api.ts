@@ -1,5 +1,5 @@
 import { NessaPairingError, type PairingMethod } from "../application/pairing-error.js"
-import type { RpcRequester } from "../application/session-port.js"
+import type { RpcRequester } from "../ports/session-port.js"
 import { ProductMethod } from "../generated/product.js"
 import type {
   PairingApproveResult,

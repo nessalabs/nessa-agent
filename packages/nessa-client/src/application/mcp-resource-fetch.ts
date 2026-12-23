@@ -1,31 +1,5 @@
 import { gatewayHttpOrigin } from "./gateway-http.js"
 
-/** One redemption, as the route needs it. The ticket is a secret: never log it. */
-export type McpResourceRequest = {
-  /** Single-use ticket from `mcp.readResource`. */
-  ticket: string
-  /** Read no more of the body than this many bytes and one more. */
-  maxBytes: number
-  /** Abandons the request. The ticket may or may not have been spent. */
-  signal?: AbortSignal
-}
-
-/**
- * What the resource route answered: its status, and for a `200` the body, cut
- * off one byte past `maxBytes`. Unchecked on purpose — whether those are the
- * bytes the ticket was issued for is decided by the caller of this port, in one
- * place, not by whichever adapter happened to fetch them.
- */
-export type McpResourceReply = { status: number; bytes: Uint8Array<ArrayBuffer> }
-
-/**
- * The resource route, as this package needs it. HTTP is on the other side.
- * An adapter rejects only when no answer arrived at all.
- */
-export interface McpResourceTransport {
-  get(request: McpResourceRequest): Promise<McpResourceReply>
-}
-
 /**
  * Why a resource's bytes were not handed back.
  *

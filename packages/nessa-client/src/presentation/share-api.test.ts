@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { NessaRpcError } from "../application/rpc-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import { createShareApi, shareRefusal } from "./share-api.js"
 
 const replies: Record<string, unknown> = {

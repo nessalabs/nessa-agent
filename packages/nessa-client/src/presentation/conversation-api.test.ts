@@ -1,13 +1,13 @@
 import { productMethodResults } from "../generated/product-shapes.js"
 import { checkedAnswer, productShape } from "../protocol/product-shape.js"
 import { conversationMutation } from "../protocol/conversation-validate.js"
-import { questionTargets } from "../application/question-target.js"
-import { NessaRpcError } from "../application/rpc-error.js"
+import { questionTargets } from "../domain/question-target.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import { expect, it, vi } from "vitest"
-import { executionTargets } from "../application/execution-target.js"
-import { permissionTargets } from "../application/permission-target.js"
+import { executionTargets } from "../domain/execution-target.js"
+import { permissionTargets } from "../domain/permission-target.js"
 import { conversationTitle, createConversationApi } from "./conversation-api.js"
-import { conversationDeleteTimeoutMs } from "../application/agent-budgets.js"
+import { conversationDeleteTimeoutMs } from "../domain/agent-budgets.js"
 import {
   NessaConversationMutationError,
   NessaConversationControlError,
@@ -3049,8 +3049,7 @@ it("requires an explicit valid requested Head and refuses unsolicited Head field
   })
 })
 it("keeps a channel create pending through cloud preparation without replaying it", async () => {
-  const { conversationWorkspaceTimeoutMs } =
-    await import("../application/agent-budgets.js")
+  const { conversationWorkspaceTimeoutMs } = await import("../domain/agent-budgets.js")
   const request = vi.fn(
     async (_method: string, _params: unknown, _deadline?: unknown) => ({
       conversationId,
@@ -3065,8 +3064,7 @@ it("keeps a channel create pending through cloud preparation without replaying i
 })
 
 it("waits for a workspace only when a send says it may have to", async () => {
-  const { conversationWorkspaceTimeoutMs } =
-    await import("../application/agent-budgets.js")
+  const { conversationWorkspaceTimeoutMs } = await import("../domain/agent-budgets.js")
   const request = vi.fn(
     async (_method: string, _params: unknown, _deadline?: unknown) => ({
       executionId: "execution",

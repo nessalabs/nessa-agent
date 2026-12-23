@@ -5,7 +5,7 @@ import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { NessaEndpointDiscoveryError } from "../application/gateway-endpoint.js"
+import { NessaEndpointDiscoveryError } from "../ports/gateway-endpoint.js"
 import {
   LocalGatewayEndpointSource,
   nodeGatewayEndpointSource,

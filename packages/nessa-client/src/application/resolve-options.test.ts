@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { NessaClient } from "../presentation/nessa-client.js"
-import { isLoopbackWebSocketUrl, resolveConnectOptions } from "./resolve-options.js"
-import { StageConfigError } from "./stage.js"
+import { resolveConnectOptions } from "./resolve-options.js"
+import { isLoopbackWebSocketUrl } from "../domain/loopback-url.js"
+import { StageConfigError } from "../domain/stage.js"
 const base = {
   role: "surface" as const,
   surface: { kind: "panel" as const, instance: "test" },

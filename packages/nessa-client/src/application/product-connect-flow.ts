@@ -1,5 +1,5 @@
 import { NessaProtocolCompatibilityError } from "./protocol-compatibility-error.js"
-import { RetryableConnectError } from "./connect-retry.js"
+import { RetryableConnectError } from "../ports/retryable-connect-error.js"
 import type { ResolvedProductConnectOptions } from "./resolve-options.js"
 import {
   assertProductSessionReady,
@@ -12,11 +12,13 @@ import {
   type SessionAuthenticateParams,
   type SessionChallenge,
 } from "../protocol/product-types.js"
-import type { WireSession } from "../transport/wire-session.js"
+import type { SessionTransport } from "../ports/session-port.js"
 
 const CHALLENGE_TIMEOUT_MS = 5_000
 
-export function waitForSessionChallenge(session: WireSession): Promise<SessionChallenge> {
+export function waitForSessionChallenge(
+  session: SessionTransport,
+): Promise<SessionChallenge> {
   return new Promise((resolve, reject) => {
     let settled = false
     const settle = (fn: () => void) => {
@@ -46,7 +48,7 @@ export function waitForSessionChallenge(session: WireSession): Promise<SessionCh
 }
 
 export async function runProductHandshake(
-  session: WireSession,
+  session: SessionTransport,
   options: ResolvedProductConnectOptions,
   challenge: SessionChallenge,
 ): Promise<ProductSessionReady> {

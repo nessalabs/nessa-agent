@@ -1,8 +1,8 @@
 import {
   NessaEndpointDiscoveryError,
   type GatewayEndpointSource,
-} from "../application/gateway-endpoint.js"
-import { isLoopbackWebSocketUrl } from "../application/resolve-options.js"
+} from "../ports/gateway-endpoint.js"
+import { isLoopbackWebSocketUrl } from "../domain/loopback-url.js"
 import { NessaPrivateFileUnsafeError, readUnixPrivateFile } from "./node-private-file.js"
 
 const FILE = "gateway-endpoint.json"

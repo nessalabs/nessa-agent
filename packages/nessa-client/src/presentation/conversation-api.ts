@@ -3,21 +3,21 @@ import {
   questionFields,
   type QuestionTarget,
   type QuestionChoice,
-} from "../application/question-target.js"
+} from "../domain/question-target.js"
 import {
   executionFields,
   issueExecutionTarget,
   type ExecutionTarget,
-} from "../application/execution-target.js"
+} from "../domain/execution-target.js"
 import {
   NessaConversationMutationError,
   NessaConversationControlError,
 } from "../application/conversation-mutation-error.js"
-import type { RequestDeadline, RpcRequester } from "../application/session-port.js"
+import type { RequestDeadline, RpcRequester } from "../ports/session-port.js"
 import {
   conversationDeleteTimeoutMs,
   conversationWorkspaceTimeoutMs,
-} from "../application/agent-budgets.js"
+} from "../domain/agent-budgets.js"
 import { bounds, passiveReadTiming, ProductMethod } from "../generated/product.js"
 import type {
   ConversationArtifactReference,
@@ -124,10 +124,7 @@ import {
 } from "../protocol/conversation-validate.js"
 import { decimal } from "../protocol/passive-read-validate.js"
 import { recordHead, validRecordScope } from "../protocol/record-read-validate.js"
-import {
-  permissionFields,
-  type PermissionTarget,
-} from "../application/permission-target.js"
+import { permissionFields, type PermissionTarget } from "../domain/permission-target.js"
 import { checkedRequests } from "./checked-requests.js"
 import { checkedShape, fitsProductShape } from "../protocol/product-shape.js"
 import type { ProductShapeName } from "../generated/product-shapes.js"

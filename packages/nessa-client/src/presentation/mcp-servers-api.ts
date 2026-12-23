@@ -2,7 +2,7 @@ import {
   NessaMcpServersError,
   type McpServersMethod,
 } from "../application/mcp-servers-error.js"
-import type { RequestDeadline, RpcRequester } from "../application/session-port.js"
+import type { RequestDeadline, RpcRequester } from "../ports/session-port.js"
 import {
   mcpServerInspect,
   productMethodGrants,

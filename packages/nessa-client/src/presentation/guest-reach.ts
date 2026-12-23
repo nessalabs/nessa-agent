@@ -4,10 +4,10 @@ import {
   type GuestReachView,
 } from "../application/guest-reach.js"
 import { NessaClientConfig } from "../application/client-config.js"
-import { StageConfigError } from "../application/stage.js"
+import { StageConfigError } from "../domain/stage.js"
 import type { ProductConnectOptions } from "../application/options.js"
-import type { CredentialSource } from "../application/credential-source.js"
-import { RetryableConnectError } from "../application/connect-retry.js"
+import type { CredentialSource } from "../ports/credential-source.js"
+import { RetryableConnectError } from "../ports/retryable-connect-error.js"
 import { NessaClient } from "./nessa-client.js"
 
 /** How long a bridged session waits for the window's credential before the reach tries again. */

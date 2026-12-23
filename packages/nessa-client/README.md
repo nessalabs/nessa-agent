@@ -266,6 +266,11 @@ Set `retry.maxAttempts: 1` to disable initial retries and
 `reconnect.enabled: false` to disable established-session recovery. The config is
 validated and frozen; create a new config to change settings for a new client.
 
+A temporary connection failure is a `RetryableConnectError`. It never contains a
+credential. `isLoopbackWebSocketUrl(url)` is true only when the host is a numeric
+loopback address, and throws `StageConfigError` for an address that isn't a
+WebSocket URL.
+
 Both policies use capped exponential backoff, with jitter between half and all of
 each delay ceiling. Valid server `retryAfterMs` hints can extend that delay, up to
 60 seconds. Each retry discovers the endpoint again, reloads the assigned
@@ -402,7 +407,7 @@ if (target) {
 
 Targets capture the conversation, execution, review and offered choices together.
 They are frozen, process-local values; edited, spread or JSON copies are refused
-before a control RPC (`application/permission-target.test.ts`). Recreate them
+before a control RPC (`domain/permission-target.test.ts`). Recreate them
 from a newly read view after restart or an uncertain acknowledgement. A target
 confers no authority: the gateway checks current access and pending review state.
 
@@ -421,7 +426,7 @@ if (ask) {
 The frozen target retains its original prompt and offered choices along with
 conversation, execution and question identities. Edited/copied targets and
 answers naming another ask’s fields or options fail before RPC
-(`application/question-target.test.ts`). Required fields, free text, selection
+(`domain/question-target.test.ts`). Required fields, free text, selection
 counts, current pending state and authority remain server-owned semantics.
 When an application waits before dispatching a deliberate answer,
 `captureQuestionChoices(choices)` retains its read-only choice data (or null

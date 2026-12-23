@@ -2,16 +2,16 @@ import { NessaClientConfig } from "../application/client-config.js"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { NessaClient } from "../presentation/nessa-client.js"
 import { NessaProtocolCompatibilityError } from "../application/protocol-compatibility-error.js"
-import { NessaEndpointDiscoveryError } from "../application/gateway-endpoint.js"
+import { NessaEndpointDiscoveryError } from "../ports/gateway-endpoint.js"
 import {
   NessaGatewayIdentityError,
   NessaSessionUnavailableError,
 } from "../application/managed-session.js"
 import {
   retryProductConnection,
-  RetryableConnectError,
   resolveConnectRetry,
 } from "../application/connect-retry.js"
+import { RetryableConnectError } from "../ports/retryable-connect-error.js"
 import { nodeGatewayEndpointSource } from "../transport/local-gateway-endpoint.js"
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"

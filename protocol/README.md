@@ -9,6 +9,7 @@ HTTP `/health` reports process liveness only.
 | --- | --- |
 | [providers/](providers/README.md) | Proposed machine-local issue and review provider contract and synthetic fixtures |
 | [product/manifest.json](product/manifest.json) | Authenticated method and event catalog. Each method declares the grant Cedar is asked for, or `null` when another owner admits it, and the admission `lane` it waits in (`requests`, `controls`, `recordReads`, `appCalls`, `deletions`, `uploadBegins`, `artifactReads`, `changeReads`). `sharedErrors` names the refusals any method may give, what each means and, as `wire`, how today's answers spell it |
+| [product/method-facts.json](product/method-facts.json) | For each method, whether it changes something that outlives the connection and what a repeat does: `safe` (with the `guard` param it needs or the id it `ends`), `remembered` (with the tests that prove it) or `once`. `requestIdOf` says what a `requestId` names when it is not the call's own. A new method needs a row |
 | [product/v1.json](product/v1.json) | Session, credential, and termination payloads |
 | [manifest.json](manifest.json) | Shared health method schema |
 | [schemas/v1/](schemas/v1/) | Shared payloads, frames, and shortcut documents |

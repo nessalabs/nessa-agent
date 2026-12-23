@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs"
 import { expect, it } from "vitest"
-import { RetryableConnectError } from "./connect-retry.js"
+import { RetryableConnectError } from "../ports/retryable-connect-error.js"
 import { failedRun, outageEndings } from "./failed-run.js"
-import { NessaRpcError } from "./rpc-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 
 const RUN = "7K2MQ4RT9XWB"
 const refused = (code: string) => new NessaRpcError(code, "raw", undefined, RUN)

@@ -22,6 +22,7 @@ import {
   answerShapes,
   answerShapesTypescript,
 } from "./product-protocol/answer-shapes.mjs"
+import { methodFacts, typescriptMethodRules } from "./product-protocol/method-facts.mjs"
 import {
   methodTypeName,
   rustMethodTypes,
@@ -85,6 +86,15 @@ const sharedErrors = sharedErrorEntries(manifest.sharedErrors)
 const surfaceHints = JSON.parse(
   readFileSync(resolve(root, "protocol/product/surface-hints.json"), "utf8"),
 )
+const facts = methodFacts({
+  facts: JSON.parse(
+    readFileSync(resolve(root, "protocol/product/method-facts.json"), "utf8"),
+  ),
+  methods: productMethods,
+  defs: schema.$defs,
+  hints: surfaceHints,
+  names: JSON.parse(readFileSync(resolve(root, "protocol/product/names.json"), "utf8")),
+})
 const readyMethods = Object.keys(productMethods).filter(
   (method) => method !== manifest.handshakeMethod,
 )
@@ -1299,7 +1309,7 @@ if (formatted.status !== 0) throw new Error(formatted.stderr)
 const formattedMethods = spawnSync("rustfmt", ["--edition", "2021"], {
   input: rustMethodTypes({
     methods: productMethods,
-    hints: surfaceHints,
+    facts,
     defs: schema.$defs,
     sharedEnums: sharedOutcomes,
     externalTypes: Object.fromEntries(
@@ -1317,7 +1327,14 @@ const formattedValues = spawnSync("rustfmt", ["--edition", "2021"], {
 })
 if (formattedValues.status !== 0) throw new Error(formattedValues.stderr)
 const methodMapTs = await format(
-  `/* eslint-disable */\n/* Generated from protocol/product/manifest.json. Do not edit. */\n${typescriptMethodMap(productMethods)}${typescriptSharedErrors(sharedErrors)}`,
+  `/* eslint-disable */\n/* Generated from protocol/product/manifest.json. Do not edit. */\n${typescriptMethodMap(productMethods, facts)}${typescriptSharedErrors(sharedErrors)}`,
+  {
+    ...(await resolveConfig(resolve(root, "prettier.config.js"))),
+    parser: "typescript",
+  },
+)
+const methodRulesTs = await format(
+  `/* eslint-disable */\n/* Generated from protocol/product/method-facts.json. Do not edit. */\n${typescriptMethodRules(facts)}`,
   {
     ...(await resolveConfig(resolve(root, "prettier.config.js"))),
     parser: "typescript",
@@ -1375,6 +1392,7 @@ const outputs = [
   [productOutputs.typescript, ts],
   [productOutputs.answerShapes, answerShapesTs],
   [productOutputs.methodMap, methodMapTs],
+  [productOutputs.methodRules, methodRulesTs],
   [productOutputs.rust, formatted.stdout],
   [productOutputs.rustMethods, formattedMethods.stdout],
   [productOutputs.rustValues, formattedValues.stdout],

@@ -961,7 +961,7 @@ impl Method for TabOpen {
 pub struct RecordList;
 impl Method for RecordList {
     const NAME: &'static str = "record.list";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("conversation.read");
     type Params = dto::AppRecordListParams;
@@ -971,7 +971,7 @@ impl Method for RecordList {
 pub struct RecordRead;
 impl Method for RecordRead {
     const NAME: &'static str = "record.read";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("conversation.read");
     type Params = dto::AppRecordReadParams;
@@ -1201,7 +1201,7 @@ impl Method for AgentsSetNativeHooks {
 pub struct AgentsSubscribe;
 impl Method for AgentsSubscribe {
     const NAME: &'static str = "agents.subscribe";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("server.read");
     type Params = NoParams;
@@ -1211,7 +1211,7 @@ impl Method for AgentsSubscribe {
 pub struct AgentsUnsubscribe;
 impl Method for AgentsUnsubscribe {
     const NAME: &'static str = "agents.unsubscribe";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("server.read");
     type Params = dto::ConversationUnsubscribeParams;
@@ -1971,7 +1971,7 @@ impl Method for RemoteCredential {
 pub struct GrantsSubscribe;
 impl Method for GrantsSubscribe {
     const NAME: &'static str = "grants.subscribe";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::GrantsSubscribeParams;
@@ -1981,7 +1981,7 @@ impl Method for GrantsSubscribe {
 pub struct GrantsPage;
 impl Method for GrantsPage {
     const NAME: &'static str = "grants.page";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::GrantsPageParams;
@@ -1991,7 +1991,7 @@ impl Method for GrantsPage {
 pub struct GrantsUnsubscribe;
 impl Method for GrantsUnsubscribe {
     const NAME: &'static str = "grants.unsubscribe";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::GrantsUnsubscribeParams;
@@ -2001,7 +2001,7 @@ impl Method for GrantsUnsubscribe {
 pub struct ConversationSubscribe;
 impl Method for ConversationSubscribe {
     const NAME: &'static str = "conversation.subscribe";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::ConversationSubscribeParams;
@@ -2011,7 +2011,7 @@ impl Method for ConversationSubscribe {
 pub struct ConversationSubscribeList;
 impl Method for ConversationSubscribeList {
     const NAME: &'static str = "conversation.subscribeList";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::ConversationSubscribeListParams;
@@ -2021,7 +2021,7 @@ impl Method for ConversationSubscribeList {
 pub struct ConversationUnsubscribe;
 impl Method for ConversationUnsubscribe {
     const NAME: &'static str = "conversation.unsubscribe";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::ConversationUnsubscribeParams;
@@ -2291,7 +2291,7 @@ impl Method for ReplyStyleSet {
 pub struct ConversationSubscribeEvents;
 impl Method for ConversationSubscribeEvents {
     const NAME: &'static str = "conversation.subscribeEvents";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::ConversationSubscribeEventsParams;
@@ -2871,7 +2871,7 @@ impl Method for TerminalOpen {
 pub struct TerminalList;
 impl Method for TerminalList {
     const NAME: &'static str = "terminal.list";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
@@ -2931,7 +2931,7 @@ impl Method for TerminalInput {
 pub struct TerminalHistory;
 impl Method for TerminalHistory {
     const NAME: &'static str = "terminal.history";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::TerminalHistoryParams;
@@ -2961,7 +2961,7 @@ impl Method for TerminalRename {
 pub struct TerminalResumeSettings;
 impl Method for TerminalResumeSettings {
     const NAME: &'static str = "terminal.resumeSettings";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
@@ -3201,7 +3201,7 @@ impl Method for IssueReadGithub {
 pub struct IssueSubscribe;
 impl Method for IssueSubscribe {
     const NAME: &'static str = "issue.subscribe";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssueSubscribeParams;
@@ -3211,7 +3211,7 @@ impl Method for IssueSubscribe {
 pub struct IssuePage;
 impl Method for IssuePage {
     const NAME: &'static str = "issue.page";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssuePageParams;
@@ -3221,7 +3221,7 @@ impl Method for IssuePage {
 pub struct IssueUnsubscribe;
 impl Method for IssueUnsubscribe {
     const NAME: &'static str = "issue.unsubscribe";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssueUnsubscribeParams;
@@ -4041,7 +4041,7 @@ impl Method for ArtifactUnlink {
 pub struct ArtifactSubscribe;
 impl Method for ArtifactSubscribe {
     const NAME: &'static str = "artifact.subscribe";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.read");
     type Params = dto::ArtifactSubscribeParams;
@@ -4051,7 +4051,7 @@ impl Method for ArtifactSubscribe {
 pub struct ArtifactUnsubscribe;
 impl Method for ArtifactUnsubscribe {
     const NAME: &'static str = "artifact.unsubscribe";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.read");
     type Params = dto::ArtifactUnsubscribeParams;
@@ -4141,7 +4141,7 @@ impl Method for DocPersonKey {
 pub struct DocPart;
 impl Method for DocPart {
     const NAME: &'static str = "doc.part";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::ArtifactReads;
     const GRANT: Option<&'static str> = Some("conversation.read");
     type Params = dto::DocPartParams;
@@ -4391,7 +4391,7 @@ impl Method for PageCloseDraft {
 pub struct PagePeople;
 impl Method for PagePeople {
     const NAME: &'static str = "page.people";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("page.read");
     type Params = dto::PagePeopleParams;
@@ -4471,7 +4471,7 @@ impl Method for CopiesComputers {
 pub struct CopiesList;
 impl Method for CopiesList {
     const NAME: &'static str = "copies.list";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("copies.read");
     type Params = dto::CopiesListParams;
@@ -4491,7 +4491,7 @@ impl Method for CopiesFind {
 pub struct CopiesRead;
 impl Method for CopiesRead {
     const NAME: &'static str = "copies.read";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::ArtifactReads;
     const GRANT: Option<&'static str> = Some("copies.read");
     type Params = dto::CopiesReadParams;
@@ -4501,7 +4501,7 @@ impl Method for CopiesRead {
 pub struct AccountKeyStatus;
 impl Method for AccountKeyStatus {
     const NAME: &'static str = "accountKey.status";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("accountKey.read");
     type Params = NoParams;
@@ -4551,7 +4551,7 @@ impl Method for AccountKeyCancelRequest {
 pub struct AccountKeyApprovals;
 impl Method for AccountKeyApprovals {
     const NAME: &'static str = "accountKey.approvals";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("accountKey.read");
     type Params = dto::AccountKeyApprovalsParams;
@@ -4591,7 +4591,7 @@ impl Method for AccountKeyRecover {
 pub struct AccountKeyDevices;
 impl Method for AccountKeyDevices {
     const NAME: &'static str = "accountKey.devices";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("accountKey.read");
     type Params = dto::AccountKeyDevicesParams;
@@ -4641,7 +4641,7 @@ impl Method for AccountKeySetServerAccess {
 pub struct AccountKeyUnlocks;
 impl Method for AccountKeyUnlocks {
     const NAME: &'static str = "accountKey.unlocks";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("accountKey.read");
     type Params = dto::AccountKeyUnlocksParams;
