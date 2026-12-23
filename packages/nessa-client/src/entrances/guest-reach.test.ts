@@ -2,12 +2,8 @@ import { describe, expect, it, vi } from "vitest"
 import { guestReachOutcome } from "../application/guest-reach.js"
 import { StageConfigError } from "../domain/stage.js"
 import type { NessaClient } from "./nessa-client.js"
-import {
-  boundedCredential,
-  guestReaches,
-  untilAborted,
-  type GuestReachOptions,
-} from "./guest-reach.js"
+import { boundedCredential, untilAborted } from "../presentation/guest-reach.js"
+import { guestReaches, type GuestReachOptions } from "./guest-reach.js"
 
 const client = {} as NessaClient
 

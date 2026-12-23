@@ -24,38 +24,18 @@ import { fetchAttachmentUpload } from "../transport/attachment-upload.js"
 import { mcpResourceUrl } from "../application/mcp-resource-fetch.js"
 import type { McpResourceRequest } from "../ports/mcp-resource-fetch.js"
 import { fetchMcpResource } from "../transport/mcp-resource-fetch.js"
-import { WireSession } from "../transport/index.js"
+import { WireSession } from "../transport/wire-session.js"
 import { systemClock } from "../transport/system-clock.js"
 import { systemIds } from "../transport/system-ids.js"
 import { WebSocketWire } from "../transport/web-socket-wire.js"
 import { wait } from "../application/wait.js"
 import { nodeGatewayEndpointSource } from "../transport/local-gateway-endpoint.js"
 
-export type EstablishedSession = {
+type EstablishedSession = {
   wire: WireSession
   ready: ProductSessionReady
   profile: "product"
   url: string
-}
-
-/**
- * Composition root — wires transport + application flow into a session.
- * Presentation wraps this into `NessaClient` (avoids an import cycle).
- */
-export async function establishSession(
-  options: NessaClientConnectOptions,
-  defaultUrl: string,
-): Promise<EstablishedSession> {
-  const prepared = await composeLocalSources(options)
-  const config = prepared.config ?? new NessaClientConfig()
-  return retryProductConnection(
-    async () => (await establishPreparedAttempt(prepared, defaultUrl)).session,
-    {
-      wait: (ms) => wait(systemClock, ms),
-      random: Math.random,
-    },
-    config.retry,
-  )
 }
 
 type PreparedAttempt = {
@@ -122,7 +102,6 @@ async function establishAttempt(
   }
 }
 
-/** Compose the persistent facade after initial authentication succeeds. */
 export async function establishManagedSession(
   options: NessaClientConnectOptions,
   defaultUrl: string,

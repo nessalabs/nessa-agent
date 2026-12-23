@@ -14,8 +14,9 @@
  *                      protocol (typed frames)
  * ```
  */
+export { NessaClient } from "./entrances/nessa-client.js"
 export {
-  NessaClient,
+  type GatewayClient,
   createSubscriptionGate,
   createConversationReadTools,
   type ConversationReadToolDescriptor,
@@ -857,7 +858,7 @@ export {
   guestReaches,
   guestReachPorts,
   type GuestReachOptions,
-} from "./presentation/guest-reach.js"
+} from "./entrances/guest-reach.js"
 export {
   GuestReaches,
   guestReachOutcome,
