@@ -3701,6 +3701,21 @@ fn dispatch_authorized<'a>(
         | ProductMethod::CloudBoxesDelete => {
             Box::pin(async move { super::cloud_boxes::dispatch(state, session, frame).await })
         }
+        ProductMethod::ComputeAccounts
+        | ProductMethod::ComputeConnect
+        | ProductMethod::ComputeDisconnect
+        | ProductMethod::ComputeOffers
+        | ProductMethod::ComputeGroups
+        | ProductMethod::ComputeGroup
+        | ProductMethod::ComputeStart
+        | ProductMethod::ComputeStop
+        | ProductMethod::ComputeAddresses
+        | ProductMethod::ComputeRun
+        | ProductMethod::ComputeStartJob
+        | ProductMethod::ComputeReadJob
+        | ProductMethod::ComputeStopJob => {
+            Box::pin(async move { super::compute::dispatch(state, session, frame).await })
+        }
         ProductMethod::BoatStatus
         | ProductMethod::BoatSave
         | ProductMethod::BoatSignIn
@@ -4844,6 +4859,10 @@ mod tests {
 
     mod session_journal_tests {
         include!("../../tests/product/socket/session_journal.rs");
+    }
+
+    mod compute_tests {
+        include!("../../tests/product/socket/compute.rs");
     }
 
     mod voice_tests {

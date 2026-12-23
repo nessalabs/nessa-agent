@@ -10734,6 +10734,270 @@ export interface DirectoryTeamsResult {
   /** False when teams were left out because the answer would not fit one frame. */
   complete: boolean
 }
+/** A provider that rents GPU machines. */
+export const ComputeCloud = { Modal: "modal", Lambda: "lambda" } as const
+export type ComputeCloud = (typeof ComputeCloud)[keyof typeof ComputeCloud]
+/** Why a compute method did not do what was asked. compute_not_configured: this gateway rents no machines. compute_not_connected: no account of that provider is saved. compute_already_connected: disconnect the saved account first. compute_in_use: the account still has machines of Nessa's, or something is starting there, so it cannot be disconnected yet. compute_key_refused, compute_account_refused, compute_quota, compute_no_room, compute_rejected: the provider said no, and nothing was changed. compute_shape_not_offered: the provider has no such machine. compute_out_of_bounds: a size, time or script outside the limits. compute_group_differs, compute_job_differs: the name is in use for something else. compute_not_found: no such group, machine or job. compute_unavailable: nothing was changed; ask again. compute_uncertain: it may have happened; asking the same again is safe for every method but compute.run. compute_left_running: the start failed and machines of it may still run; stop the group. compute_unrecorded: the record could not be kept. Nothing new was started; what was asked to end may have ended. compute_storage_unavailable: the vault could not save or delete the account; compute.accounts says whether it is saved. vault_locked: unlock Nessa first. */
+export const ComputeErrorCode = {
+  ComputeNotConfigured: "compute_not_configured",
+  ComputeNotConnected: "compute_not_connected",
+  ComputeAlreadyConnected: "compute_already_connected",
+  ComputeInUse: "compute_in_use",
+  ComputeKeyRefused: "compute_key_refused",
+  ComputeAccountRefused: "compute_account_refused",
+  ComputeQuota: "compute_quota",
+  ComputeNoRoom: "compute_no_room",
+  ComputeShapeNotOffered: "compute_shape_not_offered",
+  ComputeOutOfBounds: "compute_out_of_bounds",
+  ComputeGroupDiffers: "compute_group_differs",
+  ComputeJobDiffers: "compute_job_differs",
+  ComputeRejected: "compute_rejected",
+  ComputeNotFound: "compute_not_found",
+  ComputeUnavailable: "compute_unavailable",
+  ComputeUncertain: "compute_uncertain",
+  ComputeLeftRunning: "compute_left_running",
+  ComputeUnrecorded: "compute_unrecorded",
+  ComputeStorageUnavailable: "compute_storage_unavailable",
+  VaultLocked: "vault_locked",
+} as const
+export type ComputeErrorCode = (typeof ComputeErrorCode)[keyof typeof ComputeErrorCode]
+/** Whether a provider's account is connected. The keys are never returned. */
+export interface ComputeAccount {
+  /** The provider. */
+  cloud: ComputeCloud
+  /** Whether an account is saved in the gateway's vault. */
+  connected: boolean
+  /** Why Nessa could not end machines whose time is up when it last tried, a minute ago or less. They may still run and cost money. Left out when it could, and when the provider does it itself. */
+  sweepProblem?: string
+  /** Whether the provider ends a machine when its time is up. When false, only a running, unlocked gateway does, and a machine costs money until then. */
+  endsMachinesItself: boolean
+}
+/** Every provider and whether it is connected (compute.accounts, compute.connect, compute.disconnect). */
+export interface ComputeAccounts {
+  /** One entry for each provider. */
+  accounts: ComputeAccount[]
+  /** Every provider is included. */
+  complete: true
+}
+/** Check a provider's key and save it in the gateway's vault (compute.connect). */
+export interface ComputeConnectParams {
+  /** The provider. */
+  cloud: ComputeCloud
+  /** Modal's token ID. Left out for Lambda, whose key has no ID. */
+  keyId?: string
+  /** Modal's token secret, or Lambda's API key. */
+  key: string
+}
+/** Forget a provider's account (compute.disconnect). Refused with compute_in_use while it has machines of Nessa's. */
+export interface ComputeDisconnectParams {
+  /** The provider. */
+  cloud: ComputeCloud
+  /** Forget the account even though the provider refuses its key or the account itself, so that Nessa cannot tell whether machines still run there and cost money. Left out, that is refused with the provider's reason. */
+  leaveMachines?: boolean
+}
+/** Names one provider. */
+export interface ComputeCloudParams {
+  /** The provider. */
+  cloud: ComputeCloud
+}
+/** A shape of machine a provider rents. */
+export interface ComputeOffer {
+  /** The name compute.start takes. */
+  shape: string
+  /** The GPU. Left out for a machine without one. */
+  gpu?: string
+  /** How many GPUs one machine has. */
+  gpus: number
+  /** Price of one machine in US cents an hour. Left out when the provider does not say. */
+  centsPerHour?: number
+  /** Regions with room now. Left out when the provider does not say. */
+  regions?: string[]
+}
+/** What a provider rents now (compute.offers). */
+export interface ComputeOffers {
+  /** The shapes. */
+  offers: ComputeOffer[]
+  /** False when some were left out because the answer would not fit one frame. */
+  complete: boolean
+}
+/** broken: the machine failed, or Nessa's labels on it cannot be read. It still costs money until it is stopped. */
+export const ComputeMachineState = {
+  Starting: "starting",
+  Ready: "ready",
+  Stopping: "stopping",
+  Broken: "broken",
+} as const
+export type ComputeMachineState =
+  (typeof ComputeMachineState)[keyof typeof ComputeMachineState]
+/** One rented machine. */
+export interface ComputeMachine {
+  /** Its place in the group, from 0. 65535 when its labels cannot be read. */
+  machine: number
+  /** The provider's own ID. */
+  id: string
+  /** Its shape. */
+  shape: string
+  /** Its region, when known. */
+  region?: string
+  /** Its state now. */
+  state: ComputeMachineState
+  /** When its time is up, in Unix seconds. 0 when its labels cannot be read. */
+  endsAt: number
+}
+/** A group of equal machines, read from the provider. */
+export interface ComputeGroup {
+  /** Its name. */
+  group: string
+  /** Whether every machine is ready. */
+  ready: boolean
+  /** Its machines, in order. */
+  machines: ComputeMachine[]
+  /** False when some were left out because the answer would not fit one frame. */
+  complete: boolean
+}
+/** A group without its machines. */
+export interface ComputeGroupSummary {
+  /** Its name. */
+  group: string
+  /** How many machines it has. */
+  machines: number
+  /** Whether every machine is ready. */
+  ready: boolean
+  /** When the first of them runs out of time, in Unix seconds. */
+  endsAt: number
+}
+/** The groups that run at a provider (compute.groups). */
+export interface ComputeGroups {
+  /** By name. */
+  groups: ComputeGroupSummary[]
+  /** False when some were left out because the answer would not fit one frame. */
+  complete: boolean
+}
+/** Names one group. */
+export interface ComputeGroupParams {
+  /** The provider. */
+  cloud: ComputeCloud
+  /** The group: up to 40 lower-case letters, digits and dashes. */
+  group: string
+}
+/** Start a group of equal machines, whole or not at all (compute.start). Asking the same again answers the same group. It costs the account's money until the group is stopped or its time is up. */
+export interface ComputeStartParams {
+  /** The provider. */
+  cloud: ComputeCloud
+  /** The group: up to 40 lower-case letters, digits and dashes. */
+  group: string
+  /** How many machines. */
+  size: number
+  /** A shape from compute.offers. */
+  shape: string
+  /** A region. Left out, one with room is taken. */
+  region?: string
+  /** What the machine starts with: a container image at Modal, an image family at Lambda. Left out, the provider's usual one. */
+  image?: string
+  /** How long the machines may run. Modal allows a day, Lambda 30 days. */
+  seconds: number
+}
+/** A stopped group (compute.stop). */
+export interface ComputeStopResult {
+  /** How many machines were stopped. 0 when the group did not run. */
+  stopped: number
+}
+/** The addresses a group's machines reach each other by (compute.addresses). */
+export interface ComputeAddresses {
+  /** In the order of the machines. */
+  addresses: ComputeAddress[]
+  /** False when some were left out because the answer would not fit one frame. */
+  complete: boolean
+}
+/** One machine's private address. */
+export interface ComputeAddress {
+  /** The machine's place in its group, from 0. */
+  machine: number
+  /** An IP address. Left out when the machine has none. */
+  address?: string
+}
+/** Run a short script on one machine and wait for its end (compute.run). Longer work is a job. */
+export interface ComputeRunParams {
+  /** The provider. */
+  cloud: ComputeCloud
+  /** The group: up to 40 lower-case letters, digits and dashes. */
+  group: string
+  /** The machine's place in its group, from 0. */
+  machine: number
+  /** A POSIX shell script. */
+  script: string
+  /** Bytes for the script's standard input, base64: at most 24 KiB of them. */
+  input?: string
+  /** How long the script may take. */
+  seconds: number
+}
+/** How a script ended. */
+export interface ComputeRunResult {
+  /** Its exit code. */
+  code: number
+  /** The start of what it wrote to standard output, base64. */
+  stdout: string
+  /** The start of what it wrote to standard error, base64. */
+  stderr: string
+  /** Whether some of either is left out. */
+  cut: boolean
+}
+/** Start a long script on one machine and return at once (compute.startJob). Asking the same again answers the same run. */
+export interface ComputeStartJobParams {
+  /** The provider. */
+  cloud: ComputeCloud
+  /** The group: up to 40 lower-case letters, digits and dashes. */
+  group: string
+  /** The machine's place in its group, from 0. */
+  machine: number
+  /** The job's name on that machine: up to 40 lower-case letters, digits and dashes. */
+  job: string
+  /** A POSIX shell script. */
+  script: string
+}
+/** Read a job's state and a part of its output (compute.readJob). */
+export interface ComputeReadJobParams {
+  /** The provider. */
+  cloud: ComputeCloud
+  /** The group: up to 40 lower-case letters, digits and dashes. */
+  group: string
+  /** The machine's place in its group, from 0. */
+  machine: number
+  /** The job's name on that machine: up to 40 lower-case letters, digits and dashes. */
+  job: string
+  /** The first byte of output to answer. */
+  from: number
+}
+/** Names one job. */
+export interface ComputeJobParams {
+  /** The provider. */
+  cloud: ComputeCloud
+  /** The group: up to 40 lower-case letters, digits and dashes. */
+  group: string
+  /** The machine's place in its group, from 0. */
+  machine: number
+  /** The job's name on that machine: up to 40 lower-case letters, digits and dashes. */
+  job: string
+}
+/** lost: it ended without saying how, for example because the machine restarted. */
+export const ComputeJobState = {
+  Running: "running",
+  Ended: "ended",
+  Stopped: "stopped",
+  Lost: "lost",
+} as const
+export type ComputeJobState = (typeof ComputeJobState)[keyof typeof ComputeJobState]
+/** A job's state and a part of its output. */
+export interface ComputeJobRead {
+  /** Its state now. */
+  state: ComputeJobState
+  /** Its exit code, once ended. */
+  code?: number
+  /** Output from the byte asked for, base64. Ask again from the next byte for more. */
+  output: string
+  /** How much output there is so far. */
+  outputBytes: number
+}
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
 export const nessaRelay = "relay.nessalabs.ai:443" as const
@@ -10810,7 +11074,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 372,
+  maxReadyMethods: 385,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -11423,6 +11687,19 @@ export const ProductMethod = {
   NessaCloudHooksQuota: "nessaCloudHooks.quota",
   NessaCloudHooksDeadLetters: "nessaCloudHooks.deadLetters",
   NessaCloudHooksDismissDeadLetter: "nessaCloudHooks.dismissDeadLetter",
+  ComputeAccounts: "compute.accounts",
+  ComputeConnect: "compute.connect",
+  ComputeDisconnect: "compute.disconnect",
+  ComputeOffers: "compute.offers",
+  ComputeGroups: "compute.groups",
+  ComputeGroup: "compute.group",
+  ComputeStart: "compute.start",
+  ComputeStop: "compute.stop",
+  ComputeAddresses: "compute.addresses",
+  ComputeRun: "compute.run",
+  ComputeStartJob: "compute.startJob",
+  ComputeReadJob: "compute.readJob",
+  ComputeStopJob: "compute.stopJob",
 } as const
 export const ProductEvent = {
   SessionChallenge: "session.challenge",
@@ -11846,6 +12123,19 @@ export const productReadyMethods = [
   "nessaCloudHooks.quota",
   "nessaCloudHooks.deadLetters",
   "nessaCloudHooks.dismissDeadLetter",
+  "compute.accounts",
+  "compute.connect",
+  "compute.disconnect",
+  "compute.offers",
+  "compute.groups",
+  "compute.group",
+  "compute.start",
+  "compute.stop",
+  "compute.addresses",
+  "compute.run",
+  "compute.startJob",
+  "compute.readJob",
+  "compute.stopJob",
 ] as const
 /** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. Writing to a conversation — an answer, an upload, an app's calls — asks for conversation.write; reading its records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage. */
 export const productMethodGrants = {
@@ -12222,4 +12512,17 @@ export const productMethodGrants = {
   "nessaCloudHooks.quota": "credential.manage",
   "nessaCloudHooks.deadLetters": "credential.manage",
   "nessaCloudHooks.dismissDeadLetter": "credential.manage",
+  "compute.accounts": "credential.manage",
+  "compute.connect": "credential.manage",
+  "compute.disconnect": "credential.manage",
+  "compute.offers": "credential.manage",
+  "compute.groups": "credential.manage",
+  "compute.group": "credential.manage",
+  "compute.start": "credential.manage",
+  "compute.stop": "credential.manage",
+  "compute.addresses": "credential.manage",
+  "compute.run": "credential.manage",
+  "compute.startJob": "credential.manage",
+  "compute.readJob": "credential.manage",
+  "compute.stopJob": "credential.manage",
 } as const

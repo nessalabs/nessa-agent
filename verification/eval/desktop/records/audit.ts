@@ -3,6 +3,7 @@ import { join } from "node:path"
 import type { RecordRow, RecordSourceFactory } from "../../src/api.ts"
 
 export const APPS_AUDIT = "audit.apps"
+export const COMPUTE_AUDIT = "audit.compute"
 export const SESSION_JOURNAL = "audit.sessions"
 export const WINDOW_CONTROL_AUDIT = "audit.window-control"
 export const NAMED_FILE_NUDGE_AUDIT = "audit.named-file-nudges"
@@ -12,6 +13,7 @@ export type AuditRecord = Readonly<Record<string, unknown>>
 
 const FOLDERS: Readonly<Record<string, string>> = {
   [APPS_AUDIT]: "apps",
+  [COMPUTE_AUDIT]: "compute",
   [SESSION_JOURNAL]: "sessions",
   [WINDOW_CONTROL_AUDIT]: "window-control",
   [NAMED_FILE_NUDGE_AUDIT]: "named-file-nudges",
@@ -43,6 +45,7 @@ function rows(namespace: string, record: string): readonly RecordRow<AuditRecord
 export const auditRecords: RecordSourceFactory = (gateway) => ({
   records: [
     APPS_AUDIT,
+    COMPUTE_AUDIT,
     SESSION_JOURNAL,
     WINDOW_CONTROL_AUDIT,
     NAMED_FILE_NUDGE_AUDIT,

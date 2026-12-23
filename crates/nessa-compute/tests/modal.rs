@@ -57,14 +57,15 @@ fn world() -> World {
 }
 
 fn provider(node: &Path, folder: &Path) -> ModalProvider {
+    let env = vec![
+        ("SEEN".into(), folder.into()),
+        ("PATH".into(), "/usr/local/bin:/usr/bin:/bin".into()),
+        ("MODAL_SERVER_URL".into(), "http://127.0.0.1:1".into()),
+    ];
     ModalProvider::new(
         ModalConfig {
             node: node.to_owned(),
-            env: vec![
-                ("SEEN".into(), folder.into()),
-                ("PATH".into(), "/usr/local/bin:/usr/bin:/bin".into()),
-                ("MODAL_SERVER_URL".into(), "http://127.0.0.1:1".into()),
-            ],
+            env: Arc::new(move || env.clone()),
             folder: folder.join("compute"),
         },
         Arc::new(Keys),

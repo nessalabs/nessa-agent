@@ -46,14 +46,31 @@ private protocol that Modal may change at any time.
   read is shown as broken with its time already up, so it can be stopped and the
   sweep ends it.
 - **Every machine has a time limit.** Modal ends its machines itself. Lambda has
-  no such thing, so `stop_expired` ends them; the gateway has to call it
-  regularly before it offers Lambda to anyone. The sweep takes no turn: it names
-  exact machines, so a long start cannot hold it up.
+  no such thing, so the gateway's leader ends them with `stop_expired`, once a
+  minute. The sweep takes no turn: it names exact machines, so a long start
+  cannot hold it up. It needs a gateway that runs with its vault unlocked, and
+  `compute.accounts` says so (`endsMachinesItself` is false for Lambda).
 - **A group starts whole or not at all.** A failure stops what this start
   started. Machines that ran before it are kept.
 - **The record comes before the money, and never keeps a machine running.** A
   start that cannot be recorded does not start. A stop goes ahead even when the
   record fails, and then says so.
+
+- **Renting is the gateway manager's.** Every `compute.*` method asks Cedar for
+  `credential.manage`, as cloud boxes do: it is that person's key and money. No
+  method has a plugin right yet, so no plugin can call one.
+- **One account for each provider, in the vault.** An entry holds the key, and
+  for Lambda the SSH key Nessa made with it. Replacing an account is
+  disconnecting it first, and that is refused while it has machines, since
+  nothing would end them afterwards. When the provider refuses the saved key or
+  the account, Nessa can neither list nor end them, so the caller has to say
+  `leaveMachines`. A new key of the same account finds them again by their tags,
+  and is swept at once.
+- **A sweep that fails is told.** `compute.accounts` carries the last problem, and
+  the evidence has when it began and when it was over.
+- **A call goes on when its caller goes away.** The gateway runs each one to its
+  end, so a closed window leaves no half-started group. Asking again answers the
+  same group or job; only `compute.run` runs twice.
 
 ## Order
 
@@ -83,6 +100,11 @@ Lambda the next start or a stop finds both.
 | A job was made and does not run yet | a stop | the job never runs | `a-stop-before-the-job-runs-keeps-it-from-running` |
 | A machine restarted | a read or a stop of its old job | lost; a process that has its number now is left alone | `another-process-is-never-taken-for-the-job` |
 
+| A start runs | a disconnect | refused as in use | `an-account-is-not-taken-from-a-start` |
+| An account is saved | another connect | refused, the saved one stays | `a-key-is-saved-only-when-the-provider-takes-it` |
+| A connect ended at the provider | the record or the vault fails | nothing is saved | `an-account-that-cannot-be-recorded-or-saved-is-not-kept` |
+| The vault is locked, or Lambda does not answer | the sweep | nothing is ended, and the next minute looks again | `the-sweep-ends-machines-whose-time-is-up`, `the-sweep-goes-on-after-a-failure` |
+
 ## Requirements
 
 - **COMPUTE-001**: A start answers a whole group: every place filled, each machine tagged with its group, its place and the end of its time.
@@ -96,7 +118,7 @@ Lambda the next start or a stop finds both.
 - **COMPUTE-005**: The sweep ends the machines whose time is up and no others, and one group it cannot end does not hold up the rest. A time, size or shape that cannot be kept is refused before anything starts.
   Required scenarios: only-machines-whose-time-is-up-are-ended, one-group-that-cannot-be-ended-does-not-hold-the-others, a-long-start-does-not-hold-the-sweep, a-group-whose-time-is-up-is-not-answered, a-time-or-shape-that-cannot-be-kept-is-refused-first
 - **COMPUTE-006**: Every start, end and failure of a group, a command or a job is recorded with the provider, the group, the machines, the cause and who asked: a person, or Nessa itself for the sweep. Nothing starts unrecorded, and a group whose start could not be recorded as done is given back; an unrecorded stop still happens, and says so.
-  Required scenarios: nothing-starts-unrecorded-and-nothing-stays-up-for-a-record, a-stop-that-could-not-look-is-recorded, commands-and-jobs-are-recorded-with-who-asked
+  Required scenarios: nothing-starts-unrecorded-and-nothing-stays-up-for-a-record, a-stop-that-could-not-look-is-recorded, commands-and-jobs-are-recorded-with-who-asked, each-record-is-a-file-with-target-cause-and-initiator
 - **COMPUTE-007**: A job outlives the call that started it. Reading it says whether it runs, how it ended, and its output in bounded parts from any place.
   Required scenarios: a-job-outlives-the-call-and-tells-how-it-ended, output-is-read-in-bounded-parts
 - **COMPUTE-008**: A job name on a machine is one run. Starting it again answers that run, and another script under the name is refused. A script that did not arrive whole does not run.
@@ -117,6 +139,15 @@ Lambda the next start or a stop finds both.
   Required scenarios: every-failure-reads-as-what-a-retry-may-assume, the-shipped-client-runs-in-node-and-answers, a-gone-machine-is-stopped, modals-errors-have-kinds, the-shipped-client-is-this-source
 - **COMPUTE-016**: Lambda's client makes the calls Lambda documents for machines, images, SSH keys and filesystems, reads their answers, and names why a call was refused. A detail nobody needs, missing or odd, never hides a machine. An ID that could change the address of a call is not sent.
   Required scenarios: every-call-is-the-one-lambda-documents, every-refusal-has-its-reason, a-clear-no-is-a-no-whatever-the-status, what-nessa-can-do-without-never-hides-a-machine, an-odd-id-is-not-sent
+
+- **COMPUTE-017**: Connecting asks the provider first and saves the key in the vault only when it was taken and recorded. The client names each call and keeps why it was refused.
+  Required scenarios: a-key-is-saved-only-when-the-provider-takes-it, an-account-that-cannot-be-recorded-or-saved-is-not-kept, every-call-carries-its-params, a-refusal-keeps-its-code-and-reason
+- **COMPUTE-018**: An account is disconnected only when it has no machines and nothing is starting there, or when the provider refuses its key and the caller says to leave what may run there.
+  Required scenarios: an-account-with-machines-is-not-disconnected, a-key-the-provider-refuses-can-be-replaced, an-account-is-not-taken-from-a-start
+- **COMPUTE-019**: While the gateway runs unlocked, machines whose time is up are ended within about a minute at a provider that does not do it, and a failure is told and tried again.
+  Required scenarios: the-sweep-ends-machines-whose-time-is-up, the-sweep-goes-on-after-a-failure, a-provider-that-ends-machines-itself-is-not-swept, a-connected-account-is-swept-at-once
+- **COMPUTE-020**: Who manages the gateway can connect an account, rent a group, use it and give it back through `compute.*`; nobody else and no plugin can. A key is never answered or recorded, a refusal says why, and a call outlives its caller.
+  Required scenarios: only-who-manages-the-gateway-rents-machines, a-key-is-never-answered-and-odd-params-change-nothing, a-group-is-rented-used-and-given-back, a-refusal-says-why-and-a-start-outlives-its-caller, a-list-that-does-not-fit-says-so, an-unrecorded-end-keeps-what-a-retry-may-assume, a-group-is-rented-and-given-back
 
 ## Not known until a real account is used
 
@@ -142,14 +173,23 @@ live run, which costs money and needs Saurav's keys, has to check:
 - A job that moves a process into a session of its own keeps it from being found
   when the job is stopped. The time limit of the machine still ends it.
 
+- A Lambda machine whose time is up keeps running, and costing money, while the
+  gateway is off, asleep or locked. The next sweep ends it.
+- A machine that appears at Lambda only after a start failed and its account was
+  disconnected is found when that account is connected again, not before.
+- Disconnecting leaves the SSH key named `nessa-…` in the Lambda account.
+- One call carries 24 KiB of input and answers 24 KiB of output, since a frame
+  holds 64 KiB. Larger files are fetched by the machine itself.
+
 ## Plan
 
 - [x] `pieces` Groups, commands, jobs and the audit events (`crates/nessa-compute`).
 - [x] `modal` The bundled client (`packages/modal-client`) and its adapter.
 - [x] `lambda` The API client (`crates/nessa-lambda-client`) and the SSH adapter.
-- [ ] `gateway` The keys in the vault, the gateway methods with their Cedar
-  actions, the record of an account being connected, the sweep, and the evaluation check of a conversation or person that
-  uses them. Until this lands nothing in Nessa calls the crate.
+- [x] `gateway` The keys in the vault, the `compute.*` methods, the record of an
+  account being connected, and the sweep (`crates/nessa-gateway/src/compute`).
+- [ ] `settings` Rows in Settings to connect the two accounts.
+- [ ] `plugins` A plugin right, so Experiments can rent for its own project.
 - [ ] `live` The first run on real accounts, with Saurav's go-ahead.
 
 ## Verification
@@ -160,5 +200,10 @@ live run, which costs money and needs Saurav's keys, has to check:
   scripts in a real shell.
 - `crates/nessa-compute/tests/fixtures/modal-calls.json` is what the gateway and
   the Modal client say to each other; both sides are tested against it.
+- `cargo test -p nessa-gateway --lib compute`: accounts, the sweep and every
+  method over a provider in memory.
+- `verification/eval/desktop/stories/compute-rent-and-return.ts`: a running
+  gateway with an encrypted vault, against an HTTP stand-in for Lambda named by
+  `NESSA_COMPUTE_LAMBDA_API`.
 - `vitest run packages/modal-client`: Modal's real client over a stand-in for
   its server, and that the embedded file is what the source builds.
