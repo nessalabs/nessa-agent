@@ -47,6 +47,14 @@ answered_by_areas! {
     GroupDelete
     GroupAddMember
     GroupRemoveMember
+    ConversationRename
+    ConversationArchive
+    ConversationUnarchive
+    ConversationDelete
+    ConversationPermissionRules
+    ConversationRevokePermissionRule
+    ReplyStyleRead
+    ReplyStyleSet
 }
 
 pub(super) use answered_by_an_area;

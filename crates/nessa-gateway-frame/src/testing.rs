@@ -27,7 +27,7 @@ const NOW: u64 = 100;
 const GATEWAY: &str = "gateway";
 
 pub fn person(principal: &str, organization: &str) -> AuthenticatedSession {
-    let standing = SignedIn(snapshot(principal, organization));
+    let standing = SignedIn(standing(principal, organization, MembershipRole::Admin));
     AuthenticateSession {
         policy: &CedarPolicyEvaluator::new().expect("the shipped policies load"),
         verifier: &standing,
@@ -43,11 +43,15 @@ pub fn person(principal: &str, organization: &str) -> AuthenticatedSession {
     .expect("the person may sign in")
 }
 
-pub fn owner(session: AuthenticatedSession) -> Caller {
-    Caller::new(session, AdmittedAs::Owner)
+pub fn admitted(session: AuthenticatedSession, admitted_as: AdmittedAs) -> Caller {
+    Caller::new(session, admitted_as, "frame".to_owned())
 }
 
-fn snapshot(principal: &str, organization: &str) -> AccessSnapshot {
+pub fn owner(session: AuthenticatedSession) -> Caller {
+    Caller::new(session, AdmittedAs::Owner, "frame".to_owned())
+}
+
+pub fn standing(principal: &str, organization: &str, role: MembershipRole) -> AccessSnapshot {
     let principal = PrincipalId::new(principal).expect("a principal id");
     let organization = OrganizationId::new(organization).expect("an organization id");
     let credential = Credential::new(
@@ -76,7 +80,7 @@ fn snapshot(principal: &str, organization: &str) -> AccessSnapshot {
                 .expect("a membership id"),
             principal,
             organization,
-            MembershipRole::Admin,
+            role,
             MembershipStatus::Active,
         ),
         credential,

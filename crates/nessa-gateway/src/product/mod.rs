@@ -27,7 +27,12 @@
 //! `shared_chat` reads a peer cache into `conversation.list` and
 //! `conversation.read` for the owner's own surface. The cache stays its own
 //! database. A write on that chat is refused here; the grantor is not called.
+//!
+//! `chat_access` answers, for a handler in an area's crate, whether a caller
+//! may change a chat and who the change is made as. `acting` says who a
+//! command works as when it came through a grant or a share.
 
+mod acting;
 mod admission;
 pub(crate) mod agents_describe;
 pub mod agents_listing;
@@ -66,6 +71,7 @@ mod webhook_reset;
 pub mod wire;
 mod workspace;
 
+pub use chat_access::ChatAccess;
 pub(crate) use following::MOST_ANSWERS_WAITING;
 pub use guest::follow_guests;
 pub use guest_bridge_route::serve_bridge;
@@ -84,6 +90,7 @@ mod boat;
 mod budgets;
 mod changes;
 mod channel;
+mod chat_access;
 mod cloud;
 mod cloud_account;
 mod cloud_aws;
@@ -131,7 +138,6 @@ mod pairing;
 mod pairing_waiting;
 mod peers;
 pub mod preview;
-mod reply_style;
 mod share_offers;
 mod shares;
 mod terminal;

@@ -21460,6 +21460,7 @@
       "properties": {
         "channelId": {
           "type": "string",
+          "x-refuses-null": true,
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
@@ -21480,6 +21481,7 @@
       "properties": {
         "channelId": {
           "type": "string",
+          "x-refuses-null": true,
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
@@ -21495,6 +21497,7 @@
         },
         "text": {
           "type": "string",
+          "x-refuses-null": true,
           "minLength": 1,
           "maxLength": 4096,
           "x-utf8MaxBytes": 4096,

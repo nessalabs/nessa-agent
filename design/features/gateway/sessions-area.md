@@ -11,9 +11,10 @@ of [#2634](https://github.com/nessalabs/nessa-agent/issues/2634), piece P.
 Today every chat method is one arm of one function in nessa-gateway that calls
 one service with everything on it. An edit there recompiles 233,000 lines, and
 no arm can be tested without a gateway and that service. After this, a chat
-method is a typed handler in `nessa-gateway-sessions` that knows two small
-traits: a door that says whether the caller may touch the chat, and what to do
-with it. Its tests need no gateway, disk or network.
+method is a typed handler in `nessa-gateway-sessions` that knows small traits of
+its own: a door that says whether the caller may touch the chat, and what to do
+with it. A handler's tests need no gateway, disk or network; the shared tests
+use a temporary folder where the real store needs one.
 
 ## Observations and assumptions
 
@@ -34,14 +35,13 @@ with it. Its tests need no gateway, disk or network.
   own check first and calls any later one unknown.
 - The answer's `applied` says whether this request changed something. The
   refusal's `applied` says whether a failed one may have. They are two facts.
-- Nothing here is reached by a person yet. The gateway keeps answering these
-  methods itself until this area is set up in its place, and the real door
-  arrives with that change.
+- A person's own app reaches these methods. An installed app, a guest and a
+  visitor from another gateway are refused all eight before any handler.
 
 ## Requirements
 
 - **SESSAREA-001**: A change to a chat asks the door once, for this caller, chat and request, before anything is tried, and is done as the person the door names. It says what to ask of the policy when the chat is already deleted: a deletion may finish erasing it, any other change is asked as usual and refused. A door that stays shut is told as it says, nothing is tried, and the refusal says that nothing happened.
-  Required scenarios: asked-once, shut, works-as-the-person-the-door-names
+  Required scenarios: asked-once, shut, a-door-tells-why, works-as-the-person-the-door-names
 - **SESSAREA-002**: A chat id that is none is refused before the door. Anything else wrong with the request is told only to someone the door let in.
   Required scenarios: bad-id, bad-title
 - **SESSAREA-003**: A failed change says that nothing happened only when it was refused before its first write. A write that did not answer, a deletion left unfinished and work that broke are unknown.
@@ -50,30 +50,68 @@ with it. Its tests need no gateway, disk or network.
   Required scenarios: contract-on-the-stand-in, contract-on-the-service
 - **SESSAREA-005**: A deletion keeps the chat's files unless the request says to delete them.
   Required scenarios: not-said-or-said-no, said-yes
+- **SESSAREA-006**: Reply styles do the same through the stand-in and through the conversation service: nothing chosen is plain, a channel follows the person's own level until it chooses, a choice is kept once under who made it, and a channel that isn't theirs is not found.
+  Required scenarios: contract-on-the-stand-in, contract-on-the-service
+- **SESSAREA-007**: A reply style is answered as it is kept: the person's own choice for each role, the channel's when one is named, and the one that counts.
+  Required scenarios: each-choice-is-answered-as-it-is-kept, a-channel-shows-both-levels
+- **SESSAREA-008**: A change to reply styles is recorded under the person connected, their credential and this request.
+  Required scenarios: a-change-names-the-person-and-the-request
+- **SESSAREA-009**: A reply style request that makes no sense, or names a channel that isn't theirs, changes nothing and says so. One whose answer is lost is unknown.
+  Required scenarios: a-request-that-makes-no-sense-changes-nothing, a-channel-not-found, null-is-refused, lost-answer
+- **SESSAREA-010**: Remembered permission answers are listed and revoked only for someone whose membership, read for this request, makes them an owner here. A sign-in that is over and a membership that can't be read are refused before the rules are asked. A member is refused by the policy, which the rules ask first. Each refusal says that nothing happened.
+  Required scenarios: owner-lists-and-revokes, member, sign-in-over, membership-unread
+- **SESSAREA-011**: A revoked rule is gone once, and the revocation is recorded under the person connected, their credential and this request. One whose answer is lost is unknown, and a request id that can't be recorded changes nothing.
+  Required scenarios: revoked-once, lost-answer, bad-request-id
+- **SESSAREA-012**: A gateway that runs no conversations answers each of these methods with the code it has for that, and nothing is tried.
+  Required scenarios: no-chats, no-reply-styles, no-permission-rules
+- **SESSAREA-013**: Every cause behind a refusal by the conversation service is in the log beside its method and code, because the answer has room for one.
+  Required scenarios: causes-are-logged
+- **SESSAREA-014**: Through a running gateway, a person's app names, archives and deletes a chat, remembers an answer, lists and revokes it, and chooses a reply style, each answered as before.
+  Required scenarios: a-chat-from-name-to-deletion
+
+- **SESSAREA-015**: A deletion is answered with its own result for as long as one may take, which is longer than other methods get, because the chat's agent is stopped and asked to delete its session first.
+  Required scenarios: the-longest-deletion, a-deletion-without-end
 
 ## Plan
 
-- `door.rs`: `ChatDoor`. It answers `Opened`, the chat and who acts on it. Each
-  port of the area takes an `Opened` and nothing else about the caller, so
-  skipping the door means making one up by hand. The tests hold that it is asked.
+- `area.rs`: `SessionsArea` puts the area together, for the server and for the
+  gateway's own tests. Each brings only its door.
+- `door.rs`: `ChatDoor`. It answers `Opened`, the chat and who acts on it. A
+  port that touches a chat takes an `Opened` and nothing else about the caller,
+  so skipping the door means making one up by hand. The tests hold that it is asked.
 - `upkeep`: `ChatUpkeep` (rename, archive, delete), `UpkeepArea` with its
   handlers. Further groups follow the same shape: creating, sending, reviewing,
   sharing, moving, ending, reading, tools.
 - `conversation_service`: the only folder that knows `ConversationService`. One
   public method of the service per call, and what a refusal of it means.
-- `contract_tests.rs` and `stand_ins`, behind `contract-tests`, as in
+- `reply_styles`: `ReplyStyleChoices` (read, choose) and its two handlers. They
+  touch no chat, so they ask no door. Cedar still decides about a channel inside
+  the service.
+- `permission_rules`: `KeptRules` (list, revoke) and its two handlers. The
+  membership read for the request says whether the policy is asked about an owner
+  or a member (`RulePrincipal::current`, which answering a review uses too).
+- `contract_tests` and `stand_ins`, behind `contract-tests`, as in
   [shared port tests](../../../docs/design/port-tests.md).
 - One call is one question to the door and one to the port, O(1) here.
 
-Left for the change that sets the area up: the real door with the shared test it
-must pass (a live chat is asked for as `Act` whatever the handler named, a
-deleted one as what it named), the end of the four old arms in the gateway with its tests run on this
-path, a conversation run that uses the four methods, and the log of every cause
-behind a refusal, which the gateway writes today. The adapter writes that log,
-because only it sees the service's error.
+- The real door is `product/chat_access.rs` in nessa-gateway. These methods are
+  the owner's, so it refuses whoever came in through a grant or a share. The
+  first method a share may use brings that part with it. A live chat is
+  asked for as `Act` whatever the handler named, a deleted one as what it named.
+  `composition/areas.rs` in nessa-server puts the area together. A gateway
+  without conversations gets the same area over `NoConversations`.
+- The other chat methods are still arms of `product/conversation.rs`. They move
+  here group by group.
 
-One order differs from today: a gateway without conversations will refuse a
-malformed chat id as a bad request, before it says that it has none.
+## What changes for a person
+
+- A gateway without conversations refuses a malformed request as such, before it
+  says that it has none.
+- What the way in changes for every method is in
+  [its own list](gateway-call.md#what-changes-for-a-person).
+- Everything else answers as before, with the same codes. A reply style sent
+  with `channelId` or `text` as null is still refused, now by the params
+  themselves (`x-refuses-null` in the schema).
 
 ## Checks
 
@@ -82,6 +120,13 @@ malformed chat id as a bad request, before it says that it has none.
 | SESSAREA-001, 002, 005 | `crates/nessa-gateway-sessions/tests/upkeep.rs`, tests named `spec_sessarea_<number>_<scenario>` |
 | SESSAREA-003 | the same file for the handlers, `tests/upkeep_contract.rs` and `src/conversation_service/upkeep.rs` for the service |
 | SESSAREA-004 | `tests/upkeep_contract.rs` |
+| SESSAREA-006 | `tests/reply_styles_contract.rs` |
+| SESSAREA-007 to 009 | `tests/reply_styles.rs` |
+| SESSAREA-010, 011 | `tests/permission_rules.rs` |
+| SESSAREA-012 | `tests/upkeep.rs`, `tests/reply_styles.rs`, `tests/permission_rules.rs` |
+| SESSAREA-013 | `tests/upkeep_contract.rs` |
+| SESSAREA-015 | `tests/deletion_deadline.rs`, against `protocol/defaults/agent-startup-budgets.json` |
+| SESSAREA-014 | `verification/eval/turns/stories/sessarea-a-chat-from-name-to-deletion.ts` |
 
 ## Adversarial review
 
@@ -90,3 +135,5 @@ An authority review and an adversarial review, 2026-12-23, found no case where
 is not answered had no test, that no test showed work being done as the person
 the door names, a second word for an action the policy already names, and two
 sentences here that claimed too much. All are fixed.
+
+Before the area was connected, an authority review and an adversarial review of the whole change found that a deletion was cut off after two minutes although one may take almost four, that a gateway without conversations called a refused reply style unknown, that the gateway's tests put the area together with their own copy of the server's code, that who counts as an owner was decided in two places, and that no test held the refusal for another gateway's copy. All are fixed, and each has a test.

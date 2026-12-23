@@ -1246,6 +1246,7 @@ async fn run_authenticated<S>(socket: S, state: ProductRouteState, session: Auth
 where
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
 {
+    let state = super::chat_access::tests::with_sessions_area(&state);
     let journal = SocketJournal::enter(&state, SessionKind::Person, session.clone())
         .await
         .map(Arc::new)
@@ -2724,7 +2725,7 @@ pub(super) async fn dispatch(
     frame: RequestFrame,
 ) -> OutgoingMessage {
     dispatch_on(
-        state,
+        &super::chat_access::tests::with_sessions_area(state),
         session,
         Admitted::unmetered(Request::decode(frame)),
         Places::default(),
@@ -3654,9 +3655,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ConversationAnswerQuestion
         | ProductMethod::ConversationCancel
         | ProductMethod::ConversationClose
-        | ProductMethod::ConversationArchive
-        | ProductMethod::ConversationUnarchive
-        | ProductMethod::ConversationRename
         | ProductMethod::ConversationDecisions
         | ProductMethod::DecisionHelperSettings
         | ProductMethod::ConversationPauseAutoPick
@@ -3669,7 +3667,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::DecisionForgetNote
         | ProductMethod::ProjectRules
         | ProductMethod::RuleChange
-        | ProductMethod::ConversationDelete
         | ProductMethod::ConversationReorder
         | ProductMethod::ConversationSetApprovalMode
         | ProductMethod::ConversationSetUsageLimitAutoContinue
@@ -3680,8 +3677,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ConversationSubscribe
         | ProductMethod::ConversationSubscribeList
         | ProductMethod::ConversationUnsubscribe
-        | ProductMethod::ConversationPermissionRules
-        | ProductMethod::ConversationRevokePermissionRule
         | ProductMethod::ConversationSubscribeEvents
         | ProductMethod::ConversationReadEarlier
         | ProductMethod::ConversationWhoami
@@ -4033,9 +4028,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::IssueSync
         | ProductMethod::IssueReadGithub => {
             Box::pin(async move { super::issues::dispatch(state, session, frame).await })
-        }
-        ProductMethod::ReplyStyleRead | ProductMethod::ReplyStyleSet => {
-            Box::pin(async move { super::reply_style::dispatch(state, session, frame).await })
         }
         ProductMethod::CredentialIssue => Box::pin(async move {
             let Some(admin) = state.accounts.admin.as_ref() else {
