@@ -655,7 +655,6 @@ async fn dispatch(
             });
             super::terminal::dispatch(state, app, frame, link.as_ref()).await
         }
-        AppRightGroup::Voice => super::voice::dispatch(state, app, frame).await,
         AppRightGroup::Workspace if method == ProductMethod::ReferenceOpen => {
             super::app_references::open(state, session, frame).await
         }
@@ -667,7 +666,9 @@ async fn dispatch(
             let person = session.binding().person();
             super::workspace::control(state, app, Some(person), frame).await
         }
-        AppRightGroup::Records | AppRightGroup::Sharing => nothing_done(&frame.id, "forbidden"),
+        AppRightGroup::Records | AppRightGroup::Sharing | AppRightGroup::Voice => {
+            nothing_done(&frame.id, "forbidden")
+        }
         AppRightGroup::Issues => match own_project {
             Some(project) => {
                 super::issues::dispatch_for_app(state, session, journal, project, frame).await
@@ -682,16 +683,6 @@ async fn dispatch(
             | ProductMethod::ChangesFile
             | ProductMethod::ChangesGuideRead
             | ProductMethod::ChangesGuideSet => super::changes::dispatch(state, app, frame).await,
-            ProductMethod::ProjectRules => {
-                super::conversation::dispatch_from(
-                    state,
-                    app,
-                    frame,
-                    Initiation::owner(),
-                    Some(client),
-                )
-                .await
-            }
             _ => super::channel::dispatch(state, app, frame).await,
         },
         AppRightGroup::Usage if method == ProductMethod::UsageSummary => {

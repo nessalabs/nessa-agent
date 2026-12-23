@@ -1,7 +1,5 @@
 //! A confirmed model effect survives the real application-to-product boundary.
-use super::{
-    switch_result, wire_view, ConversationModelChangeEffect, ProductRouteState, WithoutListing,
-};
+use super::{wire_view, ProductRouteState, WithoutListing};
 use crate::conversation::application::{
     ConversationError, ConversationFuture, PlanToken, PreferenceReading, RecordedPreference,
     ScheduleActor, ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
@@ -28,6 +26,7 @@ use nessa_projection::{
 use nessa_protocol::clock::Clock as UptimeClock;
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::view::ConversationModelChangeEffect;
 use nessa_session_view::view::{
     ConversationCapabilities, ConversationMessage, ConversationMessageStatus,
     ConversationModelChangeStatus, ConversationModelChangeView, ConversationReviewKind,
@@ -827,37 +826,14 @@ impl ScheduledMessageStore for ScheduleReads {
     }
 }
 
-#[test]
-fn spec_model_070_switch_agent_result_applied_and_not_applied() {
-    for (mode, expected) in [
-        (None, json!({"requestId":"switch","applied":false})),
-        (
-            Some(ConversationApprovalMode::Ask),
-            json!({"requestId":"switch","applied":true,"approvalMode":"ask"}),
-        ),
-        (
-            Some(ConversationApprovalMode::Auto),
-            json!({"requestId":"switch","applied":true,"approvalMode":"auto"}),
-        ),
-        (
-            Some(ConversationApprovalMode::Full),
-            json!({"requestId":"switch","applied":true,"approvalMode":"full"}),
-        ),
-    ] {
-        assert_eq!(
-            serde_json::to_value(switch_result("switch".into(), mode)).unwrap(),
-            expected
-        );
-    }
-}
-
 #[tokio::test]
 async fn spec_model_070_selection_changed_send_steer_set_model() {
     use super::{
         conversation_id, error_code, submitted_message, ConversationCaller, ConversationSendParams,
-        ConversationSetModelParams, RequestedConversation, SubmissionMode,
+        RequestedConversation, SubmissionMode,
     };
     use nessa_auth::domain::PrincipalId;
+    use nessa_contract_sessions::shapes::ConversationSetModelParams;
 
     let (service, provider, _, _, _) = mode_fixture();
     let chat = "11111111-1111-4111-8111-111111111111";

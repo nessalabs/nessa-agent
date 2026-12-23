@@ -1,8 +1,8 @@
 use serde_json::{json, Value};
 
 use super::domain::{INSTRUCTIONS, TOOLS};
-use crate::conversation::application::DecisionForCall;
 use nessa_contract_sessions::shapes::VoiceToolName;
+use nessa_conversation::application::DecisionForCall;
 use nessa_session_view::view::AskUndo;
 
 #[derive(Debug, Clone, PartialEq)]

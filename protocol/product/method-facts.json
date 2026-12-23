@@ -51,10 +51,45 @@
       "shape": "ConversationAgentExit",
       "always": false
     },
-    "capabilities_refused": {
+    "DeviceGrantErrorCode.capabilities_refused": {
       "shape": "ConversationCapabilitiesRefusedDetails",
       "always": true
     }
+  },
+  "errorGroups": {
+    "reachingAChat": [
+      "conversations_not_configured",
+      "conversation_not_found",
+      "conversation_deleted",
+      "capabilities_refused",
+      "conversation_state_unreadable",
+      "conversation_storage_unavailable",
+      "deferred_source_unavailable",
+      "deferred_source_changed"
+    ],
+    "openingAChat": [
+      "conversation_capacity",
+      "conversation_closed",
+      "conversation_configuration_changed",
+      "audit_unavailable",
+      "context_not_restored",
+      "agent_not_configured",
+      "agent_unsupported",
+      "agent_unavailable",
+      "agent_sign_in_required",
+      "agent_startup_deadline",
+      "agent_exited",
+      "agent_operation_failed",
+      "sandbox_unavailable",
+      "environment_not_configured",
+      "environment_unavailable",
+      "model_unavailable",
+      "model_not_offered_by_provider",
+      "approval_mode_unavailable",
+      "approval_mode_uncertain",
+      "approval_request_conflict",
+      "model_change_uncertain"
+    ]
   },
   "methods": {
     "session.authenticate": {
@@ -348,7 +383,16 @@
     },
     "conversation.remove": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        {
+          "group": "openingAChat"
+        }
+      ],
+      "answeredWithin": "workspaceStart"
     },
     "conversation.stop": {
       "changes": true,
@@ -391,7 +435,17 @@
     },
     "conversation.close": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        {
+          "group": "openingAChat"
+        },
+        "attachment_cleanup_unavailable"
+      ],
+      "answeredWithin": "workspaceStart"
     },
     "conversation.archive": {
       "changes": true,
@@ -462,7 +516,17 @@
     },
     "conversation.reorder": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        {
+          "group": "openingAChat"
+        },
+        "submission_unresolved"
+      ],
+      "answeredWithin": "workspaceStart"
     },
     "artifact.read": {
       "changes": false,
@@ -729,7 +793,19 @@
     },
     "conversation.setApprovalMode": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        {
+          "group": "openingAChat"
+        },
+        "approval_mode_not_applied",
+        "model_change_not_applied"
+      ],
+      "answeredWithin": "workspaceStart",
+      "anyErrorDetails": "ConversationPermissionAnswerErrorDetails"
     },
     "conversation.setUsageLimitAutoContinue": {
       "changes": true,
@@ -1533,15 +1609,51 @@
     },
     "conversation.setModel": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        {
+          "group": "openingAChat"
+        },
+        "selection_changed",
+        "model_change_not_applied",
+        "turn_running",
+        "profile_not_usable"
+      ],
+      "anyErrorDetails": "ConversationSelectionErrorDetails",
+      "answeredWithin": "workspaceStart"
     },
     "conversation.switchAgent": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        {
+          "group": "openingAChat"
+        },
+        "model_change_not_applied",
+        "turn_running",
+        "profile_not_usable"
+      ],
+      "anyErrorDetails": "ConversationSelectionErrorDetails",
+      "answeredWithin": "workspaceStart"
     },
     "conversation.startFresh": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        {
+          "group": "openingAChat"
+        }
+      ],
+      "answeredWithin": "workspaceStart"
     },
     "conversation.fork": {
       "changes": true,
@@ -1729,36 +1841,82 @@
     },
     "conversation.resetSandbox": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        "agent_unsupported",
+        "sandbox_reset_denied",
+        "environment_not_configured",
+        "turn_running",
+        "conversation_configuration_changed"
+      ],
+      "answeredWithin": "workspaceStart"
     },
     "voice.status": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["voice_not_configured", "vault_locked", "voice_storage_unavailable"]
     },
     "voice.saveKey": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "voice_not_configured",
+        "vault_locked",
+        "voice_storage_unavailable",
+        "voice_audit_unavailable"
+      ]
     },
     "voice.forgetKey": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "voice_not_configured",
+        "vault_locked",
+        "voice_storage_unavailable",
+        "voice_audit_unavailable"
+      ]
     },
     "voice.startCall": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "voice_not_configured",
+        "conversations_not_configured",
+        "conversation_not_found",
+        "conversation_deleted",
+        "vault_locked",
+        "voice_key_missing",
+        "voice_key_rejected",
+        "voice_unreachable",
+        "voice_storage_unavailable",
+        "voice_audit_unavailable"
+      ]
     },
     "voice.read": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        "voice_not_configured",
+        "voice_grant_unknown",
+        "conversation_not_found",
+        "conversation_deleted",
+        "decision_not_waiting",
+        "voice_audit_unavailable"
+      ]
     },
     "voice.renewCall": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": ["voice_not_configured", "voice_grant_unknown"]
     },
     "voice.endCall": {
       "changes": true,
       "repeat": "safe",
-      "ends": "grantId"
+      "ends": "grantId",
+      "errors": ["voice_not_configured", "voice_grant_unknown", "voice_audit_unavailable"]
     },
     "terminal.open": {
       "changes": true,

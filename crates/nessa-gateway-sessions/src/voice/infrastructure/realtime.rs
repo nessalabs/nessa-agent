@@ -1,10 +1,3 @@
-//! Minting realtime calls over HTTPS: OpenAI's client secrets, or the same
-//! request to a scripted provider on this machine named by
-//! `NESSA_VOICE_REALTIME` (the stress check's fake).
-//!
-//! What an answer means is [`grant`]'s, a pure function tested on OpenAI's
-//! documented shape; the client only carries bytes. A redirect is a status,
-//! never followed. The key goes only in the request's Authorization header.
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -19,31 +12,24 @@ use crate::voice::domain::{
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const CALL_TIMEOUT: Duration = Duration::from_secs(20);
-/// A client secret answer echoes the session: a few kilobytes.
 const BODY_LIMIT: usize = 262_144;
-/// The longest secret the wire carries (`VoiceCall.clientSecret`).
 const MAX_SECRET_BYTES: usize = 4096;
 const MAX_URL_BYTES: usize = 2048;
 
-/// Where calls are minted and connected.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RealtimeEndpoint {
-    /// Scheme and host the client-secret request goes to, with no trailing `/`.
     api_base: String,
     transport: CallTransport,
     call_url: String,
 }
 
-/// Why a provider file was not used.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EndpointProblem {
     Unreadable,
-    /// An address that is not this machine's loopback.
     NotAllowed(String),
 }
 
 impl RealtimeEndpoint {
-    /// OpenAI's realtime calls over WebRTC.
     pub fn openai() -> Self {
         Self {
             api_base: "https://api.openai.com".into(),
@@ -52,9 +38,6 @@ impl RealtimeEndpoint {
         }
     }
 
-    /// A provider file: `{"apiBase", "transport", "callUrl"}`, both addresses
-    /// on this machine's loopback, so the file can point a gateway at a fake
-    /// and nowhere else.
     pub fn parse(bytes: &[u8]) -> Result<Self, EndpointProblem> {
         let value: Value =
             serde_json::from_slice(bytes).map_err(|_| EndpointProblem::Unreadable)?;
@@ -86,10 +69,6 @@ impl RealtimeEndpoint {
     }
 }
 
-/// A provider file points only at this machine, by its loopback address:
-/// the saved key goes to `apiBase` as a bearer token, so whatever can set
-/// the gateway's environment must not be able to send it anywhere else.
-/// OpenAI itself is [`RealtimeEndpoint::openai`], never a file.
 fn allowed(address: &str) -> bool {
     let Ok(url) = url::Url::parse(address) else {
         return false;
@@ -151,8 +130,6 @@ impl RealtimeProvider for RealtimeHttps {
     }
 }
 
-/// The client-secret request every call is minted with: the coordinator's
-/// instructions, its two tools, tidied transcription, and the voice.
 pub fn client_secret_request(setup: &CallSetup) -> Value {
     let tools: Vec<Value> = setup
         .tools
@@ -185,8 +162,6 @@ pub fn client_secret_request(setup: &CallSetup) -> Value {
     })
 }
 
-/// What one client-secret answer means: a secret with when it expires, the
-/// key refused (401, 403), or nothing usable.
 pub fn grant(
     endpoint: &RealtimeEndpoint,
     status: u16,

@@ -1879,7 +1879,7 @@ pub struct ConversationReceiptResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<ConversationCommandOutcome>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationSelectionErrorDetails {
     pub selection_outcome: ConversationSelectionOutcome,
@@ -1914,7 +1914,7 @@ impl ConversationPermissionSelectionState {
         }
     }
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationPermissionAnswerErrorDetails {
     pub selection_state: ConversationPermissionSelectionState,
@@ -3445,6 +3445,11 @@ impl VoiceErrorCode {
             Self::DecisionNotWaiting => "decision_not_waiting",
             Self::VoiceGrantUnknown => "voice_grant_unknown",
         }
+    }
+}
+impl nessa_product_values::ErrorCode for VoiceErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]

@@ -1,7 +1,9 @@
 #![allow(clippy::enum_variant_names)]
 use std::time::Duration;
 
-use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane, TimeLimit, UnlistedCode};
+use nessa_product_values::{
+    ErrorCode, Method, NoParams, ProductLane, ReadBack, TimeLimit, UnlistedCode,
+};
 use serde_json::{json, Value};
 
 use crate::shapes;
@@ -248,11 +250,11 @@ impl ErrorCode for ArtifactOpenedError {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArtifactReviseError {
     ArtifactNotFound,
     ConversationNotFound,
-    CapabilitiesRefused(nessa_product_values::shapes::ConversationCapabilitiesRefusedDetails),
+    CapabilitiesRefused,
     Quota,
     IdempotencyConflict,
     StaleVersion,
@@ -263,10 +265,10 @@ pub enum ArtifactReviseError {
 }
 impl ErrorCode for ArtifactReviseError {
     fn code(&self) -> &'static str {
-        match self {
+        match *self {
             Self::ArtifactNotFound => "artifact_not_found",
             Self::ConversationNotFound => "conversation_not_found",
-            Self::CapabilitiesRefused(_) => "capabilities_refused",
+            Self::CapabilitiesRefused => "capabilities_refused",
             Self::Quota => "quota",
             Self::IdempotencyConflict => "idempotency_conflict",
             Self::StaleVersion => "stale_version",
@@ -274,12 +276,6 @@ impl ErrorCode for ArtifactReviseError {
             Self::NotADocument => "not_a_document",
             Self::VersionCap => "version_cap",
             Self::AttachmentNotFound => "attachment_not_found",
-        }
-    }
-    fn details(&self) -> Option<Value> {
-        match self {
-            Self::CapabilitiesRefused(details) => Some(json!(details)),
-            _ => None,
         }
     }
 }
@@ -369,6 +365,52 @@ impl ErrorCode for ArtifactSaveError {
     fn details(&self) -> Option<Value> {
         match self {
             Self::AgentExited(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for ArtifactSaveError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "conversation_deleted" => Some(Self::ConversationDeleted),
+            "conversation_storage_unavailable" => Some(Self::ConversationStorageUnavailable),
+            "conversation_state_unreadable" => Some(Self::ConversationStateUnreadable),
+            "conversation_configuration_changed" => Some(Self::ConversationConfigurationChanged),
+            "conversation_capacity" => Some(Self::ConversationCapacity),
+            "conversation_closed" => Some(Self::ConversationClosed),
+            "audit_unavailable" => Some(Self::AuditUnavailable),
+            "approval_mode_uncertain" => Some(Self::ApprovalModeUncertain),
+            "approval_request_conflict" => Some(Self::ApprovalRequestConflict),
+            "agent_unsupported" => Some(Self::AgentUnsupported),
+            "agent_not_configured" => Some(Self::AgentNotConfigured),
+            "agent_unavailable" => Some(Self::AgentUnavailable),
+            "agent_operation_failed" => Some(Self::AgentOperationFailed),
+            "agent_startup_deadline" => Some(Self::AgentStartupDeadline),
+            "agent_sign_in_required" => Some(Self::AgentSignInRequired),
+            "agent_exited" => Some(Self::AgentExited(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "model_unavailable" => Some(Self::ModelUnavailable),
+            "model_not_offered_by_provider" => Some(Self::ModelNotOfferedByProvider),
+            "approval_mode_unavailable" => Some(Self::ApprovalModeUnavailable),
+            "sandbox_unavailable" => Some(Self::SandboxUnavailable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            "environment_not_configured" => Some(Self::EnvironmentNotConfigured),
+            "environment_unavailable" => Some(Self::EnvironmentUnavailable),
+            "channel_not_found" => Some(Self::ChannelNotFound),
+            "owner_required" => Some(Self::OwnerRequired),
+            "method_unavailable" => Some(Self::MethodUnavailable),
+            "app_limit_reached" => Some(Self::AppLimitReached),
+            "revoked" => Some(Self::Revoked),
+            "submission_conflict" => Some(Self::SubmissionConflict),
+            "submission_unresolved" => Some(Self::SubmissionUnresolved),
+            "idempotency_conflict" => Some(Self::IdempotencyConflict),
+            "replace_required" => Some(Self::ReplaceRequired),
+            "version_cap" => Some(Self::VersionCap),
+            "quota" => Some(Self::Quota),
+            "outputs_full" => Some(Self::OutputsFull),
             _ => None,
         }
     }
@@ -478,11 +520,11 @@ impl ErrorCode for ArtifactRepliesError {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArtifactCommentError {
     ArtifactNotFound,
     ConversationNotFound,
-    CapabilitiesRefused(nessa_product_values::shapes::ConversationCapabilitiesRefusedDetails),
+    CapabilitiesRefused,
     CommentTargetGone,
     Quota,
     RateLimited,
@@ -490,29 +532,23 @@ pub enum ArtifactCommentError {
 }
 impl ErrorCode for ArtifactCommentError {
     fn code(&self) -> &'static str {
-        match self {
+        match *self {
             Self::ArtifactNotFound => "artifact_not_found",
             Self::ConversationNotFound => "conversation_not_found",
-            Self::CapabilitiesRefused(_) => "capabilities_refused",
+            Self::CapabilitiesRefused => "capabilities_refused",
             Self::CommentTargetGone => "comment_target_gone",
             Self::Quota => "quota",
             Self::RateLimited => "rate_limited",
             Self::IdempotencyConflict => "idempotency_conflict",
         }
     }
-    fn details(&self) -> Option<Value> {
-        match self {
-            Self::CapabilitiesRefused(details) => Some(json!(details)),
-            _ => None,
-        }
-    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArtifactReplyError {
     ArtifactNotFound,
     ConversationNotFound,
-    CapabilitiesRefused(nessa_product_values::shapes::ConversationCapabilitiesRefusedDetails),
+    CapabilitiesRefused,
     CommentTargetGone,
     Quota,
     RateLimited,
@@ -520,48 +556,36 @@ pub enum ArtifactReplyError {
 }
 impl ErrorCode for ArtifactReplyError {
     fn code(&self) -> &'static str {
-        match self {
+        match *self {
             Self::ArtifactNotFound => "artifact_not_found",
             Self::ConversationNotFound => "conversation_not_found",
-            Self::CapabilitiesRefused(_) => "capabilities_refused",
+            Self::CapabilitiesRefused => "capabilities_refused",
             Self::CommentTargetGone => "comment_target_gone",
             Self::Quota => "quota",
             Self::RateLimited => "rate_limited",
             Self::IdempotencyConflict => "idempotency_conflict",
         }
     }
-    fn details(&self) -> Option<Value> {
-        match self {
-            Self::CapabilitiesRefused(details) => Some(json!(details)),
-            _ => None,
-        }
-    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArtifactResolveError {
     ArtifactNotFound,
     ConversationNotFound,
-    CapabilitiesRefused(nessa_product_values::shapes::ConversationCapabilitiesRefusedDetails),
+    CapabilitiesRefused,
     CommentTargetGone,
     RateLimited,
     IdempotencyConflict,
 }
 impl ErrorCode for ArtifactResolveError {
     fn code(&self) -> &'static str {
-        match self {
+        match *self {
             Self::ArtifactNotFound => "artifact_not_found",
             Self::ConversationNotFound => "conversation_not_found",
-            Self::CapabilitiesRefused(_) => "capabilities_refused",
+            Self::CapabilitiesRefused => "capabilities_refused",
             Self::CommentTargetGone => "comment_target_gone",
             Self::RateLimited => "rate_limited",
             Self::IdempotencyConflict => "idempotency_conflict",
-        }
-    }
-    fn details(&self) -> Option<Value> {
-        match self {
-            Self::CapabilitiesRefused(details) => Some(json!(details)),
-            _ => None,
         }
     }
 }
@@ -653,6 +677,51 @@ impl ErrorCode for McpCallToolError {
         }
     }
 }
+impl ReadBack for McpCallToolError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "conversation_deleted" => Some(Self::ConversationDeleted),
+            "conversation_storage_unavailable" => Some(Self::ConversationStorageUnavailable),
+            "conversation_state_unreadable" => Some(Self::ConversationStateUnreadable),
+            "conversation_configuration_changed" => Some(Self::ConversationConfigurationChanged),
+            "conversation_capacity" => Some(Self::ConversationCapacity),
+            "conversation_closed" => Some(Self::ConversationClosed),
+            "audit_unavailable" => Some(Self::AuditUnavailable),
+            "approval_mode_uncertain" => Some(Self::ApprovalModeUncertain),
+            "approval_request_conflict" => Some(Self::ApprovalRequestConflict),
+            "agent_unsupported" => Some(Self::AgentUnsupported),
+            "agent_not_configured" => Some(Self::AgentNotConfigured),
+            "agent_unavailable" => Some(Self::AgentUnavailable),
+            "agent_operation_failed" => Some(Self::AgentOperationFailed),
+            "model_unavailable" => Some(Self::ModelUnavailable),
+            "model_not_offered_by_provider" => Some(Self::ModelNotOfferedByProvider),
+            "approval_mode_unavailable" => Some(Self::ApprovalModeUnavailable),
+            "sandbox_unavailable" => Some(Self::SandboxUnavailable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            "environment_not_configured" => Some(Self::EnvironmentNotConfigured),
+            "environment_unavailable" => Some(Self::EnvironmentUnavailable),
+            "mcp_app_unknown" => Some(Self::McpAppUnknown),
+            "mcp_server_mismatch" => Some(Self::McpServerMismatch),
+            "mcp_cancelled" => Some(Self::McpCancelled),
+            "mcp_tool_not_for_app" => Some(Self::McpToolNotForApp),
+            "mcp_request_too_large" => Some(Self::McpRequestTooLarge),
+            "mcp_approval_denied" => Some(Self::McpApprovalDenied),
+            "mcp_approval_expired" => Some(Self::McpApprovalExpired),
+            "mcp_session_unavailable" => Some(Self::McpSessionUnavailable),
+            "mcp_timed_out" => Some(Self::McpTimedOut),
+            "mcp_result_too_large" => Some(Self::McpResultTooLarge),
+            "mcp_unreachable" => Some(Self::McpUnreachable),
+            "mcp_unauthorized" => Some(Self::McpUnauthorized),
+            "mcp_insufficient_scope" => Some(Self::McpInsufficientScope),
+            "mcp_remote_error" => Some(Self::McpRemoteError(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            _ => None,
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum McpReadResourceError {
@@ -733,6 +802,47 @@ impl ErrorCode for McpReadResourceError {
         }
     }
 }
+impl ReadBack for McpReadResourceError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "conversation_deleted" => Some(Self::ConversationDeleted),
+            "conversation_storage_unavailable" => Some(Self::ConversationStorageUnavailable),
+            "conversation_state_unreadable" => Some(Self::ConversationStateUnreadable),
+            "conversation_configuration_changed" => Some(Self::ConversationConfigurationChanged),
+            "conversation_capacity" => Some(Self::ConversationCapacity),
+            "conversation_closed" => Some(Self::ConversationClosed),
+            "audit_unavailable" => Some(Self::AuditUnavailable),
+            "approval_mode_uncertain" => Some(Self::ApprovalModeUncertain),
+            "approval_request_conflict" => Some(Self::ApprovalRequestConflict),
+            "agent_unsupported" => Some(Self::AgentUnsupported),
+            "agent_not_configured" => Some(Self::AgentNotConfigured),
+            "agent_unavailable" => Some(Self::AgentUnavailable),
+            "agent_operation_failed" => Some(Self::AgentOperationFailed),
+            "model_unavailable" => Some(Self::ModelUnavailable),
+            "model_not_offered_by_provider" => Some(Self::ModelNotOfferedByProvider),
+            "approval_mode_unavailable" => Some(Self::ApprovalModeUnavailable),
+            "sandbox_unavailable" => Some(Self::SandboxUnavailable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            "environment_not_configured" => Some(Self::EnvironmentNotConfigured),
+            "environment_unavailable" => Some(Self::EnvironmentUnavailable),
+            "mcp_app_unknown" => Some(Self::McpAppUnknown),
+            "mcp_server_mismatch" => Some(Self::McpServerMismatch),
+            "mcp_cancelled" => Some(Self::McpCancelled),
+            "mcp_session_unavailable" => Some(Self::McpSessionUnavailable),
+            "mcp_timed_out" => Some(Self::McpTimedOut),
+            "mcp_result_too_large" => Some(Self::McpResultTooLarge),
+            "mcp_unreachable" => Some(Self::McpUnreachable),
+            "mcp_unauthorized" => Some(Self::McpUnauthorized),
+            "mcp_insufficient_scope" => Some(Self::McpInsufficientScope),
+            "mcp_remote_error" => Some(Self::McpRemoteError(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            _ => None,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum McpReleaseAppError {
@@ -748,6 +858,17 @@ impl ErrorCode for McpReleaseAppError {
             Self::ConversationDeleted => "conversation_deleted",
             Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
             Self::ConversationConfigurationChanged => "conversation_configuration_changed",
+        }
+    }
+}
+impl ReadBack for McpReleaseAppError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "conversation_deleted" => Some(Self::ConversationDeleted),
+            "conversation_storage_unavailable" => Some(Self::ConversationStorageUnavailable),
+            "conversation_configuration_changed" => Some(Self::ConversationConfigurationChanged),
+            _ => None,
         }
     }
 }
@@ -847,6 +968,55 @@ impl ErrorCode for McpSendMessageError {
         }
     }
 }
+impl ReadBack for McpSendMessageError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "conversation_deleted" => Some(Self::ConversationDeleted),
+            "conversation_storage_unavailable" => Some(Self::ConversationStorageUnavailable),
+            "conversation_state_unreadable" => Some(Self::ConversationStateUnreadable),
+            "conversation_configuration_changed" => Some(Self::ConversationConfigurationChanged),
+            "conversation_capacity" => Some(Self::ConversationCapacity),
+            "conversation_closed" => Some(Self::ConversationClosed),
+            "audit_unavailable" => Some(Self::AuditUnavailable),
+            "approval_mode_uncertain" => Some(Self::ApprovalModeUncertain),
+            "approval_request_conflict" => Some(Self::ApprovalRequestConflict),
+            "agent_unsupported" => Some(Self::AgentUnsupported),
+            "agent_not_configured" => Some(Self::AgentNotConfigured),
+            "agent_unavailable" => Some(Self::AgentUnavailable),
+            "agent_operation_failed" => Some(Self::AgentOperationFailed),
+            "model_unavailable" => Some(Self::ModelUnavailable),
+            "model_not_offered_by_provider" => Some(Self::ModelNotOfferedByProvider),
+            "approval_mode_unavailable" => Some(Self::ApprovalModeUnavailable),
+            "sandbox_unavailable" => Some(Self::SandboxUnavailable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            "environment_not_configured" => Some(Self::EnvironmentNotConfigured),
+            "environment_unavailable" => Some(Self::EnvironmentUnavailable),
+            "mcp_app_unknown" => Some(Self::McpAppUnknown),
+            "mcp_server_mismatch" => Some(Self::McpServerMismatch),
+            "mcp_cancelled" => Some(Self::McpCancelled),
+            "mcp_request_too_large" => Some(Self::McpRequestTooLarge),
+            "mcp_approval_denied" => Some(Self::McpApprovalDenied),
+            "mcp_approval_expired" => Some(Self::McpApprovalExpired),
+            "turn_running" => Some(Self::TurnRunning),
+            "submission_conflict" => Some(Self::SubmissionConflict),
+            "submission_unresolved" => Some(Self::SubmissionUnresolved),
+            "approval_mode_not_applied" => Some(Self::ApprovalModeNotApplied),
+            "model_change_uncertain" => Some(Self::ModelChangeUncertain),
+            "agent_exited" => Some(Self::AgentExited(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "context_not_restored" => Some(Self::ContextNotRestored),
+            "profile_required" => Some(Self::ProfileRequired),
+            "profile_not_usable" => Some(Self::ProfileNotUsable),
+            "model_account_missing" => Some(Self::ModelAccountMissing),
+            "app_limit_reached" => Some(Self::AppLimitReached),
+            "revoked" => Some(Self::Revoked),
+            _ => None,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum McpUpdateModelContextError {
@@ -906,6 +1076,39 @@ impl ErrorCode for McpUpdateModelContextError {
             Self::McpServerMismatch => "mcp_server_mismatch",
             Self::McpCancelled => "mcp_cancelled",
             Self::McpRequestTooLarge => "mcp_request_too_large",
+        }
+    }
+}
+impl ReadBack for McpUpdateModelContextError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "conversation_deleted" => Some(Self::ConversationDeleted),
+            "conversation_storage_unavailable" => Some(Self::ConversationStorageUnavailable),
+            "conversation_state_unreadable" => Some(Self::ConversationStateUnreadable),
+            "conversation_configuration_changed" => Some(Self::ConversationConfigurationChanged),
+            "conversation_capacity" => Some(Self::ConversationCapacity),
+            "conversation_closed" => Some(Self::ConversationClosed),
+            "audit_unavailable" => Some(Self::AuditUnavailable),
+            "approval_mode_uncertain" => Some(Self::ApprovalModeUncertain),
+            "approval_request_conflict" => Some(Self::ApprovalRequestConflict),
+            "agent_unsupported" => Some(Self::AgentUnsupported),
+            "agent_not_configured" => Some(Self::AgentNotConfigured),
+            "agent_unavailable" => Some(Self::AgentUnavailable),
+            "agent_operation_failed" => Some(Self::AgentOperationFailed),
+            "model_unavailable" => Some(Self::ModelUnavailable),
+            "model_not_offered_by_provider" => Some(Self::ModelNotOfferedByProvider),
+            "approval_mode_unavailable" => Some(Self::ApprovalModeUnavailable),
+            "sandbox_unavailable" => Some(Self::SandboxUnavailable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            "environment_not_configured" => Some(Self::EnvironmentNotConfigured),
+            "environment_unavailable" => Some(Self::EnvironmentUnavailable),
+            "mcp_app_unknown" => Some(Self::McpAppUnknown),
+            "mcp_server_mismatch" => Some(Self::McpServerMismatch),
+            "mcp_cancelled" => Some(Self::McpCancelled),
+            "mcp_request_too_large" => Some(Self::McpRequestTooLarge),
+            _ => None,
         }
     }
 }

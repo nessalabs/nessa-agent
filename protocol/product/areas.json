@@ -34,7 +34,6 @@
       "ConversationPermissionAnswerErrorDetails",
       "ConversationQuestion",
       "ConversationSelectionErrorDetails",
-      "VoiceErrorCode",
       "VoiceToolName"
     ],
     "work": ["IssueEntryAck"],

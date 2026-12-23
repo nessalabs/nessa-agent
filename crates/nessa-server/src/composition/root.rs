@@ -30,6 +30,7 @@ use nessa_gateway_endpoint::{
     },
     infrastructure::FileEndpointPublication,
 };
+use nessa_gateway_sessions::ServiceDecisions;
 use std::future::Future;
 use std::io::{Error, Write};
 use std::net::SocketAddr;
@@ -331,6 +332,7 @@ impl CompositionRoot {
             sandboxes,
             deployment_secrets,
             github_app,
+            voice,
             github_live,
         } = composed;
         let conversations = product.conversation.service.clone();
@@ -682,11 +684,11 @@ impl CompositionRoot {
                 "helper_owed_turns",
                 Box::pin(async move { owed_turns.run_owed_helper_turns().await }),
             );
-            if let Some(voice) = shutdown_product.accounts.voice.clone() {
-                let conversations = service.clone();
+            if let Some(voice) = voice {
+                let pause = Arc::new(ServiceDecisions(service.as_ref().clone()));
                 scheduler.spawn(
                     "voice_lease_sweeper",
-                    Box::pin(async move { voice.run_lease_sweeper(conversations).await }),
+                    Box::pin(async move { voice.run_lease_sweeper(pause).await }),
                 );
             }
             scheduler.spawn(

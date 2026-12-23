@@ -4638,6 +4638,7 @@ version = "0.1.0"
 dependencies = [
  "nessa-product-values",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -5313,24 +5314,36 @@ name = "nessa-gateway-sessions"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "nessa-agent-domain",
+ "nessa-agent-ports",
  "nessa-artifacts",
  "nessa-auth",
  "nessa-contract-sessions",
  "nessa-conversation",
+ "nessa-conversation-core",
  "nessa-conversation-stores",
  "nessa-gateway-frame",
  "nessa-gateway-frame-core",
  "nessa-gateway-sessions",
+ "nessa-https-archives",
  "nessa-local-storage",
  "nessa-product-values",
+ "nessa-protocol",
  "nessa-session-view",
+ "nessa-telemetry",
+ "nessa-timer",
  "nessa-types",
+ "nessa-vault",
+ "reqwest 0.13.4",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "url",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]

@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use nessa_conversation::application::{AccessAction, ConversationCaller};
 use nessa_gateway_frame::{Caller, Refused};
 use nessa_product_values::UnlistedCode;
-use nessa_product_values::{ErrorCode, Method, SharedRefusal};
+use nessa_product_values::{ErrorCode, Method, ReadBack, SharedRefusal};
 use nessa_session_view::domain::ConversationId;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,6 +33,25 @@ impl Shut {
             .find(|shut| shut.code() == code)
             .unwrap_or(Self::Because(code))
     }
+
+    pub(crate) fn refused<E>(self, named: impl FnOnce(&'static str) -> Option<E>) -> Refused<E> {
+        let shared = match self {
+            Self::NotAllowed => SharedRefusal::NotAllowed,
+            Self::NotSignedIn => SharedRefusal::NotSignedIn,
+            Self::Unavailable => SharedRefusal::Unavailable,
+            Self::Because(code) => {
+                return named(code).map_or(
+                    Refused::Shared(SharedRefusal::Unavailable),
+                    Refused::Because,
+                )
+            }
+        };
+        Refused::Shared(shared)
+    }
+
+    pub(crate) fn among<E: ErrorCode, const N: usize>(self, known: [E; N]) -> Refused<E> {
+        self.refused(|code| known.into_iter().find(|each| each.code() == code))
+    }
 }
 
 #[async_trait]
@@ -49,17 +68,39 @@ pub trait ChatDoor: Send + Sync {
 
 impl From<Shut> for Refused<UnlistedCode> {
     fn from(shut: Shut) -> Self {
-        match shut {
-            Shut::NotAllowed => Self::Shared(SharedRefusal::NotAllowed),
-            Shut::NotSignedIn => Self::Shared(SharedRefusal::NotSignedIn),
-            Shut::Unavailable => Self::Shared(SharedRefusal::Unavailable),
-            Shut::Because(code) => Self::Because(UnlistedCode(code)),
-        }
+        shut.refused(|code| Some(UnlistedCode(code)))
     }
 }
 
 pub(crate) fn themselves(caller: &Caller, action_id: String) -> ConversationCaller {
     ConversationCaller::signed_in(caller.session(), action_id)
+}
+
+pub(crate) fn this_request(caller: &Caller) -> ConversationCaller {
+    themselves(caller, caller.frame().to_owned())
+}
+
+pub(crate) enum NotOpened {
+    BadId,
+    Shut(Shut),
+}
+
+impl From<NotOpened> for Refused<UnlistedCode> {
+    fn from(not_opened: NotOpened) -> Self {
+        match not_opened {
+            NotOpened::BadId => Refused::Shared(SharedRefusal::InvalidRequest),
+            NotOpened::Shut(shut) => shut.into(),
+        }
+    }
+}
+
+impl NotOpened {
+    pub(crate) fn told<E: ReadBack>(self) -> Refused<E> {
+        match self {
+            Self::BadId => Refused::Shared(SharedRefusal::InvalidRequest),
+            Self::Shut(shut) => shut.refused(|code| E::from_wire(code, None)),
+        }
+    }
 }
 
 pub(crate) async fn open<M: Method>(
@@ -68,12 +109,11 @@ pub(crate) async fn open<M: Method>(
     chat: &str,
     request_id: &str,
     when_deleted: AccessAction,
-) -> Result<Opened, Refused<UnlistedCode>> {
-    let chat =
-        ConversationId::new(chat).map_err(|_| Refused::Shared(SharedRefusal::InvalidRequest))?;
-    Ok(door
-        .open(M::NAME, caller, chat, request_id.to_owned(), when_deleted)
-        .await?)
+) -> Result<Opened, NotOpened> {
+    let chat = ConversationId::new(chat).map_err(|_| NotOpened::BadId)?;
+    door.open(M::NAME, caller, chat, request_id.to_owned(), when_deleted)
+        .await
+        .map_err(NotOpened::Shut)
 }
 
 #[cfg(test)]

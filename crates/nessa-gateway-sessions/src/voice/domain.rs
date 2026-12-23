@@ -1,14 +1,7 @@
-//! What a voice call is: the saved key's shape, what every call is told and
-//! may call, and what the window is given to connect one. No I/O here.
 use zeroize::Zeroizing;
 
-/// The longest key the wire admits (`VoiceSaveKeyParams.key`).
 pub const MAX_KEY_BYTES: usize = 256;
 
-/// A provider API key as the gateway holds it: printable ASCII without
-/// spaces, 1 to [`MAX_KEY_BYTES`] bytes, zeroed when dropped. The schema
-/// says the same at the wire; this type is what the vault entry is read
-/// back into, so a corrupted entry is refused here rather than sent.
 pub struct VoiceKey(Zeroizing<String>);
 
 impl VoiceKey {
@@ -40,19 +33,11 @@ impl std::fmt::Debug for VoiceKey {
     }
 }
 
-/// The realtime model every call runs.
 pub const MODEL: &str = "gpt-realtime";
-/// The voice it speaks in.
 pub const VOICE: &str = "marin";
-/// The model that writes down what the person said, which is what the agent
-/// is sent.
 pub const TRANSCRIPTION_MODEL: &str = "gpt-4o-transcribe";
-/// How long a minted secret can open a call. The window connects at once.
 pub const SECRET_SECONDS: u64 = 60;
 
-/// What every call is told. The coordinator rule is the product's: the
-/// voice hands work to the conversation's agent and talks about its
-/// answers, and never answers a request itself.
 pub const INSTRUCTIONS: &str = "You are Nessa's voice in one chat. You coordinate; you never do the work yourself. A coding agent in this chat does the work.\n\
 \n\
 - When the person asks for anything to be done, checked, looked up, explained from their project, written or changed, call send_to_agent at once. You pass no text: the person's own words are sent. Then say one very short acknowledgement, such as \"On it.\"\n\
@@ -64,12 +49,9 @@ pub const INSTRUCTIONS: &str = "You are Nessa's voice in one chat. You coordinat
 - You may answer briefly about the call itself, or ask the person to say more when their request is unclear.\n\
 - Speak briefly and warmly, in the person's language.";
 
-/// What the transcription model is asked for: the person's words, tidied.
 pub const TRANSCRIPTION_PROMPT: &str =
     "Clean, punctuated sentences. Leave out filler words such as um and uh, and false starts.";
 
-/// The voice's two tools, by the names the window answers to
-/// (`VoiceToolName` on the wire), each with what it tells the model.
 pub const TOOLS: [(&str, &str); 2] = [
     (
         "send_to_agent",
@@ -78,17 +60,12 @@ pub const TOOLS: [(&str, &str); 2] = [
     ("stop_agent", "Stop the agent's running turn."),
 ];
 
-/// How the window connects a call (`VoiceTransport` on the wire).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CallTransport {
-    /// OpenAI's realtime API over WebRTC.
     WebRtc,
-    /// A provider's realtime events over a WebSocket, with no audio.
     Scripted,
 }
 
-/// A call the window may connect: where, how, and the short-lived secret
-/// that opens it. Never the key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallGrant {
     pub transport: CallTransport,

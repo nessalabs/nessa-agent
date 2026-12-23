@@ -740,3 +740,24 @@ async fn serve_session_delivers_rule_change_immediately_after_ready() {
         .expect("socket exits cleanly")
         .unwrap();
 }
+
+#[test]
+fn rule_changed_push_event_stays_bounded_within_frame() {
+    let worst_event = nessa_protocol::protocol::EventFrame::push(
+        nessa_contract_sessions::events::RULE_CHANGED,
+        &nessa_contract_sessions::shapes::RuleChanged {
+            project_id: "\"".repeat(128),
+            rule_id: Some("\"".repeat(64)),
+            rev: 9_007_199_254_740_991,
+        },
+        u64::MAX,
+        0,
+    )
+    .expect("rule.changed event encodes");
+    let wire_len = OutgoingMessage::Event(worst_event)
+        .to_wire_text()
+        .unwrap()
+        .len();
+    assert!(wire_len < 1_024);
+    assert!(wire_len <= MAX_PAYLOAD_BYTES as usize);
+}

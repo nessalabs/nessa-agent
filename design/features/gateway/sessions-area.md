@@ -41,9 +41,12 @@ use a temporary folder where the real store needs one.
   succeeds or the chat is read, it has to keep saying so.
 - A mode, model or agent choice that finds its request id on record for another
   choice counts as begun: the service can't tell there whose record it is.
-- Setting a chat's profile, resetting its sandbox, holding back an auto pick,
-  settling a decision and changing a project rule are not listed yet. Nobody
-  has read where each of them first writes, so they answer "unknown" as before.
+- Setting a chat's profile, resetting its sandbox and settling a decision are
+  not listed yet. Nobody has read where each of them first writes, so they answer
+  "unknown" as before.
+- A question put to a project's owner about its rules is saved first and then
+  written into the chat's record. A refusal of the second step is marked as one
+  that came after the work began, because the question is already there.
 - Deleting writes a mark first and cleans up after. Not found
   comes before any write, and a reused request finds the mark already there and
   leaves it as it is. A bad request can also
@@ -52,7 +55,9 @@ use a temporary folder where the real store needs one.
 - The answer's `applied` says whether this request changed something. The
   refusal's `applied` says whether a failed one may have. They are two facts.
 - A person's own app reaches these methods. An installed app, a guest and a
-  visitor from another gateway are refused all eight before any handler.
+  visitor from another gateway are refused each of them before any handler, with
+  two exceptions: an installed app may read its project's rules, and a guest and
+  a visitor may read what a shared chat asked.
 
 ## Requirements
 
@@ -79,7 +84,7 @@ use a temporary folder where the real store needs one.
 - **SESSAREA-011**: A revoked rule is gone once, and the revocation is recorded under the person connected, their credential and this request. One whose answer is lost is unknown, and a request id that can't be recorded changes nothing.
   Required scenarios: revoked-once, lost-answer, bad-request-id
 - **SESSAREA-012**: A gateway that runs no conversations answers each of these methods with the code it has for that, and nothing is tried.
-  Required scenarios: no-chats, no-reply-styles, no-permission-rules
+  Required scenarios: no-chats, no-reply-styles, no-permission-rules, no-voice, voice-without-chats, no-decisions, no-project-rules, no-running
 - **SESSAREA-013**: Every cause behind a refusal by the conversation service is in the log beside its method and code, because the answer has room for one.
   Required scenarios: causes-are-logged
 - **SESSAREA-014**: Through a running gateway, a person's app names, archives and deletes a chat, remembers an answer, lists and revokes it, and chooses a reply style, each answered as before.
@@ -88,7 +93,55 @@ use a temporary folder where the real store needs one.
 - **SESSAREA-015**: A deletion is answered with its own result for as long as one may take, which is longer than other methods get, because the chat's agent is stopped and asked to delete its session first. One that never ends is refused as unknown before the client stops waiting.
   Required scenarios: the-longest-deletion, a-deletion-without-end, before-the-client-gives-up
 - **SESSAREA-016**: The live gateway and this area give one answer to whether a refused chat command happened, from one place, for that command. It says that nothing happened only for a refusal that comes before that command's work, or that the work itself reports as not applied. A command that isn't listed there can't tell.
-  Required scenarios: refused-before-the-work, cannot-tell, same-words-after-the-work, said-by-the-work-itself, a-method-that-is-not-listed-cannot-tell, a-send-whose-chat-is-deleted-as-it-is-taken-may-have-happened, an-accepted-send-that-cannot-be-described-may-have-happened, a-repeat-refused-by-a-deleted-chat-speaks-of-itself-only, a-steer-that-fails-after-it-was-saved-may-have-happened, a-start-fresh-that-stopped-the-agent-and-opened-none-may-have-happened, the-live-gateway-says-what-the-service-knows
+  Required scenarios: refused-before-the-work, cannot-tell, same-words-after-the-work, said-by-the-work-itself, a-method-that-is-not-listed-cannot-tell, an-old-lease-resets-no-sandbox, a-send-whose-chat-is-deleted-as-it-is-taken-may-have-happened, an-accepted-send-that-cannot-be-described-may-have-happened, a-repeat-refused-by-a-deleted-chat-speaks-of-itself-only, a-steer-that-fails-after-it-was-saved-may-have-happened, a-start-fresh-that-stopped-the-agent-and-opened-none-may-have-happened, the-live-gateway-says-what-the-service-knows
+
+- **SESSAREA-017**: A voice call about a chat starts only after the door lets the caller in. Until then nothing is asked of the provider and nothing recorded, and the refusal says that nothing happened. A request names either one chat or the waiting decisions.
+  Required scenarios: let-in, shut, one-thing-to-talk-about
+- **SESSAREA-018**: A call about the waiting decisions is told only the decisions of chats the caller may read. The automatic pick is paused once the call has started, and not before; from then until it ends, the conversation service itself knows that a call is live.
+  Required scenarios: only-readable-chats, paused-once-started, not-started-not-paused, a-grant-not-recorded, the-service-knows-the-call
+- **SESSAREA-019**: A read during a call needs the caller's own live grant, a decision that waits, and a chat they may read. Every read with a well-formed grant and decision is recorded with what it named and how it ended. One that can't be recorded isn't answered.
+  Required scenarios: answered-and-recorded, each-tool-reads-what-it-names, no-live-grant, nothing-to-read, a-chat-not-theirs-to-read, not-recorded-not-answered, a-read-that-makes-no-sense
+- **SESSAREA-020**: Only the person who began a call renews or ends it. The end of their last call ends the pause. An end that isn't written down is unknown and is left for the sweeper, and so is one that isn't recorded.
+  Required scenarios: only-who-began-it, the-last-call-ends-the-pause, a-lost-stamp-is-left-for-the-sweeper, an-end-that-is-not-recorded
+- **SESSAREA-021**: A refused voice key or call says that nothing happened only when that is certain: it was refused before a key or a call was tried, the vault is locked, there is no key, the key could not be read for a call, or the provider refused it. Saving or forgetting a key that the vault or the record did not answer is unknown, also when only the first read failed, and so is a call that the provider or the record did not answer.
+  Required scenarios: the-key-is-kept-and-forgotten, locked, storage-gone, a-change-not-recorded, a-call-that-may-have-been-made
+- **SESSAREA-022**: Waiting decisions do the same through the stand-in and through the conversation service: one waits for the person it was asked of and for nobody else, one not shown yet and a request for more access aren't told, a read needs the decision to wait in that chat, and the end of a pause never moves back.
+  Required scenarios: contract-on-the-stand-in, contract-on-the-service
+- **SESSAREA-023**: Through a running gateway, a person's app saves a voice key, talks about a chat and about a waiting decision, reads for it, and ends the call.
+  Required scenarios: a-voice-call-from-key-to-end
+
+- **SESSAREA-024**: What a chat asked its person is told, and the automatic pick of one question held back or let go, only after the door let the caller in for that chat. A person whom a share let in does both as the chat's owner, and no other chat method of this area lets a share in. A visitor from another gateway and a guest reach only the reading. Explaining a decision and showing one anyway name the decision first and the chat only beside it, so they ask no door: the conversation service asks its own policy about that decision.
+  Required scenarios: a-chat-tells-what-it-asked, a-pause-is-told-once, a-shut-door, the-door-is-asked-about-the-chat, who-the-door-lets-in-acts, a-person-let-in-by-a-share-reads-and-pauses
+
+- **SESSAREA-025**: The log of decisions, waiting and settled, is told newest first, a page at a time and for one project or all. The overview counts the settled ones only, for one project or all. The reason a person gives for a decision is kept and told back. Each is asked for the person connected.
+  Required scenarios: contract-on-the-stand-in, contract-on-the-service, the-log-is-told-newest-first, the-overview-is-told, a-reason-is-told-back-and-kept
+
+- **SESSAREA-026**: A refused change to a decision, the helper or a project rule says that nothing happened only when that is certain. Ids and values that can't be are refused before anything changes. A lost answer is unknown, a change whose answer doesn't fit in one frame is unknown, and so is a question refused after it was saved.
+  Required scenarios: a-change-names-the-person-and-the-request, a-rule-change-names-the-person-and-the-request, what-cannot-be-is-refused-before-anything-changes, a-rule-that-cannot-be-is-refused, a-lost-answer-is-unknown, a-lost-rule-answer-is-unknown, a-change-too-large-to-tell-may-have-happened, a-question-refused-after-it-was-saved-may-have-been-asked
+
+- **SESSAREA-027**: A change of the helper's settings names exactly one thing to change, and one made from an old revision is refused. A project follows the person's settings until it gets its own. What the helper sent back is listed and can be shown anyway once, while no other question of that chat waits, and a note it made is forgotten once.
+  Required scenarios: contract-on-the-stand-in, contract-on-the-service, each-helper-change-is-made, a-change-that-makes-no-sense-is-refused, a-project-can-have-its-own, the-queue-and-showing-anyway, a-note-is-forgotten-once
+
+- **SESSAREA-028**: A read of a project's rules leaves out inactive rules and past wordings unless they were asked for. Each of the seven rule actions does the same through the stand-in and through the conversation service.
+  Required scenarios: contract-on-the-stand-in, contract-on-the-service, a-read-tells-only-what-was-asked-for, each-action-is-made
+
+- **SESSAREA-029**: The lists of the log, the overview, the helper's queue, a project's rules and a changed rule are cut at a whole row to what one frame holds, and the answer says so: the log by the cursor of the last row it holds, the overview's notes by `notesTruncated`, the others by `truncated`. A log whose first row alone can't fit is refused as too large; the others leave such a row out. What a chat asked is at most 100 decisions and is never cut, so an answer that is still too large is refused as every method's is.
+  Required scenarios: decision-log-fits-wide-rows-within-frame-and-emits-last-kept-rowid-cursor, decision-log-refuses-indivisible-oversized-single-row, decision-log-exact-max-payload-bytes-and-final-row-without-cursor-boundaries, helper-queue-and-overview-notes-fit-within-max-payload-bytes, decision-overview-fits-wide-projects-and-recent-within-frame, project-rules-fits-rich-history-and-worst-case-within-frame, rule-change-fits-escaped-history-within-frame
+
+- **SESSAREA-030**: Through a running gateway, a person's app reads a waiting decision, holds back its automatic pick, explains it once settled, finds it in the log and the overview, changes the helper, and proposes and confirms a project rule.
+  Required scenarios: decisions-from-waiting-to-the-log
+
+- **SESSAREA-031**: How a chat runs does the same through the stand-in and through the conversation service: a model or an approval mode is changed once for one request, and the same request naming another is refused without saying whether anything happened; a model chosen for another agent, the model or the agent it already has, a fresh start of a chat that lost nothing and a new sandbox where there are none are refused and change nothing. Waiting turns change places only when all of them are named, a turn leaves once and only while it waits, a closed chat can be closed again, a deleted chat says it is deleted, and nobody runs a chat that isn't theirs.
+  A switch and a fresh start that are made, and a new sandbox, are seen only in the stand-in and in the service's own tests: the contract's chats have one agent and lose nothing.
+  Required scenarios: contract-on-the-stand-in, contract-on-the-service
+- **SESSAREA-032**: The model, the agent, the approval mode, a fresh start, a new sandbox, the order of waiting turns, removing one and closing a chat each ask the door once and are done as the person the door names. A door that stays shut and a chat id that is none are refused and nothing is tried.
+  Required scenarios: each-change-is-made-and-told, the-door-is-asked-once-and-names-who-acts, a-shut-door, a-chat-id-that-is-none
+- **SESSAREA-033**: Each of these methods lists the codes it may be refused with. A code it doesn't list is answered as unavailable, keeps whether anything happened, and is in the log. An agent that exited is told with how it exited. What is refused at the door says that nothing happened. A method that may open the chat has as long as creating one, because an agent may have to start first. A new sandbox has as long too, because the old one is drained and removed first.
+  Required scenarios: a-refusal-says-what-the-service-knows, what-the-service-may-meet-is-listed, an-agent-that-exited-says-how
+- **SESSAREA-035**: A model or an agent that was not chosen, though its work began, is refused with the reason and with `selectionOutcome: notApplied`, which speaks of the whole request, while `applied` speaks of this call. It is said beside any reason, also one every method shares or one the list lacks. An approval mode whose waiting question could not be answered says what became of the question. A model or agent name that is none is refused after the door and nothing is tried.
+  Required scenarios: a-choice-that-was-not-made-is-told-so, an-answer-that-failed-says-what-became-of-the-question, a-model-or-agent-that-is-none
+- **SESSAREA-034**: Through a running gateway, a person's app changes the approval mode, puts waiting turns in another order, removes one, changes the model and closes the chat, and the turns run in the order they were given.
+  Required scenarios: a-chat-is-run-from-the-app
 
 ## Plan
 
@@ -97,28 +150,57 @@ use a temporary folder where the real store needs one.
 - `door.rs`: `ChatDoor`. It answers `Opened`, the chat and who acts on it. A
   port that touches a chat takes an `Opened` and nothing else about the caller,
   so skipping the door means making one up by hand. The tests hold that it is asked.
+  Two calls about one decision, `explain` and `show_anyway`, name a chat without
+  a door (SESSAREA-024), as before they moved.
 - `upkeep`: `ChatUpkeep` (rename, archive, delete), `UpkeepArea` with its
   handlers. Further groups follow the same shape: creating, sending, reviewing,
   sharing, moving, ending, reading, tools.
 - `conversation_service`: the only folder that knows `ConversationService`. One
   public method of the service per call. What a refusal of it means comes from
   `refused_command::applied`, which the live gateway asks too.
+- `running`: `HowItRuns` (model, agent, approval mode, fresh start, sandbox),
+  `WaitingTurns` (reorder, remove, close) and the handlers. Its methods list
+  their own errors. `from_wire`, generated beside each list, turns the service's
+  code into the method's. What any of them may meet while reaching a chat or
+  opening its agent is two groups in `method-facts.json`, written once. A test
+  holds what the service may meet against the lists. A code it begins to give
+  that neither names is answered as unavailable and is in the log.
 - `reply_styles`: `ReplyStyleChoices` (read, choose) and its two handlers. They
   touch no chat, so they ask no door. Cedar still decides about a channel inside
   the service.
 - `permission_rules`: `KeptRules` (list, revoke) and its two handlers. The
   membership read for the request says whether the policy is asked about an owner
   or a member (`RulePrincipal::current`, which answering a review uses too).
+- `voice`: the voice key and the calls (`VoiceCalls`, its provider, vault entry
+  and record), moved here whole from nessa-gateway, with the seven handlers in
+  `key.rs`, `calls.rs` and `reads.rs`. `CallDoor` says which chats a call may
+  read and be about, `WaitingDecisions` what waits and what a read finds, and
+  `AutoPickPause` keeps the pause, for the handlers and for the lease sweeper.
+- `decisions`: `ChatDecisions` (what a chat asked, holding back a pick; both take
+  an `Opened`), `DecisionHistory` (log, overview, a reason) and `DecisionHelper`
+  (settings, what it kept back, its notes), with ten handlers.
+- `project_rules`: `RulesOfProjects` (read, change) and its two handlers. The
+  conversation service asks Cedar about the project, as it does for the log, the
+  overview and the helper.
+- `room.rs` cuts a list to what one frame holds. It weighs each row once, so an
+  answer costs O(rows).
 - `contract_tests` and `stand_ins`, behind `contract-tests`, as in
-  [shared port tests](../../../docs/design/port-tests.md).
+  [shared port tests](../../../docs/design/port-tests.md). The stand-ins keep no
+  time, know one agent, and look neither at the length nor the characters of a
+  text nor at where a rule says it comes from. Those checks, how long a reason
+  is taken and which models an agent has are held by the conversation service's
+  own tests.
 - One call is one question to the door and one to the port, O(1) here.
 
 - The real door is `product/chat_access.rs` in nessa-gateway. These methods are
-  the owner's, so it refuses whoever came in through a grant or a share. The
-  first method a share may use brings that part with it. A live chat is
+  the owner's, so it refuses whoever came in through a grant or a share, except
+  for the two that `shared_use` in `read_access.rs` lists: reading what a chat
+  asked and holding back a pick. Those are done as the chat's owner. A live chat is
   asked for as `Act` whatever the handler named, a deleted one as what it named.
   `composition/sessions_area.rs` in nessa-server puts the area together. A gateway
   without conversations gets the same area over `NoConversations`.
+- `product/call_access.rs` beside it answers `CallDoor`: reading a chat, and
+  starting one by voice, are still the gateway's questions to Cedar.
 - The other chat methods are still arms of `product/conversation.rs`. They move
   here group by group.
 
@@ -126,6 +208,17 @@ use a temporary folder where the real store needs one.
 
 - A gateway without conversations refuses a malformed request as such, before it
   says that it has none.
+- A gateway without voice does the same for a voice request whose params don't
+  have the shape of the schema: they are refused as such, before it says that
+  there is no voice. `voice.status` and
+  `voice.forgetKey` take params left out or null as none, like every method that
+  has none.
+- `decision.log`, `decision.overview`, `decision.helperSettings` and
+  `decision.helperQueue` need no params, so they take null as none too. Before,
+  each refused it.
+- A refused `conversation.pauseAutoPick`, `decision.explain`, `decision.setHelper`,
+  `decision.showAnyway`, `decision.forgetNote` or `rule.change` now says that
+  nothing happened where that is certain. Before, each said "unknown".
 - What the way in changes for every method is in
   [its own list](gateway-call.md#what-changes-for-a-person).
 - Everything else answers as before, with the same codes. A reply style sent
@@ -142,11 +235,23 @@ use a temporary folder where the real store needs one.
 | SESSAREA-006 | `tests/reply_styles_contract.rs` |
 | SESSAREA-007 to 009 | `tests/reply_styles.rs` |
 | SESSAREA-010, 011 | `tests/permission_rules.rs` |
-| SESSAREA-012 | `tests/upkeep.rs`, `tests/reply_styles.rs`, `tests/permission_rules.rs` |
+| SESSAREA-012 | `tests/upkeep.rs`, `tests/reply_styles.rs`, `tests/permission_rules.rs`, `tests/voice.rs`, `tests/decisions.rs`, `tests/project_rules.rs`, `tests/running.rs` |
 | SESSAREA-013 | `tests/upkeep_contract.rs` |
 | SESSAREA-015 | `tests/deletion_deadline.rs`, against `protocol/defaults/agent-startup-budgets.json`; the limit is the method's own (CONTRACT-022) |
 | SESSAREA-014 | `verification/eval/turns/stories/sessarea-a-chat-from-name-to-deletion.ts` |
 | SESSAREA-016 | `crates/nessa-conversation/tests/conversation/refused_command.rs`, `mutation_commands.rs`, `handoffs.rs`, `crates/nessa-gateway/tests/conversation/gateway_refusals.rs`, `crates/nessa-gateway/src/product/refusals.rs` |
+| SESSAREA-017 to 021 | `tests/voice.rs`, `tests/voice_pause.rs`; the door behind them in `crates/nessa-gateway/tests/product/socket/voice.rs` |
+| SESSAREA-022 | `tests/decisions_contract.rs` |
+| SESSAREA-023 | `verification/eval/turns/stories/sessarea-a-voice-call-from-key-to-end.ts` |
+| SESSAREA-024 | `tests/decisions.rs`; the door behind it in `crates/nessa-gateway/tests/product/socket/subscriptions/guests.rs` |
+| SESSAREA-025, 027 | `tests/decision_book_contract.rs`, `tests/decisions.rs` |
+| SESSAREA-026 | `tests/decisions.rs`, `tests/project_rules.rs`, `crates/nessa-conversation/tests/conversation/project_rules.rs` |
+| SESSAREA-028 | `tests/project_rules_contract.rs`, `tests/project_rules.rs` |
+| SESSAREA-029 | `src/decisions/fit_tests.rs`, `src/project_rules/fit_tests.rs` |
+| SESSAREA-030 | `verification/eval/turns/stories/sessarea-decisions-from-waiting-to-the-log.ts` |
+| SESSAREA-031 | `tests/running_contract.rs` |
+| SESSAREA-032, 033, 035 | `tests/running.rs` |
+| SESSAREA-034 | `verification/eval/turns/stories/sessarea-a-chat-is-run-from-the-app.ts` |
 
 ## Adversarial review
 

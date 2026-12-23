@@ -5096,10 +5096,22 @@ impl ProductMethod {
             ProductMethod::ConversationSteer => {
                 within::<nessa_contract_sessions::methods::ConversationSteer>()
             }
+            ProductMethod::ConversationRemove => {
+                within::<nessa_contract_sessions::methods::ConversationRemove>()
+            }
+            ProductMethod::ConversationClose => {
+                within::<nessa_contract_sessions::methods::ConversationClose>()
+            }
             ProductMethod::ConversationDelete => {
                 within::<nessa_contract_sessions::methods::ConversationDelete>()
             }
+            ProductMethod::ConversationReorder => {
+                within::<nessa_contract_sessions::methods::ConversationReorder>()
+            }
             ProductMethod::ArtifactSave => within::<nessa_contract_work::methods::ArtifactSave>(),
+            ProductMethod::ConversationSetApprovalMode => {
+                within::<nessa_contract_sessions::methods::ConversationSetApprovalMode>()
+            }
             ProductMethod::ConversationCatalogueHead => {
                 within::<nessa_contract_sessions::methods::ConversationCatalogueHead>()
             }
@@ -5171,6 +5183,15 @@ impl ProductMethod {
             ProductMethod::ConversationPeek => {
                 within::<nessa_contract_sessions::methods::ConversationPeek>()
             }
+            ProductMethod::ConversationSetModel => {
+                within::<nessa_contract_sessions::methods::ConversationSetModel>()
+            }
+            ProductMethod::ConversationSwitchAgent => {
+                within::<nessa_contract_sessions::methods::ConversationSwitchAgent>()
+            }
+            ProductMethod::ConversationStartFresh => {
+                within::<nessa_contract_sessions::methods::ConversationStartFresh>()
+            }
             ProductMethod::CloudBoxesCreate => {
                 within::<nessa_contract_machines::methods::CloudBoxesCreate>()
             }
@@ -5188,6 +5209,9 @@ impl ProductMethod {
             }
             ProductMethod::ConversationWebhookCursor => {
                 within::<nessa_contract_sessions::methods::ConversationWebhookCursor>()
+            }
+            ProductMethod::ConversationResetSandbox => {
+                within::<nessa_contract_sessions::methods::ConversationResetSandbox>()
             }
             ProductMethod::IssueHandOff => within::<nessa_contract_work::methods::IssueHandOff>(),
             ProductMethod::IssueReadGithub => {

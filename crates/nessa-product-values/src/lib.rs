@@ -26,7 +26,7 @@ mod time_limit;
 mod unlisted_code;
 
 pub use applied::Applied;
-pub use error_code::ErrorCode;
+pub use error_code::{ErrorCode, ReadBack, Reason, WithDetails};
 pub use generated::{ProductLane, SharedRefusal, ORDINARY_TIME_LIMIT, TRAVEL_TIME};
 pub use method::Method;
 pub use no_params::NoParams;

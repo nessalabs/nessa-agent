@@ -75,8 +75,35 @@ answered_by_areas! {
     GithubAppRegister
     ConversationPermissionRules
     ConversationRevokePermissionRule
+    ConversationSetApprovalMode
+    ConversationSetModel
+    ConversationSwitchAgent
+    ConversationStartFresh
+    ConversationResetSandbox
+    ConversationReorder
+    ConversationRemove
+    ConversationClose
+    ConversationDecisions
+    ConversationPauseAutoPick
+    DecisionExplain
+    DecisionLog
+    DecisionOverview
+    DecisionHelperSettings
+    DecisionSetHelper
+    DecisionHelperQueue
+    DecisionShowAnyway
+    DecisionForgetNote
+    ProjectRules
+    RuleChange
     ReplyStyleRead
     ReplyStyleSet
+    VoiceStatus
+    VoiceSaveKey
+    VoiceForgetKey
+    VoiceStartCall
+    VoiceRead
+    VoiceRenewCall
+    VoiceEndCall
     FolderList
     FolderCreate
     FolderRename

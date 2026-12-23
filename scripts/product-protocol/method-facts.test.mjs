@@ -38,6 +38,7 @@ const timeLimits = {
 const real = {
   timeLimits,
   facts: table,
+  errorGroups: json("method-facts.json").errorGroups,
   methods,
   defs,
   errorEnums: errorEnumsByMethod(Object.keys(methods), defs),
@@ -47,7 +48,7 @@ const real = {
 }
 const facts = methodFacts(real)
 
-const METHODS_WITHOUT_LISTED_ERRORS = 309
+const METHODS_WITHOUT_LISTED_ERRORS = 294
 const CHANGES_WITHOUT_REQUEST_ID = 170
 
 const small = (fact, { hint, name = "things.rename", requestId = {} } = {}) =>
@@ -188,7 +189,7 @@ test("[CONTRACT-014|test|the-count-only-falls] a new change takes a request id",
 test("[CONTRACT-015|test|missing-means-careful] the client's table leaves out only the careful default", async () => {
   const { productMethodRules } = await import(at(productOutputs.methodRules))
   const careful = { changes: true, repeat: "once", requestId: false }
-  for (const [method, rule] of Object.entries(facts))
+  for (const [method, { anyErrorDetails: _, ...rule }] of Object.entries(facts))
     assert.deepEqual(productMethodRules[method] ?? careful, rule, method)
   assert.equal(Object.hasOwn(productMethodRules, "boat.disconnect"), false)
   assert.doesNotMatch(
@@ -263,6 +264,41 @@ test("[CONTRACT-018|test|only-its-own-codes] a method lists codes of its handler
   assert.throws(() => small({ changes: true, repeat: "once", errors: ["a"] }), /any enum/)
 })
 
+test("[CONTRACT-018|test|codes-in-a-group] a method lists the codes of a group and its own beside them", () => {
+  const errorGroups = { ...real.errorGroups, findingAGroup: ["group_not_found"] }
+  const change = (errors, groups = errorGroups) =>
+    methodFacts({
+      ...real,
+      errorGroups: groups,
+      facts: { ...table, "group.rename": { ...table["group.rename"], errors } },
+    })["group.rename"].errors
+  const group = "findingAGroup"
+  assert.deepEqual(change([{ group }, "group_cycle"]), ["group_not_found", "group_cycle"])
+  assert.throws(() => change([{ group }, "group_not_found"]), /without doubles/)
+  assert.throws(
+    () => change([{ group: "reachingAChat" }]),
+    /not a code of GroupErrorCode/,
+  )
+  for (const wrong of [{ group: "tea" }, { group: "toString" }, { group, plus: 1 }, null])
+    assert.throws(() => change([wrong]), /one of the errorGroups/)
+  assert.throws(() => change(["group_cycle"]), /No method lists the error group/)
+})
+
+test("[CONTRACT-026|test|beside-listed-errors-only] what goes beside any reason is a flat shape of a method with a list", () => {
+  const change = (anyErrorDetails, errors) =>
+    methodFacts({
+      ...real,
+      facts: {
+        ...table,
+        "group.rename": { ...table["group.rename"], errors, anyErrorDetails },
+      },
+    })["group.rename"].anyErrorDetails
+  assert.equal(change("ConversationAgentExit", []), "ConversationAgentExit")
+  assert.throws(() => change("ConversationAgentExit", undefined), /listed errors/)
+  assert.throws(() => change("Tea", []), /not a shape of the schema/)
+  assert.throws(() => change(["ConversationAgentExit"], []), /not a shape of the schema/)
+})
+
 test("[CONTRACT-018|test|both-sides-have-the-codes] Rust and TypeScript name exactly the listed codes", () => {
   const rust = publishedMethodTypes()
   const map = read(productOutputs.methodMap)
@@ -276,9 +312,13 @@ test("[CONTRACT-018|test|both-sides-have-the-codes] Rust and TypeScript name exa
       new RegExp(`impl ErrorCode for ${type} \\{([\\s\\S]*?)\\n    \\}`),
     )[1]
     assert.deepEqual(codesIn(code), facts[method].errors, method)
+    const { anyErrorDetails } = facts[method]
+    const held = anyErrorDetails
+      ? `WithDetails<\\s*${type},\\s*(?:\\w+::)*${anyErrorDetails},?\\s*>`
+      : type
     assert.match(
       rust,
-      new RegExp(`NAME: &'static str = "${method}";[^}]*type Error = ${type};`),
+      new RegExp(`NAME: &'static str = "${method}";[^}]*type Error =\\s*${held};`),
     )
     const entry = map.match(new RegExp(`^  "${method}": \\{([^}]*)\\}`, "m"))[1]
     assert.deepEqual(codesIn(entry.split("errors:")[1]), facts[method].errors, method)

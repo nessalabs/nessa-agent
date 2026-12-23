@@ -655,7 +655,7 @@ pub(super) async fn shared_standing(
 /// the Drive and Comment commands, and reading or pausing the decisions a
 /// person's own turns asked them, which are theirs to see while they may
 /// use the chat. Every other command is never admitted through a share.
-fn shared_use(method: &str) -> Option<SharedUse> {
+pub(super) fn shared_use(method: &str) -> Option<SharedUse> {
     match method {
         "conversation.decisions" | "conversation.pauseAutoPick" => Some(SharedUse::Drive),
         "artifact.comment" | "artifact.reply" | "artifact.resolve" => Some(SharedUse::Comment),

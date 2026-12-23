@@ -1,5 +1,3 @@
-//! `VoiceCalls` over a memory secret, a scripted provider and a recording
-//! audit: rows K1–K9 of `docs/design/voice-chat.md`.
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -12,6 +10,14 @@ use crate::voice::application::{
 use crate::voice::decision::CallSetup;
 use crate::voice::domain::{CallGrant, CallTransport, VoiceKey};
 use nessa_vault::application::{SecretStore, SecretUnavailable};
+
+struct Stopped;
+
+impl nessa_auth::application::ports::Clock for Stopped {
+    fn unix_milliseconds(&self) -> u64 {
+        1_766_466_000_000
+    }
+}
 
 #[derive(Default)]
 struct MemorySecret {
@@ -188,7 +194,6 @@ async fn k3_a_save_is_recorded_first_and_says_whether_it_replaced_one() {
         f.secret.value.lock().unwrap().as_deref(),
         Some(&b"sk-2"[..])
     );
-    // The record names who asked.
     assert_eq!(f.audit.records.lock().unwrap()[0].caller, caller());
 }
 
@@ -266,7 +271,6 @@ async fn k6_a_malformed_entry_is_no_key_and_is_never_sent() {
         Err(VoiceError::KeyMissing)
     );
     assert!(f.provider.keys_seen.lock().unwrap().is_empty());
-    // It can still be deleted.
     f.calls.forget_key(caller()).await.unwrap();
     assert!(f.secret.value.lock().unwrap().is_none());
 }
@@ -291,12 +295,10 @@ async fn k7_a_call_is_recorded_then_minted_with_the_saved_key() {
             },
         ]
     );
-    // Request and outcome are one operation.
     let records = f.audit.records.lock().unwrap();
     assert_eq!(records[2].operation_id, records[3].operation_id);
 }
 
-/// A provider that answers only once let go.
 struct Gated {
     gate: tokio::sync::Notify,
 }
@@ -318,7 +320,6 @@ async fn k7_a_caller_gone_mid_mint_still_leaves_the_outcome_on_record() {
     let audit = Arc::new(Recording::default());
     let calls = VoiceCalls::new(secret, provider.clone(), audit.clone());
     calls.save_key(caller(), key("sk-1")).await.unwrap();
-    // The caller gives up (its socket closed) while the provider is asked.
     let gave_up = tokio::time::timeout(
         std::time::Duration::from_millis(50),
         calls.start_call(caller(), CONVERSATION.into()),
@@ -347,10 +348,10 @@ async fn spec_devrun_010_a_call_and_its_answer_are_told_in_one_run() {
     secret.write(b"sk-1").unwrap();
     let audit = crate::voice::infrastructure::DurableVoiceAudit::new(
         folder.path().join("voice"),
-        Arc::new(crate::told_facts::Stopped),
+        Arc::new(Stopped),
     );
     let calls = VoiceCalls::new(secret, Scripted::answering(Ok(grant())), Arc::new(audit));
-    let told = crate::told_facts::told_in(async {
+    let told = nessa_telemetry::testing::told_in(async {
         calls
             .start_call(caller(), CONVERSATION.into())
             .await
@@ -407,7 +408,6 @@ async fn k8_k9_a_refused_mint_is_recorded_with_its_reason() {
     }
 }
 
-/// An audit that keeps every record but the `nth` (counting from 1).
 struct RefuseNth {
     nth: usize,
     seen: Mutex<usize>,
@@ -438,7 +438,6 @@ impl VoiceAudit for RefuseNth {
 async fn k8_a_refusal_that_cannot_be_recorded_is_still_answered() {
     let f = fixture(Err(MintFailure::Rejected));
     f.calls.save_key(caller(), key("sk-1")).await.unwrap();
-    // The request is kept; the refusal's record is the one that fails.
     let calls = VoiceCalls::new(f.secret.clone(), f.provider.clone(), RefuseNth::new(2));
     assert_eq!(
         calls.start_call(caller(), CONVERSATION.into()).await,
@@ -465,7 +464,6 @@ async fn a_key_change_whose_outcome_cannot_be_recorded_is_not_answered_as_done()
         calls.save_key(caller(), key("sk-1")).await,
         Err(VoiceError::AuditUnavailable)
     );
-    // The change was made; the answer does not pretend it was undone.
     assert!(calls.status().unwrap().key_saved);
     let calls = VoiceCalls::new(f.secret.clone(), f.provider.clone(), RefuseNth::new(2));
     assert_eq!(

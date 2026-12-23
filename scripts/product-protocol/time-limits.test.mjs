@@ -51,7 +51,15 @@ test("[CONTRACT-022|test|a-limit-with-an-owner-is-named] a limit somebody else o
     "conversation.create",
     "conversation.send",
     "conversation.steer",
+    "conversation.remove",
+    "conversation.close",
+    "conversation.reorder",
     "artifact.save",
+    "conversation.setApprovalMode",
+    "conversation.setModel",
+    "conversation.switchAgent",
+    "conversation.startFresh",
+    "conversation.resetSandbox",
     "issue.handOff",
   ])
   for (const name of Object.keys(owned)) assert.notEqual(named(name).length, 0, name)

@@ -79,6 +79,7 @@ pub use state::{
 mod agent37;
 mod boat;
 mod budgets;
+mod call_access;
 mod changes;
 mod channel;
 mod chat_access;
@@ -128,7 +129,6 @@ mod provider_slots;
 mod remote;
 mod second_right;
 mod terminal;
-mod voice;
 
 pub use native::{DeviceCredentials, NativeSessions};
 

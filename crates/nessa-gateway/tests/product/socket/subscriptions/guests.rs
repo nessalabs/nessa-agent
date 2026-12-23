@@ -182,6 +182,20 @@ fn journaled(journal: &TempDir) -> Vec<Value> {
     kept
 }
 
+struct OnApiKey;
+
+impl nessa_conversation::application::AgentBillings for OnApiKey {
+    fn billing(
+        &self,
+        _: Option<&ConversationId>,
+        _: &nessa_auth::domain::Owner,
+        _: nessa_types::agents::AgentId,
+    ) -> Result<nessa_conversation::application::AgentBilling, nessa_auth::application::ports::AccessError>
+    {
+        Ok(nessa_conversation::application::AgentBilling::ApiKey)
+    }
+}
+
 async fn linked() -> Linked {
     let organization = OrganizationId::new("organization").unwrap();
     let clock = Arc::new(LateClock::default());
@@ -209,7 +223,8 @@ async fn linked() -> Linked {
                     .with_shares(Arc::new(LocalShareRows::new(
                         &private.join("metadata.grants.sqlite3"),
                         &channels,
-                    ))),
+                    )))
+                    .with_billings(Arc::new(OnApiKey)),
             );
             let _ = kept.set(policy.clone());
             policy
@@ -1257,4 +1272,74 @@ async fn spec_gwcall_014_a_visitor_by_the_share() {
             }
         ]
     );
+}
+
+#[tokio::test]
+async fn spec_sessarea_024_a_person_let_in_by_a_share_reads_and_pauses() {
+    use nessa_gateway_frame::testing;
+
+    let Linked {
+        fixture,
+        state,
+        org,
+        journal: _journal,
+        ..
+    } = linked().await;
+    let state = crate::product::chat_access::tests::with_sessions_area(&state);
+    let key = identity(43).device_key();
+    let now = state.clock.unix_milliseconds();
+    let mut signed_in = Guest::open(state.clone(), key);
+    let ready = signed_in.authenticate(&org.session(&key, now, 1)).await;
+    assert_eq!(ready["ok"], true, "{ready}");
+    let kai = testing::person("org:acme/kai", "organization");
+    let (read, commented) = (fixture.create().await, fixture.create().await);
+    let unshared = fixture.create().await;
+    share_with_kai(&fixture, &read).await;
+    share_with_kai_to(ShareRole::Comment, &fixture, &commented).await;
+    share_with_kai_to(ShareRole::Use, &fixture, &fixture.id).await;
+    let ask = |method: &str, params: Value| {
+        let mut frame = request("one", method);
+        frame.params = params;
+        let answer = crate::product::visitor::shared_answer(&state, &kai, frame);
+        async { serde_json::to_value(answer.await).unwrap() }
+    };
+    let about = |chat: &ConversationId| json!({ "conversationId": chat.to_string() });
+    let pause = |chat: &ConversationId| {
+        json!({ "conversationId": chat.to_string(), "askId": "no-such-ask", "paused": true })
+    };
+    for (chat, code) in [
+        (&unshared, "conversation_not_found"),
+        (&read, "forbidden"),
+        (&commented, "share_comment_only"),
+    ] {
+        for (method, params) in [
+            ("conversation.decisions", about(chat)),
+            ("conversation.pauseAutoPick", pause(chat)),
+        ] {
+            let refused = ask(method, params).await;
+            assert_eq!(refused["error"]["code"], code, "{method} {refused}");
+        }
+    }
+    let told = ask("conversation.decisions", about(&fixture.id)).await;
+    assert_eq!(told["payload"], json!({"decisions": [], "complete": true}), "{told}");
+    let held = ask("conversation.pauseAutoPick", pause(&fixture.id)).await;
+    assert_eq!(held["payload"], json!({"applied": false}), "{held}");
+    let renamed = ask(
+        "conversation.rename",
+        json!({ "conversationId": fixture.id.to_string(), "requestId": "kai", "title": "Kai's" }),
+    )
+    .await;
+    assert_eq!(renamed["error"]["code"], "forbidden", "{renamed}");
+    let told = signed_in
+        .call("conversation.decisions", about(&fixture.id))
+        .await
+        .unwrap();
+    assert_eq!(told["payload"], json!({"decisions": [], "complete": true}), "{told}");
+    let held = signed_in
+        .call("conversation.pauseAutoPick", pause(&fixture.id))
+        .await
+        .unwrap();
+    assert_eq!(held["error"]["code"], "forbidden", "{held}");
+    assert!(crate::product::visitor::dispatch_visitor_method("conversation.decisions"));
+    assert!(!crate::product::visitor::dispatch_visitor_method("conversation.pauseAutoPick"));
 }

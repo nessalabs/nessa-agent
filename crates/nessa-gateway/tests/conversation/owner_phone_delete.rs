@@ -5,15 +5,17 @@ use crate::conversation::application::{
     ConversationLimits,
 };
 use crate::conversation_test_support::{self, EveryConversationGranted};
-use crate::product::chat_access::tests::delete_chat;
+use crate::product::chat_access::tests::{close_chat, delete_chat, set_model};
 use crate::product::{dispatch_conversation, ProductDependencies, ProductRouteState};
 use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
+use nessa_contract_sessions::methods::{ConversationCloseError, ConversationSetModelError};
 use nessa_gateway_frame::Refused;
 use nessa_gateway_machines::agents_test_support::StubAgentProbe;
 use nessa_product_values::UnlistedCode;
+use nessa_product_values::{Reason, WithDetails};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use serde_json::{json, Value};
 use std::sync::{atomic::Ordering, Arc};
@@ -167,16 +169,12 @@ async fn owner_phone_delete_retry_returns_the_idempotent_receipt() {
             "{why}"
         );
     }
-    let closed = call(
-        &state,
-        &phone.session,
-        "close",
-        "conversation.close",
-        target("close"),
-    )
-    .await;
-    assert!(!closed.ok, "{closed:?}");
-    assert_eq!(closed.error.unwrap().code, "conversation_not_found");
+    assert_eq!(
+        close_chat(&state, &phone.session, id, "close").await.err(),
+        Some(Refused::Because(
+            ConversationCloseError::ConversationNotFound
+        ))
+    );
 }
 
 #[tokio::test]
@@ -228,42 +226,28 @@ async fn owner_phone_model_target_refusal_precedes_intent_and_native_control() {
         Arc::new(EveryConversationGranted),
         Arc::new(RefuseAct),
     );
-    let params = json!({
-        "conversationId": id,
-        "requestId": "model-target-choice",
-        "model": "second-model"
-    });
     // Isolate the typed handler's target admission. The socket's current
     // method-purpose policy independently refuses model selection for phones.
-    let denied = call(
-        &restricted,
-        &phone.session,
-        "model-target-refused",
-        "conversation.setModel",
-        params.clone(),
-    )
-    .await;
+    let choose = "model-target-choice";
+    let denied = set_model(&restricted, &phone.session, id, choose).await;
     assert!(
-        !denied.ok,
-        "target Act refusal must precede model effects: {denied:?}"
+        matches!(
+            denied,
+            Err(Refused::Because(WithDetails {
+                reason: Reason::Own(ConversationSetModelError::ConversationNotFound),
+                beside: None,
+            }))
+        ),
+        "target Act refusal must precede model effects"
     );
-    assert_eq!(denied.error.unwrap().code, "conversation_not_found");
     assert!(repository.model_requests.lock().unwrap().is_empty());
     assert!(provider.model_updates.lock().unwrap().is_empty());
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), opened_before);
-    let accepted = call(
-        &state,
-        &phone.session,
-        "model-target-allowed",
-        "conversation.setModel",
-        params,
-    )
-    .await;
-    assert!(
-        accepted.ok,
-        "an admitted target still reaches the model owner: {accepted:?}"
-    );
-    assert_eq!(accepted.payload.unwrap()["model"], "second-model");
+    let accepted = set_model(&state, &phone.session, id, choose).await;
+    let Ok(accepted) = accepted else {
+        panic!("an admitted target still reaches the model owner")
+    };
+    assert_eq!(accepted.model, "second-model");
     assert_eq!(repository.model_requests.lock().unwrap().len(), 1);
     assert_eq!(provider.model_updates.lock().unwrap().len(), 1);
     service.shutdown().await.unwrap();

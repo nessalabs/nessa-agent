@@ -1216,7 +1216,7 @@ impl ConversationService {
                     },
                 )
                 .await;
-            return Err(error);
+            return Err(error.after_it_began());
         }
         self.inner.live_changes.publish(&target_conversation);
         Ok(ask_id)

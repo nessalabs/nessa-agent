@@ -89,7 +89,7 @@ ${text.replaceAll('"PRESENT"', `"${own}::present"`).replaceAll("impl ErrorCode",
           [
             `${source}/methods.rs`,
             `#![allow(clippy::enum_variant_names)]
-${uses(text, ["Duration"]).length ? "use std::time::Duration;\n\n" : ""}${use(VALUES, uses(text, ["ErrorCode", "Method", "NoParams", "ProductLane", "TimeLimit", "UnlistedCode"]))}${use("serde", uses(text, ["Serialize"]))}${use("serde_json", uses(text, ["json", "Value"]))}
+${uses(text, ["Duration"]).length ? "use std::time::Duration;\n\n" : ""}${use(VALUES, uses(text, ["ErrorCode", "Method", "NoParams", "ProductLane", "ReadBack", "TimeLimit", "UnlistedCode", "WithDetails"]))}${use("serde", uses(text, ["Serialize"]))}${use("serde_json", uses(text, ["json", "Value"]))}
 use crate::shapes;
 
 ${text}`,

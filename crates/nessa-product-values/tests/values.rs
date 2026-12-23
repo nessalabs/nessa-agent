@@ -2,10 +2,11 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use nessa_product_values::{
-    Applied, ErrorCode, NoParams, ProductLane, SharedRefusal, TimeLimit, ORDINARY_TIME_LIMIT,
-    TRAVEL_TIME,
+    Applied, ErrorCode, NoParams, ProductLane, ReadBack, Reason, SharedRefusal, TimeLimit,
+    WithDetails, ORDINARY_TIME_LIMIT, TRAVEL_TIME,
 };
-use serde_json::{from_value, json};
+use serde::{Deserialize, Serialize};
+use serde_json::{from_value, json, Value};
 
 #[test]
 fn spec_contract_003_only_an_empty_object() {
@@ -92,4 +93,64 @@ fn spec_contract_022_a_client_waits_longer_than_the_gateway_works() {
     assert!(TRAVEL_TIME > Duration::ZERO);
     let endless = TimeLimit::Plus("seconds", Duration::MAX);
     assert_eq!(endless.wait_for(&params), Duration::MAX);
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Own {
+    Plain,
+    Exit(Option<Value>),
+}
+
+impl ErrorCode for Own {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Plain => "plain",
+            Self::Exit(_) => "exit",
+        }
+    }
+
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::Plain => None,
+            Self::Exit(details) => details.clone(),
+        }
+    }
+}
+
+impl ReadBack for Own {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "plain" => Some(Self::Plain),
+            "exit" => Some(Self::Exit(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Outcome {
+    outcome: String,
+}
+
+#[test]
+fn spec_contract_025_details_beside_any_reason() {
+    let read = |code, details| WithDetails::<Own, Outcome>::from_wire(code, details);
+    let outcome = json!({ "outcome": "kept" });
+
+    let beside = read("plain", Some(outcome.clone())).unwrap();
+    assert_eq!(beside.code(), "plain");
+    assert_eq!(beside.details(), Some(outcome.clone()));
+
+    let own = read("exit", Some(json!({ "status": 3 }))).unwrap();
+    assert_eq!(own.beside, None);
+    assert_eq!(own.details(), Some(json!({ "status": 3 })));
+
+    assert_eq!(read("plain", None).unwrap().details(), None);
+
+    let shared = read("temporarily_unavailable", Some(outcome.clone())).unwrap();
+    assert_eq!(shared.reason, Reason::Shared(SharedRefusal::Unavailable));
+    assert_eq!(shared.details(), Some(outcome.clone()));
+    assert_eq!(read("temporarily_unavailable", None), None);
+    assert_eq!(read("another", Some(outcome)), None);
 }

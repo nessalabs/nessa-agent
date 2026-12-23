@@ -37,6 +37,7 @@
 //! gateway starts.
 pub mod application;
 pub mod artifact_wire;
+pub mod asks_wire;
 pub mod attachments;
 pub mod changes_wire;
 pub mod desktop_runtime;

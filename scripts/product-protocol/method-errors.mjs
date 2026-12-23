@@ -15,6 +15,8 @@ const enterpriseAdminMethods = [
   "enterprise.people",
 ]
 
+const voiceMethodsOfChats = ["voice.startCall", "voice.read"]
+
 export const methodErrorEnums = {
   AccountKeyErrorCode: ["accountKey."],
   Agent37ErrorCode: ["agent37."],
@@ -77,7 +79,20 @@ export const methodErrorEnums = {
   CredentialErrorCode: ["credential.", "browser.loginCode"],
   CloudUsageErrorCode: ["nessaCloud.usage"],
   ConnectorErrorCode: ["connector.", "githubApp."],
-  ConversationErrorCode: ["artifact.save", "conversation.send", "mcp."],
+  ConversationErrorCode: [
+    "artifact.save",
+    "mcp.",
+    "conversation.send",
+    "conversation.setModel",
+    "conversation.switchAgent",
+    "conversation.setApprovalMode",
+    "conversation.startFresh",
+    "conversation.reorder",
+    "conversation.remove",
+    "conversation.close",
+    "conversation.resetSandbox",
+    ...voiceMethodsOfChats,
+  ],
   CopiesErrorCode: ["copies."],
   DirectoryErrorCode: ["directory.search", "directory.teams"],
   DocErrorCode: ["doc."],
@@ -153,6 +168,7 @@ export const methodErrorEnums = {
   TerminalErrorCode: ["terminal."],
   VaultErrorCode: ["vault."],
   VisitorStatementErrorCode: ["visitor.statement"],
+  VoiceErrorCode: ["voice.", ...voiceMethodsOfChats],
 }
 
 export function errorEnumsByMethod(methods, defs, table = methodErrorEnums) {

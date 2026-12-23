@@ -9,6 +9,8 @@ pub enum ChatCommand {
     ChooseAgentOrModel,
     Close,
     Delete,
+    ResetSandbox,
+    ShowAnyway,
     Submit,
     Other,
 }
@@ -32,7 +34,10 @@ fn refused_before_acting(command: ChatCommand, error: &ConversationError) -> boo
         (ChatCommand::Answer, ConversationError::PermissionAnswer { selection, .. }) => {
             return *selection == PermissionSelectionState::Pending
         }
-        (ChatCommand::Submit, ConversationError::AskChanged) => return true,
+        (ChatCommand::Submit | ChatCommand::ShowAnyway, ConversationError::AskChanged) => {
+            return true
+        }
+        (ChatCommand::ResetSandbox, ConversationError::RevisionChanged) => return true,
         (
             ChatCommand::Close,
             ConversationError::Agent(_) | ConversationError::CloseIncomplete { .. },

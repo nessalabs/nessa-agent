@@ -306,8 +306,6 @@ pub struct MachineRoutes {
     pub remote_gateways: Option<Arc<crate::remote_gateways::application::RemoteGateways>>,
 }
 
-/// Credentials and accounts: credential admin, webhooks, GitHub, voice and
-/// the vault.
 #[derive(Clone, Default)]
 pub struct AccountRoutes {
     /// The session journal: sign-ins, refusals, ends and denied calls of
@@ -325,9 +323,6 @@ pub struct AccountRoutes {
     pub group_admission: Option<Arc<dyn nessa_auth::application::ports::AccessAdmission>>,
     pub webhooks: Option<Arc<WebhookRuntime>>,
     pub github: Option<Arc<nessa_github_access::GithubConnections>>,
-    /// The voice key and calls (`voice.*`). `None` answers
-    /// `voice_not_configured`.
-    pub voice: Option<Arc<crate::voice::application::VoiceCalls>>,
     pub nessa_cloud: Option<Arc<crate::nessa_cloud::application::NessaCloudConnections>>,
     pub nessa_cloud_directory:
         Option<Arc<crate::nessa_cloud::directory::application::NessaCloudDirectory>>,
@@ -966,15 +961,6 @@ impl ProductRouteState {
         self
     }
 
-    /// Register the voice key and calls the voice methods answer for.
-    pub fn with_voice(mut self, voice: Arc<crate::voice::application::VoiceCalls>) -> Self {
-        if let Some(service) = self.conversation.service.as_ref() {
-            service.bind_voice_lease_authority(voice.clone());
-        }
-        self.accounts.voice = Some(voice);
-        self
-    }
-
     pub fn with_nessa_cloud(
         mut self,
         nessa_cloud: Arc<crate::nessa_cloud::application::NessaCloudConnections>,
@@ -1062,9 +1048,6 @@ impl ProductRouteState {
 
     /// Share server-owned Agents across authenticated sockets. No socket owns cleanup.
     pub fn with_conversations(mut self, service: Arc<ConversationService>) -> Self {
-        if let Some(voice) = self.accounts.voice.as_ref() {
-            service.bind_voice_lease_authority(voice.clone());
-        }
         self.conversation.service = Some(service);
         self
     }

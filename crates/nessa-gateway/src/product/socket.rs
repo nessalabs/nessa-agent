@@ -1578,7 +1578,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ConversationObserve
         | ProductMethod::ConversationSend
         | ProductMethod::ConversationSteer
-        | ProductMethod::ConversationRemove
         | ProductMethod::ConversationSetProfile
         | ProductMethod::ConversationStop
         | ProductMethod::ConversationReceipt
@@ -1589,23 +1588,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ConversationQuestionReview
         | ProductMethod::ConversationAnswerQuestion
         | ProductMethod::ConversationCancel
-        | ProductMethod::ConversationClose
-        | ProductMethod::ConversationDecisions
-        | ProductMethod::DecisionHelperSettings
-        | ProductMethod::ConversationPauseAutoPick
-        | ProductMethod::DecisionExplain
-        | ProductMethod::DecisionLog
-        | ProductMethod::DecisionOverview
-        | ProductMethod::DecisionSetHelper
-        | ProductMethod::DecisionHelperQueue
-        | ProductMethod::DecisionShowAnyway
-        | ProductMethod::DecisionForgetNote
-        | ProductMethod::ProjectRules
-        | ProductMethod::RuleChange
-        | ProductMethod::ConversationReorder
-        | ProductMethod::ConversationSetApprovalMode
         | ProductMethod::ConversationSetUsageLimitAutoContinue
-        | ProductMethod::ConversationResetSandbox
         | ProductMethod::ConversationCatalogueHead
         | ProductMethod::ConversationCatalogueManifest
         | ProductMethod::ConversationCatalogueResolve
@@ -1619,9 +1602,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ConversationSearchTranscript
         | ProductMethod::ConversationReadAttachment
         | ProductMethod::ConversationPeek
-        | ProductMethod::ConversationSetModel
-        | ProductMethod::ConversationSwitchAgent
-        | ProductMethod::ConversationStartFresh
         | ProductMethod::ConversationFork => {
             let client = places.client;
             Box::pin(async move {
@@ -1708,15 +1688,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::VaultUnlockWithRecoveryCode
         | ProductMethod::VaultLock => {
             Box::pin(async move { super::vault::dispatch(state, frame).await })
-        }
-        ProductMethod::VoiceStatus
-        | ProductMethod::VoiceSaveKey
-        | ProductMethod::VoiceForgetKey
-        | ProductMethod::VoiceStartCall
-        | ProductMethod::VoiceRead
-        | ProductMethod::VoiceRenewCall
-        | ProductMethod::VoiceEndCall => {
-            Box::pin(async move { super::voice::dispatch(state, session, frame).await })
         }
         ProductMethod::NessaCloudStatus
         | ProductMethod::NessaCloudSignIn
@@ -4490,9 +4461,11 @@ mod tests {
                 "not_available_yet",
             ];
             let perhaps_not_built = code == "invalid_request"
-                && ["page.", "doc.", "accountKey."]
+                && ["page.", "doc."]
                     .iter()
-                    .any(|area| method.as_str().starts_with(area));
+                    .any(|kind| method.as_str().starts_with(kind));
+            let refused_by_its_area = code == "invalid_request"
+                && matches!(method, crate::product::areas::answered_by_an_area!());
             let only_for_apps = matches!(
                 method,
                 ProductMethod::ArtifactSave
@@ -4509,6 +4482,7 @@ mod tests {
             if !method.changes()
                 || only_for_apps
                 || no_chats_here
+                || refused_by_its_area
                 || stopped_before.contains(&code.as_str())
             {
                 reads += 1;

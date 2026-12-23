@@ -124,7 +124,15 @@ const factTable = JSON.parse(
   readFileSync(resolve(root, "protocol/product/method-facts.json"), "utf8"),
 )
 for (const key of Object.keys(factTable))
-  if (!["methods", "sharedErrorDetails", "errorDetails", "timeLimits"].includes(key))
+  if (
+    ![
+      "methods",
+      "sharedErrorDetails",
+      "errorDetails",
+      "errorGroups",
+      "timeLimits",
+    ].includes(key)
+  )
     throw new Error(`Unknown key ${key} in protocol/product/method-facts.json`)
 const errorFields = sharedErrorFields(
   factTable.sharedErrorDetails,
@@ -133,7 +141,7 @@ const errorFields = sharedErrorFields(
 )
 const errorEnums = errorEnumsByMethod(Object.keys(productMethods), schema.$defs)
 const errorDetails = ownErrorDetails(factTable.errorDetails, schema.$defs, errorEnums)
-const detailShapes = errorDetailShapes(errorDetails)
+const detailShapes = errorDetailShapes(errorDetails, factTable.methods)
 const readyMethods = Object.keys(productMethods).filter(
   (method) => method !== manifest.handshakeMethod,
 )
@@ -273,6 +281,7 @@ const timeLimits = {
 const facts = methodFacts({
   timeLimits,
   facts: factTable.methods,
+  errorGroups: factTable.errorGroups,
   sharedErrors,
   methods: productMethods,
   errorEnums,

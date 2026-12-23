@@ -3630,7 +3630,7 @@ mod admission {
         use nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy;
 
         let (calls, memory, kept) = super::voice_tests::voice();
-        let state = gateway.started_unchecked().with_voice(calls);
+        let state = gateway.started_unchecked();
         let evidence = CredentialEvidence::new(gateway.secret.clone().into_bytes()).unwrap();
         let Some(Ok(app)) = crate::product::app_session::authenticate(&state, &evidence).await
         else {
@@ -3655,6 +3655,7 @@ mod admission {
                     .with_apps(Arc::new(ReachesNow(gateway.registry.clone()))),
             ),
         );
+        let state = crate::product::chat_access::tests::with_calls(&state, calls);
         (state, memory, kept, own)
     }
 
@@ -3954,7 +3955,8 @@ mod admission {
     async fn spec_appright_012_an_app_that_sees_its_project_sees_no_other_and_changes_none() {
         let gateway = with_an_app_that(AppRight::ProjectsRead).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
-        let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
+        let state = crate::product::chat_access::tests::with_sessions_area(&board.state);
+        let (mut peer, ready) = gateway.sign_in_to(state).await;
         assert_eq!(ready["ok"], true, "{ready}");
         let listed = asked_of(&mut peer, "list", "channel.list", json!({})).await;
         let channels = listed["payload"]["channels"].as_array().unwrap();

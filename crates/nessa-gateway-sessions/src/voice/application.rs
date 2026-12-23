@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::decision::CallSetup;
 use super::domain::{CallGrant, VoiceKey, MODEL};
-use crate::conversation::application::{ConversationService, VoiceLeaseAuthority};
+use nessa_conversation::application::{ConversationError, VoiceLeaseAuthority};
 use nessa_vault::application::{SecretStore, SecretUnavailable};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,6 +29,18 @@ pub enum MintFailure {
 #[async_trait]
 pub trait RealtimeProvider: Send + Sync {
     async fn mint(&self, key: &VoiceKey, setup: &CallSetup) -> Result<CallGrant, MintFailure>;
+}
+
+#[async_trait]
+pub trait AutoPickPause: Send + Sync {
+    async fn began(&self, organization: &OrganizationId, person: &PrincipalId);
+
+    async fn ended(
+        &self,
+        organization: &OrganizationId,
+        person: &PrincipalId,
+        at_ms: u64,
+    ) -> Result<(), ConversationError>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,11 +112,10 @@ pub enum ReadOutcome {
     Unavailable,
 }
 
-pub const GRANT_LIFETIME: Duration = Duration::from_millis(
-    crate::conversation::application::decision_voice_lease::GRANT_LIFETIME_MS,
-);
+pub const GRANT_LIFETIME: Duration =
+    Duration::from_millis(nessa_conversation::application::decision_voice_lease::GRANT_LIFETIME_MS);
 pub const CALL_LEASE_DURATION: Duration = Duration::from_millis(
-    crate::conversation::application::decision_voice_lease::CALL_LEASE_DURATION_MS,
+    nessa_conversation::application::decision_voice_lease::CALL_LEASE_DURATION_MS,
 );
 pub const MAX_GRANTS: usize = 64;
 
@@ -144,7 +155,6 @@ pub trait VoiceAudit: Send + Sync {
 pub enum VoiceError {
     VaultLocked,
     KeyMissing,
-    DecisionNotWaiting,
     GrantUnknown,
     KeyRejected,
     Unreachable,
@@ -176,11 +186,11 @@ fn wall_ms() -> u64 {
 }
 
 fn lease_ms() -> u64 {
-    crate::conversation::application::decision_voice_lease::CALL_LEASE_DURATION_MS
+    nessa_conversation::application::decision_voice_lease::CALL_LEASE_DURATION_MS
 }
 
 fn grant_ms() -> u64 {
-    crate::conversation::application::decision_voice_lease::GRANT_LIFETIME_MS
+    nessa_conversation::application::decision_voice_lease::GRANT_LIFETIME_MS
 }
 
 impl VoiceCalls {
@@ -388,7 +398,7 @@ impl VoiceCalls {
             return Err(VoiceError::GrantUnknown);
         }
         let next_mono = (mono_now + CALL_LEASE_DURATION).min(kept.grant_expires_at);
-        let next = crate::conversation::application::decision_voice_lease::renew_deadline_ms(
+        let next = nessa_conversation::application::decision_voice_lease::renew_deadline_ms(
             now,
             kept.grant_expires_at_ms,
         );
@@ -566,15 +576,12 @@ impl VoiceCalls {
         (ended, next_wait)
     }
 
-    pub async fn run_lease_sweeper(self: Arc<Self>, conversations: Arc<ConversationService>) {
+    pub async fn run_lease_sweeper(self: Arc<Self>, pause: Arc<dyn AutoPickPause>) {
         loop {
             let wakeup = self.lease_wakeup.notified();
             let (ended, mut wait) = self.take_expired_leases();
             for (org, principal, ended_at_ms) in ended {
-                match conversations
-                    .record_call_pause_ended(&org, &principal, ended_at_ms)
-                    .await
-                {
+                match pause.ended(&org, &principal, ended_at_ms).await {
                     Ok(()) => self.confirm_pause_ended(&org, &principal, ended_at_ms),
                     Err(error) => {
                         tracing::warn!(
