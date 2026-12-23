@@ -1,4 +1,16 @@
 use super::publication::{asked_teams, content_of, members_of, publication_of, Content, OwnFacts};
+use crate::application::{
+    AdminCaller, AdminChange, AdminRelayAnswer, ApplyAnswer, AuthorityAdmin, AuthorityApply,
+    AuthorityFeed, EnterpriseWireCodec, FeedAnswer, JoinAnswer, JoinTarget, OrgBindAnswer,
+    SignedView, SignedViewCheck,
+};
+use crate::domain::{
+    fresh, sibling_facts, Acceptance, AuthorityAddress, AuthorityTlsRoots, Change, ClientId,
+    Digest, Dropped, EnterpriseId, EnterpriseName, EnterpriseOfOne, EnterpriseView, HeldMark,
+    IdentitySource, InviteRef, Issuer, JoiningPeople, JoiningPerson, MembershipSource, OrgKeys,
+    OrgName, OrgState, PersonId, PinnedKeys, Refusal, Revision, ViewApplied, MAX_ID_BYTES,
+    MAX_NAME_CHARS, MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_SUBJECT_BYTES,
+};
 use nessa_auth::application::credential_admin::AuthRevisionSource;
 use nessa_auth::application::org_publication::{
     LeaveOutcome, LeaveRequest, OrganizationRegistry, RuleChangeError,
@@ -6,18 +18,6 @@ use nessa_auth::application::org_publication::{
 use nessa_auth::application::ports::{Clock, RegistryFence};
 use nessa_auth::domain::{
     pairing::DeviceKey, DomainError, GroupId, GroupName, OrganizationId, PrincipalId,
-};
-use nessa_enterprise::application::{
-    AdminCaller, AdminChange, AdminRelayAnswer, ApplyAnswer, AuthorityAdmin, AuthorityApply,
-    AuthorityFeed, EnterpriseWireCodec, FeedAnswer, JoinAnswer, JoinTarget, OrgBindAnswer,
-    SignedView, SignedViewCheck,
-};
-use nessa_enterprise::domain::{
-    fresh, sibling_facts, Acceptance, AuthorityAddress, AuthorityTlsRoots, Change, ClientId,
-    Digest, Dropped, EnterpriseId, EnterpriseName, EnterpriseOfOne, EnterpriseView, HeldMark,
-    IdentitySource, InviteRef, Issuer, JoiningPeople, JoiningPerson, MembershipSource, OrgKeys,
-    OrgName, OrgState, PersonId, PinnedKeys, Refusal, Revision, ViewApplied, MAX_ID_BYTES,
-    MAX_NAME_CHARS, MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_SUBJECT_BYTES,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
@@ -452,8 +452,8 @@ impl nessa_auth::application::ports::PersonStandings for ViewCachePersonStanding
         &self,
         principal: &PrincipalId,
     ) -> (nessa_auth::application::ports::PersonStanding, Option<u64>) {
+        use crate::domain::Standing;
         use nessa_auth::application::ports::PersonStanding;
-        use nessa_enterprise::domain::Standing;
         let Some(view) = self.cache.for_standings() else {
             return (PersonStanding::Unlisted, None);
         };
@@ -502,10 +502,10 @@ impl EnterpriseLinkSignIn {
         organization: &OrganizationId,
         person_id: &PersonId,
     ) -> nessa_auth::application::identity_verifier::EnterpriseSignInOutcome {
+        use crate::domain::{ProviderRole, Standing};
         use nessa_auth::application::identity_verifier::{
             EnterprisePerson, EnterpriseSignInOutcome, ExternalRole,
         };
-        use nessa_enterprise::domain::{ProviderRole, Standing};
         if !Self::is_admissible_for_org(view, organization, person_id) {
             return EnterpriseSignInOutcome::Unlisted;
         }
@@ -554,16 +554,15 @@ impl nessa_auth::application::identity_verifier::EnterpriseSignIn for Enterprise
         nessa_auth::application::identity_verifier::EnterpriseSignInOutcome,
     > {
         Box::pin(async move {
+            use crate::domain::{Binding, VerifiedEmail};
             use nessa_auth::application::identity_verifier::EnterpriseSignInOutcome;
-            use nessa_enterprise::domain::{Binding, VerifiedEmail};
             let Ok(issuer) = Issuer::new(identity.issuer.as_str()) else {
                 return Ok(EnterpriseSignInOutcome::Refused);
             };
             let Ok(client) = ClientId::new(client_id) else {
                 return Ok(EnterpriseSignInOutcome::Refused);
             };
-            let Ok(subject) = nessa_enterprise::domain::Subject::new(identity.subject.as_str())
-            else {
+            let Ok(subject) = crate::domain::Subject::new(identity.subject.as_str()) else {
                 return Ok(EnterpriseSignInOutcome::Refused);
             };
             let binding = Binding {
@@ -1189,7 +1188,7 @@ impl EnterpriseLink {
 
     pub async fn offer(
         &self,
-        subject: nessa_enterprise::domain::ShareSubject,
+        subject: crate::domain::ShareSubject,
         offer_revision: u64,
     ) -> ApplyAnswer {
         let Ok(revision) = Revision::new(offer_revision) else {
@@ -1214,7 +1213,7 @@ impl EnterpriseLink {
 
     pub async fn withdraw_offer(
         &self,
-        subject: nessa_enterprise::domain::ShareSubject,
+        subject: crate::domain::ShareSubject,
         offer_revision: u64,
     ) -> ApplyAnswer {
         let Ok(revision) = Revision::new(offer_revision) else {
@@ -1365,7 +1364,7 @@ pub struct LinkedOrganization {
     pub codec: Option<Arc<dyn EnterpriseWireCodec>>,
     pub connector: Option<Arc<dyn AuthorityConnector>>,
     pub admin_relay: RwLock<Option<Arc<dyn AuthorityAdmin>>>,
-    pub policy: Option<Arc<dyn nessa_enterprise::application::EnterprisePolicyEvaluator>>,
+    pub policy: Option<Arc<dyn crate::application::EnterprisePolicyEvaluator>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1670,10 +1669,7 @@ impl LinkedOrganization {
         answer
     }
 
-    pub fn encode_invite_token(
-        &self,
-        token: &nessa_enterprise::domain::InviteToken,
-    ) -> Option<String> {
+    pub fn encode_invite_token(&self, token: &crate::domain::InviteToken) -> Option<String> {
         self.codec.as_ref()?.encode_invite_token(token)
     }
 
@@ -1682,9 +1678,9 @@ impl LinkedOrganization {
         caller: &PrincipalId,
         query: Option<&str>,
         after: Option<&PersonId>,
-        standing: Option<nessa_enterprise::domain::Standing>,
-    ) -> nessa_enterprise::application::AdminPeopleAnswer {
-        use nessa_enterprise::application::AdminPeopleAnswer;
+        standing: Option<crate::domain::Standing>,
+    ) -> crate::application::AdminPeopleAnswer {
+        use crate::application::AdminPeopleAnswer;
         let Some(person) = self.local_person(caller).await else {
             return AdminPeopleAnswer::Refused(Refusal::NotPermitted);
         };

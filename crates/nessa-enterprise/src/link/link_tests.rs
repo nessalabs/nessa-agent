@@ -1,6 +1,20 @@
 use super::application::{EnterpriseLink, Left, LinkPorts, OwnTeamsRefused, Passed, ViewCache};
 use super::infrastructure::{InProcessApply, InProcessFeed, RandomIds};
 use super::publication::OwnFacts;
+use crate::application::{
+    ApplyAnswer, Authority, AuthorityApply, AuthorityCalls, EnterpriseFeed, EnterpriseStore,
+    OrgBindAnswer, StoreAnswer, ViewAnswer,
+};
+use crate::domain::{
+    Acceptance, Actor, Binding, Change, ClientId, Directory, EnterpriseId, EnterpriseName,
+    EnterpriseOfOne, EnterpriseRecord, EnterpriseView, Founder, IdentitySource, InviteId, Issuer,
+    JoiningPeople, ListedPerson, MembershipSource, Milliseconds, OrgKeys, OrgName, OrgState,
+    PersonId, PinnedKeys, Refusal, ServedEnterprise, Subject, VerifiedEmail, DEFAULT_MAX_AGE_MS,
+    LEAVE_MARGIN_MS, MAX_PUBLISHED_PEOPLE,
+};
+use crate::infrastructure::cedar::CedarEnterprisePolicy;
+use crate::infrastructure::memory::MemoryAuthority;
+use crate::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
 use async_trait::async_trait;
 use nessa_auth::application::org_publication::{
     ExternalSignIn, LeaveOutcome, LeaveRequest, OrganizationRegistry, OrganizationSnapshot,
@@ -11,20 +25,6 @@ use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{
     DirectoryListing, GroupId, GroupName, OrganizationId, OrganizationRule, PersonName, PrincipalId,
 };
-use nessa_enterprise::application::{
-    ApplyAnswer, Authority, AuthorityApply, AuthorityCalls, EnterpriseFeed, EnterpriseStore,
-    OrgBindAnswer, StoreAnswer, ViewAnswer,
-};
-use nessa_enterprise::domain::{
-    Acceptance, Actor, Binding, Change, ClientId, Directory, EnterpriseId, EnterpriseName,
-    EnterpriseOfOne, EnterpriseRecord, EnterpriseView, Founder, IdentitySource, InviteId, Issuer,
-    JoiningPeople, ListedPerson, MembershipSource, Milliseconds, OrgKeys, OrgName, OrgState,
-    PersonId, PinnedKeys, Refusal, ServedEnterprise, Subject, VerifiedEmail, DEFAULT_MAX_AGE_MS,
-    LEAVE_MARGIN_MS, MAX_PUBLISHED_PEOPLE,
-};
-use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
-use nessa_enterprise::infrastructure::memory::MemoryAuthority;
-use nessa_enterprise::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -896,16 +896,13 @@ async fn spec_entdir_008_own_teams_from_registry() {
 }
 
 struct FakeJoinTarget {
-    answer: Mutex<nessa_enterprise::application::JoinAnswer>,
-    seen: Mutex<Vec<nessa_enterprise::domain::Acceptance>>,
+    answer: Mutex<crate::application::JoinAnswer>,
+    seen: Mutex<Vec<crate::domain::Acceptance>>,
 }
 
 #[async_trait]
-impl nessa_enterprise::application::JoinTarget for FakeJoinTarget {
-    async fn join(
-        &self,
-        acceptance: nessa_enterprise::domain::Acceptance,
-    ) -> nessa_enterprise::application::JoinAnswer {
+impl crate::application::JoinTarget for FakeJoinTarget {
+    async fn join(&self, acceptance: crate::domain::Acceptance) -> crate::application::JoinAnswer {
         self.seen.lock().unwrap().push(acceptance);
         self.answer.lock().unwrap().clone()
     }
@@ -913,18 +910,18 @@ impl nessa_enterprise::application::JoinTarget for FakeJoinTarget {
 
 struct FakeAdminRelay {
     origin: Option<nessa_types::http_origin::HttpOrigin>,
-    answer: Mutex<nessa_enterprise::application::AdminRelayAnswer>,
+    answer: Mutex<crate::application::AdminRelayAnswer>,
 }
 
 #[async_trait]
-impl nessa_enterprise::application::AuthorityAdmin for FakeAdminRelay {
+impl crate::application::AuthorityAdmin for FakeAdminRelay {
     async fn relay_admin(
         &self,
         _enterprise: &EnterpriseId,
-        _caller: nessa_enterprise::application::AdminCaller<'_>,
-        _expected: nessa_enterprise::domain::Revision,
-        _change: nessa_enterprise::application::AdminChange,
-    ) -> nessa_enterprise::application::AdminRelayAnswer {
+        _caller: crate::application::AdminCaller<'_>,
+        _expected: crate::domain::Revision,
+        _change: crate::application::AdminChange,
+    ) -> crate::application::AdminRelayAnswer {
         self.answer.lock().unwrap().clone()
     }
 
@@ -933,9 +930,9 @@ impl nessa_enterprise::application::AuthorityAdmin for FakeAdminRelay {
         _person: &PersonId,
         _query: Option<&str>,
         _after: Option<&PersonId>,
-        _standing: Option<nessa_enterprise::domain::Standing>,
-    ) -> nessa_enterprise::application::AdminPeopleAnswer {
-        nessa_enterprise::application::AdminPeopleAnswer::Unavailable
+        _standing: Option<crate::domain::Standing>,
+    ) -> crate::application::AdminPeopleAnswer {
+        crate::application::AdminPeopleAnswer::Unavailable
     }
 
     fn authority_origin(&self) -> Option<nessa_types::http_origin::HttpOrigin> {
@@ -946,22 +943,22 @@ impl nessa_enterprise::application::AuthorityAdmin for FakeAdminRelay {
 fn sample_invite_token(
     enterprise_id: &str,
     view_key: DeviceKey,
-) -> (nessa_enterprise::domain::InviteToken, String) {
-    use nessa_enterprise::application::EnterpriseWireCodec;
-    let token = nessa_enterprise::domain::InviteToken {
+) -> (crate::domain::InviteToken, String) {
+    use crate::application::EnterpriseWireCodec;
+    let token = crate::domain::InviteToken {
         enterprise: EnterpriseId::new(enterprise_id).unwrap(),
         enterprise_name: EnterpriseName::new("Acme").unwrap(),
         invite: InviteId::new("inv-join-1").unwrap(),
         organization_name: OrgName::new("Org One").unwrap(),
         expires_at_ms: Milliseconds::new(9_000_000).unwrap(),
         issued_at_ms: Milliseconds::new(1_000).unwrap(),
-        authority: nessa_enterprise::domain::AuthorityAddress::new(
+        authority: crate::domain::AuthorityAddress::new(
             nessa_types::http_origin::HttpOrigin::parse("https://ent.example").unwrap(),
             [0x42; 32],
         ),
         view_key,
     };
-    let encoded = nessa_enterprise::infrastructure::caller_proof::StandardWireCodec
+    let encoded = crate::infrastructure::caller_proof::StandardWireCodec
         .encode_invite_token(&token)
         .unwrap();
     (token, encoded)
@@ -976,7 +973,7 @@ async fn spec_entorg_028_inspect_invite_decodes_without_network() {
         registry: Arc::new(world.registry),
         fence: Arc::new(Fence(Arc::new(AtomicBool::new(false)))),
         codec: Some(Arc::new(
-            nessa_enterprise::infrastructure::caller_proof::StandardWireCodec,
+            crate::infrastructure::caller_proof::StandardWireCodec,
         )),
         connector: None,
         admin_relay: std::sync::RwLock::new(None),
@@ -1009,17 +1006,17 @@ async fn spec_entorg_028_inspect_invite_decodes_without_network() {
 }
 
 struct FakeConnector {
-    feed: Arc<dyn nessa_enterprise::application::AuthorityFeed>,
+    feed: Arc<dyn crate::application::AuthorityFeed>,
     apply: Arc<dyn AuthorityApply>,
     join: Arc<FakeJoinTarget>,
-    admin: Arc<dyn nessa_enterprise::application::AuthorityAdmin>,
+    admin: Arc<dyn crate::application::AuthorityAdmin>,
 }
 
 impl super::application::AuthorityConnector for FakeConnector {
     fn connect(
         &self,
         enterprise: EnterpriseId,
-        address: nessa_enterprise::domain::AuthorityAddress,
+        address: crate::domain::AuthorityAddress,
         cache: Arc<ViewCache>,
     ) -> super::application::ConnectedAuthority {
         let initial_root = *address.tls_root_sha256();
@@ -1030,7 +1027,7 @@ impl super::application::AuthorityConnector for FakeConnector {
         {
             assert_eq!(
                 cache.tls_roots_for(&enterprise, initial_root),
-                nessa_enterprise::domain::AuthorityTlsRoots::single(initial_root),
+                crate::domain::AuthorityTlsRoots::single(initial_root),
                 "initial join must use the destination token's TLS root, not the previous enterprise's view"
             );
         }
@@ -1053,12 +1050,12 @@ struct StandingsDuringRead {
 }
 
 #[async_trait]
-impl nessa_enterprise::application::AuthorityFeed for StandingsDuringRead {
+impl crate::application::AuthorityFeed for StandingsDuringRead {
     async fn view(
         &self,
         organization: &OrganizationId,
-        after: Option<nessa_enterprise::domain::HeldMark>,
-    ) -> nessa_enterprise::application::FeedAnswer {
+        after: Option<crate::domain::HeldMark>,
+    ) -> crate::application::FeedAnswer {
         use nessa_auth::application::ports::PersonStandings;
 
         let standings = super::application::ViewCachePersonStandings::new(self.cache.clone());
@@ -1074,8 +1071,8 @@ impl nessa_enterprise::application::AuthorityFeed for StandingsDuringRead {
 
 #[tokio::test]
 async fn spec_entorg_028_join_accepts_repins_and_refreshes() {
-    use nessa_enterprise::application::{AdminCaller, AdminChange, AdminRelayAnswer};
-    use nessa_enterprise::domain::{OrgPolicy, Revision};
+    use crate::application::{AdminCaller, AdminChange, AdminRelayAnswer};
+    use crate::domain::{OrgPolicy, Revision};
 
     let solo = world(of_one_world(&org("o1")).await, "solo-o1", &[5]).await;
     solo.link.refresh().await;
@@ -1106,17 +1103,16 @@ async fn spec_entorg_028_join_accepts_repins_and_refreshes() {
         .map(|person| nessa_auth::domain::PrincipalId::new(person.id().as_str()).unwrap())
         .collect();
     assert!(!own_people.is_empty());
-    let dest_feed: Arc<dyn nessa_enterprise::application::AuthorityFeed> =
-        Arc::new(StandingsDuringRead {
-            inner: InProcessFeed::new(dest_calls.clone(), dest_stored.clock.clone()),
-            cache: solo.link.cache().clone(),
-            people: own_people
-                .iter()
-                .cloned()
-                .chain([nessa_auth::domain::PrincipalId::new("never-listed").unwrap()])
-                .collect(),
-            seen: standings_read.clone(),
-        });
+    let dest_feed: Arc<dyn crate::application::AuthorityFeed> = Arc::new(StandingsDuringRead {
+        inner: InProcessFeed::new(dest_calls.clone(), dest_stored.clock.clone()),
+        cache: solo.link.cache().clone(),
+        people: own_people
+            .iter()
+            .cloned()
+            .chain([nessa_auth::domain::PrincipalId::new("never-listed").unwrap()])
+            .collect(),
+        seen: standings_read.clone(),
+    });
     let dest_apply: Arc<dyn AuthorityApply> =
         Arc::new(InProcessApply::new(dest_calls, dest_stored.clock));
     let dest_admin = Arc::new(FakeAdminRelay {
@@ -1124,7 +1120,7 @@ async fn spec_entorg_028_join_accepts_repins_and_refreshes() {
         answer: Mutex::new(AdminRelayAnswer::Committed(Revision::new(11).unwrap())),
     });
     let join_target = Arc::new(FakeJoinTarget {
-        answer: Mutex::new(nessa_enterprise::application::JoinAnswer::Joined {
+        answer: Mutex::new(crate::application::JoinAnswer::Joined {
             enterprise: EnterpriseId::new("ent-e").unwrap(),
             revision: Revision::new(10).unwrap(),
         }),
@@ -1141,7 +1137,7 @@ async fn spec_entorg_028_join_accepts_repins_and_refreshes() {
         registry: Arc::new(solo.registry),
         fence: Arc::new(Fence(Arc::new(AtomicBool::new(false)))),
         codec: Some(Arc::new(
-            nessa_enterprise::infrastructure::caller_proof::StandardWireCodec,
+            crate::infrastructure::caller_proof::StandardWireCodec,
         )),
         connector: Some(connector),
         admin_relay: std::sync::RwLock::new(None),
@@ -1153,7 +1149,7 @@ async fn spec_entorg_028_join_accepts_repins_and_refreshes() {
             .link
             .cache()
             .tls_roots_for(&token.enterprise, *token.authority.tls_root_sha256()),
-        nessa_enterprise::domain::AuthorityTlsRoots::single(*token.authority.tls_root_sha256()),
+        crate::domain::AuthorityTlsRoots::single(*token.authority.tls_root_sha256()),
         "tls_roots_for ignores the old embedded enterprise view"
     );
     let outcome = linked.join(&raw).await;
@@ -1223,7 +1219,7 @@ async fn spec_entorg_028_join_accepts_repins_and_refreshes() {
         super::application::JoinOutcome::InviteTokenInvalid
     );
     *join_target.answer.lock().unwrap() =
-        nessa_enterprise::application::JoinAnswer::Refused(Refusal::InviteExpired);
+        crate::application::JoinAnswer::Refused(Refusal::InviteExpired);
     assert_eq!(
         linked.join(&raw).await,
         super::application::JoinOutcome::Refused(Refusal::InviteExpired)
@@ -1236,37 +1232,34 @@ struct RealJoinTarget {
 }
 
 #[async_trait::async_trait]
-impl nessa_enterprise::application::JoinTarget for RealJoinTarget {
-    async fn join(
-        &self,
-        acceptance: nessa_enterprise::domain::Acceptance,
-    ) -> nessa_enterprise::application::JoinAnswer {
+impl crate::application::JoinTarget for RealJoinTarget {
+    async fn join(&self, acceptance: crate::domain::Acceptance) -> crate::application::JoinAnswer {
         let enterprise = acceptance.enterprise.clone();
         let org = acceptance.organization.clone();
         let answer = self
             .calls
             .answer(
-                &nessa_enterprise::application::Caller::Organization(org),
-                nessa_enterprise::application::Call::Join { acceptance },
+                &crate::application::Caller::Organization(org),
+                crate::application::Call::Join { acceptance },
                 self.clock.unix_milliseconds(),
             )
             .await;
-        nessa_enterprise::application::join_answer(enterprise, answer)
+        crate::application::join_answer(enterprise, answer)
     }
 }
 
 struct DynConnector {
-    feed: Arc<dyn nessa_enterprise::application::AuthorityFeed>,
+    feed: Arc<dyn crate::application::AuthorityFeed>,
     apply: Arc<dyn AuthorityApply>,
-    join: Arc<dyn nessa_enterprise::application::JoinTarget>,
-    admin: Arc<dyn nessa_enterprise::application::AuthorityAdmin>,
+    join: Arc<dyn crate::application::JoinTarget>,
+    admin: Arc<dyn crate::application::AuthorityAdmin>,
 }
 
 impl super::application::AuthorityConnector for DynConnector {
     fn connect(
         &self,
         _enterprise: EnterpriseId,
-        _address: nessa_enterprise::domain::AuthorityAddress,
+        _address: crate::domain::AuthorityAddress,
         _cache: Arc<ViewCache>,
     ) -> super::application::ConnectedAuthority {
         super::application::ConnectedAuthority {
@@ -1280,8 +1273,8 @@ impl super::application::AuthorityConnector for DynConnector {
 
 #[tokio::test]
 async fn spec_entorg_028_join_reconciles_lost_response_against_destination_feed() {
-    use nessa_enterprise::application::{AdminRelayAnswer, JoinAnswer};
-    use nessa_enterprise::domain::Revision;
+    use crate::application::{AdminRelayAnswer, JoinAnswer};
+    use crate::domain::Revision;
 
     let solo = world(of_one_world(&org("o1")).await, "solo-o1", &[5]).await;
     solo.link.refresh().await;
@@ -1300,9 +1293,10 @@ async fn spec_entorg_028_join_reconciles_lost_response_against_destination_feed(
         Arc::new(RandomIds),
         Arc::new(dest_signer),
     ));
-    let dest_feed: Arc<dyn nessa_enterprise::application::AuthorityFeed> = Arc::new(
-        InProcessFeed::new(dest_calls.clone(), dest_stored.clock.clone()),
-    );
+    let dest_feed: Arc<dyn crate::application::AuthorityFeed> = Arc::new(InProcessFeed::new(
+        dest_calls.clone(),
+        dest_stored.clock.clone(),
+    ));
     let dest_apply: Arc<dyn AuthorityApply> =
         Arc::new(InProcessApply::new(dest_calls, dest_stored.clock));
     let dest_admin = Arc::new(FakeAdminRelay {
@@ -1324,7 +1318,7 @@ async fn spec_entorg_028_join_reconciles_lost_response_against_destination_feed(
         registry: Arc::new(solo.registry),
         fence: Arc::new(Fence(Arc::new(AtomicBool::new(false)))),
         codec: Some(Arc::new(
-            nessa_enterprise::infrastructure::caller_proof::StandardWireCodec,
+            crate::infrastructure::caller_proof::StandardWireCodec,
         )),
         connector: Some(connector),
         admin_relay: std::sync::RwLock::new(None),
@@ -1348,8 +1342,8 @@ async fn spec_entorg_028_join_reconciles_lost_response_against_destination_feed(
 
 #[tokio::test]
 async fn spec_entorg_028_join_through_real_authority_calls_commits_and_switches() {
-    use nessa_enterprise::application::{AdminChange, AdminRelayAnswer, Answer};
-    use nessa_enterprise::domain::{AuthorityAddress, Revision};
+    use crate::application::{AdminChange, AdminRelayAnswer, Answer};
+    use crate::domain::{AuthorityAddress, Revision};
 
     struct StaticClock(u64);
     impl Clock for StaticClock {
@@ -1372,7 +1366,7 @@ async fn spec_entorg_028_join_through_real_authority_calls_commits_and_switches(
         client: ClientId::new("client-1").unwrap(),
         membership: MembershipSource::Roster,
     };
-    let founder_id = nessa_enterprise::application::EnterpriseIdSource::person_id(&RandomIds);
+    let founder_id = crate::application::EnterpriseIdSource::person_id(&RandomIds);
     let served_record = EnterpriseRecord::served(ServedEnterprise {
         id: enterprise("ent-real"),
         name: EnterpriseName::new("Real Ent").unwrap(),
@@ -1420,12 +1414,12 @@ async fn spec_entorg_028_join_through_real_authority_calls_commits_and_switches(
     ));
     let invited = dest_calls
         .answer(
-            &nessa_enterprise::application::Caller::Admin {
+            &crate::application::Caller::Admin {
                 person: founder_id,
                 via: org("o1"),
                 enterprise: enterprise("ent-real"),
             },
-            nessa_enterprise::application::Call::Admin {
+            crate::application::Call::Admin {
                 expected: Revision::FIRST,
                 change: AdminChange::Invite {
                     organization_name: OrgName::new("Org One").unwrap(),
@@ -1439,7 +1433,7 @@ async fn spec_entorg_028_join_through_real_authority_calls_commits_and_switches(
     let Answer::Invited { token, .. } = invited else {
         panic!("expected Invited answer, got {invited:?}");
     };
-    let raw = nessa_enterprise::infrastructure::wire::encode_invite_token(&token).unwrap();
+    let raw = crate::infrastructure::wire::encode_invite_token(&token).unwrap();
 
     let connector = Arc::new(DynConnector {
         feed: Arc::new(InProcessFeed::new(dest_calls.clone(), dest_clock.clone())),
@@ -1460,7 +1454,7 @@ async fn spec_entorg_028_join_through_real_authority_calls_commits_and_switches(
         registry: Arc::new(solo.registry),
         fence: Arc::new(Fence(Arc::new(AtomicBool::new(false)))),
         codec: Some(Arc::new(
-            nessa_enterprise::infrastructure::caller_proof::StandardWireCodec,
+            crate::infrastructure::caller_proof::StandardWireCodec,
         )),
         connector: Some(connector),
         admin_relay: std::sync::RwLock::new(None),
@@ -1496,7 +1490,7 @@ async fn spec_entorg_028_repin_updates_pins_for_same_enterprise() {
         registry: Arc::new(world.registry),
         fence: Arc::new(Fence(Arc::new(AtomicBool::new(false)))),
         codec: Some(Arc::new(
-            nessa_enterprise::infrastructure::caller_proof::StandardWireCodec,
+            crate::infrastructure::caller_proof::StandardWireCodec,
         )),
         connector: None,
         admin_relay: std::sync::RwLock::new(None),
@@ -1536,7 +1530,7 @@ async fn spec_entorg_028_repin_updates_pins_for_same_enterprise() {
     assert!(linked.link.cache().held().is_none());
     assert_eq!(
         linked.link.cache().tls_roots([0x00; 32]),
-        nessa_enterprise::domain::AuthorityTlsRoots::single([0x11; 32])
+        crate::domain::AuthorityTlsRoots::single([0x11; 32])
     );
     assert!(matches!(
         linked.repin(&raw_same).await,
@@ -1547,10 +1541,8 @@ async fn spec_entorg_028_repin_updates_pins_for_same_enterprise() {
 
 #[tokio::test]
 async fn spec_entorg_028_prepare_admin_nonce_for_served_and_null_for_of_one() {
-    use nessa_enterprise::application::{
-        AdminCaller, AdminChange, AdminRelayAnswer, AuthorityAdmin,
-    };
-    use nessa_enterprise::domain::{OrgPolicy, Revision};
+    use crate::application::{AdminCaller, AdminChange, AdminRelayAnswer, AuthorityAdmin};
+    use crate::domain::{OrgPolicy, Revision};
     let of_one = world(of_one_world(&org("o1")).await, "solo-o1", &[5]).await;
     of_one.link.refresh().await;
     assert_eq!(of_one.publish().await, Passed::Published);
@@ -1613,7 +1605,7 @@ async fn spec_entorg_028_prepare_admin_nonce_for_served_and_null_for_of_one() {
         registry: Arc::new(of_one.registry),
         fence: Arc::new(Fence(Arc::new(AtomicBool::new(false)))),
         codec: Some(Arc::new(
-            nessa_enterprise::infrastructure::caller_proof::StandardWireCodec,
+            crate::infrastructure::caller_proof::StandardWireCodec,
         )),
         connector: None,
         admin_relay: std::sync::RwLock::new(Some(Arc::new(in_process_admin))),
@@ -1633,7 +1625,7 @@ async fn spec_entorg_028_prepare_admin_nonce_for_served_and_null_for_of_one() {
         registry: Arc::new(served.registry),
         fence: Arc::new(Fence(Arc::new(AtomicBool::new(false)))),
         codec: Some(Arc::new(
-            nessa_enterprise::infrastructure::caller_proof::StandardWireCodec,
+            crate::infrastructure::caller_proof::StandardWireCodec,
         )),
         connector: None,
         admin_relay: std::sync::RwLock::new(Some(relay)),
@@ -1682,24 +1674,24 @@ async fn repin_same_enterprise_preserves_held_revision_floor() {
     assert_eq!(setup.link.cache().held().unwrap().revision(), rev2);
     assert_eq!(
         setup.link.cache().tls_roots([0x00; 32]),
-        nessa_enterprise::domain::AuthorityTlsRoots::single(replacement_root)
+        crate::domain::AuthorityTlsRoots::single(replacement_root)
     );
     assert_eq!(
         setup
             .link
             .cache()
             .tls_roots_for(&enterprise("ent-e"), [0x00; 32]),
-        nessa_enterprise::domain::AuthorityTlsRoots::single(replacement_root)
+        crate::domain::AuthorityTlsRoots::single(replacement_root)
     );
     assert_eq!(
         setup.link.cache().offer(&delayed_old_signed),
-        super::application::Offered::Dropped(nessa_enterprise::domain::Dropped::Older)
+        super::application::Offered::Dropped(crate::domain::Dropped::Older)
     );
     let rev2_view = setup.held();
     let rev2_under_new_key = rotated_signer.sign_view(rev2_view.clone()).unwrap();
     assert_eq!(
         setup.link.cache().offer(&rev2_under_new_key),
-        super::application::Offered::Dropped(nessa_enterprise::domain::Dropped::NotNewer)
+        super::application::Offered::Dropped(crate::domain::Dropped::NotNewer)
     );
     assert_eq!(
         setup
@@ -1795,7 +1787,7 @@ async fn provisional_repin_is_not_persisted_until_matching_view_arrives() {
     let signed_under_new = replacement_signer.sign_view(cache.held().unwrap()).unwrap();
     assert_eq!(
         cache.offer(&signed_under_new),
-        Offered::Dropped(nessa_enterprise::domain::Dropped::NotNewer)
+        Offered::Dropped(crate::domain::Dropped::NotNewer)
     );
     let persisted_after = store.load().unwrap().unwrap();
     assert_eq!(persisted_after.pinned, replacement_pins);
@@ -2147,11 +2139,11 @@ async fn spec_entid_006_remove_and_suspend_restore_notify_view_subscribers() {
 async fn spec_entid_003_suspend_remove_restore_and_last_admin_refused() {
     use super::application::Refreshed;
     use super::infrastructure::{InProcessAdmin, RandomIds};
-    use nessa_enterprise::application::{
+    use crate::application::{
         AdminCaller, AdminChange, AdminRelayAnswer, AuthorityAdmin, AuthorityCalls,
     };
-    use nessa_enterprise::domain::{Refusal, Standing};
-    use nessa_enterprise::infrastructure::signer::AuthoritySigner;
+    use crate::domain::{Refusal, Standing};
+    use crate::infrastructure::signer::AuthoritySigner;
 
     let setup = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
     assert_eq!(setup.publish().await, Passed::Published);
@@ -2258,12 +2250,12 @@ async fn spec_entid_003_suspend_remove_restore_and_last_admin_refused() {
 #[tokio::test]
 async fn spec_entid_007_admin_people_lists_all_standings_and_refuses_non_admin() {
     use super::infrastructure::{InProcessAdmin, RandomIds};
-    use nessa_enterprise::application::{
+    use crate::application::{
         AdminCaller, AdminChange, AdminPeopleAnswer, AdminRelayAnswer, AuthorityAdmin,
         AuthorityCalls,
     };
-    use nessa_enterprise::domain::{Refusal, Standing};
-    use nessa_enterprise::infrastructure::signer::AuthoritySigner;
+    use crate::domain::{Refusal, Standing};
+    use crate::infrastructure::signer::AuthoritySigner;
 
     let setup = world(served_world(&org("o1")).await, "ent-e", &[5, 6, 7]).await;
     assert_eq!(setup.publish().await, Passed::Published);
@@ -2328,7 +2320,7 @@ async fn spec_entid_007_admin_people_lists_all_standings_and_refuses_non_admin()
         AdminPeopleAnswer::Refused(Refusal::NotPermitted)
     );
 
-    let admins = nessa_enterprise::domain::AdminSet::new(std::collections::BTreeSet::from([
+    let admins = crate::domain::AdminSet::new(std::collections::BTreeSet::from([
         founder.clone(),
         p5.clone(),
     ]))

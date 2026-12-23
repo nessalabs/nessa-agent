@@ -4771,6 +4771,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tracing",
+ "uuid",
  "x509-parser",
  "zeroize",
 ]

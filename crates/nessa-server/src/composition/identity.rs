@@ -422,7 +422,7 @@ impl HostedSignIn {
         clock: Arc<dyn Clock>,
         enterprise_id: nessa_enterprise::domain::EnterpriseId,
         sync: Arc<dyn nessa_enterprise::application::EnterpriseDirectorySync>,
-        link: Arc<nessa_gateway::enterprise::application::EnterpriseLink>,
+        link: Arc<nessa_enterprise::link::application::EnterpriseLink>,
         initial_cursor: Option<String>,
     ) {
         let Some(follow) = &self.follow else {
@@ -702,9 +702,9 @@ impl HostedSignIn {
                     }
                     if pending_refresh {
                         match link.refresh().await {
-                            nessa_gateway::enterprise::application::Refreshed::Applied
-                            | nessa_gateway::enterprise::application::Refreshed::Kept
-                            | nessa_gateway::enterprise::application::Refreshed::Dropped(
+                            nessa_enterprise::link::application::Refreshed::Applied
+                            | nessa_enterprise::link::application::Refreshed::Kept
+                            | nessa_enterprise::link::application::Refreshed::Dropped(
                                 nessa_enterprise::domain::Dropped::NotNewer,
                             ) => {
                                 pending_refresh = false;
