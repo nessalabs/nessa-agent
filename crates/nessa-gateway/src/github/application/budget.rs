@@ -4,9 +4,9 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use super::ports::{GithubAnswerMeta, GithubBody, GithubReadFailure, GithubResponse};
 use crate::github::domain::AccessToken;
 use crate::timer::Moment;
+use nessa_github::application::{GithubAnswerMeta, GithubBody, GithubReadFailure, GithubResponse};
 
 pub(super) const DEFAULT_PAUSE: Duration = Duration::from_secs(60);
 const MAX_PAUSE: Duration = Duration::from_secs(3600);

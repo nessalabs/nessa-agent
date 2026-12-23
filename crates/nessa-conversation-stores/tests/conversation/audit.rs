@@ -1,5 +1,6 @@
 use super::*;
 use crate::conversation_test_support::{Provider, ProviderFactory, RecordingModeExecutionAudit};
+use crate::infrastructure::execution_facts::configuration_changed;
 use nessa_sdk::application::agent_execution::{
     agents::{Agent, AttachmentRequest},
     executions::{
@@ -1494,6 +1495,30 @@ async fn native_configuration_audit_keeps_requested_and_acknowledged_settings_se
     assert_eq!(
         approval["acknowledged"]["configuration"]["approvalMode"],
         "auto"
+    );
+    let controlled = audit.records.lock().unwrap().clone();
+    let told = nessa_telemetry::testing::told_lines_in(async {
+        for record in &controlled {
+            if let ExecutionAuditRecord::ConfigurationControlled(record) = record {
+                if let Some(fact) = configuration_changed(record) {
+                    nessa_telemetry::Run::here().raise(fact);
+                }
+            }
+        }
+    })
+    .await;
+    let model = |name: &str, request: &str| {
+        format!("conversation.{name} conversation=configuration-session request={request}")
+    };
+    assert_eq!(
+        told,
+        [
+            model("model_change_requested", "model-choice"),
+            model("model_change_taken", "model-choice"),
+            model("model_changed", "model-choice"),
+            model("model_change_requested", "unchanged-model"),
+            model("model_change_refused", "unchanged-model"),
+        ]
     );
     agent.close(actor()).await.unwrap();
 }

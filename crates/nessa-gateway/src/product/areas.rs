@@ -47,6 +47,19 @@ answered_by_areas! {
     GroupDelete
     GroupAddMember
     GroupRemoveMember
+    ConversationRename
+    ConversationArchive
+    ConversationUnarchive
+    ConversationDelete
+    ConversationPermissionRules
+    ConversationRevokePermissionRule
+    ReplyStyleRead
+    ReplyStyleSet
+    FolderList
+    FolderCreate
+    FolderRename
+    FolderMove
+    FolderDelete
     OwnerChoices
     OwnerPeople
     PersonRename

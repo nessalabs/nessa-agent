@@ -4,7 +4,7 @@ Reviewed main at `33da134e2a334e05c385d54cca6f6284acc0448e`. The sample is the 2
 
 | File | Threads | Comments including replies |
 | --- | ---: | ---: |
-| `crates/nessa-conversation/src/workspaces/application/cloud_boxes.rs` | 5 | 10 |
+| `crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes.rs` | 5 | 10 |
 | `docs/guides/headless-gateway/nessa-gateway-bootstrap` | 5 | 10 |
 | `src/desktop/workspace/adapters/gateway/gateway-registry-adapter.ts` | 3 | 6 |
 | `crates/nessa-gateway-desk/src/terminal/engine.rs` | 3 | 6 |
@@ -13,7 +13,7 @@ Reviewed main at `33da134e2a334e05c385d54cca6f6284acc0448e`. The sample is the 2
 | `docs/state/services/sync/failure.md` | 1 | 1 |
 | `crates/nessa-server/src/composition/local_auth.rs` | 1 | 2 |
 | `packages/nessa-client/src/presentation/cloud-api.ts` | 1 | 2 |
-| `crates/nessa-conversation/src/workspaces/infrastructure/cloud_boxes.rs` | 1 | 2 |
+| `crates/nessa-gateway-machines/src/workspaces/infrastructure/cloud_boxes.rs` | 1 | 2 |
 | `src/desktop/workspace/adapters/gateway/multi-gateway-source.ts` | 1 | 2 |
 | `src/desktop/dependencies.ts` | 1 | 1 |
 | `src/desktop/workspace/adapters/gateway/multi-terminal-gateway.ts` | 1 | 1 |

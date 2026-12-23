@@ -25,13 +25,16 @@
 //! the step is reported as recorded. `observedAtMs` is when this adapter saw
 //! the step, from the injected clock — not the unknown time of the server's
 //! effect — and the first writer's observation is the one kept.
+use super::evidence_record::told_id;
 use crate::application::{
     ContextDrop, ConversationError, ConversationFuture, McpAppAsk, McpAppAudit, McpAppAuditPhase,
     McpAppAuditRecord, McpAppInitiator, McpAppOutcome, McpAppWithdrawal, TicketEnd,
 };
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
+use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -63,6 +66,7 @@ impl DurableMcpAppAudit {
 
 impl McpAppAudit for DurableMcpAppAudit {
     fn record(&self, record: McpAppAuditRecord) -> ConversationFuture<'_, ()> {
+        let fact = fact(&record);
         let phase = phase(&record.phase);
         let kind = phase["kind"].clone();
         // Every part of the identity is caller text except the conversation,
@@ -98,15 +102,77 @@ impl McpAppAudit for DurableMcpAppAudit {
         });
         let directory = self.directory.clone();
         Box::pin(async move {
-            nessa_telemetry::blocking(move || write(&directory, &id, &value))
-                .await
-                .map_err(|_| ConversationError::Audit)?
+            nessa_telemetry::blocking(move || {
+                if write(&directory, &id, &value)? {
+                    Run::here().raise(fact);
+                }
+                Ok(())
+            })
+            .await
+            .map_err(|_| ConversationError::Audit)?
         })
     }
 }
 
+fn fact(record: &McpAppAuditRecord) -> Fact {
+    let failed =
+        |name, code: &ConversationErrorCode| Fact::new(name).word("failure", code.as_str());
+    let turn = |fact: Fact, execution: &str| fact.id("turn", &told_id(execution));
+    let fact = match &record.phase {
+        McpAppAuditPhase::Refused(code) => failed("app_call.refused", code),
+        McpAppAuditPhase::Admitted => Fact::new("app_call.admitted"),
+        McpAppAuditPhase::ApprovalRequested { .. } => Fact::new("app_call.person_asked"),
+        McpAppAuditPhase::Approved { .. } => Fact::new("app_call.approved"),
+        McpAppAuditPhase::AppTrusted { kept: true, .. } => Fact::new("app_call.app_trusted"),
+        McpAppAuditPhase::AppTrusted { kept: false, .. } => {
+            Fact::new("app_call.app_trust_not_kept")
+        }
+        McpAppAuditPhase::Denied { .. } => Fact::new("app_call.denied"),
+        McpAppAuditPhase::Expired { .. } => Fact::new("app_call.nobody_answered"),
+        McpAppAuditPhase::Withdrawn { cause, .. } => {
+            Fact::new("app_call.withdrawn").word("cause", withdrawal(*cause))
+        }
+        McpAppAuditPhase::Completed(McpAppOutcome::Answered { is_error, .. }) => {
+            Fact::new("app_call.answered").word("outcome", if *is_error { "error" } else { "ok" })
+        }
+        McpAppAuditPhase::Completed(McpAppOutcome::Failed(code)) => failed("app_call.failed", code),
+        McpAppAuditPhase::TicketIssued { .. } => Fact::new("app_call.resource_ready"),
+        McpAppAuditPhase::TicketRedeemed { .. } => Fact::new("app_call.resource_fetched"),
+        McpAppAuditPhase::TicketEnded { cause, .. } => {
+            Fact::new("app_call.resource_let_go").word("cause", ticket_end(*cause))
+        }
+        McpAppAuditPhase::MessageSent { execution_id, code } => {
+            let sent = turn(Fact::new("app_call.message_sent"), execution_id);
+            match code {
+                Some(code) => sent.word("failure", code.as_str()),
+                None => sent,
+            }
+        }
+        McpAppAuditPhase::MessageNotSent { execution_id, code } => {
+            turn(failed("app_call.message_not_sent", code), execution_id)
+        }
+        McpAppAuditPhase::MessageUnresolved { execution_id, code } => {
+            turn(failed("app_call.message_unconfirmed", code), execution_id)
+        }
+        McpAppAuditPhase::ContextHeld { .. } => Fact::new("app_call.context_held"),
+        McpAppAuditPhase::ContextCleared => Fact::new("app_call.context_cleared"),
+        McpAppAuditPhase::ContextDropped { cause } => {
+            Fact::new("app_call.context_dropped").word("cause", context_drop(*cause))
+        }
+    };
+    let act = match &record.ask {
+        McpAppAsk::CallTool { .. } => "call_tool",
+        McpAppAsk::ReadResource { .. } => "read_resource",
+        McpAppAsk::SendMessage { .. } => "send_message",
+        McpAppAsk::UpdateModelContext { .. } => "update_model_context",
+    };
+    fact.word("act", act)
+        .id("conversation", &record.conversation_id.to_string())
+        .id("call", &told_id(&record.call_id))
+}
+
 /// Write `value` as the record `id`, or agree with the one already there.
-fn write(directory: &Path, id: &str, value: &Value) -> Result<(), ConversationError> {
+fn write(directory: &Path, id: &str, value: &Value) -> Result<bool, ConversationError> {
     let bytes = serde_json::to_vec(value).map_err(|_| ConversationError::Audit)?;
     if bytes.len() + 1 > MAX_RECORD_BYTES {
         tracing::error!(record = %id, "an MCP App record is larger than any this stores");
@@ -117,7 +183,8 @@ fn write(directory: &Path, id: &str, value: &Value) -> Result<(), ConversationEr
     // the exclusion: two writers can both read nothing, and the create-only
     // publish below settles which one wrote.
     if let Stored::Agrees = stored_evidence(&destination, value, id)? {
-        return sync_directory(directory).map_err(audit("sync a directory"));
+        sync_directory(directory).map_err(audit("sync a directory"))?;
+        return Ok(false);
     }
     let mut file = PrivateTempFile::new_in(directory).map_err(audit("open a record"))?;
     file.as_file_mut()
@@ -133,14 +200,18 @@ fn write(directory: &Path, id: &str, value: &Value) -> Result<(), ConversationEr
         // A writer that lost the race is held to what won it. A name taken
         // and then gone is not agreement.
         return match stored_evidence(&destination, value, id)? {
-            Stored::Agrees => sync_directory(directory).map_err(audit("sync a directory")),
+            Stored::Agrees => {
+                sync_directory(directory).map_err(audit("sync a directory"))?;
+                Ok(false)
+            }
             Stored::Absent => {
                 tracing::error!(record = %id, "an MCP App record published first is gone");
                 Err(ConversationError::Audit)
             }
         };
     }
-    sync_directory(directory).map_err(audit("sync a directory"))
+    sync_directory(directory).map_err(audit("sync a directory"))?;
+    Ok(true)
 }
 
 fn audit(doing: &'static str) -> impl Fn(io::Error) -> ConversationError {

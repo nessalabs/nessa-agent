@@ -35,7 +35,7 @@ impl Handle<FolderList> for FoldersArea {
         caller: &Caller,
         params: FolderListParams,
     ) -> Result<FolderListResult, Refused<FolderListError>> {
-        let reader = self.acting(caller, FolderList::NAME).await?;
+        let (reader, library) = self.acting(caller, FolderList::NAME).await?;
         let project = params
             .channel_id
             .map(|channel| ChannelId::new(&channel).map_err(|_| malformed()))
@@ -48,8 +48,7 @@ impl Handle<FolderList> for FoldersArea {
                 .ok_or_else(malformed)?,
             None => 0,
         };
-        let page = self
-            .library
+        let page = library
             .folders(reader, project, after, FOLDER_PAGE)
             .await
             .map_err(|Unread| Refused::Because(FolderListError::LibraryStorageUnavailable))?;

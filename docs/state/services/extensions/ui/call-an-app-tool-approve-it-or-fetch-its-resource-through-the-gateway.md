@@ -18,6 +18,7 @@ sources:
   - "crates/nessa-gateway/src/mcp_servers/entrypoint/http.rs"
   - "crates/nessa-gateway/src/product/mcp_apps.rs"
   - "crates/nessa-gateway/src/product/socket.rs"
+  - "crates/nessa-gateway/src/product/socket/app_mounts.rs"
   - "crates/nessa-gateway/src/core/trusted_origin.rs"
   - "crates/nessa-agent-domain/src/mcp_apps/value_objects/tool_ui.rs"
   - "crates/nessa-mcp-client/src/servers.rs"
