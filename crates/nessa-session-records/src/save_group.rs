@@ -23,7 +23,7 @@ pub fn validate_unit_payload(payload: &[u8]) -> Result<(), StorageError> {
 // The field declaration generates both serde's typed wire contract and the
 // preflight resource map. Consumers never restate keys or array widths.
 #[derive(Clone, Copy)]
-pub enum MetadataValueKind {
+pub(crate) enum MetadataValueKind {
     Identity,
     FixedBytes(usize),
     Number,
@@ -48,7 +48,7 @@ macro_rules! checkpoint_metadata {
             $($field_visibility $field: $field_type),*
         }
         impl $name {
-            pub fn field_kind(key: &str) -> Option<MetadataValueKind> {
+            pub(crate) fn field_kind(key: &str) -> Option<MetadataValueKind> {
                 match key {
                     $(stringify!($field) => Some(<$field_type as MetadataValue>::KIND)),*,
                     _ => None,
@@ -74,7 +74,7 @@ impl SaveIdentity {
         self.stream == Sha256::digest(stream.id.as_str().as_bytes()).as_slice()
             && self.incarnation == stream.incarnation.0
     }
-    pub fn matches_scope(&self, stream: &str, incarnation: &str) -> bool {
+    pub(crate) fn matches_scope(&self, stream: &str, incarnation: &str) -> bool {
         self.stream == Sha256::digest(stream.as_bytes()).as_slice()
             && Uuid::parse_str(incarnation).is_ok_and(|id| id.as_bytes() == &self.incarnation)
     }
@@ -242,7 +242,7 @@ impl GroupProgress {
         );
         Some((count, header.encode(&[])))
     }
-    pub fn is_unfinished(&self) -> bool {
+    pub(crate) fn is_unfinished(&self) -> bool {
         self.extent.as_ref().is_some_and(|extent| !extent.complete)
     }
     pub fn published(&self) -> u64 {
@@ -265,7 +265,7 @@ impl GroupProgress {
         Ok(())
     }
     /// Header digest and ordinal, without changing lineage.
-    pub fn sound_header(&self, key: &FactKey) -> Result<Header, StorageError> {
+    pub(crate) fn sound_header(&self, key: &FactKey) -> Result<Header, StorageError> {
         let header = Header::decode(&self.prefix)?;
         if key.ordinal() != header.ordinal
             || self.hash.clone().finalize().as_slice() != header.payload
@@ -277,7 +277,7 @@ impl GroupProgress {
     /// Accept a sound header whose chain does not follow, so a later unit of
     /// this chat can apply. A header for another base or generation pair is
     /// refused here; the caller skips it.
-    pub fn adopt(
+    pub(crate) fn adopt(
         &mut self,
         key: &FactKey,
         position: u64,

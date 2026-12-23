@@ -205,10 +205,15 @@ it re-exports them under one set of paths and holds no code of its own.
 nessa-sdk ──▶ nessa-acp ───────────┐
     ├───────▶ nessa-mcp-client ────┤
     ├───────▶ nessa-session-store ─┼──▶ nessa-agent-engine ──▶ nessa-agent-domain
+    │                 │            │
+    │                 ▼            │
+    ├───────▶ nessa-session-records┤
     └──────────────────────────────┘
 ```
 
-Arrows mean "depends on". No adapter depends on another. What two of them need
+Arrows mean "depends on". No adapter depends on another.
+`nessa-session-records` is no adapter: it says what a saved record means, and the
+store keeps such records. What two of them need
 sits in the engine: the clock, MCP server settings, forwarded results, and the
 bounded JSON and provider field checks.
 
@@ -294,21 +299,23 @@ bounded JSON and provider field checks.
   and so does verification more than one provider needs — ordered session
   configuration moved up from `codex_acp/` to `acp/sessions/configuration.rs` when
   Opencode turned out to need the same two options.
+- `nessa-session-records/src/`: what a saved record says, without a database. The
+  record schema and size limit are in `physical_record.rs`, the shared physical
+  framing validator in `stream_fact.rs`, unpublished units and save completion
+  lineage in `save_group.rs`, the explicit JSON evidence mapping in `snapshot/`,
+  and the public physical transcript receiver with its chunked checkpoints in
+  `transcript.rs`.
 - `nessa-session-store/src/`: in-memory test snapshots, private SQLite semantic records,
   and one ownership snapshot file (`ownership.sqlite3`) for the subagent graph,
-  exclusive leases, bounded physical framing, unpublished units and save completion
-  lineage in `save_group.rs`, explicit JSON evidence mapping,
-  and the Tokio streaming commit clock adapter. `terminal_discovery.rs` owns the
+  exclusive leases, and the Tokio streaming commit clock adapter. `terminal_discovery.rs` owns the
   sixteen-entry process framing/hash cache used by `NessaRecordSource::bounded_head`
   and `bounded_page`; [`RecordReadStatus::Preparing`](../../docs/design/bounded-terminal-discovery.md)
   reports unfinished bounded validation. Its real SQLite tests live in
-  `nessa-session-store/tests/session_storage/terminal_discovery.rs`. The shared physical
-  framing validator lives in `stream_fact.rs`; request admissibility is asked of
+  `nessa-session-store/tests/session_storage/terminal_discovery.rs`. Request admissibility is asked of
   sync-engine before stream metadata I/O, while the SDK owns physical identity,
   retention and terminal relationships. Sync identifiers are constructed from
   borrowed text by their core owner, including its compact retained storage.
-  the public physical transcript receiver and chunked checkpoints, shared
-  read/write admission and full shutdown, and the Tokio streaming commit clock adapter.
+  The crate also owns shared read/write admission and full shutdown.
   Semantic committed state and lifecycle validation live inward in
   `nessa-agent-engine/src/agent_execution/sessions/`.
 - `nessa-agent-engine/src/model_metadata_json.rs`: JSON parsing into application input DTOs, including required

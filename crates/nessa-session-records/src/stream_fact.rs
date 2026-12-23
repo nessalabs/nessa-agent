@@ -12,9 +12,9 @@ const START_SCHEMA: &str = "nessa.fact-start";
 const PIECE_SCHEMA: &str = "nessa.fact-piece";
 const SEAL_SCHEMA: &str = "nessa.fact-seal";
 const MAX_FRAME_BYTES: usize = 64 * 1024;
-pub const MAX_PIECE_BYTES: usize = 64 * 1024;
-pub const PIECE_HEADER_BYTES: usize = 9;
-pub const MAX_BODY_BYTES: usize = 160 * 1024 * 1024;
+pub(crate) const MAX_PIECE_BYTES: usize = 64 * 1024;
+pub(crate) const PIECE_HEADER_BYTES: usize = 9;
+pub(crate) const MAX_BODY_BYTES: usize = 160 * 1024 * 1024;
 const START_TRAILER_BYTES: usize = 8 + 8 + 4 + 32 + 1;
 const ABORT_SCHEMA: &str = "nessa.fact-abort";
 
@@ -88,7 +88,7 @@ pub fn is_abort(event: &NewEvent) -> bool {
     event.schema == schema(ABORT_SCHEMA)
 }
 
-pub fn schema_for_tag(tag: u8) -> Result<SchemaRef, FactFrameError> {
+pub(crate) fn schema_for_tag(tag: u8) -> Result<SchemaRef, FactFrameError> {
     match tag {
         1 => Ok(schema(START_SCHEMA)),
         2 => Ok(schema(PIECE_SCHEMA)),

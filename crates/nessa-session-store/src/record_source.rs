@@ -415,7 +415,8 @@ impl NessaRecordSource {
     ///
     /// ```no_run
     /// use nessa_agent_domain::agent_execution::sessions::SessionId;
-    /// use nessa_session_store::{RecordReadStatus, RecordStorage};
+    /// use nessa_session_records::RecordReadStatus;
+    /// use nessa_session_store::RecordStorage;
     /// use nessa_sync::replication::domain::Id;
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// // Requires Tokio's rt-multi-thread feature so I/O keeps progressing.

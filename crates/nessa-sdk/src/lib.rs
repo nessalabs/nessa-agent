@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! nessa-sdk ──▶ nessa-acp, nessa-mcp-client, nessa-session-store ──▶ nessa-agent-engine ──▶ nessa-agent-domain
+//!     └───────▶ nessa-session-records, which nessa-session-store uses too ──▶ nessa-agent-engine
 //! ```
 //!
 //! Arrows mean "depends on". This crate holds no code of its own: it names each

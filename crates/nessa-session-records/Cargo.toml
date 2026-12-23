@@ -9,7 +9,7 @@ publish = false
 [features]
 # Unmarked session-record bytes and the fixtures the store's tests build on.
 # Production builds leave this off. This crate's own tests compile the same items.
-test-support = []
+test-support = ["nessa-agent-engine/test-support"]
 
 [dependencies]
 base64 = "0.22"

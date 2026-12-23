@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process"
+import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { CRATE_LAYERS } from "./architecture/crate-layers.mjs"
 import {
   DATABASE_FREE_CRATES,
   databaseTreeArguments,
@@ -31,6 +33,7 @@ const configurations = [
   ["default features", []],
   ["all features", ["--all-features"]],
 ]
+const { crates } = JSON.parse(readFileSync(join(root, CRATE_LAYERS), "utf8"))
 const failures = []
 for (const [configuration, arguments_] of configurations) {
   for (const violation of rustDependencyGraphViolations(
@@ -43,7 +46,7 @@ for (const [configuration, arguments_] of configurations) {
       cwd: root,
       encoding: "utf8",
     })
-    for (const violation of databaseViolations(name, tree))
+    for (const violation of databaseViolations(name, tree, crates))
       failures.push(`${configuration}: ${violation}`)
   }
 }

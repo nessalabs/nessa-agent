@@ -16,7 +16,7 @@ mod agent_source;
 mod cancellation;
 pub mod checkpoint;
 mod context;
-pub mod decode;
+pub(crate) mod decode;
 mod errors;
 mod handoffs;
 mod initiation;
@@ -31,8 +31,6 @@ mod semantic;
 mod settlement;
 mod tools;
 mod turn_outcomes;
-pub use nessa_agent_engine::agent_execution::sessions::validation::validate;
-pub use semantic::{
-    decode_batch as decode_semantic_batch, encode_batch as encode_semantic_batch, read_batch,
-    BatchRead, ReadChange,
-};
+pub(crate) use nessa_agent_engine::agent_execution::sessions::validation::validate;
+pub use semantic::{decode_batch as decode_semantic_batch, encode_batch as encode_semantic_batch};
+pub(crate) use semantic::{read_batch, BatchRead, ReadChange};
