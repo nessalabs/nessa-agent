@@ -20,7 +20,7 @@ import {
   moveSettled,
 } from "../../model/issue-copy"
 import { childRowsFailed, childRowsPage, childRowsSent } from "../../model/sub-issues"
-import { currentSource, sourceArrived } from "../../model/issue-source"
+import { currentSource, sourceArrived, type KnownSource } from "../../model/issue-source"
 import { tellsItsSource } from "../../model/feed-key"
 
 import type {
@@ -30,7 +30,7 @@ import type {
   SourceSeen,
 } from "../../application/ports"
 
-export type { IssueDetailData, IssuesCopy }
+export type { IssueDetailData, IssuesCopy, KnownSource }
 
 export interface IssuesNotice {
   readonly id: number
@@ -41,8 +41,6 @@ export interface IssuesNotice {
 }
 
 export type IssueSourceKind = "nessa" | "github" | "provider"
-
-export type KnownSource = SourceSeen | "unreadable"
 
 export interface CopiesState {
   readonly projects: Readonly<Record<string, IssuesCopy>>
@@ -138,7 +136,7 @@ const copiesSlice = createSlice({
     },
     feedReleased: (state, { payload }: At<{ feed: number }>) =>
       update(state, payload.project, feedDown(copyOf(state, payload.project), payload)),
-    sourceArrived: (state, { payload }: At<{ feed: number; source: SourceSeen }>) =>
+    sourceArrived: (state, { payload }: At<{ feed: number; source: KnownSource }>) =>
       update(
         state,
         payload.project,

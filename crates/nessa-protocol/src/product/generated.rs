@@ -10346,6 +10346,8 @@ pub struct IssueFollowed {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<IssueSourceState>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_unreadable: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub counts: Option<IssueCounts>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub github: Option<IssueGithubReads>,

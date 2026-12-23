@@ -121,7 +121,10 @@ impl ConnectionFollows {
             let follow: IssueFollowParams = params(frame)?;
             let source = Issues::new(state, session, &follow)
                 .ok_or_else(|| SharedRefusal::InvalidRequest.code())?;
-            let access = access(product_method::ISSUE_FOLLOW, Also::Board(source.board()));
+            let access = access(
+                product_method::ISSUE_FOLLOW,
+                Also::Board(Box::new(source.board())),
+            );
             return self.open(follow.follow_id, follow.after, source, access);
         }
         let follow: AgentsFollowParams = params(frame)?;

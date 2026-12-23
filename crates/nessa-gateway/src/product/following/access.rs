@@ -9,7 +9,7 @@ use tokio::sync::SemaphorePermit;
 pub(super) enum Also {
     Nothing,
     OwnSession,
-    Board(Board),
+    Board(Box<Board>),
 }
 
 pub(super) struct SessionAccess {

@@ -34,7 +34,7 @@ export {
   type SourceSeen,
   type SourceSync,
 } from "../model/issue-source"
-import type { SourceSeen } from "../model/issue-source"
+import type { KnownSource, SourceSeen } from "../model/issue-source"
 import type { IssueTextBounds } from "../model/issue-text"
 
 export interface Followed {
@@ -149,7 +149,7 @@ export interface IssuesEvents {
   feedRefused(at: { project: string; feed: number; code: string }): void
   feedReopened(at: { project: string }): void
   feedReleased(at: { project: string; feed: number }): void
-  sourceArrived(at: { project: string; feed: number; source: SourceSeen }): void
+  sourceArrived(at: { project: string; feed: number; source: KnownSource }): void
   countsFrame(at: {
     project: string
     feed: number

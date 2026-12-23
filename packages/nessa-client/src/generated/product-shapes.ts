@@ -2282,7 +2282,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   IssueExternal:
     '{"type":["object"],"additionalProperties":false,"required":["source","reference"],"properties":{"source":{"type":["string"],"enum":["github","provider"]},"reference":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}}}',
   IssueFollowed:
-    '{"type":["object"],"additionalProperties":false,"required":[],"properties":{"issue":{"$ref":"IssueCard"},"source":{"$ref":"IssueSourceState"},"counts":{"$ref":"IssueCounts"},"github":{"$ref":"IssueGithubReads"}}}',
+    '{"type":["object"],"additionalProperties":false,"required":[],"properties":{"issue":{"$ref":"IssueCard"},"source":{"$ref":"IssueSourceState"},"sourceUnreadable":{"type":["boolean"],"const":true},"counts":{"$ref":"IssueCounts"},"github":{"$ref":"IssueGithubReads"}}}',
   IssueGithubCheck:
     '{"type":["object"],"additionalProperties":false,"required":["name","state"],"properties":{"name":{"type":["string"],"maxLength":256,"x-utf8MaxBytes":256,"minLength":1},"state":{"type":["string"],"enum":["passed","failed","running","queued","skipped"]},"seconds":{"type":["integer"],"minimum":0,"maximum":9007199254740991}}}',
   IssueGithubIssue:

@@ -126,7 +126,7 @@ const READ_METHODS: [&str; 6] = [
     "artifact.read",
 ];
 
-const TASK_METHODS: [&str; 9] = [
+const TASK_METHODS: [&str; 8] = [
     "issue.follow",
     "issue.children",
     "issue.read",

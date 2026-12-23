@@ -740,6 +740,38 @@ async fn spec_provider_014_picker_admission() {
     client.close().await;
 }
 
+struct NoAccessNow;
+
+impl AccessReader for NoAccessNow {
+    fn read<'a>(&'a self, _: &'a CredentialId) -> PortFuture<'a, AccessSnapshot> {
+        Box::pin(async { Err(AccessError::Unavailable) })
+    }
+}
+
+#[tokio::test]
+async fn spec_provider_014_not_known_now_is_not_the_same_as_none_on_offer() {
+    let (_root, mut state, session, authority) = setup("board", "default").await;
+    let project = nessa_issues::domain::ProjectId::new("default").unwrap();
+    let owner = nessa_auth::domain::Owner::person(
+        session.context().organization_id().clone(),
+        session.context().principal_id().clone(),
+    );
+    let sources = state.issues.as_ref().unwrap().sources().unwrap();
+    let view = sources.view(owner, project.clone()).await.unwrap();
+    let offered = |state: ProductRouteState| {
+        let (session, project, view) = (&session, &project, &view);
+        async move {
+            crate::product::provider_probe::available(&state, session, "ask", project, view).await
+        }
+    };
+    let on_offer = offered(state.clone()).await;
+    assert_eq!(on_offer.ok().flatten().as_deref(), Some("qa-tracker"));
+    grants(&authority, &nessa_types::permissions::work_and(&["server.read"]));
+    assert!(matches!(offered(state.clone()).await, Ok(None)));
+    state.access = Arc::new(NoAccessNow);
+    assert!(offered(state).await.is_err());
+}
+
 #[tokio::test]
 async fn durable_source_requires_poll_while_a_read_probe_does_not() {
     let (root, state, session, _) = setup("board", "default").await;

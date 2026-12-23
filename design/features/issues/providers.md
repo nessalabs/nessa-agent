@@ -202,7 +202,7 @@ commit and delivery even if a classification changes at the same version.
 ## Select and read from desktop
 
 - **PROVIDER-014**: A personal project offers a configured durable provider through the existing Tasks picker. The owner can sync one page and see read-only cards in the existing task list and board.
-  Required scenarios: picker-admission, source-order, provider-board
+  Required scenarios: picker-admission, source-order, provider-board, not-known-now-is-not-the-same-as-none-on-offer
 
 Only a direct, authorized `issue.readSource` can offer the public provider
 identifier. This is a configuration hint. It launches no child, contains

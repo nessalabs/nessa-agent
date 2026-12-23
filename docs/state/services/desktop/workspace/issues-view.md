@@ -93,8 +93,9 @@ sequenceDiagram
 5. **The source is the follow's too.** Where the project's issues come from,
    which provider can be chosen and how its syncs stand is told by the
    follow, stamped with the feed it was learnt on, and the window reads it
-   nowhere else. A copy that is live without having been told says that the
-   source can't be read; the gateway looks again each minute.
+   nowhere else. When the gateway can't read it, the follow says so and
+   what was known no longer counts; the gateway looks again each minute. The
+   same word told twice changes nothing on the screen.
 6. **The board shows what the follow brought.** Cards read only for an open
    issue's sub-issue rows or its own page are held off the board
    (`offBoard`) until the follow brings them

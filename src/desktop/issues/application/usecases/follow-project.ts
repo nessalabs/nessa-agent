@@ -235,9 +235,9 @@ export function followProject(context: FollowContext): ProjectFollower {
       const issues = step.changes.flatMap(({ issue }) => (issue ? [issue] : []))
       if (step.start) events.feedStart({ project, feed: stamp, issues })
       else if (issues.length > 0) events.feedChanges({ project, feed: stamp, issues })
-      for (const { source, counts, github } of step.changes) {
-        if (source)
-          events.sourceArrived({ project, feed: stamp, source: sourceSeen(source) })
+      for (const { source, sourceUnreadable, counts, github } of step.changes) {
+        const told = sourceUnreadable ? "unreadable" : source && sourceSeen(source)
+        if (told) events.sourceArrived({ project, feed: stamp, source: told })
         if (counts)
           events.countsFrame({ project, feed: stamp, projects: counts.projects })
         if (github) githubRead(github.reads)

@@ -327,11 +327,17 @@ impl Reader<'_> {
         let owner = self.board.owner.clone();
         let Ok(view) = sources.view(owner, project.clone()).await else {
             facts.unread = true;
+            facts.told.push(IssueFollowed {
+                source_unreadable: Some(true),
+                ..nothing()
+            });
             return Ok(());
         };
+        let provider = self.provider(project, &view).await;
+        facts.unread = provider.is_err();
         facts.told.push(IssueFollowed {
             source: Some(IssueSourceState {
-                available_provider: self.provider(project, &view).await,
+                available_provider: provider.unwrap_or_default(),
                 project_id: project.as_str().to_owned(),
                 source: source_view(&view),
                 sync: sync_status(&view),
@@ -342,7 +348,11 @@ impl Reader<'_> {
         Ok(())
     }
 
-    async fn provider(&self, project: &ProjectId, view: &SourceView) -> Option<String> {
+    async fn provider(
+        &self,
+        project: &ProjectId,
+        view: &SourceView,
+    ) -> Result<Option<String>, provider_probe::NotKnown> {
         let Board {
             state,
             follow_id,
@@ -351,7 +361,7 @@ impl Reader<'_> {
         } = self.board;
         let own = requested_owner(self.session, None);
         if own.as_ref() != Some(owner) {
-            return None;
+            return Ok(None);
         }
         provider_probe::available(state, self.session, follow_id, project, view).await
     }
@@ -429,6 +439,7 @@ fn nothing() -> IssueFollowed {
     IssueFollowed {
         issue: None,
         source: None,
+        source_unreadable: None,
         counts: None,
         github: None,
     }

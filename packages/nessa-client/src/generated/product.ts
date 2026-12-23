@@ -9395,6 +9395,8 @@ export interface IssueFollowed {
   issue?: IssueCard
   /** Where the followed project takes its issues from, and how its syncs stand. Told only to its owner. */
   source?: IssueSourceState
+  /** There instead of source when it can't be read now. What was told of it before no longer counts, and the gateway looks again within a minute. */
+  sourceUnreadable?: true
   /** The open count of every project, when every project is followed. */
   counts?: IssueCounts
   /** Which issues had their linked GitHub work read again. Told only to the project's owner. */

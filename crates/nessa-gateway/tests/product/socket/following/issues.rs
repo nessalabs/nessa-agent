@@ -362,6 +362,7 @@ async fn spec_follow_025_counts_of_as_many_projects_as_there_can_be_fit_one_fram
     let counts = IssueFollowed {
         issue: None,
         source: None,
+        source_unreadable: None,
         counts: Some(IssueCounts {
             projects: projects.collect(),
         }),
@@ -768,6 +769,7 @@ async fn spec_follow_025_a_source_that_can_not_be_read_keeps_nothing_else_back()
     let shown = client.all_now("tasks").await;
     assert_eq!(shown.titles, ["Kept"]);
     assert!(facts_named(&shown, "source").is_empty());
+    assert_eq!(facts_named(&shown, "sourceUnreadable").len(), 1);
     assert_eq!(facts_named(&shown, "github").len(), 1);
     store.execute("DELETE FROM project_sources", []).unwrap();
     client.nothing_told("tasks").await;

@@ -384,6 +384,35 @@ describe("following a project's issues", () => {
     expect(selectProjectSource(store.getState(), "default")).toBe("unreadable")
   })
 
+  it("lets go of the source it knew once the follow says it can't be read", async () => {
+    const gateway = Object.create(seeded(0)) as InMemoryIssues
+    let next: (() => void) | undefined
+    const source = {
+      projectId: "default",
+      source: { kind: "nessa" as const, state: "armed" as const },
+      sync: { state: "off" as const, sourceVersion: 1 },
+    }
+    gateway.follow = async function* (_project, { onState }) {
+      for (const told of [{ source }, { sourceUnreadable: true as const }, { source }]) {
+        yield { start: false, changes: [told] }
+        onState?.("live")
+        await new Promise<void>((done) => {
+          next = done
+        })
+      }
+    }
+    const { store } = harness(gateway)
+    const known = () => selectProjectSource(store.getState(), "default")
+    await settle()
+    expect(known()).toMatchObject({ kind: "nessa" })
+    next?.()
+    await settle()
+    expect(known()).toBe("unreadable")
+    next?.()
+    await settle()
+    expect(known()).toMatchObject({ kind: "nessa" })
+  })
+
   it("sees a source that changed while it was cut off", async () => {
     const gateway = seeded(1)
     const { store } = harness(gateway)
