@@ -1856,6 +1856,10 @@ pub enum ArtifactChangeKind {
     Version,
     #[serde(rename = "comments")]
     Comments,
+    #[serde(rename = "renamed")]
+    Renamed,
+    #[serde(rename = "moved")]
+    Moved,
     #[serde(rename = "unpublished")]
     Unpublished,
 }
@@ -1864,6 +1868,8 @@ impl ArtifactChangeKind {
         match self {
             Self::Version => "version",
             Self::Comments => "comments",
+            Self::Renamed => "renamed",
+            Self::Moved => "moved",
             Self::Unpublished => "unpublished",
         }
     }
@@ -1871,7 +1877,8 @@ impl ArtifactChangeKind {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactChanged {
-    pub conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
     pub artifact_id: ArtifactId,
     pub kind: ArtifactChangeKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13705,6 +13712,7 @@ pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
 pub const MAX_CONNECTION_LIST_SUBSCRIPTIONS: usize = 2;
 pub const MAX_CONNECTION_GRANT_SUBSCRIPTIONS: usize = 1;
 pub const MAX_CONNECTION_ISSUE_SUBSCRIPTIONS: usize = 4;
+pub const MAX_CONNECTION_ARTIFACT_SUBSCRIPTIONS: usize = 8;
 pub const SUBSCRIPTION_DELIVERY_TIMEOUT_MS: u64 = 10000;
 pub const CONVERSATION_SUBSCRIPTION_ID_PATTERN: &str = "^[1-9][0-9]{0,19}$";
 pub const MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS: usize = 1;

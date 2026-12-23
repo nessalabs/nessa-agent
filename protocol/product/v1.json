@@ -34,6 +34,7 @@
     "listTargets": 2,
     "grantTargets": 1,
     "issueTargets": 4,
+    "artifactTargets": 8,
     "deliveryTimeoutMs": 10000
   },
   "x-channelRules": {
@@ -4051,20 +4052,20 @@
     },
     "ArtifactChangeKind": {
       "type": "string",
-      "enum": ["version", "comments", "unpublished"],
-      "description": "version: a new version was recorded. comments: a comment thread changed. unpublished: this chat no longer shows the artifact. It was deleted, or only taken out of this chat; read the artifact to know which."
+      "enum": ["version", "comments", "renamed", "moved", "unpublished"],
+      "description": "version: a new version was recorded. comments: a comment thread changed. renamed: it has another name. moved: it is in another folder or project. unpublished: this chat no longer shows the artifact. It was deleted, or only taken out of this chat; read the artifact to know which."
     },
     "ArtifactChanged": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One change to an artifact of a conversation the session follows: a new version, a comment change, or that it left the conversation, with the artifact's change number.",
+      "description": "One change to an artifact the session follows, by itself or in a conversation, with the artifact's change number. Several changes made close together may come as one event of each kind.",
       "properties": {
         "conversationId": {
           "type": "string",
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+          "description": "The followed conversation that holds the artifact, as a canonical lowercase hyphenated UUID. Absent when the artifact is followed by itself."
         },
         "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
         "kind": { "$ref": "#/$defs/ArtifactChangeKind", "description": "What changed." },
@@ -4078,7 +4079,7 @@
           "description": "The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final."
         }
       },
-      "required": ["conversationId", "artifactId", "kind", "change"]
+      "required": ["artifactId", "kind", "change"]
     },
     "ConversationArtifactReference": {
       "type": "object",

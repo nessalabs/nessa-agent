@@ -15,7 +15,7 @@ use nessa_artifacts::{
         ChatArtifacts, LinkedArtifact, RecordsError, VersionAsk, VersionDraft, WriteRequest,
         WriteTarget, WritingChat, Written,
     },
-    domain::{CommentId, CommentRefusal, Refusal, WholeWriter},
+    domain::{CommentId, CommentRefusal, Place, Refusal, WholeWriter},
 };
 use nessa_auth::{
     application::owner_moves::OwnersSteady,
@@ -51,11 +51,25 @@ pub struct ArtifactListing {
     pub versions: Vec<ArtifactVersion>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArtifactIndexEntry {
     pub artifact: ArtifactId,
     pub version: u32,
     pub change: u64,
+    pub name: ArtifactName,
+    pub place: Place,
+}
+
+impl From<Artifact> for ArtifactIndexEntry {
+    fn from(artifact: Artifact) -> Self {
+        Self {
+            artifact: artifact.id,
+            version: artifact.newest.number,
+            change: artifact.change,
+            name: artifact.name,
+            place: artifact.place,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -498,11 +512,7 @@ impl ConversationService {
             .linked(id)
             .await?
             .into_iter()
-            .map(|linked| ArtifactIndexEntry {
-                artifact: linked.artifact.id,
-                version: linked.artifact.newest.number,
-                change: linked.artifact.change,
-            })
+            .map(|linked| linked.artifact.into())
             .collect())
     }
 

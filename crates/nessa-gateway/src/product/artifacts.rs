@@ -227,7 +227,7 @@ pub(super) async fn dispatch_without_chat(
     }
 }
 
-async fn own_session(
+pub(super) async fn own_session(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
 ) -> Result<(), &'static str> {
