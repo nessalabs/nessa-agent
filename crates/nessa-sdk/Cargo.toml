@@ -13,13 +13,14 @@ acp = ["dep:nessa-acp"]
 # The MCP client.
 mcp = ["dep:nessa-mcp-client"]
 # Saved sessions: SQLite files, or memory.
-sessions = ["dep:nessa-session-store"]
+sessions = ["dep:nessa-session-records", "dep:nessa-session-store"]
 # Unmarked session-record bytes and the append that plants them. Production
 # builds leave this off. Server and client tests enable it from their
 # dev-dependencies.
 test-support = [
     "nessa-agent-domain/test-support",
     "nessa-agent-engine/test-support",
+    "nessa-session-records?/test-support",
     "nessa-session-store?/test-support",
 ]
 # The shared Postgres record store of a hosted deployment (ADR 1705).
@@ -30,6 +31,7 @@ nessa-acp = { path = "../nessa-acp", optional = true }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-engine = { path = "../nessa-agent-engine" }
 nessa-mcp-client = { path = "../nessa-mcp-client", optional = true }
+nessa-session-records = { path = "../nessa-session-records", optional = true }
 nessa-session-store = { path = "../nessa-session-store", optional = true }
 
 [dev-dependencies]

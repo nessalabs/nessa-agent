@@ -8,7 +8,7 @@ description = "The one client for Nessa Cloud: signs each request with the devic
 
 [features]
 # The adapter that sends over HTTPS.
-http = ["dep:nessa-telemetry", "dep:reqwest", "dep:rustls"]
+http = ["dep:nessa-telemetry", "dep:reqwest", "dep:rustls", "dep:tokio-tungstenite"]
 # A Nessa Cloud in memory that checks every signature and can fail on demand.
 stand-in = []
 
@@ -20,7 +20,7 @@ nessa-telemetry = { path = "../nessa-telemetry", features = ["http"], optional =
 nessa-timer = { path = "../nessa-timer" }
 async-trait = "0.1"
 bytes = "1"
-futures-util = { version = "0.3", default-features = false, features = ["std"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 getrandom = "0.3"
 hex = "0.4"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2"], optional = true }
@@ -28,14 +28,16 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
-tokio = { version = "1", features = ["sync"] }
+tokio = { version = "1", features = ["macros", "rt", "sync"] }
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"], optional = true }
 url = "2"
 zeroize = "=1.9.0"
 
 [dev-dependencies]
 nessa-cloud-client = { path = ".", features = ["http", "stand-in"] }
-axum = "0.8"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time", "test-util"] }
+axum = { version = "0.8", features = ["ws"] }
+tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread", "net", "sync", "time", "test-util"] }
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
 
 [lints]
 workspace = true

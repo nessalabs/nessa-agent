@@ -29,20 +29,22 @@ pub(super) fn code_waits(code: Option<VaultCode>, stored: CodeHalves) -> bool {
 
 impl AccountKeys {
     pub async fn keep_up(&self) -> Result<Upkept, AccountKeyProblem> {
+        let holding = self.holds().await?;
         for _ in 0..MOST_STEPS {
+            holding.may_go_on()?;
             let (step, keys_left) = {
                 let _turn = self.turn.lock().await;
-                let mut open = self.open().await?;
+                let mut open = self.open(&holding).await?;
                 let step = self.upkeep_step(&mut open).await;
                 (step, open.kept.keys_left())
             };
             match step {
                 Ok(UpkeepStep::Rest) => return Ok(Upkept::Resting),
-                Ok(UpkeepStep::LockKeysAgain) => self.lock_keys_again().await?,
+                Ok(UpkeepStep::LockKeysAgain) => self.lock_keys_again(&holding).await?,
                 Ok(_) => {}
                 Err(AccountKeyProblem::NeedsUnlock) => {
                     if keys_left {
-                        self.lock_keys_again().await?;
+                        self.lock_keys_again(&holding).await?;
                     }
                     return Ok(Upkept::NeedsUnlock);
                 }
@@ -65,7 +67,7 @@ impl AccountKeys {
             stored: stored_recovery(code, stored),
             keys_left: open.kept.keys_left(),
         });
-        let generation = open.line.generation;
+        let generation = open.line.generation();
         let line = open.line.clone();
         let codes = &self.world.codes;
         match step {

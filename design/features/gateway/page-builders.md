@@ -133,6 +133,8 @@ The orders of steps are on two state pages:
 - **PAGEBUILD-019**: The stand-in for Nessa pages and the adapter that builds each HTTP request pass the same tests, with answers that are slow, lost, refused and malformed.
   Required scenarios: same-answers, lost-answers, malformed-answers
 
+- **PAGEBUILD-024**: One request works for one sign-in from start to end, and holds its pass ([KEYRUN-013](account-key-connection.md)). After signing out it sends nothing more, also when somebody else signs in meanwhile. The next request works for whoever is signed in then.
+
 ## Bounds
 
 With v versions of the artifact (at most 200), t taken releases written down for

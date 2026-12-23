@@ -11,6 +11,7 @@ description = "Publishing an artifact as a Nessa page: what this gateway saves, 
 stand-in = []
 
 [dependencies]
+nessa-account-key = { path = "../nessa-account-key" }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
 nessa-local-database = { path = "../nessa-local-database" }
@@ -29,6 +30,7 @@ url = "2"
 zeroize = "=1.9.0"
 
 [dev-dependencies]
+nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-publish = { path = ".", features = ["stand-in"] }

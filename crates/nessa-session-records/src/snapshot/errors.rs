@@ -989,5 +989,5 @@ mod unknown_app_tests {
 }
 
 #[cfg(test)]
-#[path = "../../tests/session_storage/snapshot/stored_golden.rs"]
+#[path = "../../tests/session_records/snapshot/stored_golden.rs"]
 mod stored_golden;

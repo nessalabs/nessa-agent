@@ -9,7 +9,6 @@ use nessa_cloud_sealing::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
 
 struct Kept {
     owner: String,
@@ -17,7 +16,6 @@ struct Kept {
     account: Vec<AccountKeys>,
     artifacts: BTreeMap<String, Vec<(u32, ArtifactSecret)>>,
     removed: BTreeSet<String>,
-    last_work_lasts: Duration,
 }
 
 pub struct StandInKeys {
@@ -59,7 +57,6 @@ impl StandInKeys {
                 account: Vec::new(),
                 artifacts: BTreeMap::new(),
                 removed: BTreeSet::new(),
-                last_work_lasts: Duration::ZERO,
             }),
         };
         keys.replace_account_key();
@@ -94,10 +91,6 @@ impl StandInKeys {
             },
             secret,
         }
-    }
-
-    pub fn last_work_lasts(&self, lasts: Duration) {
-        self.lock().last_work_lasts = lasts;
     }
 
     pub fn lose(&self, key: &str) {
@@ -232,10 +225,5 @@ impl CopyKeys for StandInKeys {
     ) -> Result<bool, KeyProblem> {
         let fault = self.check().await?;
         after(fault, self.accepts(copy, signature)).await
-    }
-
-    async fn all_ended(&self) {
-        let lasts = self.lock().last_work_lasts;
-        nessa_timer::clock::sleep(lasts).await;
     }
 }

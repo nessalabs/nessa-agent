@@ -46,11 +46,24 @@ pub use nessa_acp::{harness_process, workspace_paths};
 pub use nessa_agent_engine::{clock, model_metadata_json};
 #[cfg(feature = "mcp")]
 pub use nessa_mcp_client as mcp;
-#[cfg(feature = "sessions")]
-pub use nessa_session_store as session_storage;
 
 #[cfg(feature = "acp")]
 pub mod acp {
     //! Agent programs over the Agent Client Protocol.
     pub use nessa_acp::{binding, sessions, vendors};
+}
+
+#[cfg(feature = "sessions")]
+pub mod session_storage {
+    //! What a session's saved records say, and the stores that keep them.
+    pub use nessa_session_records::{
+        physical_record_schema, RecordReadStatus, RecordStreamIdentity, TranscriptCheckpoint,
+        TranscriptError, TranscriptFold, TranscriptTransaction, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
+        MAX_TRANSCRIPT_CHECKPOINT_CHUNK_BYTES,
+    };
+    #[cfg(feature = "test-support")]
+    pub use nessa_session_records::{
+        ROLE_COPYING_SESSION_BATCH, UNMARKED_SESSION_BATCH, UNMARKED_SESSION_CHECKPOINT,
+    };
+    pub use nessa_session_store::*;
 }

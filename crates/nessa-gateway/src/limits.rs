@@ -19,7 +19,10 @@ use crate::conversation::domain::{ToolRules, MAX_DIRECTORY_PATH_BYTES};
 use crate::live_docs::{DOC_EVENT_SLOTS, MAX_JOINED, MAX_UNREAD_BYTES};
 use crate::mcp_servers::infrastructure::{MAX_BUILT_IN_CALLS, MAX_BUILT_IN_LINE_BYTES};
 use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
-use crate::product::{OperationalLimits, SessionSettings, RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
+use crate::product::{
+    OperationalLimits, SessionSettings, MOST_ANSWERS_WAITING, RECORD_LANE, RECORD_SLOT,
+    REFUSAL_LANE,
+};
 use crate::providers::slot_pages::MAX_CONNECTION_PAGES;
 use crate::providers::slots::MAX_PAGE_BYTES;
 use nessa_app_package::MAX_PAGE_RECORDS;
@@ -39,11 +42,11 @@ use nessa_peer_gateways::infrastructure::{
 };
 use nessa_protocol::product::generated::{
     LIBRARY_PAGE_BYTES, MAX_CONNECTION_ARTIFACT_SUBSCRIPTIONS,
-    MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_CONNECTION_GRANT_SUBSCRIPTIONS,
-    MAX_CONNECTION_ISSUE_SUBSCRIPTIONS, MAX_CONNECTION_LIST_SUBSCRIPTIONS, MAX_LIBRARY_PAGE,
-    MAX_LIBRARY_QUERY_CHARS, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
-    MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MAX_RECORD_RESPONSE_BYTES, MAX_SHARE_PAGE,
-    SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
+    MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_CONNECTION_FOLLOWS,
+    MAX_CONNECTION_GRANT_SUBSCRIPTIONS, MAX_CONNECTION_ISSUE_SUBSCRIPTIONS,
+    MAX_CONNECTION_LIST_SUBSCRIPTIONS, MAX_LIBRARY_PAGE, MAX_LIBRARY_QUERY_CHARS,
+    MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS,
+    MAX_RECORD_RESPONSE_BYTES, MAX_SHARE_PAGE, SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
 };
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 use nessa_sdk::application::agent_execution::sessions::{NoteRecord, NoteText};
@@ -254,6 +257,18 @@ fn catalogue() -> &'static [Limit] {
             tier: "fixed",
             owner: "protocol/product/v1.json x-subscriptionLimits.artifactTargets",
             meaning: "an artifact followed past this on one socket is refused",
+        },
+        Limit {
+            id: "socket.follows",
+            tier: "fixed",
+            owner: "protocol/product/v1.json x-followLimits.follows",
+            meaning: "a follow past this on one socket is refused, whatever it follows",
+        },
+        Limit {
+            id: "socket.follow_answers",
+            tier: "fixed",
+            owner: "MOST_ANSWERS_WAITING in crates/nessa-gateway/src/product/following/connection.rs",
+            meaning: "a socket that asks to follow or stop while this many answers wait to be written is closed",
         },
         Limit {
             id: "grant.log_retained",
@@ -784,6 +799,8 @@ pub fn effective_json(
         "socket.artifact_subscriptions",
         count(MAX_CONNECTION_ARTIFACT_SUBSCRIPTIONS),
     );
+    put("socket.follows", count(MAX_CONNECTION_FOLLOWS));
+    put("socket.follow_answers", count(MOST_ANSWERS_WAITING));
     put(
         "grant.log_retained",
         crate::conversation::application::GRANT_LOG_RETAINED,

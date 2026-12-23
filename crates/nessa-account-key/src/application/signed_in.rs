@@ -1,12 +1,19 @@
+use std::fmt;
+use std::future::Future;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
+use nessa_account_key_core::SignInDoor;
+use nessa_timer::clock;
 use tokio::sync::{watch, Notify};
 use zeroize::Zeroizing;
 
 use super::{keys::hold, Session, Sessions, StoreProblem};
 
 const MOST_READS: usize = 4;
+const WORK_ENDS_WITHIN: Duration = Duration::from_secs(10);
+const CANCELLED_WORK_ENDS_WITHIN: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SignIn {
@@ -16,15 +23,9 @@ pub struct SignIn {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SignInSpan {
-    pub generation: u64,
-    pub changes: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Admitted {
-    pub session: Session,
-    pub span: SignInSpan,
+pub enum Over {
+    VaultLocked,
+    SignedOut,
 }
 
 #[async_trait]
@@ -34,30 +35,190 @@ pub trait SignIns: Send + Sync {
     async fn read(&self) -> Result<Option<(u64, SignIn)>, StoreProblem>;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stage {
+    Here,
+    Leaving,
+    Over,
+}
+
+struct Opening {
+    number: u64,
+    generation: u64,
+    sign_in: SignIn,
+    stage: watch::Sender<Stage>,
+}
+
 struct Held {
     generation: u64,
-    sign_in: Option<SignIn>,
+    opening: Option<Arc<Opening>>,
 }
 
 #[derive(Default)]
 struct State {
     changes: u64,
+    door: SignInDoor,
     held: Option<Held>,
 }
 
-pub struct SignedIn {
+impl State {
+    fn ends(&mut self) {
+        self.door = self.door.forgets();
+        if let Some(opening) = self.held.take().and_then(|held| held.opening) {
+            opening.stage.send_replace(Stage::Over);
+        }
+    }
+}
+
+struct Entrance {
     sign_ins: Arc<dyn SignIns>,
     state: Mutex<State>,
+    left: Notify,
+    shuts: Notify,
+}
+
+pub struct SignedIn {
+    entrance: Arc<Entrance>,
     changed: Notify,
     known: watch::Sender<u64>,
+}
+
+#[derive(Clone)]
+pub struct Pass {
+    entrance: Arc<Entrance>,
+    opening: Arc<Opening>,
+}
+
+pub struct Holding(Pass);
+
+impl Entrance {
+    fn has(&self, opening: &Opening) -> Result<(), Over> {
+        if self.sign_ins.generation() == Some(opening.generation) {
+            Ok(())
+        } else {
+            Err(Over::VaultLocked)
+        }
+    }
+}
+
+impl Pass {
+    #[must_use]
+    pub fn number(&self) -> u64 {
+        self.opening.number
+    }
+
+    #[must_use]
+    pub fn session(&self) -> &Session {
+        &self.opening.sign_in.session
+    }
+
+    #[must_use]
+    pub fn person(&self) -> &str {
+        &self.opening.sign_in.person
+    }
+
+    pub fn still(&self) -> Result<(), Over> {
+        self.entrance.has(&self.opening)?;
+        let door = hold(&self.entrance.state).door;
+        if door.number() == Some(self.opening.number) {
+            Ok(())
+        } else {
+            Err(Over::SignedOut)
+        }
+    }
+
+    pub async fn leaves(&self) {
+        let mut stage = self.opening.stage.subscribe();
+        let _ = stage.wait_for(|stage| *stage != Stage::Here).await;
+    }
+
+    pub fn holds(&self) -> Result<Arc<Holding>, Over> {
+        self.entrance.has(&self.opening)?;
+        let mut state = hold(&self.entrance.state);
+        state.door = state
+            .door
+            .enters(self.opening.number)
+            .ok_or(Over::SignedOut)?;
+        Ok(Arc::new(Holding(self.clone())))
+    }
+}
+
+impl fmt::Debug for Holding {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Holding")
+            .field("number", &self.0.number())
+            .field("session", self.0.session())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Holding {
+    #[must_use]
+    pub fn pass(&self) -> &Pass {
+        &self.0
+    }
+
+    #[must_use]
+    pub fn generation(&self) -> u64 {
+        self.0.opening.generation
+    }
+
+    #[must_use]
+    pub fn token(&self) -> &Zeroizing<String> {
+        &self.0.opening.sign_in.token
+    }
+
+    pub fn still(&self) -> Result<(), Over> {
+        self.0.entrance.has(&self.0.opening)?;
+        if *self.0.opening.stage.borrow() == Stage::Over {
+            Err(Over::SignedOut)
+        } else {
+            Ok(())
+        }
+    }
+
+    pub fn may_go_on(&self) -> Result<(), Over> {
+        self.0.still()
+    }
+
+    pub async fn while_it_lasts<Value>(
+        &self,
+        work: impl Future<Output = Value>,
+    ) -> Result<Value, Over> {
+        self.still()?;
+        let mut stage = self.0.opening.stage.subscribe();
+        let done = tokio::select! {
+            biased;
+            _ = stage.wait_for(|stage| *stage == Stage::Over) => return Err(Over::SignedOut),
+            done = work => done,
+        };
+        self.still()?;
+        Ok(done)
+    }
+}
+
+impl Drop for Holding {
+    fn drop(&mut self) {
+        let entrance = &self.0.entrance;
+        {
+            let mut state = hold(&entrance.state);
+            state.door = state.door.leaves(self.0.opening.number);
+        }
+        entrance.left.notify_waiters();
+    }
 }
 
 impl SignedIn {
     #[must_use]
     pub fn new(sign_ins: Arc<dyn SignIns>) -> Self {
         Self {
-            sign_ins,
-            state: Mutex::default(),
+            entrance: Arc::new(Entrance {
+                sign_ins,
+                state: Mutex::default(),
+                left: Notify::new(),
+                shuts: Notify::new(),
+            }),
             changed: Notify::new(),
             known: watch::Sender::default(),
         }
@@ -65,16 +226,50 @@ impl SignedIn {
 
     #[must_use]
     pub fn generation(&self) -> Option<u64> {
-        self.sign_ins.generation()
+        self.entrance.sign_ins.generation()
     }
 
     pub fn changes(&self) {
         {
-            let mut state = hold(&self.state);
+            let mut state = hold(&self.entrance.state);
             state.changes += 1;
-            state.held = None;
+            state.ends();
         }
+        self.entrance.left.notify_waiters();
         self.changed.notify_one();
+    }
+
+    pub async fn ends(&self) {
+        let over = {
+            let mut state = hold(&self.entrance.state);
+            state.door = state.door.shuts();
+            let held = state.held.as_ref();
+            held.and_then(|held| held.opening.clone())
+        };
+        self.entrance.shuts.notify_waiters();
+        let Some(opening) = over else {
+            return;
+        };
+        opening.stage.send_replace(Stage::Leaving);
+        if clock::timeout(WORK_ENDS_WITHIN, self.nobody_holds())
+            .await
+            .is_err()
+        {
+            opening.stage.send_replace(Stage::Over);
+            let _ = clock::timeout(CANCELLED_WORK_ENDS_WITHIN, self.nobody_holds()).await;
+        }
+    }
+
+    async fn nobody_holds(&self) {
+        loop {
+            let left = self.entrance.left.notified();
+            tokio::pin!(left);
+            left.as_mut().enable();
+            if !hold(&self.entrance.state).door.is_held() {
+                return;
+            }
+            left.await;
+        }
     }
 
     pub fn known_again(&self) -> watch::Receiver<u64> {
@@ -85,69 +280,107 @@ impl SignedIn {
         self.changed.notified().await;
     }
 
-    pub async fn look(&self) -> Result<Option<Session>, StoreProblem> {
+    pub async fn pass(&self) -> Result<Option<Pass>, StoreProblem> {
         for _ in 0..MOST_READS {
             let generation = self.generation().ok_or(StoreProblem::Locked)?;
+            let shuts = self.entrance.shuts.notified();
+            tokio::pin!(shuts);
+            shuts.as_mut().enable();
             let changes = {
-                let state = hold(&self.state);
-                if let Some(held) = &state.held {
-                    if held.generation == generation {
-                        return Ok(held.sign_in.as_ref().map(|one| one.session.clone()));
-                    }
+                let state = hold(&self.entrance.state);
+                if state.door.is_shut() {
+                    return Ok(None);
                 }
-                state.changes
+                match &state.held {
+                    Some(held) if held.generation == generation => {
+                        return Ok(held.opening.as_ref().map(|one| self.pass_to(one)));
+                    }
+                    _ => state.changes,
+                }
             };
-            let read = self.sign_ins.read().await?;
-            let held = match read {
-                Some((generation, sign_in)) => Held {
-                    generation,
-                    sign_in: Some(sign_in),
-                },
-                None => Held {
-                    generation,
-                    sign_in: None,
-                },
+            let read = tokio::select! {
+                biased;
+                () = shuts => return Ok(None),
+                read = self.entrance.sign_ins.read() => read?,
             };
-            let mut state = hold(&self.state);
-            if state.changes == changes {
-                state.held = Some(held);
-                drop(state);
-                self.known.send_modify(|times| *times += 1);
-            }
+            self.knows(changes, generation, read)?;
         }
         Err(StoreProblem::Unavailable)
     }
 
-    #[must_use]
-    pub fn sign_in(&self) -> Option<SignIn> {
-        self.sign_in_and_span().map(|(sign_in, _)| sign_in)
+    fn knows(
+        &self,
+        changes: u64,
+        looked: u64,
+        read: Option<(u64, SignIn)>,
+    ) -> Result<(), StoreProblem> {
+        {
+            let mut state = hold(&self.entrance.state);
+            if state.changes != changes || state.door.is_shut() {
+                return Ok(());
+            }
+            let found = read.as_ref().map_or(looked, |(generation, _)| *generation);
+            let held = state.held.as_ref();
+            if held.is_some_and(|held| held.generation == found) {
+                return Ok(());
+            }
+            state.ends();
+            let (generation, opening) = match read {
+                Some((generation, sign_in)) => {
+                    state.door = state.door.opens().ok_or(StoreProblem::Unavailable)?;
+                    let number = state.door.number().ok_or(StoreProblem::Unavailable)?;
+                    let opening = Opening {
+                        number,
+                        generation,
+                        sign_in,
+                        stage: watch::Sender::new(Stage::Here),
+                    };
+                    (generation, Some(Arc::new(opening)))
+                }
+                None => (looked, None),
+            };
+            state.held = Some(Held {
+                generation,
+                opening,
+            });
+        }
+        self.known.send_modify(|times| *times += 1);
+        Ok(())
+    }
+
+    fn pass_to(&self, opening: &Arc<Opening>) -> Pass {
+        Pass {
+            entrance: self.entrance.clone(),
+            opening: opening.clone(),
+        }
     }
 
     #[must_use]
-    pub fn sign_in_and_span(&self) -> Option<(SignIn, SignInSpan)> {
+    pub fn is_ending(&self) -> bool {
+        hold(&self.entrance.state).door.is_shut()
+    }
+
+    #[must_use]
+    pub fn whose_is_ending(&self) -> Option<Session> {
+        let state = hold(&self.entrance.state);
+        let held = state.held.as_ref().filter(|_| state.door.is_shut())?;
+        let opening = held.opening.as_ref()?;
+        Some(opening.sign_in.session.clone())
+    }
+
+    #[must_use]
+    pub fn present(&self) -> Option<Pass> {
         let generation = self.generation()?;
-        let state = hold(&self.state);
+        let state = hold(&self.entrance.state);
         let held = state.held.as_ref()?;
-        let sign_in = held.sign_in.clone()?;
-        let span = SignInSpan {
-            generation,
-            changes: state.changes,
-        };
-        (held.generation == generation).then_some((sign_in, span))
-    }
-}
-
-impl SignInSpan {
-    #[must_use]
-    pub fn is_still(self, signed_in: &SignedIn) -> bool {
-        signed_in
-            .sign_in_and_span()
-            .is_some_and(|(_, now)| now == self)
+        let is_here = held.generation == generation && !state.door.is_shut();
+        let opening = held.opening.as_ref().filter(|_| is_here)?;
+        Some(self.pass_to(opening))
     }
 }
 
 impl Sessions for SignedIn {
     fn current(&self) -> Option<Session> {
-        self.sign_in().map(|one| one.session)
+        self.present().map(|pass| pass.session().clone())
     }
 }

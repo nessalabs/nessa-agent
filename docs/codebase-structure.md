@@ -678,7 +678,8 @@ own current lifecycle and API contracts.
 | `nessa-mcp-client/src/` | The MCP client: server connections over stdio and HTTP, stand-ins for the tools a harness calls, reading and verifying a server's skills, and app resources. |
 | `nessa-mcp-protocol/src/` | What Nessa's own MCP servers answer, with no I/O: the protocol revision (`versions.rs`, also what the client speaks) and the skills methods (`skills.rs`). |
 | `nessa-agent-engine/src/agent_execution/mcp_servers/` | What the ACP and MCP adapters both say about MCP servers, below both of them: a configured server and what it may be started with (`server.rs`, `launch.rs`), a remote one and its authorization and HTTP ports (`remote.rs`, `authorization.rs`, `http_exchange.rs`), the gate on a session's calls (`gate.rs`), a tool list read page by page (`listed.rs`), and why talking to a server failed (`error.rs`). |
-| `nessa-session-store/src/` | Memory snapshots, SQLite semantic record persistence, shared unpublished-unit/completion lineage codec in `save_group.rs`, explicit evidence serialization, physical source identity/construction, shared framing validation and bounded terminal-discovery progress for sync-engine, chunked semantic checkpoints, shared read/write admission and shutdown ownership, the Tokio streaming commit clock adapter, and the ownership snapshot file `ownership.sqlite3`: `nessa-local-storage::physical_operation` owns physical admission and captured cleanup, with an independent Worker per adapter; sibling `ownership/tests.rs` holds queue, cancellation, poison and runtime watchdog regressions; `ownership/settlement.rs` owns the strict typed close-proof/Completion codec and `ownership/tests/settlement.rs` its real reopen and contradiction cases. |
+| `nessa-session-records/src/` | What saved session records say, with no database: `physical_record.rs` holds the stream identity, record schema and size limit; `stream_fact.rs` cuts one fact into records and puts it together again; `save_group.rs` owns the shared unpublished-unit/completion lineage codec; `snapshot/` serializes explicit evidence; `transcript.rs` folds records into a transcript, with chunked semantic checkpoints. |
+| `nessa-session-store/src/` | Memory snapshots, SQLite semantic record persistence, physical source construction, bounded terminal-discovery progress for sync-engine, shared read/write admission and shutdown ownership, the Tokio streaming commit clock adapter, and the ownership snapshot file `ownership.sqlite3`: `nessa-local-storage::physical_operation` owns physical admission and captured cleanup, with an independent Worker per adapter; sibling `ownership/tests.rs` holds queue, cancellation, poison and runtime watchdog regressions; `ownership/settlement.rs` owns the strict typed close-proof/Completion codec and `ownership/tests/settlement.rs` its real reopen and contradiction cases. |
 | `nessa-acp/src/json_rpc/`, `nessa-acp/src/process.rs`, `nessa-agent-engine/src/model_metadata_json.rs` | Framing, process supervision, and model catalog parsing. |
 | `nessa-agent-engine/src/clock.rs` | The clock every ACP protocol deadline is measured on: `RuntimeClock` from composition, and `clock/manual.rs` (feature `test-support`) in tests, which moves only when the test moves it. |
 | `tests/` in each crate | Matching invariant, public orchestration, and storage boundaries. SDK ownership publication interleavings use independent audit gates in `nessa-agent-engine/tests/application/agent_execution/subagents/publication.rs`; pure targeted-discard and absence-token correlation cases remain in `nessa-agent-domain/tests/domain/agent_execution/ownership.rs`, with `ownership/{settlement,settlement_relationships}.rs` children for bounded debt, Completion and retained-history refusals. Public `subagents/{supervision,effects,transfers,settlement,inflight_absence,gate_waiters}.rs` children cover effect faults, Ready capture, immutable generations, live admission exclusion and participation-gate notifications. Public ownership SQLite proof/Completion refusal lives in `nessa-session-store/tests/session_storage/ownership_settlement.rs`. Public memory binding/retry/reset observations live in `nessa-session-store/tests/session_storage/memory.rs`; `record.rs` owns public writer/watch/interruption/retry cases, `record_source.rs` owns publication/restored-extension cases, `discovery.rs` owns bounded query ordering/physical faults, and `save_group.rs` owns emitted checkpoint contradictions. Their boundary fixture module constructs exported immutable data and obtains actual producer receipts. All are rooted from the external public storage integration module; the inherited internal discovery fixture remains separate. ACP tests live in `nessa-acp/tests/acp/` and are included by the library through a test-only path declaration to exercise crate-private controls; Python handlers stay beside those contracts under `fixtures/`. |
@@ -1949,6 +1950,9 @@ while allowing the unrelated desktop application graph. Cargo metadata includes
 dependencies for every target; features are conservatively unified within each
 queried workspace configuration. The check and its Cargo fixture run once in the
 platform-independent `gateway-contract` job with bare Node and Cargo.
+`scripts/architecture/database-free-crates.mjs`, run by the same check, asks
+Cargo about nessa-session-records alone and refuses a database, one of our I/O
+tools or an adapter anywhere below it.
 
 ### New-context layout from day one
 
@@ -3177,12 +3181,14 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   approval numbers, held to the contract's test values by `tests/vectors.rs`. Its
   README maps each file to the library it uses.
 - `crates/nessa-cloud-client-core`: after each try of a call, try again, wait or stop,
-  and whether the change may have happened; no I/O. `*_proofs.rs` hold the Kani proofs.
+  and whether the change may have happened; when a socket pings and when silence ends it.
+  No I/O. `*_proofs.rs` hold the Kani proofs.
 - `crates/nessa-cloud-client`: the one client for Nessa Cloud, for a gateway and a phone.
   `domain/` has the token, addresses and what a device signs; `application/client.rs`
   tries, `signed_in.rs` calls for one sign-in and renews its token, `signing_in.rs` and
-  `devices.rs` are the device routes, `ports.rs` names what a caller supplies.
-  `infrastructure/http.rs` sends (feature `http`), `stand_in/` is the service in memory,
+  `devices.rs` are the device routes, `socket.rs` is a socket that ends with its sign-in,
+  `socket_worker.rs` keeps it open, `ports.rs` names what a caller supplies. `infrastructure/http.rs` and `web_socket.rs`
+  send (feature `http`), `stand_in/` is the service in memory,
   which checks every signature and fails on demand (feature `stand-in`). Rules:
   [cloud-client.md](../design/features/gateway/cloud-client.md).
 - `crates/nessa-account-key-core`: what a device decides about the account key, with no
@@ -3193,8 +3199,9 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   `approvals.rs` lets devices in, `upkeep.rs` and `lock_again.rs` finish what a change
   left, `artifact_keys.rs` makes and shares artifact keys, `ports.rs` names what a caller
   supplies. `infrastructure/http.rs` calls the key service; `stand_in.rs` is one in memory
-  that can fail on demand (feature `stand-in`). `application/signed_in.rs` holds who is
-  signed in and `keeper.rs` runs the background work and the app's changes;
+  that can fail on demand (feature `stand-in`). `application/signed_in.rs` is the
+  one owner of "this sign-in still counts": work holds its pass, and signing out waits
+  for it ([how](state/services/gateway/sign-in-door.md)). `keeper.rs` runs the background work and the app's changes;
   `infrastructure/sqlite.rs` keeps the device's encrypted database and `vault_codes.rs`
   its recovery code. Its README says how to use it.
 - `crates/nessa-gateway/src/nessa_cloud/account_key`: device names, and the adapters from
@@ -3207,7 +3214,11 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
 - `crates/nessa-gateway-follows`: the one engine that tells a caller what changes, and
   `Followed`, the port a thing implements to be followed. `contract_tests.rs` holds the
   tests every such thing passes. Rules: [following.md](../design/features/gateway/following.md).
-- `packages/nessa-client/src/application/following.ts` is the caller's side of it.
+- `crates/nessa-gateway/src/product/following`: what puts the engine on a socket. `access.rs`
+  asks for permission, `outlet.rs` writes, `connection.rs` answers `*.follow` and
+  `follows.stop`, and each thing followed is one file, such as `agents.rs`.
+- `packages/nessa-client/src/application/following.ts` is the loop a caller reads, and
+  `connection-follows.ts` keeps all of a connection's follows for it.
 
 ## Publishing pages
 

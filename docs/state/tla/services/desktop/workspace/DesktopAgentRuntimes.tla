@@ -3,7 +3,7 @@
 \* runtime status, and when its row stops saying "Checking".
 \*
 \* The gateway publishes a status per agent with a generation; every listing
-\* frame on agents.subscribe carries it with the gateway's epoch, in order on
+\* frame on agents.follow carries it with the gateway's epoch, in order on
 \* one connection. A read (agents.list) answers what is published when the
 \* gateway reads it and can land after later frames. A Re-check is a command
 \* whose answer names the generation to wait for; it travels apart from the

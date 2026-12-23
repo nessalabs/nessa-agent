@@ -51,6 +51,7 @@ const annotations = new Set([
   "x-core-max-items-bound",
   "x-core-maximum-bound",
   "x-core-base64-bound",
+  "tsType",
 ])
 
 export const namedByClient = [
@@ -110,6 +111,11 @@ export function answerShapes(definitions, methods, events, named = namedByClient
   const methodResults = {}
   for (const [method, spec] of Object.entries(methods))
     methodResults[method] = names(method, spec.result)
+  const methodChanges = Object.fromEntries(
+    Object.entries(methods).flatMap(([method, spec]) =>
+      spec.change ? [[method, spec.change]] : [],
+    ),
+  )
   const eventPayloads = {}
   for (const [event, payload] of Object.entries(events))
     eventPayloads[event] = names(event, payload)
@@ -119,6 +125,7 @@ export function answerShapes(definitions, methods, events, named = namedByClient
     ...Object.values(methods).flatMap((spec) => (spec.params ? [spec.params] : [])),
     ...Object.values(methodResults).flatMap((list) => list ?? []),
     ...Object.values(eventPayloads).flatMap((list) => list ?? []),
+    ...Object.values(methodChanges),
   ]
   const references = {}
   const reference = (from, where, name) => {
@@ -195,9 +202,11 @@ export function answerShapes(definitions, methods, events, named = namedByClient
     }
   }
   reach(
-    [...Object.values(methodResults), ...Object.values(eventPayloads)].flatMap(
-      (list) => list ?? [],
-    ),
+    [
+      ...Object.values(methodResults),
+      ...Object.values(eventPayloads),
+      ...Object.values(methodChanges),
+    ].flatMap((list) => list ?? []),
   )
   for (const name of named) {
     if (!Object.hasOwn(shapes, name)) refuse(name, "unknown schema")
@@ -206,13 +215,19 @@ export function answerShapes(definitions, methods, events, named = namedByClient
   reach(named)
   return {
     methodResults,
+    methodChanges,
     eventPayloads,
     shapes: Object.fromEntries([...reached].sort().map((name) => [name, shapes[name]])),
   }
 }
 
 /** The client's generated module: the tables above, as data. */
-export function answerShapesTypescript({ methodResults, eventPayloads, shapes }) {
+export function answerShapesTypescript({
+  methodResults,
+  methodChanges,
+  eventPayloads,
+  shapes,
+}) {
   return `/* eslint-disable */
 /* Generated from protocol/product/v1.json and manifest.json. Do not edit. */
 /** The name of a schema definition in productShapeSources. */
@@ -223,6 +238,8 @@ export type ProductShapeName = ${Object.keys(shapes)
 export type ProductShapeKeyword = ${shapeKeywords.map((keyword) => JSON.stringify(keyword)).join(" | ")}
 /** The schema definitions each product method answers with, or null when no definition describes its answer. */
 export const productMethodResults: Readonly<Record<string, readonly string[] | null>> = ${JSON.stringify(methodResults)}
+/** The schema definition of each change a follow tells. */
+export const productMethodChanges = ${JSON.stringify(methodChanges)} as const
 /** The schema definition each product event carries. */
 export const productEventPayloads: Readonly<Record<string, readonly string[] | null>> = ${JSON.stringify(eventPayloads)}
 /** The schema definitions an answer or event leads to, and those the client reads by name (namedByClient in scripts/product-protocol/answer-shapes.mjs), as JSON text, annotations left out; references name a definition. Parsed on first use (protocol/product-shape.ts). */
