@@ -1,6 +1,6 @@
 //! An HTTP call to a service, made in the run it belongs to.
 use crate::{application::OutsideCall, domain::RUN_HEADER};
-use reqwest::{Error, RequestBuilder, Response, Result};
+use reqwest::{Error, RequestBuilder, Response, Result, Upgraded};
 use std::ops::Deref;
 
 /// Send `request` to `service` with the id of the run it is made in. No
@@ -60,6 +60,17 @@ impl ServiceAnswer {
         let part = self.response.chunk().await;
         self.call.waits(false);
         part.inspect_err(|error| self.call.failed(problem(error, "cut_off")))
+    }
+
+    /// The connection itself, after the service agreed to another protocol
+    /// ([`Response::upgrade`]).
+    ///
+    /// # Errors
+    /// The connection didn't become usable, which is told as a failure.
+    pub async fn upgrade(self) -> Result<Upgraded> {
+        let Self { response, call } = self;
+        let upgraded = response.upgrade().await;
+        upgraded.inspect_err(|error| call.failed(problem(error, "cut_off")))
     }
 }
 

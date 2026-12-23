@@ -84,7 +84,7 @@ records. A fact may be lost and never stops anything.
 | DEVRUN-007 | Nothing leaves this computer. The records never slow or stop the work: a full queue or a full disk loses them. | `a_full_queue_drops_and_counts`, `a_run_log_keeps_no_spans`, composition tests |
 | DEVRUN-008 | An outage, of our cloud or of the gateway, told in the share box, a page's settings, the toast of either, the account key's dialogs and rows, the syncing switch, the usage, the sign-in, the webhooks page and the toasts of the Library has its run as a code, `7K2M-Q4RT-9XWB`, which a button copies. A sign-in that ends after the browser opened keeps the run that started it, as `runId` of its status, when this computer could not save it or its record. A refusal, a connection that dropped and an answer that can't be read have none. | `[DEVRUN-008]`, `spec_devrun_008_*`, the stories `share-box-error-code`, `nessa-cloud-usage` and `nessa-cloud-webhooks` |
 | DEVRUN-009 | An error the window did not handle is one line in `host.log`: its name, the files and lines it came from and where it was drawn, never its words. Each kind is told once per window, and at most 50. | `[DEVRUN-009]` |
-| DEVRUN-010 | A change of a page, the sign-in, the account key, the vault, GitHub, voice, an app, an agent or a remote gateway is a fact of the run that made it, told once its audit record is kept. A request that is carried out again is told again, in its own run. Its name says what happened, and it says why. It never says who, which app, a path, or the name of what is in the vault. | `spec_devrun_010_*`, the story `run-log-lost-answer` |
+| DEVRUN-010 | A change of a page, the sign-in, the account key, the vault, GitHub, voice, an app, an agent, a remote gateway, a conversation, its turns or a setting is a fact of the run that made it, told once its audit record is kept. A request that is carried out again is told again, in its own run. Its name says what happened, and it says why. It never says who, which app, a path, or the name of what is in the vault. | `spec_devrun_010_*`, the story `run-log-lost-answer` |
 
 ## Events
 
@@ -116,6 +116,21 @@ name is not a valid record, and `fact` in the other audits.
 | `app.setup_step_reached`, `setup_failed`, `mount_change_requested`, `mounted`, `unmounted`, `mount_change_failed` | an app is set up (`setup_step_reached` comes before the step is saved), or shown in the sidebar | `step`, `to`, `cause`, `failure`, `request` |
 | `app.permission_change_requested`, `permission_changed`, `permission_change_failed`, `permissions_renamed`, `credential_issued`, `credentials_revoked`, `team_approval_change_requested`, `team_approved`, `team_approval_removed`, `team_approval_change_failed`, `team_approval_dropped`, `trust_lowered`, `source_block_change_requested`, `source_blocked`, `source_unblocked`, `source_block_change_failed` | what an app may do, or where apps may come from, changes. `after`: what holds although it failed | `permission`, `to`, `before`, `after`, `count`, `cause`, `failure`, `request` |
 | `app.record_delete_requested`, `record_deleted`, `record_delete_failed`, `conversations_stopped`, `conversations_erased`, `project_removed` | something an app kept or started ends | `chats`, `cause`, `failure`, `request` |
+| `conversation.created`, `reopened`, `deleted` | a conversation is made, asked for again by its id, or deleted. `deleted` comes before its history is erased; `agentSession` says what became of the agent's own copy | `conversation`, `agentSession`, `request` |
+| `conversation.agent_starting`, `agent_started`, `agent_start_failed`, `agent_start_dropped` | the agent of a conversation starts | `conversation`, `cause` |
+| `conversation.agent_switch_requested`, `agent_switch_step_reached`, `agent_switched`, `agent_switch_failed` | a conversation goes on with another agent or model | `conversation`, `from`, `to`, `step`, `cause`, `failure`, `request` |
+| `conversation.access_change_taken`, `access_change_deferred`, `access_change_refused`, `access_change_unconfirmed`, `access_change_undone`, `access_change_recovered` | what an agent may do without asking changes. `taken`: the agent took it, and it is saved next. `deferred`: the agent gets it when it starts. `undone` and `recovered`: how a change that wasn't finished ended | `conversation`, `from`, `to`, `request` |
+| `turn.requested` | somebody sends a message to an agent, in the run of that request. `origin`: a person, another agent, an app and so on | `conversation`, `turn`, `origin`, `request` |
+| `turn.admitted`, `finished`, `failed`, `stopped`, `cancelled`, `joined_running_one`, `resumed`, `left_ended` | the agent's queue takes the message, and what became of it. `cancelled`: it never started. `stopped`: it was cut short on purpose or because nobody was there for it any more. `joined_running_one`: the agent took it into the turn that was running | `conversation`, `turn`, `mode`, `outcome`, `cause`, `reason`, `running`, `next` |
+| `settings.change_requested`, `changed`, `unchanged`, `change_failed` | somebody changes something in Settings, or an app changes a project. `channel_folder_copied`: a project's folder was packed to be copied | `setting`, `channel`, `request` |
+
+A turn has a run of its own, called `turn`, from `admitted` to its end, also when
+that comes much later. `turn` is the same in the request that sent it. A `turn` or
+`request` of more than 40 characters is told as `long-` and the start of its SHA-256,
+the same each time. After a restart of Nessa, or past 4,096 turns, that run is forgotten:
+then the end has a run of its own, and a turn that `finished`, `failed` or `stopped`
+is told without its conversation. So is one whose id two conversations used at once.
+A `cancelled` turn is told again when it could not be noted at first.
 
 A change to what already was is told too: `app.mounted` says that the app is in the
 sidebar now, not that it wasn't before. An app installed again while it is there is
@@ -149,16 +164,18 @@ grep 7K2MQ4RT9XWB ~/.nessa/logs/runs.log
 
 - Named runs for background work. Until then its failures are told as
   `background`.
-- What the sign-in and the account key save in the vault still has a run of its
-  own: the files in `NOT_YET` of `scripts/architecture/blocking-runs.mjs`.
 - A change whose audit record could not be kept at once is told in the run that
   keeps it later, often a background one: of the account key, or an app that was
-  removed. So is a sign-in to GitHub that ended because the vault locked. The facts
+  removed. So is a sign-in to GitHub that ended because the vault locked, and a
+  conversation whose deletion couldn't be finished at once. The facts
   of both runs carry the same `request`.
 - A read of records that answers `unverifiable` is told as a failure when the
   person's access could not be looked up. When what the read itself needs could not
   be looked up, it isn't yet: that answer is a refusal too.
 - A panic while records are read is told in a run of its own, beside the failure of
   the read.
-- Facts for shared docs and copies, then for conversations and what they use, the
-  linking of devices, rented machines, and an app registered with GitHub.
+- The start of an agent is told in a run of its own: `nessa-sdk` starts it in a
+  task that doesn't carry the run.
+- Facts for shared docs and copies, then for what agents use in a
+  conversation (tools, the browser, apps, files, the window) and how it was answered,
+  the linking of devices, rented machines, and an app registered with GitHub.

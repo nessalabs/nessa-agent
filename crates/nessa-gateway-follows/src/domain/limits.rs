@@ -11,14 +11,4 @@ pub struct Limits {
 
 impl Limits {
     pub const MOST_FOLLOW_ID_BYTES: usize = 64;
-
-    pub const fn new(read: Duration, write: Duration) -> Self {
-        Self {
-            follows: 64,
-            reads_at_once: 4,
-            read,
-            write,
-            ask_again: Duration::from_secs(60),
-        }
-    }
 }

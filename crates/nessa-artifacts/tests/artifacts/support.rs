@@ -18,7 +18,7 @@ use nessa_artifacts::{
     },
 };
 use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sql::{BlockingDatabase, Epoch, PoolOptions, PostgresTarget, SqlStore};
 use std::sync::{
     atomic::{AtomicU32, Ordering},

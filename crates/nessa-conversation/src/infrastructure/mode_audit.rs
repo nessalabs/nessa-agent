@@ -1,3 +1,4 @@
+use super::evidence_record::told_id;
 use crate::application::{
     ConversationAgentSwitch, ConversationError, ConversationFuture, ConversationModeApplication,
     ConversationModeAudit, ConversationModeAuditPhase, ConversationModeRequest, SwitchAuditPhase,
@@ -5,6 +6,7 @@ use crate::application::{
 use nessa_auth::application::ports::Clock;
 use nessa_conversation_core::selection::Cause;
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
+use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -81,7 +83,8 @@ impl ConversationModeAudit for DurableConversationModeAudit {
             "requestedAtMs": request.requested_at_ms,
             "observedAtMs": self.clock.unix_milliseconds(),
         });
-        Box::pin(write_once(self.directory.clone(), id, value))
+        let fact = switch_fact(&request, phase);
+        Box::pin(write_telling(self.directory.clone(), id, value, fact))
     }
 
     fn record(
@@ -142,8 +145,73 @@ impl ConversationModeAudit for DurableConversationModeAudit {
             // not the unknown time of an external provider effect.
             "observedAtMs": self.clock.unix_milliseconds(),
         });
-        Box::pin(write_once(self.directory.clone(), id, value))
+        let fact = mode_fact(&request, phase);
+        Box::pin(write_telling(self.directory.clone(), id, value, fact))
     }
+}
+
+fn switch_fact(request: &ConversationAgentSwitch, phase: SwitchAuditPhase) -> Fact {
+    let step = |step| Fact::new("conversation.agent_switch_step_reached").word("step", step);
+    let fact = match phase {
+        SwitchAuditPhase::Requested => Fact::new("conversation.agent_switch_requested"),
+        SwitchAuditPhase::PriorStopped => step("prior_stopped"),
+        SwitchAuditPhase::Opened => step("opened"),
+        SwitchAuditPhase::Verified => step("verified"),
+        SwitchAuditPhase::HistorySaved => step("history_saved"),
+        SwitchAuditPhase::Applied => Fact::new("conversation.agent_switched"),
+        SwitchAuditPhase::NotApplied => {
+            let fact = Fact::new("conversation.agent_switch_failed");
+            match request.failure_code {
+                Some(code) => fact.word("failure", code.as_str()),
+                None => fact,
+            }
+        }
+    };
+    fact.id("conversation", &request.conversation_id.to_string())
+        .id("from", request.prior_agent.name())
+        .id("to", request.requested_agent.name())
+        .word("cause", request.origin.as_str())
+        .id("request", &told_id(&request.request_id))
+}
+
+fn mode_fact(request: &ConversationModeRequest, phase: ConversationModeAuditPhase) -> Fact {
+    let name = match (phase, request.application) {
+        (ConversationModeAuditPhase::RecoveryRestored, _) => "conversation.access_change_undone",
+        (ConversationModeAuditPhase::RecoveryApplied, _) => "conversation.access_change_recovered",
+        (ConversationModeAuditPhase::Application, Some(ConversationModeApplication::Applied)) => {
+            "conversation.access_change_taken"
+        }
+        (ConversationModeAuditPhase::Application, Some(ConversationModeApplication::Deferred)) => {
+            "conversation.access_change_deferred"
+        }
+        (ConversationModeAuditPhase::Application, Some(ConversationModeApplication::Refused)) => {
+            "conversation.access_change_refused"
+        }
+        (
+            ConversationModeAuditPhase::Application,
+            Some(ConversationModeApplication::Uncertain) | None,
+        ) => "conversation.access_change_unconfirmed",
+    };
+    Fact::new(name)
+        .id("conversation", &request.conversation_id.to_string())
+        .word("from", request.prior.as_str())
+        .word("to", request.requested.as_str())
+        .id("request", &told_id(&request.request_id))
+}
+
+pub(super) async fn write_telling(
+    directory: PathBuf,
+    id: String,
+    value: Value,
+    fact: Fact,
+) -> Result<(), ConversationError> {
+    let new = nessa_telemetry::blocking(move || commit_new(&directory, &id, &value))
+        .await
+        .map_err(|_| ConversationError::Audit)??;
+    if new {
+        Run::here().raise(fact);
+    }
+    Ok(())
 }
 
 /// Commit `value` as the immutable record `id` in `directory`: written once,
@@ -166,9 +234,14 @@ pub(super) async fn write_once(
 /// The caller is blocked for the write; a revoke holds its rule lock across
 /// this so the row and its evidence stay one step.
 pub fn commit_once(directory: &Path, id: &str, value: &Value) -> Result<(), ConversationError> {
+    commit_new(directory, id, value).map(|_| ())
+}
+
+fn commit_new(directory: &Path, id: &str, value: &Value) -> Result<bool, ConversationError> {
     let destination = directory.join(format!("{id}.json"));
     if agrees(&destination, value)? {
-        return sync_directory(directory).map_err(|_| ConversationError::Audit);
+        sync_directory(directory).map_err(|_| ConversationError::Audit)?;
+        return Ok(false);
     }
     let mut file = PrivateTempFile::new_in(directory).map_err(|_| ConversationError::Audit)?;
     serde_json::to_writer(file.as_file_mut(), value).map_err(|_| ConversationError::Audit)?;
@@ -176,12 +249,15 @@ pub fn commit_once(directory: &Path, id: &str, value: &Value) -> Result<(), Conv
         .write_all(b"\n")
         .and_then(|_| file.as_file().sync_all())
         .map_err(|_| ConversationError::Audit)?;
-    if let Err(error) = file.publish(&destination) {
+    let published = file.publish(&destination);
+    let new = published.is_ok();
+    if let Err(error) = published {
         if error.kind() != ErrorKind::AlreadyExists || !agrees(&destination, value)? {
             return Err(ConversationError::Audit);
         }
     }
-    sync_directory(directory).map_err(|_| ConversationError::Audit)
+    sync_directory(directory).map_err(|_| ConversationError::Audit)?;
+    Ok(new)
 }
 fn agrees(destination: &Path, expected: &Value) -> Result<bool, ConversationError> {
     let mut file = match open(destination, OpenMode::Read) {
@@ -220,10 +296,16 @@ fn agrees(destination: &Path, expected: &Value) -> Result<bool, ConversationErro
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::application::ConversationModeRequestState;
+    use crate::application::{
+        ConversationAgentSwitchState, ConversationModeRequestState, SwitchOrigin,
+    };
     use nessa_auth::domain::{OrganizationId, PrincipalId};
-    use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
+    use nessa_protocol::conversation::domain::{
+        ConversationApprovalMode, ConversationId, ConversationModelId,
+    };
+    use nessa_protocol::product_contract::generated::ConversationErrorCode;
     use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
+    use nessa_types::agents::AgentId;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     struct TestClock(AtomicU64);
@@ -246,6 +328,94 @@ mod tests {
             application: Some(ConversationModeApplication::Applied),
             requested_at_ms: 231,
         }
+    }
+
+    fn switch() -> ConversationAgentSwitch {
+        ConversationAgentSwitch {
+            conversation_id: request().conversation_id,
+            organization_id: OrganizationId::new("org").unwrap(),
+            request_id: "switch-1".into(),
+            initiator_principal_id: PrincipalId::new("person").unwrap(),
+            initiator_surface_id: "panel".into(),
+            origin: SwitchOrigin::SwitchAgent,
+            prior_mode: ConversationApprovalMode::Ask,
+            target_mode: ConversationApprovalMode::Ask,
+            failure_code: Some(ConversationErrorCode::AgentUnavailable),
+            prior_identity: ProviderIdentity::new("claude", "one", "1").unwrap(),
+            catalog_identity: ProviderIdentity::new("codex", "two", "1").unwrap(),
+            requested_identity: None,
+            prior_agent: AgentId::CLAUDE,
+            prior_model: ConversationModelId::new("one").unwrap(),
+            requested_agent: AgentId::CODEX,
+            requested_model: ConversationModelId::new("two").unwrap(),
+            state: ConversationAgentSwitchState::Pending,
+            requested_at_ms: 5,
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_devrun_010_a_switch_and_an_access_change_tell_each_step_once() {
+        let root = tempfile::tempdir().unwrap();
+        let audit = DurableConversationModeAudit::new(
+            root.path().join("mode"),
+            Arc::new(TestClock(AtomicU64::new(500))),
+        )
+        .unwrap();
+        let answers = [
+            ("taken", ConversationModeApplication::Applied),
+            ("deferred", ConversationModeApplication::Deferred),
+            ("refused", ConversationModeApplication::Refused),
+            ("unconfirmed", ConversationModeApplication::Uncertain),
+        ];
+
+        let told = crate::told_facts::told_in(async {
+            for phase in [
+                SwitchAuditPhase::Requested,
+                SwitchAuditPhase::Requested,
+                SwitchAuditPhase::Opened,
+                SwitchAuditPhase::Applied,
+                SwitchAuditPhase::NotApplied,
+            ] {
+                audit.record_switch(switch(), phase, None).await.unwrap();
+            }
+            for (id, application) in answers {
+                let answered = ConversationModeRequest {
+                    request_id: id.into(),
+                    application: Some(application),
+                    ..request()
+                };
+                audit
+                    .record(answered, ConversationModeAuditPhase::Application)
+                    .await
+                    .unwrap();
+            }
+            for phase in [
+                ConversationModeAuditPhase::RecoveryRestored,
+                ConversationModeAuditPhase::RecoveryApplied,
+            ] {
+                audit.record(request(), phase).await.unwrap();
+            }
+        })
+        .await;
+
+        let of = "conversation=00000000-0000-4000-8000-000000000231";
+        let switched = format!("{of} from=claude to=codex cause=switch_agent request=switch-1");
+        let mode = format!("{of} from=ask to=auto request=");
+        assert_eq!(
+            told,
+            [
+                format!("conversation.agent_switch_requested {switched}"),
+                format!("conversation.agent_switch_step_reached step=opened {switched}"),
+                format!("conversation.agent_switched {switched}"),
+                format!("conversation.agent_switch_failed failure=agent_unavailable {switched}"),
+                format!("conversation.access_change_taken {mode}taken"),
+                format!("conversation.access_change_deferred {mode}deferred"),
+                format!("conversation.access_change_refused {mode}refused"),
+                format!("conversation.access_change_unconfirmed {mode}unconfirmed"),
+                format!("conversation.access_change_undone {mode}mode-auto"),
+                format!("conversation.access_change_recovered {mode}mode-auto"),
+            ]
+        );
     }
 
     #[tokio::test]

@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use base64::Engine as _;
-use nessa_account_key::application::Admitted;
+use nessa_account_key::application::{Holding, Over};
 use nessa_account_key::domain::{has_hex, DEVICE_PREFIX};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_conversation::application::artifact_kind;
@@ -55,18 +55,18 @@ async fn its_person(
     keeper: &CopyKeeper,
     method: ProductMethod,
     asked: &Asked,
-) -> Result<Option<Admitted>, Refused<CopiesErrorCode>> {
+) -> Result<Option<Arc<Holding>>, Refused<CopiesErrorCode>> {
     let action = action_for_method(method.as_str()).ok_or(CopiesErrorCode::InvalidRequest)?;
     let Refusal { why, of } =
         match admits_its_person(state, session, &keeper.signed_in, action).await {
-            Ok(admitted) => return Ok(Some(admitted)),
+            Ok(holding) => return Ok(Some(holding)),
             Err(refusal) => refusal,
         };
     let known = match why {
         NotAdmitted::NobodySignedIn if matches!(asked, Asked::Status | Asked::Find(_)) => {
             return Ok(None);
         }
-        NotAdmitted::NobodySignedIn => Some(ChangeProblem::NotConnected),
+        NotAdmitted::NobodySignedIn | NotAdmitted::SigningOut => Some(ChangeProblem::NotConnected),
         NotAdmitted::VaultLocked => Some(ChangeProblem::VaultLocked),
         NotAdmitted::StorageUnavailable => Some(ChangeProblem::StorageUnavailable),
         NotAdmitted::SomebodyElses => None,
@@ -97,35 +97,33 @@ async fn answer(
         Some(_) => CopiesErrorCode::CopiesStorageUnavailable,
         None => CopiesErrorCode::NessaCloudNotConfigured,
     })?;
-    let admitted = its_person(state, session, keeper, method, &asked).await?;
-    let is_change = matches!(asked, Asked::Change(..));
+    let holding = its_person(state, session, keeper, method, &asked).await?;
+    let pass = holding.as_ref().map(|holding| holding.pass().clone());
+    let holding = holding.filter(|_| matches!(asked, Asked::Change(..)));
     let answered = match asked {
         Asked::Status => {
             let now = keeper.copies.status().await.map_err(unknown)?;
             Ok(success(&id, &status(now)))
         }
         Asked::Change(request_id, change) => {
-            let by = ByPerson {
-                account: admitted.as_ref().map(|one| one.session.account.clone()),
-                ..person(session)
-            };
-            let changed = makes(keeper, by, request_id.clone(), change).await?;
+            let by = person(session);
+            let changed = makes(keeper, by, holding, request_id.clone(), change).await?;
             let status = status(changed);
-            Ok(success(&id, &CopiesChangeResult { request_id, status }))
+            return Ok(success(&id, &CopiesChangeResult { request_id, status }));
         }
         Asked::Computers(after) => computers(keeper, after, &id).await,
         Asked::List(asked) => list(keeper, asked, &id).await,
         Asked::Find(artifacts) => find(keeper, session, &artifacts, &id).await,
         Asked::Read(asked) => read(keeper, asked, &id).await,
     }?;
-    match &admitted {
-        Some(admitted) if !is_change && !admitted.span.is_still(&keeper.signed_in) => {
-            Err(CopiesErrorCode::NessaCloudNotConnected.into())
-        }
-        None if keeper.signed_in.sign_in_and_span().is_some() => {
-            Err(CopiesErrorCode::NessaCloudNotConnected.into())
-        }
-        _ => Ok(answered),
+    let is_still_so = match pass {
+        Some(pass) => pass.still().is_ok(),
+        None => keeper.signed_in.present().is_none() && !keeper.signed_in.is_ending(),
+    };
+    if is_still_so {
+        Ok(answered)
+    } else {
+        Err(CopiesErrorCode::NessaCloudNotConnected.into())
     }
 }
 
@@ -230,21 +228,32 @@ async fn records_refusal(
 async fn makes(
     keeper: &Arc<CopyKeeper>,
     by: ByPerson,
+    holding: Option<Arc<Holding>>,
     request: String,
     change: Change,
 ) -> Result<Status, CopiesErrorCode> {
     let copies = keeper.copies.clone();
+    let holding = holding.ok_or(CopiesErrorCode::NessaCloudNotConnected)?;
     let changing = tokio::spawn(Run::here().carry(async move {
-        match change {
+        let by = ByPerson {
+            account: Some(holding.pass().session().account.clone()),
+            ..by
+        };
+        let changed = match change {
             Change::Turn { on } => copies.set(by, &request, on).await,
             Change::Include { artifact, copy } => {
                 copies.set_artifact(by, &request, &artifact, copy).await
             }
-        }
+        };
+        (changed, holding.still())
     }));
-    let changed = changing
+    let (changed, still) = changing
         .await
         .map_err(|_| CopiesErrorCode::CopiesStorageUnavailable)?;
+    still.map_err(|over| match over {
+        Over::VaultLocked => CopiesErrorCode::VaultLocked,
+        Over::SignedOut => CopiesErrorCode::NessaCloudNotConnected,
+    })?;
     changed.map_err(refused)
 }
 

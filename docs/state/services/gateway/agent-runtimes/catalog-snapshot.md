@@ -80,9 +80,9 @@ stateDiagram-v2
     Published --> Published: override.json bytes unchanged, or the result equals the current snapshot / nothing
     Published --> Merging: override.json changed
     Published --> Merging: installed choices changed or expired
-    Merging --> Published: local choices change members / audit, publish SnapshotId+1, send agents.listed
-    Merging --> Published: merged snapshot valid / audit, save accepted copy, publish SnapshotId+1, send agents.listed
-    Merging --> Published: merged snapshot invalid / keep accepted members, audit, publish the report under SnapshotId+1, send agents.listed
+    Merging --> Published: local choices change members / audit, publish SnapshotId+1, tell agents.follow
+    Merging --> Published: merged snapshot valid / audit, save accepted copy, publish SnapshotId+1, tell agents.follow
+    Merging --> Published: merged snapshot invalid / keep accepted members, audit, publish the report under SnapshotId+1, tell agents.follow
     Merging --> Published: audit write fails / publish nothing, retry next poll
     Merging --> Published: accepted copy write fails / audit the withdrawal, publish the failure as invalid, retry when override.json changes
     Published --> Down: process stops
@@ -174,7 +174,7 @@ unoffered and launches on that ID.
 | Reader | Takes one `Arc<CatalogSnapshot>` | Keeps it for |
 |---|---|---|
 | Provider build (`provider_for_fixed`, managed adapter, keyed policy) | each build | that binding's `EffectiveCapabilities` |
-| `agents.list` / `agents.listed` | each answer, each change | one answer |
+| `agents.list` / `agents.follow` | each answer, each change | one answer |
 | Team profile model check, conversation view | each call | one call |
 | Image limits | each upload, for the conversation's agent and model | one upload |
 | `HostRuntimes` (resolution, admission) | each evaluation; a new `SnapshotId` bumps every agent's generation | one status |
@@ -207,7 +207,7 @@ reported in `agents.list` (`catalog.overrideState = "invalid"` and
 `PrivateTempFile::persist_beneath` + `sync_directory` before the publish)
 stays in force, across a restart too. A missing file is a valid empty
 override. The report itself is published as a snapshot with the same
-members and a new `SnapshotId`, so `agents.listed` carries it; a runtime
+members and a new `SnapshotId`, so `agents.follow` tells it; a runtime
 status re-evaluates under the new id and reaches the same answer.
 
 One step owns a change: it computes the next members and override state

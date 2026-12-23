@@ -18,6 +18,7 @@ import { createReplyStyleApi, type ReplyStyleApi } from "./reply-style-api.js"
 import { createChangesApi, type ChangesApi } from "./changes-api.js"
 import { createArtifactsApi, type ArtifactsApi } from "./artifacts-api.js"
 import { createLibraryApi, type LibraryApi } from "./library-api.js"
+import type { Follower } from "../application/connection-follows.js"
 import { createSubscriptionApi, type SubscriptionApi } from "./subscription-api.js"
 import type { ProductSessionReady } from "../protocol/product-types.js"
 import type { ConnectionState } from "../application/managed-session.js"
@@ -87,6 +88,7 @@ export type ClientHost = {
   readonly upload: AttachmentUploadTransport
   readonly resources: McpResourceTransport
   readonly httpTimer: RequestTimer
+  readonly follower: Follower
 }
 
 /**
@@ -230,7 +232,7 @@ export class GatewayClient {
     private readonly wire: ClientSession,
     host: ClientHost,
   ) {
-    const { newRequestId, upload, resources, httpTimer } = host
+    const { newRequestId, upload, resources, httpTimer, follower } = host
     this.server = createServerApi(wire)
     this.remote = createRemoteApi(wire)
     this.boat = createBoatApi(wire)
@@ -254,7 +256,7 @@ export class GatewayClient {
     this.appRecords = createAppRecordsApi(wire)
     this.catalogue = createCatalogueReadApi(wire)
     this.subscriptions = createSubscriptionApi(wire)
-    this.agents = createAgentsApi(wire)
+    this.agents = createAgentsApi(wire, follower)
     this.agentAccounts = createAgentAccountsApi(wire)
     this.attachments = createAttachmentApi(wire, upload, newRequestId, httpTimer)
     this.mcpApps = createMcpAppsApi(wire, resources, newRequestId, httpTimer)

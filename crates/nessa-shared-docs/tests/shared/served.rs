@@ -5,8 +5,8 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use nessa_account_key::application::{Session, Sessions};
-use nessa_account_key::infrastructure::http::{ServiceAccess, ServiceAccesses};
+use nessa_account_key::application::{Session, SignIn, SignedIn};
+use nessa_account_key::infrastructure::stand_in::StandInSignIns;
 use nessa_cloud_contract::{
     MemberPage, Refused, ReplaceContentRequest, ReplacedContent, RoomKeyRequest, UploadedContent,
 };
@@ -19,27 +19,24 @@ use std::sync::Arc;
 use url::Url;
 use zeroize::Zeroizing;
 
-struct Token {
-    base: Url,
-    account: String,
-}
-
-impl Sessions for Token {
-    fn current(&self) -> Option<Session> {
-        (!self.account.is_empty()).then(|| Session {
-            account: self.account.clone(),
+pub fn signed_in(account: &str) -> SignIn {
+    SignIn {
+        session: Session {
+            account: account.to_owned(),
             device: "device".into(),
-        })
+        },
+        person: "person".into(),
+        token: Zeroizing::new(account.to_owned()),
     }
 }
 
-impl ServiceAccesses for Token {
-    fn access(&self, session: &Session) -> Option<ServiceAccess> {
-        Some(ServiceAccess {
-            base: self.base.clone(),
-            token: Zeroizing::new(session.account.clone()),
-        })
-    }
+pub fn sign_ins(account: &str) -> StandInSignIns {
+    StandInSignIns::of((!account.is_empty()).then(|| signed_in(account)))
+}
+
+fn live_for(base: &Url, account: &str) -> HttpLive {
+    let signed_in = SignedIn::new(Arc::new(sign_ins(account)));
+    HttpLive::new(base.clone(), Arc::new(signed_in)).unwrap()
 }
 
 type Served = State<StandInLive>;
@@ -179,14 +176,18 @@ pub async fn people_served(pages: Vec<MemberPage>) -> HttpLive {
     let app = Router::new()
         .route("/_api/v1/live/pages/{page}/people", get(people))
         .with_state(Arc::new(pages));
-    let token = Arc::new(Token {
-        base: serve(app).await,
-        account: "owner".into(),
-    });
-    HttpLive::new(token.clone(), token).unwrap()
+    live_for(&serve(app).await, "owner")
 }
 
 pub async fn over_http(live: &StandInLive, accounts: &[&str]) -> Vec<Arc<dyn LiveService>> {
+    let base = served(live).await;
+    let adapters = accounts
+        .iter()
+        .map(|account| Arc::new(live_for(&base, account)) as Arc<dyn LiveService>);
+    adapters.collect()
+}
+
+pub async fn served(live: &StandInLive) -> Url {
     let routes = Router::new()
         .route("/pages/{page}", get(page))
         .route("/rooms/{room}/key", post(set_key))
@@ -195,14 +196,5 @@ pub async fn over_http(live: &StandInLive, accounts: &[&str]) -> Vec<Arc<dyn Liv
         .route("/rooms/{room}/socket", get(socket))
         .layer(DefaultBodyLimit::disable())
         .with_state(live.clone());
-    let app = Router::new().nest("/_api/v1/live", routes);
-    let base = serve(app).await;
-    let adapters = accounts.iter().map(|account| {
-        let token = Arc::new(Token {
-            base: base.clone(),
-            account: (*account).to_owned(),
-        });
-        Arc::new(HttpLive::new(token.clone(), token).unwrap()) as Arc<dyn LiveService>
-    });
-    adapters.collect()
+    serve(Router::new().nest("/_api/v1/live", routes)).await
 }

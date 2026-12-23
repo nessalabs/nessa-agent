@@ -70,7 +70,7 @@ answer, and holding back the next open of the same thing until the last one clos
 
 Checked with two callers, two places, three opens and one fault: a lost connection, or
 the gateway ending a follow. More callers than places are refused
-`too_many_follows`, which is outside the model.
+`follow_limit_reached`, which is outside the model.
 
 The controls are in
 [follow.mjs](../../../../scripts/state-docs/probes/follow.mjs).

@@ -17,7 +17,9 @@ decisions in `nessa-account-key-core`.
 | Notice that keys were replaced | `keys_replaced`: moves after each one, and once every key was checked. Then ask again for the keys in use |
 | Let a device in | `ask_to_be_let_in` and `confirm_number` there, `approvals` and `let_in` here |
 | Finish what a change left | `keep_up`, until it rests |
-| Run all this in a gateway | `AccountKeeper::run` once, `AccountKeeper::change` for what a person asks, and `AccountKeeper::keys` for the rest: it first looks who is signed in |
+| Run all this in a gateway | `AccountKeeper::run` once, `AccountKeeper::change` for what a person asks, and `AccountKeeper::keys` for the rest |
+| Work for whoever is signed in | `SignedIn::pass`, then `Pass::holds` before the first write, and keep the `Holding` until the last. Do anything that waits inside `while_it_lasts`, and ask `may_go_on` between two steps |
+| Sign somebody out | `SignedIn::ends`, which waits for who holds a pass, then change the vault, then `SignedIn::changes`, also when the vault could not be changed |
 
 `artifact_key_for` can be asked again with the same id and gives the same key. It answers
 `KeyChanging` while keys are being replaced: wait for `keep_up` and ask again.
@@ -31,8 +33,9 @@ A person whose key changed gives `PersonChanged` with the new code to compare.
 What a caller supplies is in `application/ports.rs`:
 
 - `KeyServices`: a connection to the key service for one signed-in person. `infrastructure/http.rs`
-  has the real one, and takes the address and token from `ServiceAccesses`.
-  `SignedInAccess` answers it from `SignedIn`, which needs a `SignIns`: the sign-in in the vault.
+  has the real one, and takes the token from the `Holding` it was made for.
+- `SignIns`: the sign-in in the vault, for `SignedIn`. `ServiceAccesses` gives the token to live
+  documents, which hold no pass yet.
 - `EncryptedStore` (`infrastructure/sqlite.rs`) is the real `KeptStore`, `PeopleStore` and `KeysSeen`,
   `VaultCodes` the real `RecoveryCodes`.
 - `KeysSeen`: the newest version, revision, signer and signature seen of each artifact key. Saving keeps

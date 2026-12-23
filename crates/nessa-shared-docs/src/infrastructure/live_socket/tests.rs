@@ -58,7 +58,7 @@ async fn spec_shareddoc_018_a_large_change_leaves_on_a_slow_line() {
     let (heard, _receive) = mpsc::channel(4);
     let ours = socket(ours, Role::Client).await;
     let mut service = socket(theirs, Role::Server).await;
-    tokio::spawn(async move { run(ours, to_send, heard).await });
+    tokio::spawn(async move { run(ours, to_send, heard, std::future::pending()).await });
     send.send(change(700_000)).await.unwrap();
     let arrived = service.next().await.unwrap().unwrap();
     assert!(arrived.into_text().unwrap().len() > 700_000);
@@ -71,7 +71,7 @@ async fn spec_shareddoc_018_keeps_pinging_while_nobody_listens() {
     let (heard, mut receive) = mpsc::channel(2);
     let ours = socket(ours, Role::Client).await;
     let mut service = socket(theirs, Role::Server).await;
-    tokio::spawn(async move { run(ours, to_send, heard).await });
+    tokio::spawn(async move { run(ours, to_send, heard, std::future::pending()).await });
     let news = serde_json::to_string(&LiveMessage::SaveWanted).unwrap();
     for _ in 0..10 {
         service.send(Message::text(news.clone())).await.unwrap();
