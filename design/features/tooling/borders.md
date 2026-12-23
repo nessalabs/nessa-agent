@@ -48,11 +48,14 @@ gives every crate its layer:
 | ID | Rule | Check |
 | --- | --- | --- |
 | BORDER-001 | A crate names crates of a lower layer, and of its own only those listed beside it. One with a whole list names nothing else. | `[BORDER-001]` in `crate-layers.test.mjs` |
-| BORDER-002 | Only the front and composition name an adapter. Tests may, in `[dev-dependencies]`. Build, optional and platform dependencies count like any other. | `[BORDER-002]` |
+| BORDER-002 | Only the front and composition name an adapter. Tests may, in `[dev-dependencies]`. Build, optional and platform dependencies count like any other, except an optional one that only the features of BORDER-008 turn on. | `[BORDER-002]` |
 | BORDER-003 | A crate of one gateway area names no crate of another area. | `[BORDER-003]` |
 | BORDER-004 | Every crate of the workspace has a layer, the table names no crate that is neither here nor expected, and no list in it names a crate of a higher layer, or an adapter for an adapter. A crate that sits in the repository but not in its workspace can't be used. | `[BORDER-004]` |
 | BORDER-005 | `toRemove` shrinks. An entry whose dependency is gone fails until it is taken off. An entry that comes needs one that goes, with two exceptions: a crate that arrives in the change may bring its own, and code that moves to another crate may take one along, which names in `movedFrom` the crate it came from. An entry can be taken along once in a change. | `[BORDER-005]`, compared with the base of the pull request |
 | BORDER-006 | A use case names no I/O tool unless its crate is marked `whole`, and no crate can become `whole`. A `whole` crate that gets a new name keeps the mark, with its old name in `movedFrom`. One that is split doesn't share it. | `[BORDER-006]`, compared with the base too |
+| BORDER-008 | `test-support` and `contract-tests` lend test code to other crates' tests, so no program is built with them: only `[dev-dependencies]` ask for them, and no other feature turns them on. | `[BORDER-008]` in `test-features.test.mjs` |
+| BORDER-009 | No crate takes in a source file of another crate, by `#[path]` or `include!`. The ones there were are listed in [`crate-includes.json`](../../../scripts/architecture/crate-includes.json), each for tests only. That none joins the list is for the reviewer. | `[BORDER-009]` in `crate-includes.test.mjs` |
+| BORDER-010 | A listed file may carry the number of files that lean on it, found by the names in `modules`. The number only falls, and at none the file is taken out. | `[BORDER-010]`, compared with the base of the pull request |
 
 `node scripts/check-architecture.mjs` runs them, which `just test ci` and the
 `gateway-contract` job in CI both do.

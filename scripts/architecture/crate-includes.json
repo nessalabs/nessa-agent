@@ -1,0 +1,32 @@
+{
+  "includes": [
+    {
+      "from": "crates/nessa-agent-engine/tests/support/in_memory_storage.rs",
+      "to": "crates/nessa-session-store/src/memory.rs"
+    },
+    {
+      "from": "crates/nessa-mcp-authorization/src/infrastructure/mod.rs",
+      "to": "crates/nessa-local-storage/tests/support/physical_operation.rs"
+    },
+    {
+      "from": "crates/nessa-server/tests/backup_restore_plan.rs",
+      "to": "crates/nessa-backup/tests/planning_assertions.rs"
+    },
+    {
+      "from": "crates/nessa-server/tests/backup_restore_plan.rs",
+      "to": "crates/nessa-backup/tests/verification_fixture.rs"
+    },
+    {
+      "from": "crates/nessa-server/tests/backup_verifier.rs",
+      "to": "crates/nessa-backup/tests/verification_fixture.rs"
+    },
+    {
+      "from": "crates/nessa-session-store/src/ownership.rs",
+      "to": "crates/nessa-local-storage/tests/support/physical_operation.rs"
+    },
+    {
+      "from": "crates/nessa-shared-docs/tests/shared/local_cloud.rs",
+      "to": "crates/nessa-account-key/tests/support/mod.rs"
+    }
+  ]
+}
