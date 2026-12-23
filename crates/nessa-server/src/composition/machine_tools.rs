@@ -6,7 +6,7 @@ use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
 use nessa_compute::domain::{
     Command, ComputeCloud, ComputeError, GroupName, JobName, JobState, Kept, MachineState, Refusal,
 };
-use nessa_gateway::compute::application::{ComputeDesk, DeskError, Initiator, Place};
+use nessa_gateway_machines::compute::application::{ComputeDesk, DeskError, Initiator, Place};
 use nessa_sdk::sessions::SessionId;
 use nessa_session_view::domain::ConversationId;
 use serde::Deserialize;

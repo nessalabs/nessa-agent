@@ -1,5 +1,8 @@
 import { NessaCredentialUnavailableError } from "../ports/credential-source.js"
-import { ManagedSession } from "../application/managed-session.js"
+import {
+  ManagedSession,
+  NessaSessionUnavailableError,
+} from "../application/managed-session.js"
 import { NessaClientConfig } from "../application/client-config.js"
 import type { NessaClientConnectOptions } from "../application/options.js"
 import { retryProductConnection } from "../application/connect-retry.js"
@@ -166,7 +169,7 @@ export async function establishManagedSession(options: NessaClientConnectOptions
     upload: {
       put(request: AttachmentUploadRequest) {
         const url = managed.url
-        if (!url) return Promise.reject(new Error("Session is not connected"))
+        if (!url) return Promise.reject(new NessaSessionUnavailableError())
         return fetchAttachmentUpload(attachmentUploadUrl(url), (target, init) =>
           globalThis.fetch(target, init),
         ).put(request)
@@ -176,7 +179,7 @@ export async function establishManagedSession(options: NessaClientConnectOptions
     resources: {
       get(request: McpResourceRequest) {
         const url = managed.url
-        if (!url) return Promise.reject(new Error("Session is not connected"))
+        if (!url) return Promise.reject(new NessaSessionUnavailableError())
         return fetchMcpResource(mcpResourceUrl(url), (target, init) =>
           globalThis.fetch(target, init),
         ).get(request)

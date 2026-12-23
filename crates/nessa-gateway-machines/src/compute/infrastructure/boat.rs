@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
+use crate::workspaces::{
+    application::Settings,
+    domain::{CloudConnection, Failure},
+};
 use async_trait::async_trait;
 use nessa_compute::{
     domain::{ComputeError, Refusal},
     infrastructure::BoatKeys,
-};
-use nessa_gateway_machines::workspaces::{
-    application::Settings,
-    domain::{CloudConnection, Failure},
 };
 use nessa_vault::application::SecretUnavailable;
 use zeroize::Zeroizing;

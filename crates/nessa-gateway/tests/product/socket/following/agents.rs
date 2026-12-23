@@ -1,6 +1,6 @@
 use super::*;
 use async_trait::async_trait;
-use crate::agents::{
+use nessa_gateway_machines::agents::{
     application::{NativeHooksAgent, NativeHooksChange},
     infrastructure::NativeHooksPreferences,
 };

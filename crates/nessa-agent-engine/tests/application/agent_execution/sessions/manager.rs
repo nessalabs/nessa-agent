@@ -447,6 +447,7 @@ async fn manager_asked(
         .unwrap();
     let manager = SessionManager {
         id,
+        host: Arc::new(NoHostContext),
         message_commit_clock: Arc::new(
             crate::agent_execution::sessions::RuntimeMessageCommitClock::new(),
         ),

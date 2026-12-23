@@ -1257,18 +1257,25 @@ export function fakeGateway(
       }) as never,
     // The conversation keeps every image as it was sent: the gateway's
     // normalizing is not this fake's to play.
-    attachments: {
-      begin: (conversationId, file, options) =>
-        answer("attachmentBegin", [conversationId, file], () => {
-          if (!views.has(conversationId)) notFound()
-          return {
-            requestId: options?.requestId ?? "begin",
-            state: "upload_required" as const,
-            ticket: `ticket:${file.digest}`,
-            expiresAtMs: Number.MAX_SAFE_INTEGER,
-          }
-        }) as never,
-      upload: (ticket, file) =>
+    calls: {
+      sessions: {
+        beginAttachmentUpload: ({ conversationId, ...file }) =>
+          answer("attachmentBegin", [conversationId, file], () => {
+            if (!views.has(conversationId)) notFound()
+            return {
+              requestId: "begin",
+              state: "upload_required" as const,
+              ticket: `ticket:${file.digest}`,
+              expiresAtMs: Number.MAX_SAFE_INTEGER,
+              digest: null,
+              mimeType: null,
+              size: null,
+            }
+          }) as never,
+      },
+    },
+    files: {
+      upload: ({ ticket, ...file }) =>
         answer("attachmentUpload", [ticket, file], () => ({
           digest: ticket.slice("ticket:".length),
           mimeType: file.mimeType,

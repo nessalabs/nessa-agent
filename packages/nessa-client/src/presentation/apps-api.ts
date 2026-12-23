@@ -27,7 +27,8 @@ import {
 } from "../generated/product.js"
 import { checkedShape } from "../protocol/product-shape.js"
 import { checkedRequests } from "./checked-requests.js"
-import { fromBase64, readTransfer, sha256, toBase64 } from "./transfers.js"
+import { sha256Hex } from "../application/sha256-hex.js"
+import { fromBase64, readTransfer, toBase64 } from "./transfers.js"
 
 /**
  * The apps the person always allows: every MCP server whose app was answered
@@ -355,7 +356,7 @@ async function sendTransfer(
 ): Promise<string> {
   const { transferId } = (await session.request(ProductMethod.AppsTransferBegin, {
     size: bytes.length,
-    digest: await sha256(bytes),
+    digest: await sha256Hex(bytes),
   })) as AppsTransferBeginResult
   let offset = 0
   do {

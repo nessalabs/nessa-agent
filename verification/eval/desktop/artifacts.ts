@@ -60,9 +60,12 @@ export async function uploadText(
 ): Promise<{ readonly digest: string; readonly size: number }> {
   const bytes = Buffer.from(text)
   const file = { digest: sha256(text), mimeType, size: bytes.length }
-  const begun = await owner.attachments.begin(conversationId, file)
-  if (begun.state === "upload_required") {
-    await owner.attachments.upload(begun.ticket, { mimeType, bytes: new Blob([bytes]) })
+  const { ticket } = await owner.calls.sessions.beginAttachmentUpload({
+    conversationId,
+    ...file,
+  })
+  if (ticket !== null) {
+    await owner.files.upload({ ticket, mimeType, bytes: new Blob([bytes]) })
   }
   return { digest: file.digest, size: file.size }
 }
@@ -93,7 +96,8 @@ export async function readText(
 ): Promise<string> {
   const [newest] = await artifactsNamed(owner, conversationId, name)
   assert.ok(newest, `${name} is listed`)
-  const bytes = await owner.attachments.fetch(conversationId, newest)
+  const { digest, mimeType, size } = newest
+  const bytes = await owner.files.read({ conversationId, digest, mimeType, size })
   return Buffer.from(await bytes.arrayBuffer()).toString("utf8")
 }
 

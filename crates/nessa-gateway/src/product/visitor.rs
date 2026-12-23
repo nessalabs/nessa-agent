@@ -829,11 +829,11 @@ mod tests {
     }
 
     struct NoopProbe;
-    impl crate::agents::application::AgentProbe for NoopProbe {
+    impl nessa_gateway_machines::agents::application::AgentProbe for NoopProbe {
         fn evidence(
             &self,
             _agent: nessa_types::agents::AgentId,
-        ) -> Option<crate::agents::application::AgentProbeEvidence> {
+        ) -> Option<nessa_gateway_machines::agents::application::AgentProbeEvidence> {
             None
         }
     }

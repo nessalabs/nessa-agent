@@ -11,7 +11,7 @@ summary: "A conversation start meets four owners: HostEnvironment, the catalog
   converges after every input."
 parent: gateway-host-agent-runtimes
 sources:
-  - crates/nessa-gateway/src/agents/application/accounts/admission.rs
+  - crates/nessa-gateway-machines/src/agents/application/accounts/admission.rs
   - crates/nessa-acp/src/sessions/binding.rs
   - crates/nessa-server/src/composition/host_adapter.rs
 sourceRevision: "602275e3e5062e8ddfb91d2f9aec63e611bc9425"

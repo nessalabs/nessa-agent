@@ -227,7 +227,7 @@ live run, which costs money and needs Saurav's keys, has to check:
 - [x] `modal` The bundled client (`packages/modal-client`) and its adapter.
 - [x] `lambda` The API client (`crates/nessa-lambda-client`) and the SSH adapter.
 - [x] `gateway` The keys in the vault, the `compute.*` methods, the record of an
-  account being connected, and the sweep (`crates/nessa-gateway/src/compute`).
+  account being connected, and the sweep (`crates/nessa-gateway-machines/src/compute`).
 - [x] `settings` Rows in Settings › Accounts to connect the two accounts, and to
   see and stop what runs (`src/desktop/settings/ui/rented-machines-rows.tsx`).
   Nothing there starts a machine; a screen that does has to show the same
@@ -248,12 +248,12 @@ live run, which costs money and needs Saurav's keys, has to check:
   the Modal client say to each other; both sides are tested against it.
 - COMPUTE-024 and 025: `spec_compute_024_*` and `spec_compute_025_*` in
   `crates/nessa-compute/tests/boat.rs`, against an HTTP stand-in for Boat, and
-  in `crates/nessa-gateway/tests/compute/mod.rs`.
+  in `crates/nessa-gateway-machines/tests/compute/mod.rs`.
 - COMPUTE-026: `spec_compute_026_*` in
   `crates/nessa-server/tests/composition/machine_tools.rs`, and eval story
   `verification/eval/desktop/stories/app-right-machines.ts`, where a plugin rents
   from the Lambda stand-in at the listed price and its agent looks at the machine.
-- `cargo test -p nessa-gateway --lib compute`: accounts, the sweep and every
+- `cargo test -p nessa-gateway -p nessa-gateway-machines --lib compute`: accounts, the sweep and every
   method over a provider in memory.
 - `verification/eval/desktop/stories/compute-rent-and-return.ts`: a running
   gateway with an encrypted vault, against an HTTP stand-in for Lambda named by

@@ -11,8 +11,10 @@ use nessa_compute::{
     },
 };
 #[cfg(unix)]
-use nessa_gateway::compute::infrastructure::SavedBoat;
-use nessa_gateway::{
+use nessa_gateway_machines::compute::infrastructure::SavedBoat;
+#[cfg(unix)]
+use nessa_gateway_machines::workspaces::application::Settings;
+use nessa_gateway_machines::{
     agents::application::{launch_search_path, HostEnvironment},
     compute::{
         application::{AccountKey, AccountMaker, ComputeAccount, ComputeDesk},
@@ -22,8 +24,6 @@ use nessa_gateway::{
         },
     },
 };
-#[cfg(unix)]
-use nessa_gateway_machines::workspaces::application::Settings;
 use nessa_lambda_client::{Pace, LAMBDA_API};
 use nessa_vault::{
     application::{SecretStore, Vault, VaultSecret},

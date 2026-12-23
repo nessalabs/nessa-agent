@@ -25,7 +25,9 @@ use super::{
     socket::{bounded_success, failure},
     state::ProductRouteState,
 };
-use crate::compute::application::{ComputeDesk, DeskError, Initiator, OfferedKey, Place};
+use nessa_gateway_machines::compute::application::{
+    ComputeDesk, DeskError, Initiator, OfferedKey, Place,
+};
 
 const MOST_STDOUT: usize = 24 * 1024;
 const MOST_STDERR: usize = 12 * 1024;
