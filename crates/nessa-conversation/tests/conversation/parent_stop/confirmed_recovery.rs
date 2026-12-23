@@ -1,11 +1,15 @@
 //! A cancellation receipt can commit before the provider turn settles.
 use super::*;
+use crate::application::service::faulty_storage::{Fault, FaultyStorage};
 use crate::application::{FailureBackoff, UnfinishedTurns};
+use nessa_sdk::application::agent_execution::providers::{
+    ExecutionReport, ProviderExecutionReply, ProviderSessionState,
+};
 use nessa_sdk::application::agent_execution::sessions::{
     CommittedSession, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
     SessionSaveUnit, SessionStorageLease, StorageFuture,
 };
-use nessa_sdk::domain::agent_execution::executions::SchedulingCause;
+use nessa_sdk::domain::agent_execution::executions::{ExecutionOutcome, SchedulingCause};
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
 
 /// Refuse only the exact parent's final decline, independently of whether
@@ -88,12 +92,19 @@ fn confirmed_stop_crash_child() {
         .block_on(async {
             let provider = Arc::new(ProviderFactory::default());
             provider.turn_cancel.store(true, Ordering::SeqCst);
-            let (service, storage, _metadata) = fixture(&root, provider.clone());
+            let (mut service, storage, _metadata) = fixture(&root, provider.clone());
+            let died = Arc::new(AtomicBool::new(false));
+            if stage == "finished" {
+                Arc::get_mut(&mut service.inner).unwrap().storage = Arc::new(FaultyStorage {
+                    fault: Fault::DiesAfterTheReport { died: died.clone() },
+                    inner: storage.clone(),
+                });
+            }
             bind(&service, &storage, &root, cascade).await;
             opened(&service, &provider, &target).await;
             // Native cancel acknowledges, but this separate execution gate keeps
             // settlement unfinished. Killing now leaves real Running SDK history.
-            let _parent = hold_turn(&service, &provider, &target, "parent").await;
+            let parent_turn = hold_turn(&service, &provider, &target, "parent").await;
             let root_only = stage == "owed-root-close";
             let child_id = if root_only {
                 target.clone()
@@ -130,7 +141,7 @@ fn confirmed_stop_crash_child() {
                         .is_err());
                     assert_eq!(provider.cancel_calls.load(Ordering::SeqCst), 0);
                 }
-                "attempted" => {
+                "attempted" | "finished" => {
                     let (release, gate) = oneshot::channel();
                     _held_cancel = Some(release);
                     *provider.cancel_gate.lock().unwrap() = Some(gate);
@@ -151,6 +162,26 @@ fn confirmed_stop_crash_child() {
                         }
                     });
                     tokio::time::timeout(TURN_HOLD_HANG, entered).await.unwrap();
+                    if stage == "finished" {
+                        *provider.execution_reply.lock().unwrap() =
+                            Some(ProviderExecutionReply::Finished(ExecutionReport::new(
+                                Some(Ok(ExecutionOutcome::Completed)),
+                                None,
+                                ProviderSessionState::Usable,
+                            )));
+                        parent_turn.send(()).unwrap();
+                        let gone = async {
+                            while !died.load(Ordering::SeqCst) {
+                                tokio::task::yield_now().await;
+                            }
+                        };
+                        tokio::time::timeout(TURN_HOLD_HANG, gone).await.unwrap();
+                        std::fs::write(root.join("confirmed-child"), child_id.to_string()).unwrap();
+                        let marker = root.join("confirmed-stop.pending");
+                        std::fs::write(&marker, b"1").unwrap();
+                        std::fs::rename(marker, root.join("confirmed-stop")).unwrap();
+                        std::future::pending::<()>().await;
+                    }
                 }
                 "settled" => {
                     _held_cancel = None;
@@ -649,6 +680,41 @@ async fn direct_root_close_declines_preexisting_owed_history_and_its_unfinished_
         &ExecutionId::new("parent").unwrap()
     )
     .is_none());
+    retire(service, storage, metadata).await;
+}
+
+#[tokio::test]
+async fn spec_embed_018_a_turn_that_finished_as_a_stop_reached_it_is_settled_by_the_next_start() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let target = id();
+    crash_after_stop(&root, &target, false, "finished").await;
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata) = fixture(&root, provider.clone());
+    bind(&service, &storage, &root, true).await;
+    service.bind_unfinished_turns(metadata.clone(), FailureBackoff::default());
+    service.mark_unfinished(&target).await.unwrap();
+    let live = service
+        .resolve(&target, &caller("read-finished"))
+        .await
+        .unwrap();
+    service.resume_owed(&target, live.clone()).await;
+    assert!(live.agent.owed_turns().await.is_empty());
+    let history = live.agent.session_manager().snapshot().await.unwrap();
+    let parent = history
+        .invocations
+        .iter()
+        .find(|record| record.request.execution_id.as_str() == "parent")
+        .unwrap();
+    assert_eq!(parent.result, Some(Ok(ExecutionOutcome::Completed)));
+    let ending = parent.scheduling.last().unwrap();
+    assert_eq!(ending.cause, SchedulingCause::ExecutionSettled);
+    assert!(provider.executions.lock().unwrap().is_empty());
+    assert!(UnfinishedTurns::marked(metadata.as_ref())
+        .await
+        .unwrap()
+        .is_empty());
+    drop(live);
     retire(service, storage, metadata).await;
 }
 
