@@ -2064,8 +2064,8 @@ or logs.
 
 The gateway's export cut and deletion inventory (#271, the capture half of
 #272) is the `crates/nessa-backup/` crate; paths below without a crate are
-in it. What meets the conversation context stays in
-`crates/nessa-gateway/src/backup/infrastructure/`: `gateway.rs`
+in it. What meets the conversation context is in the server,
+`crates/nessa-server/src/composition/backup/`: `gateway.rs`
 (`capture_namespace`, the sources over the namespace's stores),
 `outbox.rs` (both outboxes), `admission.rs` (the conversation service's
 admission lock) and `committed.rs` (`CommittedInventory`, the

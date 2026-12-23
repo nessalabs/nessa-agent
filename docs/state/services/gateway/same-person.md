@@ -32,7 +32,7 @@ sources:
   - crates/nessa-server/tests/device_pairing/mounted/same_person.rs
   - crates/nessa-server/tests/device_pairing/owner_routes.rs
   - crates/nessa-server/tests/peer_gateways/same_person.rs
-  - crates/nessa-gateway/tests/backup/deletion.rs
+  - crates/nessa-server/tests/backup/deletion.rs
 model:
   spec: tla/services/gateway/SamePerson.tla
   config: tla/services/gateway/SamePerson.cfg
