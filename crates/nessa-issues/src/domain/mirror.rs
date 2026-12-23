@@ -49,30 +49,6 @@ pub struct TrackerText {
     pub hash: String,
 }
 
-impl super::Issue {
-    pub fn take_from_tracker(
-        &self,
-        base: u64,
-        title: Option<super::Title>,
-        text: Option<&TrackerText>,
-        now: i64,
-    ) -> Result<super::Change, super::IssueRefusal> {
-        let mut change = self.edit(
-            base,
-            super::IssueEdit {
-                title,
-                description: text.map(|text| text.description.clone()),
-                ..super::IssueEdit::default()
-            },
-            now,
-        )?;
-        if let Some(text) = text {
-            change.issue.description_source_bytes = text.cut_from;
-        }
-        Ok(change)
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderFields {
     pub title: Title,

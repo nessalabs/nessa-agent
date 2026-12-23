@@ -33,6 +33,3 @@ export function adminCall(state: AdminCallState, event: AdminCallEvent): AdminCa
       return state.kind === "refused" ? { kind: "idle", next: state.next } : state
   }
 }
-
-export const startedVersion = (state: AdminCallState): number | undefined =>
-  state.kind === "running" ? state.version : undefined

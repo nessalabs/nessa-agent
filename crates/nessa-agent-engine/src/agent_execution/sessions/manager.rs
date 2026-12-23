@@ -1873,12 +1873,6 @@ impl SessionManager {
         drop(evidence);
         Some(released)
     }
-    /// Whether the conversation, as observed, accepted turn `turn`: the
-    /// turns a [`LeaseWrite`] may name. `false` before it is loaded. Once
-    /// accepted, a turn stays accepted.
-    pub async fn accepts_turn(&self, turn: &ExecutionId) -> bool {
-        self.evidence.lock().await.invocation(turn).is_some()
-    }
     /// Where a question about an artifact is answered from. Bound once,
     /// before the conversation takes turns; a second binding changes nothing.
     pub fn bind_shown_artifacts(&self, artifacts: Arc<dyn ShownArtifacts>) {

@@ -9,7 +9,6 @@ publish = false
 [dependencies]
 nessa-github = { path = "../nessa-github" }
 nessa-https-archives = { path = "../nessa-https-archives" }
-nessa-protocol = { path = "../nessa-protocol" }
 async-trait = "0.1"
 httpdate = "=1.0.3"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "stream", "json"] }
