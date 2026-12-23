@@ -69,6 +69,7 @@ import {
   CRATE_LAYERS,
   crateLayerBase,
   crateLayerFailures,
+  withEmptyAreas,
 } from "./architecture/crate-layers.mjs"
 import {
   REBUILD_BUDGETS,
@@ -663,7 +664,7 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
   for (const failure of crateLayerFailures(
     placedPackages,
     crateLayers,
-    crateLayerBase(process.env, show, localBase),
+    withEmptyAreas(crateLayerBase(process.env, show, localBase), show),
   ))
     failures.push(failure)
   for (const failure of testFeatureFailures(placedPackages)) failures.push(failure)

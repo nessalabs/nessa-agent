@@ -1,8 +1,6 @@
 use crate::host_client::application::{Bundles, LocalBundle, Target};
-use nessa_conversation::workspaces::infrastructure::{
-    checked_host_release, host_manifest_url, release_identity, HostRelease,
-};
 use nessa_host_core::client::{bundle_target_of_elf, Platform};
+use nessa_host_release::{checked_host_release, host_manifest_url, release_identity, HostRelease};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
