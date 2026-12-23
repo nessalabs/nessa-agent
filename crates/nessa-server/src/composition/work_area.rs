@@ -6,6 +6,7 @@ use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_work::folders::{FoldersArea, Library, LibraryDoor, ServiceLibrary};
 use nessa_gateway_work::github::{Github, GithubArea, GithubVaultAccess};
 use nessa_gateway_work::mcp_servers::{McpServersArea, SignIns, StoredServers};
+use nessa_gateway_work::records::RecordsArea;
 use nessa_github_access::GithubAccess;
 use nessa_product_values::SharedRefusal;
 
@@ -37,10 +38,14 @@ pub(super) fn work(product: &ProductRouteState, github: Option<Github>) -> Route
         }),
         clock: product.clock.clone(),
     };
+    let records = RecordsArea {
+        apps: product.accounts.apps.clone(),
+    };
     folders
         .routes()
         .join(servers.routes())
         .join(github.routes())
+        .join(records.routes())
 }
 
 struct OwnLibrary(WhoseLibrary);

@@ -128,6 +128,10 @@ answered_by_areas! {
     CredentialList
     CredentialRevoke
     BrowserLoginCode
+    RecordList
+    RecordRead
+    RecordWrite
+    RecordDelete
 }
 
 pub(super) use answered_by_an_area;

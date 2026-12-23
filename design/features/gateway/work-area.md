@@ -55,6 +55,8 @@ owns which crate may name which.
   Required scenarios: every-installation, a-long-list, long-comments, each-write
 - **WORKAREA-019**: A feed joins a pull request to the issue it closes, is told as long as one repository could be read, and says when it was cut.
   Required scenarios: joined, no-repositories-named, nothing-read, a-long-feed
+- **WORKAREA-020**: Only a plugin reaches `record.*`, and only its own records, whoever else the gate admits. A write or a delete that the store or the audit failed is unknown.
+  Required scenarios: only-a-plugin, no-plugins-here, own-records, a-failed-audit, a-failed-write
 
 ## Plan
 
@@ -64,6 +66,7 @@ owns which crate may name which.
 | The plugins' store and audit | `nessa-gateway-work` | adapters |
 | GitHub sign-in, the team's app and its tokens, and the ports `GithubTokenStore`, `GithubAccess`, `GithubAudit`, `GithubAppRegistry`, `AppJwtSigner`, `Tasks` | `nessa-github-access` | use cases |
 | The sign-in in the vault, its audit, the app's RSA signature and background work | `nessa-gateway-work/src/github` | adapters |
+| Handlers of `record.*` | `nessa-gateway-work/src/records.rs` | adapters |
 | Handlers of `github.*`, and their port `LiveEvents` | `nessa-gateway-work/src/github` | adapters |
 | Handlers of `folder.*`, and their port `Library` | `nessa-gateway-work/src/folders` | adapters |
 | Handlers of `mcpServers.*`, and their ports `StoredServers` and `SignIns` | `nessa-gateway-work/src/mcp_servers` | adapters |
@@ -126,6 +129,8 @@ What still sits in `nessa-gateway`, and why:
   `spec_devrun_010_a_sign_in_is_saved_in_the_run_that_asked_for_it`,
   `unauthorized_read_refreshes_once_persists_and_retries` and
   `spec_workarea_012_a_registration_is_finished_in_the_run_that_asked`.
+- WORKAREA-020: `spec_workarea_020_…`, `spec_plugrec_003_…` and `spec_plugrec_007_…` in
+  `crates/nessa-gateway-work/tests/records.rs`.
 - WORKAREA-013 to 019: tests named `spec_workarea_<number>_…` in
   `crates/nessa-gateway-work/tests/github_methods.rs`. They ask through the way in,
   over the real `GithubConnections` with a scripted GitHub, vault, store, audit and

@@ -1688,13 +1688,7 @@ fn dispatch_authorized<'a>(
                 super::conversation::dispatch_from(state, session, frame, initiation, client).await
             })
         }
-        ProductMethod::ArtifactSave
-        | ProductMethod::TabOpen
-        | ProductMethod::RecordList
-        | ProductMethod::RecordRead
-        | ProductMethod::RecordWrite
-        | ProductMethod::RecordDelete
-        | ProductMethod::ReferenceOpen => {
+        ProductMethod::ArtifactSave | ProductMethod::TabOpen | ProductMethod::ReferenceOpen => {
             Box::pin(async move { nothing_done(&frame.id, "forbidden") })
         }
         ProductMethod::AttachmentWrite => {

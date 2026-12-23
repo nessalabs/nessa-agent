@@ -1020,10 +1020,30 @@ export interface ProductMethods {
     requestId: true
   }
   "tab.open": { params: TabOpenParams; result: TabOpenResult }
-  "record.list": { params: AppRecordListParams; result: AppRecordListResult }
-  "record.read": { params: AppRecordReadParams; result: AppRecordReadResult }
-  "record.write": { params: AppRecordWriteParams; result: AppRecordWriteResult }
-  "record.delete": { params: AppRecordDeleteParams; result: AppRecordDeleteResult }
+  "record.list": {
+    params: AppRecordListParams
+    result: AppRecordListResult
+    errors: "apps_storage_unavailable"
+  }
+  "record.read": {
+    params: AppRecordReadParams
+    result: AppRecordReadResult
+    errors: "apps_storage_unavailable"
+  }
+  "record.write": {
+    params: AppRecordWriteParams
+    result: AppRecordWriteResult
+    errors:
+      | "app_not_installed"
+      | "app_record_conflict"
+      | "app_records_full"
+      | "apps_storage_unavailable"
+  }
+  "record.delete": {
+    params: AppRecordDeleteParams
+    result: AppRecordDeleteResult
+    errors: "app_record_conflict" | "apps_audit_unavailable" | "apps_storage_unavailable"
+  }
   "reference.open": { params: ReferenceOpenParams; result: ReferenceOpenResult }
   "artifact.comments": { params: ArtifactCommentsParams; result: ArtifactCommentsResult }
   "artifact.replies": { params: ArtifactRepliesParams; result: ArtifactRepliesResult }

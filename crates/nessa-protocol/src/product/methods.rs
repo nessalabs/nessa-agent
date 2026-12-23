@@ -552,6 +552,76 @@ impl ErrorCode for BrowserLoginCodeError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordListError {
+    AppsStorageUnavailable,
+}
+impl ErrorCode for RecordListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordReadError {
+    AppsStorageUnavailable,
+}
+impl ErrorCode for RecordReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecordWriteError {
+    AppNotInstalled,
+    AppRecordConflict(dto::AppRecordConflict),
+    AppRecordsFull,
+    AppsStorageUnavailable,
+}
+impl ErrorCode for RecordWriteError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::AppNotInstalled => "app_not_installed",
+            Self::AppRecordConflict(_) => "app_record_conflict",
+            Self::AppRecordsFull => "app_records_full",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::AppRecordConflict(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecordDeleteError {
+    AppRecordConflict(dto::AppRecordConflict),
+    AppsAuditUnavailable,
+    AppsStorageUnavailable,
+}
+impl ErrorCode for RecordDeleteError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::AppRecordConflict(_) => "app_record_conflict",
+            Self::AppsAuditUnavailable => "apps_audit_unavailable",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::AppRecordConflict(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentsFollowError {
     FollowLimitReached,
 }
@@ -2688,7 +2758,7 @@ impl Method for RecordList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppRecordListParams;
     type Answer = dto::AppRecordListResult;
-    type Error = UnlistedCode;
+    type Error = RecordListError;
 }
 pub struct RecordRead;
 impl Method for RecordRead {
@@ -2699,7 +2769,7 @@ impl Method for RecordRead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppRecordReadParams;
     type Answer = dto::AppRecordReadResult;
-    type Error = UnlistedCode;
+    type Error = RecordReadError;
 }
 pub struct RecordWrite;
 impl Method for RecordWrite {
@@ -2710,7 +2780,7 @@ impl Method for RecordWrite {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppRecordWriteParams;
     type Answer = dto::AppRecordWriteResult;
-    type Error = UnlistedCode;
+    type Error = RecordWriteError;
 }
 pub struct RecordDelete;
 impl Method for RecordDelete {
@@ -2721,7 +2791,7 @@ impl Method for RecordDelete {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppRecordDeleteParams;
     type Answer = dto::AppRecordDeleteResult;
-    type Error = UnlistedCode;
+    type Error = RecordDeleteError;
 }
 pub struct ReferenceOpen;
 impl Method for ReferenceOpen {
