@@ -10698,7 +10698,7 @@ export interface NessaCloudHookSetSigningSecretParams {
 export interface NessaCloudDeadLetter {
   /** Identifier of this entry on this gateway. */
   id: string
-  /** Webhook address it came to. Absent for given_up. */
+  /** Webhook address it came to. Absent for given_up, and for an entry about several addresses. */
   hookId?: string
   /** Label of that address, when this gateway still has it. */
   hookLabel?: string
@@ -10706,9 +10706,9 @@ export interface NessaCloudDeadLetter {
   provider?: NessaCloudHookProvider
   /** Chat it was sent to, where a turn may have started. */
   conversationId?: string
-  /** How many webhooks this entry is about, at most. 1 for all but given_up. */
+  /** How many webhooks this entry is about, at most. Webhooks set aside for the same reason share one entry when the same address sent them or when room is short. */
   count: number
-  /** Unix timestamp in seconds when it arrived, or for given_up when this gateway found out. */
+  /** Unix timestamp in seconds when the newest of them arrived, or for given_up when this gateway found out. */
   at: number
   /** Why it was set aside. */
   reason: NessaCloudDeadLetterReason

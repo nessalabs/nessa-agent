@@ -27490,7 +27490,7 @@
           "minLength": 1,
           "maxLength": 64,
           "x-utf8MaxBytes": 64,
-          "description": "Webhook address it came to. Absent for given_up."
+          "description": "Webhook address it came to. Absent for given_up, and for an entry about several addresses."
         },
         "hookLabel": {
           "type": "string",
@@ -27514,13 +27514,13 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991,
-          "description": "How many webhooks this entry is about, at most. 1 for all but given_up."
+          "description": "How many webhooks this entry is about, at most. Webhooks set aside for the same reason share one entry when the same address sent them or when room is short."
         },
         "at": {
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "description": "Unix timestamp in seconds when it arrived, or for given_up when this gateway found out."
+          "description": "Unix timestamp in seconds when the newest of them arrived, or for given_up when this gateway found out."
         },
         "reason": {
           "$ref": "#/$defs/NessaCloudDeadLetterReason",

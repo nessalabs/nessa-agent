@@ -133,8 +133,7 @@ const deadLetterReasons: Record<NessaCloudDeadLetterReason, string> = {
 }
 
 const refusals: Record<NessaCloudHooksErrorCode, string> = {
-  [NessaCloudHooksErrorCode.VaultLocked]:
-    "Unlock Nessa to manage incoming webhooks.",
+  [NessaCloudHooksErrorCode.VaultLocked]: "Unlock Nessa to manage incoming webhooks.",
   [NessaCloudHooksErrorCode.NessaCloudNotConfigured]:
     "Nessa Cloud webhooks are not configured on this gateway.",
   [NessaCloudHooksErrorCode.NessaCloudNotConnected]:
@@ -203,7 +202,9 @@ export function deadLetterTitle(entry: NessaCloudDeadLetter): string {
     return entry.count === 1 ? "1 webhook missed" : `Up to ${entry.count} webhooks missed`
   }
   if (entry.hookLabel) return entry.hookLabel
-  return entry.provider ? webhookProviderLabel(entry.provider) : "Unknown address"
+  if (entry.provider) return webhookProviderLabel(entry.provider)
+  const isAboutSeveral = entry.hookId === undefined && entry.count > 1
+  return isAboutSeveral ? "Several addresses" : "Unknown address"
 }
 
 export function sampleCurlCommand(url: string, secret: string): string {

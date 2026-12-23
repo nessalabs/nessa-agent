@@ -60,6 +60,10 @@ describe("nessaCloudWebhooksGateway", () => {
     )
     expect(deadLetterTitle({ ...entry, provider })).toBe("Stripe")
     expect(deadLetterTitle(entry)).toBe("Unknown address")
+    expect(deadLetterTitle({ ...entry, hookId: "hook_gone", count: 3 })).toBe(
+      "Unknown address",
+    )
+    expect(deadLetterTitle({ ...entry, count: 3 })).toBe("Several addresses")
     const reason = NessaCloudDeadLetterReason.GivenUp
     expect(deadLetterTitle({ ...entry, reason })).toBe("1 webhook missed")
     expect(deadLetterTitle({ ...entry, reason, count: 12 })).toBe(

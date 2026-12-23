@@ -497,6 +497,17 @@ impl DeadLetterEntry {
         self
     }
 
+    pub fn folded_with(self, earlier: &Self) -> Self {
+        let hook = self.hook.clone().filter(|_| self.hook == earlier.hook);
+        let chat = self.conversation_id.clone();
+        let chat = chat.filter(|_| self.conversation_id == earlier.conversation_id);
+        Self {
+            hook,
+            conversation_id: chat,
+            ..self.together_with(earlier)
+        }
+    }
+
     pub fn hook(&self) -> Option<&DeadLetterHook> {
         self.hook.as_ref()
     }

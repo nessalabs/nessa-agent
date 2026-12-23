@@ -241,7 +241,30 @@ impl HooksState {
             && (self.dead_letters.len() > MAX_CLOUD_DEAD_LETTERS
                 || weight::whole(self) > MAX_SAVED_BYTES)
         {
-            self.dead_letters.remove(0);
+            match self.oldest_two_to_fold() {
+                Some((earlier, later)) => {
+                    let folded = self.dead_letters[later]
+                        .clone()
+                        .folded_with(&self.dead_letters[earlier]);
+                    self.dead_letters[later] = folded;
+                    self.dead_letters.remove(earlier);
+                }
+                None => {
+                    self.dead_letters.remove(0);
+                }
+            }
         }
+    }
+
+    fn oldest_two_to_fold(&self) -> Option<(usize, usize)> {
+        let lines = &self.dead_letters;
+        let mut pairs = lines.iter().enumerate().filter_map(|(at, line)| {
+            let mut after = lines.iter().skip(at + 1);
+            let next = after.position(|one| one.reason() == line.reason())?;
+            Some((at, at + 1 + next))
+        });
+        let first = pairs.clone().next();
+        let is_flood = |&(at, _): &(usize, usize)| lines[at].reason().is_counted_together();
+        pairs.find(is_flood).or(first)
     }
 }

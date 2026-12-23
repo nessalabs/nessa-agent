@@ -291,6 +291,29 @@ fn spec_nchook_006_a_flood_of_unsigned_webhooks_takes_one_line() {
 }
 
 #[test]
+fn spec_nchook_006_a_flood_hides_no_unconfirmed_turn() {
+    let (world, hook) = World::with_a_hook();
+    world.cloud.receives(&hook, github(None, "maybe"));
+    world.lives(None, async |_life| {
+        *world.chats.always.lock().unwrap() = Some(NoTurn::Unconfirmed);
+        world.settles().await;
+        *world.chats.always.lock().unwrap() = None;
+        for sender in 100..400 {
+            let elsewhere = format!("hook_{sender:032x}");
+            world.cloud.receives(&elsewhere, github(None, "lost"));
+        }
+        world.settles().await;
+    });
+    let lines = world.vault.saved().dead_letters;
+    let maybe = &lines[0];
+    assert_eq!(maybe.reason(), DeadLetterReason::TurnUnconfirmed);
+    assert!(maybe.hook().is_some() && maybe.conversation_id().is_some());
+    let several: Vec<_> = lines.iter().filter(|one| one.hook().is_none()).collect();
+    assert_eq!(several.len(), 1);
+    assert_eq!(lines.iter().map(|one| one.count()).sum::<u64>(), 301);
+}
+
+#[test]
 fn spec_nchook_005_a_full_disk_holds_everything() {
     let (world, hook) = World::with_a_hook();
     world.vault.is_full.store(true, Ordering::SeqCst);
