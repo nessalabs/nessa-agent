@@ -1,4 +1,5 @@
 export const REPLAY_SOURCES = [
+  "packages/nessa-client/src/domain/model/call.ts",
   "src/desktop/installed-apps/model/outside-keys.ts",
   "src/desktop/issues/model/github-sheet.ts",
   "src/desktop/issues/model/issue-copy.ts",

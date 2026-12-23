@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url"
 
 import {
   changedPaths,
+  gitBase,
   orderCommands,
   parseCheckScript,
   plan,
@@ -141,7 +142,41 @@ test("git discovery includes the branch diff and untracked files", () => {
     "src/new.tsx",
     "verification/test with spaces.mjs",
   ])
-  assert.equal(calls[0], "merge-base HEAD origin/main")
+  assert.ok(calls.includes("merge-base HEAD origin/main"))
+})
+
+test("git discovery compares with the nearest of main and the build branches", () => {
+  const history = ["main-fork", "old-build", "build-fork", "head"]
+  const git = (forks, head) => (args) => {
+    assert.ok(args.every((arg) => typeof arg === "string"))
+    if (args[0] === "symbolic-ref") return head === undefined ? null : `${head}\n`
+    if (args[0] === "for-each-ref")
+      return Object.keys(forks)
+        .filter((branch) => branch.includes("/build/"))
+        .join("\n")
+    if (args[1] === "--is-ancestor")
+      return history.indexOf(args[2]) <= history.indexOf(args[3]) ? "" : null
+    return Object.hasOwn(forks, args[2]) ? `${forks[args[2]]}\n` : null
+  }
+  const wave = "refs/remotes/origin/build/wave"
+  const old = "refs/remotes/origin/build/old"
+  const main = { "origin/main": "main-fork" }
+  assert.equal(gitBase(git(main)), "main-fork")
+  assert.equal(
+    gitBase(git({ ...main, [wave]: "build-fork", [old]: "old-build" })),
+    "build-fork",
+  )
+  assert.equal(
+    gitBase(git({ "origin/main": "build-fork", [old]: "old-build" })),
+    "build-fork",
+  )
+  assert.equal(gitBase(git({ [wave]: "build-fork" })), "build-fork")
+  assert.equal(gitBase(git({ main: "main-fork" })), "main-fork")
+  assert.equal(gitBase(git({})), null)
+  assert.equal(gitBase(git({ ...main, [old]: "" })), "main-fork")
+  const both = { ...main, [wave]: "build-fork" }
+  assert.equal(gitBase(git(both, "refs/heads/build/wave")), "main-fork")
+  assert.equal(gitBase(git(both, "refs/heads/claude/build/wave")), "build-fork")
 })
 
 test("git discovery fails closed when the base cannot be named", () => {

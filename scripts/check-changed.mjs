@@ -185,16 +185,24 @@ export function plan(paths, { git = false } = {}) {
   }
 }
 
+const BUILD_BRANCHES = "refs/remotes/origin/build"
+
 export function gitBase(git) {
-  const bases = ["origin/main", "main"]
-  for (const candidate of bases) {
-    const found = git(["merge-base", "HEAD", candidate])?.trim()
-    if (found) return found
+  const mergeBase = (branch) => git(["merge-base", "HEAD", branch])?.trim() || null
+  const onBuildBranch = git(["symbolic-ref", "HEAD"])?.startsWith("refs/heads/build/")
+  const builds = onBuildBranch
+    ? ""
+    : (git(["for-each-ref", "--format=%(refname)", BUILD_BRANCHES]) ?? "")
+  let nearest = mergeBase("origin/main") ?? mergeBase("main")
+  for (const branch of builds.split("\n").filter(Boolean)) {
+    const found = mergeBase(branch)
+    if (found === null) continue
+    if (nearest === null || git(["merge-base", "--is-ancestor", nearest, found]) !== null)
+      nearest = found
   }
-  return null
+  return nearest
 }
 
-/** Working tree against merge-base with origin/main, plus untracked files. */
 export function changedPaths(git, base = gitBase(git)) {
   if (!base) return []
   const diff = git(["diff", "--name-only", "--no-renames", "-z", base])

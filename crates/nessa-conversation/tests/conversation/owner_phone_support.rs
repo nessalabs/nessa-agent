@@ -1,7 +1,6 @@
 //! A paired owner phone over the real signed Auth registry, receiver
 //! authority and pinned native transport, for the owner-phone policy tests
 //! here and the product-route tests in nessa-server.
-use crate::device_pairing::ConversationReceivers;
 use crate::{domain::ReceiverBinding, infrastructure::LocalReceiverAuthority};
 use nessa_auth::{
     adapters::{
@@ -17,7 +16,6 @@ use nessa_auth::{
     },
     domain::{pairing::*, *},
 };
-use nessa_device_pairing::application::{PairingReceivers, ReceiverDispatch};
 use std::{
     net::{TcpListener, TcpStream},
     sync::Arc,
@@ -164,11 +162,12 @@ pub async fn fixture() -> Fixture {
         .await
         .unwrap();
     let credential = CredentialId::new("phone-device").unwrap();
+    let attempt = AttemptId::new([77; 16]);
     registry
         .stage_pairing(
             approved.id(),
             credential.clone(),
-            AttemptId::new([77; 16]),
+            attempt,
             &admit().await,
             &Time,
         )
@@ -183,17 +182,30 @@ pub async fn fixture() -> Fixture {
         )
         .unwrap(),
     );
-    let real = ConversationReceivers::new(receivers.clone());
     let stage = registry.clone().acquire_stage(approved.id()).unwrap();
-    let dispatch = ReceiverDispatch::for_pair(&stage).unwrap();
-    let paired = real.pair(&dispatch).unwrap();
+    let bound = receivers
+        .pair_now(
+            credential.clone(),
+            gateway.organization_id().clone(),
+            intent.owner().clone(),
+            intent.owner().clone(),
+            "pairing-stage".into(),
+        )
+        .unwrap();
+    let paired = ReceiverOutcome::new(
+        bound.credential_id,
+        attempt,
+        ResourceId::new(bound.receiver_id).unwrap(),
+        bound.access_epoch,
+        intent.generation(),
+    )
+    .unwrap();
     registry
         .remember_receiver(approved.id(), &paired, &Time)
         .unwrap();
     registry
         .publish_pairing(approved.id(), &admit().await, &Time)
         .unwrap();
-    drop(dispatch);
     drop(stage);
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();

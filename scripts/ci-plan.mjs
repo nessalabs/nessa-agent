@@ -375,6 +375,12 @@ function planScope(files, graph, event) {
       if (member && path !== `${member.dir}/Cargo.toml`) {
         reached.add(member.name)
         reasons.push(`${path}: in ${member.name}`)
+        const fromOutside = `../${path.slice(path.indexOf(member.dir.split("/").at(-1)))}`
+        for (const reader of graph.members)
+          if (reader !== member && reader.text.includes(fromOutside)) {
+            reached.add(reader.name)
+            reasons.push(`${path}: read by ${reader.name}`)
+          }
         const platform = platformReason(member, path, file)
         if (platform) {
           platformTests = true

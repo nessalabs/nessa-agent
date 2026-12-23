@@ -709,8 +709,8 @@ product socket holds, and `owner_admission.rs`, the lease every owner command
 holds until shutdown drains it. The crate's `tunnel/` is the public URL a
 paired device reaches the gateway through. The receiver port over the
 conversation context's `LocalReceiverAuthority` is
-`nessa_conversation::device_pairing`, which
-`crates/nessa-gateway/src/device_pairing/mod.rs` re-exports. The native device client is
+`crates/nessa-server/src/composition/conversation_receivers.rs`, so the
+conversation crate does not depend on enrollment. The native device client is
 `crates/nessa-client-core/src/pairing/client.rs`; the gateway links it for a
 peer gateway's side, and gateway tests consume it.
 The owner product methods are `nessa-gateway/src/product/pairing.rs`, the
@@ -2450,6 +2450,13 @@ Annotated identifier byte caps derive from that owner; generator `--check`
 refuses a stale schema. The adjacent core-contract tests run through the existing
 product protocol check. Cargo's reported target directory owns artifact location;
 the export builds in its `wire-contract` subdirectory.
+
+`protocol/product/names.json` gives every method, event, type, field, error code
+and permission its new name for the one rename of the API
+([one set of names](../design/features/gateway/product-names.md)). A method or
+event without a row there fails the product protocol check.
+`scripts/product-protocol/names.mjs` holds the rules, and `names-input.mjs` reads
+what they compare.
 
 `protocol/product/manifest.json` currently generates method-name constants, the
 advertised ready-method list and grant lookup. It does not generate a closed Rust
