@@ -1,0 +1,41 @@
+[package]
+name = "nessa-cloud-client"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The one client for Nessa Cloud: signs each request with the device's key, repeats what got no answer, and says what may have happened. For the gateway and the phone"
+
+[features]
+# The adapter that sends over HTTPS.
+http = ["dep:nessa-telemetry", "dep:reqwest", "dep:rustls"]
+# A Nessa Cloud in memory that checks every signature and can fail on demand.
+stand-in = []
+
+[dependencies]
+nessa-cloud-client-core = { path = "../nessa-cloud-client-core" }
+nessa-cloud-contract = { path = "../nessa-cloud-contract" }
+nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
+nessa-telemetry = { path = "../nessa-telemetry", features = ["http"], optional = true }
+nessa-timer = { path = "../nessa-timer" }
+async-trait = "0.1"
+bytes = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+getrandom = "0.3"
+hex = "0.4"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["sync"] }
+url = "2"
+zeroize = "=1.9.0"
+
+[dev-dependencies]
+nessa-cloud-client = { path = ".", features = ["http", "stand-in"] }
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time", "test-util"] }
+
+[lints]
+workspace = true

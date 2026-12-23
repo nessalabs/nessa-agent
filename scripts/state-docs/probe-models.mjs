@@ -34,6 +34,7 @@ import { probes as artifactDraft } from "./probes/artifact-draft.mjs"
 import { probes as artifactAsk } from "./probes/artifact-ask.mjs"
 import { probes as artifactThreadWorking } from "./probes/artifact-thread-working.mjs"
 import { probes as namedFileNudge } from "./probes/named-file-nudge.mjs"
+import { probes as cloudCall } from "./probes/cloud-call.mjs"
 import { probes as pageBuilders } from "./probes/page-builders.mjs"
 import { probes as artifactRecents } from "./probes/artifact-recents.mjs"
 import { probes as artifactStore } from "./probes/artifact-store.mjs"
@@ -226,6 +227,7 @@ const probes = [
   ...artifactThreadWorking,
   ...namedFileNudge,
   ...artifactRecents,
+  ...cloudCall,
   ...pageBuilders,
   ...artifactStore,
   ...artifactFollow,
