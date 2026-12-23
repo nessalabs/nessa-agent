@@ -18,6 +18,7 @@ use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_store::InMemoryStorage;
 use nessa_session_view::view::AUTO_PICK_SURFACE;
+use nessa_telemetry::testing::Told;
 use nessa_telemetry::{Event, Shape, Sink, Telemetry, Value};
 use nessa_types::agents::AgentId;
 use std::collections::HashMap;
@@ -175,6 +176,26 @@ fn attribute<'a>(event: &'a Event, key: &str) -> Option<&'a Value> {
         .iter()
         .find(|(name, _)| *name == key)
         .map(|(_, value)| value)
+}
+
+#[tokio::test]
+async fn spec_devrun_010_the_start_of_an_agent_is_told_in_the_run_of_the_message_that_needed_it() {
+    let fixture = conversation().await;
+    let told = Told::new();
+    let run = told.begin();
+    run.carry(fixture.send("panel", "request-1", "e1", None))
+        .await
+        .unwrap();
+    let starting = |line: &String| line.starts_with("conversation.agent_start");
+    let in_run: Vec<_> = told.in_run(&run).into_iter().filter(starting).collect();
+    assert_eq!(
+        in_run
+            .iter()
+            .map(|line| line.split(' ').next().unwrap())
+            .collect::<Vec<_>>(),
+        ["conversation.agent_starting", "conversation.agent_started"],
+        "{in_run:?}"
+    );
 }
 
 #[tokio::test]

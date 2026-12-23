@@ -3,6 +3,7 @@
 use nessa_agent_engine::agent_execution::providers::HarnessHostIdentity;
 use nessa_agent_engine::agent_execution::providers::NativeExecutionHandoff;
 use nessa_agent_engine::agent_execution::providers::{ProviderOpenFuture, ProviderOpenRequest};
+mod host_context;
 mod retries;
 use super::{agents::MemoryStorage, support::*};
 use nessa_agent_engine::agent_execution::hooks::{HookError, InvocationContext, InvocationHook};
@@ -258,22 +259,16 @@ async fn within<T>(future: impl Future<Output = T>) -> T {
         .await
         .expect("deterministic gate completed")
 }
-async fn fixture(
+fn gated(
     steering: Result<SteeringOutcome, AgentError>,
-) -> (
-    Agent,
-    MemoryStorage,
-    Arc<GatedProvider>,
-    mpsc::UnboundedReceiver<Started>,
-) {
-    let storage = MemoryStorage::default();
+) -> (Arc<GatedProvider>, mpsc::UnboundedReceiver<Started>) {
     let (started, receiver) = mpsc::unbounded_channel();
     let provider = Arc::new(GatedProvider {
         started,
         steering,
         steered: Mutex::new(Vec::new()),
         saved_before_steering: Mutex::new(Vec::new()),
-        storage: storage.clone(),
+        storage: MemoryStorage::default(),
         closed: AtomicUsize::new(0),
         steering_wait: Mutex::new(None),
         steering_started: Notify::new(),
@@ -283,6 +278,18 @@ async fn fixture(
         close_hold: Mutex::new(None),
         close_entered: Notify::new(),
     });
+    (provider, receiver)
+}
+async fn fixture(
+    steering: Result<SteeringOutcome, AgentError>,
+) -> (
+    Agent,
+    MemoryStorage,
+    Arc<GatedProvider>,
+    mpsc::UnboundedReceiver<Started>,
+) {
+    let (provider, receiver) = gated(steering);
+    let storage = provider.storage.clone();
     let agent = attached_agent(
         Arc::new(GatedFactory(provider.clone())),
         storage.manager().await,

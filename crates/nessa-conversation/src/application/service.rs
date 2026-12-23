@@ -115,6 +115,7 @@ mod workspace_windows;
 use self::mutation::SubmissionPermit;
 use self::records::SelectionHeld;
 use super::background_tasks::BackgroundTarget;
+use super::callers_run::CallersRun;
 use super::metadata_target::{load_conversation, validate_target};
 use super::session_key::conversation_session;
 use super::source_permits::SourcePermits;
@@ -2838,6 +2839,9 @@ impl ConversationService {
                                     async move {
                                         SessionManager::open(Some(session_id), storage, clock)
                                             .await
+                                            .map(|manager| {
+                                                manager.with_host_context(Arc::new(CallersRun))
+                                            })
                                     }
                                 }) => opened,
                                 _ = stops.changed() => {

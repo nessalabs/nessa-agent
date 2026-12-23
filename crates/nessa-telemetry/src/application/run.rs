@@ -209,12 +209,35 @@ where
 pub fn blocking<Out: Send + 'static>(
     work: impl FnOnce() -> Out + Send + 'static,
 ) -> tokio::task::JoinHandle<Out> {
-    let (run, name) = (Run::current(), background_name());
-    tokio::task::spawn_blocking(move || match (run, name) {
-        (Some(run), _) => run.within(work),
-        (None, Some(name)) => BACKGROUND.sync_scope(name, work),
-        (None, None) => work(),
-    })
+    let held = Held::now();
+    tokio::task::spawn_blocking(move || held.within(work))
+}
+
+/// What a task belongs to: its run, else the name of its background work, else
+/// nothing. For whoever starts tasks for others and can't use [`spawn`].
+#[derive(Clone, Debug)]
+pub struct Held {
+    run: Option<Run>,
+    name: Option<&'static str>,
+}
+
+impl Held {
+    /// What the task that asks belongs to.
+    pub fn now() -> Self {
+        Self {
+            run: Run::current(),
+            name: background_name(),
+        }
+    }
+
+    /// Do `work`, which waits for nothing, as part of it.
+    pub fn within<Out>(&self, work: impl FnOnce() -> Out) -> Out {
+        match (&self.run, self.name) {
+            (Some(run), _) => run.within(work),
+            (None, Some(name)) => BACKGROUND.sync_scope(name, work),
+            (None, None) => work(),
+        }
+    }
 }
 
 /// One call to a service outside this computer, as part of the run it is made
