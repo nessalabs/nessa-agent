@@ -248,7 +248,7 @@ export class GatewayClient {
     this.devices = createDevicesApi(wire)
     this.replyStyle = createReplyStyleApi(wire)
     this.changes = createChangesApi(wire)
-    this.artifacts = createArtifactsApi(wire)
+    this.artifacts = createArtifactsApi(wire, follower)
     this.library = createLibraryApi(wire)
     this.conversation = createConversationApi(wire, newRequestId)
     this.threadCommands = createThreadCommands(this.conversation, newRequestId, wire)

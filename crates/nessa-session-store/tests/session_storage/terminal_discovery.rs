@@ -84,7 +84,7 @@ fn save_facts(stream: &StreamKey, base: u64, generation: u64, bytes: usize) -> [
     // physical piece budget without inventing an unsupported semantic codec.
     payload.resize(payload.len().max(bytes), b' ');
     let binding = SessionSaveGeneration::record(
-        sid(stream.id.as_str()),
+        SessionId::new(stream.id.as_str()).unwrap(),
         stream.incarnation.0,
         base,
         generation,

@@ -5,13 +5,13 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use zeroize::Zeroizing;
 
-use crate::secrets::{SecretStore, SecretUnavailable};
 use crate::voice::application::{
     AuditUnavailable, MintFailure, RealtimeProvider, VoiceAudit, VoiceCaller, VoiceCalls,
     VoiceError, VoiceEvent, VoiceRecord,
 };
 use crate::voice::decision::CallSetup;
 use crate::voice::domain::{CallGrant, CallTransport, VoiceKey};
+use nessa_vault::application::{SecretStore, SecretUnavailable};
 
 #[derive(Default)]
 struct MemorySecret {

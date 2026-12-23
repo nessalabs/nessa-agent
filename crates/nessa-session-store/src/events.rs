@@ -17,8 +17,8 @@ use nessa_agent_engine::agent_execution::sessions::{
     EventRead, EventReadError, EventReadLimits, EventStart, StorageError,
 };
 use nessa_session_records::{
-    frame_payload, incarnation_id, physical_record_schema, FoldEvent, TranscriptError,
-    TranscriptFold,
+    frame_payload, incarnation_id, physical_record_schema, stream_incarnation, FoldEvent,
+    TranscriptError, TranscriptFold,
 };
 use nessa_sync::replication::domain::{Id, Record, Scope};
 use std::{
@@ -81,7 +81,7 @@ impl RecordStorage {
             if cursor.session() != &id {
                 return Err(EventReadError::InvalidCursor);
             }
-            if cursor.incarnation() != &incarnation {
+            if cursor.incarnation() != &stream_incarnation(&incarnation) {
                 return Err(EventReadError::IdentityChanged);
             }
         }
@@ -93,7 +93,7 @@ impl RecordStorage {
             physical_record_schema(),
             fixed("local-access"),
         );
-        let cursor = CommittedEventCursor::new(id, incarnation, 0, None);
+        let cursor = CommittedEventCursor::new(id, stream_incarnation(&incarnation), 0, None);
         let certificate = TranscriptFold::new(scope.clone()).map_err(map_fold)?;
         let mut emitter = TranscriptFold::new(scope.clone()).map_err(map_fold)?;
         emitter.capture_events();
@@ -476,7 +476,7 @@ mod tests {
         payloads: &[Vec<u8>],
     ) -> Vec<NewEvent> {
         let binding = SessionSaveGeneration::record(
-            fixed(stream.id.as_str()),
+            SessionId::new(stream.id.as_str()).unwrap(),
             stream.incarnation.0,
             base,
             generation,

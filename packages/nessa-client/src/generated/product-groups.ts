@@ -589,6 +589,5 @@ export const internalMethods = {
   "conversation.subscribeEvents": "following",
   "issue.subscribe": "following",
   "issue.unsubscribe": "following",
-  "artifact.subscribe": "following",
-  "artifact.unsubscribe": "following",
+  "artifact.follow": "following",
 } as const
