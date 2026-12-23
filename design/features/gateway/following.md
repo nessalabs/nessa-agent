@@ -55,8 +55,8 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
   before the source sees the place. So no store needs a new name of its own, and a second
   restore of the same copy counts as another one.
 - **Every open gets a first answer,** also when nothing changed. It then has no
-  `change` and no `more`. Until it comes, the client cannot know that what it shows is
-  current, so it does not say `live`.
+  `change` and no `more`. The state is `live` once that answer
+  is complete and the caller took all of it. Changes made after that do not end it.
 - **A log always starts with a place.** Its first answer is a start, also when that is
   empty. Otherwise a caller that never got a change would open at the newest one again
   after a lost connection, and miss what came between.
@@ -200,6 +200,7 @@ the connection, not to a follow.
 Room is 16 changes. A start counts once however many parts it has, and so do the facts
 without a place that come before an open's first part without `more`. The caller holds
 all of a start in the end, so the memory for it is what showing the thing takes anyway.
+Only a start cut many times over holds its facts more than once until it is complete.
 
 ## What this replaces
 

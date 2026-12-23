@@ -4,6 +4,7 @@ import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
+import { gitBase } from "./check-changed.mjs"
 import { scriptTests } from "./check-scripts-changed.mjs"
 import { planChange, readWorkspace } from "./ci-plan.mjs"
 import { boundPages, checkedCrates, provedCrates, scope } from "./spec-scope.mjs"
@@ -82,17 +83,14 @@ function gitLines(root, args) {
 
 function resolveBaseRef(root, requestedBase) {
   if (requestedBase) return requestedBase
-  for (const candidate of ["origin/main", "main"]) {
-    const res = spawnSync(
-      "git",
-      ["-C", root, "rev-parse", "--verify", "--quiet", candidate],
-      {
-        stdio: "ignore",
-      },
-    )
-    if (res.status === 0) return candidate
+  const git = (args) => {
+    const result = spawnSync("git", ["-C", root, ...args], { encoding: "utf8" })
+    return result.status === 0 ? result.stdout : null
   }
-  return "HEAD"
+  const base = gitBase(git)
+  if (base === null)
+    throw new Error("no merge base with main or a build branch; pass --base <ref>")
+  return base
 }
 
 export function discoverChangedFiles(root, requestedBase = null) {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   checkReachable,
   reachableStates,
-} from "../../../../src/desktop/model/check-reachable"
+} from "../../../../../src/desktop/model/check-reachable"
 import {
   canOpen,
   canTake,
@@ -51,6 +51,7 @@ interface World {
   readonly follow: Follow<Row, "refused">
   readonly shown: Rows
   readonly heard: boolean
+  readonly missed: boolean
   readonly complete: boolean
   readonly threw: boolean
   readonly broke: string | undefined
@@ -87,6 +88,7 @@ const initial = (room: number, faults: number): World => ({
   follow: newFollow({ connected: true, room }),
   shown: [0, 0],
   heard: false,
+  missed: true,
   complete: false,
   threw: false,
   broke: undefined,
@@ -170,6 +172,7 @@ function works(world: World, action: Action, gateway: Gateway): World | undefine
           follow: next,
           wire: undefined,
           heard: false,
+          missed: true,
           served: { place, answered: false },
         }
       )
@@ -200,7 +203,13 @@ function works(world: World, action: Action, gateway: Gateway): World | undefine
       if (!next) return undefined
       const shown = next.taken.start ? [0, 0] : [...world.shown]
       for (const [row, change] of next.taken.changes) shown[row] = change
-      return { ...world, follow: next.follow, shown, complete: !next.follow.starting }
+      return {
+        ...world,
+        follow: next.follow,
+        shown,
+        complete: !next.follow.starting,
+        missed: world.missed && !world.heard,
+      }
     }
     case "throw": {
       const next = thrown(follow)
@@ -224,6 +233,7 @@ function receive(world: World, wire: NonNullable<World["wire"]>): World {
   return {
     ...world,
     heard: world.heard || !wire.more,
+    missed: world.missed && (wire.more === true || next.follow.waiting !== undefined),
     complete: world.complete || (!wire.more && next.follow.waiting === undefined),
     follow: next.follow,
     ...(next.stop ? { served: undefined } : {}),
@@ -271,7 +281,7 @@ const invariantsFor = (step: Step) => [
     name: "says live only for a complete and current copy",
     check: (world: World) =>
       stateOf(world.follow)?.state !== "live" ||
-      (world.heard && world.complete && !world.follow.waiting?.start),
+      (!world.missed && world.complete && !world.follow.waiting?.start),
   },
   {
     name: "gives a later start in one piece",
@@ -436,6 +446,13 @@ describe("the state it tells", () => {
     expect(told(receiving(first, { place: "2" }))).toBe("live")
   })
 
+  it("holds back a later start after a first start that ended empty", () => {
+    const first = taking(receiving(following(), { ...wholeOf(1), more: true }))
+    const later = receiving(first, { place: "2" }, { ...wholeOf(3), more: true })
+    expect(canTake(later)).toBe(false)
+    expect(told(later)).toBe("catching up")
+  })
+
   it("is catching up until the caller took a later start", () => {
     const start = receiving(following("a"), wholeOf(1))
     expect(told(start)).toBe("catching up")
@@ -448,6 +465,23 @@ describe("the state it tells", () => {
     expect(told(receiving(following("a"), burst))).toBe("catching up")
     expect(told(receiving(following("a"), {}))).toBe("live")
     expect(told(receiving(following("a"), {}, burst))).toBe("live")
+    expect(told(taking(receiving(following("a"), {}, burst)))).toBe("live")
+  })
+
+  it("is catching up until the caller took what it had missed", () => {
+    const missed = receiving(following("a"), { ...placed(1), more: true }, placed(2))
+    expect(told(missed)).toBe("catching up")
+    expect(told(taking(missed))).toBe("live")
+  })
+
+  it("stays live when a newer picture waits, and leaves live for a replaced log", () => {
+    const picture = { change: 1, whole: true }
+    const shown = taking(receiving(following(), picture))
+    const newer = receiving(shown, { change: 2, whole: true })
+    expect(told(newer)).toBe("live")
+    expect(take(newer)?.taken).toEqual({ start: true, changes: [2] })
+    expect(told(receiving(shown, wholeOf(2)))).toBe("catching up")
+    expect(told(receiving(shown, { ...picture, more: true }))).toBe("catching up")
   })
 
   it("is waiting while offline, without the code of an earlier ending", () => {

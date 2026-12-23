@@ -160,3 +160,10 @@ Component index. This page groups independent owners; its component arrows are n
 - [Captured Stop recovery](stop-recovery.md)
 - [Messages sent into a running turn, and Stop](mid-turn-input.md)
 - [Messages sent into a running Codex turn](mid-turn-input-codex.md)
+
+Proposed for the [agent API others embed](../../../../design/features/agents/agent-api.md):
+
+- [Start an agent and let its handles go](agent-start-and-drop.md)
+- [Use and close a started agent](agent-handles.md)
+- [Send one message and know what became of it](agent-send.md)
+- [Read what a turn does](turn-events.md)

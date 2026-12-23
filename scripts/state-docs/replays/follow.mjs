@@ -8,7 +8,7 @@ import {
   rested,
   take,
   thrown,
-} from "../../../packages/nessa-client/src/domain/follow.ts"
+} from "../../../packages/nessa-client/src/domain/model/follow.ts"
 
 const ROOM = 1
 
@@ -70,7 +70,7 @@ export const followReplay = {
   name: "FollowChanges",
   spec: "docs/state/tla/services/gateway/FollowChanges.tla",
   config: "docs/state/tla/services/gateway/FollowChanges.cfg",
-  sources: ["packages/nessa-client/src/domain/follow.ts"],
+  sources: ["packages/nessa-client/src/domain/model/follow.ts"],
   defaultSeed: 3,
   init: () => newFollow({ connected: true, room: ROOM }),
   step: stepWith(operations),

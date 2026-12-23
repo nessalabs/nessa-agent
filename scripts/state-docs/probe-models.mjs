@@ -22,6 +22,10 @@ import { probes as projectTabs } from "./probes/project-tabs.mjs"
 import { probes as projectChats } from "./probes/project-chats.mjs"
 import { probes as projectTabsSplit } from "./probes/project-tabs-split.mjs"
 import { probes as turnProgress } from "./probes/turn-progress.mjs"
+import { probes as agentHandles } from "./probes/agent-handles.mjs"
+import { probes as agentStartAndDrop } from "./probes/agent-start-and-drop.mjs"
+import { probes as agentSend } from "./probes/agent-send.mjs"
+import { probes as turnEvents } from "./probes/turn-events.mjs"
 import { probes as agentStartStderr } from "./probes/agent-start-stderr.mjs"
 import { probes as sdkPrivateStart } from "./probes/sdk-private-start.mjs"
 import { probes as midTurnInput } from "./probes/mid-turn-input.mjs"
@@ -29,6 +33,7 @@ import { probes as publishFile } from "./probes/publish-file.mjs"
 import { probes as artifactEdits } from "./probes/artifact-edits.mjs"
 import { probes as pagePublish } from "./probes/page-publish.mjs"
 import { probes as liveDoc } from "./probes/live-doc.mjs"
+import { probes as clientCall } from "./probes/client-call.mjs"
 import { probes as artifactView } from "./probes/artifact-view.mjs"
 import { probes as artifactDraft } from "./probes/artifact-draft.mjs"
 import { probes as artifactAsk } from "./probes/artifact-ask.mjs"
@@ -213,6 +218,10 @@ const probes = [
   ...projectChats,
   ...projectTabsSplit,
   ...turnProgress,
+  ...agentHandles,
+  ...agentStartAndDrop,
+  ...agentSend,
+  ...turnEvents,
   ...agentStartStderr,
   ...sdkPrivateStart,
   ...midTurnInput,
@@ -220,6 +229,7 @@ const probes = [
   ...artifactEdits,
   ...pagePublish,
   ...liveDoc,
+  ...clientCall,
   ...artifactView,
   ...artifactDraft,
   ...artifactAsk,

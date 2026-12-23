@@ -9,7 +9,7 @@ summary: A caller loops over the changes of one thing. Lost connections, a slow
 sources:
   - design/features/gateway/following.md
   - crates/nessa-gateway/src/product/subscription/target.rs
-  - packages/nessa-client/src/domain/follow.ts
+  - packages/nessa-client/src/domain/model/follow.ts
 diagramLinks: {}
 model:
   spec: tla/services/gateway/FollowChanges.tla

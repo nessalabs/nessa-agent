@@ -83,6 +83,7 @@ A coverage run of this tree reports 305 direct models and 389 documents. The 108
 | Feature or index | Disposition | Model owner and saved result |
 | --- | --- | --- |
 | [Product client](services/client/README.md) | Component/feature index | Not a checked lifecycle |
+| [One call across a lost connection](services/client/call.md) | Direct model | 11 rules held; 1394 states |
 | [Wire requests and command uncertainty](services/client/commands.md) | Direct model | 4 rules held; 31 states |
 | [Managed connection](services/client/connection.md) | Direct model | 4 rules held; 15 states |
 | [Event handler registration generations](services/client/event-registration.md) | Direct model | 4 rules held; 13 states |
