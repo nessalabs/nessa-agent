@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 
+import { failedRun } from "../application/failed-run.js"
 import { NessaRequestTooLargeError } from "../application/request-too-large-error.js"
 import { NessaRpcError } from "../application/rpc-error.js"
 import { NessaConnectionClosedError } from "../application/connection-closed-error.js"
@@ -72,6 +73,8 @@ describe("WireSession", () => {
     } as unknown as WebSocket
 
     const session = new WireSession(socket, { requestTimeoutMs: 25, newRunId: counted() })
+    const unanswered = await session.request("server.health", {}).catch(failedRun)
+    expect(unanswered).toBe("1")
     await expect(session.request("server.health", {})).rejects.toThrow(
       "request timeout: server.health",
     )

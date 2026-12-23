@@ -1,4 +1,4 @@
-import { CloudRefused, type CloudRefusal } from "../../model/refusal"
+import { CloudRefused, inRun, type CloudRefusal } from "../../model/refusal"
 
 export type Weather =
   | { readonly kind: "fine" }
@@ -24,6 +24,8 @@ export interface StandIn<Change> {
   readonly tell: () => void
 }
 
+const FAILED_RUN = "7K2MQ4RT9XWB"
+
 const fine: Weather = { kind: "fine" }
 
 function before(weather: Weather): void {
@@ -32,10 +34,14 @@ function before(weather: Weather): void {
   if (weather.kind === "refused") throw new CloudRefused(weather.refusal)
 }
 
+function outage(refusal: CloudRefusal): CloudRefused {
+  return new CloudRefused(inRun(refusal, FAILED_RUN))
+}
+
 function afterwards(weather: Weather): void {
   if (weather.kind === "malformed") throw new CloudRefused({ kind: "malformed" })
-  if (weather.kind === "lost") throw new CloudRefused({ kind: "unanswered" })
-  if (weather.kind === "outage") throw new CloudRefused({ kind: "unavailable" })
+  if (weather.kind === "lost") throw outage({ kind: "unanswered" })
+  if (weather.kind === "outage") throw outage({ kind: "unavailable" })
 }
 
 export function standIn<Change>(

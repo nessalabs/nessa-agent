@@ -1,4 +1,5 @@
 import { NessaSessionUnavailableError } from "../application/managed-session.js"
+import { failedRun } from "../application/failed-run.js"
 import { NessaRpcError } from "../application/rpc-error.js"
 import type { RequestDeadline, RpcRequester } from "../application/session-port.js"
 import {
@@ -80,6 +81,8 @@ export class NessaPagesError extends Error {
   readonly refusal: PageErrorCode | undefined
   readonly failure: PagesFailure
 
+  readonly runId: string | undefined
+
   constructor(cause: unknown) {
     const code = cause instanceof NessaRpcError ? cause.code : undefined
     const refusal = Object.values(PageErrorCode).find((entry) => entry === code)
@@ -87,6 +90,7 @@ export class NessaPagesError extends Error {
     this.name = "NessaPagesError"
     this.code = code
     this.refusal = refusal
+    this.runId = failedRun(cause)
     this.failure = refusal ? "refused" : failureOf(cause)
   }
 }
