@@ -8,7 +8,7 @@ sourceRevision: "aa91831b5331d3461969f6a7be723a6d3325f29b"
 parent: "sdk-runtime"
 sources:
   - "src/conversation/adapters/store/slice.ts"
-  - "crates/nessa-conversation/src/application/service/mutation.rs"
+  - "crates/nessa-conversation/src/application/service/sending/mutation.rs"
   - "crates/nessa-conversation/tests/conversation/mutation_commands.rs"
   - "crates/nessa-conversation/src/application/provider_sessions.rs"
   - "crates/nessa-conversation-stores/src/infrastructure/provider_sessions.rs"
@@ -67,7 +67,7 @@ A cleanup record can fail after physical release is confirmed. The gateway then 
 
 ## Turn cancellation and ownership
 
-[The command owner](../../../../../crates/nessa-conversation/src/application/service/mutation.rs) checks the exact turn and saves its attempt before effects. [Agent cancellation](../../../../../crates/nessa-agent-engine/src/agent_execution/agents/agent.rs) accepts only the active turn on a capable attached provider. Moving from queue to execution is retried within a bounded wait; a concurrent close is answered from the turn's eventual final state. A saved attempted Stop without a terminal receipt stays interrupted after restart and is not sent again.
+[The command owner](../../../../../crates/nessa-conversation/src/application/service/sending/mutation.rs) checks the exact turn and saves its attempt before effects. [Agent cancellation](../../../../../crates/nessa-agent-engine/src/agent_execution/agents/agent.rs) accepts only the active turn on a capable attached provider. Moving from queue to execution is retried within a bounded wait; a concurrent close is answered from the turn's eventual final state. A saved attempted Stop without a terminal receipt stays interrupted after restart and is not sent again.
 
 The SDK's [parent and child close settlement](../README.md#parent-and-child-close-settlement) is a separate ownership lifecycle. Product parent Stop has now landed in [PR #981](https://github.com/nessalabs/nessa-agent/pull/981): by default it captures unfinished owned descendant turns and uses durable exact Stop bindings. It does not seal those lifetimes or close their attachments. The [turn Stop flow](../../desktop/chat/stop-active-and-queued-work.md#owned-descendants) owns the current selection, recovery and opt-out rules. This 2026-11-02 correction reviewed the product Stop boundary only; the remaining process-cleanup sections retain their existing evidence.
 

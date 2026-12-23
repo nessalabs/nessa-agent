@@ -25,7 +25,7 @@ sources:
   - crates/nessa-types/src/agents/standard.rs
   - crates/nessa-acp/src/vendors/standard/mod.rs
   - crates/nessa-server/src/composition/current_agent.rs
-  - crates/nessa-conversation/src/application/service/parking.rs
+  - crates/nessa-conversation/src/application/service/ending/parking.rs
 sourceRevision: "eec81cfd1e1e9b174188ce0f02e7d389fb5cbc04"
 model:
   spec: tla/services/gateway/AgentRegistrySwap.tla

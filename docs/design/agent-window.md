@@ -86,7 +86,7 @@ sequenceDiagram
 
 An agent, or the person's own CLI, can also ask the window to change. One
 core in the gateway, `control_window`
-(`conversation/application/service/workspace_windows.rs`), takes one
+(`conversation/application/service/tools/workspace_windows.rs`), takes one
 `WindowAction` (`domain/value_objects/window_action.rs`), and two shims
 call it:
 

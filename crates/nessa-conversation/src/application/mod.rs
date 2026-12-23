@@ -235,7 +235,7 @@ mod review_notice_selection;
 pub use review_notice_selection::{AuditedReviewSelection, SelectReviewNotice};
 mod service;
 #[cfg(unix)]
-pub(crate) use service::transcript;
+pub(crate) use service::reading::transcript;
 mod settings_audit;
 mod signed_in;
 pub use settings_audit::{
@@ -315,8 +315,10 @@ pub use browser_policy::{
 };
 pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnvironments};
 #[cfg(unix)]
-pub(crate) use service::browser_act::{site_host, BrowserRequest};
-pub use service::browser_act::{BrowserAgentFeed, BrowserAgentSignal, EffectLink, EffectLinkFault};
+pub(crate) use service::tools::browser_act::{site_host, BrowserRequest};
+pub use service::tools::browser_act::{
+    BrowserAgentFeed, BrowserAgentSignal, EffectLink, EffectLinkFault,
+};
 // For the paired environment adapter, which lives with the Unix-only SSH one.
 pub use agent_pages::{
     AgentPages, AgentPublish, AgentPublished, NotPublished, PageAccessAsk, ReadyToPublish,

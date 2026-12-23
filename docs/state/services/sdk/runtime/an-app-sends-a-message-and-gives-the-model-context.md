@@ -8,7 +8,7 @@ parent: "sdk-runtime"
 sourceRevision: "5ae45faa95fd88ae96c5f213e0e3fcd811284a91"
 sources:
   - "crates/nessa-gateway/src/product/mcp_apps.rs"
-  - "crates/nessa-conversation/src/application/service/app_calls.rs"
+  - "crates/nessa-conversation/src/application/service/tools/app_calls.rs"
   - "crates/nessa-conversation/src/application/app_reviews.rs"
   - "crates/nessa-conversation/src/application/service.rs"
   - "crates/nessa-conversation-stores/src/infrastructure/context_drops.rs"
@@ -67,7 +67,7 @@ stateDiagram-v2
 
 ## Further reading
 
-[Design](../../../../design/mcp-app-calls.md) · [Source](../../../../../crates/nessa-conversation/src/application/service/app_calls.rs) · [Related tests](../../../../../crates/nessa-conversation/tests/conversation/app_messages.rs) · [Desktop adapter](../../../../../src/desktop/widgets/app/adapters/gateway/app-messages.ts)
+[Design](../../../../design/mcp-app-calls.md) · [Source](../../../../../crates/nessa-conversation/src/application/service/tools/app_calls.rs) · [Related tests](../../../../../crates/nessa-conversation/tests/conversation/app_messages.rs) · [Desktop adapter](../../../../../src/desktop/widgets/app/adapters/gateway/app-messages.ts)
 
 ## Model coverage
 
