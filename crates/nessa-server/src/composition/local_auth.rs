@@ -243,6 +243,10 @@ pub(super) async fn product_state(
                 .ok_or_else(|| setup_error("invalid data root"))?,
         )?;
     }
+    let telemetry = super::telemetry::start(
+        &settings.telemetry,
+        &super::catalog::namespace(directory)?.join("logs"),
+    )?;
     let catalog_service = super::catalog::start(directory)?;
     leader.scheduler().spawn(
         "catalog_override",
@@ -571,7 +575,6 @@ pub(super) async fn product_state(
     // and its use depends on the order.
     let packaged_agents = bundle.is_some();
     let limits = settings.limits()?;
-    let telemetry = super::telemetry::start(&settings.telemetry, &namespace.join("logs"))?;
     // Who may locate, act on, read and share a conversation, decided once
     // for every command, passive read and share change (ADR 803 step 3).
     // Work a group owns is reached through the registry's closure, read for
