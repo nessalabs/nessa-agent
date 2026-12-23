@@ -9,9 +9,11 @@
 use crate::application::{ConversationError, ConversationFuture};
 use nessa_local_storage::{open, sync_directory, OpenMode, PrivateTempFile};
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use nessa_telemetry::MOST_ID;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
+    borrow::Cow,
     io::{self, ErrorKind, Read, Write},
     path::{Path, PathBuf},
 };
@@ -25,6 +27,16 @@ pub(super) fn commit_evidence(
     value: Value,
     max_bytes: usize,
 ) -> ConversationFuture<'static, ()> {
+    let committed = commit_new_evidence(directory, id, value, max_bytes);
+    Box::pin(async move { committed.await.map(|_| ()) })
+}
+
+pub(super) fn commit_new_evidence(
+    directory: PathBuf,
+    id: String,
+    value: Value,
+    max_bytes: usize,
+) -> ConversationFuture<'static, bool> {
     Box::pin(async move {
         nessa_telemetry::blocking(move || {
             let destination = directory.join(format!("{id}.json"));
@@ -35,7 +47,8 @@ pub(super) fn commit_evidence(
             // read nothing, and it is `publish` below, which refuses a
             // destination that exists, that settles which one wrote.
             if let Stored::Agrees = stored_evidence(&destination, &value, &id, max_bytes)? {
-                return sync_directory(&directory).map_err(audit("sync a directory"));
+                sync_directory(&directory).map_err(audit("sync a directory"))?;
+                return Ok(false);
             }
             let mut file = PrivateTempFile::new_in(&directory).map_err(audit("open a record"))?;
             serde_json::to_writer(file.as_file_mut(), &value).map_err(|error| {
@@ -60,7 +73,10 @@ pub(super) fn commit_evidence(
                 // same thing. It having since been removed is not proof of
                 // anything, so it is not treated as agreement.
                 return match stored_evidence(&destination, &value, &id, max_bytes)? {
-                    Stored::Agrees => sync_directory(&directory).map_err(audit("sync a directory")),
+                    Stored::Agrees => {
+                        sync_directory(&directory).map_err(audit("sync a directory"))?;
+                        Ok(false)
+                    }
                     Stored::Absent => {
                         tracing::error!(
                             record = %id,
@@ -70,7 +86,8 @@ pub(super) fn commit_evidence(
                     }
                 };
             }
-            sync_directory(&directory).map_err(audit("sync a directory"))
+            sync_directory(&directory).map_err(audit("sync a directory"))?;
+            Ok(true)
         })
         .await
         .map_err(|_| ConversationError::Audit)?
@@ -162,6 +179,13 @@ fn comparable(mut value: Value) -> Value {
         .as_object_mut()
         .and_then(|object| object.remove(MAY_DIFFER_BETWEEN_WRITERS));
     value
+}
+
+pub(super) fn told_id(id: &str) -> Cow<'_, str> {
+    if id.len() <= MOST_ID {
+        return Cow::Borrowed(id);
+    }
+    Cow::Owned(format!("long-{}", &digest_of(id.as_bytes())[..16]))
 }
 
 pub(super) fn digest_of(bytes: &[u8]) -> String {
