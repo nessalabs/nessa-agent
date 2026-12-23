@@ -123,6 +123,7 @@ import { probes as egressLedgerHold } from "./probes/egress-ledger-hold.mjs"
 import { probes as budgetExhausted } from "./probes/budget-exhausted.mjs"
 import { probes as modelAccountKeys } from "./probes/model-account-keys.mjs"
 import { probes as agentAccounts } from "./probes/agent-accounts.mjs"
+import { probes as follow } from "./probes/follow.mjs"
 import { probes as antigravityLimit } from "./probes/antigravity-limit.mjs"
 import { probes as conversationAccount } from "./probes/conversation-account.mjs"
 import { probes as modelChangeSettle } from "./probes/model-change-settle.mjs"
@@ -316,6 +317,7 @@ const probes = [
   ...modelAccountKeys,
   ...agentAccounts,
   ...antigravityLimit,
+  ...follow,
   ...conversationAccount,
   ...modelChangeSettle,
   ...agentAccountSignIn,
