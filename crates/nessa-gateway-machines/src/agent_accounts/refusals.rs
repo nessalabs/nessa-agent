@@ -7,10 +7,18 @@ use nessa_protocol::product::methods::{
 
 use crate::agents::application::AccountCommandError;
 
+pub(super) trait OfAccounts {
+    const NONE_KEPT: Self;
+}
+
 macro_rules! from_accounts {
     ($($error:ident {
         $($found:ident => $how:ident $code:ident,)*
     } never { $($never:ident)* })*) => {$(
+        impl OfAccounts for $error {
+            const NONE_KEPT: Self = $error::AccountStoreUnavailable;
+        }
+
         impl From<AccountCommandError> for Refused<$error> {
             fn from(error: AccountCommandError) -> Self {
                 match error {

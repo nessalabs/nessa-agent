@@ -29,7 +29,10 @@ pub(super) fn this_computer(devices: Arc<Devices>) -> Routes {
     ThisComputerArea { devices }.routes()
 }
 
-pub(super) fn agent_accounts(product: &ProductRouteState, accounts: Arc<AgentAccounts>) -> Routes {
+pub(super) fn agent_accounts(
+    product: &ProductRouteState,
+    accounts: Option<Arc<AgentAccounts>>,
+) -> Routes {
     AgentAccountsArea {
         accounts,
         access: product.access.clone(),

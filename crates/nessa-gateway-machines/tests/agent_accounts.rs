@@ -99,7 +99,7 @@ fn area_with(
     accounts.start().unwrap();
     let standing = Arc::new(SignedIn::now("p1", "o1", role));
     AgentAccountsArea {
-        accounts: Arc::new(accounts),
+        accounts: Some(Arc::new(accounts)),
         access: standing.clone(),
         clock: standing,
     }
@@ -478,4 +478,16 @@ async fn a_caller_whose_standing_cannot_be_read_changes_nothing() {
         assert_eq!(refused, nothing(code));
         assert!(!directory.path().join("accounts/codex").exists());
     }
+}
+
+#[tokio::test]
+async fn a_gateway_that_keeps_no_accounts_says_so_and_changes_nothing() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut area = area(directory.path(), MembershipRole::Admin);
+    area.accounts = None;
+    let listed = call::<AgentAccountList>(&area, json!({})).await;
+    assert_eq!(listed, nothing("account_store_unavailable"));
+    let chosen = json!({ "agent": "codex", "id": "default" });
+    let chosen = call::<AgentAccountSetDefault>(&area, chosen).await;
+    assert_eq!(chosen, nothing("account_store_unavailable"));
 }

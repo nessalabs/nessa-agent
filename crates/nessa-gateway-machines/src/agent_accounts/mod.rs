@@ -31,8 +31,10 @@ use crate::refusing::already_changed;
 mod refusals;
 mod told;
 
+use refusals::OfAccounts;
+
 pub struct AgentAccountsArea {
-    pub accounts: Arc<AgentAccounts>,
+    pub accounts: Option<Arc<AgentAccounts>>,
     pub access: Arc<dyn AccessReader>,
     pub clock: Arc<dyn Clock>,
 }
@@ -50,7 +52,14 @@ impl AgentAccountsArea {
             .on::<AgentAccountSignInCommand, _>(&area)
     }
 
-    async fn caller_now<E>(&self, caller: &Caller) -> Result<AccountCaller, Refused<E>> {
+    async fn asked_by<E: OfAccounts>(
+        &self,
+        caller: &Caller,
+    ) -> Result<(Registry, AccountCaller), Refused<E>> {
+        let accounts = self
+            .accounts
+            .clone()
+            .ok_or(Refused::Because(E::NONE_KEPT))?;
         let read = ReadCurrentSession {
             access: self.access.as_ref(),
             clock: self.clock.as_ref(),
@@ -62,7 +71,7 @@ impl AgentAccountsArea {
                 SharedRefusal::NotAllowed
             })
         })?;
-        Ok(AccountCaller {
+        let caller = AccountCaller {
             principal: now.credential.principal_id().clone(),
             role: match now.membership.role() {
                 MembershipRole::Admin => "admin",
@@ -71,14 +80,19 @@ impl AgentAccountsArea {
             .to_owned(),
             active: now.membership.is_active(),
             surface: now.credential.id().as_str().to_owned(),
-        })
+        };
+        Ok((Registry(accounts), caller))
     }
+}
 
+struct Registry(Arc<AgentAccounts>);
+
+impl Registry {
     async fn asking<T: Send + 'static>(
         &self,
         ask: impl FnOnce(&Arc<AgentAccounts>) -> Result<T, AccountCommandError> + Send + 'static,
     ) -> Result<T, AccountCommandError> {
-        let accounts = self.accounts.clone();
+        let accounts = self.0.clone();
         nessa_telemetry::blocking(move || ask(&accounts))
             .await
             .unwrap_or(Err(AccountCommandError::Unavailable))
@@ -115,8 +129,10 @@ impl Handle<AgentAccountList> for AgentAccountsArea {
         caller: &Caller,
         _: NoParams,
     ) -> Result<AgentAccountListResult, Refused<AgentAccountListError>> {
-        let caller = self.caller_now(caller).await?;
-        let listed = self.asking(move |accounts| accounts.list(&caller)).await?;
+        let (registry, caller) = self.asked_by(caller).await?;
+        let listed = registry
+            .asking(move |accounts| accounts.list(&caller))
+            .await?;
         let accounts = listed.iter().map(told::account).collect();
         Ok(AgentAccountListResult { accounts })
     }
@@ -129,7 +145,7 @@ impl Handle<AgentAccountAdd> for AgentAccountsArea {
         caller: &Caller,
         params: AgentAccountAddParams,
     ) -> Result<Told, Refused<AgentAccountAddError>> {
-        let caller = self.caller_now(caller).await?;
+        let (registry, caller) = self.asked_by(caller).await?;
         let add = AddAccount {
             caller: caller.clone(),
             agent: agent(&params.agent)?,
@@ -137,8 +153,8 @@ impl Handle<AgentAccountAdd> for AgentAccountsArea {
             kind: told::kind(params.kind),
             request_id: params.request_id,
         };
-        let added = self.asking(move |accounts| accounts.add(add)).await?;
-        self.changed(caller, added).await
+        let added = registry.asking(move |accounts| accounts.add(add)).await?;
+        registry.changed(caller, added).await
     }
 }
 
@@ -149,13 +165,13 @@ impl Handle<AgentAccountRename> for AgentAccountsArea {
         caller: &Caller,
         params: AgentAccountRenameParams,
     ) -> Result<Told, Refused<AgentAccountRenameError>> {
-        let caller = self.caller_now(caller).await?;
+        let (registry, caller) = self.asked_by(caller).await?;
         let (agent, id) = target(&params.agent, &params.id)?;
         let by = caller.clone();
-        let renamed = self.asking(move |accounts| {
+        let renamed = registry.asking(move |accounts| {
             accounts.rename(&by, agent, &id, &params.label, params.expected_revision)
         });
-        self.changed(caller, renamed.await?).await
+        registry.changed(caller, renamed.await?).await
     }
 }
 
@@ -166,9 +182,10 @@ impl Handle<AgentAccountSetDefault> for AgentAccountsArea {
         caller: &Caller,
         params: AgentAccountSetDefaultParams,
     ) -> Result<EmptyResult, Refused<AgentAccountSetDefaultError>> {
-        let caller = self.caller_now(caller).await?;
+        let (registry, caller) = self.asked_by(caller).await?;
         let (agent, id) = target(&params.agent, &params.id)?;
-        self.asking(move |accounts| accounts.set_default(&caller, agent, &id))
+        registry
+            .asking(move |accounts| accounts.set_default(&caller, agent, &id))
             .await?;
         Ok(EmptyResult {})
     }
@@ -182,10 +199,10 @@ impl Handle<AgentAccountSetKey> for AgentAccountsArea {
         params: AgentAccountSetKeyParams,
     ) -> Result<Told, Refused<AgentAccountSetKeyError>> {
         let key = Zeroizing::new(params.key);
-        let caller = self.caller_now(caller).await?;
+        let (registry, caller) = self.asked_by(caller).await?;
         let (agent, id) = target(&params.agent, &params.id)?;
         let by = caller.clone();
-        let keyed = self.asking(move |accounts| {
+        let keyed = registry.asking(move |accounts| {
             accounts.set_key(SetKey {
                 caller: &by,
                 agent,
@@ -195,7 +212,7 @@ impl Handle<AgentAccountSetKey> for AgentAccountsArea {
                 request_id: &params.request_id,
             })
         });
-        self.changed(caller, keyed.await?).await
+        registry.changed(caller, keyed.await?).await
     }
 }
 
@@ -206,15 +223,15 @@ impl Handle<AgentAccountRemove> for AgentAccountsArea {
         caller: &Caller,
         params: AgentAccountRemoveParams,
     ) -> Result<Told, Refused<AgentAccountRemoveError>> {
-        let caller = self.caller_now(caller).await?;
+        let (registry, caller) = self.asked_by(caller).await?;
         let (agent, id) = target(&params.agent, &params.id)?;
         let by = caller.clone();
-        let marked = self.asking(move |accounts| {
+        let marked = registry.asking(move |accounts| {
             let marked = accounts.remove(&by, agent, &id, params.expected_revision)?;
             finish_in_the_background(accounts.clone(), agent, id);
             Ok(marked)
         });
-        self.changed(caller, marked.await?).await
+        registry.changed(caller, marked.await?).await
     }
 }
 
@@ -237,9 +254,10 @@ impl Handle<AgentAccountSignInCommand> for AgentAccountsArea {
         caller: &Caller,
         params: AgentAccountSignInCommandParams,
     ) -> Result<AgentAccountSignInCommandResult, Refused<AgentAccountSignInCommandError>> {
-        let caller = self.caller_now(caller).await?;
+        let (registry, caller) = self.asked_by(caller).await?;
         let (agent, id) = target(&params.agent, &params.id)?;
-        let command = self.asking(move |accounts| accounts.sign_in_command(&caller, agent, &id));
+        let command =
+            registry.asking(move |accounts| accounts.sign_in_command(&caller, agent, &id));
         Ok(in_words(command.await?).ok_or(AccountCommandError::Unavailable)?)
     }
 }

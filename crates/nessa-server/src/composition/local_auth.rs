@@ -1159,6 +1159,8 @@ pub(super) async fn product_state(
         crate::devices::infrastructure::SystemMachine::new(namespace.to_path_buf()),
     )));
     product = product.with_areas(super::machines_area::this_computer(devices.clone()));
+    let accounts = super::machines_area::agent_accounts(&product, agent_accounts.clone());
+    product = product.with_areas(accounts);
     let organization_name = std::env::var("NESSA_ORGANIZATION_NAME")
         .ok()
         .filter(|name| !name.is_empty());
@@ -1540,11 +1542,6 @@ pub(super) async fn product_state(
                     ),
                 ),
             ));
-        let accounts = agent_accounts
-            .clone()
-            .expect("opened for a gateway that composes agents");
-        let accounts = super::machines_area::agent_accounts(&product, accounts);
-        product = product.with_areas(accounts);
         #[cfg(unix)]
         {
             product = product.with_self_restart(restart.clone());
