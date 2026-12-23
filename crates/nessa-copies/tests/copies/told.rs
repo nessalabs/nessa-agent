@@ -1,0 +1,82 @@
+use crate::world::{by, settle, turn_on, World, DESK, PERSON};
+use nessa_copies::domain::KeyProblem;
+use nessa_telemetry::testing::{told_lines_in, Told};
+use std::sync::Arc;
+use std::time::Duration;
+
+#[tokio::test]
+async fn spec_devrun_010_copies_tell_what_became_of_them() {
+    let told = told_lines_in(async {
+        let world = World::new();
+        world.source.write(PERSON, "a", vec![1]);
+        world.source.write(PERSON, "empty", Vec::new());
+        let copies = turn_on(&world).await;
+        copies.set_artifact(by(), "r1", "a", false).await.unwrap();
+        settle(&copies).await;
+        copies.set_artifact(by(), "r1", "a", false).await.unwrap();
+        copies.set_artifact(by(), "r2", "a", true).await.unwrap();
+        copies
+            .set_artifact(by(), "r3", "b", true)
+            .await
+            .unwrap_err();
+        copies.set(by(), "r4", false).await.unwrap();
+        settle(&copies).await;
+        world.keys.answer_with(Some(KeyProblem::Missing));
+        copies.set(by(), "r5", true).await.unwrap_err();
+    })
+    .await;
+    assert_eq!(
+        told,
+        [
+            "copies.starting cause=asked",
+            "copies.started cause=cloud_answered",
+            "copies.copy_saved artifact=a change=1",
+            "copies.copy_failed artifact=empty cause=too_large_or_empty",
+            "copies.artifact_left_out artifact=a",
+            "copies.copy_removed artifact=a cause=left_out",
+            "copies.artifact_included artifact=a",
+            "copies.change_refused asked=copy artifact=b cause=artifact_not_found",
+            "copies.stopping cause=asked",
+            "copies.stopped cause=cloud_answered",
+            "copies.change_refused asked=on cause=account_key_missing",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_devrun_010_a_change_that_was_not_kept_is_not_told() {
+    let told = told_lines_in(async {
+        let world = World::new();
+        let copies = world.copies();
+        world
+            .store
+            .faults
+            .always(nessa_copies::stand_ins::Fault::Refuse);
+        copies.set(by(), "r", true).await.unwrap_err();
+    })
+    .await;
+    assert_eq!(told, [""; 0]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_devrun_002_sending_by_itself_has_a_name() {
+    let told = Told::of_process();
+    let world = World::new();
+    let copies = Arc::new(turn_on(&world).await);
+    let running = tokio::spawn({
+        let copies = copies.clone();
+        async move { copies.run().await }
+    });
+    world.source.write(PERSON, "sent_by_itself", vec![1]);
+    copies.artifacts_changed();
+    for _ in 0..200 {
+        if world.says(DESK, "sent_by_itself").is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    running.abort();
+    let saved = "copies.copy_saved artifact=sent_by_itself change=1";
+    assert_eq!(told.works("sent_by_itself"), [("copies", saved.to_owned())]);
+}

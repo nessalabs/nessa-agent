@@ -3,6 +3,7 @@ use super::page_side::{Kept, PageSide};
 use super::ports::{RoomLine, SharedDocPorts};
 use super::rooms::Rooms;
 use super::signal::Cursor;
+use super::told::{answering, Asker, Status};
 use crate::domain::{after_change_refusal, after_end, after_join_refusal, ChangeThen, Rest, Then};
 use nessa_account_key::application::KeySecret;
 use nessa_cloud_contract::{
@@ -21,7 +22,6 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::{oneshot, watch};
 use tokio::time::Instant;
 
 pub(super) const ANSWER_WAIT: Duration = Duration::from_secs(30);
@@ -197,17 +197,8 @@ impl Carrier {
         self.room()
     }
 
-    pub(super) async fn turn(
-        &mut self,
-        settled: &mut Vec<oneshot::Sender<Result<(), Then>>>,
-        status: &watch::Sender<Carried>,
-    ) -> Then {
-        let ready = self.settled_page().await;
-        let answer = ready.as_ref().map(|_| ()).map_err(|then| *then);
-        for asker in settled.drain(..) {
-            let _gone = asker.send(answer);
-        }
-        let (page, desk) = match ready {
+    pub(super) async fn turn(&mut self, settled: &mut Vec<Asker>, status: &Status) -> Then {
+        let (page, desk) = match answering(settled, self.settled_page()).await {
             Ok(ready) => ready,
             Err(then) => return then,
         };
@@ -251,12 +242,7 @@ impl Carrier {
         Ok(stay)
     }
 
-    async fn stay(
-        &mut self,
-        page: LivePage,
-        desk: Desk,
-        status: &watch::Sender<Carried>,
-    ) -> Kept<()> {
+    async fn stay(&mut self, page: LivePage, desk: Desk, status: &Status) -> Kept<()> {
         let key = self.side.room_key(&page.room, page.key.as_ref()).await?;
         let mode = Some(self.shared.mode);
         let mut stay = self.join(&page.room, mode, key, desk).await?;
@@ -265,7 +251,7 @@ impl Carrier {
         loop {
             self.pump(&mut stay).await?;
             let in_step = self.room()?.carry.is_even() && !stay.desk.has_news;
-            status.send_replace(if in_step {
+            status.is_now(if in_step {
                 Carried::InStep
             } else {
                 Carried::Behind

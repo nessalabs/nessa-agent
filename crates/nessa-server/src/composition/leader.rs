@@ -1,7 +1,7 @@
 use crate::core::RunError;
 use crate::env::{Environment, LocalLease, MissingNamespace, NamespaceLockError};
 use nessa_deployment::application::{
-    DeploymentLease, LeaderRoute, Leadership, LeadershipEnd, Published, Scheduler, Term,
+    DeploymentLease, Job, LeaderRoute, Leadership, LeadershipEnd, Published, Scheduler, Term,
     WorkloadIdentity,
 };
 use nessa_deployment::infrastructure::{MemoryLease, TermTasks};
@@ -27,6 +27,15 @@ pub(crate) struct Leader {
     sql: std::collections::BTreeMap<&'static str, OpenedStore>,
     key_wraps: Option<nessa_secrets::application::KeyWraps>,
     accepted_restore: Option<nessa_backup::application::AcceptedBinding>,
+}
+
+struct NamedJobs(Arc<TermTasks>);
+
+impl Scheduler for NamedJobs {
+    fn spawn(&self, name: &'static str, job: Job) {
+        let named = Box::pin(nessa_telemetry::background(name, job));
+        self.0.spawn(name, named);
+    }
 }
 
 #[derive(Clone)]
@@ -589,7 +598,7 @@ impl Leader {
     }
 
     pub(crate) fn scheduler(&self) -> Arc<dyn Scheduler> {
-        self.tasks.clone()
+        Arc::new(NamedJobs(self.tasks.clone()))
     }
 
     #[cfg_attr(not(unix), allow(dead_code))]
@@ -627,7 +636,7 @@ impl Leader {
         let address = relay.address.clone();
         let grant = self.term.grant().clone();
         let retry = relay.retry;
-        self.tasks.spawn(
+        self.scheduler().spawn(
             "publish_route",
             Box::pin(async move {
                 loop {
@@ -744,6 +753,18 @@ fn format_lease_end(end: &LeadershipEnd) -> Option<String> {
 mod tests {
     use super::*;
     use nessa_sdk::application::agent_execution::sessions::SessionStorage;
+
+    #[tokio::test]
+    async fn spec_devrun_002_a_job_of_the_leader_has_the_name_it_was_started_with() {
+        let (tell, name) = tokio::sync::oneshot::channel();
+        let job = Box::pin(async move {
+            tell.send(nessa_telemetry::Run::here().started_by().name())
+                .unwrap();
+        });
+        let jobs = NamedJobs(Arc::new(TermTasks::new()));
+        jobs.spawn("parking", job);
+        assert_eq!(name.await.unwrap(), "parking");
+    }
 
     #[tokio::test]
     async fn a_restored_record_image_from_a_later_epoch_still_opens() {

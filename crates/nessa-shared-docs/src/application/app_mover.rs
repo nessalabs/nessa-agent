@@ -3,6 +3,7 @@ use super::locked::{Bytes, Cover};
 use super::page_side::{is_not_found, Kept, PageSide};
 use super::ports::{AppChange, MovingProblem, SharedDocPorts};
 use super::rooms::Rooms;
+use super::told::{answering, Asker, Status};
 use crate::domain::{after_end, after_join_refusal, Rest, Then};
 use nessa_cloud_contract::{LiveMessage, LiveMessageRequest, LivePage, Mode};
 use nessa_shared_docs_core::switch::Step;
@@ -10,7 +11,6 @@ use nessa_sync::shared_log::domain::Welcome;
 use nessa_timer::clock;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::{oneshot, watch};
 
 const AROUND_A_CHANGE: usize = 512;
 const LOOK_AGAIN: Duration = Duration::from_secs(3_600);
@@ -64,23 +64,14 @@ impl AppMover {
         }
     }
 
-    pub(super) async fn turn(
-        &mut self,
-        settled: &mut Vec<oneshot::Sender<Result<(), Then>>>,
-        status: &watch::Sender<Carried>,
-    ) -> Then {
+    pub(super) async fn turn(&mut self, settled: &mut Vec<Asker>, status: &Status) -> Then {
         loop {
-            let moved = self.settle().await;
-            let answer = moved.as_ref().map(|_| ()).map_err(|then| *then);
-            for asker in settled.drain(..) {
-                let _gone = asker.send(answer);
-            }
-            let page = match moved {
+            let page = match answering(settled, self.settle()).await {
                 Ok(page) => page,
                 Err(then) => return then,
             };
             self.rooms.entered(&page.page, &page.room);
-            status.send_replace(Carried::InStep);
+            status.is_now(Carried::InStep);
             until(Some(clock::now() + LOOK_AGAIN)).await;
         }
     }
