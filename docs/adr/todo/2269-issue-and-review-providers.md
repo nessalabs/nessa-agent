@@ -151,7 +151,7 @@ No disk cache or persistent read receipt. Keep any required local read audit
 to host-generated, content-free events in protected volatile memory. If policy
 requires a durable record, refuse the read. Sync and write audit requirements
 remain unchanged. Never put restricted bytes or derivatives into the
-[backed-up issue database or outboxes](../../../crates/nessa-gateway/src/backup/infrastructure/gateway.rs),
+[backed-up issue database or outboxes](../../../crates/nessa-server/src/composition/backup/gateway.rs),
 restore inputs, Sync Engine, relay, search, agent context, logs, crash reports,
 telemetry, remote audit or exports. Memory-only operation by itself makes no
 guarantee about OS snapshots, paging, dumps or third-party backups. Require

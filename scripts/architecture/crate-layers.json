@@ -631,11 +631,6 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-backup",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-browser-contracts",
       "piece": "P"
     },
