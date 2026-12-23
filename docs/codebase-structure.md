@@ -444,7 +444,9 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   from a conversation view's MCP tools, with an app plugin registered per
   server (`app/adapters/gateway/`, #384); the proxy itself and the dev server's listener for
   it (`app/sandbox/`, served
-  in the desktop app by `src-tauri/src/app_sandbox.rs`); the view the hosts
+  in the desktop app by `src-tauri/src/app_sandbox.rs`), and the build of the client a
+  plugin's page is given (`app/sandbox/page-client.ts`, bundling
+  `packages/nessa-client/src/page.ts`); the view the hosts
   draw (`app/ui/`); and a fixture server's app, whose messages land in the
   sample workspace (`app/fixture/`). How an app's
   widgets are named — `mcp:` and the server, and the call's session, execution

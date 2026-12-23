@@ -1,4 +1,10 @@
 import { useEffect, useRef, useState } from "react"
+import {
+  pageMessages,
+  pageTokensCss,
+  pageTokensStyleId,
+  type PageHostContext,
+} from "@nessa/client"
 import { appDocument, cspPolicy } from "../model/csp"
 import { underCover } from "../../../ui/cover"
 import { copyJson, refuseFor } from "../model/json-rpc"
@@ -11,32 +17,48 @@ import type { ChordEvent } from "../../../model/keyboard"
 import type { ViewOpens } from "../../../model/view-opens"
 
 export const pageOpenLink = "ui/open-link"
-export const pageOpen = "nessa/open"
+export const pageOpen = pageMessages.open
 export const pageSaveFile = "ui/save-file"
 export const pagePressed = "ui/pressed"
 export const pageFocused = "ui/focused"
 export const pageKey = "ui/key"
 export const keyboardReturned = "nessa/keyboard-returned"
-export const hostContextNotification = "nessa/host-context"
-export const pageCall = "nessa/call"
-export const pageListening = "nessa/ready"
+export const hostContextNotification = pageMessages.hostContext
+export const pageCall = pageMessages.call
+export const pageListening = pageMessages.ready
+
+export interface HeardCall {
+  readonly id: unknown
+  readonly method: unknown
+  readonly params: unknown
+  readonly atLeastMs?: number
+}
+
+const longestWaitMs = 2 ** 31 - 1
+
+function isWait(value: unknown): value is number | undefined {
+  return (
+    value === undefined ||
+    (typeof value === "number" &&
+      Number.isInteger(value) &&
+      value > 0 &&
+      value <= longestWaitMs)
+  )
+}
 
 export interface FrameBridgeLink {
   opened(post: (message: unknown) => void): void
   listening(): void
-  heard(id: unknown, method: unknown, params: unknown): void
+  heard(call: HeardCall): void
   open(id: unknown, reference: unknown, show: () => string | undefined): void
   left(): void
 }
 
-export function heardCall(data: unknown): {
-  readonly id: unknown
-  readonly method: unknown
-  readonly params: unknown
-} {
+export function heardCall(data: unknown): HeardCall {
   const message = data as { id?: unknown; params?: unknown }
-  const asked = message.params as { method?: unknown; params?: unknown } | undefined
-  if (!asked || typeof asked !== "object") {
+  const asked = message.params as
+    { method?: unknown; params?: unknown; atLeastMs?: unknown } | undefined
+  if (!asked || typeof asked !== "object" || !isWait(asked.atLeastMs)) {
     return { id: message.id, method: undefined, params: undefined }
   }
   const params = asked.params === undefined ? {} : copyJson(asked.params)
@@ -44,6 +66,7 @@ export function heardCall(data: unknown): {
     id: message.id,
     method: params === undefined ? undefined : asked.method,
     params,
+    ...(asked.atLeastMs === undefined ? {} : { atLeastMs: asked.atLeastMs }),
   }
 }
 
@@ -164,10 +187,7 @@ function sanitizeCssValue(value: string): string {
   return value.replace(/[<>};]/g, "").trim()
 }
 
-export function readNessaHostTheme(doc: Document): {
-  readonly theme: "light" | "dark"
-  readonly tokens: Readonly<Record<string, string>>
-} {
+export function readNessaHostTheme(doc: Document): PageHostContext {
   const root = doc.documentElement
   const surface = doc.querySelector("[data-surface]")
   const surfaceTheme = surface?.getAttribute("data-desktop-theme")
@@ -190,28 +210,23 @@ export function readNessaHostTheme(doc: Document): {
   return { theme, tokens }
 }
 
-function hostTokensStyle(
-  theme: "light" | "dark",
-  tokens: Readonly<Record<string, string>>,
-): string {
-  const entries = Object.entries(tokens)
-    .map(([key, value]) => `${key}:${value};`)
-    .join("")
-  return `<style id="nessa-host-tokens">:root{color-scheme:${theme};${entries}}</style>`
+function clientScript(script: string): string {
+  return `<script>document.currentScript.remove();${script.replace(/<(?=\/script|!--)/gi, "\\x3C")}</script>`
 }
 
 export function sandboxedDocument(
   html: string,
-  hostTheme?: {
-    readonly theme: "light" | "dark"
-    readonly tokens: Readonly<Record<string, string>>
-  },
+  hostTheme?: PageHostContext,
   host?: { readonly proof: string; readonly key?: ChordEvent },
+  client?: string,
 ): string {
-  const tokens = hostTheme ? hostTokensStyle(hostTheme.theme, hostTheme.tokens) : ""
+  const tokens = hostTheme
+    ? `<style id="${pageTokensStyleId}">${pageTokensCss(hostTheme)}</style>`
+    : ""
   const presses = host ? pressScript(host.proof) : ""
   const keys = host?.key ? keyScript(host.key, host.proof) : ""
-  return appDocument(tokens + linkScript + presses + keys + html, noNetwork)
+  const nessa = client === undefined ? "" : clientScript(client)
+  return appDocument(tokens + linkScript + presses + keys + nessa + html, noNetwork)
 }
 
 export function openableLink(url: unknown): string | undefined {
@@ -252,6 +267,7 @@ export function SandboxedDocumentFrame({
   onTimeout,
   onCrashed,
   bridge,
+  client,
   dataAttributes,
 }: {
   html: string
@@ -271,6 +287,7 @@ export function SandboxedDocumentFrame({
   onTimeout?: () => void
   onCrashed?: () => void
   bridge?: FrameBridgeLink
+  client?: string
   dataAttributes?: Readonly<Record<string, string>>
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
@@ -280,6 +297,8 @@ export function SandboxedDocumentFrame({
   injectRef.current = injectHostTokens
   const hostKeyRef = useRef(hostKey)
   hostKeyRef.current = hostKey
+  const clientRef = useRef(client)
+  clientRef.current = client
   const callbacks = useRef({
     onOpenLink,
     onOpen,
@@ -379,10 +398,12 @@ export function SandboxedDocumentFrame({
             jsonrpc: "2.0",
             method: sandboxMethods.resourceReady,
             params: {
-              html: sandboxedDocument(html, hostTheme, {
-                proof,
-                key: hostKeyRef.current,
-              }),
+              html: sandboxedDocument(
+                html,
+                hostTheme,
+                { proof, key: hostKeyRef.current },
+                clientRef.current,
+              ),
               policy: cspPolicy(noNetwork),
               allow: "",
               ...(hostTheme ? { scheme: hostTheme.theme } : {}),
@@ -445,8 +466,7 @@ export function SandboxedDocumentFrame({
         listening.current = true
         callbacks.current.bridge?.listening()
       } else if (message.method === pageCall && poster.current) {
-        const call = heardCall(event.data)
-        callbacks.current.bridge?.heard(call.id, call.method, call.params)
+        callbacks.current.bridge?.heard(heardCall(event.data))
       }
     }
 

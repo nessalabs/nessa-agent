@@ -243,6 +243,52 @@ API). Synthetic boundary tests live alongside the adapter;
 `src/composition/conversation-read-tools.test.ts` exercises the authenticated socket
 composition. Package and presentation entry points export the optional factory.
 
+## In a plugin's page
+
+Nessa gives a plugin's page this client when it opens the page, as `window.nessa`
+(`NessaPage`). The page packs no copy and connects to nothing: a request goes to
+the window, which sends it on the plugin's own session. The gateway decides
+whether it runs, by the permissions the person gave the plugin.
+
+```ts
+import type { NessaPage } from "@nessa/client"
+declare const nessa: NessaPage
+
+nessa.onContext(({ projectId }) => {
+  document.title = projectId ?? "Not set up yet"
+})
+document.querySelector("#start")?.addEventListener("click", async () => {
+  const { conversationId } = await nessa.client.createThread({
+    channelId: nessa.context?.projectId,
+  })
+  await nessa.client.sendMessage(conversationId, "Check the build")
+  await nessa.open({ kind: "chat", conversationId })
+})
+```
+
+| Member | What it does |
+| --- | --- |
+| `client` | This client, ready at once. `appRecords` keeps the plugin's own data. |
+| `context`, `onContext` | The page's view, place and project. A subscriber is given the current one, then each change. |
+| `onCommand` | A command of the plugin's that the person picked. |
+| `open` | Shows something in Nessa's window. |
+| `theme`, `onTheme` | Light or dark. Nessa's CSS tokens on `:root` follow by themselves. |
+
+A refused call rejects with an error whose `code` says why. Beside the gateway's
+codes, the window answers `app_session_closed` (whether the call ran is unknown; the next call opens a
+new session), `app_unavailable`, `too_many_requests`, `request_too_large` and
+`unavailable`. Events, subscriptions, uploads and `productSession` do not work in
+a page: the gateway pushes nothing to a plugin's session, and the page has no
+network. Read again to see what changed.
+
+`src/composition/page.test.ts` checks these orderings:
+
+| Ordering | Result |
+| --- | --- |
+| A command arrives while only context is subscribed | The latest is kept for the first command subscriber. |
+| The client is closed while a call is out | The call rejects as closed; its late answer changes nothing. |
+| A call after `close()` | Rejects with `NessaSessionUnavailableError`; nothing is sent. |
+
 ## Configure retries and lifecycle
 
 ```ts

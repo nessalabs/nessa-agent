@@ -33,7 +33,10 @@ export {
   type TerminalApi,
   terminalInputLimit,
   type ChannelApi,
+  type AppRecordsApi,
   type AppRelayApi,
+  type NessaPage,
+  type PageOpenOptions,
   type AppsApi,
   channelRefusal,
   type AgentEnablementChoice,
@@ -58,6 +61,16 @@ export {
   type IssueGithubFrame,
   type IssueFeedSubscription,
 } from "./presentation/index.js"
+export {
+  pageMessages,
+  pageTokensCss,
+  pageTokensStyleId,
+  type PageCommand,
+  type PageContext,
+  type PageHostContext,
+  type PageReference,
+  type PageTheme,
+} from "./protocol/page-messages.js"
 export { issueRefusal } from "./application/issue-error.js"
 export { issueBounds, credentialBounds } from "./presentation/index.js"
 export {
@@ -218,6 +231,22 @@ export type {
   EnterpriseViewAge,
 } from "./generated/product.js"
 export { RecordReadErrorCode } from "./generated/product.js"
+export {
+  AppRecordErrorCode,
+  type AppRecord,
+  type AppRecordConflict,
+  type AppRecordCursor,
+  type AppRecordDeleteParams,
+  type AppRecordDeleteResult,
+  type AppRecordListParams,
+  type AppRecordListResult,
+  type AppRecordReadParams,
+  type AppRecordReadResult,
+  type AppRecordWriteParams,
+  type AppRecordWriteResult,
+  type ArtifactSaveParams,
+  type ArtifactSaveResult,
+} from "./generated/product.js"
 export { PairingEnrollee } from "./generated/product.js"
 export {
   channelRules,

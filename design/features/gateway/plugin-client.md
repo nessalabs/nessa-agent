@@ -1,0 +1,97 @@
+# A plugin's page uses the client Nessa's own apps use
+
+## User intent
+
+A plugin should be written against the Nessa client, so that changing the
+server and the client is enough and plugins just work.
+
+Sources:
+
+- [Rights by server group, and Nessa's client in every page (#2582)](https://github.com/nessalabs/nessa-agent/issues/2582)
+- Saurav, 2026-12-23: "I think plugins should use our client sdk in a way no that
+  way we only can change our server and clients and plugins just work?"
+
+## Decisions
+
+- Nessa puts the client into the page as it opens it, as `window.nessa`
+  (`NessaPage` in `@nessa/client`). A plugin that packed its own copy would keep
+  the version it was built with.
+- The client is the same `NessaClient`. What differs is its session: `PageSession`
+  sends each request to the window as `nessa/call`, in place of a WebSocket. So a
+  method added to the client is in every page with nothing written for plugins.
+- The window relays as before ([PLUGIN-003](plugins.md)): on the app's own
+  session, with Cedar's one decision at the gateway. The page's client keeps no
+  list of methods and checks no right. It never sees a credential.
+- The rest of what a page and the window say to each other is beside the client:
+  `context`, `onContext`, `onCommand`, `open`, `theme`, `onTheme`. The names on the
+  wire have one owner, `pageMessages` in `@nessa/client`, which the window reads.
+- The page says it listens (`nessa/ready`) only once something subscribes to its
+  context or commands. The window hands a picked command to the first document
+  that listens, so a page that speaks the messages itself would otherwise lose
+  its command to a client it does not use.
+- A refusal carries the gateway's message and details beside its code, since the
+  client's own errors read them. `error.message` on the wire stays the code.
+- A request says how long it may take (`atLeastMs`), as it does over a socket.
+  Otherwise the window would give up on starting a chat in its project while the
+  gateway is still at it.
+- Rejected: posting the client as a module the page imports. The page has no
+  network and an opaque origin, so there is nowhere to import it from.
+- Rejected: opening a socket from the page. It would need the credential there.
+
+## Limits
+
+- The gateway pushes nothing to an app's session, so `client.on`,
+  `client.subscriptions` and `client.subscribe` deliver nothing in a page. A
+  subscription is refused `forbidden`. A page reads again to see what changed.
+- `client.productSession` throws, since the page has no handshake of its own.
+- An upload or an MCP app's resource needs the network, which a page has not.
+- The client adds about 650 KB of script to each page, parsed as it opens.
+
+## Requirements
+
+- **PAGECLIENT-001**: Every plugin page Nessa opens in its window has
+  `window.nessa` before the page's own first script runs. It is the client this
+  Nessa was built with, whatever the plugin was built against.
+  Required scenarios: there-before-the-page, script-cannot-end-early, page-works-through-the-client
+- **PAGECLIENT-002**: A call through `nessa.client` is one `nessa/call` with the
+  method, the params as JSON would carry them, and the wait the client asks for,
+  which the window's own request keeps. Its answer is checked against the
+  method's declared result, as over a socket.
+  Required scenarios: call-is-relayed, params-as-json, wait-reaches-the-session, answer-checked, page-works-through-the-client
+- **PAGECLIENT-003**: A refused call rejects with the code, message and details
+  the gateway gave. A call the window could not send or lost rejects with the
+  window's code. A closed client rejects what it is owed and sends nothing more.
+  Required scenarios: refusal-keeps-code-and-details, refusal-reaches-the-page, close-rejects-what-is-owed, page-works-through-the-client
+- **PAGECLIENT-004**: The page says it listens once, when something first
+  subscribes to its context or commands, and never before. The latest context is
+  given to each new subscriber. A command that arrives while nothing hears
+  commands is given to the first that does, once.
+  Required scenarios: silent-until-asked, context-to-late-subscriber, command-kept-for-first-hearer, page-works-through-the-client
+- **PAGECLIENT-005**: A page that speaks the messages itself works as before: the
+  client's ids are its own, so neither takes the other's answer.
+  Required scenarios: ids-do-not-meet
+- **PAGECLIENT-006**: Nessa's CSS tokens in the page follow its theme, and
+  `nessa.theme` with them. `onTheme` hears a change of theme, not of tokens alone.
+  Required scenarios: tokens-follow-theme
+
+## Order
+
+| While | Then | Result |
+| --- | --- | --- |
+| Nothing subscribed | the window has a command | It waits in the window; nothing is lost |
+| Subscribed to context alone | a command arrives | Kept, and given to the first command subscriber |
+| A command is kept | another is picked | The later one is kept, as the window keeps one |
+| A call is out | the client is closed | The call rejects as closed; its late answer changes nothing |
+| A call is out | the app's session is replaced | Rejected `app_session_closed`; the next call opens a session |
+
+## Verification
+
+- PAGECLIENT-002, 003, 004, 005, 006:
+  `packages/nessa-client/src/composition/page.test.ts`.
+- PAGECLIENT-001: `src/desktop/widgets/app/sandbox/page-client.test.ts` (the script
+  as the window ships it, run in a page) and
+  `src/desktop/widgets/app/ui/sandboxed-document-frame.test.tsx`.
+- PAGECLIENT-002, 003: `src/desktop/installed-apps/adapters/frame-bridge-driver.test.ts`.
+- PAGECLIENT-001 to 004: `verification/eval/desktop/stories/app-page-client.ts` (a
+  page with nothing of its own but `nessa` starts a chat in its project, writes a
+  record, opens the chat, and is told why a refused call was refused).

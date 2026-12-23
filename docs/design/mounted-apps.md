@@ -65,6 +65,8 @@ Mount state is owned exclusively by the gateway (single authority, Gate 13):
 - **Single desktop reader/writer (`InstalledAppsProvider`):**
   - Lift `apps.installed()`, the `changes` mutation-epoch fence, `setMounted`, `uninstall`, and `keepOnlyInstalledApps` into `InstalledAppsProvider` (`src/desktop/installed-apps/ui/installed-apps-context.tsx`) so Settings, Sidebar rows, and `MountedAppPage` all read one reactive owner.
 
+- **The client in the page** ([PAGECLIENT](../../design/features/gateway/plugin-client.md)): the `nessa-page-client` Vite plugin (`src/desktop/widgets/app/sandbox/page-client.ts`) bundles `packages/nessa-client/src/page.ts` to one script. `MountedAppPage` hands it to `SandboxedDocumentFrame`, which writes it before the page's own HTML, so `window.nessa` is this build's client. Its `PageSession` speaks `nessa/call` where `ManagedSession` speaks to a socket; `pageMessages` in `@nessa/client` owns the names both sides use.
+
 ## `@nessa/client`, `AppCapability`, and Voice Parity Roadmap
 
 1. **Current state (verified in `crates/nessa-auth`, `crates/nessa-gateway`, `crates/nessa-app-package`):**
