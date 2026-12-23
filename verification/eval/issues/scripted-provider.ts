@@ -1,4 +1,11 @@
-import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs"
 import { join } from "node:path"
 import type { Person, World } from "../src/api.ts"
 import { bindProvider, type ProviderSource } from "./provider-source.ts"
@@ -76,7 +83,10 @@ export async function withScriptedProvider<T>(
   chmodSync(program, 0o755)
   const file = join(directory, "world.json")
   const read = (): WorldFile => JSON.parse(readFileSync(file, "utf8")) as WorldFile
-  const write = (state: WorldFile) => writeFileSync(file, JSON.stringify(state))
+  const write = (state: WorldFile) => {
+    writeFileSync(`${file}.next`, JSON.stringify(state))
+    renameSync(`${file}.next`, file)
+  }
   write({ items: { ...items }, log: [], floor: 0, page: 2 })
 
   const source = await bindProvider(world, people, {

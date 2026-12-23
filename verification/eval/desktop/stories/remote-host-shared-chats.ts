@@ -8,12 +8,11 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs"
-import { createServer, type AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { BrowserContext, Page } from "playwright"
 import { repoRoot, webWindowDirectory } from "../../src/capabilities.ts"
-import { gatewayExecutable } from "../../src/gateway-env.ts"
+import { freePort, gatewayExecutable } from "../../src/gateway-env.ts"
 import { openHostPage } from "../../src/host-window.ts"
 import { gateway, story, systemProcesses, waitFor } from "../../src/index.ts"
 import {
@@ -31,16 +30,6 @@ type RemoteRow = {
   readonly id: string
   readonly sshAlias: string
   readonly gatewayId: string
-}
-
-function freePort(): Promise<number> {
-  return new Promise((done) => {
-    const server = createServer()
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address() as AddressInfo
-      server.close(() => done(address.port))
-    })
-  })
 }
 
 function browserPost(page: Page, path: string, body?: unknown): Promise<number> {

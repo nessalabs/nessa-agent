@@ -10,6 +10,7 @@ import {
 } from "../linked-pages.ts"
 
 const NOTES = "https://notes.test/"
+const CARRYING = "[data-drag-carrying]"
 
 async function openPageTab(page: Page): Promise<string> {
   await page.locator(".project-tabs .issues-add").click()
@@ -35,15 +36,24 @@ async function dragTo(
   assert.ok(start && end, "both ends of the drag are drawn")
   const x = end.x + end.width * across
   const y = end.y + end.height / 2
-  await page.mouse.move(start.x + 40, start.y + start.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(start.x + 60, start.y + 60, { steps: 4 })
+  const grab = async () => {
+    await page.mouse.move(start.x + 40, start.y + start.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(start.x + 60, start.y + 60, { steps: 4 })
+  }
+  await grab()
+  const calledOff = async () => (await page.locator(CARRYING).count()) === 0
   const placeholder = page.locator(".split-panes-placeholder")
   await waitFor(
     async () => {
       await page.mouse.move(x - 4, y, { steps: 3 })
       await page.mouse.move(x, y, { steps: 3 })
-      return placeholder.isVisible()
+      if (await placeholder.isVisible()) return true
+      if (await calledOff()) {
+        await page.mouse.up()
+        await grab()
+      }
+      return false
     },
     (shown) => shown,
     abort,
