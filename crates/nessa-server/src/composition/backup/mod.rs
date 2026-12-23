@@ -15,3 +15,23 @@ pub use gateway::installed_restore;
 pub use gateway::open_at_cut;
 #[cfg(test)]
 pub(crate) use outbox::{OUTBOX_BYTES, OUTBOX_FILES};
+
+#[cfg(test)]
+#[path = "../../../tests/backup/export.rs"]
+mod export_tests;
+
+#[cfg(test)]
+#[path = "../../../tests/backup/deletion.rs"]
+mod deletion_tests;
+
+#[cfg(test)]
+#[path = "../../../tests/backup/capture.rs"]
+mod capture_tests;
+
+#[cfg(test)]
+#[path = "../../../tests/backup/files.rs"]
+mod file_tests;
+
+#[cfg(test)]
+#[path = "../../../tests/backup/lease.rs"]
+mod lease_tests;

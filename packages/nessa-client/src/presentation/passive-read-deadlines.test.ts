@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { bounds, passiveReadTiming } from "../generated/product.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
+import { systemClock } from "../transport/system-clock.js"
+import { systemIds } from "../transport/system-ids.js"
+import { WebSocketWire } from "../transport/web-socket-wire.js"
 import { WireSession } from "../transport/wire-session.js"
 import { createRecordReadApi } from "./record-read-api.js"
 import { createCatalogueReadApi } from "./catalogue-read-api.js"
@@ -44,7 +47,11 @@ function connection(requestTimeoutMs?: number) {
       listeners.set(name, handler),
     close,
   } as unknown as WebSocket
-  const session = new WireSession(socket, { requestTimeoutMs })
+  const session = new WireSession(new WebSocketWire(socket, systemClock), {
+    clock: systemClock,
+    newRunId: systemIds.runId,
+    requestTimeoutMs,
+  })
   return {
     session,
     sent,

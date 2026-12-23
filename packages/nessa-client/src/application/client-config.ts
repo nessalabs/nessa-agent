@@ -1,3 +1,4 @@
+import { longestTimerMs } from "./longest-timer.js"
 import {
   resolveConnectRetry,
   type ProductConnectRetryOptions,
@@ -27,7 +28,7 @@ export class NessaClientConfig {
   /** Apply defaults and freeze the configuration. Throws StageConfigError for invalid timer, attempt, or jitter values. A shared config contains no session or credential state. */
   constructor(options: NessaClientConfigOptions = {}) {
     const timeout = options.requestTimeoutMs ?? 30_000
-    if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 2_147_483_647) {
+    if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > longestTimerMs) {
       throw new StageConfigError(
         "requestTimeoutMs must be an integer from 1 to 2147483647 milliseconds",
       )

@@ -425,6 +425,11 @@ export type {
   McpServersStorageUnavailableDetails,
   McpServersWriteResult,
 } from "./generated/product.js"
+export { CallFailed, Refusal } from "./application/call-errors.js"
+export { isRefusal } from "./application/product-refusal.js"
+export type { Applied, CallFailure } from "./domain/model/call.js"
+export type { CallOptions, Requester } from "./ports/requester.js"
+export type { ProductMethods } from "./generated/product-methods.js"
 export { NessaRequestTooLargeError } from "./ports/request-too-large-error.js"
 export {
   NessaMcpResourceError,

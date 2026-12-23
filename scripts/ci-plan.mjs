@@ -90,6 +90,7 @@ export const RUST_TEST_PACKAGES = [
   "nessa-gateway-sessions",
   "nessa-gateway-work",
   "nessa-gateway-desk",
+  "nessa-gateway-follows",
   "nessa-protocol",
   "nessa-projection",
   "nessa-types",

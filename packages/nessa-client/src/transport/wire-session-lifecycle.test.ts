@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { systemClock } from "./system-clock.js"
+import { WebSocketWire } from "./web-socket-wire.js"
 import { WireSession } from "./wire-session.js"
 
 beforeEach(() => {
@@ -14,9 +16,10 @@ function fixture() {
   const close = vi.fn()
   let asked = 0
   const socket = { readyState: 1, send() {}, addEventListener() {}, close }
-  const session = new WireSession(socket as unknown as WebSocket, {
-    newRunId: () => String(++asked),
-  })
+  const session = new WireSession(
+    new WebSocketWire(socket as unknown as WebSocket, systemClock),
+    { clock: systemClock, newRunId: () => String(++asked) },
+  )
   return { session, close }
 }
 

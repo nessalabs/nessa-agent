@@ -194,6 +194,15 @@ test("[NAMES-003|test|one-spelling] guards, pages and moments are spelled one wa
   }, /GroupRenameParams\.revision: ifRevision is a guard/)
 })
 
+test("[NAMES-003|test|earlier-request] a read doesn't call another request its own", () => {
+  finds(({ names }) => {
+    delete names.fields.ConversationReceiptParams.requestId
+  }, /conversation\.receipt: a read names an earlier request ofRequestId/)
+  finds(({ names }) => {
+    names.ownRequestIds["conversation.send"] = "It sends."
+  }, /conversation\.send: a read names/)
+})
+
 test("[NAMES-004|test|right-fits] a permission is about the thing and what is done to it", () => {
   const permission = (method, name, problem) =>
     finds(({ names }) => {
