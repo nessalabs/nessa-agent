@@ -470,7 +470,7 @@ enum Batch {
         /// How far the read itself got, which a read behind the view moves
         /// though `cursor` stays (`CommittedCursor::read_through`).
         read: Cursor,
-        live_route: Option<PeerLiveRecordSelection>,
+        live_route: Option<Box<PeerLiveRecordSelection>>,
         granted: Option<Box<GrantedConversationRead>>,
         artifacts: Option<Vec<ArtifactIndexEntry>>,
     },
@@ -598,7 +598,7 @@ async fn read_batch(
                                 position: cursor.read_through,
                             },
                             cursor: cursor_of(cursor),
-                            live_route: read.live_route,
+                            live_route: read.live_route.map(Box::new),
                             granted: admitted.granted.map(Box::new),
                             artifacts,
                         })
@@ -1186,7 +1186,7 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
             }
         };
         let route = routes.as_ref().and_then(|_| match &batch {
-            Batch::View { live_route, .. } => live_route.clone(),
+            Batch::View { live_route, .. } => live_route.as_deref().cloned(),
             _ => None,
         });
         let Some(more) = sent.deliver(batch).await else {
