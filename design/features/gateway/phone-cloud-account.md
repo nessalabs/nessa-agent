@@ -66,3 +66,4 @@ itself.
 - `crates/nessa-device-client/tests/cloud/account.rs`: the object Swift calls, over the same stand-in.
 - `crates/nessa-cloud-sealing/tests/introduction.rs`: what the introduction's signature binds, and its exact bytes, which phones and computers of different versions share.
 - `crates/nessa-gateway/tests/nessa_cloud/device_introduction.rs` and `crates/nessa-server/tests/device_pairing/device_introduction.rs` for NDEV-064 to NDEV-067.
+- By hand on 2026-12-23: the object Swift calls signed in through the website's real page and the real services running locally (`pnpm local` in nessa-pages), listed, removed another phone, restarted, changed person and signed out. Pairing was run only against the client's stand-in service.
