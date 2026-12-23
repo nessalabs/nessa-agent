@@ -14,6 +14,7 @@ import {
   NessaMcpAppError,
   NessaMcpResourceError,
   NessaRequestTooLargeError,
+  NessaSessionUnavailableError,
   NessaRpcError,
   type McpAppReference,
   type McpAppsApi,
@@ -118,12 +119,16 @@ const releaseLost = (requestId = "release-1") =>
   )
 
 /** What `releaseApp` throws when the gateway refused it with `code`, under the id sent. */
-const releaseRefused = (code: string, requestId = "release-1") =>
+const releaseRefused = (
+  code: string,
+  applied: "no" | "unknown" = "unknown",
+  requestId = "release-1",
+) =>
   new NessaConversationControlError(
     conversationId,
     requestId,
     app.executionId,
-    new NessaRpcError(code, `refused: ${code}`),
+    new NessaRpcError(code, `refused: ${code}`, undefined, undefined, applied),
   )
 
 /**
@@ -786,9 +791,26 @@ describe("the release", () => {
     expect(waited).toEqual([releaseRetryMs[0]])
   })
 
-  it("M5: a release refused temporarily_unavailable is asked again, and lands", async () => {
+  it.each([
+    [
+      "refused by a busy gateway",
+      releaseRefused(ConversationErrorCode.TemporarilyUnavailable, "no"),
+    ],
+    [
+      "refused temporarily_unavailable part way",
+      releaseRefused(ConversationErrorCode.TemporarilyUnavailable, "unknown"),
+    ],
+    [
+      "never sent for want of a connection",
+      new NessaConversationControlError(
+        conversationId,
+        "release-1",
+        app.executionId,
+        new NessaSessionUnavailableError(),
+      ),
+    ],
+  ])("M5: a release %s is asked again, and lands", async (_name, busy) => {
     waited = []
-    const busy = releaseRefused(ConversationErrorCode.TemporarilyUnavailable)
     const releaseApp = vi
       .fn<McpAppsApi["releaseApp"]>()
       .mockRejectedValueOnce(busy)
@@ -806,7 +828,9 @@ describe("the release", () => {
     const releaseApp = vi
       .fn<McpAppsApi["releaseApp"]>()
       .mockRejectedValueOnce(releaseLost())
-      .mockRejectedValueOnce(releaseRefused(ConversationErrorCode.ConversationDeleted))
+      .mockRejectedValueOnce(
+        releaseRefused(ConversationErrorCode.ConversationDeleted, "no"),
+      )
     await expect(
       gatewayAppServer(fakeApps({ releaseApp })).release(address),
     ).resolves.toBeUndefined()
@@ -928,7 +952,7 @@ describe("the release", () => {
   it("M5a: a release the gateway refused outright is not asked again", async () => {
     waited = []
     const releaseApp = vi.fn(() =>
-      Promise.reject(releaseRefused(ConversationErrorCode.InvalidRequest)),
+      Promise.reject(releaseRefused(ConversationErrorCode.InvalidRequest, "no")),
     )
     await expect(
       gatewayAppServer(fakeApps({ releaseApp })).release(address),

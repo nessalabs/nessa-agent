@@ -13,6 +13,7 @@ import {
   NessaConversationMutationError,
   NessaConversationControlError,
 } from "../application/conversation-mutation-error.js"
+import { RequestsInDoubt } from "../application/requests-in-doubt.js"
 import type { RequestDeadline, RpcRequester } from "../ports/session-port.js"
 import { ordinaryWaitMs } from "../domain/method-waits.js"
 import { bounds, ProductMethod } from "../generated/product.js"
@@ -844,11 +845,17 @@ export function preparedSubmissionFields(
 
 const answered = <T>(value: unknown) => value as T
 
+const SENDS_A_MESSAGE: ReadonlySet<string> = new Set([
+  ProductMethod.ConversationSend,
+  ProductMethod.ConversationSteer,
+])
+
 export function createConversationApi(
   port: RpcRequester,
   newId: () => string,
 ): ConversationApi {
   const session = checkedRequests(port)
+  const doubts = new RequestsInDoubt()
   function mutate<T>(
     method: string,
     params: { conversationId: string; requestId: string; executionId?: string } & Record<
@@ -874,35 +881,38 @@ export function createConversationApi(
     deadline?: RequestDeadline,
   ): Promise<T> {
     const command = Object.freeze({ ...params })
-    const perform = async (): Promise<T> => {
-      try {
-        return validate(
-          await (deadline === undefined
-            ? session.request(method, command)
-            : session.request(method, command, deadline)),
-        )
-      } catch (cause) {
-        if (!retryable) {
-          throw new NessaConversationControlError(
-            command.conversationId,
-            command.requestId,
-            command.executionId,
-            cause,
-            permissionAnswer,
-            method === ProductMethod.ConversationSetModel ||
-              method === ProductMethod.ConversationSwitchAgent,
-          )
-        }
-        throw new NessaConversationMutationError(
-          command.conversationId,
-          command.requestId,
-          command.executionId,
-          cause,
-          perform,
-          command.expectedAskId !== undefined,
-        )
-      }
-    }
+    const perform = (): Promise<T> =>
+      doubts.ask(
+        {
+          conversationId: command.conversationId,
+          requestId: command.requestId,
+          ...(SENDS_A_MESSAGE.has(method) ? { messageId: command.executionId } : {}),
+        },
+        async () =>
+          validate(
+            await (deadline === undefined
+              ? session.request(method, command)
+              : session.request(method, command, deadline)),
+          ),
+        (cause, inDoubt) =>
+          retryable
+            ? new NessaConversationMutationError(
+                command.conversationId,
+                command.requestId,
+                command.executionId,
+                cause,
+                perform,
+                inDoubt,
+              )
+            : new NessaConversationControlError(
+                command.conversationId,
+                command.requestId,
+                command.executionId,
+                cause,
+                permissionAnswer,
+                inDoubt,
+              ),
+      )
     return perform()
   }
   function action(

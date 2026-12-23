@@ -12,6 +12,7 @@ sources:
   - "packages/nessa-client/src/application/conversation-mutation-error.ts"
   - "packages/nessa-client/src/presentation/conversation-api.ts"
   - "crates/nessa-conversation/src/application/service.rs"
+  - "crates/nessa-conversation/src/application/service/sending/submit.rs"
   - "crates/nessa-agent-engine/src/agent_execution/agents/submissions.rs"
   - "crates/nessa-sdk/docs/agent_execution/scheduling.md"
   - "src/conversation/adapters/store/unsent.test.ts"

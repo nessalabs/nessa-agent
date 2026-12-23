@@ -11,6 +11,7 @@ sources:
   - "crates/nessa-conversation/src/application/service/tools/app_calls.rs"
   - "crates/nessa-conversation/src/application/app_reviews.rs"
   - "crates/nessa-conversation/src/application/service.rs"
+  - "crates/nessa-conversation/src/application/service/sending/submit.rs"
   - "crates/nessa-conversation-stores/src/infrastructure/context_drops.rs"
   - "crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/app_message.rs"
   - "packages/nessa-client/src/presentation/mcp-apps-api.ts"
