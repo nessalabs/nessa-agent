@@ -256,8 +256,7 @@ impl ConversationService {
             },
             CommentAsk::Resolve { thread, resolved } => CommentChange::Resolve { thread, resolved },
         };
-        let listed = self
-            .admit_comment(&reach, &access, artifact, &steady)
+        self.admit_comment(&reach, &access, artifact, &steady)
             .await?;
         let write = CommentWrite {
             artifact,
