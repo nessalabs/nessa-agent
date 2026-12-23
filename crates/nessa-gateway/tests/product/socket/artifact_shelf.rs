@@ -21,7 +21,7 @@ use crate::conversation::domain::{
     ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
 };
 use crate::conversation::infrastructure::{LocalChannelFolders, LocalChannelStore};
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use crate::conversation_test_support::{bind_artifact_store, fixture as chats};
 use crate::nessa_cloud::builders::ArtifactShelf;
 
@@ -193,7 +193,7 @@ impl Here {
             name: ChannelName::new(name).unwrap(),
             folder: None,
             defaults: ChannelDefaults {
-                agent: nessa_protocol::agents::AgentId::CLAUDE,
+                agent: nessa_types::agents::AgentId::CLAUDE,
                 model: ConversationModelId::new("test").unwrap(),
                 mode: ConversationApprovalMode::Auto,
             },

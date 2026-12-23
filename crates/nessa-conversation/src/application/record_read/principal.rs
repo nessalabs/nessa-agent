@@ -1,7 +1,8 @@
 //! Explicit principal selection for canonical records, distinct from a receiver.
 use super::{RecordReadFuture, RecordReadLease, RecordReadOperation, RecordReadResponse};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::{domain::ConversationId, read_scope::ReadRefusal};
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::read_scope::ReadRefusal;
 use nessa_sync::replication::domain::{Id, Scope};
 use uuid::Uuid;
 

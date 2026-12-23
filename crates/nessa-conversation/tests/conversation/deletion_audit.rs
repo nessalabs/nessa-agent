@@ -3,7 +3,7 @@
 use super::*;
 use crate::domain::ProviderSessionErasure;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
 use std::sync::atomic::{AtomicU64, Ordering};
 

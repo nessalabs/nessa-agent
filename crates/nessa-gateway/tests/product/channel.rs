@@ -7,8 +7,8 @@ use crate::conversation::domain::{
 };
 use crate::conversation_test_support::absolute;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::protocol::ResponseFrame;
+use nessa_session_view::domain::ConversationId;
 use serde_json::json;
 
 fn params(value: serde_json::Value) -> ChannelCreateParams {

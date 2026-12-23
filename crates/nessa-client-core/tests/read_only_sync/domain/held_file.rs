@@ -1,8 +1,8 @@
 //! A held file's ranges: full ranges, a short last one, none past the end,
 //! and an answer held to exactly the range asked.
 use super::{HeldFile, SizeOutOfRange, HELD_FILE_RANGE_BYTES, MAX_HELD_FILE_BYTES};
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_session_view::domain::ConversationId;
 
 fn file(size: u64) -> HeldFile {
     HeldFile::new(

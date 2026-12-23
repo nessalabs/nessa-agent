@@ -21,9 +21,9 @@ sources:
   - src/desktop/workspace/ui/transcript/message.tsx
   - src/desktop/ui/composer-quotes.tsx
   - verification/eval/desktop/stories/chat-quotes.ts
-  - crates/nessa-protocol/src/conversation/domain/quoted_message.rs
-  - crates/nessa-protocol/src/conversation/domain/conversation_summary.rs
-  - crates/nessa-protocol/tests/fixtures/quoted-message.json
+  - crates/nessa-session-view/src/domain/quoted_message.rs
+  - crates/nessa-session-view/src/domain/conversation_summary.rs
+  - crates/nessa-session-view/tests/quoted-message.json
 diagramLinks: {}
 ---
 # Quote and comment on a selection

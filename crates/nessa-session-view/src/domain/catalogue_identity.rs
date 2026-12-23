@@ -2,7 +2,7 @@
 //! every conversation catalogue scope names, and the stream one owner's
 //! catalogue is read from.
 
-use nessa_auth::domain::Owner;
+use nessa_auth_core::Owner;
 use nessa_sync::replication::domain::Id;
 use sha2::{Digest, Sha256};
 
@@ -47,5 +47,5 @@ pub fn is_conversation_catalogue_stream(stream: &Id) -> bool {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/conversation/catalogue_identity.rs"]
+#[path = "../../tests/catalogue_identity.rs"]
 mod tests;

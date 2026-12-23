@@ -12,10 +12,6 @@ use nessa_device_pairing::infrastructure::{
     NativeConnectionError, NativeConnectionFailure, PendingRecordCarrier,
 };
 use nessa_protocol::{
-    conversation::{
-        domain::ConversationId,
-        read_scope::{validate_passive_read_selector, ReadRefusal},
-    },
     pairing::{
         socket::LiveRecordDeadline,
         wire::{RecordCarrierMode, RecordCarrierOpen},
@@ -26,6 +22,8 @@ use nessa_protocol::{
     },
 };
 use nessa_sdk::infrastructure::session_storage::physical_record_schema;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::read_scope::{validate_passive_read_selector, ReadRefusal};
 use nessa_sync::replication::{
     application::{Access, RecordReadView, RecordSource, ScopeAuthorizer, SourceError},
     domain::{Page, PageRequest, Scope, SourceHead},

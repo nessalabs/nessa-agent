@@ -5,7 +5,7 @@ use crate::conversation::application::{
 };
 use crate::nessa_cloud::publish::{Approvers, PagesForAgents};
 use nessa_cloud_contract::KeyRef;
-use nessa_protocol::conversation::view::ConversationPublishAccess;
+use nessa_session_view::view::ConversationPublishAccess;
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use nessa_cloud_sealing::{ArtifactSecret, Entropy, SealingProblem};
 use nessa_publish::{

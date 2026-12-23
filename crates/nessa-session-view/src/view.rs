@@ -1,5 +1,5 @@
 use super::domain::ConversationApprovalMode;
-use crate::agents::AgentId;
+use nessa_types::agents::AgentId;
 use serde::Serialize;
 
 /// Most bytes of a conversation view's application transcript body, as the
@@ -419,7 +419,7 @@ pub struct ConversationEarlier {
 
 /// Which harness reported a usage limit, sent as its agent name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ConversationUsageLimitProvider(pub crate::agents::AgentId);
+pub struct ConversationUsageLimitProvider(pub nessa_types::agents::AgentId);
 
 impl Serialize for ConversationUsageLimitProvider {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -695,7 +695,7 @@ pub enum ConversationPermissionAsk {
 /// [`ConversationPermissionOrigin::App`], they are the app — the tool call
 /// whose UI it is — and `server` and `tool` the tool it asked to call, `tool`
 /// being the review's `tool_name` (`review_of` in `app_reviews` builds both
-/// from one name; `nessa-conversation/tests/conversation/app_reviews.rs` asserts they agree).
+/// from one name; `nessa-conversation/tests/app_reviews.rs` asserts they agree).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ConversationPermissionOrigin {
@@ -834,7 +834,7 @@ pub struct ConversationToolStep {
     pub ended_at_ms: Option<u64>,
 }
 /// The most file changes one tool call lists. The schema states it again;
-/// `nessa-conversation/tests/conversation/agreement.rs` holds the two together.
+/// `nessa-conversation/tests/agreement.rs` holds the two together.
 pub const MAX_TOOL_CHANGES: usize = 16;
 /// The most bytes of one side of a file change a view carries, before or
 /// after. Past it the side is cut at a character boundary and the change says
@@ -861,7 +861,7 @@ pub struct ConversationToolChange {
     pub cut: bool,
 }
 /// The most bytes of a tool's structured result a view carries. The schema
-/// states it again; `nessa-conversation/tests/conversation/agreement.rs` holds the two together.
+/// states it again; `nessa-conversation/tests/agreement.rs` holds the two together.
 pub const MAX_STRUCTURED_CONTENT_BYTES: usize = 16384;
 /// An MCP tool's identity, copied from the SDK's validated `McpTool`, and the
 /// UI resource the tool declared, as its server last listed it.
@@ -1042,7 +1042,7 @@ pub struct ConversationObservationCursor {
     pub id: String,
     /// Whose catalogue the pass is in. `None` is the caller's own. With a
     /// boundary of 0 the pass has not begun that owner's catalogue.
-    pub owner: Option<nessa_auth::domain::OwnerRef>,
+    pub owner: Option<nessa_auth_core::OwnerRef>,
 }
 /// One conversation as a row in a list of them: what it is called, the last
 /// thing said in it, and when. The product boundary maps it to the wire.

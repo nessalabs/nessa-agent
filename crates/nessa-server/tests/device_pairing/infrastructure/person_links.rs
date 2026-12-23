@@ -16,11 +16,7 @@ use nessa_auth::{
 };
 use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_local_database::rusqlite::Connection;
-use nessa_protocol::{
-    agents::AgentId,
-    conversation::domain::{ConversationApprovalMode, ConversationId, ConversationModelId},
-    pairing::wire::NativePairingStatus,
-};
+use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_server::conversation::domain::Creation;
 use nessa_server::{
     app::dependencies::RuntimeDependencies,
@@ -33,6 +29,9 @@ use nessa_server::{
         infrastructure::{CedarConversationAccessPolicy, LocalConversationStore},
     },
 };
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use std::{
     net::TcpStream,
     path::{Path, PathBuf},

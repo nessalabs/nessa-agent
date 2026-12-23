@@ -31,10 +31,10 @@ use nessa_client_core::{
 use nessa_device_pairing::infrastructure::RELAY_CAPACITY;
 use nessa_protocol::{
     clock::Clock as MonotonicClock,
-    conversation::domain::ConversationId,
     pairing::wire::NativePairingStatus,
     relay::{RelayAddress, RelayFrame},
 };
+use nessa_session_view::domain::ConversationId;
 use serde_json::Value;
 use std::{
     io::{Read, Write},

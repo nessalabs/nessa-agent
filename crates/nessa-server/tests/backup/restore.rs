@@ -42,10 +42,9 @@ use nessa_backup::infrastructure::{
     DirectoryVerificationSource, ExportFormat, FileDeletionLog, FileRestoreAudit, KeyedInventory,
     OsPublicationIds, OsStagingIds, SqliteDeferredSource,
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 
 struct Roots {
     _keep: tempfile::TempDir,

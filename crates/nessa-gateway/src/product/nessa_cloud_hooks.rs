@@ -15,7 +15,6 @@ use crate::nessa_cloud::{
     },
 };
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
     NessaCloudDeadLetter, NessaCloudDeadLetterReason, NessaCloudDeadLettersResult,
     NessaCloudDismissDeadLetterParams, NessaCloudHookCreateParams, NessaCloudHookCreateResult,
@@ -24,6 +23,7 @@ use nessa_protocol::product::generated::{
     NessaCloudHooksStreamState, NessaCloudTier,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_session_view::domain::ConversationId;
 use serde_json::json;
 
 pub(super) async fn dispatch(

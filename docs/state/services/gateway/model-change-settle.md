@@ -29,7 +29,7 @@ sources:
   - crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs
   - crates/nessa-agent-engine/src/agent_execution/sessions/storage.rs
   - crates/nessa-agent-engine/src/agent_execution/agents/scheduling.rs
-  - crates/nessa-protocol/src/conversation/domain/conversation_summary.rs
+  - crates/nessa-session-view/src/domain/conversation_summary.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ModelChangeSettle.tla

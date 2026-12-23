@@ -41,7 +41,6 @@ use nessa_peer_gateways::{
         TcpPeerConnector, AUDIT_DEADLINE, CONNECT,
     },
 };
-use nessa_protocol::agents::AgentId;
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_protocol::relay::RelayAddress;
 use nessa_server::{
@@ -50,6 +49,7 @@ use nessa_server::{
     product::{ProductDependencies, ProductRouteState},
     server::entrypoint::http,
 };
+use nessa_types::agents::AgentId;
 use serde_json::{json, Value};
 use std::{
     net::{SocketAddr, TcpStream},

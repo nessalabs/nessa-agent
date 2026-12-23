@@ -13,8 +13,8 @@ use crate::workspaces::application::{
 use crate::workspaces::domain::{Admitted, Cloud, CloudBoxName, CloudBoxRecord, CloudConnection};
 use crate::workspaces::infrastructure::FileCloudBoxStore;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use std::sync::Mutex;
 
 struct Idle;

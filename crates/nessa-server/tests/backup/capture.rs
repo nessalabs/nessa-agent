@@ -30,12 +30,11 @@ use nessa_backup::application::{
 };
 use nessa_backup::domain::{DeletionFence, DeletionLog};
 use nessa_backup::infrastructure::CedarInventoryPolicy;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
-use nessa_protocol::conversation::fence_capture::{FenceCapture, FenceCaptureError};
-use nessa_protocol::conversation::read_scope::ReadRefusal;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::fence_capture::{FenceCapture, FenceCaptureError};
+use nessa_session_view::read_scope::ReadRefusal;
+use nessa_types::agents::AgentId;
 
 const VERIFIER: &str = "VERIFIER-MUST-NOT-LEAK";
 

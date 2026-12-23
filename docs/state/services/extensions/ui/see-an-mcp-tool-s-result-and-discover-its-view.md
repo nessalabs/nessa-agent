@@ -12,7 +12,7 @@ sources:
   - "crates/nessa-conversation/src/mcp_servers/infrastructure/tool_uis.rs"
   - "crates/nessa-agent-domain/src/mcp_apps/value_objects/tool_ui.rs"
   - "crates/nessa-agent-domain/tests/domain/mcp_apps.rs"
-  - "crates/nessa-protocol/src/conversation/projection.rs"
+  - "crates/nessa-projection/src/projection.rs"
   - "src/conversation/application/view.ts"
   - "src/conversation/adapters/agent-stream/transcript.ts"
   - "src/conversation/adapters/agent-stream/transcript.test.ts"

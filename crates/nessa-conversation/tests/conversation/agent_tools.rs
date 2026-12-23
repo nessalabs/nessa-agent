@@ -514,7 +514,7 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
     let tools = ConversationTools::new(std::sync::Arc::new(
-        nessa_protocol::agents::AgentRegistry::compiled(),
+        nessa_types::agents::AgentRegistry::compiled(),
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
@@ -607,7 +607,7 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
         .unwrap()
         .unwrap()
         .approval_mode(),
-        nessa_protocol::conversation::domain::ConversationApprovalMode::Ask
+        nessa_session_view::domain::ConversationApprovalMode::Ask
     );
 
     let identity = service
@@ -740,7 +740,7 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
     let tools = ConversationTools::new(std::sync::Arc::new(
-        nessa_protocol::agents::AgentRegistry::compiled(),
+        nessa_types::agents::AgentRegistry::compiled(),
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
@@ -1431,7 +1431,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
     let tools = ConversationTools::new(std::sync::Arc::new(
-        nessa_protocol::agents::AgentRegistry::compiled(),
+        nessa_types::agents::AgentRegistry::compiled(),
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
@@ -1788,7 +1788,7 @@ async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_re
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
     let tools = ConversationTools::new(std::sync::Arc::new(
-        nessa_protocol::agents::AgentRegistry::compiled(),
+        nessa_types::agents::AgentRegistry::compiled(),
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
@@ -2085,7 +2085,7 @@ async fn a_relayed_message_reads_back_to_the_person_and_its_creator_closes_it() 
     let _ = tokio::time::timeout(Duration::ZERO, provider.execution_started.notified()).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
     let tools = ConversationTools::new(std::sync::Arc::new(
-        nessa_protocol::agents::AgentRegistry::compiled(),
+        nessa_types::agents::AgentRegistry::compiled(),
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
@@ -2246,7 +2246,7 @@ async fn an_ask_waits_on_the_list_until_the_person_writes() {
     let _ = tokio::time::timeout(Duration::ZERO, provider.execution_started.notified()).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
     let tools = ConversationTools::new(std::sync::Arc::new(
-        nessa_protocol::agents::AgentRegistry::compiled(),
+        nessa_types::agents::AgentRegistry::compiled(),
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
@@ -2400,7 +2400,7 @@ async fn an_ask_waits_on_the_list_until_the_person_writes() {
     // Both asks are the chat's decisions, newest first: the second answered
     // by that message, naming its choice, and the first replaced by it.
     {
-        use nessa_protocol::conversation::view::OwnerDecisionOutcome;
+        use nessa_session_view::view::OwnerDecisionOutcome;
         let decisions = service
             .decisions(source.clone(), caller("decisions"))
             .await
@@ -2440,7 +2440,7 @@ async fn record_ask<S: crate::application::ConversationSummaries + ?Sized>(
     service: &ConversationService,
     metadata: &S,
     source: &ConversationId,
-    ask: &nessa_protocol::conversation::view::OwnerAsk,
+    ask: &nessa_session_view::view::OwnerAsk,
 ) {
     use crate::application::ConversationSummaries;
     let _writes = service.inner.records.summary_writes().lock(source).await;
@@ -2448,10 +2448,7 @@ async fn record_ask<S: crate::application::ConversationSummaries + ?Sized>(
     ConversationSummaries::record(
         metadata,
         source,
-        nessa_protocol::conversation::domain::ConversationSummary::after_asking(
-            kept.as_ref(),
-            ask.clone(),
-        ),
+        nessa_session_view::domain::ConversationSummary::after_asking(kept.as_ref(), ask.clone()),
         "default",
         None,
     )
@@ -2481,7 +2478,7 @@ async fn ran(provider: &ProviderFactory, execution: &str) {
 #[tokio::test]
 async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() {
     use crate::application::SentFrom;
-    use nessa_protocol::conversation::view::{
+    use nessa_session_view::view::{
         AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome,
     };
     let directory = tempfile::tempdir().unwrap();
@@ -2516,7 +2513,7 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
         background: None,
         steps: Vec::new(),
         asked_of: Some("person".into()),
-        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        kind: nessa_session_view::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -2639,9 +2636,7 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
                 )
                 .unwrap(),
                 actor,
-                settlement: nessa_protocol::conversation::view::Settlement::decided(
-                    DecisionActor::Pill,
-                ),
+                settlement: nessa_session_view::view::Settlement::decided(DecisionActor::Pill),
             },
         )
         .await
@@ -2664,7 +2659,7 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
 #[tokio::test]
 async fn spec_dset_007_only_the_pill_sends_an_ask_back() {
     use crate::application::SentFrom;
-    use nessa_protocol::conversation::view::{
+    use nessa_session_view::view::{
         AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome,
     };
     let directory = tempfile::tempdir().unwrap();
@@ -2699,7 +2694,7 @@ async fn spec_dset_007_only_the_pill_sends_an_ask_back() {
         steps: Vec::new(),
         assumptions: Vec::new(),
         asked_of: Some("person".into()),
-        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        kind: nessa_session_view::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -2772,7 +2767,7 @@ async fn spec_dset_007_only_the_pill_sends_an_ask_back() {
 #[tokio::test]
 async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
     use crate::application::{VoiceLeaseAuthority, VoiceRead, VoiceReadFailure};
-    use nessa_protocol::conversation::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
+    use nessa_session_view::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
     use std::sync::atomic::{AtomicBool, Ordering};
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
@@ -2806,7 +2801,7 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
         background: None,
         steps: Vec::new(),
         asked_of: Some("person".into()),
-        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        kind: nessa_session_view::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -2942,7 +2937,7 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
 #[tokio::test]
 async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
     use crate::application::ConversationSummaries;
-    use nessa_protocol::conversation::view::{
+    use nessa_session_view::view::{
         AskUndo, AutoPick, DecisionActor, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome,
     };
     let directory = tempfile::tempdir().unwrap();
@@ -2981,7 +2976,7 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
         background: None,
         steps: Vec::new(),
         asked_of: Some("person".into()),
-        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        kind: nessa_session_view::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -3184,7 +3179,7 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
 #[cfg(unix)]
 #[tokio::test]
 async fn spec_dset_006_withdraw_takes_only_the_waiting_ask_of_that_person() {
-    use nessa_protocol::conversation::view::{
+    use nessa_session_view::view::{
         AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome,
     };
     let directory = tempfile::tempdir().unwrap();
@@ -3219,7 +3214,7 @@ async fn spec_dset_006_withdraw_takes_only_the_waiting_ask_of_that_person() {
         background: None,
         steps: Vec::new(),
         asked_of: Some("person".into()),
-        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        kind: nessa_session_view::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -3276,7 +3271,7 @@ async fn spec_dset_006_withdraw_takes_only_the_waiting_ask_of_that_person() {
 #[cfg(unix)]
 #[tokio::test]
 async fn an_access_request_is_nessas_card_with_the_agents_reason() {
-    use nessa_protocol::conversation::view::{RaisedAccess, ACCESS_APPROVE, ACCESS_DECLINE};
+    use nessa_session_view::view::{RaisedAccess, ACCESS_APPROVE, ACCESS_DECLINE};
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
@@ -3290,7 +3285,7 @@ async fn an_access_request_is_nessas_card_with_the_agents_reason() {
     let _ = tokio::time::timeout(Duration::ZERO, provider.execution_started.notified()).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
     let tools = ConversationTools::new(std::sync::Arc::new(
-        nessa_protocol::agents::AgentRegistry::compiled(),
+        nessa_types::agents::AgentRegistry::compiled(),
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
@@ -4197,7 +4192,7 @@ async fn stopped_source_reply_claim(resume_source: bool) {
 #[cfg(unix)]
 #[tokio::test]
 async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_stop() {
-    use nessa_protocol::conversation::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
+    use nessa_session_view::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
     struct GovernAll;
     impl crate::application::PrincipalAdmission for GovernAll {
         fn governs(&self, _: &nessa_auth::domain::PrincipalId) -> bool {
@@ -4245,7 +4240,7 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
         background: None,
         steps: Vec::new(),
         asked_of: None,
-        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        kind: nessa_session_view::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -4285,7 +4280,7 @@ async fn thread_tools_answer_temporarily_unavailable_while_thread_admission_stay
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
     let tools = ConversationTools::new(std::sync::Arc::new(
-        nessa_protocol::agents::AgentRegistry::compiled(),
+        nessa_types::agents::AgentRegistry::compiled(),
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
@@ -4347,7 +4342,7 @@ async fn thread_tools_answer_temporarily_unavailable_while_thread_admission_stay
 #[tokio::test]
 async fn spec_dset_010_explain_cedar_and_service_rules() {
     use crate::application::{ConversationSummaries, DecisionRecentActor, EXPLAIN_WINDOW_MS};
-    use nessa_protocol::conversation::view::{AskUndo, OwnerAsk, OwnerAskChoice};
+    use nessa_session_view::view::{AskUndo, OwnerAsk, OwnerAskChoice};
 
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
@@ -4386,7 +4381,7 @@ async fn spec_dset_010_explain_cedar_and_service_rules() {
         background: None,
         steps: Vec::new(),
         asked_of: Some("person".into()),
-        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        kind: nessa_session_view::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -4525,18 +4520,16 @@ async fn spec_dset_010_explain_cedar_and_service_rules() {
         shown_at_ms: Some(1_000),
         ..ask.clone()
     };
-    let old_summary = nessa_protocol::conversation::domain::ConversationSummary::after_asking(
-        None,
-        old_ask.clone(),
-    )
-    .answering(
-        Some(&old_ask_id),
-        "Monday instead",
-        nessa_protocol::conversation::view::Settlement::decided(
-            nessa_protocol::conversation::view::DecisionActor::Pill,
-        ),
-        2_000,
-    );
+    let old_summary =
+        nessa_session_view::domain::ConversationSummary::after_asking(None, old_ask.clone())
+            .answering(
+                Some(&old_ask_id),
+                "Monday instead",
+                nessa_session_view::view::Settlement::decided(
+                    nessa_session_view::view::DecisionActor::Pill,
+                ),
+                2_000,
+            );
     ConversationSummaries::record(
         metadata.as_ref(),
         &source,
@@ -4559,10 +4552,8 @@ async fn spec_dset_010_explain_cedar_and_service_rules() {
 #[tokio::test]
 async fn spec_dovr_002_overview_recent_orders_late_settled_ask_first_in_sqlite() {
     use crate::application::{ConversationSummaries, DecisionRecentActor, MAX_OVERVIEW_RECENT};
-    use nessa_protocol::conversation::domain::ConversationSummary;
-    use nessa_protocol::conversation::view::{
-        AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, Settlement,
-    };
+    use nessa_session_view::domain::ConversationSummary;
+    use nessa_session_view::view::{AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, Settlement};
 
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
@@ -4612,7 +4603,7 @@ async fn spec_dovr_002_overview_recent_orders_late_settled_ask_first_in_sqlite()
         background: None,
         steps: Vec::new(),
         asked_of: Some("person".into()),
-        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        kind: nessa_session_view::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -4770,7 +4761,7 @@ impl crate::application::ChannelStore for FailingChannelLookupStore {
         &self,
         channel: &crate::domain::ChannelId,
         agent: nessa_types::agents::AgentId,
-        model: nessa_protocol::conversation::domain::ConversationModelId,
+        model: nessa_session_view::domain::ConversationModelId,
     ) -> ConversationFuture<'_, Option<crate::domain::Channel>> {
         self.inner.set_defaults(channel, agent, model)
     }
@@ -4881,8 +4872,8 @@ async fn channel_lookup_harness() -> (
         ChannelParts, ChannelPath, ChannelResources,
     };
     use crate::infrastructure::{LocalChannelFolders, LocalChannelStore};
-    use nessa_protocol::agents::AgentId;
-    use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+    use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+    use nessa_types::agents::AgentId;
 
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
@@ -4947,8 +4938,8 @@ async fn channel_lookup_harness() -> (
 }
 
 #[cfg(unix)]
-fn sample_channel_lookup_ask(ask_id: &str) -> nessa_protocol::conversation::view::OwnerAsk {
-    use nessa_protocol::conversation::view::{AskUndo, OwnerAsk, OwnerAskChoice};
+fn sample_channel_lookup_ask(ask_id: &str) -> nessa_session_view::view::OwnerAsk {
+    use nessa_session_view::view::{AskUndo, OwnerAsk, OwnerAskChoice};
     OwnerAsk {
         assumptions: Vec::new(),
         ask_id: ask_id.to_owned(),
@@ -4984,7 +4975,7 @@ fn sample_channel_lookup_ask(ask_id: &str) -> nessa_protocol::conversation::view
         background: None,
         steps: Vec::new(),
         asked_of: Some("person".into()),
-        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        kind: nessa_session_view::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -5069,8 +5060,8 @@ async fn decision_ask_owner_propagates_channel_lookup_failure_without_default_fa
 async fn decision_record_summary_and_withdraw_propagate_channel_lookup_failure() {
     use crate::application::ConversationSummaries;
     use crate::domain::ChannelId;
-    use nessa_protocol::conversation::domain::ConversationSummary;
-    use nessa_protocol::conversation::view::{DecisionActor, OwnerDecisionOutcome, Settlement};
+    use nessa_session_view::domain::ConversationSummary;
+    use nessa_session_view::view::{DecisionActor, OwnerDecisionOutcome, Settlement};
 
     let (_dir, _provider, service, metadata, channel, fail_channel_of, channel_chat, _default_chat) =
         channel_lookup_harness().await;
@@ -5190,7 +5181,7 @@ async fn decision_record_summary_and_withdraw_propagate_channel_lookup_failure()
 #[tokio::test]
 async fn decision_archive_and_rename_propagate_channel_lookup_failure() {
     use crate::application::ConversationSummaries;
-    use nessa_protocol::conversation::domain::ConversationTitle;
+    use nessa_session_view::domain::ConversationTitle;
 
     let (
         _dir,
@@ -5294,11 +5285,11 @@ async fn decision_overview_propagates_channel_store_failure_without_dropping_pro
         ChannelParts, ChannelPath, ChannelResources,
     };
     use crate::infrastructure::{LocalChannelFolders, LocalChannelStore};
-    use nessa_protocol::agents::AgentId;
-    use nessa_protocol::conversation::domain::{
+    use nessa_session_view::domain::{
         ConversationApprovalMode, ConversationModelId, ConversationSummary,
     };
-    use nessa_protocol::conversation::view::{DecisionActor, Settlement};
+    use nessa_session_view::view::{DecisionActor, Settlement};
+    use nessa_types::agents::AgentId;
 
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");

@@ -26,10 +26,9 @@ use nessa_auth::{
     },
     domain::{CredentialId, OrganizationId, PrincipalId, Resource, ResourceId},
 };
-use nessa_protocol::{
-    agents::AgentId,
-    conversation::domain::{ConversationApprovalMode, ConversationId, ConversationModelId},
-};
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use nessa_webhooks::application::Target;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;

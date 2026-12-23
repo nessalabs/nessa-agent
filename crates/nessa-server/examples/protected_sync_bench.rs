@@ -29,10 +29,6 @@ use nessa_auth::adapters::pairing::{
 };
 use nessa_auth::application::pairing::ClientPendingStore;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
 use nessa_protocol::pairing::{
     encode_frame,
     wire::{encode_request, NativePairingRequest},
@@ -57,6 +53,9 @@ use nessa_server::conversation::application::ConversationRepository;
 use nessa_server::conversation::domain::Conversation;
 use nessa_server::conversation::domain::Creation;
 use nessa_server::conversation::infrastructure::LocalConversationStore;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};

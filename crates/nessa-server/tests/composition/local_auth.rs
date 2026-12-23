@@ -1092,7 +1092,7 @@ struct StoredCredential(std::sync::Mutex<Option<crate::agents::application::Agen
 impl crate::agents::application::AgentCredentialSource for StoredCredential {
     fn read(
         &self,
-        _: nessa_protocol::agents::AgentId,
+        _: nessa_types::agents::AgentId,
     ) -> Result<
         Option<crate::agents::application::AgentCredential>,
         crate::agents::application::AgentCredentialFailure,
@@ -1111,8 +1111,8 @@ fn a_running_claude_is_billed_by_what_it_started_with() {
     use crate::agents::application::{AgentCredentialKind, AgentCredentialSource};
     use crate::conversation::application::{AgentBilling, AgentBillings};
     use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
-    use nessa_protocol::agents::AgentId;
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_session_view::domain::ConversationId;
+    use nessa_types::agents::AgentId;
     let stored = std::sync::Arc::new(StoredCredential(std::sync::Mutex::new(Some(
         AgentCredentialKind::ApiKey,
     ))));
@@ -1168,8 +1168,8 @@ fn spec_kirosi_007_billed() {
     use crate::agents::application::{AgentCredentialKind, AgentCredentialSource};
     use crate::conversation::application::{AgentBilling, AgentBillings};
     use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
-    use nessa_protocol::agents::AgentId;
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_session_view::domain::ConversationId;
+    use nessa_types::agents::AgentId;
     let stored = std::sync::Arc::new(StoredCredential(std::sync::Mutex::new(None)));
     let launched = std::sync::Arc::new(
         crate::agents::infrastructure::LaunchedAgentCredentials::new(stored.clone()),

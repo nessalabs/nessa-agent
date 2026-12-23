@@ -6,8 +6,8 @@ use nessa_artifacts::domain::{anchorable, outdated, CommentReply, CommentThread,
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_copies::application::{CopySource, OwnedArtifact, SourceArtifact, SourceVersion};
 use nessa_copies::domain::SourceProblem;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
+use nessa_session_view::domain::ConversationId;
 
 const MOST_COMMENT_TEXT_BYTES: usize = 8 * 1024 * 1024;
 const TEXT_CHUNK_BYTES: usize = 256 * 1024;

@@ -3,7 +3,7 @@
 //! lease even while the view awaits a socket write.
 use crate::conversation::application::WindowFocus;
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_session_view::domain::ConversationId;
 use tokio::sync::watch;
 
 pub(super) async fn follow_visible_route<Lease: Send + 'static>(

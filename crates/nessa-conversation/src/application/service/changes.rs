@@ -15,7 +15,7 @@ use nessa_changes::application::{
     ChangesError, ChangesRead, ChangesService, FileAnswer, FileRequest, StoredGuide,
 };
 use nessa_changes::domain::ChangeVersion;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;

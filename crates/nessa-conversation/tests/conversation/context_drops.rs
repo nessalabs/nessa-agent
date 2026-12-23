@@ -9,7 +9,7 @@ use crate::application::{
     McpAppInitiator, McpAppRef,
 };
 use nessa_auth::domain::OrganizationId;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use std::sync::{Mutex, PoisonError};
 
 /// An audit that keeps what it commits, and fails the record of every call

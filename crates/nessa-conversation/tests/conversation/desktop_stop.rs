@@ -13,11 +13,11 @@ use crate::conversation_test_support::{
     MemorySummaries, ProviderFactory, RecordingModeExecutionAudit, TestClock, DELETION_BUDGETS,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::ConversationApprovalMode;
-use nessa_protocol::conversation::view::ConversationMessageStatus;
 use nessa_sdk::application::agent_execution::providers::ApprovalMode as ProviderMode;
 use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_session_view::view::ConversationMessageStatus;
+use nessa_types::agents::AgentId;
 use std::future::{poll_fn, Future};
 use std::pin::Pin;
 use std::sync::atomic::AtomicUsize;
@@ -1161,7 +1161,7 @@ async fn a_failed_opening_holding_its_slot_is_read_by_a_follower_as_its_history(
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_access_request_for_access_the_chat_has_is_not_asked() {
     use crate::application::AccessRequestOutcome;
-    use nessa_protocol::conversation::view::RaisedAccess;
+    use nessa_session_view::view::RaisedAccess;
     let fixture = Fixture::new(DELETION_BUDGETS.stop).await;
     let live = fixture.live().await;
     fixture.wait_until_idle(&live).await;

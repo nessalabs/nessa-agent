@@ -54,7 +54,6 @@ use crate::mcp_servers::{domain::StoredMcpServer, infrastructure::stored_servers
 use nessa_auth::application::ports::Clock;
 #[cfg(unix)]
 use nessa_catalog::application::{CatalogReader, CatalogSnapshot};
-use nessa_protocol::agents::AgentId;
 use nessa_sdk::application::agent_execution::providers::ExecutableUseSnapshot;
 use nessa_sdk::domain::agent_execution::permissions::{
     PermissionDeadlinePolicy, MAX_PERMISSION_DEADLINE,
@@ -71,6 +70,7 @@ use nessa_sdk::{
 };
 #[cfg(unix)]
 use nessa_types::agents::launch::ShellVariableRole;
+use nessa_types::agents::AgentId;
 use serde::{Deserialize, Deserializer};
 #[cfg(any(unix, test))]
 use std::collections::HashSet;

@@ -1,12 +1,12 @@
 //! One SDK physical operation executes outside Tokio enter and joins its source on drop.
 use super::source::ReadSelection;
 use crate::application::{RecordHead, RecordReadError, RecordReadOperation, RecordReadValue};
-use nessa_protocol::conversation::read_scope::ReadRefusal;
 use nessa_sdk::{
     application::agent_execution::sessions::StorageError,
     domain::agent_execution::sessions::SessionId,
     infrastructure::session_storage::{RecordReadStatus, RecordStorage, RecordStreamIdentity},
 };
+use nessa_session_view::read_scope::ReadRefusal;
 use nessa_sync::replication::{application::SourceError, domain::Scope};
 use std::sync::Arc;
 use tokio::runtime::Handle;
@@ -153,7 +153,7 @@ mod discover_steps {
 
     #[test]
     fn single_pin_preserves_typed_record_capability_and_denial() {
-        use nessa_protocol::conversation::read_scope::ReadRefusal;
+        use nessa_session_view::read_scope::ReadRefusal;
         use nessa_sync::replication::domain::CapabilityError;
         let reason = CapabilityError::MissingReader(4);
         assert_eq!(

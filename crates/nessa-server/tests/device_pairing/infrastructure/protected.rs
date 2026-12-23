@@ -26,11 +26,6 @@ use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_device_pairing::infrastructure::{
     NativeEnrollmentConnections, NativeEnrollmentListener, ProtectedSessions, TcpEnrollmentAccept,
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
-use nessa_protocol::conversation::read_scope::ReceiverReadScope;
 use nessa_protocol::pairing::{
     encode_frame,
     wire::{
@@ -56,7 +51,11 @@ use nessa_server::{
     },
     product::{DeviceCredentials, NativeSessions, ProductDependencies, ProductRouteState},
 };
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::read_scope::ReceiverReadScope;
 use nessa_sync::replication::domain::{Id, Scope};
+use nessa_types::agents::AgentId;
 use serde_json::{json, Value};
 use std::{
     io::{ErrorKind, Read, Write},

@@ -14,11 +14,11 @@ sources:
   - "src/conversation/adapters/store/slice.ts"
   - "src/conversation/application/usecases/apply-view.ts"
   - "src/conversation/application/saved-tabs.ts"
-  - "crates/nessa-protocol/src/conversation/domain/conversation_summary.rs"
+  - "crates/nessa-session-view/src/domain/conversation_summary.rs"
   - "crates/nessa-conversation/src/application/service.rs"
   - "src/desktop/workspace/adapters/gateway/gateway-source.ts"
   - "verification/eval/desktop/stories/chat-rename.ts"
-  - "crates/nessa-protocol/src/conversation/catalogue_metadata.rs"
+  - "crates/nessa-session-view/src/catalogue_metadata.rs"
   - "src/conversation/ui/conversation-details.test.tsx"
   - "src/conversation/adapters/store/slice.test.ts"
   - "src/conversation/application/usecases/apply-view.test.ts"
@@ -87,7 +87,7 @@ stateDiagram-v2
 
 ## Further reading
 
-[Source](../../../../../src/panel/ui/app.tsx) · [Related source](../../../../../src/conversation/ui/conversation-details.tsx) · [Gateway title](../../../../../crates/nessa-protocol/src/conversation/domain/conversation_summary.rs) · [Related tests](../../../../../src/conversation/ui/conversation-details.test.tsx) · [Desktop rename story](../../../../../verification/eval/desktop/stories/chat-rename.ts)
+[Source](../../../../../src/panel/ui/app.tsx) · [Related source](../../../../../src/conversation/ui/conversation-details.tsx) · [Gateway title](../../../../../crates/nessa-session-view/src/domain/conversation_summary.rs) · [Related tests](../../../../../src/conversation/ui/conversation-details.test.tsx) · [Desktop rename story](../../../../../verification/eval/desktop/stories/chat-rename.ts)
 
 ## Model coverage
 

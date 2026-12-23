@@ -20,7 +20,8 @@ use super::{
 };
 use crate::domain::{Capabilities, Conversation};
 use nessa_auth::domain::{AppNamespace, Owner, OwnerRef, PrincipalId};
-use nessa_protocol::conversation::domain::{ConversationId, ConversationSummary};
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::domain::ConversationSummary;
 use nessa_sync::replication::catalogue::ManifestRequest;
 use std::collections::HashMap;
 use std::sync::Arc;

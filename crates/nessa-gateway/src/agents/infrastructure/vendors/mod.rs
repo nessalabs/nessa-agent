@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 
 use super::local::AgentLaunchFiles;
 use crate::agents::application::{CaptureRequest, ProbeFailure, SignInProvider};
-use nessa_protocol::agents::AgentId;
 use nessa_types::agents::launch::ShellVariableRole;
 use nessa_types::agents::runtimes::{RuntimeNote, RuntimeNoteKind};
+use nessa_types::agents::AgentId;
 
 pub(crate) mod antigravity;
 pub(crate) mod claude;

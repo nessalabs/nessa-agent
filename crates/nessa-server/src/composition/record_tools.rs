@@ -13,8 +13,8 @@ use nessa_app_package::{
 use nessa_apps_core::record::{Cursor, Expected};
 use nessa_auth::adapters::local::LocalCredentialStore;
 use nessa_auth::domain::{AudienceId, OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
+use nessa_session_view::domain::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::AppRight;
 use serde::Deserialize;

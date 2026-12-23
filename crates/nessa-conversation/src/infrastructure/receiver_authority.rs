@@ -12,7 +12,7 @@ use nessa_local_database::{
     },
     OpenError, Schema,
 };
-use nessa_protocol::conversation::read_scope::ReadRefusal;
+use nessa_session_view::read_scope::ReadRefusal;
 use std::{
     collections::HashMap,
     future::Future,

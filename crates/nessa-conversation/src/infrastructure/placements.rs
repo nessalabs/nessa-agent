@@ -12,8 +12,8 @@
 //! A record-scope dataset (ADR 202): a file this build cannot read refuses
 //! that conversation's opening alone.
 use crate::application::{ConversationPlaces, EnvironmentFuture, PlacementError};
+use nessa_conversation_core::ConversationId;
 use nessa_local_storage::{is_replaced_file, is_unsafe_file, open, sync_directory, OpenMode};
-use nessa_protocol::conversation::domain::ConversationId;
 use serde::Deserialize;
 use std::{
     io::{self, Read},

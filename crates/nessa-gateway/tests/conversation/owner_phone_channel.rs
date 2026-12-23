@@ -125,13 +125,13 @@ async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
         action_id: "make".into(),
         person: None,
     };
-    let agent = nessa_protocol::agents::AgentId::CLAUDE;
+    let agent = nessa_types::agents::AgentId::CLAUDE;
     let channel = |mode| ChannelRequest {
         name: ChannelName::new("design-review").unwrap(),
         folder: None,
         defaults: ChannelDefaults {
             agent,
-            model: nessa_protocol::conversation::domain::ConversationModelId::new("test").unwrap(),
+            model: nessa_session_view::domain::ConversationModelId::new("test").unwrap(),
             mode,
         },
         notes: ChannelNotes::new("").unwrap(),
@@ -140,7 +140,7 @@ async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
         twin_of: None,
         made_for: None,
     };
-    use nessa_protocol::conversation::domain::ConversationApprovalMode::{Ask, Auto};
+    use nessa_session_view::domain::ConversationApprovalMode::{Ask, Auto};
     let auto = service
         .create_channel(owner.clone(), owner.owner(), "auto".into(), channel(Auto))
         .await

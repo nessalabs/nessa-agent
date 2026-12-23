@@ -38,7 +38,7 @@ use super::{
 use crate::application::{AgentToolSource, ConversationFuture};
 use crate::timer::clock;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 #[cfg(test)]
 use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
 use nessa_sdk::application::agent_execution::sessions::InvocationRecord;

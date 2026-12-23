@@ -8,11 +8,9 @@ use crate::{
     domain::{Conversation, ConversationDeletion},
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::{
-    agents::AgentId,
-    conversation::domain::{
-        ConversationApprovalMode, ConversationId, ConversationModelId, ConversationSummary,
-    },
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::domain::{
+    ConversationApprovalMode, ConversationModelId, ConversationSummary,
 };
 use nessa_sync::replication::{
     catalogue::{
@@ -20,6 +18,7 @@ use nessa_sync::replication::{
     },
     infrastructure::MemoryAuthorizer,
 };
+use nessa_types::agents::AgentId;
 use std::{
     path::{Path, PathBuf},
     process::Command,

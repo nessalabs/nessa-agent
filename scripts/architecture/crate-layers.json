@@ -137,7 +137,7 @@
     },
     "nessa-session-view": {
       "layer": "domain",
-      "only": ["nessa-conversation-core", "nessa-product-values"]
+      "only": ["nessa-auth-core", "nessa-conversation-core", "nessa-types"]
     },
     "nessa-shared-docs-core": {
       "layer": "domain"
@@ -224,7 +224,7 @@
     },
     "nessa-backup": {
       "layer": "use cases",
-      "beside": ["nessa-auth", "nessa-protocol"],
+      "beside": ["nessa-auth"],
       "whole": true
     },
     "nessa-browser-contracts": {
@@ -527,8 +527,7 @@
     "nessa-contract-work": "C",
     "nessa-conversation-stores": "V",
     "nessa-gateway-cloud": "cloud",
-    "nessa-session-records": "R",
-    "nessa-session-view": "C"
+    "nessa-session-records": "R"
   },
   "toRemove": [
     {
@@ -845,11 +844,6 @@
       "from": "nessa-projection",
       "to": "nessa-agent-engine",
       "piece": "S"
-    },
-    {
-      "from": "nessa-protocol",
-      "to": "nessa-conversation-core",
-      "piece": "C"
     },
     {
       "from": "nessa-session-store",

@@ -12,6 +12,7 @@ description = "Native device enrollment: one-time codes, the TLS listener, owner
 test-support = []
 
 [dependencies]
+nessa-session-view = { path = "../nessa-session-view" }
 nessa-routing-core = { path = "../nessa-routing-core" }
 nessa-https-archives = { path = "../nessa-https-archives" }
 nessa-auth = { path = "../nessa-auth" }

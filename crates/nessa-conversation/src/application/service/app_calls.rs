@@ -39,11 +39,8 @@ use crate::mcp_servers::domain::{
     admit_listed_call, known_app, listed_tool, AppCallAdmission, AppFacts, AppRefusal,
     ResourceTicketDigest, MAX_APP_RESULT_BYTES,
 };
+use nessa_conversation_core::ConversationId;
 use nessa_projection::bound_view;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::{
-    ConversationQuestionEntry, ConversationReviewEntry, ConversationView,
-};
 use nessa_sdk::domain::agent_execution::{
     executions::ExecutionId,
     prompts::{AppModelContext, McpAppSource},
@@ -53,6 +50,9 @@ use nessa_sdk::domain::agent_execution::{
 };
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use nessa_sdk::domain::mcp_apps::{UiCsp, UiPermissions, UiResourceUri};
+use nessa_session_view::view::{
+    ConversationQuestionEntry, ConversationReviewEntry, ConversationView,
+};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{fmt, sync::Arc};

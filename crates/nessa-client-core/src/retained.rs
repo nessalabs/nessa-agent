@@ -64,7 +64,6 @@ use crate::read_only_sync::infrastructure::gateway::{
 use nessa_auth::adapters::pairing::{relay_key, NativeIdentity};
 use nessa_auth::application::ports::Clock as WallClock;
 use nessa_protocol::clock::Clock as MonotonicClock;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::pairing::socket::NATIVE_CONNECTION_CAPACITY;
 use nessa_protocol::product::generated::{
     ArtifactReadParams, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES,
@@ -74,6 +73,7 @@ use nessa_protocol::product_contract::generated::{ConversationErrorCode, RecordR
 use nessa_protocol::product_contract::ConnectionOutcome;
 use nessa_protocol::relay::{host_port, RelayAddress, RelayRefusal, DIRECT_HEAD_START};
 use nessa_protocol::tunnel::{TunnelAddress, TunnelSecret};
+use nessa_session_view::domain::ConversationId;
 #[cfg(feature = "test-support")]
 use nessa_sync::replication::application::{RecordSource, ScopeAuthorizer};
 use nessa_sync::replication::infrastructure::session::SessionInterrupt;

@@ -23,12 +23,11 @@ use crate::application::{
     CataloguePageRequest, CatalogueValue, ConversationCatalogue, ConversationError, Reader,
 };
 use nessa_auth::domain::Owner;
-use nessa_protocol::conversation::catalogue_metadata::CatalogueMetadata;
-use nessa_protocol::conversation::catalogue_payload;
-use nessa_protocol::conversation::domain::{
-    conversation_catalogue_schema, conversation_catalogue_stream, ConversationId,
-};
-use nessa_protocol::conversation::read_scope::check_catalogue_scope_identity;
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::catalogue_metadata::CatalogueMetadata;
+use nessa_session_view::catalogue_payload;
+use nessa_session_view::domain::{conversation_catalogue_schema, conversation_catalogue_stream};
+use nessa_session_view::read_scope::check_catalogue_scope_identity;
 use nessa_sync::replication::catalogue::{
     validate_catalogue_pass, validate_manifest_request, CataloguePass, CatalogueSource,
     CatalogueSourceError, EntryKey, ManifestEntry, ManifestPage, ManifestRequest, ResolvedEntry,

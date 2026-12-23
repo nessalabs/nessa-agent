@@ -13,7 +13,7 @@ summary: The agent keeps its plan with the nessa-agents update_plan tool,
   person can remove the pill for the visit; it comes back when the agent
   updates the plan or the chat is opened again.
 sources:
-  - crates/nessa-protocol/src/conversation/plan.rs
+  - crates/nessa-session-view/src/plan.rs
   - crates/nessa-conversation/src/mcp_servers/plan_tool.rs
   - crates/nessa-conversation/src/application/service/plans.rs
   - crates/nessa-agent-engine/src/agent_execution/sessions/plans.rs
@@ -39,7 +39,7 @@ Agents are told, in Nessa's system prompt and the nessa-agents skill, to keep
 their plan with `update_plan` instead of a todo tool of their own. Each call
 gives the whole plan: every step with its status (pending, in_progress, done,
 failed or skipped) and, for a failed or skipped step, a one-line note. The
-tool checks the shape with `nessa_protocol::conversation::plan::checked` (at
+tool checks the shape with `nessa_session_view::plan::checked` (at
 most 64 steps, one line of at most 200 characters each) and the size with
 the session record's own bound (`PlanSteps::MAX_BYTES`, 16384 bytes of the
 encoded steps), and refuses anything else by name (`plan_too_long`,

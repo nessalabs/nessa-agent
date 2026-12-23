@@ -325,7 +325,7 @@ impl crate::application::OwnerPhoneReceiverAuthority for RefusedHolding {
             dyn std::future::Future<
                     Output = Result<
                         Option<ReceiverBinding>,
-                        nessa_protocol::conversation::read_scope::ReadRefusal,
+                        nessa_session_view::read_scope::ReadRefusal,
                     >,
                 > + Send
                 + 'a,
@@ -333,7 +333,7 @@ impl crate::application::OwnerPhoneReceiverAuthority for RefusedHolding {
     > {
         Box::pin(async move {
             if self.0 {
-                Err(nessa_protocol::conversation::read_scope::ReadRefusal::Unverifiable)
+                Err(nessa_session_view::read_scope::ReadRefusal::Unverifiable)
             } else {
                 Ok(None)
             }
@@ -343,7 +343,7 @@ impl crate::application::OwnerPhoneReceiverAuthority for RefusedHolding {
 #[tokio::test]
 async fn owner_phone_reader_factory_requires_actual_original_holding_without_owner_fallback() {
     use crate::application::AdmitOwnerPhoneReader;
-    use nessa_protocol::conversation::read_scope::ReadRefusal;
+    use nessa_session_view::read_scope::ReadRefusal;
     let f = fixture().await;
     let policy: Arc<dyn OwnerPhonePolicyEvaluator> =
         Arc::new(CedarOwnerPhonePolicyEvaluator::new().unwrap());
@@ -360,10 +360,9 @@ async fn owner_phone_reader_factory_requires_actual_original_holding_without_own
     assert_eq!(reader.receiver(), &f.receiver);
     use crate::application::AccessAction;
     use crate::domain::{Conversation, ConversationDeletion};
-    use nessa_protocol::{
-        agents::AgentId,
-        conversation::domain::{ConversationApprovalMode, ConversationId, ConversationModelId},
-    };
+    use nessa_conversation_core::ConversationId;
+    use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+    use nessa_types::agents::AgentId;
     let foreign = PrincipalId::new("foreign").unwrap();
     let otherorg = OrganizationId::new("foreign-org").unwrap();
     let target = |owner: PrincipalId, organization: OrganizationId| {
@@ -599,7 +598,7 @@ impl crate::application::ConversationAccessPolicyEvaluator for CountAccess {
 #[tokio::test]
 async fn owner_phone_person_subject_requires_current_linkage_before_shared_access() {
     use crate::application::{AccessAction, AdmitOwnerPhoneReader};
-    use nessa_protocol::conversation::read_scope::ReadRefusal;
+    use nessa_session_view::read_scope::ReadRefusal;
     use std::sync::atomic::{AtomicUsize, Ordering};
     let f = fixture().await;
     let purposes = FixedPurpose {
@@ -645,7 +644,7 @@ mod refusal_trace;
 #[tokio::test]
 async fn owner_phone_access_owner_availability_follows_canonical_classification() {
     use crate::application::AdmitOwnerPhoneReader;
-    use nessa_protocol::conversation::read_scope::ReadRefusal;
+    use nessa_session_view::read_scope::ReadRefusal;
     let f = fixture().await;
     let factory = AdmitOwnerPhoneReader {
         purposes: f.registry.as_ref(),

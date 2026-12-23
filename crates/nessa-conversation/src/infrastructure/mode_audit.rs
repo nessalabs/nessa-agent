@@ -222,8 +222,9 @@ mod tests {
     use super::*;
     use crate::application::ConversationModeRequestState;
     use nessa_auth::domain::{OrganizationId, PrincipalId};
-    use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
+    use nessa_conversation_core::ConversationId;
     use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
+    use nessa_session_view::domain::ConversationApprovalMode;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     struct TestClock(AtomicU64);
@@ -329,9 +330,9 @@ mod tests {
     #[tokio::test]
     async fn switch_evidence_survives_replay_and_rejects_a_conflicting_restored_record() {
         use crate::application::{ConversationAgentSwitchState, SwitchOrigin};
-        use nessa_protocol::agents::AgentId;
-        use nessa_protocol::conversation::domain::ConversationModelId;
         use nessa_protocol::product_contract::generated::ConversationErrorCode;
+        use nessa_session_view::domain::ConversationModelId;
+        use nessa_types::agents::AgentId;
 
         let root = tempfile::tempdir().unwrap();
         let dir = root.path().join("switch");

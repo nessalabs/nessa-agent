@@ -16,7 +16,7 @@
 //! gateway's to say, read when an agent asks, so a stale title can never be
 //! published here. A pane's place is said in words a person uses ("left",
 //! "top right") by [`WorkspaceWindow::places`], one rule for every reader.
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_types::app_identity::{AppViewId, ExtensionAppId};
 
 /// The most columns, and the most panes in one column, a window may publish:

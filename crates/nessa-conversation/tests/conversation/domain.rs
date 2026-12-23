@@ -1,16 +1,13 @@
-//! Who a deleted conversation answers, tested without storage, a runtime, or
-//! an agent. The summary rules are tested where they live, in
-//! `nessa-protocol/tests/conversation/summary.rs`.
 use super::{
     Conversation, ConversationDeletion, DeletionContradiction, ProviderSessionErasure,
     ProviderSessionLink,
 };
 use crate::domain::Creation;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 
 fn deletion(request: &str) -> ConversationDeletion {
     ConversationDeletion::new(
@@ -392,7 +389,7 @@ fn every_restored_tombstone_state_is_accepted_or_refused_by_the_rule() {
 
 #[test]
 fn a_record_created_past_the_latest_time_is_refused() {
-    use nessa_protocol::conversation::domain::LATEST_TIME_MS;
+    use nessa_session_view::domain::LATEST_TIME_MS;
     let created = |at: u64| {
         Creation::new(
             nessa_auth::domain::Owner::person(

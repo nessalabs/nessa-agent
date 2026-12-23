@@ -18,7 +18,7 @@ use nessa_auth::{
     application::owner_moves::OwnersSteady,
     domain::{AppNamespace, Owner},
 };
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::{
     application::agent_execution::sessions::{ArtifactId, ArtifactName, ArtifactSource},
     domain::common::value_objects::MediaType,

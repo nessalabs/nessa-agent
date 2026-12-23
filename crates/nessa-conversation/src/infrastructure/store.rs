@@ -53,26 +53,27 @@ use cached::CachedSql;
 use nessa_auth::domain::{
     AppNamespace, OrganizationId, Owner, OwnerRef, PrincipalId, MAX_IDENTIFIER_BYTES,
 };
+use nessa_conversation_core::ConversationId;
 use nessa_local_database::rusqlite::{
     params, Connection, Error, OptionalExtension, Row, TransactionBehavior,
 };
 use nessa_local_database::{rusqlite, OpenError, Schema};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    conversation_catalogue_schema, conversation_catalogue_stream, ConversationApprovalMode,
-    ConversationId, ConversationModelId, ConversationPreview, ConversationSummary,
-    ConversationTitle, LATEST_TIME_MS,
-};
-use nessa_protocol::conversation::view::{
-    OwnerAsk, OwnerDecision, OwnerDecisionOutcome, Settlement, MAX_DECISIONS_LISTED,
-};
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::domain::agent_execution::executions::ExecutionId;
 use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
+use nessa_session_view::domain::{
+    conversation_catalogue_schema, conversation_catalogue_stream, ConversationApprovalMode,
+    ConversationModelId, ConversationPreview, ConversationSummary, ConversationTitle,
+    LATEST_TIME_MS,
+};
+use nessa_session_view::view::{
+    OwnerAsk, OwnerDecision, OwnerDecisionOutcome, Settlement, MAX_DECISIONS_LISTED,
+};
 use nessa_sync::replication::catalogue::{
     validate_manifest_request, CataloguePass, EntryKey, ManifestRequest, MAX_CATALOGUE_ENTRIES,
 };
 use nessa_sync::replication::domain::{Id, Scope, MAX_ID_BYTES};
+use nessa_types::agents::AgentId;
 use nessa_types::app_identity::DEFAULT_APP_NAMESPACE;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -2005,9 +2006,9 @@ fn settler_for_outcome<'a>(
         | OwnerDecisionOutcome::Returned { settled_by, .. }
             if matches!(
                 settled_by,
-                nessa_protocol::conversation::view::DecisionActor::Chat
-                    | nessa_protocol::conversation::view::DecisionActor::Pill
-                    | nessa_protocol::conversation::view::DecisionActor::Voice
+                nessa_session_view::view::DecisionActor::Chat
+                    | nessa_session_view::view::DecisionActor::Pill
+                    | nessa_session_view::view::DecisionActor::Voice
             ) =>
         {
             settled_by_principal
@@ -4156,13 +4157,13 @@ mod tests {
     };
     use crate::domain::{Conversation, Creation};
     use nessa_auth::application::ports::Clock;
-    use nessa_protocol::agents::AgentId;
-    use nessa_protocol::conversation::domain::{
+    use nessa_session_view::domain::{
         ConversationApprovalMode, ConversationModelId, ConversationSummary,
     };
-    use nessa_protocol::conversation::view::{
+    use nessa_session_view::view::{
         AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, SettleKind, Settlement,
     };
+    use nessa_types::agents::AgentId;
 
     #[tokio::test]
     async fn explain_decision_publishes_catalogue_and_live_change_events() {
@@ -4262,7 +4263,7 @@ mod tests {
             asked_at_ms: now_ms.saturating_sub(500),
             shown_at_ms: Some(now_ms.saturating_sub(500)),
             call_pause_ended_at_ms: None,
-            kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+            kind: nessa_session_view::view::OwnerAskKind::Decision,
             screening_deadline_ms: None,
             stakes: None,
             why_you: None,
@@ -4457,7 +4458,7 @@ mod tests {
             asked_at_ms: LATEST_TIME_MS.saturating_sub(500),
             shown_at_ms: Some(LATEST_TIME_MS.saturating_sub(500)),
             call_pause_ended_at_ms: None,
-            kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+            kind: nessa_session_view::view::OwnerAskKind::Decision,
             screening_deadline_ms: None,
             stakes: None,
             why_you: None,

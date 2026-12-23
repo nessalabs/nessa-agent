@@ -33,12 +33,7 @@ use nessa_conversation_core::decision_helper::{
     MAX_WHY_YOU_BYTES,
 };
 use nessa_conversation_core::project_rules::{MAX_RULE_SOURCE_LABEL_BYTES, MAX_RULE_TEXT_BYTES};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
-use nessa_protocol::conversation::view::{
-    RaisedAccess, MAX_ASK_ASSUMPTIONS, MAX_ASK_CHOICES, MAX_ASK_DETAILS, MAX_ASK_JSON_BYTES,
-    MAX_ASK_LINE_BYTES, MAX_ASK_QUESTION_WORDS, MIN_ASK_CHOICES, RETURN_PREFIX,
-};
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::{
     commands::{
         CreationFailure, CreationStage, CreationStorage, MutationFailure, MutationOutcome,
@@ -50,7 +45,13 @@ use nessa_sdk::application::agent_execution::{
     },
 };
 use nessa_sdk::domain::agent_execution::{executions::Initiator, sessions::SessionId};
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_session_view::view::{
+    RaisedAccess, MAX_ASK_ASSUMPTIONS, MAX_ASK_CHOICES, MAX_ASK_DETAILS, MAX_ASK_JSON_BYTES,
+    MAX_ASK_LINE_BYTES, MAX_ASK_QUESTION_WORDS, MIN_ASK_CHOICES, RETURN_PREFIX,
+};
 use nessa_timer::clock::Instant;
+use nessa_types::agents::AgentId;
 use nessa_types::agents::ListedAgents;
 use serde::{Deserialize, Deserializer};
 use serde_json::{json, Value};
@@ -2808,7 +2809,7 @@ mod tests {
     #[test]
     fn the_five_browser_tools_are_listed() {
         let server = ConversationTools::new(std::sync::Arc::new(
-            nessa_protocol::agents::AgentRegistry::compiled(),
+            nessa_types::agents::AgentRegistry::compiled(),
         ));
         let tools = server.tools();
         let names: Vec<&str> = tools
@@ -2838,7 +2839,7 @@ mod tests {
     }
 
     use crate::application::Device;
-    use nessa_protocol::conversation::view::{
+    use nessa_session_view::view::{
         AskEffort, AskUndo, OwnerAsk, MAX_ASK_BACKGROUND_BYTES, MAX_ASK_CHOICE_DETAIL_BYTES,
         MAX_ASK_DETAIL_BYTES, MAX_ASK_LABEL_BYTES, MAX_ASK_STEPS, MAX_ASK_STEP_BYTES,
     };
@@ -2896,7 +2897,7 @@ mod tests {
     #[test]
     fn past_the_thread_limit_the_agent_is_told_to_wait_in_its_own_turn() {
         let server = ConversationTools::new(std::sync::Arc::new(
-            nessa_protocol::agents::AgentRegistry::compiled(),
+            nessa_types::agents::AgentRegistry::compiled(),
         ));
         let tools = server.tools();
         let description = |name: &str| {
@@ -2932,7 +2933,7 @@ mod tests {
     #[test]
     fn the_largest_directory_write_fits_one_built_in_message() {
         let tools = ConversationTools::new(std::sync::Arc::new(
-            nessa_protocol::agents::AgentRegistry::compiled(),
+            nessa_types::agents::AgentRegistry::compiled(),
         ))
         .tools();
         let write = tools
@@ -3214,7 +3215,7 @@ mod tests {
             }
         }
         for tool in ConversationTools::new(std::sync::Arc::new(
-            nessa_protocol::agents::AgentRegistry::compiled(),
+            nessa_types::agents::AgentRegistry::compiled(),
         ))
         .tools()
         {
@@ -3371,9 +3372,7 @@ mod tests {
 
     #[test]
     fn spec_dset_008_an_ask_lists_up_to_four_assumptions_with_their_basis() {
-        use nessa_protocol::conversation::view::{
-            AskAssumption, AssumptionBasis, MAX_ASK_ASSUMPTIONS,
-        };
+        use nessa_session_view::view::{AskAssumption, AssumptionBasis, MAX_ASK_ASSUMPTIONS};
         let ask = |assumptions: serde_json::Value| {
             let input = json!({
                 "question": "Which cap?",
@@ -3483,7 +3482,7 @@ mod tests {
         assert_eq!(kept.choices[0].effort, Some(AskEffort::Small));
         assert_eq!(
             kept.auto_pick,
-            Some(nessa_protocol::conversation::view::AutoPick::Allowed)
+            Some(nessa_session_view::view::AutoPick::Allowed)
         );
 
         let plain = ask(json!({}), json!({})).unwrap();
@@ -3492,7 +3491,7 @@ mod tests {
             ask(json!({"autoPick": "never"}), json!({"undo": "easy"}))
                 .unwrap()
                 .auto_pick,
-            Some(nessa_protocol::conversation::view::AutoPick::Never)
+            Some(nessa_session_view::view::AutoPick::Never)
         );
 
         for undo in [json!({}), json!({"undo": "costly"}), json!({"undo": "no"})] {
@@ -3591,7 +3590,7 @@ mod tests {
     #[test]
     fn tool_schemas_and_parsing_expose_no_source_authority_or_permission_bypass() {
         let tools = ConversationTools::new(std::sync::Arc::new(
-            nessa_protocol::agents::AgentRegistry::compiled(),
+            nessa_types::agents::AgentRegistry::compiled(),
         ))
         .tools();
         assert_eq!(
@@ -4021,7 +4020,7 @@ mod tests {
     #[tokio::test]
     async fn calls_before_service_attachment_fail_honestly() {
         let server = ConversationTools::new(std::sync::Arc::new(
-            nessa_protocol::agents::AgentRegistry::compiled(),
+            nessa_types::agents::AgentRegistry::compiled(),
         ));
         let (_, stop) = watch::channel(false);
         let value = server

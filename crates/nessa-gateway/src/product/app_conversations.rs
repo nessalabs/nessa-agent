@@ -31,8 +31,8 @@ use crate::conversation::domain::{
 use crate::installed_apps::application::{
     AppActivity, AppActor, AppConversations, AppProjects, AppsCaller, ConversationsUnavailable,
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 
 pub(super) struct ServiceAppConversations {
     pub(super) service: Arc<ConversationService>,

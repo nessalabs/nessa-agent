@@ -1,5 +1,5 @@
 use super::*;
-use crate::conversation::domain::LATEST_TIME_MS;
+use crate::domain::LATEST_TIME_MS;
 use serde_json::{json, Value};
 
 const ENTRY: &str = "00000000-0000-0000-0000-000000000001";

@@ -22,19 +22,19 @@ use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId, ResourceId};
 use nessa_projection::{
     bound_view, question_entry, review_entry, Projection, MAX_LISTED_REVIEWS, MAX_VIEW_BYTES,
 };
-use nessa_protocol::agents::AgentId;
 use nessa_protocol::clock::Clock as UptimeClock;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
-use nessa_protocol::conversation::view::{
+use nessa_protocol::product::generated::AgentsListResult;
+use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES};
+use nessa_sdk::application::agent_execution::permissions::ActionContext;
+use nessa_sdk::domain::agent_execution::questions::MAX_OPEN_QUESTIONS;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::view::{
     ConversationCapabilities, ConversationMessage, ConversationMessageStatus,
     ConversationModelChangeStatus, ConversationModelChangeView, ConversationReviewKind,
     ConversationRuntime, ConversationSelectionView, ConversationUsageLimit,
     ConversationUsageLimitProvider, ConversationUsageLimitRecovery,
 };
-use nessa_protocol::product::generated::AgentsListResult;
-use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES};
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::domain::agent_execution::questions::MAX_OPEN_QUESTIONS;
+use nessa_types::agents::AgentId;
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -444,7 +444,7 @@ fn limit_message(execution_id: &str) -> ConversationMessage {
         turn_facts: None,
         budget_exhausted: None,
         usage_limit: Some(ConversationUsageLimit {
-            provider: ConversationUsageLimitProvider(nessa_protocol::agents::AgentId::CLAUDE),
+            provider: ConversationUsageLimitProvider(nessa_types::agents::AgentId::CLAUDE),
             recovery: ConversationUsageLimitRecovery::TimedReset,
             resets_at_ms: Some(1_700_000_000_000),
             auto_resuming: None,

@@ -19,6 +19,7 @@ nessa-client-core = { path = "../nessa-client-core", default-features = false, f
 nessa-sync.workspace = true
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-protocol = { path = "../nessa-protocol" }
+nessa-session-view = { path = "../nessa-session-view" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 base64 = "0.22"
 futures-util = "0.3"

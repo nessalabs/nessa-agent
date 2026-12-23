@@ -17,6 +17,7 @@ test-support = [
 ]
 
 [dependencies]
+nessa-session-view = { path = "../nessa-session-view" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-https-archives = { path = "../nessa-https-archives" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }

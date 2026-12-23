@@ -5,13 +5,6 @@ use crate::read_only_sync::application::{
     GatewayAttempt, GatewayError, GatewayOutcome, SubscriptionRefusal,
 };
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
-use nessa_protocol::conversation::{
-    domain::ConversationId,
-    read_scope::{
-        check_catalogue_scope_identity, check_granted_catalogue_scope, validate_catalogue_selector,
-        validate_record_selector, CatalogueReadScope, ReceiverReadScope,
-    },
-};
 use nessa_protocol::product::generated::{
     product_method, CatalogueManifestRequest, ConversationCatalogueHeadParams,
     ConversationCatalogueHeadResult, ConversationCatalogueManifestParams,
@@ -25,6 +18,11 @@ use nessa_protocol::product_contract::generated::{
     CatalogueReadErrorCode, ConversationErrorCode, RecordReadErrorCode,
 };
 use nessa_sdk::infrastructure::session_storage::physical_record_schema;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::read_scope::{
+    check_catalogue_scope_identity, check_granted_catalogue_scope, validate_catalogue_selector,
+    validate_record_selector, CatalogueReadScope, ReceiverReadScope,
+};
 use nessa_sync::replication::{
     application::{Access, RecordSource, ScopeAuthorizer, SourceError},
     catalogue::{

@@ -15,10 +15,6 @@ use nessa_auth::adapters::pairing::{
 use nessa_auth::application::ports::Clock as WallClock;
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
 use nessa_protocol::clock::Clock;
-use nessa_protocol::conversation::domain::{
-    conversation_catalogue_schema, conversation_catalogue_stream, ConversationId,
-};
-use nessa_protocol::conversation::read_scope::check_catalogue_scope_identity;
 use nessa_protocol::pairing::{
     encode_frame,
     wire::{
@@ -39,6 +35,9 @@ use nessa_protocol::product_contract::generated::{
 };
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage, RequestFrame, ResponseFrame};
 use nessa_sdk::domain::agent_execution::executions::ExecutionId;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{conversation_catalogue_schema, conversation_catalogue_stream};
+use nessa_session_view::read_scope::check_catalogue_scope_identity;
 use nessa_sync::replication::application::{Access, ScopeAuthorizer};
 use nessa_sync::replication::catalogue::{
     CataloguePass, CatalogueSource, CatalogueSourceError, EntryKey, ManifestEntry, ManifestRequest,

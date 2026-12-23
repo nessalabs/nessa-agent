@@ -14,7 +14,6 @@ use nessa_attachments::application::{
 use nessa_attachments::domain::{Attachment, MediaType};
 use nessa_attachments::entrypoint::socket::{PieceError, PieceOutcome, MAX_PIECE_BYTES};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
     ArtifactReadParams, ArtifactReadResult, AttachmentBeginParams, AttachmentBeginResult,
     AttachmentWriteParams, AttachmentWriteResult,
@@ -22,6 +21,7 @@ use nessa_protocol::product::generated::{
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use nessa_session_view::domain::ConversationId;
 
 pub(super) async fn dispatch(
     state: &ProductRouteState,

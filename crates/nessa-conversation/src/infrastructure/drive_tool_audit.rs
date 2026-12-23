@@ -69,7 +69,7 @@ impl DriveToolAudit for DurableDriveToolAudit {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_conversation_core::ConversationId;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     struct TestClock(AtomicU64);

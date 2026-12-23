@@ -13,16 +13,14 @@ use crate::infrastructure::{
     record_scope_from_identity,
 };
 use crate::timer::clock;
+use nessa_conversation_core::ConversationId;
 use nessa_local_storage::read_workers::{ReadWorkerError, ReadWorkers};
-use nessa_protocol::conversation::{
-    domain::ConversationId,
-    read_scope::{ReadRefusal, ReceiverReadScope},
-};
 #[cfg(test)]
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use nessa_sdk::infrastructure::session_storage::{
     NessaRecordSource, RecordStorage, RecordStreamIdentity,
 };
+use nessa_session_view::read_scope::{ReadRefusal, ReceiverReadScope};
 use nessa_sync::replication::domain::{Id, Scope};
 use std::sync::{
     atomic::{AtomicBool, Ordering},

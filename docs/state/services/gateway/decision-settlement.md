@@ -25,8 +25,8 @@ sources:
   - crates/nessa-conversation/src/infrastructure/access_policy/cedar/ownership.cedar
   - crates/nessa-conversation/src/infrastructure/access_policy/cedar/decisions.cedar
   - crates/nessa-conversation/src/infrastructure/store.rs
-  - crates/nessa-protocol/src/conversation/domain/conversation_summary.rs
-  - crates/nessa-protocol/src/conversation/view.rs
+  - crates/nessa-session-view/src/domain/conversation_summary.rs
+  - crates/nessa-session-view/src/view.rs
   - design/features/agents/decision-settlement.md
   - design/features/agents/decision-helper.md
 sourceRevision: "70831383453c5c2f25594bd2e0dbb9f3bb992f4e"

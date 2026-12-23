@@ -11,11 +11,11 @@ use nessa_auth::{
     },
     domain::{Action, Resource},
 };
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::{
     application::agent_execution::commands::{CreationStorage, MutationFailure, MutationOutcome},
     domain::agent_execution::executions::Initiation,
 };
+use nessa_session_view::domain::ConversationId;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
 

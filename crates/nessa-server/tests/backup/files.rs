@@ -32,10 +32,9 @@ use nessa_backup::infrastructure::{
     jsonl_cut, path_sensitivity, DirectoryPublisher, DirectoryQuarantine,
     DirectoryVerificationSource, FileDeletionLog, FileRestoreAudit,
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 
 #[test]
 fn an_unreadable_jsonl_line_is_named_and_the_rest_are_kept() {

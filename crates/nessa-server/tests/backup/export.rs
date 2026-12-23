@@ -130,7 +130,7 @@ async fn a_read_and_a_send_finish_while_the_export_is_still_reading() {
     use std::time::Duration;
 
     use nessa_auth::domain::{OrganizationId, PrincipalId};
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_session_view::domain::ConversationId;
 
     use crate::composition::backup::ConversationAdmission;
     use crate::conversation::application::ConversationCaller;

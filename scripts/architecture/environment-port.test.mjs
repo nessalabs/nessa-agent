@@ -73,7 +73,7 @@ test("a surface that names the port is refused", () => {
       1,
     )
     assert.equal(
-      environmentPortViolations("crates/nessa-protocol/src/conversation/view.rs", source)
+      environmentPortViolations("crates/nessa-session-view/src/view.rs", source)
         .length,
       1,
     )

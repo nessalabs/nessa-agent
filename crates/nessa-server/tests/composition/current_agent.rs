@@ -47,7 +47,6 @@ use nessa_gateway::agents::application::{
     AdmittedRuntime, CandidateRefusal, CapturedEnvironment, FileIdentity, HostRuntimes,
     RuntimeCommandRefusal,
 };
-use nessa_protocol::conversation::{domain::ConversationId, view::ConversationLifecyclePhase};
 use nessa_sdk::{
     application::agent_execution::providers::{
         ExecutableUseError, ExecutableUseSnapshot, UserImageFuture, UserImageSource,
@@ -55,6 +54,8 @@ use nessa_sdk::{
     domain::agent_execution::prompts::ImageReference,
     infrastructure::session_storage::InMemoryStorage,
 };
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::view::ConversationLifecyclePhase;
 use nessa_types::agents::runtimes::{AgentRuntimeStatus, RuntimeRefusal, RuntimeState};
 use std::os::unix::fs::PermissionsExt;
 

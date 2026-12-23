@@ -13,7 +13,6 @@ use crate::read_only_sync::domain::{
 };
 use crate::read_only_sync::infrastructure::cache::ReadOnlyCache;
 use nessa_auth::application::ports::Clock;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::relay::RelayFrame;
 use nessa_sdk::application::agent_execution::{
     providers::ProviderIdentity,
@@ -26,6 +25,7 @@ use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use nessa_sdk::infrastructure::session_storage::{
     RecordStorage, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
 };
+use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::application::{Access, RecordSource, ScopeAuthorizer, SourceError};
 use nessa_sync::replication::domain::{Id, Limits, Page, PageRequest, Record, Scope};
 use nessa_sync::replication::infrastructure::MAX_PAGE_PAYLOAD;

@@ -1268,7 +1268,7 @@ over nessa-server's own `config.json` lock (`composition/pool_settings.rs`,
 call. A change to the gateway's routes or composition no longer rebuilds the
 conversation code. The conversation's summary,
 the bounded view and its projection, catalogue metadata and the read-scope checks
-are the read model in `crates/nessa-protocol/src/conversation/`, which a device
+are the read model in `crates/nessa-session-view/src/`, which a device
 reads with too; the projection's tests drive the service and stay in
 `tests/conversation/projection.rs`. A conversation reopens on its committed agent unless the selection owner authorizes a pending handoff after audit, so
 `composition/agent.rs` builds fixed providers for configured bundled agents.
@@ -2726,7 +2726,7 @@ record store it gives the enrollment client, a purge before the record goes. The
 SQLite adapter under `infrastructure/cache/` retains catalogue values, SDK
 checkpoints, pending physical records and their atomic progress. Offline
 transcript views use the shared bounded passive projection,
-`nessa_protocol::conversation::projection`; `infrastructure/cache/purge.rs` deletes a receiver's rows with the
+`nessa_session_view::projection`; `infrastructure/cache/purge.rs` deletes a receiver's rows with the
 receipt that fences it. Cache/command evidence lives under
 `crates/nessa-client-core/tests/read_only_sync/infrastructure/`; the [example design](design/read-only-sync-example.md)
 names ordering and resource evidence. Real paired-credential client/gateway
@@ -2827,7 +2827,7 @@ Tauri merges the declared `src-tauri/Info.plist` and signs with
 `AgentError::authentication_required` reads the explicit adapter-owned refusal;
 the ACP worker translates its protocol’s reserved authentication code into that
 variant. Generic provider errors keep their numeric code and diagnostic.
-`crates/nessa-protocol/src/conversation/projection.rs` publishes it through one
+`crates/nessa-projection/src/projection.rs` publishes it through one
 `authentication_refusal` owner: a retained provider report owns dispatched
 outcomes; without a report, the primary typed terminal startup cause survives
 queue audit/storage wrappers. Independent failure notices remain separate. SDK
@@ -2835,7 +2835,7 @@ new/resume contracts and public Agent queue/storage restoration live in
 `crates/nessa-acp/tests/acp/contracts/{codex,agents}.rs` and
 `crates/nessa-agent-engine/tests/application/agent_execution/agents/initialization.rs`.
 Live/restored projection regressions live in
-`crates/nessa-protocol/tests/conversation/projection.rs`. The desktop
+`crates/nessa-conversation/tests/conversation/projection.rs`. The desktop
 maps the refused execution identity and latest published input across dispatched
 and pending inputs, then draws
 the shared `src/provider-authentication/ui/provider-sign-in.tsx` (on the

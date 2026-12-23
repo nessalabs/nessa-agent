@@ -21,16 +21,10 @@ use nessa_auth::{
     application::{app_credential::AppReach, owner_moves::OwnersSteady},
     domain::{Owner, PrincipalId},
 };
+use nessa_conversation_core::ConversationId;
 use nessa_docs::application::{NewText, Save};
 use nessa_docs_core::edits::{locate, EditRefusal, TextEdit};
 use nessa_projection::projection::MAX_VIEW_ARTIFACTS;
-use nessa_protocol::conversation::{
-    domain::ConversationId,
-    view::{
-        ConversationArtifact, ConversationArtifactActor, ConversationArtifactActorKind,
-        ConversationArtifactSource, ConversationArtifactSourceKind, ConversationView,
-    },
-};
 use nessa_sdk::application::agent_execution::{
     commands::CreationFailure,
     permissions::ActionContext,
@@ -41,6 +35,10 @@ use nessa_sdk::application::agent_execution::{
 };
 use nessa_sdk::domain::agent_execution::prompts::{ArtifactAsk, ArtifactShown};
 use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_session_view::view::{
+    ConversationArtifact, ConversationArtifactActor, ConversationArtifactActorKind,
+    ConversationArtifactSource, ConversationArtifactSourceKind, ConversationView,
+};
 use nessa_types::app_identity::ExtensionAppId;
 use sha2::Digest;
 use std::sync::Arc;

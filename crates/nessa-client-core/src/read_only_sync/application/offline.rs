@@ -1,7 +1,7 @@
 //! Offline reads return retained evidence without a credential or source port.
 use super::{CacheError, CachedCataloguePage, CachedProgress};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::ConversationView;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::view::ConversationView;
 use nessa_sync::replication::{catalogue::EntryKey, domain::Id};
 use uuid::Uuid;
 

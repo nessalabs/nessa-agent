@@ -24,10 +24,9 @@ use nessa_backup::application::{
 use nessa_backup::domain::{CredentialKind, DeletionFence, DeletionLog, Fingerprint, GrantRole};
 use nessa_backup::infrastructure::read_credentials;
 use nessa_backup::infrastructure::{DirectoryPublisher, FileDeletionLog};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 
 #[tokio::test]
 async fn revoked_grants_of_every_role_are_inventoried() {

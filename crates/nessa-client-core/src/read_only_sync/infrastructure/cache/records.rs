@@ -12,12 +12,12 @@ use nessa_local_database::{
     OpenError, Schema,
 };
 use nessa_projection::{earlier_turns, retained_activity, retained_view, NoMcpToolUis};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::{ConversationBound, ConversationEarlier};
 use nessa_sdk::application::agent_execution::sessions::{CommittedStatus, StorageError};
 use nessa_sdk::infrastructure::session_storage::{
     TranscriptError, TranscriptFold, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
 };
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::view::{ConversationBound, ConversationEarlier};
 use nessa_sync::replication::{
     application::{ReplicaStore, StoreError},
     domain::{Checkpoint, CommitPlan, Id, Scope},

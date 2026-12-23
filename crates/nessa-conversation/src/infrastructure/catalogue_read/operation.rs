@@ -8,9 +8,9 @@ use crate::{
     infrastructure::{CatalogueWorkerError, NessaCatalogueSource},
 };
 #[cfg(test)]
-use nessa_protocol::conversation::domain::conversation_catalogue_schema;
-use nessa_protocol::conversation::read_scope::ReadRefusal;
-use nessa_protocol::conversation::read_scope::{
+use nessa_session_view::domain::conversation_catalogue_schema;
+use nessa_session_view::read_scope::ReadRefusal;
+use nessa_session_view::read_scope::{
     check_catalogue_scope_identity, passive_read_selector, validate_catalogue_selector,
     CatalogueReadScope,
 };
@@ -145,8 +145,9 @@ mod tests {
         ConversationFuture,
     };
     use nessa_auth::domain::{OrganizationId, PrincipalId};
-    use nessa_protocol::conversation::domain::{conversation_catalogue_stream, ConversationId};
-    use nessa_protocol::conversation::read_scope::ReadRefusal;
+    use nessa_conversation_core::ConversationId;
+    use nessa_session_view::domain::conversation_catalogue_stream;
+    use nessa_session_view::read_scope::ReadRefusal;
     use nessa_sync::replication::{
         catalogue::{CataloguePass, ManifestRequest},
         domain::Scope,
