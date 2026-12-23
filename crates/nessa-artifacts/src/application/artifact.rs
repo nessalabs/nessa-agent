@@ -1,11 +1,11 @@
 use crate::domain::Place;
-use nessa_auth::domain::{AppNamespace, Owner};
-use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_domain::common::value_objects::MediaType;
+use nessa_agent_engine::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource, PublishedFile},
 };
-use nessa_sdk::domain::common::value_objects::MediaType;
+use nessa_auth::domain::{AppNamespace, Owner};
+use nessa_conversation_core::ConversationId;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ArtifactOwner {

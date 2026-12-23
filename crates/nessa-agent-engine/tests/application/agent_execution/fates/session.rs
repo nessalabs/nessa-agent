@@ -272,7 +272,7 @@ impl Turn {
         format!("{}resumed{}", self.root, u8::from(dispatched(&self.record)))
     }
 
-    fn as_todays_code_reads_it(&self) -> InvocationRecord {
+    fn as_a_saved_record(&self) -> InvocationRecord {
         let mut record = self.record.clone();
         if self.live && !self.ended() && record.result.is_none() {
             record.result = Some(Ok(ExecutionOutcome::Completed));
@@ -288,6 +288,20 @@ impl Turn {
         }
         record
     }
+}
+
+pub(super) fn finished_without_running() -> InvocationRecord {
+    let id = ExecutionId::new("impossible").unwrap();
+    let mut record = record(id, "do it".into(), Mode::Queued);
+    record.result = Some(Ok(ExecutionOutcome::Completed));
+    assert!(append(
+        &mut record,
+        InvocationStage::Cancelled,
+        SchedulingCause::Interrupted,
+        None
+    ));
+    assert!(!accepted_by_the_domain(&record));
+    record
 }
 
 impl Session {
@@ -330,11 +344,7 @@ impl Session {
     }
 
     fn owed_today(&self) -> Vec<ExecutionId> {
-        let history: Vec<_> = self
-            .turns
-            .iter()
-            .map(Turn::as_todays_code_reads_it)
-            .collect();
+        let history: Vec<_> = self.turns.iter().map(Turn::as_a_saved_record).collect();
         owed_turn_ids(&history)
     }
 

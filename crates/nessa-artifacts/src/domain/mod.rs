@@ -21,4 +21,4 @@ pub use place::{FolderId, Place, ProjectId};
 pub const MAX_RECEIPTS: u64 = 4096;
 
 const _: () =
-    assert!(MAX_VERSIONS == nessa_sdk::domain::agent_execution::prompts::ArtifactId::MAX_VERSIONS);
+    assert!(MAX_VERSIONS == nessa_agent_domain::agent_execution::prompts::ArtifactId::MAX_VERSIONS);

@@ -1,3 +1,8 @@
+use nessa_agent_domain::{agent_execution::leases::LeaseId, common::value_objects::MediaType};
+use nessa_agent_engine::agent_execution::{
+    permissions::ActionContext,
+    sessions::{ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource},
+};
 use nessa_artifacts::{
     application::{
         ArtifactBytes, ArtifactOwner, ArtifactRecords, ArtifactStore, ArtifactStoreError,
@@ -14,11 +19,6 @@ use nessa_artifacts::{
 };
 use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::{
-    permissions::ActionContext,
-    sessions::{ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource},
-};
-use nessa_sdk::domain::{agent_execution::leases::LeaseId, common::value_objects::MediaType};
 use nessa_sql::{BlockingDatabase, Epoch, PoolOptions, PostgresTarget, SqlStore};
 use std::sync::{
     atomic::{AtomicU32, Ordering},

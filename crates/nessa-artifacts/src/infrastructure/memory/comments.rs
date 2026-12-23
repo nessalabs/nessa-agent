@@ -6,10 +6,9 @@ use crate::domain::{
     admit_change, ArtifactCommentLimits, CommentChange, CommentId, CommentRefusal, CommentReply,
     CommentThread, Refusal,
 };
+use nessa_agent_domain::common::value_objects::Sha256Digest;
+use nessa_agent_engine::agent_execution::sessions::ArtifactId;
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::{
-    application::agent_execution::sessions::ArtifactId, domain::common::value_objects::Sha256Digest,
-};
 use std::collections::HashMap;
 
 #[derive(Clone)]
