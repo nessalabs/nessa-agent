@@ -9,7 +9,9 @@ description = "The Nessa gateway's request path: sockets, product routes, admiss
 [features]
 # Lets nessa-server's tests use the gateway fixtures these tests use.
 test-support = [
+    "dep:nessa-conversation-stores",
     "nessa-conversation/test-support",
+    "nessa-conversation-stores/test-support",
     "nessa-device-pairing/test-support",
 ]
 # Terminals (docs/design/terminals.md). The serving process supervises
@@ -51,6 +53,7 @@ nessa-aws-setup = { path = "../nessa-aws-setup" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-compute = { path = "../nessa-compute" }
 nessa-conversation = { path = "../nessa-conversation" }
+nessa-conversation-stores = { path = "../nessa-conversation-stores", optional = true }
 nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-copies = { path = "../nessa-copies" }
 nessa-changes = { path = "../nessa-changes" }
@@ -124,7 +127,7 @@ hex = "0.4"
 # A resolved Windows path without the `\\?\` prefix, so a channel's folder is
 # kept, shown and handed to an agent as the person knows it.
 dunce = "1"
-# The tool policy's evaluator (conversation/infrastructure/tool_policy/cedar),
+# The tool policy's evaluator (nessa-conversation-stores, infrastructure/tool_policy/cedar),
 # the same pinned build nessa-auth and nessa-backup embed.
 cedar-policy = { version = "=4.12.0", default-features = false }
 # Keying each MCP server's configuration digest with a per-process secret,
@@ -182,6 +185,7 @@ nessa-compute = { path = "../nessa-compute", features = ["contract-tests"] }
 nessa-policy-table = { path = "../nessa-policy-table" }
 # The conversation fixtures the gateway's own tests build conversations with.
 nessa-conversation = { path = "../nessa-conversation", features = ["contract-tests", "test-support"] }
+nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 # Ephemeral isolated TLS recipients use real platform verification with a
 # fresh CA and short-lived server-auth leaf, including on macOS.
 rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "ring"] }

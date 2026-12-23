@@ -100,7 +100,7 @@ Sources, each quoted where a rule below rests on it:
   refusal and owed comments in
   `crates/nessa-artifacts/tests/artifacts/`.
 - [x] `policy-table` ARTIFACT-010 rows and a `share.comment` mutant in
-  `crates/nessa-conversation/tests/conversation/shares_policy.rs`.
+  `crates/nessa-conversation-stores/tests/conversation/shares_policy.rs`.
 - [x] `eval` ARTIFACT-001 and ARTIFACT-008 (unpublish-takes-only-its-artifact)
   run now; the other stories in `verification/eval/desktop/stories/` report
   "not reached" until their phase.
@@ -161,8 +161,8 @@ Sources, each quoted where a rule below rests on it:
   `crates/nessa-agent-engine/tests/application/agent_execution/sessions/manager.rs`,
   `crates/nessa-conversation/tests/conversation/publish_file.rs`,
   `crates/nessa-acp/tests/acp/executions/prompt_content.rs`,
-  `crates/nessa-conversation/tests/conversation/shares_policy.rs`,
-  `crates/nessa-conversation/tests/conversation/owner_phone_policy.rs`,
+  `crates/nessa-conversation-stores/tests/conversation/shares_policy.rs`,
+  `crates/nessa-conversation-stores/tests/conversation/owner_phone_policy.rs`,
   `packages/nessa-client/src/protocol/conversation-validate.test.ts`,
   `src/desktop/workspace/adapters/gateway/outputs-gateway.test.ts`.
 - A comment share holder's reach (ARTIFACT-009, ARTIFACT-010) is the policy

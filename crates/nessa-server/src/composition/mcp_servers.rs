@@ -21,7 +21,6 @@
 use super::agent::{agent_search_path, AgentsConfig};
 use super::runtime_config::{RuntimeConfig, MAX_CONFIG_BYTES};
 use crate::conversation::application::{AppCallPolicyEvaluator, DroppedContexts, McpAppAudit};
-use crate::conversation::infrastructure::CedarAppCallPolicyEvaluator;
 use crate::core::RunError;
 use crate::mcp_servers::{
     application::{BuiltInServer, McpServerSettings, TeamSession, Unfinished},
@@ -35,6 +34,7 @@ use crate::mcp_servers::{
 };
 use crate::product::mcp_servers::list_fits;
 use crate::timer::clock;
+use nessa_conversation_stores::infrastructure::CedarAppCallPolicyEvaluator;
 use nessa_deployment::SlotId;
 use nessa_mcp_authorization::application::AuthorizationOwner;
 use nessa_mcp_authorization::infrastructure::{
@@ -132,11 +132,13 @@ impl McpComposition {
         self.context_drop_recorder = Some(AuditRecorder {
             what: "context drops",
             stop,
-            task: tokio::spawn(crate::conversation::infrastructure::audit_context_drops(
-                drops, audit, stopping,
-            )),
+            task: tokio::spawn(
+                nessa_conversation_stores::infrastructure::audit_context_drops(
+                    drops, audit, stopping,
+                ),
+            ),
         });
-        Arc::new(dropped)
+        Arc::new(nessa_conversation_stores::infrastructure::ContextDropReports(dropped))
     }
 }
 

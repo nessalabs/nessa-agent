@@ -25,7 +25,7 @@ sources:
   - crates/nessa-conversation/src/application/service/resumption.rs
   - crates/nessa-conversation/src/application/service/scheduled_messages.rs
   - crates/nessa-conversation/src/domain/scheduled_message.rs
-  - crates/nessa-conversation/src/infrastructure/schema.sql
+  - crates/nessa-conversation-stores/src/infrastructure/schema.sql
   - crates/nessa-server/src/composition/current_agent.rs
 sourceRevision: "cf177f7e809decf513ef09754bfcb1931671c3d2"
 diagramLinks: {}

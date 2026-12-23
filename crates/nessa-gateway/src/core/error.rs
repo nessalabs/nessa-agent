@@ -497,10 +497,10 @@ impl From<io::Error> for RunError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(unix)]
-    use crate::conversation::infrastructure::LocalConversationStore;
     use crate::core::ShutdownReport;
     use crate::env::{EnvironmentError, HOST};
+    #[cfg(unix)]
+    use nessa_conversation_stores::infrastructure::LocalConversationStore;
 
     #[test]
     fn an_unconfirmed_shutdown_says_which_kind_it_was() {
@@ -532,7 +532,7 @@ mod tests {
         };
         // Refused, and never rewritten: the file is whatever it was.
         assert_eq!(std::fs::read(&path).ok(), before);
-        let crate::conversation::infrastructure::ConversationStoreOpenError::Metadata(cause) =
+        let nessa_conversation_stores::infrastructure::ConversationStoreOpenError::Metadata(cause) =
             cause
         else {
             panic!("expected metadata refusal");
@@ -611,7 +611,7 @@ mod tests {
         else {
             panic!("the store opened");
         };
-        let crate::conversation::infrastructure::ConversationStoreOpenError::Metadata(cause) =
+        let nessa_conversation_stores::infrastructure::ConversationStoreOpenError::Metadata(cause) =
             cause
         else {
             panic!("expected metadata refusal");
@@ -632,7 +632,7 @@ mod tests {
         nessa_local_storage::create_directory(&metadata_root).unwrap();
         let metadata = metadata_root.join("metadata.sqlite3");
         let grants = directory.path().join("absent/grants.sqlite3");
-        let Err(crate::conversation::infrastructure::ConversationStoreOpenError::Grants {
+        let Err(nessa_conversation_stores::infrastructure::ConversationStoreOpenError::Grants {
             path,
             cause,
         }) = LocalConversationStore::open_with_grants(&metadata, &grants)

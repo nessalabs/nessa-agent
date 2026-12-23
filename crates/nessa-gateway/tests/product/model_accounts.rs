@@ -6,11 +6,11 @@ use super::ModelAccountRoutes;
 use crate::conversation::application::model_accounts::{
     ModelAccountApplied, ModelAccountChange, ModelAccountStore, ModelAccounts,
 };
-use crate::conversation::infrastructure::agent_profiles::{TeamProfileStore, SCHEMA};
 use nessa_agent_launch::spec::EgressProvider;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::MembershipRole;
 use nessa_auth::domain::OrganizationId;
+use nessa_conversation_stores::infrastructure::agent_profiles::{TeamProfileStore, SCHEMA};
 use nessa_deployment::application::Revision;
 use nessa_deployment::Epoch;
 use nessa_mcp_authorization::application::team_connectors::TeamStoreError;

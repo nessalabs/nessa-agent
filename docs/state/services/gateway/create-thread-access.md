@@ -15,7 +15,7 @@ sources:
   - docs/state/tla/services/gateway/CreateThreadAccess.tla
   - crates/nessa-conversation/src/application/service/agent_tools.rs
   - crates/nessa-conversation/src/application/service/owned_threads.rs
-  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/ownership.cedar
+  - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/ownership.cedar
 model:
   spec: tla/services/gateway/CreateThreadAccess.tla
   config: tla/services/gateway/CreateThreadAccess.cfg

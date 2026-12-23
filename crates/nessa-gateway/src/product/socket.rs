@@ -4811,7 +4811,7 @@ mod tests {
         ShareGrantReceipt, ShareGrants,
     };
     use crate::conversation::domain::{Capabilities, Conversation, ToolPolicy};
-    use crate::conversation::infrastructure::{
+    use nessa_conversation_stores::infrastructure::{
         LocalConversationStore, MonotonicReviewNoticeClock, NessaRecordReadSource,
     };
 
@@ -5204,7 +5204,7 @@ mod tests {
         nessa_local_storage::create_directory(&private).unwrap();
         let clock = Arc::new(FixedClock);
         let board = Arc::new(
-            crate::conversation::infrastructure::PermissionMemory::open(
+            nessa_conversation_stores::infrastructure::PermissionMemory::open(
                 &private.join("permission-rules.sqlite3"),
                 clock,
             )
@@ -5244,12 +5244,12 @@ mod tests {
 
     fn open_rules() -> (
         tempfile::TempDir,
-        Arc<crate::conversation::infrastructure::PermissionMemory>,
+        Arc<nessa_conversation_stores::infrastructure::PermissionMemory>,
     ) {
         let directory = tempfile::tempdir().unwrap();
         let private = directory.path().join("rules");
         nessa_local_storage::create_directory(&private).unwrap();
-        let board = crate::conversation::infrastructure::PermissionMemory::open(
+        let board = nessa_conversation_stores::infrastructure::PermissionMemory::open(
             &private.join("permission-rules.sqlite3"),
             Arc::new(FixedClock),
         )

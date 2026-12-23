@@ -13,7 +13,7 @@ sources:
   - crates/nessa-conversation/src/application/service/resumption.rs
   - crates/nessa-conversation/src/application/service/background_tasks.rs
   - crates/nessa-conversation/src/application/service.rs
-  - crates/nessa-conversation/src/infrastructure/store.rs
+  - crates/nessa-conversation-stores/src/infrastructure/store.rs
   - crates/nessa-conversation/tests/conversation/principals.rs
   - crates/nessa-server/src/composition/app_credentials.rs
   - crates/nessa-auth/src/adapters/cedar/policies.cedar
