@@ -10,8 +10,10 @@ use nessa_device_pairing::{
     application::MachineName, infrastructure::HostMachineName, infrastructure::IntroductionWiring,
 };
 use nessa_gateway::nessa_cloud::{
-    account_key::infrastructure::CloudSignIns,
-    application::{CloudConnectionWatcher, CloudDeparture, HeldConnections, NessaCloudConnections},
+    application::{
+        CloudConnectionWatcher, CloudDeparture, CloudSignIns, HeldConnections,
+        NessaCloudConnections,
+    },
     copies::{
         application::CopyKeeper,
         infrastructure::{CloudCopyLocks, StoredArtifacts},
@@ -237,7 +239,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
 
     let webhooks = NessaCloudWebhooks::new(
         vault_access,
-        connections.clone(),
+        held.clone(),
         Arc::new(VaultCloudWebhooksStore(vault)),
         Arc::new(HpkeHooksCrypto::new(config.issuer_public_key)),
         control,
@@ -246,6 +248,8 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
         audit,
         clock,
     );
+    let watcher: Arc<dyn CloudConnectionWatcher> = webhooks.clone();
+    connections.add_watcher(Arc::downgrade(&watcher));
 
     Some(NessaCloudComposition {
         connections,

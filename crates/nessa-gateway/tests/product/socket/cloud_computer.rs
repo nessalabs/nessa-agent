@@ -26,11 +26,11 @@ use crate::nessa_cloud::account_key::application::{
     DeviceNames, KnownDevices, NamedDevice, NamedKind, ThisDevice,
 };
 use crate::nessa_cloud::account_key::infrastructure::{
-    CloudSignIns, DurableAccountKeyAudit, KeyClock, ReadersOnceKnown,
+    DurableAccountKeyAudit, KeyClock, ReadersOnceKnown,
 };
 use crate::nessa_cloud::application::{
     AuditUnavailable, CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCaller,
-    CloudConnectionStore, CloudConnectionWatcher, CloudDeparture, NessaCloudConnections,
+    CloudConnectionStore, CloudConnectionWatcher, CloudDeparture, CloudSignIns, HeldConnections, NessaCloudConnections,
 };
 use crate::nessa_cloud::copies::application::CopyKeeper;
 use crate::nessa_cloud::copies::infrastructure::{

@@ -11,6 +11,8 @@ sources:
   - crates/nessa-account-key-core/src/sign_in_door.rs
   - crates/nessa-account-key/src/application/signed_in.rs
   - crates/nessa-gateway/src/nessa_cloud/application/connections.rs
+  - crates/nessa-gateway/src/nessa_cloud/application/held.rs
+  - crates/nessa-gateway/src/nessa_cloud/application/sign_ins.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SignInDoor.tla
@@ -102,8 +104,9 @@ takes one step away and breaks a rule.
 - Work that ignores being told to stop. `HeldSignInStays` doesn't hold for it. After 12 seconds the sign-out goes on
   without it. It can't write to the stores, and nobody gets its answer. What it
   already sent can still arrive.
-- Reading and sending copies, live documents, publishing, the device list, hooks and usage. They
-  don't hold a pass yet and keep their own checks.
+- What each feature does with its pass. Reading and sending copies, live
+  documents, publishing, the device list, web hooks and usage all hold one. Their
+  own tests sign out while they work.
 
 ## Further reading
 

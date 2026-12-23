@@ -252,6 +252,17 @@ async fn spec_ndev_048_sign_out_removes_the_record_before_the_vault_forgets() {
 }
 
 #[tokio::test]
+async fn spec_keyrun_014_nothing_is_listed_once_signing_out_has_begun() {
+    let f = listed();
+    f.cloud.signed_in.ends().await;
+    f.directory.reconcile().await;
+    assert!(f.devices.calls().is_empty());
+    f.cloud.signed_in.changes();
+    f.directory.reconcile().await;
+    assert_eq!(f.devices.puts().len(), 1);
+}
+
+#[tokio::test]
 async fn spec_ndev_049_a_failed_removal_is_audited_and_sign_out_completes() {
     let f = listed();
     f.devices.delete_fails.store(true, Ordering::SeqCst);

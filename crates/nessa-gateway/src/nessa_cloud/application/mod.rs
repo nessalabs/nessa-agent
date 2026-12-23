@@ -11,6 +11,7 @@
 mod connections;
 mod held;
 mod ports;
+mod sign_ins;
 
 pub use connections::{
     CloudError, CloudSignInView, CloudStatusView, NessaCloudConnections, SIGN_IN_DEADLINE,
@@ -22,3 +23,4 @@ pub use ports::{
     CloudConnectionStore, CloudConnectionWatcher, CloudDeparture, CloudEndCause, CloudEndpoint,
     CloudTokenVerifier, PendingCloudCallback, StoreError,
 };
+pub use sign_ins::CloudSignIns;

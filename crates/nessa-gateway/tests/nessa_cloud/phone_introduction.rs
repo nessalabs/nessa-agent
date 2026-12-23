@@ -164,6 +164,19 @@ async fn spec_ndev_040_forged_or_other_account_tokens_are_not_this_account() {
 }
 
 #[tokio::test]
+async fn spec_keyrun_014_no_phone_is_introduced_once_signing_out_has_begun() {
+    let cloud = cloud(Some(USER));
+    let wire = Introduction::valid().wire();
+    cloud.signed_in.ends().await;
+    assert_eq!(
+        verify(&cloud, &wire, GATEWAY, DEVICE).await,
+        Err(IntroductionRefusal::NotThisAccount)
+    );
+    cloud.signed_in.changes();
+    assert!(verify(&cloud, &wire, GATEWAY, DEVICE).await.is_ok());
+}
+
+#[tokio::test]
 async fn spec_ndev_041_a_replay_to_another_key_or_a_malformed_introduction_is_invalid() {
     let cloud = cloud(Some(USER));
     let wire = Introduction::valid().wire();

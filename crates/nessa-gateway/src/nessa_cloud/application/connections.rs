@@ -156,7 +156,7 @@ impl NessaCloudConnections {
         self.read_status_for(admitted).await
     }
 
-    pub async fn current_connection(
+    async fn current_connection(
         &self,
     ) -> Result<Option<(u64, VerifiedCloudConnection)>, CloudError> {
         let admitted_generation = self.access.generation().ok_or(CloudError::VaultLocked)?;
@@ -173,7 +173,7 @@ impl NessaCloudConnections {
         Ok(loaded.map(|connection| (admitted_generation, connection)))
     }
 
-    pub async fn account_access(&self) -> Result<Option<(u64, AccountAccess)>, CloudError> {
+    pub(super) async fn account_access(&self) -> Result<Option<(u64, AccountAccess)>, CloudError> {
         Ok(self
             .current_connection()
             .await?
