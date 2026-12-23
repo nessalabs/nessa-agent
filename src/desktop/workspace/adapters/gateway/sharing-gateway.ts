@@ -8,7 +8,6 @@ import {
   type ConversationShare,
   type ConversationSharesCursor,
   type ConversationToolPolicy,
-  type CredentialMetadata,
 } from "@nessa/client/internal"
 import { everyCredential, linkedDeviceOf } from "../../../adapters/linked-device"
 import { SharingError, type SharingSource } from "../../application/ports"
@@ -232,11 +231,11 @@ const choicesFor = (calls: SharingCalls) =>
 
 function choicesOf(
   ownCredentialId: string,
-  credentials: readonly CredentialMetadata[],
+  { credentials, outdated }: Awaited<ReturnType<typeof everyCredential>>,
 ): SharingChoices {
   return {
     targets: credentials.flatMap((credential) => {
-      const device = linkedDeviceOf(credential, ownCredentialId)
+      const device = linkedDeviceOf(credential, ownCredentialId, outdated)
       return device?.access === "shared" ? [device] : []
     }),
     limits: toolPolicyBounds,

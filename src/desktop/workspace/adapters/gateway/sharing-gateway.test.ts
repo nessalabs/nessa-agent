@@ -1,6 +1,8 @@
 import {
   ConversationErrorCode,
   NessaRpcError,
+  ownerPhonePermissions,
+  pairedReaderPermissions,
   sharePage,
   toolPolicyBounds,
   type ConversationCapability,
@@ -49,26 +51,13 @@ const shares: ConversationSharesResult = {
 }
 
 const listed = [
-  credential("admin", ["conversation.read", "sessions.change"]),
-  credential("old-owner-phone", [
-    "conversation.read",
-    "conversation.write",
-    "server.read",
-  ]),
-  credential("owner-phone", [
-    "conversation.read",
-    "artifacts.change",
-    "issues.change",
-    "issues.read",
-    "projects.read",
-    "sessions.change",
-    "sessions.read",
-    "server.read",
-  ]),
-  credential("phone", ["conversation.read"]),
-  credential("revoked", ["conversation.read"], 1_700_000_100),
-  credential("session-credential", ["conversation.read"]),
-  credential("tablet", ["conversation.read"]),
+  credential("admin", [...pairedReaderPermissions, "sessions.change"]),
+  credential("old-owner-phone", ["nobody.used"]),
+  credential("owner-phone", [...ownerPhonePermissions]),
+  credential("phone", [...pairedReaderPermissions]),
+  credential("revoked", [...pairedReaderPermissions], 1_700_000_100),
+  credential("session-credential", [...pairedReaderPermissions]),
+  credential("tablet", [...pairedReaderPermissions]),
 ]
 
 const chat = "00000000-0000-4000-8000-000000000001"
@@ -86,7 +75,7 @@ function over(answers: Answers = {}) {
       policyRevision: 9,
     }),
     "conversation.unshare": ({ requestId }) => ({ requestId, applied: true }),
-    "credential.list": () => ({ credentials: listed }),
+    "credential.list": () => ({ credentials: listed, outdated: ["old-owner-phone"] }),
     "auth.session": () => ({
       version: 1,
       gatewayId: "gateway",

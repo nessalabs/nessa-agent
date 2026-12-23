@@ -261,7 +261,7 @@ the session and the stored state name the same identity remain authentication
 checks made in Rust before Cedar; do not copy role authorization into handlers
 or create a parallel Rust permission engine.
 
-The first policies enumerate `server.read` for active members and
+The first policies enumerate `machines.read` for active members and
 `credential.manage` for active admins, limited by the credential grant. Avoid a
 blanket “admin can perform every future action” permit. Credential issuance is a
 separate authorized operation with the additional lifecycle restrictions below;
@@ -356,7 +356,7 @@ Initial method policy:
 | --- | --- |
 | `session.authenticate` | Product protocol/metadata/challenge validation and credential verification |
 | `auth.session` | Valid scoped connection, returns only the caller's identity and grants |
-| `server.health` | `server.read` for this gateway |
+| `server.health` | `machines.read` for this gateway |
 | `credential.issue` | Active organization admin with `credential.manage`, plus issuance policy |
 | `credential.list` | Active organization admin with `credential.manage`, metadata only and paginated |
 | `credential.revoke` | Active organization admin with `credential.manage`, exact credential ID |
@@ -415,7 +415,7 @@ Proposed local commands (new commands, not implemented yet):
 ```text
 nessa auth init --local --owner-token-file <new-private-path>
 nessa auth recover-owner --local --owner-token-file <new-private-path>
-nessa-auth issue --profile owner --principal <id> --scope server.read --token-file <new-private-path> --request-id <id> --json
+nessa-auth issue --profile owner --principal <id> --scope machines.read --token-file <new-private-path> --request-id <id> --json
 nessa-auth list --profile owner --json
 nessa-auth revoke --profile owner --credential <id> --request-id <id> --json
 ```

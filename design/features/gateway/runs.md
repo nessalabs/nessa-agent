@@ -95,7 +95,7 @@ records. A fact may be lost and never stops anything.
 | DEVRUN-007 | Nothing leaves this computer. The records never slow or stop the work: a full queue or a full disk loses them. | `a_full_queue_drops_and_counts`, `a_run_log_keeps_no_spans`, composition tests |
 | DEVRUN-008 | An outage, of our cloud or of the gateway, told in the share box, a page's settings, the toast of either, the account key's dialogs and rows, the syncing switch, the usage, the sign-in, the webhooks page and the toasts of the Library has its run as a code, `7K2M-Q4RT-9XWB`, which a button copies. A sign-in that ends after the browser opened keeps the run that started it, as `runId` of its status, when this computer could not save it or its record. A refusal, a connection that dropped and an answer that can't be read have none. | `[DEVRUN-008]`, `spec_devrun_008_*`, the stories `share-box-error-code`, `nessa-cloud-usage` and `nessa-cloud-webhooks` |
 | DEVRUN-009 | An error the window did not handle is one line in `host.log`: its name, the files and lines it came from and where it was drawn, never its words. Each kind is told once per window, and at most 50. | `[DEVRUN-009]` |
-| DEVRUN-010 | A change of a page, the sign-in, the account key, the vault, GitHub, voice, an app, an agent, a remote gateway, a conversation, its turns, a setting, the copies in our cloud, a shared page, an attachment, who builds a page, a linked device or gateway, rented machines, a tool's sign-in, a sandbox, what a backup needs to keep, or what an agent uses and asks in a conversation is a fact of the run that made it, told once its audit record is kept. A shared page has no such record: it is told once it is so. A request that is carried out again is told again, in its own run, except a choice about copies, which is kept once. Its name says what happened, and it says why. It never says who, which app, connector or website, a path, a file's name, what was asked or answered in words, or the name of what is in the vault. | `spec_devrun_010_*`, the stories `run-log-lost-answer`, `conversation-lifecycle-and-attachments`, `sandbox-lost-wake-refusal-and-retry` and `ask-card-always-allow-then-no-card` |
+| DEVRUN-010 | A change of a page, the sign-in, the account key, the vault, GitHub, voice, an app, an agent, a remote gateway, a conversation, its turns, a setting, the copies in our cloud, a shared page, an attachment, who builds a page, a linked device or gateway, rented machines, a tool's sign-in, a sandbox, what a backup needs to keep, an MCP server of this gateway, the list of agents and models, or what an agent uses and asks in a conversation is a fact of the run that made it, told once its audit record is kept. A shared page has no such record, nor has a list of enabled agents that can't be read: they are told once they are so. A request that is carried out again is told again, in its own run, except a choice about copies, which is kept once. Its name says what happened, and it says why. It never says who, which app, connector or website, a path, a file's name, what was asked or answered in words, or the name of what is in the vault. | `spec_devrun_010_*`, the stories `run-log-lost-answer`, `conversation-lifecycle-and-attachments`, `sandbox-lost-wake-refusal-and-retry`, `invalid-override-keeps-last`, `hanging-profile-does-not-block` and `ask-card-always-allow-then-no-card` |
 
 ## Events
 
@@ -170,6 +170,11 @@ name is not a valid record, and `fact` in the other audits.
 | `sandbox.work_saved`, `sandbox.work_lost` | a sandbox's files are saved before its machine stops; or the machine is gone or can't be reached any more, and what it did since the last save is lost | `conversation`, `machine`, `last_save`, `cause` |
 | `sandbox.machine_destroyed`, `machine_not_found`, `machine_not_destroyed`, `save_delete_asked`, `save_not_deleted` | a machine or an old save is given back to the cloud. `machine_not_destroyed`: the cloud didn't confirm it, so it may still run and cost money. It is told once for a machine, and Nessa asks again every minute while the cloud lists it. `machine_not_found`: the cloud lists no such machine, mostly because it is gone already; one that the cloud lists later is destroyed then | `conversation`, `machine`, `cause` |
 | `sandbox.check_failed`, `sandbox.check_works_again` | Nessa can't look after the sandboxes, or after one (`conversation`), as it does every minute. A machine that the cloud refuses to stop, so that it keeps costing money, is told so too, and `saves_unread` says that saves left over can't be listed. Told once until it works | `conversation`, `cause` |
+| `mcp_server.save_requested`, `saved`, `save_refused`, `save_failed`, `remove_requested`, `removed`, `remove_refused`, `remove_failed` | a person adds, changes or removes an MCP server of this gateway. `live_set`: whether chats opened from now on follow (`replaced`, `withdrawn`), or keep the servers they had (`kept`): Nessa is stopping, or the removed server wasn't in use. `durable=no`: a power cut may undo it | `live_set`, `durable`, `failure` |
+| `mcp_server.saved_not_in_use`, `removed_not_shut_out` | the change is stored, but the old sign-in to that server could not be shut out, so chats keep the servers they had, also the removed one if it was in use | `failure` |
+| `mcp_server.inspect_requested`, `inspected`, `inspect_failed` | an MCP server is started once to see what it offers, and stopped. `cut`: what it was cut short by | `tools` (how many), `cut`, `failure`, `started` |
+| `catalog.change_accepted`, `override_removal_accepted`, `change_refused` | the list of agents and models changes: by a person's `override.json`, by the agents it is given, or by what an agent says it offers (`cause`). `accepted` comes before it is saved and in use, so `refused` can still follow, and both can be told again when Nessa tries again. `refused`: the last good list stays, or Nessa's built-in one if the last good one can't be read or no longer fits at a start. Turning an agent on or off is `agent.*` | `cause`, `agent` |
+| `catalog.enabled_agents_unreadable` | Nessa starts and can't read which agents a person turned on, so those stay off and none can be turned on until it starts again | |
 
 A shared page has a run for each connection, called `shared_page`. What a person's
 change of it does until the page is ready is in the run of that request; when two
@@ -210,6 +215,11 @@ or `check_failed`. A sleep or a round that another change or another leader over
 not a failure, nor is one that was done while its audit was full. Each sleep of an idle sandbox and each round of looking after them
 has a run of its own, `sandbox_sleep` and `sandbox_sweep`.
 
+The catalog looks for changes every ten seconds, each time in a run called `catalog_check`, and at its start in `catalog_start`.
+What is wrong with an `override.json` is in its audit record and in Settings, not here, as
+it may repeat what the file says. A change that waits because its audit record can't be
+written is told once it is kept.
+
 ## Reading the records
 
 ```sh
@@ -249,6 +259,9 @@ grep 7K2MQ4RT9XWB ~/.nessa/logs/runs.log
 - Who sees a review, and an allowed use of a connector or read of the changes, are not
   told: one comes with every refresh or request, and nothing changes by it. Their
   audit records have them. Nor is where a sandbox connects to, for the same reason.
+- What an agent says it offers can be of no use to the catalog. It is asked again every
+  half minute, and that refusal has no audit record, so it is only a warning in the
+  gateway's own output.
 - The commands that check, stage and accept a backup are programs of their own that
   print their answer. They have no run. Making a backup isn't in the product yet.
 - Nothing in the product destroys a sandbox for good yet, so nobody sees

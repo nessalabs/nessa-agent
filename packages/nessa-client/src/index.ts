@@ -1,5 +1,6 @@
 export { NessaClient, connect } from "./entrances/nessa-client.js"
 export type { ConnectedClient } from "./entrances/connected-client.js"
+export { FileMismatch } from "./application/client-files.js"
 export type {
   AppResourceParams,
   ClientFiles,
@@ -190,6 +191,7 @@ export {
   NessaAttachmentError,
   type AttachmentBeginRefusal,
   type AttachmentFailureCode,
+  type UploadRefusalCode,
 } from "./application/attachment-upload.js"
 export {
   GithubConnectEnd,
@@ -218,7 +220,10 @@ export {
   AppsErrorCode,
   AppRight,
   appRightsIncluded,
+  gatewayReaderPermissions,
   ownerPhonePermissions,
+  pairedReaderPermissions,
+  readPermissions,
   workPermissions,
   type AppCatalogueEntry,
   type AppPackage,

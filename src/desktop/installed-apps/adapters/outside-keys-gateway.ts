@@ -1,4 +1,11 @@
-import { credentialBounds, refusalCode, type ClientGroups } from "@nessa/client/internal"
+import {
+  credentialBounds,
+  gatewayReaderPermissions,
+  readPermissions,
+  refusalCode,
+  workPermissions,
+  type ClientGroups,
+} from "@nessa/client/internal"
 import { everyCredential } from "../../adapters/linked-device"
 import {
   grantsFor,
@@ -6,7 +13,13 @@ import {
   outsidePrincipal,
   type OutsideKey,
   type OutsideScope,
+  type ScopeActions,
 } from "../model/outside-keys"
+
+export const scopeActions: ScopeActions = {
+  health: gatewayReaderPermissions,
+  chats: [...readPermissions, ...workPermissions],
+}
 
 export type OutsideKeysCalls = Pick<ClientGroups, "connection" | "organization">
 
@@ -39,7 +52,8 @@ export function outsideKeysGateway(
 ): OutsideKeysGateway {
   return {
     async list() {
-      return outsideKeysOf(await everyCredential(await connected()))
+      const { credentials, outdated } = await everyCredential(await connected())
+      return outsideKeysOf(credentials, outdated, scopeActions)
     },
     async make(name, scope, requestId) {
       const { connection, organization } = await connected()
@@ -61,7 +75,11 @@ export function outsideKeysGateway(
               state: "active",
             },
             expiresAt: null,
-            grants: grantsFor(scope, session.organizationId, session.gatewayId),
+            grants: grantsFor(
+              scopeActions[scope],
+              session.organizationId,
+              session.gatewayId,
+            ),
           },
           { requestId },
         ),

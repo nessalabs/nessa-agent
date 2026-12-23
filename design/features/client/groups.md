@@ -122,7 +122,8 @@ Sources:
 - [x] `files` (piece D) What travels as bytes, at `client.files`.
 - [ ] `screens` (piece D) Our own screens move, and the class goes. Moved:
   shares, devices, installed apps, settings (webhooks go with their folder's rewrite),
-  the workspace's channels, artifacts, outputs, changes, terminals and decisions, issues.
+  the workspace's channels, artifacts, outputs, changes, terminals and decisions, issues,
+  installed apps' windows, and sending and reading back the files of a chat.
 
 ## Verification
 

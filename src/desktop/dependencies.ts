@@ -118,10 +118,6 @@ import type { ClientGroups, RemoteApi, AppsApi } from "@nessa/client/internal"
  * The sample subagent source is joined only then; any other window's source
  * stays unread and the plugin is not registered.
  *
- * The files a conversation holds are read back on the same client
- * (`client.attachments`, `heldFiles`), verified, through the conversation
- * vertical's reader, which the panel reads them through too.
- *
  * ```ts
  * const dependencies = createDesktopDependencies({ gateway: () => connect(), apps })
  * const store = makeDesktopStore(dependencies)
@@ -131,12 +127,7 @@ import {
   learnAgentsFrom,
   type ReadinessRefreshClient,
 } from "../onboarding/adapters/agents"
-import type {
-  AgentsApi,
-  ArtifactChanged,
-  AttachmentApi,
-  ClientFiles,
-} from "@nessa/client/internal"
+import type { AgentsApi, ArtifactChanged, ClientFiles } from "@nessa/client/internal"
 import {
   bindWaitingReviewNotices,
   browserReviewNotifier,
@@ -674,11 +665,11 @@ export function createDesktopDependencies(
   const sampleArtifacts = samples?.artifacts
   const heldFiles: HeldFileReader = source
     ? heldFilesGateway(async (gatewayId) => {
-        if (gatewayId === LOCAL_GATEWAY_ID) return (await source.connected()).attachments
+        if (gatewayId === LOCAL_GATEWAY_ID) return (await source.connected()).files
         const guest = reachedClient(gatewayId)
-        if (guest) return (await guest).attachments
+        if (guest) return (await guest).files
         if (!gatewayRegistry) throw new HeldFileReadError("unavailable")
-        return gatewayRegistry.remoteAttachmentApi(gatewayId)
+        return gatewayRegistry.remoteFiles(gatewayId)
       })
     : async (_holder, file) => {
         const text = sampleArtifacts?.bytes(file.digest)
@@ -1124,8 +1115,7 @@ type WindowGatewayClient = {
   ArtifactFollowClient &
   Required<Pick<DecisionInsightsClient, "on">> & {
     readonly agents: AgentsApi
-    readonly files: Pick<ClientFiles, "readAppResource">
-    readonly attachments: AttachmentApi
+    readonly files: ClientFiles
   }
 
 /**

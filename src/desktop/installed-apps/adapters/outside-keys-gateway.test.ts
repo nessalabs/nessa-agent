@@ -1,4 +1,8 @@
-import { credentialBounds, workPermissions } from "@nessa/client/internal"
+import {
+  credentialBounds,
+  readPermissions,
+  workPermissions,
+} from "@nessa/client/internal"
 import { answeringClient, losing, refusing, type Answers } from "@nessa/client/testing"
 import { expect, it } from "vitest"
 import { outsideKeysGateway } from "./outside-keys-gateway"
@@ -63,9 +67,7 @@ it("issues an integration key on this gateway with the scope's grants", async ()
       },
       expiresAt: null,
       grants: [
-        { action: "server.read", resource: { organizationId: "org", id: "gw" } },
-        { action: "conversation.read", resource: { organizationId: "org", id: "gw" } },
-        ...workPermissions.map((action) => ({
+        ...[...readPermissions, ...workPermissions].map((action) => ({
           action,
           resource: { organizationId: "org", id: "gw" },
         })),
@@ -141,4 +143,23 @@ it("lists every page of keys and revokes one under its request", async () => {
     method: "credential.revoke",
     params: { credentialId: "c2", requestId: "again" },
   })
+})
+
+it("lists a key the gateway names as one to make again", async () => {
+  const { gateway } = keys({
+    "credential.list": () => ({
+      credentials: [
+        {
+          ...credential,
+          grants: [
+            { action: "nobody.used", resource: { organizationId: "org", id: "gw" } },
+          ],
+        },
+      ],
+      outdated: ["c1"],
+    }),
+  })
+  expect(await gateway.list()).toEqual([
+    { credentialId: "c1", name: "Board", scope: "outdated", issuedAt: 1 },
+  ])
 })

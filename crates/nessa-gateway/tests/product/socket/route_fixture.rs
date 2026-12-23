@@ -2,7 +2,7 @@
 // tests build on: a fixed credential authority, its access snapshots, and
 // the passive-read substitutes.
 use super::*;
-use crate::agents_test_support::StubAgentProbe;
+use nessa_gateway_machines::agents_test_support::StubAgentProbe;
 use crate::conversation::application::{
     ConversationRepository, ReceiverAuthority, ReceiverBinding, RecordReadError,
     RecordReadFuture, RecordReadOperation, RecordReadResponse, RecordReadSource,
@@ -172,7 +172,7 @@ pub fn test_product_origin(
 }
 
 pub fn snapshot(role: MembershipRole, status: MembershipStatus) -> AccessSnapshot {
-    snapshot_with(role, status, &["server.read", "credential.manage"])
+    snapshot_with(role, status, &["machines.read", "agents.read", "credential.manage"])
 }
 
 pub fn snapshot_with(

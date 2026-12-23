@@ -1,8 +1,7 @@
 //! Secret-free acknowledgement and actual retained issuance purpose.
 use super::*;
 use nessa_auth::application::{
-    credential_admin::{CredentialAdmin, RevokeCredentialOutcome},
-    dto::CredentialMetadataDto,
+    credential_admin::{CredentialAdmin, CredentialListing, RevokeCredentialOutcome},
     ports::{
         AccessError, AccessReader, CredentialEvidence, CredentialVerifier, PortFuture,
         SessionEvidence, SessionVerifier, VerifiedSessionCredential,
@@ -126,7 +125,7 @@ impl CredentialAdmin for SecretReply<'_> {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
         self.0.list(request)
     }
     fn revoke<'a>(

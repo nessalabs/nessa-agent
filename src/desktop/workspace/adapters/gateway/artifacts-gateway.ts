@@ -1,9 +1,10 @@
+import { refusalCode, type ClientGroups } from "@nessa/client/internal"
 import {
-  refusalCode,
-  type AttachmentApi,
-  type ClientGroups,
-} from "@nessa/client/internal"
-import { AttachmentStagingError, sha256Digest, stageFile } from "../../../../conversation"
+  AttachmentStagingError,
+  sha256Digest,
+  stageFile,
+  type UploadingClient,
+} from "../../../../conversation"
 import type { ArtifactSource } from "../../application/ports"
 import {
   ArtifactRefused,
@@ -46,8 +47,8 @@ type ArtifactCalls = Pick<
 >
 
 export interface ArtifactsClient {
-  readonly calls: { readonly artifacts: ArtifactCalls }
-  readonly attachments: Pick<AttachmentApi, "begin" | "upload">
+  readonly calls: UploadingClient["calls"] & { readonly artifacts: ArtifactCalls }
+  readonly files: UploadingClient["files"]
 }
 
 const refusals: Readonly<Record<string, ArtifactRefusal>> = {
@@ -284,7 +285,7 @@ export function artifactsGateway(
         const conversationId = parseQualifiedId(key.sessionId).rawId
         const bytes = new Blob([commit.text], { type: commit.mimeType })
         const stored = await stageFile(
-          () => api.attachments,
+          () => api,
           conversationId,
           {
             digest: await sha256Digest(bytes),

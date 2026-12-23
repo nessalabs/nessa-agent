@@ -6,7 +6,7 @@ use nessa_types::agents::{AccountKind, Credential, RegistryEntry};
 
 /// The answer, in descriptor order.
 pub(crate) fn describe(
-    catalog: &crate::agents::application::GatewayCatalog,
+    catalog: &nessa_gateway_machines::agents::application::GatewayCatalog,
 ) -> AgentsDescribeResult {
     let snapshot = catalog.current();
     let wire = catalog.wire_of(&snapshot);
@@ -111,7 +111,8 @@ mod tests {
             )
             .unwrap(),
         );
-        let gateway = crate::agents::application::GatewayCatalog::start(catalog.clone());
+        let gateway =
+            nessa_gateway_machines::agents::application::GatewayCatalog::start(catalog.clone());
         let described = super::describe(&gateway);
         let snapshot = gateway.current();
         assert_eq!(

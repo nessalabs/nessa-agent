@@ -32,7 +32,7 @@ import {
   NessaGatewayIdentityError,
   refusalAmong,
   type ArtifactChanged,
-  type AttachmentApi,
+  type ClientFiles,
   type ConnectionState,
   type NessaClient as NessaClientType,
 } from "@nessa/client/internal"
@@ -95,7 +95,7 @@ export {
 export type RemoteClient = GatewayClient &
   TerminalClient & {
     readonly previews?: NessaClientType["previews"]
-    readonly attachments: AttachmentApi
+    readonly files: ClientFiles
     readonly productSession?: { readonly gatewayId: string }
     readonly connectionState?: ConnectionState
     onConnectionStateChange?(listener: (state: ConnectionState) => void): () => void
@@ -310,7 +310,7 @@ export interface DesktopGatewayRegistry extends GatewayRegistryPort {
   syncSshHosts(hosts: readonly SshGatewayInput[]): void
   entries(): readonly ManagedDesktopGateway[]
   entry(gatewayId: string): ManagedDesktopGateway | undefined
-  remoteAttachmentApi(gatewayId: string): Promise<AttachmentApi>
+  remoteFiles(gatewayId: string): Promise<ClientFiles>
   /** The connected client of a remote gateway, for the vertical that calls it directly (Issues). */
   remoteClient(gatewayId: string): Promise<object>
   /** The remote gateways the window signed in to as an organization (a hosted sign-in is their credential). */
@@ -1225,7 +1225,7 @@ export function createGatewayRegistry(
         throw new GatewayRegistryError("offline")
       return { endpoint, ticket }
     },
-    async remoteAttachmentApi(gatewayId) {
+    async remoteFiles(gatewayId) {
       const entry = remotes.get(gatewayId)
       const serving = (it: ManagedRemoteEntry) =>
         !it.disposed && gatewayEntryView(it.machine).status === "connected"
@@ -1236,7 +1236,7 @@ export function createGatewayRegistry(
       if (!serving(entry)) {
         throw new GatewayRegistryError("offline", "Gateway is unavailable")
       }
-      return client.attachments
+      return client.files
     },
 
     async remoteClient(gatewayId) {

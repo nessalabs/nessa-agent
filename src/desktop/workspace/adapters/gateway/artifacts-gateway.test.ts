@@ -38,7 +38,7 @@ const refuses = (code: string) => () => {
 function over(answers: Answers) {
   const { calls, asked } = answeringClient(answers)
   const source = artifactsGateway(
-    async () => ({ calls, attachments: { begin: unused, upload: unused } }),
+    async () => ({ calls, files: { upload: unused } }),
     async () => {},
   )
   return { source, asked: () => asked.map(({ params }) => params) }
