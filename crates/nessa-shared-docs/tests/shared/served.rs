@@ -10,7 +10,7 @@ use nessa_account_key::infrastructure::cloud::CloudCalls;
 use nessa_account_key::infrastructure::stand_in::{sign_in_of, StandInSignIns};
 use nessa_cloud_client::{CloudClient, DeviceToken, HttpTransport, ServiceAddress};
 use nessa_cloud_contract::{
-    MemberPage, Refused, ReplaceContentRequest, ReplacedContent, RoomKeyRequest, UploadedContent,
+    MemberPage, Refusal, Refused, ReplaceContentRequest, ReplacedContent, RoomKeyRequest, UploadedContent,
 };
 use nessa_shared_docs::application::{Answer, LiveService, NewContent, ServiceProblem};
 use nessa_shared_docs::infrastructure::CloudLive;
@@ -49,7 +49,11 @@ fn answered<Out: Serialize>(answer: Answer<Out>) -> Response {
     match problem {
         ServiceProblem::Unavailable => StatusCode::BAD_GATEWAY.into_response(),
         ServiceProblem::Malformed => "{\"not\": ".into_response(),
-        ServiceProblem::SignInRequired => StatusCode::UNAUTHORIZED.into_response(),
+        ServiceProblem::SignInRequired => {
+            let message = "Sign in again.".into();
+            let error = Refusal::SignInRequired { message };
+            (StatusCode::UNAUTHORIZED, Json(Refused { error })).into_response()
+        }
         ServiceProblem::Refused(error) => {
             let refused = Json(Refused { error: *error });
             (StatusCode::CONFLICT, refused).into_response()

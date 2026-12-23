@@ -53,6 +53,7 @@ use nessa_auth::{
     domain::{pairing::OwnerPhoneRequest, AudienceId, Resource},
 };
 use nessa_client_core::retained::TranscriptAdvanced;
+use nessa_gateway::nessa_cloud::directory::domain::Reached;
 use nessa_device_pairing::application::{Announced, LinkingAnnouncement, LinkingAnnouncer};
 use nessa_device_pairing::infrastructure::{
     restore_gateway_identity, GatewayPairing, InvitationEntropy, NativeEnrollmentConnections,
@@ -152,10 +153,12 @@ impl PreparedNative {
         self.relay.clone()
     }
 
-    pub(super) fn record_signer(
-        &self,
-    ) -> Arc<dyn nessa_gateway::nessa_cloud::directory::application::NativeRecordSigner> {
-        Arc::new(GatewaySigner(self.gateway.clone()))
+    pub(super) fn reached(&self) -> Option<Reached> {
+        let relay = String::from(self.relay()?);
+        Some(Reached {
+            relay: format!("tcp://{relay}"),
+            native_key: self.gateway.identity().public_key(),
+        })
     }
 
     pub(super) fn bind_introductions(
@@ -417,16 +420,6 @@ impl crate::product::GatewayProver for GatewayProof {
 }
 
 struct GatewaySigner(Arc<GatewayPairing>);
-
-impl nessa_gateway::nessa_cloud::directory::application::NativeRecordSigner for GatewaySigner {
-    fn native_key(&self) -> [u8; 32] {
-        self.0.identity().public_key()
-    }
-
-    fn sign_record(&self, digest: &[u8; 32]) -> Option<[u8; 64]> {
-        self.0.identity().sign_device_record(digest).ok()
-    }
-}
 
 impl StatementSigner for GatewaySigner {
     fn public_key(&self) -> DeviceKey {

@@ -100,7 +100,7 @@ impl SignIn for SigningOut {
 }
 
 impl CloudClient {
-    pub fn signing_out(&self, token: DeviceToken, key: Arc<dyn DeviceKey>) -> SignedInClient {
+    pub fn with_token(&self, token: DeviceToken, key: Arc<dyn DeviceKey>) -> SignedInClient {
         self.signed_in(SigningOut {
             token,
             key,
@@ -115,7 +115,7 @@ impl CloudClient {
     ) -> Result<(), CallError> {
         let sign_in = token.sign_in().to_owned();
         let request = end_request(&sign_in, false)?;
-        match self.signing_out(token, key).send(&request).await {
+        match self.with_token(token, key).send(&request).await {
             Ok(body) if read_answer::<SignInEnded>(&body)?.sign_in == sign_in => Ok(()),
             Ok(_) => Err(CallError::new(
                 CallProblem::AnswerNotUnderstood,

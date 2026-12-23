@@ -2599,7 +2599,7 @@
     },
     {
       "name": "nessaCloud.signIn",
-      "params": "NessaCloudSignInParams",
+      "params": null,
       "grant": "credential.manage",
       "readOnly": false,
       "destructive": false

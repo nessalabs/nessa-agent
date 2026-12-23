@@ -61,11 +61,10 @@ impl CloudAudit for DurableNessaCloudAudit {
     }
 }
 
-const OPERATIONS: [&str; 4] = [
+const OPERATIONS: [&str; 3] = [
     "introduce-refused-",
     "introduce-",
     "directory-list-",
-    "directory-remove-",
 ];
 
 fn fact(record: &CloudAuditRecord) -> Fact {
@@ -112,9 +111,9 @@ fn failure(event: &CloudAuditEvent) -> Option<&'static str> {
         | CloudAuditEvent::HookRevokeFailed { cause, .. }
         | CloudAuditEvent::PhoneIntroductionRefused { cause }
         | CloudAuditEvent::DirectoryListFailed { cause }
-        | CloudAuditEvent::DirectoryRemoveFailed { cause } => Some(cause),
+ => Some(cause),
         CloudAuditEvent::HookDeliveryDeadLettered { reason, .. } => Some(reason.as_str()),
-        CloudAuditEvent::ConnectRequested { .. }
+        CloudAuditEvent::ConnectRequested
         | CloudAuditEvent::Connected { .. }
         | CloudAuditEvent::ConnectCancelled { .. }
         | CloudAuditEvent::DisconnectRequested { .. }
@@ -126,20 +125,21 @@ fn failure(event: &CloudAuditEvent) -> Option<&'static str> {
         | CloudAuditEvent::HookRevoked { .. }
         | CloudAuditEvent::HookDeliveryAdmitted { .. }
         | CloudAuditEvent::PhoneIntroduced { .. }
-        | CloudAuditEvent::DirectoryListed { .. }
-        | CloudAuditEvent::DirectoryRemoved => None,
+        | CloudAuditEvent::SignedOutByCloud { .. }
+        | CloudAuditEvent::DirectoryListed { .. } => None,
     }
 }
 
 fn event_name(event: &CloudAuditEvent) -> &'static str {
     match event {
-        CloudAuditEvent::ConnectRequested { .. } => "cloud.connect_requested",
+        CloudAuditEvent::ConnectRequested => "cloud.connect_requested",
         CloudAuditEvent::Connected { .. } => "cloud.connected",
         CloudAuditEvent::ConnectEnded { .. } => "cloud.connect_ended",
         CloudAuditEvent::ConnectCancelled { .. } => "cloud.connect_cancelled",
         CloudAuditEvent::DisconnectRequested { .. } => "cloud.disconnect_requested",
         CloudAuditEvent::Disconnected => "cloud.disconnected",
         CloudAuditEvent::DisconnectFailed => "cloud.disconnect_failed",
+        CloudAuditEvent::SignedOutByCloud { .. } => "cloud.signed_out_by_nessa_cloud",
         CloudAuditEvent::HookCreateRequested { .. } => "cloud.hook_create_requested",
         CloudAuditEvent::HookCreated { .. } => "cloud.hook_created",
         CloudAuditEvent::HookCreateFailed { .. } => "cloud.hook_create_failed",
@@ -152,8 +152,6 @@ fn event_name(event: &CloudAuditEvent) -> &'static str {
         CloudAuditEvent::PhoneIntroductionRefused { .. } => "cloud.phone_introduction_refused",
         CloudAuditEvent::DirectoryListed { .. } => "cloud.directory_listed",
         CloudAuditEvent::DirectoryListFailed { .. } => "cloud.directory_list_failed",
-        CloudAuditEvent::DirectoryRemoved => "cloud.directory_removed",
-        CloudAuditEvent::DirectoryRemoveFailed { .. } => "cloud.directory_remove_failed",
     }
 }
 
@@ -175,25 +173,27 @@ fn caller_json(caller: &CloudCaller) -> Value {
 
 fn account_json(account: &CloudAccount) -> Value {
     json!({
-        "userId": account.user_id(),
-        "username": account.username(),
+        "account": account.id(),
+        "name": account.name(),
         "email": account.email(),
-        "tier": account.tier().as_str(),
-        "expiresAt": account.expires_at_seconds(),
     })
 }
 
 fn cause_slug(event: &CloudAuditEvent) -> &'static str {
     match event {
-        CloudAuditEvent::Connected { .. } => "cloud_answered",
+        CloudAuditEvent::Connected { .. } | CloudAuditEvent::SignedOutByCloud { .. } => {
+            "cloud_answered"
+        }
         CloudAuditEvent::ConnectEnded { cause, .. } => match cause {
             CloudEndCause::BrowserAnswered => "cloud_answered",
             CloudEndCause::DeadlinePassed => "deadline_passed",
             CloudEndCause::CallbackOpenFailed => "callback_open_failed",
+            CloudEndCause::CloudRefused => "cloud_refused",
+            CloudEndCause::CloudUnreachable => "cloud_unreachable",
             CloudEndCause::StoreFailed => "store_failed",
             CloudEndCause::VaultLocked => "vault_locked",
         },
-        CloudAuditEvent::ConnectRequested { .. }
+        CloudAuditEvent::ConnectRequested
         | CloudAuditEvent::ConnectCancelled { .. }
         | CloudAuditEvent::DisconnectRequested { .. }
         | CloudAuditEvent::Disconnected
@@ -209,33 +209,26 @@ fn cause_slug(event: &CloudAuditEvent) -> &'static str {
         CloudAuditEvent::PhoneIntroduced { .. }
         | CloudAuditEvent::PhoneIntroductionRefused { .. } => "phone_introduced_itself",
         CloudAuditEvent::DirectoryListed { .. }
-        | CloudAuditEvent::DirectoryListFailed { .. }
-        | CloudAuditEvent::DirectoryRemoved
-        | CloudAuditEvent::DirectoryRemoveFailed { .. } => "directory_reconciled",
+        | CloudAuditEvent::DirectoryListFailed { .. } => "directory_reconciled",
     }
 }
 
 fn serialize_record(record: &CloudAuditRecord) -> Value {
     let detail = match &record.event {
-        CloudAuditEvent::ConnectRequested { provider } => {
-            json!({ "provider": provider.map(|p| p.as_str()) })
-        }
-        CloudAuditEvent::Connected { account, provider } => {
-            json!({
-                "account": account_json(account),
-                "provider": provider.map(|p| p.as_str()),
-            })
-        }
         CloudAuditEvent::ConnectEnded { end, .. } => {
             json!({ "end": end.as_str() })
         }
         CloudAuditEvent::ConnectCancelled { by } => {
             json!({ "cancelledBy": caller_json(by) })
         }
-        CloudAuditEvent::DisconnectRequested { account } => {
+        CloudAuditEvent::Connected { account }
+        | CloudAuditEvent::DisconnectRequested { account }
+        | CloudAuditEvent::SignedOutByCloud { account } => {
             json!({ "account": account_json(account) })
         }
-        CloudAuditEvent::Disconnected | CloudAuditEvent::DisconnectFailed => json!({}),
+        CloudAuditEvent::ConnectRequested
+        | CloudAuditEvent::Disconnected
+        | CloudAuditEvent::DisconnectFailed => json!({}),
         CloudAuditEvent::HookCreateRequested {
             provider,
             conversation_id,
@@ -297,10 +290,8 @@ fn serialize_record(record: &CloudAuditRecord) -> Value {
             "shortFingerprint": short_fingerprint,
         }),
         CloudAuditEvent::PhoneIntroductionRefused { cause }
-        | CloudAuditEvent::DirectoryListFailed { cause }
-        | CloudAuditEvent::DirectoryRemoveFailed { cause } => json!({ "failure": cause }),
-        CloudAuditEvent::DirectoryListed { seq } => json!({ "seq": seq }),
-        CloudAuditEvent::DirectoryRemoved => json!({}),
+        | CloudAuditEvent::DirectoryListFailed { cause } => json!({ "failure": cause }),
+        CloudAuditEvent::DirectoryListed { revision } => json!({ "revision": revision }),
     };
 
     json!({
@@ -315,7 +306,7 @@ fn serialize_record(record: &CloudAuditRecord) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::nessa_cloud::domain::{CloudTier, ConnectEnd, MIN_EXPIRES_AT_SECONDS};
+    use crate::nessa_cloud::domain::ConnectEnd;
     use crate::nessa_cloud::webhooks::domain::{DeadLetterReason, HookId, HookProvider};
     use crate::told_facts::told_in;
 
@@ -354,7 +345,6 @@ mod tests {
             (format!("introduce-{hex}"), hex),
             (format!("introduce-refused-{hex}"), hex),
             (format!("directory-list-{numbers}"), numbers.as_str()),
-            (format!("directory-remove-{numbers}"), numbers.as_str()),
         ] {
             let told = fact(&record(&operation, CloudAuditEvent::Disconnected));
             let expected = Fact::new("cloud.disconnected")
@@ -366,27 +356,16 @@ mod tests {
 
     #[test]
     fn a_kept_record_keeps_its_name_when_the_events_are_renamed() {
-        let account = CloudAccount::new(
-            "user".into(),
-            None,
-            None,
-            CloudTier::Free,
-            MIN_EXPIRES_AT_SECONDS,
-        )
-        .unwrap();
+        let account = CloudAccount::of("account", None, None);
         let hook_id = String::from("whk");
         let conversation_id = String::from("conversation");
         let provider = HookProvider::Github;
         let cause = "unavailable";
         for (event, slug) in [
-            (
-                CloudAuditEvent::ConnectRequested { provider: None },
-                "connect-requested",
-            ),
+            (CloudAuditEvent::ConnectRequested, "connect-requested"),
             (
                 CloudAuditEvent::Connected {
                     account: account.clone(),
-                    provider: None,
                 },
                 "connected",
             ),
@@ -404,8 +383,14 @@ mod tests {
                 "connect-cancelled",
             ),
             (
-                CloudAuditEvent::DisconnectRequested { account },
+                CloudAuditEvent::DisconnectRequested {
+                    account: account.clone(),
+                },
                 "disconnect-requested",
+            ),
+            (
+                CloudAuditEvent::SignedOutByCloud { account },
+                "signed-out-by-nessa-cloud",
             ),
             (CloudAuditEvent::Disconnected, "disconnected"),
             (CloudAuditEvent::DisconnectFailed, "disconnect-failed"),
@@ -480,17 +465,12 @@ mod tests {
                 "phone-introduction-refused",
             ),
             (
-                CloudAuditEvent::DirectoryListed { seq: 1 },
+                CloudAuditEvent::DirectoryListed { revision: 1 },
                 "directory-listed",
             ),
             (
                 CloudAuditEvent::DirectoryListFailed { cause },
                 "directory-list-failed",
-            ),
-            (CloudAuditEvent::DirectoryRemoved, "directory-removed"),
-            (
-                CloudAuditEvent::DirectoryRemoveFailed { cause },
-                "directory-remove-failed",
             ),
         ] {
             assert_eq!(event_slug(&event), slug);

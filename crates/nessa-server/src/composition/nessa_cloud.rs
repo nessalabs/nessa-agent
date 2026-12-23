@@ -1,17 +1,16 @@
 //! Nessa Cloud account sign-in and encrypted incoming webhooks, composed once per run.
 use std::{path::Path, sync::Arc};
 
-use nessa_account_key::application::SignedIn;
+use nessa_account_key::{application::SignedIn, infrastructure::cloud::CloudCalls};
 use nessa_auth::{
     application::ports::{AccessReader, PolicyEvaluator},
     domain::{AudienceId, Resource},
 };
-use nessa_device_pairing::{
-    application::MachineName, infrastructure::HostMachineName, infrastructure::IntroductionWiring,
-};
+use nessa_cloud_client::{CloudClient, HttpTransport, ServiceAddress};
+use nessa_device_pairing::infrastructure::{HostMachineName, IntroductionWiring};
 use nessa_gateway::nessa_cloud::{
     application::{
-        CloudConnectionWatcher, CloudDeparture, CloudSignIns, HeldConnections,
+        CloudConnectionWatcher, CloudSignIns, ConnectionParts, HeldConnections,
         NessaCloudConnections,
     },
     copies::{
@@ -20,14 +19,16 @@ use nessa_gateway::nessa_cloud::{
     },
     directory::{
         application::{DirectoryInputs, NessaCloudDirectory},
-        infrastructure::{SignedDevicesHttpClient, VaultDirectoryStore},
+        domain::NotListedReason,
+        infrastructure::CloudDevices,
     },
     infrastructure::{
         CloudGatewayIdentity, CloudIntroductionAudit, CloudIntroductionVerifier,
-        ConfiguredCloudEndpoint, DurableNessaCloudAudit, Ed25519CloudTokenVerifier,
-        LoopbackCloudCallbacks, NessaCloudConfig, NessaCloudVaultAccess, VaultCloudConnectionStore,
+        DurableNessaCloudAudit, LoopbackCloudCallbacks, NessaCloudConfig, NessaCloudVaultAccess,
+        VaultDeviceIdentities, VaultSignIns,
     },
-    usage::{infrastructure::HttpUsageService, CloudUsageReader},
+    publish::SignedInAccounts,
+    usage::{infrastructure::CloudAccountRecord, CloudUsageReader, UsageService},
     webhooks::{
         application::NessaCloudWebhooks,
         infrastructure::{
@@ -43,13 +44,13 @@ use super::local_auth::{conversation_root, SystemClock};
 
 pub(super) struct NessaCloudComposition {
     pub(super) connections: Arc<NessaCloudConnections>,
-    pub(super) directory: Option<Arc<NessaCloudDirectory>>,
-    pub(super) usage: Option<Arc<CloudUsageReader>>,
+    pub(super) directory: Arc<NessaCloudDirectory>,
+    pub(super) usage: Arc<CloudUsageReader>,
+    pub(super) accounts: Arc<SignedInAccounts>,
     pub(super) webhooks: Arc<NessaCloudWebhooks>,
     pub(super) admitter: Arc<EventBindingTurnAdmitter>,
     pub(super) pages_url: Url,
-    pub(super) held: HeldConnections,
-    pub(super) account_key: Option<super::account_key::AccountKey>,
+    pub(super) account_key: super::account_key::AccountKey,
     pub(super) copies: Option<Arc<CopyKeeper>>,
     pub(super) copied_artifacts: Arc<StoredArtifacts>,
 }
@@ -125,19 +126,22 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
         clock.clone(),
     ));
 
-    let connection_store = Arc::new(VaultCloudConnectionStore(vault.clone()));
-    let connections = Arc::new(NessaCloudConnections::new(
-        vault_access.clone(),
-        connection_store.clone(),
-        Arc::new(ConfiguredCloudEndpoint::new(
-            config.clone(),
-            identity.public_key(),
-        )),
-        Arc::new(Ed25519CloudTokenVerifier::from_config(&config)),
-        Arc::new(LoopbackCloudCallbacks),
-        audit.clone(),
-        clock.clone(),
-    ));
+    let Some(cloud) = client_of(&config) else {
+        tracing::error!("Nessa Cloud is off this run: its client could not be built");
+        return None;
+    };
+    let calls = CloudCalls::new(cloud.clone());
+    let connections = Arc::new(NessaCloudConnections::new(ConnectionParts {
+        access: vault_access.clone(),
+        store: Arc::new(VaultSignIns(vault.clone())),
+        identities: Arc::new(VaultDeviceIdentities::new(vault.clone())),
+        cloud: cloud.clone(),
+        sign_in_page: config.sign_in_page(),
+        machine: Arc::new(HostMachineName),
+        callbacks: Arc::new(LoopbackCloudCallbacks),
+        audit: audit.clone(),
+    }));
+    tokio::spawn(NessaCloudConnections::run(Arc::downgrade(&connections)));
 
     let signed_in = Arc::new(SignedIn::new(Arc::new(CloudSignIns {
         access: vault_access.clone(),
@@ -145,67 +149,48 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
     })));
     let watcher: Arc<dyn CloudConnectionWatcher> = signed_in.clone();
     connections.add_watcher(Arc::downgrade(&watcher));
-    let held = HeldConnections {
-        signed_in,
-        store: connection_store,
-    };
+    let held = HeldConnections { signed_in };
+    let devices = Arc::new(CloudDevices {
+        cloud,
+        calls: calls.clone(),
+    });
 
-    let mut account_key = None;
-    let mut copies = None;
     let copied_artifacts = Arc::new(StoredArtifacts::default());
-    let directory = match SignedDevicesHttpClient::new(identity.clone(), clock.clone()) {
-        Ok(client) => {
-            let client = Arc::new(client);
-            let locks = Arc::new(CloudCopyLocks::default());
-            let account = super::account_key::compose(super::account_key::Inputs {
-                namespace,
-                vault: vault.clone(),
-                connections: held.clone(),
-                devices: client.clone(),
-                config: &config,
-                clock: clock.clone(),
-                copies: locks.clone(),
-            });
-            copies = account.as_ref().and_then(|account| {
-                super::cloud_copies::compose(super::cloud_copies::Inputs {
-                    store: copies_store?,
-                    connections: &connections,
-                    account,
-                    locks: &locks,
-                    artifacts: copied_artifacts.clone(),
-                    config: &config,
-                })
-            });
-            account_key = account;
-            let directory = Arc::new(NessaCloudDirectory::new(DirectoryInputs {
-                connections: held.clone(),
-                store: Arc::new(VaultDirectoryStore(vault.clone())),
-                client,
-                signer: native.map(super::native_pairing::PreparedNative::record_signer),
-                linking: native.is_some(),
-                relay: native
-                    .and_then(super::native_pairing::PreparedNative::relay)
-                    .map(String::from),
-                machine: Arc::new(HostMachineName) as Arc<dyn MachineName>,
-                platform: NessaCloudDirectory::platform(),
-                devices_url: config.devices_origin(),
-                audit: audit.clone(),
-                clock: clock.clone(),
-            }));
-            let departure: Arc<dyn CloudDeparture> = directory.clone();
-            connections.add_departure(Arc::downgrade(&departure));
-            let watcher: Arc<dyn CloudConnectionWatcher> = directory.clone();
-            connections.add_watcher(Arc::downgrade(&watcher));
-            tokio::spawn(NessaCloudDirectory::run(Arc::downgrade(&directory)));
-            Some(directory)
-        }
-        Err(_) => {
-            tracing::error!(
-                "the Nessa Cloud directory is off this run: its HTTP client could not be built"
-            );
-            None
-        }
-    };
+    let locks = Arc::new(CloudCopyLocks::default());
+    let account_key = super::account_key::compose(super::account_key::Inputs {
+        namespace,
+        vault: vault.clone(),
+        connections: held.clone(),
+        devices: devices.clone(),
+        calls: calls.clone(),
+        clock: clock.clone(),
+        copies: locks.clone(),
+    });
+    let copies = copies_store.map(|store| {
+        super::cloud_copies::compose(super::cloud_copies::Inputs {
+            store,
+            connections: &connections,
+            account: &account_key,
+            locks: &locks,
+            artifacts: copied_artifacts.clone(),
+        })
+    });
+
+    let directory = Arc::new(NessaCloudDirectory::new(DirectoryInputs {
+        connections: held.clone(),
+        devices,
+        reach: match native {
+            Some(native) => native.reached().ok_or(NotListedReason::NoRelay),
+            None => Err(NotListedReason::LinkingOff),
+        },
+        machine: Arc::new(HostMachineName),
+        audit: audit.clone(),
+        clock: clock.clone(),
+    }));
+    let watcher: Arc<dyn CloudConnectionWatcher> = directory.clone();
+    connections.add_watcher(Arc::downgrade(&watcher));
+    tokio::spawn(NessaCloudDirectory::run(Arc::downgrade(&directory)));
+
     if let Some(native) = native {
         native.bind_introductions(IntroductionWiring {
             verifier: Arc::new(CloudIntroductionVerifier::new(
@@ -216,18 +201,9 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
         });
     }
 
-    let usage = match HttpUsageService::new(&config.web_url) {
-        Ok(service) => Some(Arc::new(CloudUsageReader::new(
-            held.clone(),
-            Arc::new(service),
-        ))),
-        Err(_) => {
-            tracing::error!(
-                "Nessa Cloud usage is off this run: its HTTP client could not be built"
-            );
-            None
-        }
-    };
+    let records: Arc<dyn UsageService> = Arc::new(CloudAccountRecord(calls.clone()));
+    let accounts = Arc::new(SignedInAccounts::new(held.clone(), calls, records.clone()));
+    let usage = Arc::new(CloudUsageReader::new(held.clone(), records));
 
     let admitter = Arc::new(EventBindingTurnAdmitter::new(
         audience,
@@ -257,10 +233,17 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
         usage,
         webhooks,
         admitter,
+        accounts,
         pages_url: config.pages_url,
-        held,
         account_key,
         copies,
         copied_artifacts,
     })
+}
+
+fn client_of(config: &NessaCloudConfig) -> Option<CloudClient> {
+    let service = ServiceAddress::read(config.service_url.as_str()).ok()?;
+    let user_agent = concat!("nessa-gateway/", env!("CARGO_PKG_VERSION"));
+    let transport = HttpTransport::new(user_agent).ok()?;
+    CloudClient::builder(service, transport).build().ok()
 }

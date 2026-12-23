@@ -1,17 +1,19 @@
-//! Pure domain types and invariants for Nessa Cloud account enrollment.
+//! Pure domain types and invariants for the sign-in to Nessa Cloud.
 //!
 //! ```text
-//! VerifiedCloudConnection ──► CloudAccount (userId, handle, email, CloudTier, expiresAt)
-//!                         ──► GatewayPublicKey (32-byte Ed25519 identity)
-//!                         ──► AdmissionToken (redacted signed token text)
+//! KeptSignIns ──► CloudSignIn (in use) ──► DeviceToken, CloudAccount
+//!             ──► DeviceToken (to be ended)
 //! ```
 //! Arrows mean composition of immutable value objects.
 mod account;
 mod keys;
+mod names;
+mod sign_ins;
 
 pub use account::{
-    AccountAccess, AccountToken, AdmissionToken, CloudAccount, CloudProblem, CloudTier, ConnectEnd,
-    SignInProvider, VerifiedCloudConnection, MAX_EMAIL_BYTES, MAX_EXPIRES_AT_SECONDS,
-    MAX_USERNAME_BYTES, MAX_USER_ID_BYTES, MIN_EXPIRES_AT_SECONDS,
+    AdmissionToken, CloudAccount, CloudProblem, CloudTier, ConnectEnd, MAX_ACCOUNT_BYTES,
+    MAX_EMAIL_BYTES, MAX_EXPIRES_AT_SECONDS, MAX_NAME_BYTES, MIN_EXPIRES_AT_SECONDS,
 };
 pub use keys::{GatewayPublicKey, IssuerPublicKey, KeyProblem};
+pub use names::listed_name;
+pub use sign_ins::{CloudSignIn, KeptSignIns};

@@ -8,11 +8,10 @@ use nessa_builders::{
 };
 use nessa_conversation::application::ConversationService;
 use nessa_gateway::nessa_cloud::{
-    application::HeldConnections,
     builders::{ArtifactShelf, BuildersGate, PublishedReleases, SignedInWire},
     publish::{
         AccountPageKeys, Approvers, ConversationArtifacts, DurablePagesAudit, PagesForAgents,
-        PublishingAccounts, SignedInAccounts, SystemRandomness, TimerPauses,
+        PublishingAccounts, SignedInAccounts, SystemRandomness,
     },
 };
 use nessa_gateway::product::{AccountKeyRoutes, PageBuilderRoutes, PublishedViews};
@@ -38,7 +37,7 @@ pub(super) struct Composed {
 
 pub(super) struct Inputs<'a> {
     pub(super) directory: &'a Path,
-    pub(super) connections: HeldConnections,
+    pub(super) accounts: Arc<SignedInAccounts>,
     pub(super) account_key: Option<&'a AccountKeyRoutes>,
     pub(super) pages_url: Url,
     pub(super) conversations: Arc<ConversationService>,
@@ -52,7 +51,7 @@ pub(super) fn compose(
 ) -> Option<Composed> {
     let Inputs {
         directory,
-        connections,
+        accounts,
         account_key,
         pages_url,
         conversations,
@@ -74,13 +73,6 @@ pub(super) fn compose(
             return None;
         }
     };
-    let accounts = match SignedInAccounts::new(connections, pages_url.clone()) {
-        Ok(accounts) => Arc::new(accounts),
-        Err(_) => {
-            tracing::error!("publishing is off this run: its HTTP client could not be built");
-            return None;
-        }
-    };
     let gate = Arc::new(BuildersGate::default());
     let shared = shared(ledger.clone());
     let pages = Arc::new(Pages::new(World {
@@ -95,7 +87,6 @@ pub(super) fn compose(
             directory.join("audit").join("pages"),
             Arc::new(SystemClock),
         )),
-        pauses: Arc::new(TimerPauses),
         entropy: Arc::new(SystemRandomness),
     }));
     conversations.bind_agent_pages(Arc::new(PagesForAgents::new(

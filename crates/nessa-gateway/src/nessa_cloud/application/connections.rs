@@ -1,25 +1,32 @@
-use std::sync::{Arc, Mutex as StdMutex};
+use std::sync::{Arc, Mutex as StdMutex, Weak};
 use std::time::Duration;
 
 use base64::Engine as _;
 use futures_util::future::join_all;
-use nessa_auth::application::ports::Clock;
-use nessa_cloud_sealing::{open_sign_in, public_half, to_text, SealingSecret, SignInLock};
+use nessa_account_key::domain::DeviceKeys;
+use nessa_cloud_client::{
+    CallProblem, CloudClient, DeviceCard, DeviceToken, FinishSignInError, PendingSignIn, SeedKey,
+    SignInCode, Target,
+};
+use nessa_cloud_contract::{Account, DeviceKind};
+use nessa_device_pairing::application::MachineName;
 use nessa_telemetry::{Failure, Run, RunId};
+use tokio::sync::Notify;
+use url::Url;
 use zeroize::Zeroizing;
 
 use super::ports::{
     CloudAccess, CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCallbackListener,
-    CloudCallbackPage, CloudCallbackQuery, CloudCaller, CloudConnectionStore,
-    CloudConnectionWatcher, CloudDeparture, CloudEndCause, CloudEndpoint, CloudTokenVerifier,
+    CloudCallbackPage, CloudCallbackQuery, CloudCaller, CloudConnectionWatcher, CloudDeparture,
+    CloudEndCause, CloudSignInStore, Departing, DeviceIdentities, DeviceIdentity,
     PendingCloudCallback, StoreError,
 };
-use crate::nessa_cloud::domain::{
-    AccountAccess, CloudAccount, ConnectEnd, SignInProvider, VerifiedCloudConnection,
-};
-use crate::nessa_cloud::publish::SystemRandomness;
+use super::records::SignInRecords;
+use crate::nessa_cloud::domain::{listed_name, CloudAccount, CloudSignIn, ConnectEnd};
 
 pub const SIGN_IN_DEADLINE: Duration = Duration::from_secs(10 * 60);
+const NAMED_WITHIN: Duration = Duration::from_secs(5);
+const ENDS_AGAIN_AFTER: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CloudError {
@@ -34,7 +41,6 @@ pub enum CloudSignInView {
     Waiting {
         by: String,
         url: String,
-        provider: Option<SignInProvider>,
     },
     Failed {
         cause: ConnectEnd,
@@ -60,7 +66,6 @@ struct RunningAttempt {
     caller: CloudCaller,
     generation: u64,
     url: String,
-    provider: Option<SignInProvider>,
     task: Option<tokio::task::AbortHandle>,
 }
 
@@ -79,40 +84,45 @@ struct AttemptTracker {
     slot: AttemptSlot,
 }
 
+pub struct ConnectionParts {
+    pub access: Arc<dyn CloudAccess>,
+    pub store: Arc<dyn CloudSignInStore>,
+    pub identities: Arc<dyn DeviceIdentities>,
+    pub cloud: CloudClient,
+    pub sign_in_page: Url,
+    pub machine: Arc<dyn MachineName>,
+    pub callbacks: Arc<dyn CloudCallbackListener>,
+    pub audit: Arc<dyn CloudAudit>,
+}
+
 pub struct NessaCloudConnections {
     access: Arc<dyn CloudAccess>,
-    store: Arc<dyn CloudConnectionStore>,
-    endpoint: Arc<dyn CloudEndpoint>,
-    verifier: Arc<dyn CloudTokenVerifier>,
+    records: SignInRecords,
+    identities: Arc<dyn DeviceIdentities>,
+    cloud: CloudClient,
+    sign_in_page: Url,
+    machine: Arc<dyn MachineName>,
     callbacks: Arc<dyn CloudCallbackListener>,
     audit: Arc<dyn CloudAudit>,
-    clock: Arc<dyn Clock>,
     deadline: Duration,
     changes: Arc<tokio::sync::Mutex<()>>,
     tracker: Arc<StdMutex<AttemptTracker>>,
     watchers: Arc<Watchers>,
-    departures: StdMutex<Vec<std::sync::Weak<dyn CloudDeparture>>>,
+    departures: StdMutex<Vec<Weak<dyn CloudDeparture>>>,
+    to_end: Arc<Notify>,
 }
 
 impl NessaCloudConnections {
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        access: Arc<dyn CloudAccess>,
-        store: Arc<dyn CloudConnectionStore>,
-        endpoint: Arc<dyn CloudEndpoint>,
-        verifier: Arc<dyn CloudTokenVerifier>,
-        callbacks: Arc<dyn CloudCallbackListener>,
-        audit: Arc<dyn CloudAudit>,
-        clock: Arc<dyn Clock>,
-    ) -> Self {
+    pub fn new(parts: ConnectionParts) -> Self {
         Self {
-            access,
-            store,
-            endpoint,
-            verifier,
-            callbacks,
-            audit,
-            clock,
+            access: parts.access,
+            records: SignInRecords::new(parts.store),
+            identities: parts.identities,
+            cloud: parts.cloud,
+            sign_in_page: parts.sign_in_page,
+            machine: parts.machine,
+            callbacks: parts.callbacks,
+            audit: parts.audit,
             deadline: SIGN_IN_DEADLINE,
             changes: Arc::new(tokio::sync::Mutex::new(())),
             tracker: Arc::new(StdMutex::new(AttemptTracker {
@@ -121,10 +131,11 @@ impl NessaCloudConnections {
             })),
             watchers: Arc::new(StdMutex::new(Vec::new())),
             departures: StdMutex::new(Vec::new()),
+            to_end: Arc::default(),
         }
     }
 
-    pub fn add_departure(&self, departure: std::sync::Weak<dyn CloudDeparture>) {
+    pub fn add_departure(&self, departure: Weak<dyn CloudDeparture>) {
         let mut guard = self
             .departures
             .lock()
@@ -133,7 +144,7 @@ impl NessaCloudConnections {
         guard.push(departure);
     }
 
-    pub fn add_watcher(&self, watcher: std::sync::Weak<dyn CloudConnectionWatcher>) {
+    pub fn add_watcher(&self, watcher: Weak<dyn CloudConnectionWatcher>) {
         let mut guard = self
             .watchers
             .lock()
@@ -161,34 +172,122 @@ impl NessaCloudConnections {
         self.read_status_for(admitted).await
     }
 
-    async fn current_connection(
+    pub(super) async fn current_sign_in(
         &self,
-    ) -> Result<Option<(u64, VerifiedCloudConnection)>, CloudError> {
-        let admitted_generation = self.access.generation().ok_or(CloudError::VaultLocked)?;
+    ) -> Result<Option<(u64, CloudSignIn, DeviceKeys)>, CloudError> {
+        let generation = self.access.generation().ok_or(CloudError::VaultLocked)?;
         let _guard = self.changes.lock().await;
         self.retire_stale_attempt(self.access.generation()).await;
-        if self.access.generation() != Some(admitted_generation) {
+        if self.access.generation() != Some(generation) {
             return Err(CloudError::VaultLocked);
         }
-        let loaded = self
-            .store
-            .load(admitted_generation)
-            .await
-            .map_err(map_store_error)?;
-        Ok(loaded.map(|connection| (admitted_generation, connection)))
+        let kept = self.records.read(generation).await;
+        let Some(current) = kept.map_err(map_store_error)?.current().cloned() else {
+            return Ok(None);
+        };
+        let own = self.identities.own(generation).await;
+        let own = own.map_err(map_store_error)?;
+        Ok((own.device == current.token.device()).then_some((generation, current, own.keys)))
     }
 
-    pub(super) async fn account_access(&self) -> Result<Option<(u64, AccountAccess)>, CloudError> {
-        Ok(self
-            .current_connection()
-            .await?
-            .and_then(|(generation, connection)| Some((generation, connection.account_access()?))))
+    pub(super) async fn keeps(
+        &self,
+        generation: u64,
+        renewed: &DeviceToken,
+    ) -> Result<(), CloudError> {
+        let token = renewed.clone();
+        let kept = self.records.change(generation, |kept| kept.renews(token));
+        let kept = kept.await.map_err(map_store_error)?;
+        if kept.uses(renewed.sign_in()) {
+            Ok(())
+        } else {
+            Err(CloudError::StorageUnavailable)
+        }
+    }
+
+    pub(super) async fn is_refused(&self, generation: u64, sign_in: &str) {
+        let _guard = self.changes.lock().await;
+        let Ok(kept) = self.records.read(generation).await else {
+            return;
+        };
+        let Some(current) = kept.current().filter(|_| kept.uses(sign_in)) else {
+            return;
+        };
+        let told = TellsWatchers(&self.watchers);
+        told.connection_ends().await;
+        let dropped = self
+            .records
+            .change(generation, |kept| kept.is_refused(sign_in));
+        if dropped.await.is_err() {
+            return;
+        }
+        drop(told);
+        if !is_waiting(&self.tracker) {
+            set_failed(&self.tracker, generation, ConnectEnd::SignedOutByCloud);
+        }
+        let Ok(operation_id) = random_url_safe(16) else {
+            return;
+        };
+        let _ = self
+            .audit
+            .record(&CloudAuditRecord {
+                operation_id,
+                caller: nessa_cloud_caller(),
+                event: CloudAuditEvent::SignedOutByCloud {
+                    account: current.account.clone(),
+                },
+            })
+            .await;
+    }
+
+    pub async fn run(connections: Weak<Self>) {
+        while let Some(this) = connections.upgrade() {
+            this.ends_what_is_left().await;
+            let more = this.to_end.clone();
+            drop(this);
+            tokio::select! {
+                () = more.notified() => {}
+                () = nessa_timer::clock::sleep(ENDS_AGAIN_AFTER) => {}
+            }
+        }
+    }
+
+    pub async fn ends_what_is_left(&self) {
+        let (generation, left, own) = {
+            let _guard = self.changes.lock().await;
+            let Some(generation) = self.access.generation() else {
+                return;
+            };
+            let Ok(kept) = self.records.read(generation).await else {
+                return;
+            };
+            if kept.to_end().is_empty() {
+                return;
+            }
+            let Ok(own) = self.identities.own(generation).await else {
+                return;
+            };
+            (generation, kept.to_end().to_vec(), own)
+        };
+        for token in left {
+            let sign_in = token.sign_in().to_owned();
+            let ended = self.cloud.sign_out(token, key_of(&own));
+            if let Err(problem) = ended.await {
+                tracing::warn!(%problem, "a sign-in to Nessa Cloud is still to be ended");
+                continue;
+            }
+            let forgets = self
+                .records
+                .change(generation, |kept| kept.has_ended(&sign_in));
+            if forgets.await.is_err() {
+                return;
+            }
+        }
     }
 
     pub async fn start_sign_in(
         &self,
         caller: CloudCaller,
-        provider: Option<SignInProvider>,
     ) -> Result<CloudStatusView, CloudError> {
         let generation = self.access.generation().ok_or(CloudError::VaultLocked)?;
         let _guard = self.changes.lock().await;
@@ -198,10 +297,12 @@ impl NessaCloudConnections {
         }
 
         let operation_id = random_url_safe(16).map_err(|()| CloudError::CallbackUnavailable)?;
-        let state_nonce = random_url_safe(24).map_err(|()| CloudError::CallbackUnavailable)?;
-        let sealing_secret = SealingSecret::random(&SystemRandomness)
+        let own = self.identities.own(generation).await;
+        let own = own.map_err(map_store_error)?;
+        let asked = self
+            .cloud
+            .begin_sign_in(self.card(&own)?)
             .map_err(|_| CloudError::CallbackUnavailable)?;
-        let sealing = public_half(&sealing_secret).map_err(|_| CloudError::CallbackUnavailable)?;
 
         if let Some((prev_operation_id, prev_caller)) = take_waiting_for(&self.tracker, generation)
         {
@@ -222,7 +323,7 @@ impl NessaCloudConnections {
             .record(&CloudAuditRecord {
                 operation_id: operation_id.clone(),
                 caller: caller.clone(),
-                event: CloudAuditEvent::ConnectRequested { provider },
+                event: CloudAuditEvent::ConnectRequested,
             })
             .await
             .map_err(|_| CloudError::AuditUnavailable)?;
@@ -276,53 +377,33 @@ impl NessaCloudConnections {
             return Err(CloudError::VaultLocked);
         }
 
-        let redirect_uri = pending.redirect_uri();
-        let enroll_url =
-            self.endpoint
-                .enroll_url(&redirect_uri, &state_nonce, &to_text(&sealing), provider);
+        let return_to = pending.return_to();
+        let url = asked.page(&self.sign_in_page, Some(&return_to)).into();
         let attempt_id = {
             let mut tracker = lock_tracker(&self.tracker);
             tracker.next_id += 1;
             tracker.next_id
         };
 
-        let changes = self.changes.clone();
-        let tracker = self.tracker.clone();
-        let access = self.access.clone();
-        let store = self.store.clone();
-        let endpoint = self.endpoint.clone();
-        let verifier = self.verifier.clone();
-        let audit = self.audit.clone();
-        let clock = self.clock.clone();
-        let watchers = self.watchers.clone();
-        let until = nessa_timer::clock::now() + self.deadline;
-        let task_operation_id = operation_id.clone();
-        let task_caller = caller.clone();
-
+        let attempt = Attempt {
+            id: attempt_id,
+            operation_id: operation_id.clone(),
+            caller: caller.clone(),
+            generation,
+            asked,
+            key: key_of(&own),
+            until: nessa_timer::clock::now() + self.deadline,
+            changes: self.changes.clone(),
+            tracker: self.tracker.clone(),
+            access: self.access.clone(),
+            records: self.records.clone(),
+            cloud: self.cloud.clone(),
+            audit: self.audit.clone(),
+            watchers: self.watchers.clone(),
+            to_end: self.to_end.clone(),
+        };
         let spawned = tokio::spawn(Run::here().carry(async move {
-            run_wait_loop(
-                WaitContext {
-                    attempt_id,
-                    operation_id: task_operation_id,
-                    caller: task_caller,
-                    admitted_generation: generation,
-                    provider,
-                    state_nonce,
-                    sealing_secret,
-                    until,
-                    changes,
-                    tracker,
-                    access,
-                    store,
-                    endpoint,
-                    verifier,
-                    audit,
-                    clock,
-                    watchers,
-                },
-                &mut *pending,
-            )
-            .await;
+            attempt.waits(&mut *pending).await;
         }));
 
         {
@@ -332,8 +413,7 @@ impl NessaCloudConnections {
                 operation_id,
                 caller,
                 generation,
-                url: enroll_url,
-                provider,
+                url,
                 task: Some(spawned.abort_handle()),
             });
         }
@@ -393,11 +473,13 @@ impl NessaCloudConnections {
             clear_failed_for(&self.tracker, generation);
         }
 
-        let existing = self.store.load(generation).await.map_err(map_store_error)?;
-
-        let Some(connection) = existing else {
+        let kept = self.records.read(generation).await;
+        let kept = kept.map_err(map_store_error)?;
+        let Some(current) = kept.current() else {
             return self.read_status_for(generation).await;
         };
+        let own = self.identities.own(generation).await;
+        let own = own.map_err(map_store_error)?;
 
         let operation_id = random_url_safe(16).map_err(|()| CloudError::StorageUnavailable)?;
         self.audit
@@ -405,7 +487,7 @@ impl NessaCloudConnections {
                 operation_id: operation_id.clone(),
                 caller: caller.clone(),
                 event: CloudAuditEvent::DisconnectRequested {
-                    account: connection.account().clone(),
+                    account: current.account.clone(),
                 },
             })
             .await
@@ -413,19 +495,7 @@ impl NessaCloudConnections {
 
         let told = TellsWatchers(&self.watchers);
         told.connection_ends().await;
-        let departures: Vec<_> = self
-            .departures
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .iter()
-            .filter_map(std::sync::Weak::upgrade)
-            .collect();
-        join_all(
-            departures
-                .iter()
-                .map(|departure| departure.departing(generation, &connection, &caller)),
-        )
-        .await;
+        self.departs(generation, &own, caller.clone()).await;
 
         if self.access.generation() != Some(generation) {
             let _ = self
@@ -439,9 +509,11 @@ impl NessaCloudConnections {
             return Err(CloudError::VaultLocked);
         }
 
-        let deleted = self.store.delete(generation).await;
+        let left = self.records.change(generation, |kept| kept.signs_out());
+        let left = left.await;
         drop(told);
-        if let Err(store_error) = deleted {
+        self.to_end.notify_one();
+        if let Err(store_error) = left {
             let _ = self
                 .audit
                 .record(&CloudAuditRecord {
@@ -463,6 +535,42 @@ impl NessaCloudConnections {
             .map_err(|_| CloudError::AuditUnavailable)?;
 
         self.read_status_for(generation).await
+    }
+
+    async fn departs(&self, generation: u64, own: &DeviceIdentity, caller: CloudCaller) {
+        let Ok(kept) = self.records.read(generation).await else {
+            return;
+        };
+        let Some(current) = kept.current() else {
+            return;
+        };
+        let departing = Departing {
+            generation,
+            account: current.token.account().to_owned(),
+            device: current.token.device().to_owned(),
+            calls: self.cloud.with_token(current.token.clone(), key_of(own)),
+            caller,
+        };
+        let departures: Vec<_> = self
+            .departures
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .filter_map(Weak::upgrade)
+            .collect();
+        join_all(departures.iter().map(|one| one.departing(&departing))).await;
+    }
+
+    fn card(&self, own: &DeviceIdentity) -> Result<DeviceCard, CloudError> {
+        let keys = own.keys.card(&own.device);
+        let keys = keys.map_err(|_| CloudError::StorageUnavailable)?;
+        Ok(DeviceCard {
+            device: keys.device,
+            kind: DeviceKind::Computer,
+            name: listed_name(self.machine.machine_name()),
+            signing: keys.signing,
+            sealing: keys.sealing,
+        })
     }
 
     async fn retire_stale_attempt(&self, current_generation: Option<u64>) {
@@ -506,8 +614,8 @@ impl NessaCloudConnections {
     }
 
     async fn read_status_for(&self, generation: u64) -> Result<CloudStatusView, CloudError> {
-        let stored = match self.store.load(generation).await {
-            Ok(stored) => stored,
+        let kept = match self.records.read(generation).await {
+            Ok(kept) => kept,
             Err(StoreError::Locked) => {
                 self.retire_stale_attempt(None).await;
                 return Ok(CloudStatusView::Locked);
@@ -522,7 +630,6 @@ impl NessaCloudConnections {
                     Some(CloudSignInView::Waiting {
                         by: running.caller.principal_id.clone(),
                         url: running.url.clone(),
-                        provider: running.provider,
                     })
                 }
                 AttemptSlot::Failed {
@@ -537,9 +644,9 @@ impl NessaCloudConnections {
             }
         };
 
-        Ok(match stored {
-            Some(connection) => CloudStatusView::Connected {
-                account: connection.account().clone(),
+        Ok(match kept.current() {
+            Some(current) => CloudStatusView::Connected {
+                account: current.account.clone(),
                 sign_in,
             },
             None => CloudStatusView::Disconnected { sign_in },
@@ -583,212 +690,228 @@ fn clear_failed_for(tracker: &StdMutex<AttemptTracker>, generation: u64) {
     }
 }
 
-struct WaitContext {
-    attempt_id: u64,
+fn is_waiting(tracker: &StdMutex<AttemptTracker>) -> bool {
+    matches!(lock_tracker(tracker).slot, AttemptSlot::Waiting(_))
+}
+
+fn key_of(own: &DeviceIdentity) -> Arc<SeedKey> {
+    Arc::new(SeedKey::new(own.keys.signing.clone()))
+}
+
+fn nessa_cloud_caller() -> CloudCaller {
+    CloudCaller {
+        organization_id: "local".into(),
+        principal_id: "nessa-cloud".into(),
+        credential_id: "nessa-cloud".into(),
+    }
+}
+
+struct Attempt {
+    id: u64,
     operation_id: String,
     caller: CloudCaller,
-    admitted_generation: u64,
-    provider: Option<SignInProvider>,
-    state_nonce: String,
-    sealing_secret: SealingSecret,
+    generation: u64,
+    asked: PendingSignIn,
+    key: Arc<SeedKey>,
     until: nessa_timer::clock::Instant,
     changes: Arc<tokio::sync::Mutex<()>>,
     tracker: Arc<StdMutex<AttemptTracker>>,
     access: Arc<dyn CloudAccess>,
-    store: Arc<dyn CloudConnectionStore>,
-    endpoint: Arc<dyn CloudEndpoint>,
-    verifier: Arc<dyn CloudTokenVerifier>,
+    records: SignInRecords,
+    cloud: CloudClient,
     audit: Arc<dyn CloudAudit>,
-    clock: Arc<dyn Clock>,
     watchers: Arc<Watchers>,
+    to_end: Arc<Notify>,
 }
 
-async fn run_wait_loop(ctx: WaitContext, pending: &mut dyn PendingCloudCallback) {
-    loop {
-        let arrived = nessa_timer::clock::timeout_at(ctx.until, pending.arrived()).await;
-        let Ok(next) = arrived else {
-            let _guard = ctx.changes.lock().await;
-            if claim_running_attempt(&ctx.tracker, ctx.attempt_id) {
-                set_failed(&ctx.tracker, ctx.admitted_generation, ConnectEnd::Expired);
-                let _ = ctx
-                    .audit
-                    .record(&CloudAuditRecord {
-                        operation_id: ctx.operation_id,
-                        caller: ctx.caller,
-                        event: CloudAuditEvent::ConnectEnded {
-                            end: ConnectEnd::Expired,
-                            cause: CloudEndCause::DeadlinePassed,
-                        },
-                    })
-                    .await;
+impl Attempt {
+    async fn waits(&self, pending: &mut dyn PendingCloudCallback) {
+        loop {
+            let arrived = nessa_timer::clock::timeout_at(self.until, pending.arrived()).await;
+            let (query, reply) = match arrived {
+                Ok(Some(arrived)) => arrived,
+                Ok(None) => {
+                    let cause = CloudEndCause::CallbackOpenFailed;
+                    return self.stops(ConnectEnd::Rejected, cause).await;
+                }
+                Err(_) => {
+                    let cause = CloudEndCause::DeadlinePassed;
+                    return self.stops(ConnectEnd::Expired, cause).await;
+                }
+            };
+            if query.state.as_deref() != Some(self.asked.state()) {
+                let _ = reply.send(CloudCallbackPage::Failed);
+                continue;
             }
+            let page = match self.settles(query).await {
+                Ok(()) => CloudCallbackPage::Connected,
+                Err(Unsettled) => CloudCallbackPage::Failed,
+            };
+            let _ = reply.send(page);
             return;
+        }
+    }
+
+    async fn stops(&self, end: ConnectEnd, cause: CloudEndCause) {
+        let _guard = self.changes.lock().await;
+        if self.is_wanted() {
+            let _ = self.fails(end, cause).await;
+        }
+    }
+
+    fn is_wanted(&self) -> bool {
+        claim_running_attempt(&self.tracker, self.id)
+    }
+
+    async fn fails(&self, end: ConnectEnd, cause: CloudEndCause) -> Result<(), Unsettled> {
+        set_failed(&self.tracker, self.generation, end);
+        let ended = CloudAuditEvent::ConnectEnded { end, cause };
+        let _ = self.records_event(ended).await;
+        Err(Unsettled)
+    }
+
+    async fn records_event(&self, event: CloudAuditEvent) -> bool {
+        let record = CloudAuditRecord {
+            operation_id: self.operation_id.clone(),
+            caller: self.caller.clone(),
+            event,
         };
+        self.audit.record(&record).await.is_ok()
+    }
 
-        let Some((query, reply)) = next else {
-            let _guard = ctx.changes.lock().await;
-            if claim_running_attempt(&ctx.tracker, ctx.attempt_id) {
-                set_failed(&ctx.tracker, ctx.admitted_generation, ConnectEnd::Rejected);
-                let _ = ctx
-                    .audit
-                    .record(&CloudAuditRecord {
-                        operation_id: ctx.operation_id,
-                        caller: ctx.caller,
-                        event: CloudAuditEvent::ConnectEnded {
-                            end: ConnectEnd::Rejected,
-                            cause: CloudEndCause::CallbackOpenFailed,
-                        },
-                    })
-                    .await;
+    async fn settles(&self, query: CloudCallbackQuery) -> Result<(), Unsettled> {
+        let code = {
+            let _guard = self.changes.lock().await;
+            if !self.is_wanted() {
+                return Err(Unsettled);
             }
-            return;
+            match self.code_in(query) {
+                Ok(code) => code,
+                Err(end) => return self.fails(end, CloudEndCause::BrowserAnswered).await,
+            }
         };
-
-        if query.state.as_deref() != Some(ctx.state_nonce.as_str()) {
-            let _ = reply.send(CloudCallbackPage::Failed);
-            continue;
+        let finished = self.cloud.finish_sign_in(&self.asked, &code, &*self.key);
+        let token = match finished.await {
+            Ok(finished) => finished.token,
+            Err(problem) => {
+                let (end, cause) = why_unfinished(&problem);
+                self.stops(end, cause).await;
+                return Err(Unsettled);
+            }
+        };
+        let account = self.account_of(&token).await;
+        let sign_in = CloudSignIn {
+            token,
+            account,
+            signed_in_by: self.caller.principal_id.clone(),
+        };
+        let _guard = self.changes.lock().await;
+        if !self.is_wanted() || self.access.generation() != Some(self.generation) {
+            self.gives_back(sign_in.token).await;
+            if self.is_wanted() {
+                let cause = CloudEndCause::VaultLocked;
+                return self.fails(ConnectEnd::VaultLocked, cause).await;
+            }
+            return Err(Unsettled);
         }
+        self.saves(sign_in).await
+    }
 
-        let _guard = ctx.changes.lock().await;
-        if !claim_running_attempt(&ctx.tracker, ctx.attempt_id) {
-            let _ = reply.send(CloudCallbackPage::Failed);
+    fn code_in(&self, query: CloudCallbackQuery) -> Result<SignInCode, ConnectEnd> {
+        match (query.error.as_deref(), query.answer) {
+            (Some("access_denied"), _) => Err(ConnectEnd::Denied),
+            (None, Some(answer)) => {
+                let opened = self.asked.open_pasted(&answer);
+                opened.map_err(|_| ConnectEnd::Rejected)
+            }
+            _ => Err(ConnectEnd::Rejected),
+        }
+    }
+
+    async fn account_of(&self, token: &DeviceToken) -> CloudAccount {
+        let calls = self.cloud.with_token(token.clone(), self.key.clone());
+        let read = async {
+            let me = Target::of(&["accounts", "me"]).ok()?;
+            calls.read::<Account>(me).await.ok()
+        };
+        let known = nessa_timer::clock::timeout(NAMED_WITHIN, read).await;
+        let known = known.ok().flatten();
+        let known = known.filter(|known| known.account == token.account());
+        let (name, email) = known.map_or((None, None), |known| (known.name, known.email));
+        CloudAccount::of(token.account(), name, email)
+    }
+
+    async fn gives_back(&self, token: DeviceToken) {
+        let left = token.clone();
+        let kept = self
+            .records
+            .change(self.generation, |kept| kept.gives_back(left));
+        if kept.await.is_ok() {
+            self.to_end.notify_one();
             return;
         }
-
-        let page = settle_callback(&ctx, query).await;
-        let _ = reply.send(page);
-        return;
-    }
-}
-
-async fn settle_callback(ctx: &WaitContext, query: CloudCallbackQuery) -> CloudCallbackPage {
-    if query.error.as_deref() == Some("access_denied") {
-        set_failed(&ctx.tracker, ctx.admitted_generation, ConnectEnd::Denied);
-        let _ = ctx
-            .audit
-            .record(&CloudAuditRecord {
-                operation_id: ctx.operation_id.clone(),
-                caller: ctx.caller.clone(),
-                event: CloudAuditEvent::ConnectEnded {
-                    end: ConnectEnd::Denied,
-                    cause: CloudEndCause::BrowserAnswered,
-                },
-            })
-            .await;
-        return CloudCallbackPage::Failed;
-    }
-
-    if query.error.is_some() {
-        return reject_attempt(ctx, ConnectEnd::Rejected, CloudEndCause::BrowserAnswered).await;
-    }
-
-    let Some(locked) = query.bundle.as_deref().filter(|text| !text.is_empty()) else {
-        return reject_attempt(ctx, ConnectEnd::Rejected, CloudEndCause::BrowserAnswered).await;
-    };
-
-    let Some(verified) = opened_answer(ctx, locked) else {
-        return reject_attempt(ctx, ConnectEnd::Rejected, CloudEndCause::BrowserAnswered).await;
-    };
-
-    if ctx.access.generation() != Some(ctx.admitted_generation) {
-        return reject_attempt(ctx, ConnectEnd::VaultLocked, CloudEndCause::VaultLocked).await;
-    }
-
-    let prior = match ctx.store.load(ctx.admitted_generation).await {
-        Ok(existing) => existing,
-        Err(StoreError::Locked) => {
-            return reject_attempt(ctx, ConnectEnd::VaultLocked, CloudEndCause::VaultLocked).await;
-        }
-        Err(StoreError::Unavailable) => {
-            return reject_attempt(
-                ctx,
-                ConnectEnd::StoreUnavailable,
-                CloudEndCause::StoreFailed,
-            )
-            .await;
-        }
-    };
-
-    let told = TellsWatchers(&ctx.watchers);
-    told.connection_ends().await;
-    let saved = ctx.store.save(ctx.admitted_generation, &verified).await;
-    match saved {
-        Ok(()) => {}
-        Err(StoreError::Locked) => {
-            return reject_attempt(ctx, ConnectEnd::VaultLocked, CloudEndCause::VaultLocked).await;
-        }
-        Err(StoreError::Unavailable) => {
-            return reject_attempt(
-                ctx,
-                ConnectEnd::StoreUnavailable,
-                CloudEndCause::StoreFailed,
-            )
-            .await;
-        }
-    }
-
-    if ctx
-        .audit
-        .record(&CloudAuditRecord {
-            operation_id: ctx.operation_id.clone(),
-            caller: ctx.caller.clone(),
-            event: CloudAuditEvent::Connected {
-                account: verified.account().clone(),
-                provider: ctx.provider,
-            },
-        })
-        .await
-        .is_err()
-    {
-        match prior {
-            Some(previous) => {
-                let _ = ctx.store.save(ctx.admitted_generation, &previous).await;
+        let cloud = self.cloud.clone();
+        let key = self.key.clone();
+        tokio::spawn(Run::here().carry(async move {
+            if let Err(problem) = cloud.sign_out(token, key).await {
+                tracing::warn!(%problem, "a sign-in nobody wants was left at Nessa Cloud");
             }
-            None => {
-                let _ = ctx.store.delete(ctx.admitted_generation).await;
-            }
-        }
-        set_failed(
-            &ctx.tracker,
-            ctx.admitted_generation,
-            ConnectEnd::AuditUnavailable,
-        );
-        return CloudCallbackPage::Failed;
+        }));
     }
 
-    lock_tracker(&ctx.tracker).slot = AttemptSlot::Idle;
-    CloudCallbackPage::Connected
+    async fn saves(&self, sign_in: CloudSignIn) -> Result<(), Unsettled> {
+        let token = sign_in.token.clone();
+        let account = sign_in.account.clone();
+        let told = TellsWatchers(&self.watchers);
+        told.connection_ends().await;
+        let mut old = None;
+        let saved = self.records.change(self.generation, |kept| {
+            old = kept.current().cloned();
+            kept.takes(sign_in)
+        });
+        if let Err(problem) = saved.await {
+            self.gives_back(token).await;
+            let (end, cause) = match problem {
+                StoreError::Locked => (ConnectEnd::VaultLocked, CloudEndCause::VaultLocked),
+                StoreError::Unavailable => {
+                    (ConnectEnd::StoreUnavailable, CloudEndCause::StoreFailed)
+                }
+            };
+            return self.fails(end, cause).await;
+        }
+        let connected = CloudAuditEvent::Connected { account };
+        if !self.records_event(connected).await {
+            let back = self
+                .records
+                .change(self.generation, |kept| kept.goes_back_to(old));
+            let _ = back.await;
+            self.to_end.notify_one();
+            let end = ConnectEnd::AuditUnavailable;
+            set_failed(&self.tracker, self.generation, end);
+            return Err(Unsettled);
+        }
+        lock_tracker(&self.tracker).slot = AttemptSlot::Idle;
+        self.to_end.notify_one();
+        Ok(())
+    }
 }
 
-fn opened_answer(ctx: &WaitContext, locked: &str) -> Option<VerifiedCloudConnection> {
-    let gateway = ctx.endpoint.gateway_public_key();
-    let lock = SignInLock {
-        device: &gateway.device_id(),
-        state: &ctx.state_nonce,
+struct Unsettled;
+
+fn why_unfinished(problem: &FinishSignInError) -> (ConnectEnd, CloudEndCause) {
+    let refused = (ConnectEnd::Rejected, CloudEndCause::CloudRefused);
+    let FinishSignInError::Call(error) = problem else {
+        return refused;
     };
-    let answer = open_sign_in(&ctx.sealing_secret, lock, locked).ok()?;
-    let now_seconds = ctx.clock.unix_milliseconds() / 1000;
-    ctx.verifier
-        .verify_callback_bundle(&answer, gateway, now_seconds)
-        .ok()
-        .map(|connection| connection.with_signed_in_by(ctx.caller.principal_id.clone()))
-}
-
-async fn reject_attempt(
-    ctx: &WaitContext,
-    end: ConnectEnd,
-    cause: CloudEndCause,
-) -> CloudCallbackPage {
-    set_failed(&ctx.tracker, ctx.admitted_generation, end);
-    let _ = ctx
-        .audit
-        .record(&CloudAuditRecord {
-            operation_id: ctx.operation_id.clone(),
-            caller: ctx.caller.clone(),
-            event: CloudAuditEvent::ConnectEnded { end, cause },
-        })
-        .await;
-    CloudCallbackPage::Failed
+    match error.problem() {
+        CallProblem::NotReached
+        | CallProblem::NoAnswer
+        | CallProblem::Unavailable
+        | CallProblem::SlowDown { .. } => {
+            (ConnectEnd::CloudUnreachable, CloudEndCause::CloudUnreachable)
+        }
+        _ => refused,
+    }
 }
 
 fn claim_running_attempt(tracker: &StdMutex<AttemptTracker>, attempt_id: u64) -> bool {
@@ -834,7 +957,7 @@ fn lock_tracker(mutex: &StdMutex<AttemptTracker>) -> std::sync::MutexGuard<'_, A
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-type Watchers = StdMutex<Vec<std::sync::Weak<dyn CloudConnectionWatcher>>>;
+type Watchers = StdMutex<Vec<Weak<dyn CloudConnectionWatcher>>>;
 
 struct TellsWatchers<'a>(&'a Watchers);
 
@@ -847,7 +970,7 @@ impl TellsWatchers<'_> {
         watchers.retain(|one| one.strong_count() > 0);
         watchers
             .iter()
-            .filter_map(std::sync::Weak::upgrade)
+            .filter_map(Weak::upgrade)
             .collect()
     }
 

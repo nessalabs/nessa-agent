@@ -2333,7 +2333,7 @@
       "result": "NessaCloudStatus"
     },
     "nessaCloud.signIn": {
-      "params": "NessaCloudSignInParams",
+      "params": null,
       "grant": "credential.manage",
       "lane": "requests",
       "result": "NessaCloudStatus"

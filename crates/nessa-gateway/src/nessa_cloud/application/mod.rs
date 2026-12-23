@@ -2,25 +2,28 @@
 //!
 //! ```text
 //! NessaCloudConnections ──► CloudAccess (vault unlock generation)
-//!                       ──► CloudConnectionStore (generation-fenced vault entry)
+//!                       ──► CloudSignInStore (generation-fenced vault entry)
+//!                       ──► DeviceIdentities (this computer's id and keys)
 //!                       ──► CloudCallbackListener (ephemeral loopback listener)
-//!                       ──► CloudTokenVerifier (offline Ed25519 + claim checks)
+//!                       ──► CloudClient (the one client for Nessa Cloud)
 //!                       ──► CloudAudit (durable private audit sink)
 //! ```
 //! Arrows point from the application coordinator to the ports it owns.
 mod connections;
 mod held;
 mod ports;
+mod records;
 mod sign_ins;
 
 pub use connections::{
-    CloudError, CloudSignInView, CloudStatusView, NessaCloudConnections, SIGN_IN_DEADLINE,
+    CloudError, CloudSignInView, CloudStatusView, ConnectionParts, NessaCloudConnections,
+    SIGN_IN_DEADLINE,
 };
-pub use held::{HeldConnection, HeldConnections};
+pub use held::{HeldConnections};
 pub use ports::{
-    AuditUnavailable, BundleProblem, CloudAccess, CloudAudit, CloudAuditEvent, CloudAuditRecord,
+    AuditUnavailable, CloudAccess, CloudAudit, CloudAuditEvent, CloudAuditRecord,
     CloudCallbackListener, CloudCallbackPage, CloudCallbackQuery, CloudCaller,
-    CloudConnectionStore, CloudConnectionWatcher, CloudDeparture, CloudEndCause, CloudEndpoint,
-    CloudTokenVerifier, PendingCloudCallback, StoreError,
+    CloudConnectionWatcher, CloudDeparture, CloudEndCause, CloudSignInStore, Departing,
+    DeviceIdentities, DeviceIdentity, PendingCloudCallback, StoreError,
 };
 pub use sign_ins::CloudSignIns;

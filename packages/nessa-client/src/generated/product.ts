@@ -10500,16 +10500,7 @@ export interface UsageSummaryResult {
   /** Present when more rows follow: pass it as cursor to read them. Absent on the last page. */
   next?: string
 }
-/** The authentication provider hint chosen in the Nessa sign-in modal. */
-export const NessaCloudProvider = {
-  Google: "google",
-  Apple: "apple",
-  Github: "github",
-  Email: "email",
-} as const
-export type NessaCloudProvider =
-  (typeof NessaCloudProvider)[keyof typeof NessaCloudProvider]
-/** The Nessa Cloud account plan tier carried in the signed admission token. */
+/** The plan of a Nessa Cloud account. */
 export const NessaCloudTier = {
   Free: "free",
   Pro: "pro",
@@ -10517,11 +10508,6 @@ export const NessaCloudTier = {
   Custom: "custom",
 } as const
 export type NessaCloudTier = (typeof NessaCloudTier)[keyof typeof NessaCloudTier]
-/** Start a Nessa Cloud sign-in attempt on a local loopback callback. */
-export interface NessaCloudSignInParams {
-  /** Optional provider hint passed to cloud.nessalabs.ai/desktop/enroll. */
-  provider?: NessaCloudProvider
-}
 /** Typed Nessa Cloud account management refusals. No code or diagnostic contains credential values. */
 export const NessaCloudErrorCode = {
   VaultLocked: "vault_locked",
@@ -10533,25 +10519,23 @@ export const NessaCloudErrorCode = {
 } as const
 export type NessaCloudErrorCode =
   (typeof NessaCloudErrorCode)[keyof typeof NessaCloudErrorCode]
-/** Secret-free Nessa Cloud account summary. */
+/** Whose Nessa Cloud account this gateway is signed in to. Holds no secret. */
 export interface NessaCloudAccount {
-  /** Stable Nessa Cloud user identifier from the signed admission token. */
-  userId: string
-  /** Optional Nessa Cloud handle. */
-  username?: string
-  /** Optional primary email address shown in Settings. */
+  /** The account's id at Nessa Cloud. */
+  account: string
+  /** The person's name, when they gave one. */
+  name?: string
+  /** The person's email address, when Nessa Cloud knows it. */
   email?: string
-  /** Plan tier from the signed admission token. */
-  tier: NessaCloudTier
-  /** Unix timestamp in seconds when the saved admission token expires. */
-  expiresAt: number
 }
-/** Why the last Nessa Cloud sign-in attempt ended without saving a connection. */
+/** Why the last Nessa Cloud sign-in attempt ended without saving a connection, or signed_out_by_nessa_cloud when the account removed this gateway. */
 export const NessaCloudSignInCause = {
   Denied: "denied",
   Expired: "expired",
   Rejected: "rejected",
   VaultLocked: "vault_locked",
+  NessaCloudUnreachable: "nessa_cloud_unreachable",
+  SignedOutByNessaCloud: "signed_out_by_nessa_cloud",
   NessaCloudStorageUnavailable: "nessa_cloud_storage_unavailable",
   NessaCloudAuditUnavailable: "nessa_cloud_audit_unavailable",
 } as const
@@ -10561,10 +10545,8 @@ export type NessaCloudSignInCause =
 export interface NessaCloudSignInState {
   /** Waiting for the browser to return to the local callback, or failed on the last attempt. */
   state: "waiting" | "failed"
-  /** While waiting, and only for the person who started it: the Nessa Cloud enrollment URL to open in the external browser. */
+  /** While waiting, and only for the person who started it: the Nessa Cloud sign-in page to open in the external browser. */
   url?: string
-  /** While waiting: the provider chosen in the Nessa sign-in modal, when one was selected. */
-  provider?: NessaCloudProvider
   /** When failed: why the attempt ended without saving a connection. */
   cause?: NessaCloudSignInCause
   /** When failed because this computer could not save the connection or its record: the id of the sign-in's run, shown to the person as the error code. */
@@ -12251,8 +12233,8 @@ export interface CloudUsage {
   pages: CloudUsageAmount
   /** Seconds people used the account's apps together this month. */
   liveSeconds: CloudUsageAmount
-  /** Bytes of copies kept. */
-  copiedBytes: CloudUsageAmount
+  /** Bytes kept, in pages and copies together. */
+  storedBytes: CloudUsageAmount
   /** Releases and drafts published today, in UTC. */
   publishesToday: CloudUsageAmount
   /** The most people may save in one page, in bytes. */
