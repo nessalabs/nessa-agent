@@ -2,7 +2,10 @@ use super::*;
 use nessa_sdk::session_storage::InMemoryStorage;
 
 fn sessions() -> Sessions {
-    let records = Arc::new(InMemoryStorage::default());
+    sessions_in(Arc::new(InMemoryStorage::default()))
+}
+
+fn sessions_in(records: Arc<dyn SessionStorage>) -> Sessions {
     Sessions::new("/bin/sh".into(), ".".into(), records)
 }
 
@@ -58,4 +61,18 @@ async fn a_server_that_stops_opens_nothing_and_cannot_say_what_ran() {
     };
     assert!(matches!(refusal, Refusal::Stopping) && refusal.may_have_happened());
     assert!(sessions.end("one").await.is_err());
+}
+
+#[tokio::test]
+async fn a_session_that_is_open_somewhere_else_cannot_say_what_ran() {
+    let records = Arc::new(InMemoryStorage::default());
+    let elsewhere = sessions_in(records.clone());
+    let _open = opened(&elsewhere).await;
+    let sent = sessions_in(records)
+        .send("one", NewTurn::new("hello"))
+        .await;
+    let Err(refusal) = sent else {
+        panic!("two agents took one session");
+    };
+    assert!(matches!(refusal, Refusal::Open(_)) && refusal.may_have_happened());
 }

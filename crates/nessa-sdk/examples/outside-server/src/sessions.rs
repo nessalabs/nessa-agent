@@ -65,16 +65,15 @@ impl Sessions {
 
     pub async fn send(&self, session: &str, message: NewTurn) -> Result<Turn, Refusal> {
         let agent = self.open(session).await?;
-        let started = agent.start().await.is_ok();
+        let _ = agent.start().await;
         let sent = agent.send(message).await;
-        let usable = started
-            && !matches!(
-                sent,
-                Err(SendError::Closed | SendError::NeedsClose | SendError::NotReady(_))
-            );
+        let broken = matches!(
+            sent,
+            Err(SendError::Closed | SendError::NeedsClose | SendError::NotReady(_))
+        );
         let used = Arc::downgrade(&agent);
         drop(agent);
-        if !usable {
+        if broken {
             self.let_go_of(session, &used).await;
         }
         sent.map_err(Refusal::Send)

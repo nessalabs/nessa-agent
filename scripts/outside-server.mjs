@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { once } from "node:events"
-import { writeFileSync } from "node:fs"
+import { readFileSync, writeFileSync } from "node:fs"
 import { createInterface } from "node:readline"
 import { setTimeout } from "node:timers/promises"
 
@@ -252,6 +252,24 @@ async function endedWhileStarting(parts) {
   }
 }
 
+async function killedAgent(parts) {
+  const pid = `${parts.records}.pid`
+  const agent = agentThat(parts, "killed", `echo $$ > '${pid}'; exec '${parts.agent}'`)
+  const server = await startServer({ ...parts, agent })
+  try {
+    const cut = await untilReview(await server.send("killed", "m1", "Write it down"))
+    process.kill(Number(readFileSync(pid, "utf8")), "SIGKILL")
+    const { error, mayHaveHappened } = (await rest(cut.lines)).at(-1)
+    assert.ok(error, "the turn did not say that its agent is gone")
+    assert.equal(mayHaveHappened, true)
+    const next = await whole(await server.send("killed", "m2", "Which session"))
+    assert.deepEqual(next.at(-1), COMPLETED)
+    await server.stop()
+  } finally {
+    server.kill()
+  }
+}
+
 export async function talkToServer({ program, agent, records }) {
   const parts = { program, agent, records, key: randomUUID() }
   let server = await startServer(parts)
@@ -268,5 +286,6 @@ export async function talkToServer({ program, agent, records }) {
   await Promise.all([
     brokenAgent(parts),
     endedWhileStarting({ ...parts, records: `${records}-slow` }),
+    killedAgent({ ...parts, records: `${records}-killed` }),
   ])
 }

@@ -62,7 +62,8 @@ async fn reviews(State(sessions): State<Arc<Sessions>>, Path(session): Path<Stri
     let Some(agent) = sessions.running(&session).await else {
         return Json(json!([])).into_response();
     };
-    match agent.reviews().list() {
+    let listed = agent.reviews().list();
+    match listed {
         Ok(waiting) => Json(waiting.iter().map(shown).collect::<Value>()).into_response(),
         Err(error) => problem(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string(), false),
     }
