@@ -2,7 +2,6 @@
 use std::time::Duration;
 
 use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane, TimeLimit, UnlistedCode};
-use serde_json::Value;
 
 use crate::shapes;
 
@@ -934,7 +933,7 @@ impl Method for CloudAwsClose {
     const GRANT: Option<&'static str> = Some("credential.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AwsSetupCloseParams;
-    type Answer = Value;
+    type Answer = nessa_product_values::shapes::EmptyResult;
     type Error = shapes::AwsSetupErrorCode;
 }
 pub struct CloudAwsGateway;

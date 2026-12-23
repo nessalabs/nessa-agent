@@ -288,7 +288,9 @@ test("[CONTRACT-018|test|both-sides-have-the-codes] Rust and TypeScript name exa
 
 test("[CONTRACT-018|test|no-codes-of-its-own] an empty list is a type without values", () => {
   const rust = rustMethodTypes({
-    methods: { "a.b": { params: null, result: null, lane: "requests", grant: null } },
+    methods: {
+      "a.b": { params: null, result: "AResult", lane: "requests", grant: null },
+    },
     facts: { "a.b": { changes: false, errors: [] } },
     enums: { "a.b": [] },
     errorDetails: {},
@@ -322,7 +324,9 @@ test("[CONTRACT-018|test|every-code-is-given] a listed enum has no code that non
 test("[CONTRACT-018|test|two-codes-one-name] codes that read the same in Rust are refused", () => {
   const types = (errors) =>
     rustMethodTypes({
-      methods: { "a.b": { params: null, result: null, lane: "requests", grant: null } },
+      methods: {
+        "a.b": { params: null, result: "AResult", lane: "requests", grant: null },
+      },
       facts: { "a.b": { changes: false, errors } },
       enums: { "a.b": [] },
       errorDetails: {},
@@ -412,7 +416,7 @@ const typesOf = (
     methods: Object.fromEntries(
       ["a.x", "b.x"].map((name) => [
         name,
-        { params: null, result: null, lane: "requests", grant: null },
+        { params: null, result: "AResult", lane: "requests", grant: null },
       ]),
     ),
     facts: {

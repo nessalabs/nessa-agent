@@ -1,6 +1,6 @@
 import {
   NessaClient,
-  type HealthResult,
+  type ServerHealthResult,
   type ProductSessionReady,
   type CredentialSource,
   type GatewayEndpointSource,
@@ -13,7 +13,7 @@ import { host } from "../../../host"
 export type EstablishedDevSession = {
   client: NessaClient
   hello: ProductSessionReady
-  health: HealthResult
+  health: ServerHealthResult
 }
 
 /** Thrown when connect succeeded but a post-connect probe failed. */

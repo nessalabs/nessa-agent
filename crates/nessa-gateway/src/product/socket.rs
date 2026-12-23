@@ -19,6 +19,7 @@ use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::AuthenticatedSession;
 #[cfg(test)]
 use nessa_auth::application::session::SessionKind;
+use nessa_contract_desk::shapes::{GatewayRuntimeStatus, ServerHealthResult};
 use nessa_contract_machines::limits::{
     MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES, MAX_NATIVE_HOOKS_REQUEST_ID_BYTES,
     MIN_LAUNCH_SOURCE_REQUEST_ID_CHARACTERS, MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS,
@@ -28,8 +29,7 @@ use nessa_product_values::limits::PRODUCT_HANDSHAKE_METHOD;
 use nessa_product_values::shapes::wire_shape_product_session_ready;
 use nessa_product_values::shapes::SessionCloseReason;
 use nessa_protocol::protocol::{
-    health_check_message, unique_envelope, OutgoingMessage, RequestFrame, ResponseFrame,
-    MAX_PAYLOAD_BYTES,
+    unique_envelope, OutgoingMessage, RequestFrame, ResponseFrame, MAX_PAYLOAD_BYTES,
 };
 use nessa_telemetry::Run;
 use nessa_timer::clock::interval;
@@ -1300,16 +1300,16 @@ pub(super) async fn server_facts(
         return failure(&frame.id, "invalid_request");
     }
     match method {
-        ProductMethod::ServerHealth => health_check_message(
-            &frame.id,
-            state.uptime_clock.elapsed_ms(),
-            state
-                .accounts
-                .webhooks
-                .as_ref()
-                .map(|runtime| runtime.status()),
-        )
-        .unwrap_or_else(|_| failure(&frame.id, "internal_error")),
+        ProductMethod::ServerHealth => {
+            let webhooks = state.accounts.webhooks.as_ref();
+            let health = ServerHealthResult {
+                ok: true,
+                runtime_status: GatewayRuntimeStatus::Ready,
+                uptime_ms: state.uptime_clock.elapsed_ms(),
+                webhook: webhooks.map(|runtime| runtime.status()),
+            };
+            success(&frame.id, &health)
+        }
         ProductMethod::ServerReach => {
             let tunnel = state
                 .linking

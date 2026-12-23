@@ -21,7 +21,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_contract_desk::shapes::PreviewOpenParams;
+use nessa_contract_desk::shapes::{PreviewOpenParams, PreviewOpenResult};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_session_view::domain::ConversationId;
 use std::{
@@ -183,7 +183,12 @@ pub(super) async fn open(
         tracing::info!(conversation=%grant.conversation, port=grant.port, principal=%grant.session.context().principal_id().as_str(), cause, "preview closed");
     });
     tracing::info!(conversation=%params.conversation_id,port,principal=%session.context().principal_id().as_str(),"preview admitted");
-    success(&frame.id, &serde_json::json!({"ticket":ticket.to_string()}))
+    success(
+        &frame.id,
+        &PreviewOpenResult {
+            ticket: ticket.to_string(),
+        },
+    )
 }
 
 pub(crate) async fn upgrade(

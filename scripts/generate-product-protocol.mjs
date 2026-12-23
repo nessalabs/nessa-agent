@@ -1512,19 +1512,9 @@ for (const [path, contents] of outputs) {
   }
 }
 
-/**
- * Each product method as the manifest declares it: the params schema name,
- * or null, the grant Cedar is asked for, or null when another owner admits
- * the method, and the admission lane it waits in. A missing grant or lane is
- * a refusal, not a default.
- *
- * @param {unknown} methods
- * @returns {Record<string, { params: string | null, grant: string | null, lane: string, result: string | string[] | null, guest: boolean }>}
- */
 function methodCatalog(methods) {
   if (!methods || typeof methods !== "object" || Array.isArray(methods))
     throw new Error("Product manifest methods must be an object")
-  /** @type {Record<string, { params: string | null, grant: string | null, lane: string, result: string | string[] | null, guest: boolean }>} */
   const catalog = {}
   for (const [method, spec] of Object.entries(methods)) {
     if (!spec || typeof spec !== "object" || Array.isArray(spec))
@@ -1549,9 +1539,7 @@ function methodCatalog(methods) {
       throw new Error(`Product method ${method} has no declared grant`)
     if (!Object.hasOwn(spec, "params"))
       throw new Error(`Product method ${method} must declare params`)
-    // What the method answers with is declared, never inferred: null says no
-    // schema definition describes the answer, and the client checks it by hand.
-    if (!Object.hasOwn(spec, "result"))
+    if (spec.result === undefined || spec.result === null)
       throw new Error(`Product method ${method} must declare its result`)
     const params = spec.params
     const grant = spec.grant

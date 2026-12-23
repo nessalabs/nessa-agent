@@ -19,9 +19,7 @@ const classes = {
 let interfaces = 0
 for (const path of [
   "protocol/product/v1.json",
-  ...["common", "frames", "server", "shortcuts"].map(
-    (name) => `protocol/schemas/v1/${name}.json`,
-  ),
+  ...["common", "frames", "shortcuts"].map((name) => `protocol/schemas/v1/${name}.json`),
 ]) {
   for (const [name, definition] of Object.entries(read(path).$defs)) {
     const reflection = exported(name)

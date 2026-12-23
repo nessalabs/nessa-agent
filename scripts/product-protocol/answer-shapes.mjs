@@ -95,7 +95,6 @@ function refuse(where, detail) {
 }
 
 function names(method, value) {
-  if (value === null) return null
   const list = typeof value === "string" ? [value] : value
   if (
     !Array.isArray(list) ||
@@ -103,7 +102,7 @@ function names(method, value) {
     list.some((name) => typeof name !== "string" || name.length === 0) ||
     new Set(list).size !== list.length
   )
-    refuse(method, "result must name a schema, a list of schemas, or be null")
+    refuse(method, "result must name a schema or a list of schemas")
   return list
 }
 
@@ -236,8 +235,8 @@ export type ProductShapeName = ${Object.keys(shapes)
     .join(" | ")}
 /** A keyword the client's answer checker reads (protocol/product-shape.ts). */
 export type ProductShapeKeyword = ${shapeKeywords.map((keyword) => JSON.stringify(keyword)).join(" | ")}
-/** The schema definitions each product method answers with, or null when no definition describes its answer. */
-export const productMethodResults: Readonly<Record<string, readonly string[] | null>> = ${JSON.stringify(methodResults)}
+/** The schema definitions each product method answers with. */
+export const productMethodResults: Readonly<Record<string, readonly string[]>> = ${JSON.stringify(methodResults)}
 /** The schema definition of each change a follow tells. */
 export const productMethodChanges = ${JSON.stringify(methodChanges)} as const
 /** The schema definition each product event carries. */

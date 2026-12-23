@@ -575,6 +575,7 @@ import type {
   PhoneEndpointParams,
   PhoneStatusParams,
   PreviewOpenParams,
+  PreviewOpenResult,
   ProductSessionReady,
   ProfileChangeResult,
   ProfileConnectorParams,
@@ -602,6 +603,7 @@ import type {
   RuleChangeResult,
   ServerActivityResult,
   ServerDrainResult,
+  ServerHealthResult,
   ServerReachResult,
   SessionAuthenticateParams,
   SessionIdentity,
@@ -673,7 +675,7 @@ export interface ProductMethods {
   }
   "auth.session": { params: Record<string, never>; result: ProductSessionReady }
   "session.refresh": { params: SessionRefreshParams; result: ProductSessionReady }
-  "server.health": { params: Record<string, never>; result: unknown }
+  "server.health": { params: Record<string, never>; result: ServerHealthResult }
   "server.reach": { params: Record<string, never>; result: ServerReachResult }
   "providers.closeIssue": { params: ProviderCloseParams; result: ProviderCloseResult }
   "providers.probe": { params: ProviderProbeParams; result: ProviderProbeResult }
@@ -1640,7 +1642,7 @@ export interface ProductMethods {
   "agent37.disconnect": { params: Record<string, never>; result: Agent37Status }
   "cloud.read": { params: Record<string, never>; result: CloudChoice }
   "cloud.choose": { params: CloudChooseParams; result: CloudChoice }
-  "preview.open": { params: PreviewOpenParams; result: unknown }
+  "preview.open": { params: PreviewOpenParams; result: PreviewOpenResult }
   "cloud.aws.profiles": { params: Record<string, never>; result: AwsProfilesResult }
   "cloud.aws.begin": { params: AwsSetupBeginParams; result: AwsSetupResult }
   "cloud.aws.read": { params: Record<string, never>; result: AwsSetupReadResult }
@@ -1649,7 +1651,7 @@ export interface ProductMethods {
   "cloud.aws.approve": { params: AwsSetupPressParams; result: AwsSetupResult }
   "cloud.aws.remove": { params: AwsSetupPressParams; result: AwsSetupResult }
   "cloud.aws.again": { params: AwsSetupPressParams; result: AwsSetupResult }
-  "cloud.aws.close": { params: AwsSetupCloseParams; result: unknown }
+  "cloud.aws.close": { params: AwsSetupCloseParams; result: EmptyResult }
   "cloud.aws.gateway": { params: AwsSetupGatewayParams; result: AwsSetupGatewayResult }
   "cloud.boxes.list": { params: Record<string, never>; result: CloudBoxesListResult }
   "cloud.boxes.create": { params: CloudBoxCreateParams; result: CloudBoxCreateResult }

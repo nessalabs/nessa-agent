@@ -64,8 +64,7 @@ flowchart LR
 - **The start of a name** is listed too. A guard such as `starts_with("session.")`
   would let everything through after the rename, without an error.
 - **The other protocol stays.** `protocol/manifest.json` and what is generated from it
-  belong to the transport. The script doesn't touch those files, and asks about a name
-  that both protocols have.
+  belong to the transport. The script doesn't touch those files.
 - **When the contract has only new names**, the script lists what is left of every old
   name that the contract no longer uses, by the same rules, and asks TypeScript again.
   It doesn't start rust-analyzer: an old name in Rust code no longer compiles. It fails

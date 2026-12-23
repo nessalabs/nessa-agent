@@ -39,13 +39,7 @@ const ajv = new Ajv2020({ allErrors: true, strict: false, validateSchema: false 
 addFormats(ajv)
 
 const schemaDir = join(protocolDir, "schemas/v1")
-const loadOrder = [
-  "common.json",
-  "frames.json",
-  "shortcuts.json",
-  "server.json",
-  "export.json",
-]
+const loadOrder = ["common.json", "frames.json", "shortcuts.json", "export.json"]
 for (const name of loadOrder) {
   const path = join(schemaDir, name)
   if (!existsSync(path)) continue
@@ -61,26 +55,7 @@ for (const [name, path] of Object.entries(manifest.schemas ?? {})) {
   if (!existsSync(full)) fail(full, `manifest.schemas.${name} missing`)
 }
 
-for (const [method, spec] of Object.entries(manifest.methods ?? {})) {
-  for (const slot of ["params", "result"]) {
-    const ref = spec[slot]
-    if (ref === null) continue
-    if (!ref) {
-      fail(manifestPath, `method ${method} missing ${slot} ref`)
-      continue
-    }
-    const file = join(protocolDir, ref.split("#")[0])
-    if (!existsSync(file))
-      fail(manifestPath, `method ${method} ${slot} ref not found: ${ref}`)
-  }
-}
-
-for (const [event, spec] of Object.entries(manifest.events ?? {})) {
-  const ref = spec.payload
-  const file = join(protocolDir, ref.split("#")[0])
-  if (!existsSync(file))
-    fail(manifestPath, `event ${event} payload ref not found: ${ref}`)
-}
+ajv.addSchema(readJson(join(protocolDir, "product/v1.json")))
 
 const fixtureDir = join(protocolDir, "fixtures/v1")
 const fixtureSpecs = [
@@ -89,7 +64,9 @@ const fixtureSpecs = [
     validate: (doc) => {
       const frame = ajv.getSchema("nessa://protocol/v1/frames.json#/$defs/ResFrame")
       if (!frame?.(doc)) return frame?.errors
-      const payload = ajv.getSchema("nessa://protocol/v1/server.json#/$defs/HealthResult")
+      const payload = ajv.getSchema(
+        "nessa://protocol/product/v1#/$defs/ServerHealthResult",
+      )
       return payload?.(doc.payload) ? null : payload?.errors
     },
   },
@@ -106,7 +83,6 @@ for (const { file, validate } of fixtureSpecs) {
   if (errors) fail(path, `fixture failed validation: ${JSON.stringify(errors)}`)
 }
 
-ajv.addSchema(readJson(join(protocolDir, "product/v1.json")))
 const validateProvider = ajv.compile(readJson(join(protocolDir, "providers/v1.json")))
 const providerVectors = join(protocolDir, "providers/vectors.json")
 const { frames, content, assembly } = readJson(providerVectors)

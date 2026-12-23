@@ -60,7 +60,7 @@ import {
   pairingTunnelResult,
 } from "./pairing-validate.js"
 import { brokenAnswer, fittingAnswer } from "./product-shape.js"
-import { assertHealthResult, assertProductSessionReady } from "./validate.js"
+import { assertProductSessionReady } from "./validate.js"
 
 type Sent<M extends keyof ProductMethods> = ProductMethods[M] extends { requestId: true }
   ? ProductMethods[M]["params"] & { readonly requestId: string }
@@ -109,7 +109,6 @@ const transcribed = (
 }
 
 export const answerRules: AnswerRules = {
-  "server.health": assertHealthResult,
   "auth.session": assertProductSessionReady,
   "session.refresh": assertProductSessionReady,
 
