@@ -160,6 +160,12 @@
       "client": "machines",
       "permission": "compute"
     },
+    "computePrices": {
+      "one": "computePrice",
+      "many": "computePrices",
+      "area": "machines",
+      "client": "machines"
+    },
     "computeGroups": {
       "one": "computeGroup",
       "many": "computeGroups",
@@ -3708,7 +3714,15 @@
     "conversation.permissionRules": "The list answers it back and does nothing else with it.",
     "mcp.readResource": "Reading for an MCP app is written down as an action of its own."
   },
-  "comingMethods": {},
+  "comingMethods": {
+    "compute.prices": {
+      "name": "computePrices.list",
+      "area": "machines",
+      "client": "machines.listComputePrices",
+      "permission": "machines.manage",
+      "right": null
+    }
+  },
   "rightsApart": {
     "channel.folderRead": "Reading the packed folder goes with the right to pack it, so a plugin needs projects.change."
   },
@@ -3781,13 +3795,10 @@
     },
     "agents.read": {
       "means": "Read the coding agents and their accounts.",
-      "heldWith": "server.read"
+      "holder": "read"
     },
     "artifacts.change": { "means": "Change artifacts and folders.", "holder": "work" },
-    "artifacts.read": {
-      "means": "Read artifacts and folders.",
-      "heldWith": "conversation.read"
-    },
+    "artifacts.read": { "means": "Read artifacts and folders.", "holder": "read" },
     "cloud.manage": {
       "means": "Administer the Nessa Cloud connection and its webhooks.",
       "heldWith": "credential.manage"
@@ -3799,10 +3810,7 @@
       "heldWith": "credential.manage"
     },
     "docs.change": { "means": "Change docs people edit together.", "holder": "work" },
-    "docs.read": {
-      "means": "Read docs people edit together.",
-      "heldWith": "conversation.read"
-    },
+    "docs.read": { "means": "Read docs people edit together.", "holder": "read" },
     "issues.change": { "means": "Change issues.", "holder": "work" },
     "issues.manage": { "means": "Administer issues.", "heldWith": "credential.manage" },
     "issues.read": { "means": "Read issues.", "holder": "work" },
@@ -3812,7 +3820,7 @@
     },
     "machines.read": {
       "means": "Read the gateway, computers, cloud boxes, phones and other gateways.",
-      "heldWith": "server.read"
+      "holder": "read"
     },
     "organization.change": {
       "means": "Change the organization and who is in it.",
@@ -3828,7 +3836,7 @@
     },
     "organization.visit": {
       "means": "Sign the statement a visitor shows to another gateway.",
-      "heldWith": "server.read"
+      "holder": "work"
     },
     "pages.publish": {
       "means": "Make, publish, copy and delete pages.",
@@ -3849,19 +3857,16 @@
     },
     "plugins.read": {
       "means": "Read the bytes of a plugin being moved.",
-      "heldWith": "conversation.read"
+      "holder": "read"
     },
     "projects.change": { "means": "Change projects.", "holder": "work" },
     "projects.read": { "means": "Read projects.", "holder": "work" },
     "records.change": { "means": "Change the plugin's own records.", "holder": "work" },
-    "records.read": {
-      "means": "Read the plugin's own records.",
-      "heldWith": "conversation.read"
-    },
+    "records.read": { "means": "Read the plugin's own records.", "holder": "read" },
     "sessions.change": { "means": "Change sessions.", "holder": "work" },
     "sessions.history": {
       "means": "Read the stored records, transcripts, catalog and attachments of a session.",
-      "heldWith": "conversation.read"
+      "holder": "read"
     },
     "sessions.manage": {
       "means": "Administer sessions.",
@@ -3889,7 +3894,7 @@
     },
     "voice.read": {
       "means": "Read what a voice call about a decision asks for.",
-      "heldWith": "conversation.read"
+      "holder": "read"
     },
     "window.change": {
       "means": "Report what the window shows, and arrange it.",
@@ -3901,10 +3906,7 @@
     },
     "window.read": { "means": "Read the desktop window.", "holder": "work" }
   },
-  "narrowed": {
-    "enterprise.people": "The other thirteen reads of the organization need organization.read. A credential given only conversation.read, such as one for an integration, no longer reads the list of people.",
-    "reference.open": "Only plugins call it."
-  },
+  "narrowed": {},
   "policyChecks": {
     "appCredential.call": "plugins.call",
     "appCredential.enter": "plugins.enter",
@@ -3927,20 +3929,24 @@
     "doc.leave": "Whoever may read a doc may be in it."
   },
   "ownerPhone": [
-    "conversation.read",
+    "sessions.history",
+    "agents.read",
     "artifacts.change",
+    "artifacts.read",
     "issues.change",
     "issues.read",
+    "machines.read",
     "projects.read",
     "sessions.change",
-    "sessions.read",
-    "server.read"
+    "sessions.read"
   ],
+  "pairedReader": ["sessions.history", "artifacts.read"],
+  "gatewayReader": ["machines.read", "agents.read"],
   "secondChecks": {
     "guest_bridge_route.rs": { "owner.surface": "window.own" },
     "shares.rs": { "owner.surface": "window.own" },
     "second_right.rs": { "owner.surface": "window.own" },
-    "webhook_reset.rs": { "conversation.read": "sessions.history" },
+    "webhook_reset.rs": { "sessions.history": "sessions.history" },
     "page_builds.rs": { "artifacts.change": "artifacts.change" },
     "nessa_cloud_hooks.rs": { "sessions.change": "sessions.change" }
   },

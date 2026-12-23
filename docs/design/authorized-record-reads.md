@@ -79,7 +79,7 @@ this proposal does not label future modules as implemented.
 Extend `protocol/product/v1.json`, its manifest and fixtures, then regenerate
 Rust DTOs and TypeScript client methods with the existing generator. Do not
 hand-edit generated outputs or bump a version. Two methods map to
-`conversation.read` in the central action table:
+`sessions.history` in the central action table:
 
 | Method | Params | Success |
 | --- | --- | --- |

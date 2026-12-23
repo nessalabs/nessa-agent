@@ -5,10 +5,6 @@
 // and owner its receiver binding names, the grants its credential holds,
 // and this gateway, the resource those grants must be on.
 
-// The owner shares a conversation that is not deleted with a party paired
-// by them, in their organization, that holds `conversation.read` on this
-// gateway: an environment's credential serves and never reads, so a share
-// to it would record a reader that is not one.
 @id("owner.share")
 permit (
     principal is NessaConversation::Person,
@@ -24,7 +20,7 @@ when {
     context.target.organization == principal.organization &&
     context.target.bindingOwner == principal.id &&
     context.target.grants.contains({
-        action: "conversation.read",
+        action: "sessions.history",
         organization: context.target.gateway.organization,
         resource: context.target.gateway.resource
     })

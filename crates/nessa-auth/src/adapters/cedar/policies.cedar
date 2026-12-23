@@ -18,18 +18,6 @@ when {
             && (principal.principalKind == "integration" || principal.principalKind == "gateway")))
 };
 
-@id("server.read")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"server.read",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    (principal.role == "member" || principal.role == "admin") &&
-    principal.grants.contains({ action: "server.read", resourceId: resource.id, organizationId: resource.organizationId })
-};
-
 @id("credential.manage")
 permit (
     principal is Nessa::Actor,
@@ -67,18 +55,6 @@ when {
     principal.active &&
     principal.role == "admin" &&
     principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
-};
-
-@id("visitor.statement")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"visitor.statement",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    (principal.role == "member" || principal.role == "admin") &&
-    principal.grants.contains({ action: "server.read", resourceId: resource.id, organizationId: resource.organizationId })
 };
 
 @id("person.manage")
@@ -241,38 +217,35 @@ unless {
      (resource has panelMembershipId && principal.membershipId == resource.panelMembershipId))
 };
 
-@id("conversation.read")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"conversation.read",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    (principal.role == "member" || principal.role == "admin") &&
-    principal.grants.contains({ action: "conversation.read", resourceId: resource.id, organizationId: resource.organizationId })
-};
-
 @id("work.permission")
 permit (
     principal is Nessa::Actor,
     action in [
         Nessa::Action::"agents.change",
+        Nessa::Action::"agents.read",
         Nessa::Action::"artifacts.change",
+        Nessa::Action::"artifacts.read",
         Nessa::Action::"docs.change",
+        Nessa::Action::"docs.read",
         Nessa::Action::"issues.change",
         Nessa::Action::"issues.read",
+        Nessa::Action::"machines.read",
         Nessa::Action::"organization.change",
         Nessa::Action::"organization.read",
+        Nessa::Action::"organization.visit",
         Nessa::Action::"plugins.change",
+        Nessa::Action::"plugins.read",
         Nessa::Action::"projects.change",
         Nessa::Action::"projects.read",
         Nessa::Action::"records.change",
+        Nessa::Action::"records.read",
         Nessa::Action::"sessions.change",
+        Nessa::Action::"sessions.history",
         Nessa::Action::"sessions.read",
         Nessa::Action::"sharing.change",
         Nessa::Action::"sharing.read",
         Nessa::Action::"voice.change",
+        Nessa::Action::"voice.read",
         Nessa::Action::"window.change",
         Nessa::Action::"window.read"
     ],
@@ -311,40 +284,16 @@ permit (
 when {
     ["human", "agent", "integration"].contains(principal.kind) &&
     [
-        "server.read", "credential.manage", "conversation.read",
-        "agents.change", "artifacts.change", "docs.change",
-        "issues.change", "issues.read", "organization.change",
-        "organization.read", "plugins.change", "projects.change",
-        "projects.read", "records.change", "sessions.change",
+        "credential.manage", "agents.change", "agents.read",
+        "artifacts.change", "artifacts.read", "docs.change",
+        "docs.read", "issues.change", "issues.read", "machines.read",
+        "organization.change", "organization.read",
+        "organization.visit", "plugins.change", "plugins.read",
+        "projects.change", "projects.read", "records.change",
+        "records.read", "sessions.change", "sessions.history",
         "sessions.read", "sharing.change", "sharing.read",
-        "voice.change", "window.change", "window.read"
+        "voice.change", "voice.read", "window.change", "window.read"
     ].contains(context.action)
-};
-
-// Keep the recorded grant readable, including on revoked credentials. This
-// rule is only for registry validation; it does not permit issuing or using it.
-@id("hold.stored_app_author")
-permit (
-    principal is Nessa::Holder,
-    action == Nessa::Action::"credential.hold",
-    resource is Nessa::Resource
-)
-when {
-    principal.kind == "integration" &&
-    context.path == "stored" &&
-    context.action == "app.author"
-};
-
-@id("hold.stored_retired")
-permit (
-    principal is Nessa::Holder,
-    action == Nessa::Action::"credential.hold",
-    resource is Nessa::Resource
-)
-when {
-    ["human", "agent", "integration"].contains(principal.kind) &&
-    context.path == "stored" &&
-    context.action == "conversation.write"
 };
 
 // An app marker records identity, not a callable request or a grant to a
@@ -380,7 +329,7 @@ permit (
 )
 when {
     principal.kind == "gateway" &&
-    ["conversation.read", "environment.serve"].contains(context.action)
+    ["sessions.history", "artifacts.read", "environment.serve"].contains(context.action)
 };
 
 // An administrator signed in over the product protocol may not hand out
@@ -437,7 +386,7 @@ forbid (
 )
 when {
     context.path == "webhook" &&
-    (principal.kind != "integration" || context.action != "conversation.read")
+    (principal.kind != "integration" || context.action != "sessions.history")
 };
 
 @id("issue.webhook_integration")
@@ -550,7 +499,7 @@ when {
 @id("paired_device.refused")
 forbid (
     principal is Nessa::Actor,
-    action in [Nessa::Action::"owner.surface", Nessa::Action::"visitor.statement"],
+    action in [Nessa::Action::"owner.surface", Nessa::Action::"organization.visit"],
     resource is Nessa::Resource
 )
 when { principal.issuance == "device_pairing" };

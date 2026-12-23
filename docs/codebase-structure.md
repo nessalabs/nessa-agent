@@ -1052,7 +1052,7 @@ unconfirmed, including when later work succeeds. Abrupt runtime/process loss can
 still interrupt delivery; no crash replay of an unacknowledged record is claimed.
 The [shutdown order table](design/authorized-record-reads.md#review-notice-audit-shutdown-ownership)
 owns those cases. Composition supplies one shared auditor and adapter for all sockets.
-Paired readers retain their existing `conversation.read` grant policy path; this
+Paired readers retain their existing `sessions.history` grant policy path; this
 audit boundary concerns the new unpaired `review.notice` decision.
 
 | Audit/publication ordering | Owner and result | Regression |

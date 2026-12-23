@@ -4,7 +4,7 @@ use crate::application::ports::Clock;
 use std::fs;
 
 fn panel_grants() -> Vec<&'static str> {
-    nessa_types::permissions::work_and(&["server.read", "credential.manage"])
+    nessa_types::permissions::work_and(&["machines.read", "agents.read", "credential.manage"])
 }
 
 struct At(u64);
@@ -90,6 +90,54 @@ fn a_window_joins_the_panel_with_its_grants_and_ends_nothing() {
     }
     drop(store);
     open_store(root.path().join("auth/credentials.v1.json")).unwrap();
+}
+
+fn change_panel_grants(path: &Path, change: impl FnOnce(&mut Vec<serde_json::Value>)) {
+    let mut stored: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let panel = stored["credentials"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|entry| entry["metadata"]["id"] == "panel-one")
+        .unwrap();
+    change(panel["metadata"]["grants"].as_array_mut().unwrap());
+    fs::write(path, stored.to_string()).unwrap();
+}
+
+#[test]
+fn spec_authz_009_a_window_joins_a_panel_with_an_unknown_word_without_it() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("auth/credentials.v1.json");
+    let store = owner_store(root.path());
+    provision_panel(&store, "panel-one", 110);
+    drop(store);
+    change_panel_grants(&path, |grants| {
+        let grant = grants
+            .iter_mut()
+            .find(|grant| grant["action"] == "agents.read")
+            .unwrap();
+        grant["action"] = "nobody.used".into();
+    });
+    let store = open_store(&path).unwrap();
+    let window = issued(
+        store
+            .issue_window("window-one".into(), "owner-credential", &At(120), None)
+            .unwrap(),
+    );
+    let mut left = actions(&metadata(&store, "panel-one"));
+    left.retain(|action| action != "nobody.used");
+    assert_eq!(actions(&window), left);
+    assert!(!left.contains(&"agents.read".to_owned()));
+    drop(store);
+
+    change_panel_grants(&path, |grants| {
+        grants.retain(|grant| grant["action"] == "nobody.used");
+    });
+    let store = open_store(&path).unwrap();
+    assert!(matches!(
+        store.issue_window("window-two".into(), "owner-credential", &At(121), None),
+        Err(LocalStoreError::Conflict)
+    ));
 }
 
 #[test]
@@ -212,7 +260,7 @@ fn provisioning_the_panel_and_recovering_the_owner_end_every_window() {
             "nessa-mcp",
             "provision-mcp".into(),
             "mcp-one".into(),
-            vec!["server.read".into()],
+            vec!["machines.read".into(), "agents.read".into()],
             121,
             None,
         )

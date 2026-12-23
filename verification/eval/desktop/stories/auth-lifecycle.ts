@@ -40,7 +40,7 @@ export default story(
       expiresAt: null,
       grants: [
         {
-          action: "conversation.read",
+          action: "sessions.history",
           resource: {
             organizationId: session.organizationId,
             id: session.gatewayId,

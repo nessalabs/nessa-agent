@@ -12,7 +12,7 @@ use nessa_types::app_rights::{
     AppMethodRight, AppRight, AppRightAccess as Access, AppRightGroup as Group,
     AppRightReach as Reach,
 };
-use nessa_types::permissions::{work_and, WORK};
+use nessa_types::permissions::{person_and, PAIRED_READER, READ, WORK};
 
 const ORG: &str = "organization-1";
 const GATEWAY: &str = "gateway-1";
@@ -253,10 +253,7 @@ fn deny(name: &str, ask: Ask) -> Row<Ask> {
     Row::new(name, ask, Table::Deny)
 }
 
-const GRANTED: [(&str, &[MembershipRole], &str); 18] = [
-    ("server.read", &[Member, Admin], "server.read"),
-    ("conversation.read", &[Member, Admin], "conversation.read"),
-    ("visitor.statement", &[Member, Admin], "server.read"),
+const GRANTED: [(&str, &[MembershipRole], &str); 15] = [
     ("environment.serve", &[Member], "environment.serve"),
     ("credential.manage", &[Admin], "credential.manage"),
     ("group.manage", &[Admin], "credential.manage"),
@@ -274,18 +271,15 @@ const GRANTED: [(&str, &[MembershipRole], &str); 18] = [
     ("accountKey.manage", &[Admin], "credential.manage"),
 ];
 
-const GRANTS: [&str; 5] = [
-    "server.read",
-    "conversation.read",
-    "environment.serve",
-    "credential.manage",
-    "app.identity",
-];
+const GRANTS: [&str; 3] = ["environment.serve", "credential.manage", "app.identity"];
 
 fn granted_rows(rows: &mut Vec<Row<Ask>>) {
     let either: &[MembershipRole] = &[Member, Admin];
-    let work = WORK.map(|permission| (permission, either, permission));
-    for (action, roles, grant) in GRANTED.into_iter().chain(work) {
+    let held = WORK
+        .into_iter()
+        .chain(READ)
+        .map(|permission| (permission, either, permission));
+    for (action, roles, grant) in GRANTED.into_iter().chain(held) {
         for role in [Member, Admin] {
             let ask = Ask::Actor(actor(role, &[grant]), action, gateway());
             rows.push(if roles.contains(&role) {
@@ -303,7 +297,7 @@ fn granted_rows(rows: &mut Vec<Row<Ask>>) {
             "inactive-refused",
             Ask::Actor(inactive, action, gateway()),
         ));
-        let others: Vec<&'static str> = work_and(&GRANTS)
+        let others: Vec<&'static str> = person_and(&GRANTS)
             .into_iter()
             .filter(|other| *other != grant)
             .collect();
@@ -386,12 +380,14 @@ fn app_issue_rows(rows: &mut Vec<Row<Ask>>) {
     ));
     rows.push(deny(
         "ungranted-admin-cannot-issue-app",
-        issue(actor(Admin, &["server.read"]), with(Some(MEMBERSHIP), None)),
+        issue(
+            actor(Admin, &["machines.read", "agents.read"]),
+            with(Some(MEMBERSHIP), None),
+        ),
     ));
 }
 
 const PERSON_KINDS: [PrincipalKind; 3] = [Human, Agent, Integration];
-const PERSON_HOLDS: [&str; 3] = ["server.read", "credential.manage", "conversation.read"];
 const ADMIN_PATHS: [IssuePath; 5] = [
     Bootstrap,
     SurfaceProvision,
@@ -404,16 +400,16 @@ fn hold_rows(rows: &mut Vec<Row<Ask>>) {
     for kind in PERSON_KINDS {
         rows.push(allow(
             "person-holds",
-            Ask::Hold(kind, "server.read", Bootstrap),
+            Ask::Hold(kind, "machines.read", Bootstrap),
         ));
         rows.push(deny(
             "person-holds",
             Ask::Hold(kind, "environment.serve", Bootstrap),
         ));
     }
-    for action in work_and(&PERSON_HOLDS) {
+    for action in person_and(&["credential.manage"]) {
         rows.push(allow("person-holds", Ask::Hold(Human, action, Bootstrap)));
-        if action != "conversation.read" {
+        if !PAIRED_READER.contains(&action) {
             rows.push(deny("peer-holds", Ask::Hold(Gateway, action, Bootstrap)));
         }
     }
@@ -423,35 +419,7 @@ fn hold_rows(rows: &mut Vec<Row<Ask>>) {
     ));
     rows.push(allow(
         "administration-not-product",
-        Ask::Hold(Human, "server.read", ProductIssue),
-    ));
-    rows.push(allow(
-        "app-author-stored",
-        Ask::Hold(Integration, "app.author", StoredOnLoad),
-    ));
-    rows.push(deny(
-        "app-author-stored",
-        Ask::Hold(Human, "app.author", StoredOnLoad),
-    ));
-    rows.push(deny(
-        "app-author-stored",
-        Ask::Hold(Integration, "app.author", ProductIssue),
-    ));
-    for kind in [Human, Agent, Integration] {
-        rows.push(allow(
-            "old-word-stored",
-            Ask::Hold(kind, "conversation.write", StoredOnLoad),
-        ));
-        for path in [ProductIssue, OwnerRecovery, ExternalSignIn, Bootstrap] {
-            rows.push(deny(
-                "old-word-stored",
-                Ask::Hold(kind, "conversation.write", path),
-            ));
-        }
-    }
-    rows.push(deny(
-        "old-word-stored",
-        Ask::Hold(Gateway, "conversation.write", StoredOnLoad),
+        Ask::Hold(Human, "machines.read", ProductIssue),
     ));
     rows.push(deny(
         "app-identity-only",
@@ -467,13 +435,13 @@ fn hold_rows(rows: &mut Vec<Row<Ask>>) {
     ));
     rows.push(deny(
         "app-identity-only",
-        Ask::Hold(Integration, "server.read", AppIssue),
+        Ask::Hold(Integration, "machines.read", AppIssue),
     ));
     rows.push(deny(
         "app-identity-only",
         Ask::Hold(Integration, "app.author", AppIssue),
     ));
-    for action in ["conversation.read", "environment.serve"] {
+    for action in PAIRED_READER.into_iter().chain(["environment.serve"]) {
         rows.push(allow(
             "peer-holds",
             Ask::Hold(Gateway, action, StoredOnLoad),
@@ -481,7 +449,7 @@ fn hold_rows(rows: &mut Vec<Row<Ask>>) {
     }
     rows.push(deny(
         "peer-holds",
-        Ask::Hold(Gateway, "server.read", StoredOnLoad),
+        Ask::Hold(Gateway, "machines.read", StoredOnLoad),
     ));
     rows.push(deny(
         "peer-holds",
@@ -489,12 +457,13 @@ fn hold_rows(rows: &mut Vec<Row<Ask>>) {
     ));
     rows.push(allow(
         "webhook-reads-only",
-        Ask::Hold(Integration, "conversation.read", WebhookIssue),
+        Ask::Hold(Integration, "sessions.history", WebhookIssue),
     ));
     for (kind, action) in [
-        (Integration, "server.read"),
-        (Human, "conversation.read"),
-        (Gateway, "conversation.read"),
+        (Integration, "machines.read"),
+        (Integration, "artifacts.read"),
+        (Human, "sessions.history"),
+        (Gateway, "sessions.history"),
     ] {
         rows.push(deny(
             "webhook-reads-only",
@@ -503,7 +472,7 @@ fn hold_rows(rows: &mut Vec<Row<Ask>>) {
     }
     rows.push(allow(
         "webhook-reads-only",
-        Ask::Hold(Integration, "server.read", ProductIssue),
+        Ask::Hold(Integration, "machines.read", ProductIssue),
     ));
 }
 
@@ -935,20 +904,20 @@ fn app_use_rows(rows: &mut Vec<Row<Ask>>) {
 fn standing_rows(rows: &mut Vec<Row<Ask>>) {
     use crate::application::ports::PersonStanding::{NotAPerson, Removed, Suspended, Unlisted};
     for standing in [Suspended, Removed, Unlisted, NotAPerson] {
-        let mut who = actor(Member, &["server.read"]);
+        let mut who = actor(Member, &["machines.read", "agents.read"]);
         who.standing = standing;
         rows.push(deny(
             &format!("human with standing {} denied", standing.as_str()),
-            Ask::Actor(who, "server.read", gateway()),
+            Ask::Actor(who, "machines.read", gateway()),
         ));
     }
     for kind in [Integration, Gateway] {
-        let mut who = actor(Member, &["server.read"]);
+        let mut who = actor(Member, &["machines.read", "agents.read"]);
         who.principal_kind = kind;
         who.standing = NotAPerson;
         rows.push(allow(
             &format!("{kind:?} with not_a_person allowed"),
-            Ask::Actor(who, "server.read", gateway()),
+            Ask::Actor(who, "machines.read", gateway()),
         ));
     }
 }
@@ -977,11 +946,11 @@ fn owner_surface_rows(rows: &mut Vec<Row<Ask>>) {
     ));
     let paired_visitor = Actor {
         issuance: IssuanceCause::DevicePairing,
-        ..actor(Member, &["server.read"])
+        ..actor(Member, &["organization.visit"])
     };
     rows.push(deny(
         "paired-device-refused-visitor-statement",
-        Ask::Actor(paired_visitor, "visitor.statement", gateway()),
+        Ask::Actor(paired_visitor, "organization.visit", gateway()),
     ));
 }
 
@@ -1072,16 +1041,6 @@ fn spec_authz_003_person_holds() {
 #[test]
 fn spec_authz_003_administration_not_product() {
     holds("administration-not-product");
-}
-
-#[test]
-fn spec_authz_003_app_author_stored() {
-    holds("app-author-stored");
-}
-
-#[test]
-fn spec_authz_003_old_word_stored() {
-    holds("old-word-stored");
 }
 
 #[test]
@@ -1197,10 +1156,7 @@ fn every_access_policy_mutant_breaks_a_row() {
     ];
     let either_role = r#"(principal.role == "member" || principal.role == "admin")"#;
     let equivalent = [
-        ("server.read", dropped(either_role), ROLE_CLOSED),
-        ("conversation.read", dropped(either_role), ROLE_CLOSED),
         ("work.permission", dropped(either_role), ROLE_CLOSED),
-        ("visitor.statement", dropped(either_role), ROLE_CLOSED),
         (
             "issue.admin",
             dropped(r#"principal.role == "admin""#),

@@ -5187,6 +5187,7 @@ dependencies = [
  "nessa-product-values",
  "nessa-protocol",
  "nessa-types",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",

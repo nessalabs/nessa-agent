@@ -487,7 +487,7 @@ async fn startup_records_offline_credential_rotations_once() {
                 "panel",
                 request.into(),
                 credential.into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 now,
                 None,
             )
@@ -1652,7 +1652,7 @@ fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries()
             issued_at: SystemClock.unix_seconds() - 1,
             expires_at: None,
             grants: vec![CredentialGrantDto {
-                action: "server.read".into(),
+                action: "machines.read".into(),
                 resource: ResourceDto {
                     organization_id: "org_local_restore".into(),
                     id: "gw_local_restore".into(),

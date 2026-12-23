@@ -624,7 +624,11 @@ mod tests {
                     name,
                     format!("request-{id}"),
                     id.into(),
-                    vec!["server.read".into(), "credential.manage".into()],
+                    vec![
+                        "machines.read".into(),
+                        "agents.read".into(),
+                        "credential.manage".into(),
+                    ],
                     100,
                     None,
                 )
@@ -1607,7 +1611,7 @@ mod tests {
                 issued_at: 105,
                 expires_at: Some(180),
                 grants: vec![CredentialGrantDto {
-                    action: "server.read".into(),
+                    action: "machines.read".into(),
                     resource: ResourceDto {
                         organization_id: organization.into(),
                         id: audience.as_str().into(),

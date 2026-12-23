@@ -244,7 +244,7 @@ mod tests {
             expires_at: Some(1_725_086_400),
             revoked_at: None,
             grants: vec![CredentialGrantDto {
-                action: "server.read".into(),
+                action: "machines.read".into(),
                 resource: ResourceDto {
                     organization_id: "organization-1".into(),
                     id: "gateway-1".into(),

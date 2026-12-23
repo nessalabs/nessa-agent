@@ -92,7 +92,7 @@ fn every_apps_method_but_the_transfer_read_is_admitted_as_credential_manage() {
     }
     assert_eq!(
         nessa_protocol::product::generated::action_for_method("apps.transferRead"),
-        Some("conversation.read")
+        Some("plugins.read")
     );
 }
 
@@ -658,7 +658,7 @@ async fn read_back(
 async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
     use base64::{engine::general_purpose::STANDARD, Engine};
     let (state, session, _kept, _folder) =
-        owner(&["credential.manage", "conversation.read"], MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::person_and(&["credential.manage"]), MembershipRole::Admin).await;
     let page = format!("<!doctype html><title>Big</title>{}", "x".repeat(300 * 1024));
     let page_transfer = sent(&state, &session, page.as_bytes()).await;
     let another_connection = connected(state.clone());
@@ -1897,7 +1897,7 @@ mod catalogue {
     use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 
     async fn admin() -> (ProductRouteState, AuthenticatedSession, Arc<Kept>, tempfile::TempDir) {
-        owner(&["credential.manage", "conversation.read"], MembershipRole::Admin).await
+        owner(&nessa_types::permissions::person_and(&["credential.manage"]), MembershipRole::Admin).await
     }
 
     #[tokio::test]

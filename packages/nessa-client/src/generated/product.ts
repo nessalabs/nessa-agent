@@ -615,9 +615,9 @@ export interface ProductResource {
 }
 /** One action/resource restriction on a credential. Used in credential issuance, credential metadata, and authenticated session snapshots. A grant is not a standalone permission: current membership and server policy must also allow the operation.
 
-For example, { action: "server.read", resource: { organizationId: "personal", id: "gateway" } } scopes server-read access to that gateway; use the actual organization and gateway identifiers from your installation. */
+For example, { action: "machines.read", resource: { organizationId: "personal", id: "gateway" } } scopes that read to that gateway; use the actual organization and gateway identifiers from your installation. */
 export interface ProductGrant {
-  /** Authorization action, for example server.read. This is a policy action rather than an RPC method name such as server.health. */
+  /** Authorization action, for example machines.read. This is a policy action rather than an RPC method name such as server.health. */
   action: string
   /** Exact organization-scoped target on which this action is requested. */
   resource: ProductResource
@@ -689,6 +689,8 @@ export interface ExistingCredentialResult {
 export interface CredentialListResult {
   /** Non-secret credential records returned by the gateway. */
   credentials: ProductCredentialMetadata[]
+  /** Ids, among these credentials, that can do nothing any more and have to be made again: a paired device that no longer holds what its pairing gave, or a credential with no permission this gateway knows. Absent when there is none. */
+  outdated?: string[]
   /** Send as after to read the next page. Absent at the end. */
   next?: string
 }
@@ -6319,7 +6321,7 @@ export type CredentialErrorCode =
 export interface BrowserLoginCodeResult {
   /** The code, 64 lowercase hexadecimal characters. Pass it to the page in the URL fragment (#login=<code>), never in a query or a command line. */
   code: string
-  /** The credential a claim of this code mints: server.read and every permission of a person's own work, on this gateway, the same as nessa auth token issues. */
+  /** The credential a claim of this code mints: machines.read, agents.read and every permission of a person's own work, on this gateway, the same as nessa auth token issues. */
   credentialId: string
   /** Exclusive Unix seconds after which the code is refused. */
   expiresAt: number
@@ -13599,6 +13601,7 @@ export const workPermissions = [
   "issues.read",
   "organization.change",
   "organization.read",
+  "organization.visit",
   "plugins.change",
   "projects.change",
   "projects.read",
@@ -13611,17 +13614,34 @@ export const workPermissions = [
   "window.change",
   "window.read",
 ] as const
+/** What reading the gateway and what it keeps asks for. */
+export const readPermissions = [
+  "agents.read",
+  "artifacts.read",
+  "docs.read",
+  "machines.read",
+  "plugins.read",
+  "records.read",
+  "sessions.history",
+  "voice.read",
+] as const
+/** What seeing whether the gateway and its agents are well asks for. */
+export const gatewayReaderPermissions = ["machines.read", "agents.read"] as const
 /** What an owner's phone is given, in the order the gateway issues it. */
 export const ownerPhonePermissions = [
-  "conversation.read",
+  "sessions.history",
+  "agents.read",
   "artifacts.change",
+  "artifacts.read",
   "issues.change",
   "issues.read",
+  "machines.read",
   "projects.read",
   "sessions.change",
   "sessions.read",
-  "server.read",
 ] as const
+/** What a paired device or gateway that reads is given, in the order the gateway issues it. */
+export const pairedReaderPermissions = ["sessions.history", "artifacts.read"] as const
 export const ProductHandshakeMethod = "session.authenticate" as const
 export const productReadyMethods = [
   "auth.session",
@@ -14089,8 +14109,8 @@ export const productMethodGrants = {
   "session.authenticate": null,
   "auth.session": null,
   "session.refresh": null,
-  "server.health": "server.read",
-  "server.reach": "server.read",
+  "server.health": "machines.read",
+  "server.reach": "machines.read",
   "providers.closeIssue": "issues.change",
   "providers.probe": "credential.manage",
   "server.activity": "credential.manage",
@@ -14119,8 +14139,8 @@ export const productMethodGrants = {
   "browser.loginCode": "credential.manage",
   "conversation.create": "sessions.change",
   "conversation.read": "sessions.read",
-  "conversation.recordsHead": "conversation.read",
-  "conversation.recordsPage": "conversation.read",
+  "conversation.recordsHead": "sessions.history",
+  "conversation.recordsPage": "sessions.history",
   "conversation.list": "sessions.read",
   "conversation.observe": "sessions.read",
   "conversation.send": "sessions.change",
@@ -14153,49 +14173,49 @@ export const productMethodGrants = {
   "rule.change": "projects.change",
   "conversation.delete": "sessions.change",
   "conversation.reorder": "sessions.change",
-  "artifact.read": "conversation.read",
-  "artifact.get": "conversation.read",
-  "artifact.versions": "conversation.read",
-  "artifact.library": "conversation.read",
-  "artifact.opened": "conversation.read",
+  "artifact.read": "artifacts.read",
+  "artifact.get": "artifacts.read",
+  "artifact.versions": "artifacts.read",
+  "artifact.library": "artifacts.read",
+  "artifact.opened": "artifacts.read",
   "artifact.revise": "artifacts.change",
   "artifact.save": "artifacts.change",
   "tab.open": "window.change",
-  "record.list": "conversation.read",
-  "record.read": "conversation.read",
+  "record.list": "records.read",
+  "record.read": "records.read",
   "record.write": "records.change",
   "record.delete": "records.change",
-  "reference.open": "conversation.read",
-  "artifact.comments": "conversation.read",
-  "artifact.replies": "conversation.read",
+  "reference.open": "window.change",
+  "artifact.comments": "artifacts.read",
+  "artifact.replies": "artifacts.read",
   "artifact.comment": "artifacts.change",
   "artifact.reply": "artifacts.change",
   "artifact.resolve": "artifacts.change",
   "attachment.begin": "artifacts.change",
   "attachment.write": "artifacts.change",
-  "agentAccount.list": "server.read",
+  "agentAccount.list": "agents.read",
   "agentAccount.add": "agents.change",
   "agentAccount.rename": "agents.change",
   "agentAccount.setDefault": "agents.change",
   "agentAccount.setKey": "agents.change",
   "agentAccount.remove": "agents.change",
   "agentAccount.signInCommand": "agents.change",
-  "agents.list": "server.read",
-  "agents.describe": "server.read",
+  "agents.list": "agents.read",
+  "agents.describe": "agents.read",
   "agents.applyLaunchSources": "credential.manage",
   "agents.setLaunchSource": "credential.manage",
   "agents.setNativeHooks": "credential.manage",
-  "agents.follow": "server.read",
+  "agents.follow": "agents.read",
   "follows.stop": null,
-  "agents.runtimeStatus": "server.read",
+  "agents.runtimeStatus": "agents.read",
   "agents.recheckRuntimes": "runtime.manage",
   "agents.setExecutablePath": "runtime.manage",
   "agents.setEnabled": "runtime.manage",
   "conversation.setApprovalMode": "sessions.change",
   "conversation.setUsageLimitAutoContinue": "credential.manage",
-  "conversation.catalogueHead": "conversation.read",
-  "conversation.catalogueManifest": "conversation.read",
-  "conversation.catalogueResolve": "conversation.read",
+  "conversation.catalogueHead": "sessions.history",
+  "conversation.catalogueManifest": "sessions.history",
+  "conversation.catalogueResolve": "sessions.history",
   "mcp.callTool": "plugins.change",
   "mcp.readResource": "plugins.change",
   "mcp.releaseApp": "plugins.change",
@@ -14228,8 +14248,8 @@ export const productMethodGrants = {
   "apps.stop": "credential.manage",
   "apps.transferBegin": "credential.manage",
   "apps.transferWrite": "credential.manage",
-  "apps.transferRead": "conversation.read",
-  "phone.endpoint": "server.read",
+  "apps.transferRead": "plugins.read",
+  "phone.endpoint": "machines.read",
   "phone.authorize": "credential.manage",
   "phone.status": "credential.manage",
   "pairing.create": "credential.manage",
@@ -14244,7 +14264,7 @@ export const productMethodGrants = {
   "github.liveEvents": "credential.manage",
   "github.status": "credential.manage",
   "github.connect": "credential.manage",
-  "devices.list": "server.read",
+  "devices.list": "machines.read",
   "github.cancel": "credential.manage",
   "github.disconnect": "credential.manage",
   "github.repositories": "credential.manage",
@@ -14258,7 +14278,7 @@ export const productMethodGrants = {
   "peer.forget": "credential.manage",
   "peer.relay": "credential.manage",
   "peer.follow": "credential.manage",
-  "remote.list": "server.read",
+  "remote.list": "machines.read",
   "remote.add": "credential.manage",
   "remote.remove": "credential.manage",
   "remote.credential": "credential.manage",
@@ -14297,10 +14317,10 @@ export const productMethodGrants = {
   "replyStyle.set": "projects.change",
   "conversation.subscribeEvents": "sessions.read",
   "conversation.readEarlier": "sessions.read",
-  "conversation.whoami": "conversation.read",
-  "conversation.readTranscript": "conversation.read",
-  "conversation.searchTranscript": "conversation.read",
-  "conversation.readAttachment": "conversation.read",
+  "conversation.whoami": "sessions.history",
+  "conversation.readTranscript": "sessions.history",
+  "conversation.searchTranscript": "sessions.history",
+  "conversation.readAttachment": "sessions.history",
   "conversation.peek": "sessions.read",
   "conversation.setModel": "sessions.change",
   "conversation.switchAgent": "sessions.change",
@@ -14349,7 +14369,7 @@ export const productMethodGrants = {
   "voice.saveKey": "credential.manage",
   "voice.forgetKey": "credential.manage",
   "voice.startCall": "voice.change",
-  "voice.read": "conversation.read",
+  "voice.read": "voice.read",
   "voice.renewCall": "voice.change",
   "voice.endCall": "voice.change",
   "terminal.open": "credential.manage",
@@ -14421,7 +14441,7 @@ export const productMethodGrants = {
   "enterprise.person.suspend": "organization.change",
   "enterprise.person.remove": "organization.change",
   "enterprise.person.restore": "organization.change",
-  "enterprise.people": "conversation.read",
+  "enterprise.people": "organization.read",
   "org.policy.get": "organization.read",
   "org.policy.set": "org.policy.set",
   "directory.search": "organization.read",
@@ -14431,7 +14451,7 @@ export const productMethodGrants = {
   "guest.key": "credential.manage",
   "guest.dial": "credential.manage",
   "guest.hangUp": "credential.manage",
-  "visitor.statement": "visitor.statement",
+  "visitor.statement": "organization.visit",
   "budget.list": "budget.manage",
   "budget.set": "budget.manage",
   "budget.remove": "budget.manage",
@@ -14467,23 +14487,23 @@ export const productMethodGrants = {
   "artifact.rename": "artifacts.change",
   "artifact.move": "artifacts.change",
   "artifact.delete": "artifacts.change",
-  "artifact.chats": "conversation.read",
+  "artifact.chats": "artifacts.read",
   "artifact.link": "artifacts.change",
   "artifact.unlink": "artifacts.change",
-  "artifact.follow": "conversation.read",
-  "folder.list": "conversation.read",
+  "artifact.follow": "artifacts.read",
+  "folder.list": "artifacts.read",
   "folder.create": "artifacts.change",
   "folder.rename": "artifacts.change",
   "folder.move": "artifacts.change",
   "folder.delete": "artifacts.change",
-  "doc.join": "conversation.read",
-  "doc.keep": "conversation.read",
-  "doc.personKey": "conversation.read",
-  "doc.part": "conversation.read",
+  "doc.join": "docs.read",
+  "doc.keep": "docs.read",
+  "doc.personKey": "docs.read",
+  "doc.part": "docs.read",
   "doc.change": "docs.change",
-  "doc.presence": "conversation.read",
+  "doc.presence": "docs.read",
   "doc.done": "docs.change",
-  "doc.leave": "conversation.read",
+  "doc.leave": "docs.read",
   "page.list": "page.read",
   "page.find": "page.read",
   "page.read": "page.read",

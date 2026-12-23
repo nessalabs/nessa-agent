@@ -4,7 +4,7 @@ use crate::domain::{
     AudienceId, Credential, CredentialId, Grant, Membership, MembershipId, MembershipRole,
     MembershipStatus, OrganizationId, PrincipalId, PrincipalKind, ResourceId,
 };
-use nessa_types::permissions::{work_and, WORK};
+use nessa_types::permissions::{person_and, work_and, WORK};
 
 fn request_values() -> (AuthContext, Action, Resource, AccessSnapshot) {
     let principal_id = PrincipalId::new("principal-1").unwrap();
@@ -12,7 +12,7 @@ fn request_values() -> (AuthContext, Action, Resource, AccessSnapshot) {
     let membership_id = MembershipId::new("membership-1").unwrap();
     let credential_id = CredentialId::new("credential-1").unwrap();
     let audience_id = AudienceId::new("gateway-1").unwrap();
-    let action = Action::new("server.read").unwrap();
+    let action = Action::new("machines.read").unwrap();
     let resource = Resource::new(
         organization_id.clone(),
         ResourceId::new("gateway-1").unwrap(),
@@ -83,7 +83,7 @@ fn checked_in_bundle_is_valid() {
 #[test]
 fn read_grant_allows_only_read_for_its_exact_resource() {
     let (context, _, resource, mut snapshot) = request_values();
-    let read = Action::new("conversation.read").unwrap();
+    let read = Action::new("sessions.history").unwrap();
     snapshot.credential = Credential::new(
         context.credential_id().clone(),
         context.principal_id().clone(),
@@ -137,7 +137,7 @@ fn malformed_or_invalid_policy_is_rejected() {
 fn a_policy_without_an_id_is_rejected() {
     let permit = r#"permit(
             principal is Nessa::Actor,
-            action == Nessa::Action::"server.read",
+            action == Nessa::Action::"machines.read",
             resource is Nessa::Resource
         );"#;
     assert!(
@@ -154,13 +154,13 @@ fn evaluation_diagnostics_fail_closed_even_when_another_policy_permits() {
         @id("read")
         permit(
             principal is Nessa::Actor,
-            action == Nessa::Action::"server.read",
+            action == Nessa::Action::"machines.read",
             resource is Nessa::Resource
         );
         @id("overflow")
         permit(
             principal is Nessa::Actor,
-            action == Nessa::Action::"server.read",
+            action == Nessa::Action::"machines.read",
             resource is Nessa::Resource
         ) when { 9223372036854775807 * 2 == 0 };
     "#;
@@ -194,14 +194,19 @@ fn which_grants_each_kind_may_hold() {
     let hold = |kind, action: &str| {
         evaluator.may_hold(kind, &gateway_grant(action), IssuePath::SurfaceProvision)
     };
-    for allowed in ["conversation.read", "environment.serve"] {
+    for allowed in ["sessions.history", "artifacts.read", "environment.serve"] {
         assert_eq!(
             hold(PrincipalKind::Gateway, allowed),
             Ok(Decision::Allow),
             "{allowed}"
         );
     }
-    for refused in work_and(&["credential.manage", "server.read", "anything.else"]) {
+    for refused in work_and(&[
+        "credential.manage",
+        "machines.read",
+        "agents.read",
+        "anything.else",
+    ]) {
         assert_eq!(
             hold(PrincipalKind::Gateway, refused),
             Ok(Decision::Deny),
@@ -213,7 +218,7 @@ fn which_grants_each_kind_may_hold() {
         PrincipalKind::Agent,
         PrincipalKind::Integration,
     ] {
-        for allowed in work_and(&["server.read", "credential.manage", "conversation.read"]) {
+        for allowed in person_and(&["credential.manage"]) {
             assert_eq!(
                 hold(kind, allowed),
                 Ok(Decision::Allow),
@@ -241,73 +246,6 @@ const PATHS: [IssuePath; 8] = [
     IssuePath::StoredOnLoad,
 ];
 
-#[test]
-fn app_author_history_is_readable_but_cannot_be_issued_or_used() {
-    use crate::{
-        application::{dto::CredentialTransitionDto, origin::CredentialOrigin},
-        domain::{Initiator, IssuanceCause},
-    };
-
-    let evaluator = CedarPolicyEvaluator::new().unwrap();
-    let historic = gateway_grant("app.author");
-    for path in PATHS.into_iter().chain([IssuePath::AppIssue]) {
-        for kind in [
-            PrincipalKind::Human,
-            PrincipalKind::Agent,
-            PrincipalKind::Integration,
-            PrincipalKind::Gateway,
-        ] {
-            let expected = if path == IssuePath::StoredOnLoad && kind == PrincipalKind::Integration
-            {
-                Decision::Allow
-            } else {
-                Decision::Deny
-            };
-            assert_eq!(
-                evaluator.may_hold(kind, &historic, path),
-                Ok(expected),
-                "{kind:?} {path:?}"
-            );
-        }
-    }
-    assert_eq!(
-        evaluator.may_hold(
-            PrincipalKind::Integration,
-            &gateway_grant("app.author.extra"),
-            IssuePath::StoredOnLoad,
-        ),
-        Ok(Decision::Deny),
-    );
-
-    let (context, server_read, resource, mut snapshot) = request_values();
-    snapshot.credential = Credential::new(
-        context.credential_id().clone(),
-        context.principal_id().clone(),
-        context.organization_id().clone(),
-        context.audience_id().clone(),
-        100,
-        200,
-        vec![historic],
-    )
-    .unwrap();
-    let issued = snapshot
-        .credential
-        .issued(IssuanceCause::SurfaceProvision, Initiator::LocalOperator)
-        .unwrap();
-    snapshot.origin = CredentialOrigin::restore(
-        CredentialTransitionDto::record(&issued, 1, 1, None),
-        &snapshot.credential,
-    )
-    .unwrap();
-    for action in [Action::new("app.author").unwrap(), server_read] {
-        assert_eq!(
-            evaluator.evaluate(&context, &action, &resource, &snapshot),
-            Ok(Decision::Deny),
-            "{action:?}"
-        );
-    }
-}
-
 /// `hold.administration`: administration is refused only on the product
 /// path. Webhook issuance further restricts the principal and read grant;
 /// other paths retain the kind's own answer.
@@ -315,7 +253,7 @@ fn app_author_history_is_readable_but_cannot_be_issued_or_used() {
 fn administration_and_server_read_respect_product_and_webhook_paths() {
     let evaluator = CedarPolicyEvaluator::new().unwrap();
     let manage = gateway_grant("credential.manage");
-    let read = gateway_grant("server.read");
+    let read = gateway_grant("machines.read");
     for path in PATHS {
         let expected = if matches!(path, IssuePath::ProductIssue | IssuePath::WebhookIssue) {
             Decision::Deny
@@ -346,7 +284,7 @@ fn administration_and_server_read_respect_product_and_webhook_paths() {
 #[test]
 fn who_may_be_issued_a_credential_on_each_path() {
     let evaluator = CedarPolicyEvaluator::new().unwrap();
-    let gateway = gateway_grant("server.read").resource().clone();
+    let gateway = gateway_grant("machines.read").resource().clone();
     let issue = |kind, role, path| evaluator.may_issue(kind, role, &gateway, path);
     for path in PATHS {
         for kind in [
@@ -421,7 +359,7 @@ fn a_role_without_the_grant_is_denied_and_the_grant_without_the_role_too() {
         MembershipRole::Admin,
         MembershipStatus::Active,
     );
-    let read = Action::new("server.read").unwrap();
+    let read = Action::new("machines.read").unwrap();
     assert_eq!(
         evaluator.evaluate(&context, &read, &resource, &snapshot),
         Ok(Decision::Deny)
@@ -476,14 +414,8 @@ fn webhook_path_holds_only_an_integration_conversation_read_grant() {
         PrincipalKind::Integration,
         PrincipalKind::Gateway,
     ] {
-        for action in work_and(&[
-            "conversation.read",
-            "credential.manage",
-            "server.read",
-            "environment.serve",
-            "anything.else",
-        ]) {
-            let expected = if kind == PrincipalKind::Integration && action == "conversation.read" {
+        for action in person_and(&["credential.manage", "environment.serve", "anything.else"]) {
+            let expected = if kind == PrincipalKind::Integration && action == "sessions.history" {
                 Decision::Allow
             } else {
                 Decision::Deny
@@ -736,14 +668,24 @@ fn owner_surface_refuses_device_pairing_and_allows_active_non_paired_actors() {
 }
 
 #[test]
-fn visitor_statement_refuses_device_pairing_with_server_read() {
+fn visiting_refuses_a_paired_device_that_holds_the_permission() {
     use crate::{
         application::{dto::CredentialTransitionDto, origin::CredentialOrigin},
         domain::{Initiator, IssuanceCause},
     };
     let evaluator = CedarPolicyEvaluator::new().unwrap();
     let (context, _, resource, mut snapshot) = request_values();
-    let action = Action::new("visitor.statement").unwrap();
+    let action = Action::new("organization.visit").unwrap();
+    snapshot.credential = Credential::new(
+        snapshot.credential.id().clone(),
+        snapshot.credential.principal_id().clone(),
+        snapshot.credential.organization_id().clone(),
+        snapshot.credential.audience_id().clone(),
+        snapshot.credential.issued_at(),
+        snapshot.credential.expires_at(),
+        vec![Grant::new(action.clone(), resource.clone())],
+    )
+    .unwrap();
     for cause in [
         IssuanceCause::Bootstrap,
         IssuanceCause::AdminIssue,
@@ -782,7 +724,7 @@ fn visitor_statement_refuses_device_pairing_with_server_read() {
 fn spec_authz_008_a_person_holds_only_listed_permissions() {
     let schema: serde_json::Value = serde_json::from_str(include_str!("schema.json")).unwrap();
     let evaluator = CedarPolicyEvaluator::new().unwrap();
-    let may = work_and(&["server.read", "conversation.read", "credential.manage"]);
+    let may = person_and(&["credential.manage"]);
     let actions = schema["Nessa"]["actions"].as_object().unwrap();
     assert!(may.iter().all(|action| actions.contains_key(*action)));
     for action in actions.keys() {
@@ -804,6 +746,49 @@ fn spec_authz_008_a_person_holds_only_listed_permissions() {
 }
 
 #[test]
+fn spec_authz_009_a_word_is_known_when_someone_may_be_given_it() {
+    let evaluator = CedarPolicyEvaluator::new().unwrap();
+    for word in person_and(&["credential.manage", "environment.serve", "app.identity"]) {
+        assert_eq!(evaluator.knows(&gateway_grant(word)), Ok(true), "{word}");
+    }
+    for word in ["nobody.used", "sessions.histor", "SESSIONS.READ"] {
+        assert_eq!(evaluator.knows(&gateway_grant(word)), Ok(false), "{word}");
+    }
+}
+
+#[test]
+fn spec_authz_009_every_kind_and_path_is_asked() {
+    for path in IssuePath::ALL {
+        let places = IssuePath::ALL.iter().filter(|each| **each == path).count();
+        assert_eq!(places, 1, "{path:?}");
+        match path {
+            IssuePath::Bootstrap
+            | IssuePath::ProductIssue
+            | IssuePath::AppIssue
+            | IssuePath::WebhookIssue
+            | IssuePath::SurfaceProvision
+            | IssuePath::OwnerRecovery
+            | IssuePath::Window
+            | IssuePath::ExternalSignIn
+            | IssuePath::StoredOnLoad => {}
+        }
+    }
+    for kind in PrincipalKind::ALL {
+        let places = PrincipalKind::ALL
+            .iter()
+            .filter(|each| **each == kind)
+            .count();
+        assert_eq!(places, 1, "{kind:?}");
+        match kind {
+            PrincipalKind::Human
+            | PrincipalKind::Agent
+            | PrincipalKind::Integration
+            | PrincipalKind::Gateway => {}
+        }
+    }
+}
+
+#[test]
 fn spec_authz_007_one_permission_one_thing() {
     let (context, _, resource, mut snapshot) = request_values();
     let evaluator = CedarPolicyEvaluator::new().unwrap();
@@ -815,7 +800,7 @@ fn spec_authz_007_one_permission_one_thing() {
             role,
             MembershipStatus::Active,
         );
-        for held in WORK.into_iter().chain(["conversation.write"]) {
+        for held in person_and(&["nobody.used"]) {
             snapshot.credential = Credential::new(
                 context.credential_id().clone(),
                 context.principal_id().clone(),
@@ -826,7 +811,7 @@ fn spec_authz_007_one_permission_one_thing() {
                 vec![Grant::new(Action::new(held).unwrap(), resource.clone())],
             )
             .unwrap();
-            for asked in work_and(&["server.read", "conversation.read", "credential.manage"]) {
+            for asked in person_and(&["credential.manage"]) {
                 let action = Action::new(asked).unwrap();
                 let expected = if asked == held {
                     Decision::Allow
