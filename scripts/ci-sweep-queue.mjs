@@ -49,7 +49,7 @@ export function closedPullSweepPlan(runs, openPulls, ownRunId) {
       id: run.id,
       workflow: run.name,
       sha: run.head_sha,
-      closedBranch: run.head_branch,
+      closedBranch: `${run.head_repository.owner.login}:${run.head_branch}`,
     }))
 }
 
@@ -92,6 +92,11 @@ function runsIn(repository, statuses, filter) {
   return [...runs.values()]
 }
 
+function hasOpenPull(repository, branch) {
+  const head = encodeURIComponent(branch)
+  return JSON.parse(gh([`repos/${repository}/pulls?state=open&head=${head}`])).length > 0
+}
+
 function planned(repository, ownRunId) {
   const main = runsIn(repository, WAITING_STATUSES, "branch=main&event=push")
   const pulls = PULL_REQUEST_EVENTS.flatMap((event) =>
@@ -118,6 +123,11 @@ if (invoked) {
         const { status } = JSON.parse(gh([`repos/${repository}/actions/runs/${run.id}`]))
         if (!stillSwept(run, status)) {
           process.stderr.write(`run ${run.id} is ${status} now, left alone\n`)
+          skipped += 1
+          continue
+        }
+        if (run.closedBranch && hasOpenPull(repository, run.closedBranch)) {
+          process.stderr.write(`run ${run.id} has an open pull request, left alone\n`)
           skipped += 1
           continue
         }

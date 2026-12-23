@@ -197,7 +197,7 @@ const pullRun = (fields) =>
   run({
     event: "pull_request",
     head_branch: "closed",
-    head_repository: { full_name: "acme/app" },
+    head_repository: { full_name: "acme/app", owner: { login: "acme" } },
     ...fields,
   })
 const openPull = (ref, repo = { full_name: "acme/app" }) => ({ head: { ref, repo } })
@@ -211,18 +211,22 @@ test("every unfinished run of a branch with no open pull request is swept", () =
       pullRun({ id: 6, status: "in_progress" }),
       pullRun({ id: 4, head_branch: "open" }),
       pullRun({ id: 7, head_branch: "open", status: "in_progress" }),
-      pullRun({ id: 5, head_branch: "open", head_repository: { full_name: "fork/app" } }),
+      pullRun({
+        id: 5,
+        head_branch: "open",
+        head_repository: { full_name: "fork/app", owner: { login: "fork" } },
+      }),
     ],
     [openPull("open"), openPull("other"), openPull("gone", null)],
   )
   assert.deepEqual(
     plan.map((each) => [each.id, each.closedBranch]),
     [
-      [1, "closed"],
-      [2, "closed"],
-      [3, "closed"],
-      [6, "closed"],
-      [5, "open"],
+      [1, "acme:closed"],
+      [2, "acme:closed"],
+      [3, "acme:closed"],
+      [6, "acme:closed"],
+      [5, "fork:open"],
     ],
   )
 })
@@ -248,6 +252,7 @@ test("the sweep workflow runs this script on a schedule and when a pull request 
   assert.match(workflow, /cron: "\*\/15 \* \* \* \*"/)
   assert.match(workflow, /pull_request:\r?\n\s+types: \[closed\]/)
   assert.match(workflow, /ref: main/)
+  assert.match(workflow, /jobs:[\s\S]*concurrency:/)
   assert.match(workflow, /actions: write/)
   assert.match(workflow, /pull-requests: read/)
   assert.match(workflow, /sparse-checkout: \|\r?\n\s+\/scripts\/ci-sweep-queue\.mjs/)

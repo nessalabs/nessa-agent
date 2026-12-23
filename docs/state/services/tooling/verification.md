@@ -295,9 +295,9 @@ same walk that also cancels the newest waiting run loses the newest commit. The
 sweeper itself needs a runner, so in a full queue it waits its turn too.
 
 The same script also runs when a pull request closes. It cancels every waiting
-or started run whose branch has no open pull request, because `main`'s own run
-checks what was merged. It lists those runs before the open pull requests, so a
-pull request opened in between keeps its runs. A closed fork's runs wait for
+or started pull request run whose branch has no open pull request, because
+`main`'s own run checks what was merged. Just before each cancel it asks again,
+so a pull request opened meanwhile keeps its runs. A closed fork's runs wait for
 the next 15-minute sweep, because its own event has no permission to cancel.
 
 These two paragraphs and the two sources were added after this page's checkpoint, which
