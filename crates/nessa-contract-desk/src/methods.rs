@@ -116,7 +116,7 @@ impl Method for ServerHealth {
     const NAME: &'static str = names::SERVER_HEALTH;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("server.read");
+    const GRANT: Option<&'static str> = Some("machines.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = Value;
@@ -127,7 +127,7 @@ impl Method for ServerReach {
     const NAME: &'static str = names::SERVER_REACH;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("server.read");
+    const GRANT: Option<&'static str> = Some("machines.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::ServerReachResult;
@@ -182,7 +182,7 @@ impl Method for ReferenceOpen {
     const NAME: &'static str = names::REFERENCE_OPEN;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("window.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ReferenceOpenParams;
     type Answer = shapes::ReferenceOpenResult;

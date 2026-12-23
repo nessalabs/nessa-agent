@@ -1721,7 +1721,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
-          "description": "Authorization action, for example server.read. This is a policy action rather than an RPC method name such as server.health."
+          "description": "Authorization action, for example machines.read. This is a policy action rather than an RPC method name such as server.health."
         },
         "resource": {
           "$ref": "#/$defs/ProductResource",
@@ -1729,7 +1729,7 @@
         }
       },
       "required": ["action", "resource"],
-      "description": "One action/resource restriction on a credential. Used in credential issuance, credential metadata, and authenticated session snapshots. A grant is not a standalone permission: current membership and server policy must also allow the operation.\n\nFor example, { action: \"server.read\", resource: { organizationId: \"personal\", id: \"gateway\" } } scopes server-read access to that gateway; use the actual organization and gateway identifiers from your installation."
+      "description": "One action/resource restriction on a credential. Used in credential issuance, credential metadata, and authenticated session snapshots. A grant is not a standalone permission: current membership and server policy must also allow the operation.\n\nFor example, { action: \"machines.read\", resource: { organizationId: \"personal\", id: \"gateway\" } } scopes that read to that gateway; use the actual organization and gateway identifiers from your installation."
     },
     "ProductCredentialMetadata": {
       "type": "object",
@@ -1923,10 +1923,17 @@
           "maxItems": 1000,
           "description": "Non-secret credential records returned by the gateway."
         },
+        "outdated": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "maxItems": 1000,
+          "description": "Ids, among these credentials, that can do nothing any more and have to be made again: a paired device that no longer holds what its pairing gave, or a credential with no permission this gateway knows. Absent when there is none."
+        },
         "next": {
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
+          "x-continues": "credentials outdated",
           "description": "Send as after to read the next page. Absent at the end."
         }
       },
@@ -16413,7 +16420,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
-          "description": "The credential a claim of this code mints: server.read and every permission of a person's own work, on this gateway, the same as nessa auth token issues."
+          "description": "The credential a claim of this code mints: machines.read, agents.read and every permission of a person's own work, on this gateway, the same as nessa auth token issues."
         },
         "expiresAt": {
           "type": "integer",

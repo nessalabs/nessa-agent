@@ -385,7 +385,7 @@ async fn spec_follow_025_what_nobody_announces_is_looked_at_each_minute() {
 #[tokio::test]
 async fn spec_follow_026_a_gateway_without_tasks_says_so_for_good() {
     let (state, authority) = fixture(MembershipRole::Member);
-    grants(&authority, &["conversation.read", "issues.read"]);
+    grants(&authority, &["sessions.history", "issues.read"]);
     let session = authenticate(&state).await;
     let mut client = connect(state, &session);
     client.follow_issues("tasks", json!({})).await;

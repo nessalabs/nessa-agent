@@ -36,7 +36,7 @@ test("every manifest method is exposed or excluded with a reason", () => {
 test("a new manifest method with no entry and no exclusion fails", () => {
   const input = sources()
   input.manifest = structuredClone(input.manifest)
-  input.manifest.methods["example.extra"] = { params: null, grant: "server.read" }
+  input.manifest.methods["example.extra"] = { params: null, grant: "machines.read" }
   assert.throws(
     () => buildSurfaceCatalog(input),
     /example\.extra has no CLI or MCP entry and is not excluded/,

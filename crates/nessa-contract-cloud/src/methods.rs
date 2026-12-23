@@ -254,7 +254,7 @@ impl Method for DocJoin {
     const NAME: &'static str = names::DOC_JOIN;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::ArtifactReads;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("docs.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DocJoinParams;
     type Answer = shapes::DocJoinResult;
@@ -265,7 +265,7 @@ impl Method for DocKeep {
     const NAME: &'static str = names::DOC_KEEP;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::ArtifactReads;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("docs.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DocKeepParams;
     type Answer = shapes::DocKeepResult;
@@ -276,7 +276,7 @@ impl Method for DocPersonKey {
     const NAME: &'static str = names::DOC_PERSON_KEY;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("docs.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::DocPersonKeyResult;
@@ -287,7 +287,7 @@ impl Method for DocPart {
     const NAME: &'static str = names::DOC_PART;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::ArtifactReads;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("docs.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DocPartParams;
     type Answer = shapes::DocPartResult;
@@ -309,7 +309,7 @@ impl Method for DocPresence {
     const NAME: &'static str = names::DOC_PRESENCE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("docs.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DocPresenceParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
@@ -331,7 +331,7 @@ impl Method for DocLeave {
     const NAME: &'static str = names::DOC_LEAVE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("docs.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DocLeaveParams;
     type Answer = nessa_product_values::shapes::EmptyResult;

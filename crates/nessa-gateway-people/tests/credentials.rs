@@ -3,6 +3,7 @@ mod asking;
 #[path = "support/world.rs"]
 mod support;
 
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -11,9 +12,9 @@ use async_trait::async_trait;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
 use nessa_auth::application::credential_admin::{
-    CredentialAdmin, CredentialAdminError, IssueCredentialOutcome, IssueCredentialRequest,
-    IssueWindowRequest, ListCredentialsRequest, RevokeCredentialOutcome, RevokeCredentialRequest,
-    WindowCredentials,
+    CredentialAdmin, CredentialAdminError, CredentialListing, IssueCredentialOutcome,
+    IssueCredentialRequest, IssueWindowRequest, ListCredentialsRequest, RevokeCredentialOutcome,
+    RevokeCredentialRequest, WindowCredentials,
 };
 use nessa_auth::application::dto::{
     CredentialGrantDto, CredentialMetadataDto, MembershipInputDto, MembershipRoleDto,
@@ -24,6 +25,7 @@ use nessa_auth::domain::{AudienceId, CredentialId};
 use nessa_contract_people::methods::{
     BrowserLoginCode, CredentialIssue, CredentialIssueWindow, CredentialList, CredentialRevoke,
 };
+use nessa_contract_people::{limits::MAX_LISTED_CREDENTIALS, shapes::CredentialListResult};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_people::{
@@ -54,6 +56,7 @@ struct Faulty {
     codes: Arc<Codes>,
     claimable: Mutex<Vec<bool>>,
     fails: Mutex<Option<CredentialAdminError>>,
+    listing: Mutex<Option<CredentialListing>>,
 }
 
 impl Faulty {
@@ -76,9 +79,13 @@ impl CredentialAdmin for Faulty {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
         Box::pin(async move {
             self.fault()?;
+            let listing = self.listing.lock().unwrap().clone();
+            if let Some(listing) = listing {
+                return Ok(listing);
+            }
             self.store.list(request).await
         })
     }
@@ -245,6 +252,7 @@ fn world() -> World {
         codes: codes.clone(),
         claimable: Mutex::default(),
         fails: Mutex::default(),
+        listing: Mutex::default(),
     });
     let tunnels = Arc::<Tunnels>::default();
     let area = CredentialsArea {
@@ -313,7 +321,7 @@ fn reader(request: &str) -> Value {
             "role": "member", "state": "active",
         },
         "grants": [{
-            "action": "server.read",
+            "action": "machines.read",
             "resource": { "organizationId": "org", "id": "gateway" },
         }],
     })
@@ -354,6 +362,48 @@ async fn a_credential_is_issued_once_listed_and_revoked() {
     );
     let told = (id, "kai".to_owned());
     assert_eq!(*world.tunnels.revoked.lock().unwrap(), [told.clone(), told]);
+}
+
+fn listed_credential(id: &str) -> CredentialMetadataDto {
+    CredentialMetadataDto {
+        principal_id: id.to_owned(),
+        id: id.to_owned(),
+        organization_id: "org".to_owned(),
+        audience_id: "gateway".to_owned(),
+        issued_at: 100,
+        expires_at: None,
+        revoked_at: None,
+        grants: Vec::new(),
+    }
+}
+
+#[tokio::test]
+async fn spec_authz_009_made_again_is_listed_on_the_page_that_has_the_credential() {
+    let world = world();
+    let ids: Vec<_> = (0..MAX_LISTED_CREDENTIALS)
+        .map(|index| format!("credential-{index:04}-{}", "x".repeat(80)))
+        .collect();
+    let outdated: BTreeSet<_> = [ids[1].clone(), ids.last().unwrap().clone()].into();
+    *world.admin.listing.lock().unwrap() = Some(CredentialListing {
+        credentials: ids.iter().map(|id| listed_credential(id)).collect(),
+        outdated: outdated.clone(),
+    });
+    let (mut listed, mut named, mut params) = (Vec::new(), Vec::new(), json!({}));
+    loop {
+        let page = world.list(params).await.unwrap();
+        let page: CredentialListResult = serde_json::from_value(page).unwrap();
+        let on_page: Vec<_> = page.credentials.into_iter().map(|row| row.id).collect();
+        let expected = on_page.iter().filter(|id| outdated.contains(*id));
+        let expected: Vec<_> = expected.cloned().collect();
+        assert_eq!(page.outdated.clone().unwrap_or_default(), expected);
+        named.push(page.outdated);
+        listed.extend(on_page);
+        let Some(next) = page.next else { break };
+        params = json!({ "after": next });
+    }
+    assert_eq!(listed, ids);
+    assert!(named.len() > 2 && named[0].is_some() && named[1].is_none());
+    assert!(named.last().unwrap().is_some());
 }
 
 #[tokio::test]

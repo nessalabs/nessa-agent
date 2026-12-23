@@ -1994,7 +1994,7 @@ impl Method for EnterprisePeople {
     const NAME: &'static str = names::ENTERPRISE_PEOPLE;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("organization.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::EnterprisePeopleParams;
     type Answer = shapes::EnterprisePeopleResult;
@@ -2104,7 +2104,7 @@ impl Method for VisitorStatement {
     const NAME: &'static str = names::VISITOR_STATEMENT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("visitor.statement");
+    const GRANT: Option<&'static str> = Some("organization.visit");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::VisitorStatementParams;
     type Answer = shapes::VisitorStatementResult;

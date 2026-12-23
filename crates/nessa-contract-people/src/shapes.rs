@@ -681,6 +681,8 @@ pub struct ExistingCredentialResult {
 pub struct CredentialListResult {
     pub credentials: Vec<ProductCredentialMetadata>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outdated: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<String>,
 }
 #[derive(Deserialize, Serialize)]

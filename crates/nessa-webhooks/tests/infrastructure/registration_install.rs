@@ -42,7 +42,7 @@ impl SqlOutbox {
                     issued_at: at_ms / 1000,
                     expires_at: None,
                     grants: vec![CredentialGrantDto {
-                        action: "conversation.read".into(),
+                        action: "sessions.history".into(),
                         resource: ResourceDto {
                             organization_id: target.organization.as_str().into(),
                             id: "fixture-gateway".into(),

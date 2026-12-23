@@ -111,12 +111,12 @@ async fn run(
         .map_err(super::socket::admission_code)?;
     let session = admit_now(state, session, &frame.method).await?;
     if canonical {
-        admit_grant(state, &session, "conversation.read").await?;
+        admit_grant(state, &session, "sessions.history").await?;
     }
     // Policy consumes the same canonical Auth owner whose physical fence we
     // retain. The outer route reader is not a substitute for that binding.
     for &action in if canonical {
-        &["credential.manage", "conversation.read"][..]
+        &["credential.manage", "sessions.history"][..]
     } else {
         &["credential.manage"][..]
     } {

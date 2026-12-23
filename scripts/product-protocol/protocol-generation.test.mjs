@@ -358,7 +358,7 @@ test("a method with no surface entry is refused before any artifact is written",
     edit(path, "protocol/product/manifest.json", (manifest) => {
       manifest.methods["example.extra"] = {
         params: null,
-        grant: "server.read",
+        grant: "machines.read",
         lane: "requests",
         result: null,
       }

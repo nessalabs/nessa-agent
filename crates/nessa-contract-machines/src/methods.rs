@@ -216,7 +216,7 @@ impl Method for AgentAccountList {
     const NAME: &'static str = names::AGENT_ACCOUNT_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("server.read");
+    const GRANT: Option<&'static str> = Some("agents.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::AgentAccountListResult;
@@ -293,7 +293,7 @@ impl Method for AgentsList {
     const NAME: &'static str = names::AGENTS_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("server.read");
+    const GRANT: Option<&'static str> = Some("agents.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::AgentsListResult;
@@ -304,7 +304,7 @@ impl Method for AgentsDescribe {
     const NAME: &'static str = names::AGENTS_DESCRIBE;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("server.read");
+    const GRANT: Option<&'static str> = Some("agents.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::AgentsDescribeResult;
@@ -348,7 +348,7 @@ impl Method for AgentsFollow {
     const NAME: &'static str = names::AGENTS_FOLLOW;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("server.read");
+    const GRANT: Option<&'static str> = Some("agents.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AgentsFollowParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
@@ -359,7 +359,7 @@ impl Method for AgentsRuntimeStatus {
     const NAME: &'static str = names::AGENTS_RUNTIME_STATUS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("server.read");
+    const GRANT: Option<&'static str> = Some("agents.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::AgentsRuntimeStatusResult;
@@ -403,7 +403,7 @@ impl Method for PhoneEndpoint {
     const NAME: &'static str = names::PHONE_ENDPOINT;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("server.read");
+    const GRANT: Option<&'static str> = Some("machines.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PhoneEndpointParams;
     type Answer = shapes::PhoneDiscovery;
@@ -535,7 +535,7 @@ impl Method for DevicesList {
     const NAME: &'static str = names::DEVICES_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("server.read");
+    const GRANT: Option<&'static str> = Some("machines.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::DevicesListResult;
@@ -601,7 +601,7 @@ impl Method for RemoteList {
     const NAME: &'static str = names::REMOTE_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("server.read");
+    const GRANT: Option<&'static str> = Some("machines.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::RemoteListResult;

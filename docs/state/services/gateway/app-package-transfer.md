@@ -71,7 +71,7 @@ stateDiagram-v2
   the methods that make a transfer (the apps methods, admitted as
   `credential.manage`, and `issue.slot`, admitted as `issues.change`)
   and the install, which is audited. Reading back a transfer the
-  connection was answered is `conversation.read`.
+  connection was answered is `plugins.read`.
 - **Whole or nothing.** Parts are taken in order; a part at any other
   offset ends the transfer. The last part checks the declared size and
   SHA-256; a mismatch ends it. Only a complete transfer is read or used.

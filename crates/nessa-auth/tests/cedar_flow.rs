@@ -254,7 +254,7 @@ fn cedar_enforces_exact_grants_and_current_membership_role() {
     let fixture = Fixture::new(
         MembershipRole::Member,
         vec![
-            grant("server.read", "server-a"),
+            grant("machines.read", "server-a"),
             grant("credential.manage", "credential-a"),
         ],
     );
@@ -264,7 +264,7 @@ fn cedar_enforces_exact_grants_and_current_membership_role() {
     assert_eq!(
         fixture.authorize(
             &session,
-            "server.read",
+            "machines.read",
             resource("organization-1", "server-a")
         ),
         Ok(Decision::Allow)
@@ -432,7 +432,7 @@ fn cedar_allows_serving_only_to_a_member_holding_the_grant() {
     assert_eq!(
         fixture.authorize(
             &session,
-            "conversation.read",
+            "sessions.history",
             resource("organization-1", "gateway-a")
         ),
         Ok(Decision::Deny)
@@ -444,7 +444,7 @@ fn cedar_allows_serving_only_to_a_member_holding_the_grant() {
         ),
         (
             MembershipRole::Member,
-            vec![grant("conversation.read", "gateway-a")],
+            vec![grant("sessions.history", "gateway-a")],
         ),
     ] {
         fixture

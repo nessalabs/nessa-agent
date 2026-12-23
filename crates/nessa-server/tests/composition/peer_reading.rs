@@ -139,10 +139,14 @@ pub(super) async fn owned(
             credential_id: uuid(),
             issued_at: SystemClock.unix_seconds(),
             expires_at: None,
-            grants: nessa_types::permissions::work_and(&["conversation.read", "credential.manage"])
-                .into_iter()
-                .map(grant)
-                .collect(),
+            grants: nessa_types::permissions::work_and(&[
+                "sessions.history",
+                "artifacts.read",
+                "credential.manage",
+            ])
+            .into_iter()
+            .map(grant)
+            .collect(),
         })
         .unwrap();
     let session = AuthenticateSession {

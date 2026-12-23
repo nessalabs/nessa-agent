@@ -1,4 +1,3 @@
-//! Passive setup discovery after the socket's fresh `server.read` admission.
 //! Composition publishes the actual bound native destination and public pin;
 //! the authenticated session supplies the original owner linkage. These public
 //! facts create no invitation, device key, credential, or live connection claim.

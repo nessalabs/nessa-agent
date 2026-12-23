@@ -205,7 +205,7 @@ impl Method for ConversationRecordsHead {
     const NAME: &'static str = names::CONVERSATION_RECORDS_HEAD;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::RecordReads;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("sessions.history");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = shapes::ConversationRecordsHeadParams;
     type Answer = shapes::ConversationRecordsHeadResult;
@@ -216,7 +216,7 @@ impl Method for ConversationRecordsPage {
     const NAME: &'static str = names::CONVERSATION_RECORDS_PAGE;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::RecordReads;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("sessions.history");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = shapes::ConversationRecordsPageParams;
     type Answer = shapes::ConversationRecordsPageResult;
@@ -612,7 +612,7 @@ impl Method for ConversationCatalogueHead {
     const NAME: &'static str = names::CONVERSATION_CATALOGUE_HEAD;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::RecordReads;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("sessions.history");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = shapes::ConversationCatalogueHeadParams;
     type Answer = shapes::ConversationCatalogueHeadResult;
@@ -623,7 +623,7 @@ impl Method for ConversationCatalogueManifest {
     const NAME: &'static str = names::CONVERSATION_CATALOGUE_MANIFEST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::RecordReads;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("sessions.history");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = shapes::ConversationCatalogueManifestParams;
     type Answer = shapes::ConversationCatalogueManifestResult;
@@ -634,7 +634,7 @@ impl Method for ConversationCatalogueResolve {
     const NAME: &'static str = names::CONVERSATION_CATALOGUE_RESOLVE;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::RecordReads;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("sessions.history");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = shapes::ConversationCatalogueResolveParams;
     type Answer = shapes::ConversationCatalogueResolveResult;
@@ -843,7 +843,7 @@ impl Method for ConversationWhoami {
     const NAME: &'static str = names::CONVERSATION_WHOAMI;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("sessions.history");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ConversationWhoamiParams;
     type Answer = shapes::SessionIdentity;
@@ -854,7 +854,7 @@ impl Method for ConversationReadTranscript {
     const NAME: &'static str = names::CONVERSATION_READ_TRANSCRIPT;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("sessions.history");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ConversationReadTranscriptParams;
     type Answer = shapes::TranscriptPage;
@@ -865,7 +865,7 @@ impl Method for ConversationSearchTranscript {
     const NAME: &'static str = names::CONVERSATION_SEARCH_TRANSCRIPT;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("sessions.history");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ConversationSearchTranscriptParams;
     type Answer = shapes::TranscriptPage;
@@ -876,7 +876,7 @@ impl Method for ConversationReadAttachment {
     const NAME: &'static str = names::CONVERSATION_READ_ATTACHMENT;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::ArtifactReads;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("sessions.history");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ConversationReadAttachmentParams;
     type Answer = shapes::TranscriptAttachmentRange;
@@ -1020,7 +1020,7 @@ impl Method for VoiceRead {
     const NAME: &'static str = names::VOICE_READ;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("voice.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::VoiceReadParams;
     type Answer = shapes::VoiceReadResult;

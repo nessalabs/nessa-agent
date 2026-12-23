@@ -61,7 +61,7 @@ pub(super) async fn registered(f: &Fixture) -> (SqlOutbox, Registration, PathBuf
             issued_at: 1,
             expires_at: Some(100),
             grants: vec![CredentialGrantDto {
-                action: "conversation.read".into(),
+                action: "sessions.history".into(),
                 resource: ResourceDto {
                     organization_id: "org".into(),
                     id: "gateway".into(),

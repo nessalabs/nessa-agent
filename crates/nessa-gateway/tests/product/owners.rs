@@ -17,7 +17,7 @@ async fn session(
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        &nessa_types::permissions::work_and(&["server.read", "credential.manage"]),
+        &nessa_types::permissions::work_and(&["machines.read", "agents.read", "credential.manage"]),
     );
     let state = state
         .with_groups(store.clone(), store.clone())

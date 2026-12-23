@@ -74,7 +74,7 @@ Here is a real Nessa example:
 
 ```text
 Who?       terminal-client
-Do what?   server.read
+Do what?   machines.read
 On what?   gateway-1, owned by personal-org
 Holding?   The grants on the credential it presented.
 ```
@@ -82,7 +82,7 @@ Holding?   The grants on the credential it presented.
 | Cedar term | Nessa meaning | Where the facts come from |
 | --- | --- | --- |
 | Principal | The acting human, agent, or integration | Verified session identity, current membership, and the credential's grants |
-| Action | A permission name such as `server.read` | Server mapping from the requested method |
+| Action | A permission name such as `machines.read` | Server mapping from the requested method |
 | Resource | The particular gateway being accessed today | Server-owned gateway and organization identity |
 | Context | Extra facts about the request, such as how a credential is being issued | Supplied by Nessa's adapter |
 
@@ -116,7 +116,7 @@ Being an admin does not make a narrowly scoped credential unrestricted.
 Suppose an admin uses a credential containing only:
 
 ```text
-server.read on gateway-1 in personal-org
+machines.read on gateway-1 in personal-org
 ```
 
 That credential can read gateway health. It cannot manage credentials, even though
@@ -273,7 +273,7 @@ sequenceDiagram
     participant Cedar as Embedded Cedar
     participant Handler as Health handler
     Client->>Gateway: server.health
-    Gateway->>Gateway: Resolve server.read and trusted gateway resource
+    Gateway->>Gateway: Resolve machines.read and trusted gateway resource
     Gateway->>Auth: Check verified session and requested action
     Auth->>Store: Read current credential and membership
     Store-->>Auth: Coherent current snapshot
@@ -338,9 +338,9 @@ Recipient
   role: string
 
 Actions on an Actor            Request context
-  server.read                    permission: string, the action asked
+  machines.read                  permission: string, the action asked
   credential.manage
-  conversation.read
+  sessions.history
   sessions.change                  and one for each other permission of a
                                    person's own work
   environment.serve
@@ -444,7 +444,7 @@ sets, we need measurements and a suitable freshness/admission contract.
 
 ## 12. How a new feature would use this
 
-The Cedar profile now includes `conversation.read` for passive sync admission.
+The Cedar profile now includes `sessions.history` for passive sync admission.
 The existing `conversation.read` product view still requires `sessions.read`
 because it can open an Agent; bounded passive routes land in #296 and #297.
 For another action, follow this path:

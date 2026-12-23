@@ -649,7 +649,14 @@
     "class": "gateway-owner-conversation-read-write",
     "grants": [
       {
-        "action": "conversation.read",
+        "action": "sessions.history",
+        "resource": {
+          "organizationId": "organization",
+          "id": "gateway"
+        }
+      },
+      {
+        "action": "agents.read",
         "resource": {
           "organizationId": "organization",
           "id": "gateway"
@@ -657,6 +664,13 @@
       },
       {
         "action": "artifacts.change",
+        "resource": {
+          "organizationId": "organization",
+          "id": "gateway"
+        }
+      },
+      {
+        "action": "artifacts.read",
         "resource": {
           "organizationId": "organization",
           "id": "gateway"
@@ -671,6 +685,13 @@
       },
       {
         "action": "issues.read",
+        "resource": {
+          "organizationId": "organization",
+          "id": "gateway"
+        }
+      },
+      {
+        "action": "machines.read",
         "resource": {
           "organizationId": "organization",
           "id": "gateway"
@@ -696,13 +717,6 @@
           "organizationId": "organization",
           "id": "gateway"
         }
-      },
-      {
-        "action": "server.read",
-        "resource": {
-          "organizationId": "organization",
-          "id": "gateway"
-        }
       }
     ]
   },
@@ -724,7 +738,14 @@
       "class": "gateway-owner-conversation-read-write",
       "grants": [
         {
-          "action": "conversation.read",
+          "action": "sessions.history",
+          "resource": {
+            "organizationId": "organization",
+            "id": "gateway"
+          }
+        },
+        {
+          "action": "agents.read",
           "resource": {
             "organizationId": "organization",
             "id": "gateway"
@@ -732,6 +753,13 @@
         },
         {
           "action": "artifacts.change",
+          "resource": {
+            "organizationId": "organization",
+            "id": "gateway"
+          }
+        },
+        {
+          "action": "artifacts.read",
           "resource": {
             "organizationId": "organization",
             "id": "gateway"
@@ -746,6 +774,13 @@
         },
         {
           "action": "issues.read",
+          "resource": {
+            "organizationId": "organization",
+            "id": "gateway"
+          }
+        },
+        {
+          "action": "machines.read",
           "resource": {
             "organizationId": "organization",
             "id": "gateway"
@@ -767,13 +802,6 @@
         },
         {
           "action": "sessions.read",
-          "resource": {
-            "organizationId": "organization",
-            "id": "gateway"
-          }
-        },
-        {
-          "action": "server.read",
           "resource": {
             "organizationId": "organization",
             "id": "gateway"
@@ -802,7 +830,14 @@
         "class": "gateway-owner-conversation-read-write",
         "grants": [
           {
-            "action": "conversation.read",
+            "action": "sessions.history",
+            "resource": {
+              "organizationId": "organization",
+              "id": "gateway"
+            }
+          },
+          {
+            "action": "agents.read",
             "resource": {
               "organizationId": "organization",
               "id": "gateway"
@@ -810,6 +845,13 @@
           },
           {
             "action": "artifacts.change",
+            "resource": {
+              "organizationId": "organization",
+              "id": "gateway"
+            }
+          },
+          {
+            "action": "artifacts.read",
             "resource": {
               "organizationId": "organization",
               "id": "gateway"
@@ -824,6 +866,13 @@
           },
           {
             "action": "issues.read",
+            "resource": {
+              "organizationId": "organization",
+              "id": "gateway"
+            }
+          },
+          {
+            "action": "machines.read",
             "resource": {
               "organizationId": "organization",
               "id": "gateway"
@@ -845,13 +894,6 @@
           },
           {
             "action": "sessions.read",
-            "resource": {
-              "organizationId": "organization",
-              "id": "gateway"
-            }
-          },
-          {
-            "action": "server.read",
             "resource": {
               "organizationId": "organization",
               "id": "gateway"
@@ -886,7 +928,14 @@
           "class": "gateway-owner-conversation-read-write",
           "grants": [
             {
-              "action": "conversation.read",
+              "action": "sessions.history",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "agents.read",
               "resource": {
                 "organizationId": "organization",
                 "id": "gateway"
@@ -894,6 +943,13 @@
             },
             {
               "action": "artifacts.change",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "artifacts.read",
               "resource": {
                 "organizationId": "organization",
                 "id": "gateway"
@@ -908,6 +964,13 @@
             },
             {
               "action": "issues.read",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "machines.read",
               "resource": {
                 "organizationId": "organization",
                 "id": "gateway"
@@ -929,13 +992,6 @@
             },
             {
               "action": "sessions.read",
-              "resource": {
-                "organizationId": "organization",
-                "id": "gateway"
-              }
-            },
-            {
-              "action": "server.read",
               "resource": {
                 "organizationId": "organization",
                 "id": "gateway"
@@ -983,7 +1039,14 @@
           "class": "gateway-owner-conversation-read-write",
           "grants": [
             {
-              "action": "conversation.read",
+              "action": "sessions.history",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "agents.read",
               "resource": {
                 "organizationId": "organization",
                 "id": "gateway"
@@ -991,6 +1054,13 @@
             },
             {
               "action": "artifacts.change",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "artifacts.read",
               "resource": {
                 "organizationId": "organization",
                 "id": "gateway"
@@ -1005,6 +1075,13 @@
             },
             {
               "action": "issues.read",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "machines.read",
               "resource": {
                 "organizationId": "organization",
                 "id": "gateway"
@@ -1026,13 +1103,6 @@
             },
             {
               "action": "sessions.read",
-              "resource": {
-                "organizationId": "organization",
-                "id": "gateway"
-              }
-            },
-            {
-              "action": "server.read",
               "resource": {
                 "organizationId": "organization",
                 "id": "gateway"

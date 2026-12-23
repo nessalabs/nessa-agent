@@ -55,7 +55,7 @@ fn generated_phone_decode_refuses_missing_original_unknown_fields_and_wrong_devi
     let mut singular = fixture("PhoneAuthorizationStatus");
     singular["original"]["discovery"]["consent"] = json!({
         "class":"gateway-owner-conversation-read-write",
-        "grant":{"action":"conversation.read","resource":{"organizationId":"organization","id":"gateway"}}
+        "grant":{"action":"sessions.history","resource":{"organizationId":"organization","id":"gateway"}}
     });
     assert!(serde_json::from_value::<PhoneAuthorizationStatus>(singular).is_err());
 }

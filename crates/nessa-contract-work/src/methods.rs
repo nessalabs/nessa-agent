@@ -343,7 +343,7 @@ impl Method for ArtifactRead {
     const NAME: &'static str = names::ARTIFACT_READ;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::ArtifactReads;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ArtifactReadParams;
     type Answer = shapes::ArtifactReadResult;
@@ -354,7 +354,7 @@ impl Method for ArtifactGet {
     const NAME: &'static str = names::ARTIFACT_GET;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ArtifactGetParams;
     type Answer = shapes::ArtifactGetResult;
@@ -365,7 +365,7 @@ impl Method for ArtifactVersions {
     const NAME: &'static str = names::ARTIFACT_VERSIONS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ArtifactVersionsParams;
     type Answer = shapes::ArtifactVersionsResult;
@@ -376,7 +376,7 @@ impl Method for ArtifactLibrary {
     const NAME: &'static str = names::ARTIFACT_LIBRARY;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ArtifactLibraryParams;
     type Answer = shapes::ArtifactLibraryResult;
@@ -387,7 +387,7 @@ impl Method for ArtifactOpened {
     const NAME: &'static str = names::ARTIFACT_OPENED;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ArtifactOpenedParams;
     type Answer = shapes::ArtifactOpenedResult;
@@ -420,7 +420,7 @@ impl Method for RecordList {
     const NAME: &'static str = names::RECORD_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("records.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppRecordListParams;
     type Answer = shapes::AppRecordListResult;
@@ -431,7 +431,7 @@ impl Method for RecordRead {
     const NAME: &'static str = names::RECORD_READ;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("records.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppRecordReadParams;
     type Answer = shapes::AppRecordReadResult;
@@ -464,7 +464,7 @@ impl Method for ArtifactComments {
     const NAME: &'static str = names::ARTIFACT_COMMENTS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ArtifactCommentsParams;
     type Answer = shapes::ArtifactCommentsResult;
@@ -475,7 +475,7 @@ impl Method for ArtifactReplies {
     const NAME: &'static str = names::ARTIFACT_REPLIES;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ArtifactRepliesParams;
     type Answer = shapes::ArtifactRepliesResult;
@@ -871,7 +871,7 @@ impl Method for AppsTransferRead {
     const NAME: &'static str = names::APPS_TRANSFER_READ;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("plugins.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsTransferReadParams;
     type Answer = shapes::AppsTransferReadResult;
@@ -1256,7 +1256,7 @@ impl Method for ArtifactChats {
     const NAME: &'static str = names::ARTIFACT_CHATS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ArtifactChatsParams;
     type Answer = shapes::ArtifactChatsResult;
@@ -1289,7 +1289,7 @@ impl Method for ArtifactFollow {
     const NAME: &'static str = names::ARTIFACT_FOLLOW;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ArtifactFollowParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
@@ -1300,7 +1300,7 @@ impl Method for FolderList {
     const NAME: &'static str = names::FOLDER_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("conversation.read");
+    const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::FolderListParams;
     type Answer = shapes::FolderListResult;

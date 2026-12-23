@@ -92,7 +92,7 @@ pub(crate) fn registry(directory: &tempfile::TempDir) -> Arc<LocalCredentialStor
             audience_id: "gateway".into(),
             issued_at: 60,
             expires_at: None,
-            grants: vec![grant("server.read")],
+            grants: vec![grant("machines.read")],
         })
         .unwrap();
     Arc::new(store)
@@ -199,7 +199,7 @@ pub(crate) async fn session_without_areas(
     *authority.snapshot.lock().unwrap() = snapshot_with(
         role,
         MembershipStatus::Active,
-        &nessa_types::permissions::work_and(&["server.read", "credential.manage"]),
+        &nessa_types::permissions::work_and(&["machines.read", "agents.read", "credential.manage"]),
     );
     let state = state
         .with_groups(store.clone(), store.clone())
