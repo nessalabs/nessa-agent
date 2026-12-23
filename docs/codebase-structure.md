@@ -2448,6 +2448,13 @@ refuses a stale schema. The adjacent core-contract tests run through the existin
 product protocol check. Cargo's reported target directory owns artifact location;
 the export builds in its `wire-contract` subdirectory.
 
+`protocol/product/names.json` gives every method, event, type, field, error code
+and permission its new name for the one rename of the API
+([one set of names](../design/features/gateway/product-names.md)). A method or
+event without a row there fails the product protocol check.
+`scripts/product-protocol/names.mjs` holds the rules, and `names-input.mjs` reads
+what they compare.
+
 `protocol/product/manifest.json` currently generates method-name constants, the
 advertised ready-method list and grant lookup. It does not generate a closed Rust
 method identity or prove gateway dispatch. [ADR 921](adr/todo/921-close-product-method-classification.md)
