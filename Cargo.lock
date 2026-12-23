@@ -4026,6 +4026,7 @@ dependencies = [
  "libc",
  "nessa-agent-core",
  "nessa-agent-domain",
+ "nessa-agent-engine",
  "nessa-local-storage",
  "nessa-session-store",
  "nessa-timer",
