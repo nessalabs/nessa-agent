@@ -5,6 +5,8 @@ export const CRATE_LAYERS = "scripts/architecture/crate-layers.json"
 
 const IO_TOOLS = "I/O tools"
 
+const GATEWAY = "nessa-gateway"
+
 const PLACE_IT = `the lead of issue 2634 owns ${CRATE_LAYERS}`
 
 const edgeKey = ({ from, to }) => `${from} -> ${to}`
@@ -120,7 +122,19 @@ export function crateLayerBase(variables, show, localBase) {
   if (show(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) === undefined)
     return { ref, missing: true }
   const text = show(["show", `${ref}:${CRATE_LAYERS}`])
-  return text === undefined ? null : { ref, table: JSON.parse(text) }
+  if (text === undefined) return null
+  const table = JSON.parse(text)
+  return { ref, table, empty: emptyAreas(table, ref, show) }
+}
+
+function emptyAreas(table, ref, show) {
+  return Object.entries(table.crates)
+    .filter(([, crate]) => crate.area && crate.layer === "adapters")
+    .map(([name]) => name)
+    .filter((name) => {
+      const manifest = show(["show", `${ref}:crates/${name}/Cargo.toml`])
+      return manifest !== undefined && !/^\s*path\s*=|[{,]\s*path\s*=/mu.test(manifest)
+    })
 }
 
 function grownFailures(base, table) {
@@ -158,11 +172,14 @@ function listGrowthFailures(base, table) {
     own(base.table.expected, name) === undefined
   let free = [...before].filter((key) => !now.has(key)).length
   const copied = new Set()
+  const filled = new Set(base.empty ?? [])
   const unexplained = []
   for (const entry of table.toRemove) {
     if (before.has(edgeKey(entry))) continue
     const source = entry.movedFrom && edgeKey({ from: entry.movedFrom, to: entry.to })
     if (!wasThere(entry.from)) free -= 1
+    else if (entry.from === GATEWAY && entry.piece === "P" && filled.delete(entry.to))
+      continue
     else if (before.has(source) && !copied.has(source)) {
       copied.add(source)
       if (!now.has(source)) free -= 1

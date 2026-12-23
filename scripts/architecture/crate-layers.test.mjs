@@ -303,6 +303,90 @@ test("[BORDER-005] one entry that goes pays for one that comes", () => {
   )
 })
 
+test("[BORDER-005] the gateway may name an area's crate from the change that first fills it", () => {
+  const withGateway = {
+    ...crates,
+    "nessa-gateway": { layer: "adapters" },
+    "gate-work": { layer: "adapters", area: "work" },
+  }
+  const failures = (entries, empty) => {
+    const needs = {}
+    for (const { from, to } of entries) (needs[from] ??= []).push(to)
+    return crateLayerFailures(
+      workspace(needs, Object.keys(withGateway)),
+      tableWith({ crates: withGateway, toRemove: entries }),
+      { ref: "origin/build/sdk", table: tableWith({ crates: withGateway }), empty },
+    )
+  }
+  const names = (to, extra) => ({ from: "nessa-gateway", to, piece: "P", ...extra })
+  const people = names("gate-people")
+  assert.deepEqual(failures([people], ["gate-people"]), [])
+  assert.deepEqual(
+    failures([people, names("gate-work")], ["gate-people", "gate-work"]),
+    [],
+  )
+  only(failures([people], []), /which only shrinks/)
+  only(failures([people], ["gate-work"]), /which only shrinks/)
+  only(failures([names("gate-people", { piece: "S" })], ["gate-people"]), /only shrinks/)
+  only(failures([{ ...people, from: "program" }], ["gate-people"]), /which only shrinks/)
+  only(failures([people, people], ["gate-people"]), /twice/)
+  only(
+    failures([people, names("store")], ["gate-people"]),
+    /nessa-gateway -> store was added/,
+  )
+})
+
+test("[BORDER-005] a new name for an area's crate buys the gateway no second entry", () => {
+  const { "gate-people": people, ...others } = crates
+  const withGateway = { ...others, "nessa-gateway": { layer: "adapters" } }
+  const renamed = {
+    ...withGateway,
+    "gate-persons": { ...people, movedFrom: "gate-people" },
+  }
+  const entry = {
+    from: "nessa-gateway",
+    to: "gate-persons",
+    piece: "P",
+    movedFrom: "gate-people",
+  }
+  only(
+    crateLayerFailures(
+      workspace({ "nessa-gateway": ["gate-persons"] }, Object.keys(renamed)),
+      tableWith({ crates: renamed, toRemove: [entry] }),
+      {
+        ref: "origin/build/sdk",
+        table: tableWith({ crates: { ...withGateway, "gate-people": people } }),
+        empty: ["gate-people"],
+      },
+    ),
+    /nessa-gateway -> gate-persons was added/,
+  )
+})
+
+test("[BORDER-005] an area's crate is empty while its manifest names no crate of ours", () => {
+  const manifests = {
+    "gate-people": '[dependencies]\nserde = "1"\n',
+    "gate-work": '[dependencies]\nwords = { path = "../words" }\n',
+    "gate-desk": "[dependencies.words]\npath = '../words'\n",
+    store: "[dependencies]\n",
+  }
+  const area = (name) => ({ layer: "adapters", area: name })
+  const table = tableWith({
+    crates: {
+      ...crates,
+      "gate-work": area("work"),
+      "gate-desk": area("desk"),
+      "gate-gone": area("gone"),
+    },
+  })
+  const show = ([command, path]) => {
+    if (command === "rev-parse") return "abc"
+    if (path === `fork:${CRATE_LAYERS}`) return JSON.stringify(table)
+    return manifests[path.replace("fork:crates/", "").replace("/Cargo.toml", "")]
+  }
+  assert.deepEqual(crateLayerBase({}, show, () => "fork").empty, ["gate-people"])
+})
+
 test("[BORDER-006] a whole crate keeps its mark under a new name, once", () => {
   const { program: _, ...others } = crates
   const whole = { layer: "use cases", whole: true }
@@ -352,7 +436,8 @@ test("[BORDER-005] the list is compared with the request's base, or with the bra
     ([command, ...rest]) => {
       const ref = rest.at(-1).replace("^{commit}", "").split(":")[0]
       if (!refs.includes(ref)) return undefined
-      return command === "rev-parse" ? "abc" : JSON.stringify(atBase)
+      if (command === "rev-parse") return "abc"
+      return rest.at(-1).endsWith(CRATE_LAYERS) ? JSON.stringify(atBase) : undefined
     }
   const never = () => assert.fail("CI asks for no local base")
   const onRequest = {
@@ -363,12 +448,13 @@ test("[BORDER-005] the list is compared with the request's base, or with the bra
   assert.deepEqual(crateLayerBase(onRequest, git("origin/wave"), never), {
     ref: "origin/wave",
     table: atBase,
+    empty: [],
   })
   const unfetched = crateLayerBase(onRequest, git(), never)
   only(crateLayerFailures(workspace(), tableWith(), unfetched), /is not fetched/)
   assert.deepEqual(
     crateLayerBase({}, git("fork"), () => "fork"),
-    { ref: "fork", table: atBase },
+    { ref: "fork", table: atBase, empty: [] },
   )
   assert.equal(
     crateLayerBase({}, git(), () => null),
