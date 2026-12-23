@@ -262,7 +262,8 @@ async fn spec_copy_025_another_admin_of_the_gateway_reads_and_changes_nothing() 
         .filter(|one| one["initiator"]["principalId"] == "colleague")
         .map(|one| {
             assert_eq!((&one["account"], &one["device"]), (&json!(USER), &json!(second.device())));
-            (&one["action"], &one["outcome"])
+            assert_eq!((&one["outcome"], &one["cause"]), (&json!("failed"), &json!("forbidden")));
+            one["action"].as_str().unwrap()
         })
         .collect();
     assert_eq!(kept.len(), 2, "{kept:?}");

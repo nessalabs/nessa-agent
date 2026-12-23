@@ -1,4 +1,4 @@
-use nessa_account_key::application::{SignInSpan, SignedIn, StoreProblem};
+use nessa_account_key::application::{Session, SignInSpan, SignedIn, StoreProblem};
 use nessa_auth::application::authorization::AuthorizeAction;
 use nessa_auth::application::ports::Decision;
 use nessa_auth::application::session::AuthenticatedSession;
@@ -10,7 +10,7 @@ pub(super) enum Refusal {
     VaultLocked,
     StorageUnavailable,
     NobodySignedIn,
-    SomebodyElses,
+    SomebodyElses(Session),
 }
 
 pub(super) enum Refused<Code> {
@@ -62,9 +62,13 @@ pub(super) async fn is_its_person(
     person: String,
     action: &str,
 ) -> Result<bool, Refusal> {
-    let person = PrincipalId::new(person).map_err(|_| Refusal::SomebodyElses)?;
+    let Ok(person) = PrincipalId::new(person) else {
+        return Ok(false);
+    };
     let account = state.gateway.clone().with_account_person(person);
-    let action = Action::new(action).map_err(|_| Refusal::SomebodyElses)?;
+    let Ok(action) = Action::new(action) else {
+        return Ok(false);
+    };
     let decided = AuthorizeAction {
         access: state.access.as_ref(),
         clock: state.clock.as_ref(),
