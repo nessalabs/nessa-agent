@@ -79,6 +79,13 @@ const GROUPS = [
     prefixes: [
       "crates/nessa-server/",
       "crates/nessa-gateway/",
+      "crates/nessa-gateway-frame-core/",
+      "crates/nessa-gateway-frame/",
+      "crates/nessa-gateway-people/",
+      "crates/nessa-gateway-machines/",
+      "crates/nessa-gateway-sessions/",
+      "crates/nessa-gateway-work/",
+      "crates/nessa-gateway-desk/",
       "crates/nessa-conversation/",
       "crates/nessa-protocol/",
       "crates/nessa-product-values/",

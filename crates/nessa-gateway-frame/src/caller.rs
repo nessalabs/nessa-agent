@@ -1,0 +1,49 @@
+use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AdmittedAs {
+    Owner,
+    Grant {
+        receiver: String,
+        policy_revision: u64,
+    },
+    Share {
+        person: String,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub struct Caller {
+    session: AuthenticatedSession,
+    admitted_as: AdmittedAs,
+}
+
+impl Caller {
+    pub(crate) fn new(session: AuthenticatedSession, admitted_as: AdmittedAs) -> Self {
+        Self {
+            session,
+            admitted_as,
+        }
+    }
+
+    pub fn session(&self) -> &AuthenticatedSession {
+        &self.session
+    }
+
+    pub fn organization(&self) -> &OrganizationId {
+        self.session.context().organization_id()
+    }
+
+    pub fn principal(&self) -> &PrincipalId {
+        self.session.context().principal_id()
+    }
+
+    pub fn credential(&self) -> &CredentialId {
+        self.session.context().credential_id()
+    }
+
+    pub fn admitted_as(&self) -> &AdmittedAs {
+        &self.admitted_as
+    }
+}

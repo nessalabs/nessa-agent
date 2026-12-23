@@ -1,0 +1,12 @@
+[package]
+name = "nessa-gateway-desk"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The gateway's handlers for the person's own desk"
+
+[dependencies]
+
+[lints]
+workspace = true
