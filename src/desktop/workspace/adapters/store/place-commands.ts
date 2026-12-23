@@ -22,6 +22,7 @@ import {
   type PlaceFailure,
   type PlaceSwitch,
 } from "../../model/project-place"
+import { cloudBoxRefusalWords } from "../../model/cloud-box"
 import { loadWorkspace, type WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
@@ -197,7 +198,9 @@ function runStep(
                 ? "tooLarge"
                 : "twin"
               : "signIn"
-      dispatch(placeEvent(channelId, { kind: "failed", v, step, cause }))
+      const said =
+        step === "box" || step === "reach" ? cloudBoxRefusalWords(error) : undefined
+      dispatch(placeEvent(channelId, { kind: "failed", v, step, cause, said }))
     }
 
     async function twinOn(gatewayId: string): Promise<string> {

@@ -1706,6 +1706,38 @@ impl ErrorCode for CloudAwsGatewayError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudBoxesRemoveError {
+    VaultLocked,
+    CloudBoxNotFound,
+    CloudBoxNotActive,
+    CloudBoxInUse,
+    CloudBoxOnThisAccount,
+    CloudBoxHeld,
+    CloudBoxSignInRefused,
+    CloudBoxNoFunds,
+    CloudBoxAccountNotReady,
+    CloudBoxNoClearAnswer,
+    CloudBoxStorageUnavailable,
+}
+impl ErrorCode for CloudBoxesRemoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::CloudBoxNotFound => "cloud_box_not_found",
+            Self::CloudBoxNotActive => "cloud_box_not_active",
+            Self::CloudBoxInUse => "cloud_box_in_use",
+            Self::CloudBoxOnThisAccount => "cloud_box_on_this_account",
+            Self::CloudBoxHeld => "cloud_box_held",
+            Self::CloudBoxSignInRefused => "cloud_box_sign_in_refused",
+            Self::CloudBoxNoFunds => "cloud_box_no_funds",
+            Self::CloudBoxAccountNotReady => "cloud_box_account_not_ready",
+            Self::CloudBoxNoClearAnswer => "cloud_box_no_clear_answer",
+            Self::CloudBoxStorageUnavailable => "cloud_box_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IssueFollowError {
     FollowLimitReached,
     IssueNotPermitted,
@@ -5869,6 +5901,17 @@ impl Method for CloudBoxesDelete {
     type Params = dto::CloudBoxIdParams;
     type Answer = dto::CloudBoxDeleteResult;
     type Error = dto::CloudBoxErrorCode;
+}
+pub struct CloudBoxesRemove;
+impl Method for CloudBoxesRemove {
+    const NAME: &'static str = "cloud.boxes.remove";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = dto::CloudBoxRemoveParams;
+    type Answer = dto::CloudBoxRemoveResult;
+    type Error = CloudBoxesRemoveError;
 }
 pub struct ConversationWebhookCursor;
 impl Method for ConversationWebhookCursor {

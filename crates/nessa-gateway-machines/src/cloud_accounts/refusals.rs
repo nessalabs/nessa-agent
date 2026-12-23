@@ -15,11 +15,8 @@ macro_rules! from_failure {
         impl From<Failure> for Refused<$error> {
             fn from(failure: Failure) -> Self {
                 match failure {
-                    Failure::OpeningUnrecorded(failure) => Self::from(*failure),
-                    $(Failure::$failure { .. } => Self::$how($error::$code),)*
-                    $(Failure::$never { .. })|* => {
-                        Self::UnknownShared(SharedRefusal::Unavailable)
-                    }
+                    $(Failure::$failure => Self::$how($error::$code),)*
+                    $(Failure::$never => Self::UnknownShared(SharedRefusal::Unavailable),)*
                     Failure::InvalidInput => Self::Shared(SharedRefusal::InvalidRequest),
                 }
             }
@@ -32,17 +29,13 @@ from_failure! {
         Storage => Because BoatStorageUnavailable,
         Provider => Because BoatUnreachable,
     } never {
-        Locked NotConfigured WorkerUnavailable EnvironmentUnavailable Missing AdmissionRejected
-        RefusedWorkspace UnverifiedWorkspace AdmissionRecovery ProvisioningUncertain
-        CleanupUncertain ReceiptRecovery
+        Locked NotConfigured WorkerUnavailable EnvironmentUnavailable Missing
     }
     BoatCancelSignInError {
         Storage => Because BoatStorageUnavailable,
         Provider => Because BoatUnreachable,
     } never {
-        Locked NotConfigured WorkerUnavailable EnvironmentUnavailable Missing AdmissionRejected
-        RefusedWorkspace UnverifiedWorkspace AdmissionRecovery ProvisioningUncertain
-        CleanupUncertain ReceiptRecovery
+        Locked NotConfigured WorkerUnavailable EnvironmentUnavailable Missing
     }
     BoatSaveError {
         Locked => Unknown VaultLocked,
@@ -52,8 +45,7 @@ from_failure! {
         Provider => Unknown BoatUnreachable,
         Storage => Unknown BoatStorageUnavailable,
     } never {
-        NotConfigured AdmissionRejected RefusedWorkspace UnverifiedWorkspace AdmissionRecovery
-        ProvisioningUncertain CleanupUncertain ReceiptRecovery
+        NotConfigured
     }
     BoatSignInError {
         Locked => Because VaultLocked,
@@ -61,26 +53,20 @@ from_failure! {
         Provider => Because BoatUnreachable,
         Storage => Because BoatStorageUnavailable,
     } never {
-        WorkerUnavailable EnvironmentUnavailable Missing AdmissionRejected RefusedWorkspace
-        UnverifiedWorkspace AdmissionRecovery ProvisioningUncertain CleanupUncertain
-        ReceiptRecovery
+        WorkerUnavailable EnvironmentUnavailable Missing
     }
     BoatDisconnectError {
         Locked => Because VaultLocked,
         Provider => Unknown BoatUnreachable,
         Storage => Unknown BoatStorageUnavailable,
     } never {
-        NotConfigured WorkerUnavailable EnvironmentUnavailable Missing AdmissionRejected
-        RefusedWorkspace UnverifiedWorkspace AdmissionRecovery ProvisioningUncertain
-        CleanupUncertain ReceiptRecovery
+        NotConfigured WorkerUnavailable EnvironmentUnavailable Missing
     }
     Agent37StatusError {
         Storage => Because Agent37StorageUnavailable,
         WorkerUnavailable => Because Agent37Unavailable,
     } never {
         Locked NotConfigured Provider EnvironmentUnavailable Missing
-        AdmissionRejected RefusedWorkspace UnverifiedWorkspace AdmissionRecovery
-        ProvisioningUncertain CleanupUncertain ReceiptRecovery
     }
     Agent37SaveError {
         Locked => Unknown VaultLocked,
@@ -90,25 +76,18 @@ from_failure! {
         Missing => Unknown Agent37ResourceMissing,
         Provider => Unknown Agent37Unreachable,
         Storage => Unknown Agent37StorageUnavailable,
-    } never {
-        AdmissionRejected RefusedWorkspace UnverifiedWorkspace AdmissionRecovery
-        ProvisioningUncertain CleanupUncertain ReceiptRecovery
-    }
+    } never {}
     Agent37DisconnectError {
         Locked => Unknown VaultLocked,
         NotConfigured => Because Agent37NotConfigured,
         Storage => Unknown Agent37StorageUnavailable,
     } never {
-        Provider WorkerUnavailable EnvironmentUnavailable Missing AdmissionRejected
-        RefusedWorkspace UnverifiedWorkspace AdmissionRecovery ProvisioningUncertain
-        CleanupUncertain ReceiptRecovery
+        Provider WorkerUnavailable EnvironmentUnavailable Missing
     }
     CloudReadError {
         Storage => Because CloudStorageUnavailable,
     } never {
         Locked NotConfigured Provider WorkerUnavailable EnvironmentUnavailable Missing
-        AdmissionRejected RefusedWorkspace UnverifiedWorkspace AdmissionRecovery
-        ProvisioningUncertain CleanupUncertain ReceiptRecovery
     }
     CloudChooseError {
         Locked => Because VaultLocked,
@@ -116,8 +95,6 @@ from_failure! {
         Provider => Because CloudStorageUnavailable,
         Storage => Unknown CloudStorageUnavailable,
     } never {
-        WorkerUnavailable EnvironmentUnavailable Missing AdmissionRejected RefusedWorkspace
-        UnverifiedWorkspace AdmissionRecovery ProvisioningUncertain CleanupUncertain
-        ReceiptRecovery
+        WorkerUnavailable EnvironmentUnavailable Missing
     }
 }

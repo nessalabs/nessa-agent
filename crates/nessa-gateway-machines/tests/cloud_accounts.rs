@@ -7,13 +7,13 @@ use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_machines::workspaces::application::{
-    Agent37Enrollment, BoatAuthorization, BoatSignIn, BoatTokens, CloudChoice, GrantFailure,
-    PendingCallback, Provider, RecoveryAudit, RecoveryEvent, RestCause, Settings, SignInCallbacks,
-    WorkspaceReceipt, WorkspaceRuntime, Workspaces,
+    Agent37Enrollment, BoatAuthorization, BoatSignIn, BoatTokens, BoxCloud, CloudChoice,
+    GrantFailure, PendingCallback, RecoveryAudit, RecoveryEvent, Settings, SignInCallbacks,
+    Workspaces,
 };
 use nessa_gateway_machines::workspaces::domain::{
-    Admitted, Agent37Connection, BoatConnection, BoatGrant, BoxRest, Cloud, CloudAccount,
-    CloudConnection, Failure, PublicOrigin, VmSpec,
+    Agent37Connection, BoatConnection, BoatGrant, Cloud, CloudConnection, Failure, MadeFrom,
+    PublicOrigin,
 };
 use nessa_gateway_machines::CloudAccountsArea;
 use nessa_protocol::product::generated::ProductMethod;
@@ -22,6 +22,7 @@ use nessa_protocol::product::methods::{
     BoatSignIn as SignIn, BoatStatus, CloudChoose, CloudRead,
 };
 use serde_json::{json, Value};
+use workspace_sdk::{domain::machines::MachineError, ports::IMachines};
 use zeroize::Zeroizing;
 
 struct Kept {
@@ -76,49 +77,29 @@ impl Settings for Kept {
 struct Accepts(Mutex<Option<Failure>>);
 
 #[async_trait]
-impl Provider for Accepts {
-    async fn validate(&self, _: &CloudAccount, _: &VmSpec) -> Result<(), Failure> {
+impl BoxCloud for Accepts {
+    async fn validate(&self, _: &CloudConnection) -> Result<(), Failure> {
         refusal(&self.0)
     }
 
-    async fn create(
+    fn machines(
         &self,
-        _: &CloudAccount,
-        _: &VmSpec,
-        _: &str,
-    ) -> Result<WorkspaceReceipt, Failure> {
+        _: &CloudConnection,
+        _: &MadeFrom,
+    ) -> Result<Arc<dyn IMachines>, MachineError> {
         unreachable!()
     }
 
-    async fn connect(
-        &self,
-        _: &CloudAccount,
-        _: &VmSpec,
-        _: &str,
-        _: &str,
-        _: &Admitted,
-    ) -> Result<Arc<dyn WorkspaceRuntime>, Failure> {
-        unreachable!()
-    }
-
-    async fn remove(&self, _: &CloudAccount, _: &str, _: &Admitted) -> Result<(), Failure> {
-        unreachable!()
-    }
-
-    async fn stop(&self, _: &CloudAccount, _: &str, _: RestCause) -> Result<(), Failure> {
-        unreachable!()
-    }
-
-    async fn rest(&self, _: &CloudAccount, _: &str) -> Result<BoxRest, Failure> {
-        unreachable!()
+    fn new_box(&self, connection: &CloudConnection) -> MadeFrom {
+        connection.new_box(None)
     }
 
     async fn publish(
         &self,
-        _: &CloudAccount,
+        _: &CloudConnection,
         _: &str,
         _: u16,
-    ) -> Result<Option<PublicOrigin>, Failure> {
+    ) -> Result<Option<PublicOrigin>, MachineError> {
         unreachable!()
     }
 }

@@ -41,8 +41,11 @@ SaveReady == /\ op = "readying" /\ n \in used /\ vm[n] > 0 /\ own /\ phase' = "R
              /\ UNCHANGED <<n, req, vm, retired, used, asked, told, own, wrong>>
 SaveRefused == /\ op = "readying" /\ phase' = "Refused" /\ op' = "idle"
                /\ UNCHANGED <<n, req, vm, retired, used, asked, told, own, wrong>>
+SeenAgain == /\ op = "idle" /\ phase = "Refused" /\ vm[n] > 0 /\ own
+             /\ phase' = (IF n \in used THEN "Ready" ELSE "SettingUp")
+             /\ UNCHANGED <<n, op, req, vm, retired, used, asked, told, own, wrong>>
 
-PersonRemoves == /\ op = "idle" /\ phase \in Listed \ {"Removing"}
+PersonRemoves == /\ op = "idle" /\ phase \in Listed /\ (phase = "Removing" => ~asked)
                  /\ asked' = TRUE /\ phase' = "Removing" /\ op' = "removing"
                  /\ UNCHANGED <<n, req, vm, retired, used, told, own, wrong>>
 Resume == /\ op = "idle" /\ phase = "Removing" /\ op' = "removing"
@@ -64,7 +67,7 @@ Tell == /\ phase \in Keeping /\ told' = (vm[n] > 1)
         /\ UNCHANGED <<phase, n, op, req, vm, retired, used, asked, own, wrong>>
 
 Nessa == SaveKey \/ AskAgain \/ Send \/ AnswerGood \/ SaveGood \/ SaveNeverUsed
-         \/ GetReady \/ Use \/ SaveReady \/ SaveRefused \/ PersonRemoves
+         \/ GetReady \/ Use \/ SaveReady \/ SaveRefused \/ SeenAgain \/ PersonRemoves
          \/ Resume \/ Retire \/ Delete \/ SaveRemoved \/ Tell
          \/ (\E k \in Machines : Sweep(k))
 

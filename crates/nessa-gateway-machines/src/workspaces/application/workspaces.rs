@@ -1,24 +1,11 @@
-//! Cloud accounts: the saved connection to each cloud a Cloud Box can be
-//! made on, which cloud new boxes go to, and the provider port that makes,
-//! wakes, stops and removes a VM there (ADR 1417). Every gateway runs only
-//! its own agents, so no conversation runs in a VM through this gateway; a
-//! Cloud Box runs a gateway of its own.
 use crate::workspaces::domain::{
-    AdmissionRejection, Admitted, BoatConnection, BoxRest, Cloud, CloudAccount, CloudConnection,
-    Failure, PublicOrigin, RefusalDisposition, VmSpec,
+    BoatConnection, Cloud, CloudConnection, Failure, MadeFrom, PublicOrigin,
 };
 use async_trait::async_trait;
-pub use nessa_conversation::domain::RestCause;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
+use workspace_sdk::{domain::machines::MachineError, ports::IMachines};
 
-/// A VM's runtime connection, as a Cloud Box's bootstrap uses it.
-#[async_trait]
-pub trait WorkspaceRuntime: Send + Sync {
-    /// Run `command` in the VM with `input` as its standard input, and
-    /// answer the end of what it printed.
-    async fn run(&self, command: String, input: Option<std::fs::File>) -> std::io::Result<String>;
-}
 #[async_trait]
 pub trait Settings: Send + Sync {
     async fn read(&self) -> Result<CloudConnection, Failure>;
@@ -26,64 +13,21 @@ pub trait Settings: Send + Sync {
     async fn save(&self, generation: u64, connection: CloudConnection) -> Result<(), Failure>;
     async fn clear(&self) -> Result<(), Failure>;
 }
-/// The provider retains an actual target even when post-create admission fails.
-pub struct WorkspaceReceipt {
-    pub vm: String,
-    pub admission: Admitted,
-    pub refusal: Option<AdmissionRejection>,
-    pub disposition: RefusalDisposition,
-}
 #[async_trait]
-pub trait Provider: Send + Sync {
-    /// Check a connection about to be saved: its account, and that a VM
-    /// made from `spec` could be.
-    async fn validate(&self, account: &CloudAccount, spec: &VmSpec) -> Result<(), Failure>;
-    /// Make a VM from `spec` under the provider key `key`: asked again with
-    /// the same key, the provider finds the one it made.
-    async fn create(
+pub trait BoxCloud: Send + Sync {
+    async fn validate(&self, connection: &CloudConnection) -> Result<(), Failure>;
+    fn machines(
         &self,
-        account: &CloudAccount,
-        spec: &VmSpec,
-        key: &str,
-    ) -> Result<WorkspaceReceipt, Failure>;
-    /// Reach `vm` (waking it), made under `key` and admitted as `admission`.
-    async fn connect(
-        &self,
-        account: &CloudAccount,
-        spec: &VmSpec,
-        key: &str,
-        vm: &str,
-        admission: &Admitted,
-    ) -> Result<Arc<dyn WorkspaceRuntime>, Failure>;
-    /// Best effort rollback of a received creation receipt that could not be saved.
-    /// Acceptance alone cannot be returned as confirmed cleanup.
-    /// `admission` is what the VM was admitted under when it was made.
-    async fn remove(
-        &self,
-        account: &CloudAccount,
-        vm: &str,
-        admission: &Admitted,
-    ) -> Result<(), Failure>;
-    /// Stop `vm`, keeping its disk: it costs nothing while stopped, and
-    /// [`Provider::connect`] resumes it.
-    async fn stop(&self, account: &CloudAccount, vm: &str, cause: RestCause)
-        -> Result<(), Failure>;
-    /// Whether `vm` is at rest now, as its cloud reads it: what tells a
-    /// caller that a stop it asked for took effect, since a stop answers
-    /// once it is asked, not once it is done.
-    async fn rest(&self, account: &CloudAccount, vm: &str) -> Result<BoxRest, Failure>;
-    /// Serve `port` of the running `vm` (a service on the VM's loopback) at
-    /// the cloud's own public address for it, one the cloud keeps for the
-    /// VM, and answer that address. `None`: this cloud has no such address.
-    /// The address is public, so only a service that authenticates every
-    /// request itself is served this way, and only a check that it answers
-    /// there makes it usable.
+        connection: &CloudConnection,
+        made_from: &MadeFrom,
+    ) -> Result<Arc<dyn IMachines>, MachineError>;
+    fn new_box(&self, connection: &CloudConnection) -> MadeFrom;
     async fn publish(
         &self,
-        account: &CloudAccount,
-        vm: &str,
+        connection: &CloudConnection,
+        id: &str,
         port: u16,
-    ) -> Result<Option<PublicOrigin>, Failure>;
+    ) -> Result<Option<PublicOrigin>, MachineError>;
 }
 
 /// Why the cloud for new boxes changed.
@@ -156,7 +100,7 @@ pub trait Agent37Enrollment: Send + Sync {
 struct CloudParts {
     cloud: Cloud,
     settings: Arc<dyn Settings>,
-    provider: Arc<dyn Provider>,
+    provider: Arc<dyn BoxCloud>,
 }
 
 /// `parts`' saved connection, which must be to that cloud.
@@ -183,7 +127,7 @@ pub struct Workspaces {
 impl Workspaces {
     pub fn new(
         settings: Arc<dyn Settings>,
-        provider: Arc<dyn Provider>,
+        provider: Arc<dyn BoxCloud>,
         recovery: Arc<dyn RecoveryAudit>,
     ) -> Self {
         Self {
@@ -206,7 +150,7 @@ impl Workspaces {
         mut self,
         cloud: Cloud,
         settings: Arc<dyn Settings>,
-        provider: Arc<dyn Provider>,
+        provider: Arc<dyn BoxCloud>,
         choice: Arc<dyn CloudChoice>,
     ) -> Self {
         let mut clouds = (*self.clouds).clone();
@@ -325,11 +269,7 @@ impl Workspaces {
     pub async fn save(&self, connection: CloudConnection) -> Result<(), Failure> {
         let parts = self.parts(connection.cloud())?;
         let generation = parts.settings.generation()?;
-        let spec = connection.new_vm(None, Default::default());
-        parts
-            .provider
-            .validate(&connection.account(), &spec)
-            .await?;
+        parts.provider.validate(&connection).await?;
         parts.settings.save(generation, connection).await
     }
 }

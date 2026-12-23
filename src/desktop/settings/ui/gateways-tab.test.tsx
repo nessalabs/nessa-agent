@@ -4,6 +4,9 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   GatewayRegistryError,
+  type CloudBox,
+  type CloudBoxesPort,
+  type CloudBoxListing,
   type GatewayRegistryPort,
   type GatewaySnapshot,
 } from "../../workspace"
@@ -22,6 +25,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount())
+  await new Promise((resolve) => setTimeout(resolve, 0))
   host.remove()
 })
 
@@ -84,12 +88,7 @@ describe("GatewaysTab", () => {
         </GatewayRegistryProvider>,
       ),
     )
-    const sleep = () =>
-      act(async () =>
-        [...host.querySelectorAll("button")]
-          .find((button) => button.textContent === "Sleep")
-          ?.click(),
-      )
+    const sleep = () => press("sleep")
     await sleep()
     expect(sleepCloudBox).toHaveBeenCalledTimes(1)
     expect(host.textContent).not.toContain("Still at work")
@@ -250,5 +249,183 @@ describe("GatewaysTab", () => {
     await act(async () => root.unmount())
     expect(wantedRef?.()).toBe(false)
     await act(async () => resolveAdd(localGateway))
+  })
+
+  const studio: CloudBox = {
+    boxId: "11111111-2222-3333-4444-555555555555",
+    name: "Studio",
+    cloud: "boat",
+    machine: "vm-1",
+    state: "refused",
+    refusedFor: "not_as_agreed",
+    mayRun: true,
+    extraMachines: [],
+    lostItsLabel: false,
+    onAnotherAccount: false,
+  }
+
+  async function show(
+    listing: Partial<CloudBoxListing>,
+    port: Partial<CloudBoxesPort> = {},
+    gateways: readonly GatewaySnapshot[] = [localGateway],
+  ) {
+    const cloudBoxes: CloudBoxesPort = {
+      list: vi.fn(async () => ({
+        boxes: [],
+        otherMachines: [],
+        unread: [],
+        ...listing,
+      })),
+      tryAgain: vi.fn(async () => {}),
+      delete: vi.fn(async () => {}),
+      takeOffTheList: vi.fn(async () => {}),
+      ...port,
+    }
+    const registry = stubRegistry({ cloudBoxes, list: () => gateways, wake: vi.fn() })
+    await act(async () =>
+      root.render(
+        <GatewayRegistryProvider registry={registry}>
+          <GatewaysTab />
+        </GatewayRegistryProvider>,
+      ),
+    )
+    return cloudBoxes
+  }
+
+  const click = (selector: string) =>
+    act(async () => document.querySelector<HTMLElement>(selector)?.click())
+
+  const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+
+  const press = async (action: string) => {
+    await settle()
+    const more = host.querySelector<HTMLElement>("[data-cloud-box] [data-row-more]")
+    await act(async () => more?.focus())
+    await act(async () => {
+      more?.dispatchEvent(
+        new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }),
+      )
+    })
+    await click(`[data-row-action="${action}"]`)
+  }
+
+  it("deletes a machine only after the person says so", async () => {
+    const port = await show({ boxes: [studio] })
+    await press("delete")
+    expect(port.delete).not.toHaveBeenCalled()
+    expect(document.querySelector("[data-row-question]")?.textContent).toContain(
+      "everything on it is deleted",
+    )
+    await click('[data-row-action="keep"]')
+    expect(port.delete).not.toHaveBeenCalled()
+    await press("delete")
+    await click('[data-row-action="confirm"]')
+    expect(port.delete).toHaveBeenCalledWith(studio.boxId)
+  })
+
+  it("shows a box this window has no connection to, and tries it again", async () => {
+    const port = await show({ boxes: [studio] })
+    const row = host.querySelector(`[data-cloud-box="${studio.boxId}"]`)
+    expect(row?.textContent).toContain("may hold your work")
+    expect(row?.textContent).toContain("cost money")
+    await press("tryAgain")
+    expect(port.tryAgain).toHaveBeenCalledWith(studio)
+    expect(port.list).toHaveBeenCalledTimes(2)
+  })
+
+  it("says on the row what the cloud refused", async () => {
+    await show(
+      { boxes: [studio] },
+      {
+        delete: vi.fn(async () => {
+          throw Object.assign(new Error("refused"), { refusal: "cloud_box_in_use" })
+        }),
+      },
+    )
+    await press("delete")
+    await click('[data-row-action="confirm"]')
+    expect(host.querySelector("[data-cloud-box]")?.textContent).toContain(
+      "A project starts its new chats here.",
+    )
+  })
+
+  it("says of a lost answer that something may have changed", async () => {
+    await show(
+      { boxes: [studio] },
+      {
+        delete: vi.fn(async () => {
+          throw new Error("socket closed")
+        }),
+      },
+    )
+    await press("delete")
+    await click('[data-row-action="confirm"]')
+    expect(host.querySelector("[data-cloud-box]")?.textContent).toContain(
+      "Something may have changed",
+    )
+  })
+
+  it("never shows a list that wasn't read as no boxes", async () => {
+    await show(
+      {},
+      {
+        list: vi.fn(async () => {
+          throw Object.assign(new Error("refused"), {
+            refusal: "cloud_box_storage_unavailable",
+          })
+        }),
+      },
+    )
+    expect(host.textContent).toContain("Nessa couldn’t read your Cloud Boxes.")
+    expect(host.textContent).toContain("may cost money")
+  })
+
+  it("says nothing of boxes where this Nessa has none", async () => {
+    await show(
+      {},
+      {
+        list: vi.fn(async () => {
+          throw Object.assign(new Error("refused"), { refusal: "cloud_not_configured" })
+        }),
+      },
+    )
+    expect(host.textContent).not.toContain("Cloud Boxes. Some")
+  })
+
+  it("takes a box of an account that isn't connected off the list", async () => {
+    const port = await show({ boxes: [{ ...studio, onAnotherAccount: true }] })
+    await press("takeOff")
+    expect(port.takeOffTheList).toHaveBeenCalledWith(studio.boxId)
+    expect(port.delete).not.toHaveBeenCalled()
+  })
+
+  it("shows a connected box once, with what its cloud says of it", async () => {
+    await show(
+      { boxes: [{ ...studio, state: "running", extraMachines: ["vm-9"] }] },
+      {},
+      [
+        localGateway,
+        {
+          gatewayId: "gw-studio",
+          label: "Studio",
+          url: "wss://studio.example.com",
+          status: "connected",
+          isLocal: false,
+          cloudBox: { boxId: studio.boxId, cloud: "boat" },
+          updatedAtMs: 1,
+        },
+      ],
+    )
+    const rows = host.querySelectorAll("[data-cloud-box]")
+    expect(rows).toHaveLength(1)
+    expect(rows[0].textContent).toContain("vm-9")
+  })
+
+  it("lists machines that nobody Nessa knows has, with a link to their cloud", async () => {
+    await show({ otherMachines: [{ cloud: "boat", id: "vm-old" }], unread: ["agent37"] })
+    expect(host.querySelector('[data-other-machine="vm-old"]')).not.toBeNull()
+    expect(host.textContent).toContain("One may be a Cloud Box from an older Nessa")
+    expect(host.querySelector('a[href="https://boat.dev"]')).not.toBeNull()
+    expect(host.textContent).toContain("couldn’t list your machines on Agent37")
   })
 })

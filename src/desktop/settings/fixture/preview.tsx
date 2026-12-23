@@ -13,6 +13,7 @@ import { ClipboardProvider } from "../../../conversation"
 import {
   ActiveWorkspaceProvider,
   workspaceReducer,
+  type CloudBox,
   type GatewayRegistryPort,
 } from "../../workspace"
 import { initialWorkspace } from "../../workspace/application/workspace-state"
@@ -509,6 +510,58 @@ const gatewayRegistryFixture: GatewayRegistryPort = {
   dispose: () => {},
 }
 
+const boxOf = (
+  name: string,
+  state: CloudBox["state"],
+  more: Partial<CloudBox> = {},
+): CloudBox => ({
+  boxId: `box-${name}`,
+  name,
+  cloud: "boat",
+  machine: `vm-${name}`,
+  state,
+  mayRun: true,
+  extraMachines: [],
+  lostItsLabel: false,
+  onAnotherAccount: false,
+  ...more,
+})
+
+const cloudBoxesFixture: GatewayRegistryPort = {
+  ...gatewayRegistryFixture,
+  list: () => [
+    ...gatewayRegistryFixture.list(),
+    {
+      gatewayId: "gw-studio",
+      label: "Studio",
+      url: "wss://studio.example.com",
+      status: "connected",
+      isLocal: false,
+      cloudBox: { boxId: "box-Studio", cloud: "boat" },
+      updatedAtMs: 1_700_000_000_000,
+    },
+  ],
+  wake: pending,
+  sleepCloudBox: pending,
+  deleteCloudBox: pending,
+  cloudBoxes: {
+    list: async () => ({
+      boxes: [
+        boxOf("Studio", "running", { extraMachines: ["vm-second"] }),
+        boxOf("Notes", "asking"),
+        boxOf("Archive", "refused", { refusedFor: "lost_its_label", lostItsLabel: true }),
+        boxOf("Travel", "sleeping", { cloud: "agent37", onAnotherAccount: true }),
+        boxOf("Garden", "failed", { machine: undefined, mayRun: false }),
+      ],
+      otherMachines: [{ cloud: "boat", id: "vm-from-an-older-nessa" }],
+      unread: ["agent37"],
+    }),
+    tryAgain: pending,
+    delete: pending,
+    takeOffTheList: pending,
+  },
+}
+
 const terminalOverflowFixture: TerminalResumeGateway = {
   read: async () => ({
     settings: {
@@ -775,7 +828,11 @@ createRoot(document.getElementById("root") as HTMLElement).render(
               <GatewayRegistryProvider
                 registry={
                   environments?.registry ??
-                  (view === "gateways" ? gatewayRegistryFixture : undefined)
+                  (view === "gateways"
+                    ? params.get("boxes") === "some"
+                      ? cloudBoxesFixture
+                      : gatewayRegistryFixture
+                    : undefined)
                 }
               >
                 <LaunchSourcesProvider

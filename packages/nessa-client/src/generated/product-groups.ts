@@ -348,6 +348,7 @@ export const productGroups = {
     sleepBox: "cloud.boxes.sleep",
     renameBox: "cloud.boxes.rename",
     deleteBox: "cloud.boxes.delete",
+    removeBox: "cloud.boxes.remove",
     listComputeAccounts: "compute.accounts",
     connectComputeAccount: "compute.connect",
     disconnectComputeAccount: "compute.disconnect",
@@ -564,6 +565,7 @@ export const pluginGroups = {
     sleepBox: "cloud.boxes.sleep",
     renameBox: "cloud.boxes.rename",
     deleteBox: "cloud.boxes.delete",
+    removeBox: "cloud.boxes.remove",
   },
   issues: { create: "issue.create", list: "issue.list", get: "issue.read" },
   account: {

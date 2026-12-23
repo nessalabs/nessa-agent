@@ -1,54 +1,27 @@
-//! Agent37 VMs through the workspace SDK. Its machines make, admit, wake,
-//! stop and delete each thread's VM, and its connection, over Agent37's
-//! authenticated SSH tunnel, carries everything Nessa runs in one. Nessa
-//! keeps only its own record of which VM is whose (the assignments) and what
-//! it runs there.
-//!
-//! ```text
-//! validate: register the install's SSH key ─► machines.prepare
-//! create:   machines.create (key nessa-thread-<id>) ─► receipt
-//! connect:  machines.ready ─► attach ─► connection (+ relay socket)
-//!           ─► config.json ─► runtime
-//! stop:     machines.stop      remove: machines.delete
-//! rest:     machines.rest
-//! ```
+use super::boat::WHOLE_BUDGET;
 use crate::workspaces::{
-    application::{Provider, RestCause, WorkspaceReceipt, WorkspaceRuntime},
-    domain::{
-        AdmissionRefusal, AdmissionRejection, Admitted, Agent37Account, BoxRest, CloudAccount,
-        Failure, ObservedEnvironment, PublicOrigin, RefusalDisposition, TemplateRelease, VmSpec,
-    },
+    application::BoxCloud,
+    domain::{Agent37Account, CloudConnection, Failure, MadeFrom, PublicOrigin},
 };
 use async_trait::async_trait;
-use std::{collections::BTreeMap, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 use workspace_sdk::{
+    domain::machines::{Lifetime, MachineError, MachineRequest},
+    ports::{IMachines, IRetiredKeys},
     providers::{
         agent37::{
-            self as sdk, Agent37AttachOptions, Agent37Config, Agent37Failure, Agent37Identity,
-            Agent37Machines, ApiKey, MachineSpec,
+            Agent37Cloud, Agent37Config, Agent37Failure, Agent37Identity, Agent37Machines, ApiKey,
         },
-        SupervisorDeployment,
+        CloudMachines,
     },
-    AttachRequest, WorkspaceId,
 };
 
-/// How long making a thread's VM ready may take: a start or wake, and the
-/// wait for it to run. The rest of [`CONNECT_BUDGET`] attaches the
-/// workspace, opens its connection and writes its configuration.
 const READY_BUDGET: Duration = Duration::from_secs(85);
-/// The whole workspace connect budget, as for Boat.
-const CONNECT_BUDGET: Duration = Duration::from_secs(115);
-/// Where each thread's workspace is made inside its VM.
-const WORKSPACES: &str = "/home/node/.nessa/workspaces";
-/// The workspace supervisor the template carries.
-const VM_SUPERVISOR: &str = "/opt/nessa/bin/workspace-supervisor";
-/// The idle time Agent37 sleeps a VM after when its lifetime is unlimited:
-/// the longest it allows. A VM it sleeps keeps its disk and wakes on use.
-const LONGEST_IDLE: Duration = Duration::from_secs(86_400);
 
 pub struct Agent37Provider {
     /// Another API and tunnel, for tests; Agent37's own when `None`.
     pub endpoints: Option<(String, String)>,
+    pub retired: Arc<dyn IRetiredKeys>,
 }
 impl Agent37Provider {
     fn config(&self, account: &Agent37Account) -> Result<Agent37Config, Failure> {
@@ -62,45 +35,11 @@ impl Agent37Provider {
                 .map_err(|_| Failure::InvalidInput),
         }
     }
-    fn machines(&self, account: &Agent37Account) -> Result<Agent37Machines, Failure> {
+
+    fn account(&self, account: &Agent37Account) -> Result<Agent37Machines, Failure> {
         Ok(Agent37Machines::new(self.config(account)?)
             .map_err(|_| Failure::Provider)?
             .with_budget(READY_BUDGET))
-    }
-    /// The thread's workspace in the ready `vm`, and its connection.
-    async fn attach(
-        &self,
-        account: &Agent37Account,
-        thread: &str,
-        vm: &str,
-    ) -> Result<Arc<dyn WorkspaceRuntime>, Failure> {
-        let provider = sdk::Agent37Provider::new(
-            self.config(account)?,
-            identity(account)?,
-            SupervisorDeployment::Preinstalled {
-                executable: VM_SUPERVISOR.into(),
-            },
-        )
-        .map_err(|_| Failure::Provider)?;
-        let request = AttachRequest::new(
-            WorkspaceId::new(thread).map_err(|_| Failure::InvalidInput)?,
-            &Agent37AttachOptions {
-                instance_id: vm.to_owned(),
-                root: format!("{WORKSPACES}/{thread}"),
-            },
-        )
-        .map_err(|_| Failure::Provider)?;
-        let backend = workspace_sdk::IProvider::attach(&provider, request)
-            .await
-            .map_err(|_| Failure::Provider)?;
-        let link = backend
-            .connections()
-            .ok_or(Failure::Provider)?
-            .connection(None)
-            .await
-            .map_err(|_| Failure::Provider)?;
-        let access = super::ssh::VmLink::new(link, vm);
-        Ok(Arc::new(super::runtime::BoatRuntime { access }))
     }
 }
 
@@ -131,210 +70,88 @@ impl crate::workspaces::application::Agent37Enrollment for SdkAgent37Enrollment 
     }
 }
 
-/// The Agent37 account a connection to Agent37 carries.
-fn agent37(account: &CloudAccount) -> Result<&Agent37Account, Failure> {
-    match account {
-        CloudAccount::Agent37(account) => Ok(account),
-        CloudAccount::Boat(_) => Err(Failure::InvalidInput),
+fn agent37(connection: &CloudConnection) -> Result<&Agent37Account, MachineError> {
+    match connection {
+        CloudConnection::Agent37(connection) => Ok(&connection.account),
+        CloudConnection::Boat(_) => Err(MachineError::InvalidInput),
     }
 }
-/// What an Agent37 VM was admitted under.
-fn release(admission: &Admitted) -> Result<&TemplateRelease, Failure> {
-    match admission {
-        Admitted::Agent37(release) => Ok(release),
-        Admitted::Boat(_) => Err(Failure::InvalidInput),
-    }
-}
+
 fn identity(account: &Agent37Account) -> Result<Agent37Identity, Failure> {
     Agent37Identity::new(account.ssh_private.as_slice().to_vec(), &account.ssh_public)
         .map_err(|_| Failure::InvalidInput)
 }
-/// What an admitted VM is held to on each wake: a release with a digest.
-fn admission(release: &TemplateRelease) -> Result<sdk::Admission, Failure> {
-    sdk::Admission::restore(
-        release.template().into(),
-        release.revision(),
-        // An admitted VM's receipt always names one: without it, the
-        // receipt is corrupt.
-        release.digest().ok_or(Failure::Storage)?.into(),
-    )
-    .map_err(|_| Failure::InvalidInput)
-}
-
-/// The machines made from `vm` for `thread`, or, without a thread, the spec
-/// an existing VM is checked with: variables are only sent when one is made.
-fn spec(vm: &VmSpec, thread: Option<&str>) -> Result<MachineSpec, Failure> {
-    let variables = thread
-        .map(|thread| BTreeMap::from([("NESSA_THREAD_ID".to_owned(), thread.to_owned())]))
-        .unwrap_or_default();
-    // Agent37 sleeps a VM after a time with nothing moving through it,
-    // within its own bounds; the thread's own rest still stops it first.
-    let idle = vm
-        .auto_stop
-        .seconds()
-        .map_or(LONGEST_IDLE, |seconds| {
-            Duration::from_secs(u64::from(seconds))
-        })
-        .clamp(*sdk::IDLE.start(), *sdk::IDLE.end());
-    MachineSpec::new(vm.image.clone(), idle, variables).map_err(|_| Failure::InvalidInput)
-}
 
 #[async_trait]
-impl Provider for Agent37Provider {
-    async fn validate(&self, account: &CloudAccount, vm: &VmSpec) -> Result<(), Failure> {
-        let account = agent37(account)?;
-        let machines = self.machines(account)?;
-        let spec = spec(vm, None)?;
+impl BoxCloud for Agent37Provider {
+    async fn validate(&self, connection: &CloudConnection) -> Result<(), Failure> {
+        let account = agent37(connection).map_err(failure)?;
         // One key for the install, registered for the whole workspace;
         // registering it again is accepted.
-        machines
+        self.account(account)?
             .register(&identity(account)?, "nessa")
             .await
+            .map_err(not_registered)?;
+        let made_from = self.new_box(connection);
+        let request = MachineRequest::builder(&made_from.template, Lifetime::Unlimited)
+            .build()
             .map_err(failure)?;
-        machines.prepare(&spec).await.map_err(failure)
-    }
-    async fn create(
-        &self,
-        account: &CloudAccount,
-        vm: &VmSpec,
-        thread: &str,
-    ) -> Result<WorkspaceReceipt, Failure> {
-        let account = agent37(account)?;
-        let created = self
-            .machines(account)?
-            .create(&spec(vm, Some(thread))?, &format!("nessa-thread-{thread}"))
-            .await
-            .map_err(failure)?;
-        let observed = created.observed();
-        // What it reported, kept as reported for the record; a refused
-        // instance's may be anything Agent37 answered within its alphabet.
-        // An instance that reported a template or digest Nessa cannot keep
-        // is still named, recorded refused under the release it was asked
-        // for, and rolled back like any other refused one.
-        let (release, unreadable) = match TemplateRelease::new(
-            observed.template.clone(),
-            observed.revision,
-            observed.digest.clone(),
-        ) {
-            Ok(release) => (release, false),
-            Err(_) => (TemplateRelease::new(vm.image.clone(), None, None)?, true),
-        };
-        // Not carrying the key wins: such an instance is never deleted,
-        // whatever else it reported.
-        let cause = match created.refusal() {
-            Some(owner @ sdk::AdmissionRefusal::WrongOwner) => Some(owner),
-            _ if unreadable => Some(sdk::AdmissionRefusal::WrongTemplate),
-            other => other,
-        };
-        let refusal = cause.map(|cause| {
-            AdmissionRejection::new(
-                refusal(cause),
-                Some(ObservedEnvironment {
-                    name: Some(observed.template.clone()),
-                    version: observed.revision.and_then(|r| u32::try_from(r).ok()),
-                }),
-            )
-        });
-        Ok(WorkspaceReceipt {
-            vm: created.instance().into(),
-            admission: Admitted::Agent37(release),
-            refusal,
-            // Under the thread's own key, found or made now, it is the
-            // thread's alone and may be deleted if refused. One that does
-            // not carry the key may be someone else's: it is kept.
-            disposition: match cause {
-                Some(sdk::AdmissionRefusal::WrongOwner) => RefusalDisposition::RetainTarget,
-                _ => RefusalDisposition::RollbackNewVm,
-            },
-        })
-    }
-    async fn connect(
-        &self,
-        account: &CloudAccount,
-        _made: &VmSpec,
-        thread: &str,
-        vm: &str,
-        admitted: &Admitted,
-    ) -> Result<Arc<dyn WorkspaceRuntime>, Failure> {
-        let account = agent37(account)?;
-        let deadline = nessa_timer::clock::now() + CONNECT_BUDGET;
-        self.machines(account)?
-            .ready(vm, &admission(release(admitted)?)?)
-            .await
-            .map_err(failure)?;
-        // What follows the VM being ready is bounded by what is left; a
-        // ready VM left unconnected sleeps once idle.
-        nessa_timer::clock::timeout_at(deadline, self.attach(account, thread, vm))
-            .await
-            .map_err(|_| Failure::Provider)?
-    }
-    async fn stop(
-        &self,
-        account: &CloudAccount,
-        vm: &str,
-        _cause: RestCause,
-    ) -> Result<(), Failure> {
-        // Agent37 keeps its disk; `connect` starts it again.
-        self.machines(agent37(account)?)?
-            .stop(vm)
+        self.machines(connection, &made_from)
+            .map_err(failure)?
+            .prepare(&request)
             .await
             .map_err(failure)
     }
-    async fn rest(&self, account: &CloudAccount, vm: &str) -> Result<BoxRest, Failure> {
-        let rest = self
-            .machines(agent37(account)?)?
-            .rest(vm)
-            .await
-            .map_err(failure)?;
-        Ok(super::boat::box_rest(rest))
+
+    fn machines(
+        &self,
+        connection: &CloudConnection,
+        _made_from: &MadeFrom,
+    ) -> Result<Arc<dyn IMachines>, MachineError> {
+        let account = agent37(connection)?;
+        let machines = self
+            .account(account)
+            .map_err(|_| MachineError::InvalidInput)?;
+        let identity = identity(account).map_err(|_| MachineError::InvalidInput)?;
+        let cloud = Agent37Cloud::new(machines).with_identity(Arc::new(identity));
+        let machines = CloudMachines::builder(cloud, self.retired.clone())
+            .budget(WHOLE_BUDGET)
+            .build()?;
+        Ok(Arc::new(machines))
     }
+
+    fn new_box(&self, connection: &CloudConnection) -> MadeFrom {
+        connection.new_box(None)
+    }
+
     /// Agent37's own tunnel to an instance needs the account's API key, so
     /// no client of a box could open it: Agent37 has no address to give.
     async fn publish(
         &self,
-        _account: &CloudAccount,
-        _vm: &str,
+        _connection: &CloudConnection,
+        _id: &str,
         _port: u16,
-    ) -> Result<Option<PublicOrigin>, Failure> {
+    ) -> Result<Option<PublicOrigin>, MachineError> {
         Ok(None)
-    }
-    async fn remove(
-        &self,
-        account: &CloudAccount,
-        vm: &str,
-        _admission: &Admitted,
-    ) -> Result<(), Failure> {
-        // Agent37 answers a delete once it is done, and the same for an
-        // instance already gone.
-        self.machines(agent37(account)?)?
-            .delete(vm)
-            .await
-            .map_err(|_| Failure::CleanupUncertain)
     }
 }
 
-fn failure(failure: Agent37Failure) -> Failure {
+fn not_registered(failure: Agent37Failure) -> Failure {
     match failure {
         Agent37Failure::InvalidInput => Failure::InvalidInput,
         Agent37Failure::Unauthorized | Agent37Failure::Funds => Failure::EnvironmentUnavailable,
         Agent37Failure::Missing => Failure::Missing,
-        Agent37Failure::AdmissionRejected(cause) => {
-            Failure::AdmissionRejected(AdmissionRejection::new(refusal(cause), None))
-        }
-        Agent37Failure::ProvisioningUncertain | Agent37Failure::Ambiguous => {
-            Failure::ProvisioningUncertain
-        }
-        Agent37Failure::Timeout | Agent37Failure::Provider => Failure::Provider,
+        _ => Failure::Provider,
     }
 }
 
-fn refusal(cause: sdk::AdmissionRefusal) -> AdmissionRefusal {
-    use sdk::AdmissionRefusal as Sdk;
-    match cause {
-        Sdk::WrongTemplate => AdmissionRefusal::WrongEnvironment,
-        Sdk::MissingDigest => AdmissionRefusal::MissingVersion,
-        Sdk::ImageChanged => AdmissionRefusal::EnvironmentChanged,
-        Sdk::WrongOwner => AdmissionRefusal::InvalidReceipt,
-        Sdk::Failed => AdmissionRefusal::EnvironmentUnavailable,
+fn failure(error: MachineError) -> Failure {
+    match error {
+        MachineError::InvalidInput => Failure::InvalidInput,
+        MachineError::Unauthorized | MachineError::Funds | MachineError::EnvironmentUnavailable => {
+            Failure::EnvironmentUnavailable
+        }
+        MachineError::Missing => Failure::Missing,
+        _ => Failure::Provider,
     }
 }

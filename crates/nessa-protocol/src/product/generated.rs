@@ -8872,25 +8872,34 @@ pub struct AwsSetupGatewayResult {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum CloudBoxState {
-    #[serde(rename = "provisioning")]
-    Provisioning,
+    #[serde(rename = "asking")]
+    Asking,
+    #[serde(rename = "setting_up")]
+    SettingUp,
     #[serde(rename = "running")]
     Running,
+    #[serde(rename = "stopping")]
+    Stopping,
     #[serde(rename = "sleeping")]
     Sleeping,
     #[serde(rename = "refused")]
     Refused,
-    #[serde(rename = "deleted")]
-    Deleted,
+    #[serde(rename = "removing")]
+    Removing,
+    #[serde(rename = "failed")]
+    Failed,
 }
 impl CloudBoxState {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::Provisioning => "provisioning",
+            Self::Asking => "asking",
+            Self::SettingUp => "setting_up",
             Self::Running => "running",
+            Self::Stopping => "stopping",
             Self::Sleeping => "sleeping",
             Self::Refused => "refused",
-            Self::Deleted => "deleted",
+            Self::Removing => "removing",
+            Self::Failed => "failed",
         }
     }
 }
@@ -8900,11 +8909,46 @@ pub struct CloudBoxSummary {
     pub box_id: String,
     pub name: String,
     pub cloud: Cloud,
-    pub vm: String,
-    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
     pub state: CloudBoxState,
+    pub may_run: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused_for: Option<CloudBoxRefusedFor>,
+    pub extra_machines: Vec<String>,
+    pub lost_its_label: bool,
+    pub on_another_account: bool,
     pub created_at_ms: u64,
     pub updated_at_ms: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum CloudBoxRefusedFor {
+    #[serde(rename = "gone")]
+    Gone,
+    #[serde(rename = "another_machine")]
+    AnotherMachine,
+    #[serde(rename = "not_as_agreed")]
+    NotAsAgreed,
+    #[serde(rename = "lost_its_label")]
+    LostItsLabel,
+}
+impl CloudBoxRefusedFor {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Gone => "gone",
+            Self::AnotherMachine => "another_machine",
+            Self::NotAsAgreed => "not_as_agreed",
+            Self::LostItsLabel => "lost_its_label",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudMachine {
+    pub cloud: Cloud,
+    pub id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -8934,6 +8978,8 @@ pub struct CloudBoxRenameParams {
 pub struct CloudBoxesListResult {
     pub complete: bool,
     pub boxes: Vec<CloudBoxSummary>,
+    pub other_machines: Vec<CloudMachine>,
+    pub unread: Vec<Cloud>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -8958,6 +9004,18 @@ pub struct CloudBoxDeleteResult {
     pub box_id: String,
     pub deleted: bool,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudBoxRemoveParams {
+    pub request_id: String,
+    pub box_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudBoxRemoveResult {
+    pub request_id: String,
+    pub box_id: String,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum CloudBoxErrorCode {
     #[serde(rename = "invalid_request")]
@@ -8978,12 +9036,44 @@ pub enum CloudBoxErrorCode {
     CloudBoxInUse,
     #[serde(rename = "cloud_box_stopping")]
     CloudBoxStopping,
+    #[serde(rename = "cloud_box_still_running")]
+    CloudBoxStillRunning,
+    #[serde(rename = "cloud_box_being_removed")]
+    CloudBoxBeingRemoved,
+    #[serde(rename = "cloud_box_on_another_account")]
+    CloudBoxOnAnotherAccount,
+    #[serde(rename = "cloud_box_on_this_account")]
+    CloudBoxOnThisAccount,
+    #[serde(rename = "cloud_box_not_offered")]
+    CloudBoxNotOffered,
+    #[serde(rename = "cloud_box_not_running")]
+    CloudBoxNotRunning,
+    #[serde(rename = "cloud_box_held")]
+    CloudBoxHeld,
+    #[serde(rename = "cloud_box_sign_in_refused")]
+    CloudBoxSignInRefused,
+    #[serde(rename = "cloud_box_no_funds")]
+    CloudBoxNoFunds,
+    #[serde(rename = "cloud_box_account_not_ready")]
+    CloudBoxAccountNotReady,
+    #[serde(rename = "cloud_box_no_clear_answer")]
+    CloudBoxNoClearAnswer,
+    #[serde(rename = "cloud_box_several_machines")]
+    CloudBoxSeveralMachines,
+    #[serde(rename = "cloud_box_still_being_set_up")]
+    CloudBoxStillBeingSetUp,
     #[serde(rename = "cloud_box_admission_refused")]
     CloudBoxAdmissionRefused,
+    #[serde(rename = "cloud_box_machine_gone")]
+    CloudBoxMachineGone,
+    #[serde(rename = "cloud_box_another_machine")]
+    CloudBoxAnotherMachine,
+    #[serde(rename = "cloud_box_lost_its_label")]
+    CloudBoxLostItsLabel,
+    #[serde(rename = "cloud_box_image_missing")]
+    CloudBoxImageMissing,
     #[serde(rename = "cloud_box_bootstrap_failed")]
     CloudBoxBootstrapFailed,
-    #[serde(rename = "cloud_box_provider_failed")]
-    CloudBoxProviderFailed,
     #[serde(rename = "cloud_box_storage_unavailable")]
     CloudBoxStorageUnavailable,
 }
@@ -8999,9 +9089,25 @@ impl CloudBoxErrorCode {
             Self::CloudBoxActiveWork => "cloud_box_active_work",
             Self::CloudBoxInUse => "cloud_box_in_use",
             Self::CloudBoxStopping => "cloud_box_stopping",
+            Self::CloudBoxStillRunning => "cloud_box_still_running",
+            Self::CloudBoxBeingRemoved => "cloud_box_being_removed",
+            Self::CloudBoxOnAnotherAccount => "cloud_box_on_another_account",
+            Self::CloudBoxOnThisAccount => "cloud_box_on_this_account",
+            Self::CloudBoxNotOffered => "cloud_box_not_offered",
+            Self::CloudBoxNotRunning => "cloud_box_not_running",
+            Self::CloudBoxHeld => "cloud_box_held",
+            Self::CloudBoxSignInRefused => "cloud_box_sign_in_refused",
+            Self::CloudBoxNoFunds => "cloud_box_no_funds",
+            Self::CloudBoxAccountNotReady => "cloud_box_account_not_ready",
+            Self::CloudBoxNoClearAnswer => "cloud_box_no_clear_answer",
+            Self::CloudBoxSeveralMachines => "cloud_box_several_machines",
+            Self::CloudBoxStillBeingSetUp => "cloud_box_still_being_set_up",
             Self::CloudBoxAdmissionRefused => "cloud_box_admission_refused",
+            Self::CloudBoxMachineGone => "cloud_box_machine_gone",
+            Self::CloudBoxAnotherMachine => "cloud_box_another_machine",
+            Self::CloudBoxLostItsLabel => "cloud_box_lost_its_label",
+            Self::CloudBoxImageMissing => "cloud_box_image_missing",
             Self::CloudBoxBootstrapFailed => "cloud_box_bootstrap_failed",
-            Self::CloudBoxProviderFailed => "cloud_box_provider_failed",
             Self::CloudBoxStorageUnavailable => "cloud_box_storage_unavailable",
         }
     }
@@ -14532,6 +14638,7 @@ pub mod product_method {
     pub const CLOUD_BOXES_SLEEP: &str = "cloud.boxes.sleep";
     pub const CLOUD_BOXES_RENAME: &str = "cloud.boxes.rename";
     pub const CLOUD_BOXES_DELETE: &str = "cloud.boxes.delete";
+    pub const CLOUD_BOXES_REMOVE: &str = "cloud.boxes.remove";
     pub const CONVERSATION_WEBHOOK_CURSOR: &str = "conversation.webhook.cursor";
     pub const CONVERSATION_WEBHOOK_RESET: &str = "conversation.webhook.reset";
     pub const CONVERSATION_RESET_SANDBOX: &str = "conversation.resetSandbox";
@@ -14941,7 +15048,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 454
+                items.len() <= 455
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -15221,6 +15328,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "cloud.boxes.sleep",
     "cloud.boxes.rename",
     "cloud.boxes.delete",
+    "cloud.boxes.remove",
     "conversation.webhook.cursor",
     "conversation.webhook.reset",
     "conversation.resetSandbox",
@@ -15688,6 +15796,7 @@ pub enum ProductMethod {
     CloudBoxesSleep,
     CloudBoxesRename,
     CloudBoxesDelete,
+    CloudBoxesRemove,
     ConversationWebhookCursor,
     ConversationWebhookReset,
     ConversationResetSandbox,
@@ -16148,6 +16257,7 @@ impl ProductMethod {
         ProductMethod::CloudBoxesSleep,
         ProductMethod::CloudBoxesRename,
         ProductMethod::CloudBoxesDelete,
+        ProductMethod::CloudBoxesRemove,
         ProductMethod::ConversationWebhookCursor,
         ProductMethod::ConversationWebhookReset,
         ProductMethod::ConversationResetSandbox,
@@ -16613,6 +16723,7 @@ impl ProductMethod {
             "cloud.boxes.sleep" => Some(ProductMethod::CloudBoxesSleep),
             "cloud.boxes.rename" => Some(ProductMethod::CloudBoxesRename),
             "cloud.boxes.delete" => Some(ProductMethod::CloudBoxesDelete),
+            "cloud.boxes.remove" => Some(ProductMethod::CloudBoxesRemove),
             "conversation.webhook.cursor" => Some(ProductMethod::ConversationWebhookCursor),
             "conversation.webhook.reset" => Some(ProductMethod::ConversationWebhookReset),
             "conversation.resetSandbox" => Some(ProductMethod::ConversationResetSandbox),
@@ -17079,6 +17190,7 @@ impl ProductMethod {
             ProductMethod::CloudBoxesSleep => "cloud.boxes.sleep",
             ProductMethod::CloudBoxesRename => "cloud.boxes.rename",
             ProductMethod::CloudBoxesDelete => "cloud.boxes.delete",
+            ProductMethod::CloudBoxesRemove => "cloud.boxes.remove",
             ProductMethod::ConversationWebhookCursor => "conversation.webhook.cursor",
             ProductMethod::ConversationWebhookReset => "conversation.webhook.reset",
             ProductMethod::ConversationResetSandbox => "conversation.resetSandbox",
@@ -17541,6 +17653,7 @@ impl ProductMethod {
             ProductMethod::CloudBoxesSleep => Some("credential.manage"),
             ProductMethod::CloudBoxesRename => Some("credential.manage"),
             ProductMethod::CloudBoxesDelete => Some("credential.manage"),
+            ProductMethod::CloudBoxesRemove => Some("credential.manage"),
             ProductMethod::ConversationWebhookCursor => Some("credential.manage"),
             ProductMethod::ConversationWebhookReset => Some("credential.manage"),
             ProductMethod::ConversationResetSandbox => Some("sessions.change"),
@@ -18261,6 +18374,11 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
+            ProductMethod::CloudBoxesRemove => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Devices,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::ConversationWebhookCursor => None,
             ProductMethod::ConversationWebhookReset => None,
             ProductMethod::ConversationResetSandbox => None,
@@ -18776,6 +18894,7 @@ impl ProductMethod {
             ProductMethod::CloudBoxesSleep => false,
             ProductMethod::CloudBoxesRename => false,
             ProductMethod::CloudBoxesDelete => false,
+            ProductMethod::CloudBoxesRemove => false,
             ProductMethod::ConversationWebhookCursor => false,
             ProductMethod::ConversationWebhookReset => false,
             ProductMethod::ConversationResetSandbox => false,
@@ -19236,6 +19355,7 @@ impl ProductMethod {
             ProductMethod::CloudBoxesSleep => true,
             ProductMethod::CloudBoxesRename => true,
             ProductMethod::CloudBoxesDelete => true,
+            ProductMethod::CloudBoxesRemove => true,
             ProductMethod::ConversationWebhookCursor => true,
             ProductMethod::ConversationWebhookReset => true,
             ProductMethod::ConversationResetSandbox => true,
@@ -19697,6 +19817,7 @@ impl ProductMethod {
             ProductMethod::CloudBoxesSleep => ProductLane::Requests,
             ProductMethod::CloudBoxesRename => ProductLane::Requests,
             ProductMethod::CloudBoxesDelete => ProductLane::Requests,
+            ProductMethod::CloudBoxesRemove => ProductLane::Requests,
             ProductMethod::ConversationWebhookCursor => ProductLane::Requests,
             ProductMethod::ConversationWebhookReset => ProductLane::Requests,
             ProductMethod::ConversationResetSandbox => ProductLane::Requests,
@@ -20272,6 +20393,7 @@ impl ProductMethod {
             ProductMethod::CloudBoxesSleep => Some(&["CloudBoxResult"]),
             ProductMethod::CloudBoxesRename => Some(&["CloudBoxResult"]),
             ProductMethod::CloudBoxesDelete => Some(&["CloudBoxDeleteResult"]),
+            ProductMethod::CloudBoxesRemove => Some(&["CloudBoxRemoveResult"]),
             ProductMethod::ConversationWebhookCursor => Some(&["ConversationWebhookCursorResult"]),
             ProductMethod::ConversationWebhookReset => Some(&["ConversationWebhookResetResult"]),
             ProductMethod::ConversationResetSandbox => Some(&["ConversationResetSandboxResult"]),
@@ -21350,6 +21472,9 @@ impl ProductMethod {
             ProductMethod::CloudBoxesDelete => {
                 ProductParams::CloudBoxesDelete(decode::<methods::CloudBoxesDelete>(params)?)
             }
+            ProductMethod::CloudBoxesRemove => {
+                ProductParams::CloudBoxesRemove(decode::<methods::CloudBoxesRemove>(params)?)
+            }
             ProductMethod::ConversationWebhookCursor => {
                 ProductParams::ConversationWebhookCursor(decode::<
                     methods::ConversationWebhookCursor,
@@ -22256,6 +22381,7 @@ pub enum ProductParams {
     CloudBoxesSleep(CloudBoxIdParams),
     CloudBoxesRename(CloudBoxRenameParams),
     CloudBoxesDelete(CloudBoxIdParams),
+    CloudBoxesRemove(CloudBoxRemoveParams),
     ConversationWebhookCursor(ConversationWebhookCursorParams),
     ConversationWebhookReset(ConversationWebhookResetParams),
     ConversationResetSandbox(ConversationResetSandboxParams),
@@ -22745,6 +22871,7 @@ impl ProductParams {
             ProductParams::CloudBoxesSleep(_) => ProductMethod::CloudBoxesSleep,
             ProductParams::CloudBoxesRename(_) => ProductMethod::CloudBoxesRename,
             ProductParams::CloudBoxesDelete(_) => ProductMethod::CloudBoxesDelete,
+            ProductParams::CloudBoxesRemove(_) => ProductMethod::CloudBoxesRemove,
             ProductParams::ConversationWebhookCursor(_) => ProductMethod::ConversationWebhookCursor,
             ProductParams::ConversationWebhookReset(_) => ProductMethod::ConversationWebhookReset,
             ProductParams::ConversationResetSandbox(_) => ProductMethod::ConversationResetSandbox,

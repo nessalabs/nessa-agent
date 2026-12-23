@@ -3547,8 +3547,16 @@ when those could not start, `PageKeysNotReady` refuses what needs a key.
 
 [`nessa-machine-keys`](../crates/nessa-machine-keys/src/lib.rs) keeps which keys
 of cloud machines were given up, in SQLite on one computer and Postgres for a
-team. It is the `IRetiredKeys` that workspace-sdk's `CloudMachines` asks. Its
+team. It is the `IRetiredKeys` that workspace-sdk's `CloudMachines` asks. The server
+opens it for Cloud Boxes. Its
 rules are [keys of machines that were given up](../design/features/gateway/machine-keys.md).
+
+[`nessa-cloud-box-core`](../crates/nessa-cloud-box-core/src/lib.rs) decides, with
+no I/O, what each answer of the cloud means for a Cloud Box (`life.rs`), and
+whose each machine on an account is (`whose.rs`). `workspaces/application/cloud_boxes`
+in `nessa-gateway-machines` saves and carries out what it decides: making and waking
+(`bring_up.rs`), sleeping, removing, and the sweep of each account. Its rules are
+[the machines of Cloud Boxes](../design/features/gateway/cloud-box-machines.md).
 
 ## Cloud copies
 

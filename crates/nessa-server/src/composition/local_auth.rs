@@ -6,15 +6,15 @@ use crate::{
     conversation::application::ChannelStore,
     workspaces::{
         application::{
-            BoatAuthorization, BoatSignIn, CloudBoxBackend, CloudBoxes, Provider,
+            BoatAuthorization, BoatSignIn, BoxCloud, CloudBoxBackend, CloudBoxes,
             RenewedBoatSettings, Settings, Workspaces,
         },
         domain::Cloud,
         infrastructure::{
             agent37_template, boat_image, Agent37Provider, Agent37VaultSettings, BoatApp,
             BoatOAuthHttps, BoatProvider, BoxReleases, FileCloudBoxAudit, FileCloudBoxStore,
-            FileCloudChoice, GitHubBoxReleases, LocalBoxHost, LocalBoxSettings, LoopbackCallbacks,
-            ProviderBoxGateway, SdkAgent37Enrollment, VaultSettings, WorkspaceCloudBoxProvider,
+            FileCloudChoice, GitHubBoxReleases, HelperBoxSetup, LocalBoxCloud, LocalBoxHost,
+            LocalBoxSettings, LoopbackCallbacks, SdkAgent37Enrollment, VaultSettings,
         },
     },
 };
@@ -346,14 +346,42 @@ pub(super) async fn product_state(
             Some(oauth) => Arc::new(RenewedBoatSettings::new(vault_settings, oauth.clone())),
             None => vault_settings,
         };
+        let retired: Arc<dyn workspace_sdk::ports::IRetiredKeys> =
+            Arc::new(nessa_machine_keys::SqlRetiredKeys::new(
+                leader
+                    .sql(&super::leader::MACHINE_KEYS)
+                    .ok_or_else(|| setup_error("the record of machine keys is not open"))?
+                    .store,
+            ));
         let boat_provider = Arc::new(BoatProvider {
             api_base: boat_app.api_base(),
+            image: boat_image(),
+            retired: retired.clone(),
         });
         let agent37_settings = Arc::new(Agent37VaultSettings(vault.vault.clone()));
-        let agent37_provider = Arc::new(Agent37Provider { endpoints: None });
+        let agent37_provider = Arc::new(Agent37Provider {
+            endpoints: None,
+            retired: retired.clone(),
+        });
+        let (box_settings, box_machines, box_releases): (
+            Arc<dyn Settings>,
+            Arc<dyn BoxCloud>,
+            Arc<dyn BoxReleases>,
+        ) = match cloud_box_host() {
+            Some(host) => (
+                Arc::new(LocalBoxSettings),
+                Arc::new(LocalBoxCloud::new(host.clone(), retired)),
+                Arc::new(host),
+            ),
+            None => (
+                boat_settings.clone(),
+                boat_provider.clone(),
+                Arc::new(GitHubBoxReleases::default()),
+            ),
+        };
         let audit = Arc::new(FileCloudBoxAudit::new(namespace.join("cloud-boxes-audit")));
         let workspaces = Arc::new(
-            Workspaces::new(boat_settings.clone(), boat_provider.clone(), audit.clone())
+            Workspaces::new(box_settings.clone(), box_machines.clone(), audit.clone())
                 .with_image(boat_image())
                 .with_cloud(
                     Cloud::Agent37,
@@ -376,24 +404,6 @@ pub(super) async fn product_state(
             }
             None => workspaces,
         };
-        // Boat's machines make a Cloud Box's VM, unless a check stands in
-        // for them on this machine (`cloud_box_host`).
-        let (box_settings, box_provider, box_releases): (
-            Arc<dyn Settings>,
-            Arc<dyn Provider>,
-            Arc<dyn BoxReleases>,
-        ) = match cloud_box_host() {
-            Some(host) => (
-                Arc::new(LocalBoxSettings),
-                Arc::new(host.clone()),
-                Arc::new(host),
-            ),
-            None => (
-                boat_settings.clone(),
-                boat_provider.clone(),
-                Arc::new(GitHubBoxReleases::default()),
-            ),
-        };
         let cloud_aws = (config.hosted_identity().is_none()
             && config.served_origin() == crate::core::served_origin::ServedOrigin::Loopback)
             .then(|| {
@@ -405,37 +415,23 @@ pub(super) async fn product_state(
                 CloudBoxBackend {
                     cloud: Cloud::Boat,
                     settings: box_settings,
-                    // Each box is given Boat's own address for its gateway
-                    // (`<subdomain>-<port>.on.boat.dev`), which stays the same
-                    // across wakes, once its socket opens there (#1427).
-                    provider: Arc::new(
-                        WorkspaceCloudBoxProvider::new(
-                            box_provider.clone(),
-                            boat_image(),
-                            box_releases.clone(),
-                        )
-                        .with_stable_address(Arc::new(
-                            nessa_gateway_machines::cloud_boxes::infrastructure::WebSocketGatewayProbe,
-                        )),
-                    ),
+                    machines: box_machines,
                 },
                 CloudBoxBackend {
                     cloud: Cloud::Agent37,
                     settings: agent37_settings,
-                    provider: Arc::new(WorkspaceCloudBoxProvider::new(
-                        agent37_provider.clone(),
-                        agent37_template(),
-                        box_releases,
-                    )),
+                    machines: agent37_provider,
                 },
             ],
-            Arc::new(FileCloudBoxStore::new(namespace.join("cloud-boxes"))),
-            Arc::new(ProviderBoxGateway::new(vec![
-                (Cloud::Boat, box_provider, boat_image()),
-                (Cloud::Agent37, agent37_provider, agent37_template()),
-            ])),
+            Arc::new(FileCloudBoxStore::new(namespace.join("cloud-box-records"))),
+            Arc::new(HelperBoxSetup::new(box_releases)),
+            Arc::new(nessa_gateway_machines::cloud_boxes::infrastructure::WebSocketGatewayProbe),
             audit,
         ));
+        leader.scheduler().spawn(
+            "cloud_box_sweep",
+            Box::pin(cloud_boxes.clone().sweep_from_time_to_time()),
+        );
         (workspaces, cloud_boxes, cloud_aws)
     };
     let inventory =

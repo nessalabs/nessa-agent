@@ -6,6 +6,8 @@ import {
   NessaGatewayIdentityError,
   NessaRpcError,
 } from "@nessa/client/internal"
+import { REFUSED_BY_CLOUD_DETAIL } from "../../model/gateway-entry"
+import type { CloudBox } from "../../model/cloud-box"
 import { refusing } from "@nessa/client/testing"
 import { LOCAL_GATEWAY_ID, type PersistedRemoteGateway } from "../../model/gateway-id"
 import {
@@ -23,6 +25,14 @@ import {
   type RemoteClient,
   type RemoteClientConnector,
 } from "./gateway-registry-adapter"
+
+const noOtherBoxes = {
+  tryAgain: async (): Promise<never> => {
+    throw new Error("nobody asked for a box again")
+  },
+  list: async () => ({ boxes: [], otherMachines: [], unread: [] }),
+  takeOffTheList: async () => {},
+}
 
 function memoryStore(initial: readonly PersistedRemoteGateway[] = []): {
   store: RemoteGatewayStore
@@ -475,6 +485,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       return calls === 1 ? remote1.client : remote2.client
     })
     const cloudBoxes = {
+      ...noOtherBoxes,
       ensure: vi.fn(async (cloud: "boat" | "agent37") => ({
         boxId: "11111111-2222-3333-4444-555555555555",
         name: "Cloud Box",
@@ -564,6 +575,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
         releaseSleep: () => {},
       }
       const cloudBoxes = {
+        ...noOtherBoxes,
         ensure: vi.fn(async (cloud: "boat" | "agent37") => ({
           boxId: "22222222-3333-4444-5555-666666666666",
           name: "Moving box",
@@ -620,7 +632,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       expect(row()?.detail).toMatch(/^Still at work/)
       cloudBoxes.sleep.mockRejectedValueOnce(refusing("vault_locked"))
       await expect(registry.sleepCloudBox!("gw-moved")).rejects.toMatchObject(saidOnRow)
-      expect(row()?.detail).toBe("Cloud box refused (vault_locked)")
+      expect(row()?.detail).toMatch(/^Your saved sign-ins are locked/)
       cloudBoxes.sleep.mockRejectedValueOnce(
         new CallFailed("cloud.boxes.sleep", "timed_out", "unknown"),
       )
@@ -944,6 +956,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     let resolveDelete!: () => void
     let createCount = 0
     const cloudBoxes = {
+      ...noOtherBoxes,
       ensure: vi.fn(async () => {
         createCount += 1
         // The first answer is lost (a timeout carries no refusal).
@@ -1012,6 +1025,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
   it("does not ask again after a refusal a retry cannot change", async () => {
     const { store, current } = memoryStore()
     const cloudBoxes = {
+      ...noOtherBoxes,
       ensure: vi.fn(async () => {
         throw refusing("cloud_box_admission_refused")
       }),
@@ -1034,7 +1048,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     })
 
     await expect(registry.ensureCloudBox!("agent37")).rejects.toMatchObject({
-      code: "cloud_box_admission_refused",
+      refusal: "cloud_box_admission_refused",
     })
     expect(cloudBoxes.ensure).toHaveBeenCalledTimes(1)
     expect(cloudBoxes.delete).not.toHaveBeenCalled()
@@ -1042,16 +1056,17 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     registry.dispose()
   })
 
-  it("asks again for the same box after a provider failure, which leaves the creation resumable", async () => {
+  it("asks again for the same box while its machine is still being set up", async () => {
     const { store } = memoryStore()
     const credentialStore = inMemoryGatewayCredentialStore()
     const genuine = fakeRemoteClient("gw-box-4")
     let createCount = 0
     const cloudBoxes = {
+      ...noOtherBoxes,
       ensure: vi.fn(async () => {
         createCount += 1
         if (createCount === 1) {
-          throw refusing("cloud_box_provider_failed")
+          throw refusing("cloud_box_still_being_set_up")
         }
         return {
           boxId: "44444444-3333-4444-5555-666666666666",
@@ -1089,6 +1104,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     const { store, current } = memoryStore()
     const credentialStore = inMemoryGatewayCredentialStore()
     const cloudBoxes = {
+      ...noOtherBoxes,
       ensure: vi.fn(async () => ({
         boxId: "33333333-4444-5555-6666-777777777777",
         name: "Unreachable Box",
@@ -1122,6 +1138,96 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     // The box is the person's, and other projects may run on it: never deleted here.
     expect(cloudBoxes.delete).not.toHaveBeenCalled()
     expect(current()).toEqual([])
+    registry.dispose()
+  })
+
+  const boxId = "55555555-4444-5555-6666-777777777777"
+  const goneBox: CloudBox = {
+    boxId,
+    name: "Studio",
+    cloud: "boat",
+    state: "refused",
+    refusedFor: "gone",
+    mayRun: false,
+    extraMachines: [],
+    lostItsLabel: false,
+    onAnotherAccount: false,
+  }
+
+  function boxGotNewMachine() {
+    const { store, current } = memoryStore()
+    const found = (gateway: string) => ({
+      boxId,
+      name: "Studio",
+      cloud: "boat" as const,
+      url: `wss://${gateway}.example.com`,
+      credential: `tok-${gateway}`,
+    })
+    const cloudBoxes = {
+      ...noOtherBoxes,
+      ensure: vi.fn(async () => found("first")),
+      tryAgain: vi.fn(async () => found("second")),
+      wake: vi.fn(async () => ({ url: "wss://unused.example.com" })),
+      state: vi.fn(async () => "refused" as const),
+      sleep: vi.fn(async () => {}),
+      delete: vi.fn(async () => {}),
+    }
+    const clients: Record<string, ReturnType<typeof fakeRemoteClient>> = {}
+    const registry = createGatewayRegistry({
+      local: localStub,
+      store,
+      credentialStore: inMemoryGatewayCredentialStore(),
+      now: () => 100_000,
+      after: () => () => {},
+      connectRemote: async ({ url }) => {
+        const name = new URL(url).hostname.split(".")[0]
+        const client = clients[name]
+        if (client) throw new Error("the machine is gone")
+        clients[name] = fakeRemoteClient(`gw-${name}`)
+        return clients[name].client
+      },
+      cloudBoxes,
+    })
+    return { registry, cloudBoxes, clients, current }
+  }
+
+  it("keeps one entry for a box that got a new machine", async () => {
+    const { registry, cloudBoxes, clients, current } = boxGotNewMachine()
+    await registry.ensureCloudBox!("boat")
+    clients.first.emitState({ status: "closed", error: new Error("gone") })
+    await vi.waitFor(() =>
+      expect(registry.list().find((each) => each.cloudBox)?.detail).toBe(
+        REFUSED_BY_CLOUD_DETAIL,
+      ),
+    )
+
+    await registry.cloudBoxes!.tryAgain(goneBox)
+
+    expect(cloudBoxes.tryAgain).toHaveBeenCalledWith(goneBox)
+    expect(current().map((record) => record.gatewayId)).toEqual(["gw-second"])
+    registry.dispose()
+  })
+
+  it("asks for nothing when the box is connected already", async () => {
+    const { registry, cloudBoxes } = boxGotNewMachine()
+    await registry.ensureCloudBox!("boat")
+
+    await registry.cloudBoxes!.tryAgain({ ...goneBox, state: "running" })
+
+    expect(cloudBoxes.tryAgain).not.toHaveBeenCalled()
+    registry.dispose()
+  })
+
+  it("asks one after the other when a box is tried again while it is being found", async () => {
+    const { registry, cloudBoxes } = boxGotNewMachine()
+
+    await Promise.all([
+      registry.ensureCloudBox!("boat"),
+      registry.cloudBoxes!.tryAgain(goneBox),
+    ])
+
+    expect(cloudBoxes.ensure).toHaveBeenCalledTimes(1)
+    expect(cloudBoxes.tryAgain).not.toHaveBeenCalled()
     registry.dispose()
   })
 })
