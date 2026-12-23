@@ -11,8 +11,8 @@ use nessa_auth::application::session::{
     ReadCurrentAppSession, ScopedAppSession,
 };
 use nessa_protocol::product::generated::{
-    AgentRuntimeCommandErrorCode, ApprovalMode, AppsErrorCode, ConversationCreateParams,
-    ProductMethod,
+    AgentRuntimeCommandErrorCode, ApprovalMode, AppsErrorCode, ChannelErrorCode,
+    ConversationCreateParams, ProductMethod,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_sdk::domain::agent_execution::executions::Initiation;
@@ -389,8 +389,14 @@ fn target(frame: &RequestFrame) -> Option<String> {
     }
     let named = match frame.method.as_str() {
         "conversation.fork" => frame.params.get("sourceConversationId"),
+        "project.rules" => frame.params.get("projectId"),
         "workspace.arrange" => frame.params.pointer("/action/conversationId"),
         method if method.starts_with("agents.") => frame.params.get("agent"),
+        "channel.create" => frame
+            .params
+            .get("folder")
+            .or_else(|| frame.params.get("name")),
+        method if method.starts_with("channel.") => frame.params.get("channelId"),
         _ => frame.params.get("conversationId"),
     };
     named
@@ -423,6 +429,21 @@ fn refused_a_change(method: &str, response: &OutgoingMessage) -> bool {
             AgentRuntimeCommandErrorCode::LaunchChanged.as_str(),
             AgentRuntimeCommandErrorCode::NotACatalogAgent.as_str(),
             AgentRuntimeCommandErrorCode::RateLimited.as_str(),
+        ],
+        Some(AppMethodRight {
+            group: AppRightGroup::Projects,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
+            "conversation_not_found",
+            ChannelErrorCode::ChannelFolderNotFound.as_str(),
+            ChannelErrorCode::ChannelFolderRefused.as_str(),
+            ChannelErrorCode::ChannelFolderNotADirectory.as_str(),
+            ChannelErrorCode::ChannelFolderTooLarge.as_str(),
+            ChannelErrorCode::ChannelRequestConflict.as_str(),
+            ChannelErrorCode::OwnerRequired.as_str(),
+            ChannelErrorCode::ChannelLimitReached.as_str(),
+            ChannelErrorCode::ChannelResourceNotFound.as_str(),
         ],
         _ => &[],
     };
@@ -474,6 +495,26 @@ async fn dispatch(
                 super::issues::dispatch_for_app(state, session, journal, project, frame).await
             }
             None => failure(&frame.id, "forbidden"),
+        },
+        AppRightGroup::Projects => match method {
+            ProductMethod::ChannelCreate if frame.params.get("issues").is_some() => {
+                failure(&frame.id, "forbidden")
+            }
+            ProductMethod::ChangesRead
+            | ProductMethod::ChangesFile
+            | ProductMethod::ChangesGuideRead
+            | ProductMethod::ChangesGuideSet => super::changes::dispatch(state, app, frame).await,
+            ProductMethod::ProjectRules => {
+                super::conversation::dispatch_from(
+                    state,
+                    app,
+                    frame,
+                    Initiation::owner(),
+                    Some(client),
+                )
+                .await
+            }
+            _ => super::channel::dispatch(state, app, frame).await,
         },
         AppRightGroup::Usage if method == ProductMethod::UsageSummary => {
             super::usage::dispatch(state, app, frame).await
@@ -548,6 +589,31 @@ fn asked(
             if frame.method == "artifact.save" && asked.reach == AppRightReach::Everywhere {
                 asked.asks.push(AppCallAsk::StartChat);
             }
+        }
+        "channel.create" => {
+            if frame.params.get("approvalMode").and_then(Value::as_str)
+                == Some(ApprovalMode::Full.as_str())
+            {
+                asked.asks.push(AppCallAsk::FullAccess);
+            }
+        }
+        "channel.setCoordinator"
+        | "channel.setDefaults"
+        | "channel.folderPack"
+        | "channel.folderRead"
+        | "channel.icon"
+        | "project.rules" => {
+            let key = if frame.method == "project.rules" {
+                "projectId"
+            } else {
+                "channelId"
+            };
+            let named = frame.params.get(key).and_then(Value::as_str);
+            asked.reach = if own_project.is_some() && named == own_project {
+                AppRightReach::Own
+            } else {
+                AppRightReach::Everywhere
+            };
         }
         "conversation.send" | "conversation.steer" => {
             let links = |key: &str| {

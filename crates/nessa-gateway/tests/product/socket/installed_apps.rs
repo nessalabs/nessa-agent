@@ -2314,7 +2314,7 @@ mod admission {
     use nessa_apps_core::source::AppSource;
     use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
     use nessa_auth::application::app_credential::{
-        AppRights, AppCredentialSnapshot, AppCredentials, IssueAppCredential,
+        AppReach, AppReaches, AppRights, AppCredentialSnapshot, AppCredentials, IssueAppCredential,
     };
     use nessa_types::app_rights::AppRight;
     use nessa_auth::application::credential_admin::IssueCredentialOutcome;
@@ -2811,20 +2811,36 @@ mod admission {
         }
     }
 
+    struct ReachesNow(Arc<LocalCredentialStore>);
+
+    impl AppReaches for ReachesNow {
+        fn reach(
+            &self,
+            organization: &OrganizationId,
+            principal: &PrincipalId,
+            _: u64,
+        ) -> Result<Option<AppReach>, AccessError> {
+            self.0.reach(organization, principal, Now.unix_seconds())
+        }
+    }
+
     struct Board {
         state: ProductRouteState,
         own: String,
+        another: String,
         in_another: String,
         in_own: String,
         _folder: tempfile::TempDir,
     }
 
     async fn with_a_board(gateway: &Gateway, state: ProductRouteState) -> Board {
-        use crate::conversation::application::{ConversationCaller, ConversationLimits};
+        use crate::conversation::application::ConversationCaller;
         use crate::conversation::domain::{
             ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
         };
-        use crate::conversation::infrastructure::{LocalChannelFolders, LocalChannelStore};
+        use crate::conversation::infrastructure::{
+            CedarConversationAccessPolicy, LocalChannelFolders, LocalChannelStore,
+        };
         use nessa_apps_core::setup::SetupStep;
         use nessa_auth::application::owner_moves::OwnerMoves;
         use nessa_issues::application::{CreateIssue, IssuesService};
@@ -2837,12 +2853,20 @@ mod admission {
         let folder = tempfile::tempdir().unwrap();
         let root = folder.path().join("gateway");
         nessa_local_storage::create_directory(&root).unwrap();
-        let (conversations, _, _, _) =
-            crate::conversation_test_support::fixture(ConversationLimits::default());
+        let reaches = Arc::new(ReachesNow(gateway.registry.clone()));
+        let (conversations, _) = crate::conversation_test_support::fixture_with_policy(Arc::new(
+            CedarConversationAccessPolicy::new()
+                .unwrap()
+                .with_apps(reaches.clone()),
+        ));
         conversations.bind_channels(
             Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap()),
             Arc::new(LocalChannelFolders::new(&root, None).unwrap()),
         );
+        conversations.bind_settings_audit(Arc::new(
+            crate::conversation_test_support::RecordingSettingsAudit::default(),
+        ));
+        conversations.bind_app_reaches(reaches);
         conversations.bind_commands(Arc::new(
             nessa_sdk::infrastructure::session_storage::RecordStorage::new(root.join("records"))
                 .unwrap(),
@@ -2859,6 +2883,14 @@ mod admission {
             Arc::new(CedarIssuePolicyEvaluator::new().unwrap()),
             Arc::new(SystemWallClock),
         ));
+        let itself = gateway
+            .registry
+            .app_principal_for(
+                &OrganizationId::new("organization").unwrap(),
+                &AudienceId::new("gateway").unwrap(),
+                &ExtensionAppId::new("notes").unwrap(),
+            )
+            .unwrap();
         let mut made = Vec::new();
         for name in ["own", "another"] {
             let project = conversations
@@ -2878,7 +2910,7 @@ mod admission {
                         resources: ChannelResources::new(vec![]).unwrap(),
                         coordinator_on: false,
                         twin_of: None,
-                        made_for: None,
+                        made_for: (name == "own").then(|| itself.clone()),
                     },
                 )
                 .await
@@ -2913,9 +2945,15 @@ mod admission {
             .unwrap();
         Board {
             state: state
+                .with_groups(
+                    gateway.registry.clone(),
+                    crate::product::groups::tests::owning_nothing(),
+                    gateway.registry.clone(),
+                )
                 .with_conversations(Arc::new(conversations))
                 .with_issues(issues),
             own: made[0].0.clone(),
+            another: made[1].0.clone(),
             in_own: made[0].1.clone(),
             in_another: made[1].1.clone(),
             _folder: folder,
@@ -3294,6 +3332,92 @@ mod admission {
                 "{initiator}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn spec_appright_012_an_app_that_sees_its_project_sees_no_other_and_changes_none() {
+        let gateway = with_an_app_that(AppRight::ProjectsRead).await;
+        let board = with_a_board(&gateway, gateway.started_unchecked()).await;
+        let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
+        assert_eq!(ready["ok"], true, "{ready}");
+        let listed = asked_of(&mut peer, "list", "channel.list", json!({})).await;
+        let channels = listed["payload"]["channels"].as_array().unwrap();
+        assert_eq!(channels.len(), 1, "{listed}");
+        assert_eq!(channels[0]["channelId"], json!(board.own), "{listed}");
+        for (id, project, answer) in [
+            ("r1", &board.own, "answered"),
+            ("r2", &board.another, "forbidden"),
+        ] {
+            let rules = json!({ "projectId": project });
+            assert_eq!(
+                code_asked(&mut peer, id, "project.rules", rules).await,
+                answer
+            );
+        }
+        let on = json!({ "requestId": "c1", "channelId": board.own, "on": true });
+        assert_eq!(
+            code_asked(&mut peer, "c1", "channel.setCoordinator", on).await,
+            "forbidden"
+        );
+        let records = gateway.journal.settled(3).await;
+        assert_eq!(
+            denials(&records),
+            ["channel.setCoordinator", "project.rules"]
+        );
+        let denied = records.last().unwrap().app.as_ref().unwrap();
+        assert_eq!(denied.target.as_deref(), Some(board.own.as_str()));
+    }
+
+    #[tokio::test]
+    async fn spec_appright_012_an_app_that_changes_all_projects_makes_one_for_its_person() {
+        let gateway = with_an_app_that(AppRight::ProjectsChangeEverywhere).await;
+        let board = with_a_board(&gateway, gateway.started_unchecked()).await;
+        let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
+        assert_eq!(ready["ok"], true, "{ready}");
+        let on = json!({ "requestId": "c1", "channelId": board.another, "on": true });
+        assert_eq!(
+            code_asked(&mut peer, "c1", "channel.setCoordinator", on).await,
+            "answered"
+        );
+        let new = json!({ "requestId": "n1", "name": "Made", "agent": "claude", "model": "test" });
+        let made = asked_of(&mut peer, "n1", "channel.create", new.clone()).await;
+        assert_eq!(made["ok"], true, "{made}");
+        assert_eq!(
+            made["payload"]["channel"]["owner"],
+            json!({ "kind": "person", "id": "owner" }),
+            "{made}"
+        );
+        let listed = asked_of(&mut peer, "list", "channel.list", json!({})).await;
+        assert!(
+            listed["payload"]["channels"].as_array().unwrap().len() >= 3,
+            "{listed}"
+        );
+        let mut team = new.clone();
+        team["requestId"] = json!("n2");
+        team["owner"] = json!({ "kind": "group", "id": "team" });
+        let mut tracked = new;
+        tracked["requestId"] = json!("n3");
+        tracked["issues"] = json!({ "kind": "github", "repository": "a/b" });
+        let mut full = tracked.clone();
+        full.as_object_mut().unwrap().remove("issues");
+        full["requestId"] = json!("n4");
+        full["approvalMode"] = json!("full");
+        for (id, params) in [("n2", team), ("n3", tracked), ("n4", full)] {
+            assert_eq!(
+                code_asked(&mut peer, id, "channel.create", params).await,
+                "forbidden",
+                "{id}"
+            );
+        }
+        let missing = json!({ "requestId": "n5", "name": "Gone", "agent": "claude", "model": "test", "folder": "/no/such/folder" });
+        assert_eq!(
+            code_asked(&mut peer, "n5", "channel.create", missing).await,
+            "channel_folder_not_found"
+        );
+        let records = gateway.journal.settled(5).await;
+        assert_eq!(denials(&records), ["channel.create"; 4]);
+        let denied = records.last().unwrap().app.as_ref().unwrap();
+        assert_eq!(denied.target.as_deref(), Some("/no/such/folder"));
     }
 
     #[tokio::test]

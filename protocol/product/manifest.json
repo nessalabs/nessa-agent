@@ -8,7 +8,8 @@
     "records": { "read": ["own"], "change": ["own"] },
     "workspace": { "read": ["everywhere"], "change": ["own", "everywhere"] },
     "usage": { "read": ["everywhere"], "change": ["everywhere"] },
-    "agents": { "read": ["own"], "change": ["everywhere"] }
+    "agents": { "read": ["own"], "change": ["everywhere"] },
+    "projects": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] }
   },
   "methods": {
     "session.authenticate": {
@@ -414,6 +415,7 @@
     "project.rules": {
       "params": "ProjectRulesParams",
       "grant": "conversation.write",
+      "right": "projects.read",
       "lane": "requests",
       "result": "ProjectRulesResult"
     },
@@ -1247,6 +1249,7 @@
     "channel.create": {
       "params": "ChannelCreateParams",
       "grant": "conversation.write",
+      "right": "projects.change.everywhere",
       "lane": "requests",
       "result": "ChannelCreateResult"
     },
@@ -1271,18 +1274,21 @@
     "channel.list": {
       "params": "ChannelListParams",
       "grant": "conversation.write",
+      "right": "projects.read",
       "lane": "requests",
       "result": "ChannelListResult"
     },
     "channel.setCoordinator": {
       "params": "ChannelSetCoordinatorParams",
       "grant": "conversation.write",
+      "right": "projects.change",
       "lane": "requests",
       "result": "ChannelSetCoordinatorResult"
     },
     "channel.setDefaults": {
       "params": "ChannelSetDefaultsParams",
       "grant": "conversation.write",
+      "right": "projects.change",
       "lane": "requests",
       "result": "ChannelSetDefaultsResult"
     },
@@ -1295,18 +1301,21 @@
     "channel.folderPack": {
       "params": "ChannelFolderPackParams",
       "grant": "conversation.write",
+      "right": "projects.change",
       "lane": "requests",
       "result": "ChannelFolderPackResult"
     },
     "channel.folderRead": {
       "params": "ChannelFolderReadParams",
       "grant": "conversation.write",
+      "right": "projects.change",
       "lane": "requests",
       "result": "ChannelFolderReadResult"
     },
     "channel.icon": {
       "params": "ChannelIconParams",
       "grant": "conversation.write",
+      "right": "projects.read",
       "lane": "requests",
       "result": "ChannelIconResult"
     },
@@ -1823,24 +1832,28 @@
     "changes.read": {
       "params": "ChangesReadParams",
       "grant": "conversation.write",
+      "right": "projects.read",
       "lane": "changeReads",
       "result": "ChangesReadResult"
     },
     "changes.file": {
       "params": "ChangesFileParams",
       "grant": "conversation.write",
+      "right": "projects.read",
       "lane": "changeReads",
       "result": "ChangesFileResult"
     },
     "changes.guide.read": {
       "params": "ChangesGuideReadParams",
       "grant": "conversation.write",
+      "right": "projects.read",
       "lane": "changeReads",
       "result": "ChangesGuideReadResult"
     },
     "changes.guide.set": {
       "params": "ChangesGuideSetParams",
       "grant": "conversation.write",
+      "right": "projects.change",
       "lane": "changeReads",
       "result": "ChangesGuideSetResult"
     },

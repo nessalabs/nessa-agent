@@ -22,6 +22,10 @@ export type GatewayAsk =
   | "usage.change.everywhere"
   | "agents.read"
   | "agents.change.everywhere"
+  | "projects.read"
+  | "projects.change"
+  | "projects.read.everywhere"
+  | "projects.change.everywhere"
 
 export type ComputerAsk = "localCode" | "notifications" | "tray"
 
@@ -85,6 +89,24 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     group: "Nessa’s window",
     critical: false,
   },
+  "projects.read": {
+    label: "See its project’s rules and what changed in its files",
+    group: "Its project",
+    critical: false,
+  },
+  "projects.change": {
+    label: "Change its project’s settings and read all its files",
+    group: "Its project",
+    critical: false,
+  },
+  "projects.read.everywhere": everywhere(
+    "See all your projects",
+    "It can see their folders, instructions and rules, and what changed in their files",
+  ),
+  "projects.change.everywhere": everywhere(
+    "Change all your projects",
+    "It can make a project in any folder on this computer, read every file in your projects, change their settings, and write instructions that agents follow as yours",
+  ),
   "agents.read": {
     label: "See your agents, their models and setup",
     group: "Your agents",
@@ -207,6 +229,15 @@ export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {
   "usage.change.everywhere": ["usage.read.everywhere", "usage.change.everywhere"],
   "agents.read": ["agents.read"],
   "agents.change.everywhere": ["agents.read", "agents.change.everywhere"],
+  "projects.read": ["projects.read"],
+  "projects.change": ["projects.read", "projects.change"],
+  "projects.read.everywhere": ["projects.read", "projects.read.everywhere"],
+  "projects.change.everywhere": [
+    "projects.read",
+    "projects.change",
+    "projects.read.everywhere",
+    "projects.change.everywhere",
+  ],
 }
 
 function given(name: AskName): readonly AskName[] {
