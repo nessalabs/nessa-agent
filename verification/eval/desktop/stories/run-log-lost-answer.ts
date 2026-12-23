@@ -1,0 +1,109 @@
+import assert from "node:assert/strict"
+import { readFileSync, statSync } from "node:fs"
+import { join } from "node:path"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { startPagesCloud } from "../pages-cloud.ts"
+import { signInToPages } from "../pages/share-box.ts"
+import { createChatInWindow } from "../pages/workspace.ts"
+import { end, publish, publishPage, say, writeFile } from "../steps/artifacts.ts"
+import { askToPublish } from "../steps/pages.ts"
+
+const PAGE = "<!doctype html><title>Surprise party</title><p>Hide at six</p>\n"
+const PRIVATE = ["Surprise party", "Hide at", "party.html", "put it online", "http"]
+
+type Line = {
+  readonly run: string
+  readonly event: string
+  readonly part?: string
+  readonly step?: string
+  readonly before?: readonly (readonly [number, string])[]
+}
+
+export default story(
+  {
+    rule: "DEVRUN-001",
+    scenario: "a-lost-answer-is-found-by-its-id",
+    needs: ["world.local", "world.window.chromium", "agent.mock"],
+    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
+  },
+  async ({ world, people, abort }) => {
+    const cloud = await startPagesCloud(() => world.clock.wallNow())
+    try {
+      await world.server.restart({
+        env: { NESSA_CLOUD_APP: cloud.writeConfig(world.server.directory) },
+      })
+      const owner = await people.owner.client()
+      await signInToPages(owner, abort)
+      const client = await people.owner.app()
+      const agent = world.agent("codex")
+      const { page } = await people.owner.window("chromium")
+      const chat = await createChatInWindow(
+        page,
+        client,
+        agent,
+        "open chat for a party page",
+        "ready to publish",
+        abort,
+      )
+      await agent.queueTurn({
+        steps: [
+          writeFile("party.html", PAGE),
+          publish("party.html", undefined, { save: "kept" }),
+          publishPage(
+            "${kept.artifactId}",
+            { access: "public", name: "party" },
+            { save: "page", keepErrors: true },
+          ),
+          say("Tried"),
+          end,
+        ],
+      })
+      cloud.loseNextSwitchAnswer()
+      await askToPublish({
+        cloud,
+        client,
+        page,
+        chat,
+        text: "put it online",
+        answer: "allow",
+        abort,
+      })
+
+      const [lost] = cloud.runsThatLostAnAnswer
+      assert.match(String(lost), /^[0-9A-HJKMNP-TV-Z]{12}$/)
+      const path = join(world.server.namespace, "logs", "runs.log")
+      const lines = await waitFor(
+        () =>
+          readFileSync(path, "utf8")
+            .trimEnd()
+            .split("\n")
+            .map((line) => JSON.parse(line) as Line)
+            .filter(({ run }) => run === lost),
+        (found) => found.some(({ event }) => event === "page.changed"),
+        abort,
+        "the page's change to be in the records",
+      )
+      assert.deepEqual(
+        lines.map(({ event }) => event),
+        [
+          "page.person_asked",
+          "page.person_answered",
+          "page.change_requested",
+          "failed",
+          "page.changed",
+        ],
+      )
+      const failed = lines.find(({ event }) => event === "failed")
+      assert.equal(failed?.part, "nessa-pages")
+      assert.equal(failed?.step, "POST /pages/*/switch")
+      const before = failed?.before?.map(([, step]) => step) ?? []
+      assert.ok(before.includes("nessa-pages POST /pages"), before.join())
+
+      const kept = readFileSync(path, "utf8")
+      for (const secret of PRIVATE) assert.ok(!kept.includes(secret), secret)
+      assert.equal(statSync(path).mode & 0o777, 0o600)
+    } finally {
+      await cloud.close()
+    }
+  },
+)

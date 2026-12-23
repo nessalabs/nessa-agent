@@ -173,7 +173,7 @@ impl Sink for OtelSink {
         match shape {
             Shape::SpanStart { .. } | Shape::SpanEnd { .. } | Shape::Span { .. } => true,
             Shape::Point { within } => within.is_some(),
-            Shape::Measure { .. } => false,
+            Shape::Measure { .. } | Shape::Raised { .. } | Shape::Failed { .. } => false,
         }
     }
 
@@ -235,7 +235,10 @@ impl Sink for OtelSink {
                     }
                 }
             }
-            Shape::Point { within: None } | Shape::Measure { .. } => {}
+            Shape::Point { within: None }
+            | Shape::Measure { .. }
+            | Shape::Raised { .. }
+            | Shape::Failed { .. } => {}
         }
     }
 

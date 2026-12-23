@@ -3,10 +3,13 @@
 //!
 //! ```text
 //! config.json "telemetry": { "otel": { "enabled": true, "endpoint"? } }
-//!        │ absent, or enabled false: Telemetry::off(), no thread, no queue
+//!        │ absent, or enabled false: nothing leaves this computer
 //!        ▼
-//! start ──▶ Telemetry ── conversation service (turn submitted, decisions)
-//!                    └── each agent's ObservedExecutionAudit (admitted … ended)
+//! start ──▶ Telemetry ──▶ logs/runs.log: what runs raise, always, on this computer
+//!               ▲
+//!               ├── every run of this process ([`Runs::serve_process`])
+//!               └── conversation service (turn submitted, decisions)
+//!               └── each agent's ObservedExecutionAudit (admitted … ended)
 //! process exit ──▶ flush_at_exit: what is queued is sent, bounded
 //! ```
 //!
@@ -14,9 +17,10 @@
 //! `endpoint`, the exporter reads the standard `OTEL_EXPORTER_OTLP_*`
 //! variables; those variables alone turn nothing on.
 use crate::core::RunError;
-use nessa_telemetry::{OtelSettings, OtelSink, Sink, Telemetry, DEFAULT_CAPACITY};
+use nessa_local_storage::create_directory;
+use nessa_telemetry::{OtelSettings, OtelSink, RunLog, Runs, Sink, Telemetry, DEFAULT_CAPACITY};
 use serde::Deserialize;
-use std::{sync::OnceLock, time::Duration};
+use std::{path::Path, sync::OnceLock, time::Duration};
 
 /// The `telemetry` section of `config.json`. Absent is off.
 #[derive(Default, Debug, Deserialize)]
@@ -70,18 +74,28 @@ const SERVICE: &str = "nessa-gateway";
 /// place with `execve`, which starts a new process, so once is per run.
 static STARTED: OnceLock<Telemetry> = OnceLock::new();
 
-/// The process's telemetry, started from `config` the first time. A sink
-/// that cannot start is said once and left out: the gateway runs the same
-/// without it.
+/// The file in the logs folder that keeps what runs raise.
+pub(super) const RUN_LOG: &str = "runs.log";
+
+/// The process's telemetry, started from `config` the first time, with the
+/// run log in `logs`. A sink that cannot start is said once and left out: the
+/// gateway runs the same without it.
 ///
 /// # Errors
 /// The section is malformed ([`TelemetryConfig::otel`]).
-pub(super) fn start(config: &TelemetryConfig) -> Result<Telemetry, RunError> {
+pub(super) fn start(config: &TelemetryConfig, logs: &Path) -> Result<Telemetry, RunError> {
     let otel = config.otel()?;
-    if let Some(started) = STARTED.get() {
-        return Ok(started.clone());
-    }
+    let telemetry = STARTED.get_or_init(|| telling(otel, logs)).clone();
+    Runs::new(telemetry.clone()).serve_process();
+    Ok(telemetry)
+}
+
+fn telling(otel: Option<OtelSettings>, logs: &Path) -> Telemetry {
     let mut sinks: Vec<Box<dyn Sink>> = Vec::new();
+    match create_directory(logs).and_then(|()| RunLog::open(logs.join(RUN_LOG))) {
+        Ok(log) => sinks.push(Box::new(log)),
+        Err(error) => tracing::warn!(%error, "what runs raise is not kept this run"),
+    }
     if let Some(settings) = otel {
         match OtelSink::new(&settings) {
             Ok(sink) => sinks.push(Box::new(sink)),
@@ -92,10 +106,10 @@ pub(super) fn start(config: &TelemetryConfig) -> Result<Telemetry, RunError> {
         tracing::warn!(%error, "telemetry is off this run: its worker could not start");
         Telemetry::off()
     });
-    if telemetry.is_on() {
+    if telemetry.keeps_spans() {
         tracing::info!("telemetry is on: OpenTelemetry spans are exported");
     }
-    Ok(STARTED.get_or_init(|| telemetry).clone())
+    telemetry
 }
 
 /// Send what telemetry still holds before the process exits, waiting at
@@ -142,6 +156,23 @@ mod tests {
                 .unwrap()
                 .unwrap();
         assert_eq!(named.endpoint.as_deref(), Some("https://c:4318/v1/traces"));
+    }
+
+    #[test]
+    fn spec_devrun_007_what_runs_raise_is_kept_here_with_nothing_turned_on() {
+        let home = tempfile::tempdir().unwrap();
+        let logs = home.path().join("logs");
+        let telemetry = telling(None, &logs);
+        assert!(!telemetry.keeps_spans());
+        let failure = nessa_telemetry::Failure::new("vault", "open", "locked");
+        let by = nessa_telemetry::StartedBy::Work("background");
+        nessa_telemetry::Runs::new(telemetry.clone())
+            .begin(None, by)
+            .raise_failed(failure, None);
+        assert!(telemetry.flush(Duration::from_secs(10)));
+        let kept = std::fs::read_to_string(logs.join(RUN_LOG)).unwrap();
+        assert!(kept.contains(r#""by":"background""#), "{kept}");
+        assert!(kept.contains(r#""part":"vault""#), "{kept}");
     }
 
     #[test]

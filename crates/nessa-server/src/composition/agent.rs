@@ -1938,7 +1938,7 @@ pub(super) mod build {
         // telemetry off the store keeps them for views only. A store that
         // captures content is never forwarded: a captured tool title can be
         // built from the model's arguments, and it names the span.
-        if dependencies.telemetry.is_on() {
+        if dependencies.telemetry.keeps_spans() {
             if let Some(traces) = provider
                 .traces()
                 .filter(|traces| !traces.capture().enabled())

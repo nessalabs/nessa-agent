@@ -8,12 +8,19 @@
 //! for the line that matters. Colour is for a terminal, so it is asked for only
 //! when stderr is one.
 //!
+//! An error line and a panic are also failures of the run they happen in: where
+//! in the program is told to `nessa_telemetry`, never the line's words
+//! (`an_error_line_fails_its_run_and_tells_no_words`).
+//!
 //! Telemetry (turn and decision spans) is not logging: it is told as
 //! `nessa_telemetry` events, sent only where the runtime configuration's
 //! `telemetry` section turns a sink on.
+use nessa_telemetry::{Failure, Run};
 use std::io::IsTerminal;
+use tracing::Level;
+use tracing_subscriber::filter::LevelFilter;
 use tracing_subscriber::fmt::MakeWriter;
-use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::layer::{Context, SubscriberExt};
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::{EnvFilter, Layer, Registry};
 
@@ -41,7 +48,39 @@ pub const DEFAULT_FILTER: &str = concat!(
 
 /// Install the process-global tracing subscriber. Call once at startup, before any log line.
 pub fn init() {
-    subscriber(std::io::stderr, std::io::stderr().is_terminal(), filter()).init();
+    subscriber(std::io::stderr, std::io::stderr().is_terminal(), filter())
+        .with(fails_its_run())
+        .init();
+    let shown = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        shown(panic);
+        if let Some(place) = panic.location() {
+            let failure = Failure::in_program("panicked", place.file(), place.line());
+            Run::here().raise_failed(failure, None);
+        }
+    }));
+}
+
+/// Only error lines reach it, so the lines nobody reads stay switched off
+/// (`error_lines_alone_reach_the_run`).
+fn fails_its_run<S>() -> impl Layer<S>
+where
+    S: tracing::Subscriber + for<'span> tracing_subscriber::registry::LookupSpan<'span>,
+{
+    FailsItsRun.with_filter(LevelFilter::ERROR)
+}
+
+/// Tells each error line of a Nessa crate as a failure of its run.
+struct FailsItsRun;
+
+impl<S: tracing::Subscriber> Layer<S> for FailsItsRun {
+    fn on_event(&self, event: &tracing::Event<'_>, _: Context<'_, S>) {
+        let line = event.metadata();
+        if *line.level() == Level::ERROR && line.target().starts_with("nessa_") {
+            let failure = Failure::in_program("logged", line.target(), line.line().unwrap_or(0));
+            Run::here().raise_failed(failure, None);
+        }
+    }
 }
 
 /// What is logged when the environment names nothing.
@@ -203,6 +242,57 @@ mod tests {
         );
         assert!(log.contains("error.raw_os_code=5"), "{log}");
     }
+
+    #[test]
+    fn spec_devrun_004_an_error_line_fails_its_run_and_tells_no_words() {
+        #[derive(Clone, Default)]
+        struct Kept(Arc<Mutex<Vec<nessa_telemetry::Event>>>);
+        impl nessa_telemetry::Sink for Kept {
+            fn emit(&self, event: &nessa_telemetry::Event) {
+                self.0.lock().expect("kept").push(event.clone());
+            }
+        }
+        let kept = Kept::default();
+        let telemetry = nessa_telemetry::Telemetry::new(vec![Box::new(kept.clone())], 8)
+            .expect("a worker thread");
+        let run = nessa_telemetry::Runs::new(telemetry.clone())
+            .begin(None, nessa_telemetry::StartedBy::Work("sync"));
+        let work = run.carry(async {
+            tracing::error!(target: "nessa_docs::store", detail = "my diary", "a doc failed");
+            tracing::warn!(target: "nessa_docs::store", "a doc is late");
+            tracing::error!(target: "hyper::proto", "not ours");
+        });
+        tracing::subscriber::with_default(Registry::default().with(fails_its_run()), || {
+            tokio::runtime::Builder::new_current_thread()
+                .build()
+                .expect("a runtime")
+                .block_on(work);
+        });
+        assert!(telemetry.flush(std::time::Duration::from_secs(10)));
+        let kept = kept.0.lock().expect("kept");
+        let [event] = kept.as_slice() else {
+            panic!("{kept:?}");
+        };
+        let nessa_telemetry::Shape::Failed { failure, .. } = event.shape() else {
+            panic!("{event:?}");
+        };
+        assert_eq!(failure.part(), "program");
+        assert!(failure.step().starts_with("nessa_docs::store:"));
+        assert!(!format!("{event:?}").contains("diary"));
+    }
+
+    #[test]
+    fn error_lines_alone_reach_the_run() {
+        let filter = EnvFilter::new("nessa_docs=info");
+        let logged = subscriber(std::io::sink, false, filter).with(fails_its_run());
+        tracing::subscriber::with_default(logged, || {
+            assert!(tracing::enabled!(target: "nessa_docs", Level::INFO));
+            assert!(tracing::enabled!(target: "hyper", Level::ERROR));
+            assert!(!tracing::enabled!(target: "nessa_docs", Level::TRACE));
+            assert!(!tracing::enabled!(target: "hyper", Level::WARN));
+        });
+    }
+
     #[test]
     fn default_filter_includes_timings_without_enabling_other_sdk_info() {
         let captured = Captured::default();

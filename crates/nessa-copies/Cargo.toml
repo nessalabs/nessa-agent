@@ -12,6 +12,7 @@ nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
 nessa-copies-core = { path = "../nessa-copies-core" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-sync = { workspace = true, features = ["publishing"] }
+nessa-telemetry = { path = "../nessa-telemetry", features = ["http"] }
 nessa-timer = { path = "../nessa-timer" }
 async-trait = "0.1"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "stream", "json"] }

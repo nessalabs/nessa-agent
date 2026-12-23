@@ -13,6 +13,7 @@ use nessa_protocol::product::generated::{
     AccountKeyState, AccountKeyStatus, ProductMethod, ProductParams, MAX_RUNTIME_REQUEST_ID_BYTES,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_telemetry::Run;
 use zeroize::Zeroizing;
 
 use super::{
@@ -125,8 +126,9 @@ async fn its_person(
         let principal = by.principal_id.clone();
         let keeper = routes.keeper.clone();
         let cause = known.as_ref().map_or("forbidden", AccountKeyProblem::cause);
-        let recording =
-            tokio::spawn(async move { keeper.records_refusal(by, of, change, cause).await });
+        let recording = tokio::spawn(
+            Run::here().carry(async move { keeper.records_refusal(by, of, change, cause).await }),
+        );
         if !matches!(recording.await, Ok(Ok(()))) {
             tracing::warn!(principal, "account key: a refusal was not recorded");
         }
@@ -142,8 +144,9 @@ async fn makes(
     change: Change,
 ) -> Result<StatusView, AccountKeyErrorCode> {
     let keeper = routes.keeper.clone();
-    let changing =
-        tokio::spawn(async move { keeper.change(caller, admitted, &request, change).await });
+    let changing = tokio::spawn(
+        Run::here().carry(async move { keeper.change(caller, admitted, &request, change).await }),
+    );
     let changed = changing
         .await
         .map_err(|_| AccountKeyErrorCode::AccountKeyStorageUnavailable)?;

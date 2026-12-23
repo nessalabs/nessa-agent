@@ -5,11 +5,15 @@ use async_trait::async_trait;
 use base64::Engine as _;
 use futures_util::{SinkExt, StreamExt};
 use nessa_auth::application::ports::Clock;
+use nessa_telemetry::{send_to, OutsideCall, ServiceAnswer, RUN_HEADER};
 use ring::digest::{digest, SHA256};
 use serde::{Deserialize, Serialize};
 use tokio::net::TcpStream;
 use tokio_tungstenite::{
-    tungstenite::{client::IntoClientRequest, protocol::WebSocketConfig, Message as WsMessage},
+    tungstenite::{
+        client::IntoClientRequest, http::HeaderValue, protocol::WebSocketConfig, Error as WsError,
+        Message as WsMessage,
+    },
     MaybeTlsStream, WebSocketStream,
 };
 use url::Url;
@@ -26,6 +30,7 @@ use crate::nessa_cloud::webhooks::application::{
 };
 use crate::nessa_cloud::webhooks::domain::{HookId, QuotaSummary};
 
+const SERVICE: &str = "hooks";
 const REQUEST_AUTH_CONTEXT: &[u8] = b"nessa-hooks-req-v1\0";
 const WS_CHALLENGE_CONTEXT: &[u8] = b"nessa-hooks-ws-v1\0";
 const MAX_CONTROL_RESPONSE_BYTES: usize = 32 * 1024;
@@ -173,7 +178,7 @@ fn classify_control_refusal(status: u16, code: Option<&str>, error: &str) -> Con
     ControlPlaneError::UpstreamUnavailable
 }
 
-async fn bounded_response_bytes(response: reqwest::Response) -> Result<Vec<u8>, ControlPlaneError> {
+async fn bounded_response_bytes(response: ServiceAnswer) -> Result<Vec<u8>, ControlPlaneError> {
     bounded_body(response, MAX_CONTROL_RESPONSE_BYTES)
         .await
         .map_err(|unread| match unread {
@@ -220,8 +225,7 @@ impl HooksControlClient for SignedHooksHttpClient {
         for (k, v) in headers {
             req = req.header(k, v);
         }
-        let resp = req
-            .send()
+        let resp = send_to(SERVICE, req)
             .await
             .map_err(|_| ControlPlaneError::UpstreamUnavailable)?;
         let status = resp.status();
@@ -262,8 +266,7 @@ impl HooksControlClient for SignedHooksHttpClient {
         for (k, v) in headers {
             req = req.header(k, v);
         }
-        let resp = req
-            .send()
+        let resp = send_to(SERVICE, req)
             .await
             .map_err(|_| ControlPlaneError::UpstreamUnavailable)?;
         let status = resp.status().as_u16();
@@ -287,8 +290,7 @@ impl HooksControlClient for SignedHooksHttpClient {
         for (k, v) in headers {
             req = req.header(k, v);
         }
-        let resp = req
-            .send()
+        let resp = send_to(SERVICE, req)
             .await
             .map_err(|_| ControlPlaneError::UpstreamUnavailable)?;
         let status = resp.status().as_u16();
@@ -381,10 +383,13 @@ impl HooksStreamConnector for BinaryWsStreamConnector {
             .set_scheme(ws_scheme)
             .map_err(|_| StreamError::Protocol)?;
 
-        let request = ws_url
+        let mut request = ws_url
             .as_str()
             .into_client_request()
             .map_err(|_| StreamError::Protocol)?;
+        let call = OutsideCall::begin(SERVICE, "GET", &["inbox", "stream"]);
+        let run_id = HeaderValue::from_str(&call.run_id()).map_err(|_| StreamError::Protocol)?;
+        request.headers_mut().insert(RUN_HEADER, run_id);
         let limits = WebSocketConfig::default()
             .max_message_size(Some(MAX_WS_FRAME_BYTES))
             .max_frame_size(Some(MAX_WS_FRAME_BYTES));
@@ -394,14 +399,24 @@ impl HooksStreamConnector for BinaryWsStreamConnector {
             tokio_tungstenite::connect_async_with_config(request, Some(limits), false),
         )
         .await
+        .inspect_err(|_| call.failed("too_slow"))
         .map_err(|_| StreamError::Offline)?
+        .inspect_err(|problem| match problem {
+            WsError::Http(answer) => call.answered(answer.status().as_u16()),
+            _ => call.failed("not_reached"),
+        })
         .map_err(|_| StreamError::Offline)?;
 
         let challenge_msg = nessa_timer::clock::timeout(Duration::from_secs(10), socket.next())
             .await
+            .inspect_err(|_| call.failed("too_slow"))
             .map_err(|_| StreamError::Offline)?
-            .ok_or(StreamError::Offline)?
-            .map_err(|_| StreamError::Offline)?;
+            .and_then(Result::ok)
+            .ok_or_else(|| {
+                call.failed("cut_off");
+                StreamError::Offline
+            })?;
+        call.waits(false);
 
         let WsMessage::Binary(challenge_bytes) = challenge_msg else {
             return Err(StreamError::Protocol);

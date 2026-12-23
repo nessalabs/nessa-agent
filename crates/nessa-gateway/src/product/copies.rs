@@ -19,6 +19,7 @@ use nessa_protocol::product::generated::{
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
+use nessa_telemetry::Run;
 use serde::Serialize;
 
 use super::{
@@ -218,9 +219,9 @@ async fn records_refusal(
         }
     };
     let copies = keeper.copies.clone();
-    let recording = tokio::spawn(async move {
+    let recording = tokio::spawn(Run::here().carry(async move {
         copies.refused(by, account, artifact, asked, cause).await;
-    });
+    }));
     if recording.await.is_err() {
         tracing::warn!("cloud copies: a refusal was not recorded");
     }
@@ -233,14 +234,14 @@ async fn makes(
     change: Change,
 ) -> Result<Status, CopiesErrorCode> {
     let copies = keeper.copies.clone();
-    let changing = tokio::spawn(async move {
+    let changing = tokio::spawn(Run::here().carry(async move {
         match change {
             Change::Turn { on } => copies.set(by, &request, on).await,
             Change::Include { artifact, copy } => {
                 copies.set_artifact(by, &request, &artifact, copy).await
             }
         }
-    });
+    }));
     let changed = changing
         .await
         .map_err(|_| CopiesErrorCode::CopiesStorageUnavailable)?;

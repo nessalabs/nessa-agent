@@ -1,3 +1,4 @@
+use nessa_telemetry::ServiceAnswer;
 use std::time::Duration;
 
 pub(crate) const SERVICE_ANSWERS_WITHIN: Duration = Duration::from_secs(15);
@@ -21,7 +22,7 @@ pub(crate) enum UnreadBody {
 }
 
 pub(crate) async fn bounded_body(
-    mut response: reqwest::Response,
+    mut response: ServiceAnswer,
     most: usize,
 ) -> Result<Vec<u8>, UnreadBody> {
     let mut bytes = Vec::new();

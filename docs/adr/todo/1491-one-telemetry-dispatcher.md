@@ -45,7 +45,9 @@ opens the span, and `ObservedExecutionAudit` wraps each agent's durable
 execution audit and emits only after a record is written. Where a turn came
 from is an audit record of its own (`turn-origins`), written before admission
 and refusing the send when it cannot be written. `config.json`'s `telemetry`
-section turns sinks on; absent, nothing runs and nothing leaves the process.
+section turns on the sinks that send anything away; absent, nothing leaves the
+computer. One sink is always on: the run log, a bounded file beside
+`gateway.log` that keeps failures and domain facts, never spans.
 
 ## Alternatives considered
 
@@ -91,7 +93,7 @@ gateways (one file per attempt, like file-link evidence).
 
 | Situation | Outcome |
 | --- | --- |
-| No `telemetry` section, or `otel.enabled` false | `Telemetry::off()`: no thread, no queue, every emit returns at once. Origin audit records are still written. |
+| No `telemetry` section, or `otel.enabled` false | Spans have no sink, so none is built and nothing leaves this computer. What [runs](../../../design/features/gateway/runs.md) raise is kept in `logs/runs.log`. Origin audit records are still written. |
 | `otel.enabled` true, collector reachable | Turn spans (`nessa.turn`) and decision spans (`decision`) are exported over OTLP/HTTP with service `nessa-gateway`. |
 | `otel.enabled` true, endpoint not an http(s) URL | `config.json` is refused at startup (`RuntimeConfig`), like any other malformed section. |
 | `otel.enabled` true, exporter cannot start or collector down | Logged once; the gateway runs the same. Spans are lost, never retried into the audit. |

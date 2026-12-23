@@ -2805,7 +2805,13 @@ in this repository, and physical-device execution remains unverified.
 knows nothing about Nessa: `domain/event.rs` is the generic `Event` (name,
 time, attributes, shape), `application/telemetry.rs` the one `Telemetry`
 dispatcher and `application/sink.rs` the `Sink` port, and
-`infrastructure/otel.rs` (feature `otel`) the OTLP/HTTP sink. Nessa's names
+`infrastructure/otel.rs` (feature `otel`) the OTLP/HTTP sink.
+`application/run.rs` is one piece of work with an id, what it raises
+(`domain/fact.rs`, `domain/run.rs`) goes to the same dispatcher, and
+`infrastructure/run_log.rs` keeps it in `logs/runs.log` on this computer
+([every piece of work has a run](../design/features/gateway/runs.md)).
+`infrastructure/service_call.rs` (feature `http`) sends a call to our cloud
+with the run's id. Nessa's names
 for what is told live with what they describe: `nessa-conversation`'s
 `application/turn_telemetry.rs` (the `nessa.turn` span) and
 `application/service/decision_traces.rs` (the `decision` span), emitted by the

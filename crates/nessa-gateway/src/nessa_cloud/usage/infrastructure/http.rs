@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_cloud_contract::{AccountUsage, Refusal, Refused, READ_USAGE};
+use nessa_telemetry::send_to;
 use url::Url;
 
 use crate::nessa_cloud::domain::AccountToken;
@@ -33,11 +34,8 @@ impl HttpUsageService {
 #[async_trait]
 impl UsageService for HttpUsageService {
     async fn usage(&self, token: &AccountToken) -> Result<AccountUsage, UsageRefusal> {
-        let response = self
-            .http
-            .get(self.url.clone())
-            .bearer_auth(token.as_str())
-            .send()
+        let request = self.http.get(self.url.clone()).bearer_auth(token.as_str());
+        let response = send_to("nessa-cloud", request)
             .await
             .map_err(|_| UsageRefusal::Unavailable)?;
         let read = response.status() == reqwest::StatusCode::OK;
