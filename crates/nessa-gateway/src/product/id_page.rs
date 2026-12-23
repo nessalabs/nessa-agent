@@ -6,46 +6,14 @@ use serde_json::json;
 pub(super) fn page<T: Serialize>(
     request_id: &str,
     field: &str,
-    mut rows: Vec<(String, T)>,
+    rows: Vec<(String, T)>,
     after: Option<&str>,
     max_rows: usize,
 ) -> Result<(Vec<T>, Option<String>), &'static str> {
-    if let Some(after) = after {
-        rows.retain(|(key, _)| key.as_str() > after);
-    }
-    rows.sort_unstable_by(|left, right| left.0.cmp(&right.0));
-    let mut bytes = success(request_id, &json!({(field): []}))
-        .to_wire_text()
-        .map_err(|_| "internal_error")?
-        .len();
-    let mut page = Vec::new();
-    let mut last = None;
-    let mut rows = rows.into_iter().peekable();
-    while let Some((key, row)) = rows.next() {
-        let row_bytes = serde_json::to_vec(&row)
-            .map_err(|_| "internal_error")?
-            .len();
-        let next_bytes = if rows.peek().is_some() {
-            r#","next":"#.len()
-                + serde_json::to_vec(&key)
-                    .map_err(|_| "internal_error")?
-                    .len()
-        } else {
-            0
-        };
-        bytes += usize::from(!page.is_empty()) + row_bytes;
-        if bytes + next_bytes > MAX_PAYLOAD_BYTES as usize {
-            return last
-                .map(|key| (page, Some(key)))
-                .ok_or("response_too_large");
-        }
-        page.push(row);
-        if page.len() == max_rows && rows.peek().is_some() {
-            return Ok((page, Some(key)));
-        }
-        last = Some(key);
-    }
-    Ok((page, None))
+    let empty = success(request_id, &json!({(field): []})).to_wire_text();
+    let empty = empty.map_err(|_| "internal_error")?.len();
+    let room = (MAX_PAYLOAD_BYTES as usize).saturating_sub(empty);
+    nessa_gateway_frame::page(rows, after, max_rows, room).ok_or("response_too_large")
 }
 
 #[cfg(test)]
