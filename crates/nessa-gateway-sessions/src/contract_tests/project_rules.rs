@@ -4,8 +4,8 @@ use nessa_conversation::application::{
     StoredRuleSource,
 };
 use nessa_conversation_core::project_rules::RuleState;
+use nessa_product_values::shapes::ConversationErrorCode as Code;
 use nessa_product_values::Applied;
-use nessa_protocol::product_contract::generated::ConversationErrorCode as Code;
 
 use nessa_session_view::view::{AskAssumption, AssumptionBasis, OwnerAsk};
 

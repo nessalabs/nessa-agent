@@ -1,9 +1,9 @@
 use nessa_auth::application::credential_admin::CredentialAdminError;
-use nessa_gateway_frame::Refused;
-use nessa_product_values::ErrorCode;
-use nessa_protocol::product::methods::{
+use nessa_contract_people::methods::{
     CredentialIssueError, CredentialIssueWindowError, CredentialListError, CredentialRevokeError,
 };
+use nessa_gateway_frame::Refused;
+use nessa_product_values::ErrorCode;
 
 pub(super) trait FromCredentials: ErrorCode + Sized {
     const UNAVAILABLE: Self;

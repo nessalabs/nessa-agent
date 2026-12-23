@@ -1,18 +1,18 @@
-use nessa_conversation::mcp_apps_wire::remote_details;
-use nessa_conversation::mcp_servers::application::{
-    EditProblem, InspectFailure, McpServerSettingsError, ServerProblem,
+use nessa_contract_work::methods::{
+    McpServersAuthorizeError, McpServersInspectError, McpServersListError, McpServersRemoveError,
+    McpServersRevokeError, McpServersSaveError,
 };
-use nessa_gateway_frame::Refused;
-use nessa_product_values::ErrorCode;
-use nessa_protocol::product::generated::{
+use nessa_contract_work::shapes::{
     McpServerProblemCode, McpServersAuditUnavailableDetails, McpServersAuthorizationHeldDetails,
     McpServersInvalidDetails, McpServersRevisionConflictDetails,
     McpServersStorageUnavailableDetails,
 };
-use nessa_protocol::product::methods::{
-    McpServersAuthorizeError, McpServersInspectError, McpServersListError, McpServersRemoveError,
-    McpServersRevokeError, McpServersSaveError,
+use nessa_conversation::mcp_servers::application::{
+    EditProblem, InspectFailure, McpServerSettingsError, ServerProblem,
 };
+use nessa_gateway_frame::Refused;
+use nessa_product_codecs::mcp_apps::remote_details;
+use nessa_product_values::ErrorCode;
 use serde_json::Value;
 
 pub(super) trait FromSettings: ErrorCode + Sized {

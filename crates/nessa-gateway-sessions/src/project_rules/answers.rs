@@ -1,8 +1,8 @@
+use nessa_contract_sessions::shapes::{
+    ProjectRuleHistoryEntry, ProjectRuleProposal, ProjectRuleRecord, ProjectRuleSource,
+};
 use nessa_conversation::application::{
     ProjectRuleProposalView, StoredProjectRule, StoredRuleSource,
-};
-use nessa_protocol::product::generated::{
-    ProjectRuleHistoryEntry, ProjectRuleProposal, ProjectRuleRecord, ProjectRuleSource,
 };
 
 fn source(source: StoredRuleSource) -> ProjectRuleSource {

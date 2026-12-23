@@ -1,9 +1,9 @@
 use super::{context, discovery, octets, original, request, PhoneDtoError};
-use crate::product::generated::PhoneOriginal;
 use nessa_auth::domain::{
     pairing::{ConsentClass, DeviceKey, OwnerPhoneRequest, OwnerPhoneRequestId, OwnerPhoneSource},
     AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
 };
+use nessa_contract_machines::shapes::PhoneOriginal;
 use serde_json::{json, Value};
 use std::net::SocketAddr;
 

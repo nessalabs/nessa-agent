@@ -8,8 +8,8 @@ use nessa_conversation::application::{
     HelperSettingsChange, HelperSettingsFlags, HelperSettingsKey, StoredDecisionLogRow,
     StoredHelperQueue, StoredHelperSettings,
 };
+use nessa_product_values::shapes::ConversationErrorCode as Code;
 use nessa_product_values::Applied;
-use nessa_protocol::product_contract::generated::ConversationErrorCode as Code;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::{
     is_interaction_key, DecisionActor, OwnerAsk, OwnerDecision, OwnerDecisionOutcome, SettleKind,

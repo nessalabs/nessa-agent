@@ -1,9 +1,10 @@
 use async_trait::async_trait;
+use nessa_contract_sessions::methods::names;
 use nessa_conversation::application::{
     ConversationCaller, DecisionExplainOutcome, DecisionLogPageResult, DecisionOverview,
     DecisionsRead, HelperSettingsChange, StoredHelperQueue, StoredHelperSettings,
 };
-use nessa_protocol::product::generated::ProductMethod;
+use nessa_conversation::refused_command::ChatCommand;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::OwnerAsk;
 
@@ -18,14 +19,17 @@ impl ChatDecisions for ServiceDecisions {
         self.0
             .decisions(chat.chat, chat.acting)
             .await
-            .map_err(not_read(ProductMethod::ConversationDecisions))
+            .map_err(not_read(names::CONVERSATION_DECISIONS))
     }
 
     async fn pause_pick(&self, chat: Opened, ask: &str, paused: bool) -> Result<bool, Failed> {
         self.0
             .pause_auto_pick(chat.chat, chat.acting, ask, paused)
             .await
-            .map_err(not_changed(ProductMethod::ConversationPauseAutoPick))
+            .map_err(not_changed(
+                names::CONVERSATION_PAUSE_AUTO_PICK,
+                ChatCommand::Other,
+            ))
     }
 }
 
@@ -39,7 +43,7 @@ impl DecisionHistory for ServiceDecisions {
         self.0
             .decision_log(by, page.project, page.cursor, page.limit)
             .await
-            .map_err(not_read(ProductMethod::DecisionLog))
+            .map_err(not_read(names::DECISION_LOG))
     }
 
     async fn overview(
@@ -50,7 +54,7 @@ impl DecisionHistory for ServiceDecisions {
         self.0
             .decision_overview(by, project)
             .await
-            .map_err(not_read(ProductMethod::DecisionOverview))
+            .map_err(not_read(names::DECISION_OVERVIEW))
     }
 
     async fn explain(
@@ -61,7 +65,7 @@ impl DecisionHistory for ServiceDecisions {
         self.0
             .explain_decision(by, why.chat, why.ask, why.reason)
             .await
-            .map_err(not_changed(ProductMethod::DecisionExplain))
+            .map_err(not_changed(names::DECISION_EXPLAIN, ChatCommand::Other))
     }
 }
 
@@ -75,7 +79,7 @@ impl DecisionHelper for ServiceDecisions {
         self.0
             .helper_settings(by, project)
             .await
-            .map_err(not_read(ProductMethod::DecisionHelperSettings))
+            .map_err(not_read(names::DECISION_HELPER_SETTINGS))
     }
 
     async fn set(
@@ -88,7 +92,7 @@ impl DecisionHelper for ServiceDecisions {
         self.0
             .set_helper_settings(by, project, change, base_rev)
             .await
-            .map_err(not_changed(ProductMethod::DecisionSetHelper))
+            .map_err(not_changed(names::DECISION_SET_HELPER, ChatCommand::Other))
     }
 
     async fn queue(
@@ -99,7 +103,7 @@ impl DecisionHelper for ServiceDecisions {
         self.0
             .helper_queue(by, project)
             .await
-            .map_err(not_read(ProductMethod::DecisionHelperQueue))
+            .map_err(not_read(names::DECISION_HELPER_QUEUE))
     }
 
     async fn show_anyway(
@@ -111,13 +115,16 @@ impl DecisionHelper for ServiceDecisions {
         self.0
             .show_decision_anyway(by, chat, ask)
             .await
-            .map_err(not_changed(ProductMethod::DecisionShowAnyway))
+            .map_err(not_changed(
+                names::DECISION_SHOW_ANYWAY,
+                ChatCommand::ShowAnyway,
+            ))
     }
 
     async fn forget_note(&self, by: ConversationCaller, note: String) -> Result<bool, Failed> {
         self.0
             .forget_helper_note(by, note)
             .await
-            .map_err(not_changed(ProductMethod::DecisionForgetNote))
+            .map_err(not_changed(names::DECISION_FORGET_NOTE, ChatCommand::Other))
     }
 }

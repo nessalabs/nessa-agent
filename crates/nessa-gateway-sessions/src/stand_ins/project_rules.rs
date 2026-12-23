@@ -9,8 +9,8 @@ use nessa_conversation::application::{
 use nessa_conversation_core::project_rules::{
     next_rule_transition, RuleMutationKind, RuleState, RuleTransition, RuleWriteError,
 };
+use nessa_product_values::shapes::ConversationErrorCode as Code;
 use nessa_product_values::Applied;
-use nessa_protocol::product_contract::generated::ConversationErrorCode as Code;
 
 use super::decision_book::BookFault;
 use crate::failed::Failed;

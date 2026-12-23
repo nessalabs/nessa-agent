@@ -1,8 +1,8 @@
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
+use nessa_contract_sessions::shapes::{
     ProjectRuleHistoryEntry, ProjectRuleProposal, ProjectRuleRecord, ProjectRuleSource,
     ProjectRulesResult, RuleChangeResult,
 };
+use nessa_product_values::SharedRefusal;
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES};
 
 use super::{change, rules};

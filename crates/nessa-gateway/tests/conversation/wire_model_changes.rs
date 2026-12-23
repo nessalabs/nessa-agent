@@ -18,12 +18,12 @@ use nessa_auth::application::ports::{
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId, ResourceId};
+use nessa_contract_machines::shapes::AgentsListResult;
 use nessa_gateway_machines::agents_test_support::StubAgentProbe;
 use nessa_projection::{
     bound_view, question_entry, review_entry, Projection, MAX_LISTED_REVIEWS, MAX_VIEW_BYTES,
 };
 use nessa_protocol::clock::Clock as UptimeClock;
-use nessa_protocol::product::generated::AgentsListResult;
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::view::ConversationModelChangeEffect;
@@ -833,7 +833,7 @@ async fn spec_model_070_selection_changed_send_steer_set_model() {
         RequestedConversation, SubmissionMode,
     };
     use nessa_auth::domain::PrincipalId;
-    use nessa_protocol::product::generated::ConversationSetModelParams;
+    use nessa_contract_sessions::shapes::ConversationSetModelParams;
 
     let (service, provider, _, _, _) = mode_fixture();
     let chat = "11111111-1111-4111-8111-111111111111";

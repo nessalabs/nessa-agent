@@ -1,11 +1,10 @@
 use async_trait::async_trait;
-use nessa_conversation::application::{
-    AccessAction, EasyChoices, HelperSettingsChange, HelperSettingsKey,
+use nessa_contract_sessions::methods::{
+    ConversationDecisions, ConversationPauseAutoPick, DecisionExplain, DecisionForgetNote,
+    DecisionHelperQueue, DecisionHelperSettings, DecisionLog, DecisionOverview, DecisionSetHelper,
+    DecisionShowAnyway,
 };
-use nessa_conversation::asks_wire::told_ask;
-use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
+use nessa_contract_sessions::shapes::{
     ConversationDecisionsParams, ConversationDecisionsResult, ConversationPauseAutoPickParams,
     ConversationPauseAutoPickResult, DecisionExplainParams, DecisionExplainResult,
     DecisionForgetNoteParams, DecisionForgetNoteResult, DecisionHelperChange,
@@ -14,11 +13,13 @@ use nessa_protocol::product::generated::{
     DecisionOverviewResult, DecisionSetHelperParams, DecisionSetHelperResult,
     DecisionShowAnywayParams, DecisionShowAnywayResult,
 };
-use nessa_protocol::product::methods::{
-    ConversationDecisions, ConversationPauseAutoPick, DecisionExplain, DecisionForgetNote,
-    DecisionHelperQueue, DecisionHelperSettings, DecisionLog, DecisionOverview, DecisionSetHelper,
-    DecisionShowAnyway, UnlistedCode,
+use nessa_conversation::application::{
+    AccessAction, EasyChoices, HelperSettingsChange, HelperSettingsKey,
 };
+use nessa_conversation::asks_wire::told_ask;
+use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::SharedRefusal;
+use nessa_product_values::UnlistedCode;
 use nessa_session_view::domain::ConversationId;
 
 use super::{answers, fit, DecisionsArea, Explanation, LogPage};

@@ -1,5 +1,4 @@
 import { flatShape } from "./error-details.mjs"
-import { errorEnumsByMethod } from "./method-errors.mjs"
 import { rustTimeLimit } from "./time-limits.mjs"
 
 export function methodTypeName(method) {
@@ -9,32 +8,11 @@ export function methodTypeName(method) {
     .join("")
 }
 
-export function rustMethodTypes({
-  methods,
-  facts,
-  defs,
-  sharedEnums,
-  externalTypes,
-  errorTable,
-  errorDetails,
-}) {
-  const names = Object.keys(methods)
-  const enums = errorEnumsByMethod(names, defs, errorTable)
-  const listed = names.filter((method) => facts[method].errors !== undefined)
-  const unlisted = names.filter((method) => facts[method].errors === undefined)
-  const enumOf = (method) => {
-    if (enums[method].length > 1)
-      throw new Error(`${method} has codes of several enums, so list its errors`)
-    return enums[method][0] ?? null
-  }
-  const errors = Object.fromEntries(unlisted.map((method) => [method, enumOf(method)]))
-  const found = new Set(Object.values(errors))
-  const used = Object.keys(defs).filter((name) => found.has(name))
-  const path = (name) =>
-    Object.hasOwn(externalTypes, name) ? externalTypes[name] : `dto::${name}`
-  const errorPath = (name) => `${sharedEnums.has(name) ? "outcomes" : "dto"}::${name}`
+export function rustMethodTypes({ methods, facts, enums, errorDetails, path }) {
   const beside = (shape, error) =>
-    shape === undefined ? error : `WithDetails<${error}, dto::${shape}>`
+    shape === undefined ? error : `WithDetails<${error}, ${path(shape)}>`
+  const names = Object.keys(methods)
+  const listed = names.filter((method) => facts[method].errors !== undefined)
   let unions = ""
   const markers = names.map((method) => {
     const { params, result, lane, grant } = methods[method]
@@ -48,48 +26,41 @@ export function rustMethodTypes({
 pub enum ${answer} { ${result.map((option) => `${option}(${path(option)})`).join(",")} }
 `
     }
-    const error = errors[method]
+    if (!listed.includes(method) && enums[method].length > 1)
+      throw new Error(`${method} has codes of several enums, so list its errors`)
+    const [error] = enums[method]
     return `pub struct ${name};
 impl Method for ${name} {
-    const NAME: &'static str = ${JSON.stringify(method)};
+    const NAME: &'static str = names::${constantName(method)};
     const CHANGES: bool = ${facts[method].changes};
     const LANE: ProductLane = ProductLane::${methodTypeName(lane)};
     const GRANT: Option<&'static str> = ${grant === null ? "None" : `Some(${JSON.stringify(grant)})`};
     const ANSWERED_WITHIN: TimeLimit = ${rustTimeLimit(facts[method].answeredWithin)};
     type Params = ${params === null ? "NoParams" : path(params)};
     type Answer = ${answer};
-    type Error = ${beside(facts[method].anyErrorDetails, listed.includes(method) ? `${name}Error` : error === null ? "UnlistedCode" : errorPath(error))};
+    type Error = ${beside(facts[method].anyErrorDetails, listed.includes(method) ? `${name}Error` : error === undefined ? "UnlistedCode" : path(error))};
 }
 `
   })
-  return `#![allow(clippy::enum_variant_names)]
-use std::time::Duration;
-
-use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane, ReadBack, TimeLimit, WithDetails};
-use serde::Serialize;
-use serde_json::{json, Value};
-
-use super::generated as dto;
-use crate::product_contract::generated as outcomes;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct UnlistedCode(pub &'static str);
-impl ErrorCode for UnlistedCode {
-    fn code(&self) -> &'static str {
-        self.0
-    }
+  const errors = listed.map((method) =>
+    methodErrorType(
+      `${methodTypeName(method)}Error`,
+      facts[method].errors,
+      detailsOf(facts[method].errors, enums[method], errorDetails),
+      path,
+      enums[method].some((name) => READ_BACK.has(name)),
+    ),
+  )
+  return `pub mod names { ${names.map((method) => `pub const ${constantName(method)}: &str = ${JSON.stringify(method)};`).join("\n")}
+pub const ALL: &[&str] = &[${names.map(constantName).join(", ")}]; }
+${unions}${errors.join("\n")}${markers.join("")}`
 }
-${used.map((name) => `impl ErrorCode for ${errorPath(name)} { fn code(&self) -> &'static str { self.as_str() } }`).join("\n")}
-${unions}${listed
-    .map((method) =>
-      methodErrorType(
-        `${methodTypeName(method)}Error`,
-        facts[method].errors,
-        detailsOf(facts[method].errors, enums[method], errorDetails),
-        enums[method].some((name) => READ_BACK.has(name)),
-      ),
-    )
-    .join("\n")}${markers.join("")}`
+
+export function constantName(name) {
+  return name
+    .replaceAll(".", "_")
+    .replace(/[A-Z]/g, (letter) => `_${letter}`)
+    .toUpperCase()
 }
 
 const READ_BACK = new Set(["ConversationErrorCode"])
@@ -133,13 +104,13 @@ function detailsOf(codes, enums, details) {
   )
 }
 
-function methodErrorType(name, codes, details, readBack) {
+function methodErrorType(name, codes, details, path, readBack) {
   if (new Set(codes.map(variantName)).size !== codes.length)
     throw new Error(`Two codes of ${name} have the same Rust name`)
   const variant = (code) => {
     if (!details.has(code)) return variantName(code)
     const { shape, always } = details.get(code)
-    return `${variantName(code)}(${always ? `dto::${shape}` : `Option<dto::${shape}>`})`
+    return `${variantName(code)}(${always ? path(shape) : `Option<${path(shape)}>`})`
   }
   const arms = codes.map(
     (code) =>

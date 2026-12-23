@@ -2,8 +2,8 @@ use async_trait::async_trait;
 use nessa_conversation::application::{
     ConversationCaller, EasyChoices, HelperSettingsChange, HelperSettingsKey,
 };
+use nessa_product_values::shapes::ConversationErrorCode as Code;
 use nessa_product_values::Applied;
-use nessa_protocol::product_contract::generated::ConversationErrorCode as Code;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::{
     OwnerAsk, OwnerDecisionOutcome, MAX_AUTO_PICK_SECONDS, MIN_AUTO_PICK_SECONDS,

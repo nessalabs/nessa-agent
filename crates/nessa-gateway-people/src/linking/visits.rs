@@ -1,13 +1,13 @@
 use async_trait::async_trait;
 use nessa_auth::domain::pairing::DeviceKey;
+use nessa_contract_people::methods::{GuestDial, GuestHangUp, GuestKey};
+use nessa_contract_people::methods::{GuestDialError, GuestHangUpError, GuestKeyError};
+use nessa_contract_people::shapes::{
+    GuestDialParams, GuestDialResult, GuestHangUpParams, GuestKeyResult,
+};
 use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::shapes::EmptyResult;
 use nessa_product_values::NoParams;
-use nessa_protocol::product::generated::{
-    EmptyResult, GuestDialParams, GuestDialResult, GuestHangUpParams, GuestKeyResult,
-};
-use nessa_protocol::product::methods::{
-    GuestDial, GuestDialError, GuestHangUp, GuestHangUpError, GuestKey, GuestKeyError,
-};
 
 use super::refusals::not_dialed;
 use super::{well_formed, GuestVisits, LinkingArea, VisitRefusal};

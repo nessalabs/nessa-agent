@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
+use nessa_contract_sessions::methods::{ProjectRules, RuleChange};
 use nessa_gateway_frame::Refused;
 use nessa_gateway_sessions::stand_ins::{BookFault, KeptProjectRules};
 use nessa_gateway_sessions::{NoConversations, ProjectRulesArea};
+use nessa_product_values::shapes::ConversationErrorCode as Code;
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::methods::{ProjectRules, RuleChange};
-use nessa_protocol::product_contract::generated::ConversationErrorCode as Code;
 use serde_json::{json, Value};
 
 #[path = "support/calling.rs"]

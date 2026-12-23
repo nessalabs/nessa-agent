@@ -3,8 +3,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use nessa_conversation::application::{ConversationCaller, ConversationModelSelection};
+use nessa_product_values::shapes::ConversationErrorCode as Code;
 use nessa_product_values::Applied;
-use nessa_protocol::product_contract::generated::ConversationErrorCode as Code;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
 use nessa_session_view::view::{
     ConversationModelChangeEffect, ConversationReorderOutcome, ConversationSandboxView,

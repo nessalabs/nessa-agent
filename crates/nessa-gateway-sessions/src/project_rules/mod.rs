@@ -9,7 +9,6 @@ use nessa_conversation::application::{
     ConversationCaller, ProjectRulesRead, RuleChangeOutcome, RuleChangeRequest,
 };
 use nessa_gateway_frame::Routes;
-use nessa_protocol::product::methods;
 
 use crate::failed::Failed;
 
@@ -44,7 +43,7 @@ impl ProjectRulesArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<methods::ProjectRules, _>(&area)
-            .on::<methods::RuleChange, _>(&area)
+            .on::<nessa_contract_sessions::methods::ProjectRules, _>(&area)
+            .on::<nessa_contract_sessions::methods::RuleChange, _>(&area)
     }
 }

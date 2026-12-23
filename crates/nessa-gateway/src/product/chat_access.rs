@@ -1,6 +1,6 @@
 use nessa_agent_domain::agent_execution::executions::SharedInitiator;
 use nessa_gateway_frame::{AdmittedAs, Caller};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_session_view::domain::ConversationId;
 
 use super::acting::ActsAs;

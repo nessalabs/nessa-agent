@@ -7,10 +7,9 @@ mod upkeep;
 mod voice;
 
 use nessa_conversation::application::{error_code, refusal_causes, ConversationError};
-use nessa_conversation::refused_command::applied;
+use nessa_conversation::refused_command::{applied, ChatCommand};
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_product_values::Applied;
-use nessa_protocol::product::generated::ProductMethod;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
 
 pub use permission_rules::CatalogRules;
 pub use project_rules::ServiceProjectRules;
@@ -32,16 +31,19 @@ pub(crate) fn told(method: &'static str, error: &ConversationError) -> Conversat
     code
 }
 
-fn not_read(command: ProductMethod) -> impl FnOnce(ConversationError) -> Failed {
+fn not_read(method: &'static str) -> impl FnOnce(ConversationError) -> Failed {
     move |error| Failed {
-        code: told(command.as_str(), &error),
+        code: told(method, &error),
         applied: Applied::No,
     }
 }
 
-fn not_changed(command: ProductMethod) -> impl FnOnce(ConversationError) -> Failed {
+fn not_changed(
+    method: &'static str,
+    command: ChatCommand,
+) -> impl FnOnce(ConversationError) -> Failed {
     move |error| Failed {
-        code: told(command.as_str(), &error),
+        code: told(method, &error),
         applied: applied(command, &error),
     }
 }

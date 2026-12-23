@@ -1,14 +1,14 @@
-use nessa_conversation::application::{
-    self as app, DecisionLogEntry, HelperSettingsFlags, StoredDecisionLogRow, StoredHelperSettings,
-};
-use nessa_conversation::asks_wire::told_ask;
-use nessa_protocol::product::generated::{
+use nessa_contract_sessions::shapes::{
     DecisionAgentGuess, DecisionChangeNote, DecisionDayBucket, DecisionHelperAnswered,
     DecisionHelperFlags, DecisionHelperNote, DecisionHelperReturn, DecisionHelperSettingsState,
     DecisionLogRow, DecisionOverviewResult, DecisionOverviewTotals, DecisionProjectSummary,
     DecisionRecentActor, DecisionRecentRow, DecisionRuleQuestion, OwnerDecision,
     OwnerDecisionOutcome, OwnerDecisionState,
 };
+use nessa_conversation::application::{
+    self as app, DecisionLogEntry, HelperSettingsFlags, StoredDecisionLogRow, StoredHelperSettings,
+};
+use nessa_conversation::asks_wire::told_ask;
 use nessa_session_view::view;
 
 use crate::project_rules::answers::proposal;

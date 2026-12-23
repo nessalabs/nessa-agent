@@ -15,6 +15,7 @@ use crate::conversation::application::{
     RulePrincipal, SentFrom, SubmissionMode, SubmittedArtifact, SubmittedFile, SubmittedImage,
     SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts, UsageLimitPreferenceGrant,
 };
+use crate::product::method_list::ProductMethod;
 use base64::Engine as _;
 use nessa_agent_domain::agent_execution::executions::{Initiation, Initiator};
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
@@ -31,38 +32,50 @@ use nessa_agent_ports::agent_execution::{
 use nessa_auth::application::ports::AccessSnapshot;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
 use nessa_auth::domain::{GroupId, MembershipRole, OwnerRef, PrincipalId, Resource};
+use nessa_contract_desk::shapes::{
+    ConversationSetUsageLimitAutoContinueParams, ConversationSetUsageLimitAutoContinueResult,
+};
+use nessa_contract_sessions::shapes::{
+    ConversationMessageDelivery, ConversationMessageParams, ConversationMessageReceipt,
+    ConversationMessageRetiredReason, ConversationMessageState, ConversationMessageStatusParams,
+    ConversationMessageStatusResult,
+};
+use nessa_contract_sessions::{
+    limits::MAX_REVIEW_RANGE_BYTES,
+    shapes::{
+        ConversationAnswerParams, ConversationAnswerQuestionParams, ConversationCancelParams,
+        ConversationCommandOperation, ConversationCommandOutcome, ConversationCommandReceipt,
+        ConversationCommandStage, ConversationCreateParams, ConversationCreateResult,
+        ConversationForkParams, ConversationListParams, ConversationListResult,
+        ConversationObserveCursor, ConversationObserveParams, ConversationObserveResult,
+        ConversationPermissionAnswerErrorDetails, ConversationPermissionReviewParams,
+        ConversationPermissionReviewResult, ConversationPermissionSelectionState,
+        ConversationQuestionReviewParams, ConversationQuestionReviewResult,
+        ConversationReadAttachmentParams, ConversationReadEarlierParams, ConversationReadParams,
+        ConversationReadTranscriptParams, ConversationReceiptParams, ConversationReceiptResult,
+        ConversationSearchTranscriptParams, ConversationSelectionErrorDetails,
+        ConversationSelectionOutcome, ConversationSendParams, ConversationSetProfileParams,
+        ConversationStopParams, ConversationView as WireConversationView,
+    },
+};
+use nessa_contract_work::shapes::{
+    ArtifactCommentParams, ArtifactCommentsParams, ArtifactGetParams, ArtifactGetResult,
+    ArtifactRepliesParams, ArtifactReplyParams, ArtifactResolveParams, ArtifactReviseParams,
+    ArtifactVersionsParams, ArtifactVersionsResult, ArtifactWriteResult,
+};
 use nessa_conversation::asks_wire::told_ask;
 use nessa_gateway_frame::fit;
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
+use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::{
+    ApprovalMode as WireApprovalMode, ApprovalModeChoice, ConversationMutationResult,
+    ConversationPlanProgress, ConversationSummary,
+};
+use nessa_product_values::shapes::{
+    ArtifactActorKind, ConversationArtifact as WireArtifact, WorkOwner,
+};
 use nessa_projection::CommittedCursor;
-use nessa_protocol::product::generated::{
-    ApprovalMode as WireApprovalMode, ApprovalModeChoice, ConversationAnswerParams,
-    ConversationAnswerQuestionParams, ConversationCancelParams, ConversationCommandOperation,
-    ConversationCommandOutcome, ConversationCommandReceipt, ConversationCommandStage,
-    ConversationCreateParams, ConversationCreateResult, ConversationForkParams,
-    ConversationListParams, ConversationListResult, ConversationMutationResult,
-    ConversationObserveCursor, ConversationObserveParams, ConversationObserveResult,
-    ConversationPermissionAnswerErrorDetails, ConversationPermissionReviewParams,
-    ConversationPermissionReviewResult, ConversationPermissionSelectionState,
-    ConversationPlanProgress, ConversationQuestionReviewParams, ConversationQuestionReviewResult,
-    ConversationReadAttachmentParams, ConversationReadEarlierParams, ConversationReadParams,
-    ConversationReadTranscriptParams, ConversationReceiptParams, ConversationReceiptResult,
-    ConversationSearchTranscriptParams, ConversationSelectionErrorDetails,
-    ConversationSelectionOutcome, ConversationSendParams, ConversationSetProfileParams,
-    ConversationSetUsageLimitAutoContinueParams, ConversationSetUsageLimitAutoContinueResult,
-    ConversationStopParams, ConversationSummary, ConversationView as WireConversationView,
-    MAX_REVIEW_RANGE_BYTES,
-};
-use nessa_protocol::product::generated::{
-    ArtifactActorKind, ArtifactCommentParams, ArtifactCommentsParams, ArtifactGetParams,
-    ArtifactGetResult, ArtifactRepliesParams, ArtifactReplyParams, ArtifactResolveParams,
-    ArtifactReviseParams, ArtifactVersionsParams, ArtifactVersionsResult, ArtifactWriteResult,
-    ConversationArtifact as WireArtifact, ConversationMessageDelivery, ConversationMessageParams,
-    ConversationMessageReceipt, ConversationMessageRetiredReason, ConversationMessageState,
-    ConversationMessageStatusParams, ConversationMessageStatusResult, ProductMethod, WorkOwner,
-};
 use nessa_protocol::product::passive_read::decimal_u64;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame, MAX_PAYLOAD_BYTES};
 use nessa_session_view::domain::ConversationId;
@@ -286,7 +299,7 @@ async fn answer(
                 ))
             }
             "conversation.whoami" => {
-                let params = params!(nessa_protocol::product::generated::ConversationWhoamiParams);
+                let params = params!(nessa_contract_sessions::shapes::ConversationWhoamiParams);
                 let id = conversation_id(&params.conversation_id)?;
                 if let Err(code) = super::read_access::admit_conversation(state, session, &id).await
                 {
@@ -1396,7 +1409,7 @@ fn name_artifacts(
 /// `you` on the notes `reader` left; a note whose author `names` does not
 /// hold carries no name.
 fn name_notes(
-    notes: &mut [nessa_protocol::product::generated::ConversationNote],
+    notes: &mut [nessa_contract_sessions::shapes::ConversationNote],
     names: &std::collections::BTreeMap<PrincipalId, nessa_auth::domain::PersonName>,
     reader: &PrincipalId,
 ) {
@@ -1654,7 +1667,7 @@ fn approval_mode(mode: WireApprovalMode) -> ConversationApprovalMode {
     }
 }
 fn submitted_artifact(
-    artifact: Option<&nessa_protocol::product::generated::ConversationArtifactReference>,
+    artifact: Option<&nessa_contract_sessions::shapes::ConversationArtifactReference>,
 ) -> Option<SubmittedArtifact> {
     artifact.map(|artifact| SubmittedArtifact {
         artifact: artifact.artifact_id.clone(),
@@ -2073,7 +2086,7 @@ fn earlier_bounds(
 
 /// A point in a conversation's history, as a reader names it.
 fn point(
-    value: nessa_protocol::product::generated::ConversationPoint,
+    value: nessa_contract_sessions::shapes::ConversationPoint,
 ) -> Result<ConversationPoint, ConversationError> {
     let place = |value: u64| usize::try_from(value).map_err(|_| ConversationError::InvalidInput);
     Ok(ConversationPoint {
@@ -2414,12 +2427,12 @@ pub(super) fn wire_summary(
 /// The questions a row lists, on the wire only when there are some.
 fn wire_questions(
     questions: Vec<nessa_session_view::view::ConversationQuestionEntry>,
-) -> Option<Vec<nessa_protocol::product::generated::ConversationQuestionEntry>> {
+) -> Option<Vec<nessa_product_values::shapes::ConversationQuestionEntry>> {
     (!questions.is_empty()).then(|| {
         questions
             .into_iter()
             .map(
-                |entry| nessa_protocol::product::generated::ConversationQuestionEntry {
+                |entry| nessa_product_values::shapes::ConversationQuestionEntry {
                     question: entry.question,
                     message: entry.message,
                 },
@@ -2651,7 +2664,7 @@ mod wire_observe_room;
 #[cfg(test)]
 mod sent_from {
     use super::submitted_message;
-    use nessa_protocol::product::generated::ConversationSendParams;
+    use nessa_contract_sessions::shapes::ConversationSendParams;
 
     fn params(spoken: Option<bool>) -> ConversationSendParams {
         serde_json::from_value(serde_json::json!({
@@ -2719,10 +2732,11 @@ mod sent_from {
 mod note_names {
     use super::{artifact_people, name_artifacts, name_notes};
     use nessa_auth::domain::{PersonName, PrincipalId};
-    use nessa_protocol::product::generated::{
-        ConversationArtifact, ConversationMessageDelivery, ConversationMessageState,
-        ConversationNote, ConversationNoteAuthor, ConversationNoteAuthorKind,
+    use nessa_contract_sessions::shapes::{
+        ConversationMessageDelivery, ConversationMessageState, ConversationNote,
+        ConversationNoteAuthor, ConversationNoteAuthorKind,
     };
+    use nessa_product_values::shapes::ConversationArtifact;
     use std::collections::BTreeMap;
 
     fn note(person: Option<&str>, stale: Option<&str>) -> ConversationNote {

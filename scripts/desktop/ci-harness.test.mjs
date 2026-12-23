@@ -39,6 +39,9 @@ test("gateway staging covers canonical source paths consumed by protocol generat
   const trees = [...stage.matchAll(/shutil\.copytree\('([^']+)'/g)].map(
     (match) => match[1],
   )
+  const globs = [
+    ...stage.matchAll(/pathlib\.Path\('([^']+)'\)\.glob\('([^'*]+)\*'\)/g),
+  ].map(([, folder, prefix]) => `${folder}/${prefix}`)
   const files = new Set([...stage.matchAll(/'([^'\r\n]+)'/g)].map((match) => match[1]))
   const inputs = new Set()
   for (const name of [
@@ -56,7 +59,9 @@ test("gateway staging covers canonical source paths consumed by protocol generat
     ...Object.values(productOutputs),
   ])
     assert.ok(
-      files.has(input) || trees.some((tree) => input.startsWith(`${tree}/`)),
+      files.has(input) ||
+        globs.some((start) => input.startsWith(start)) ||
+        trees.some((tree) => input.startsWith(`${tree}/`)),
       `gateway cut is missing ${input}`,
     )
 })

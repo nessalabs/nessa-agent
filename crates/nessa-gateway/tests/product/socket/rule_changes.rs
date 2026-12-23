@@ -744,8 +744,8 @@ async fn serve_session_delivers_rule_change_immediately_after_ready() {
 #[test]
 fn rule_changed_push_event_stays_bounded_within_frame() {
     let worst_event = nessa_protocol::protocol::EventFrame::push(
-        product_event::RULE_CHANGED,
-        &nessa_protocol::product::generated::RuleChanged {
+        nessa_contract_sessions::events::RULE_CHANGED,
+        &nessa_contract_sessions::shapes::RuleChanged {
             project_id: "\"".repeat(128),
             rule_id: Some("\"".repeat(64)),
             rev: 9_007_199_254_740_991,

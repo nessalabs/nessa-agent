@@ -1,8 +1,9 @@
 use async_trait::async_trait;
+use nessa_contract_sessions::methods::names;
 use nessa_conversation::application::{
     ConversationCaller, ConversationService, ProjectRulesRead, RuleChangeOutcome, RuleChangeRequest,
 };
-use nessa_protocol::product::generated::ProductMethod;
+use nessa_conversation::refused_command::ChatCommand;
 
 use super::{not_changed, not_read};
 use crate::failed::Failed;
@@ -26,7 +27,7 @@ impl RulesOfProjects for ServiceProjectRules {
                 asked.with_history,
             )
             .await
-            .map_err(not_read(ProductMethod::ProjectRules))
+            .map_err(not_read(names::PROJECT_RULES))
     }
 
     async fn change(
@@ -37,6 +38,6 @@ impl RulesOfProjects for ServiceProjectRules {
         self.0
             .change_rule(by, change)
             .await
-            .map_err(not_changed(ProductMethod::RuleChange))
+            .map_err(not_changed(names::RULE_CHANGE, ChatCommand::Other))
     }
 }

@@ -2,9 +2,15 @@ use std::sync::Arc;
 
 use super::socket::{failure, failure_with_details, success};
 use super::state::ProductRouteState;
+use crate::product::method_list::ProductMethod;
 use nessa_auth::application::group_admin::GroupsView;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{GroupId, GroupStatus, PrincipalId};
+use nessa_contract_machines::shapes::{
+    BudgetChangeResult, BudgetLimitView, BudgetListResult, BudgetRemoveParams, BudgetScopeRef,
+    BudgetSetParams, ModelProviderName, ModelUsageListParams, ModelUsageListResult,
+    ModelUsageOutcome, ModelUsageRow, ModelUsageTokens,
+};
 use nessa_model_egress::application::{
     AccountsAt, CostLimitStore, EgressStoreError, LimitApplied, RowQuery, UsageRead,
 };
@@ -12,11 +18,7 @@ use nessa_model_egress::domain::{
     BudgetScope, CacheTtl, CostLimit, CostMicros, InputBucket, LedgerOutcome, LedgerRow,
     LimitPeriod,
 };
-use nessa_protocol::product::generated::{
-    BudgetChangeResult, BudgetLimitView, BudgetListResult, BudgetPeriod, BudgetRemoveParams,
-    BudgetScopeRef, BudgetSetParams, ModelProviderName, ModelUsageListParams, ModelUsageListResult,
-    ModelUsageOutcome, ModelUsageRow, ModelUsageTokens, ProductMethod,
-};
+use nessa_product_values::shapes::BudgetPeriod;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::de::DeserializeOwned;
 use serde_json::json;

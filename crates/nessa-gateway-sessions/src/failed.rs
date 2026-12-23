@@ -1,7 +1,7 @@
 use nessa_gateway_frame::Refused;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_product_values::Applied;
-use nessa_protocol::product::methods::UnlistedCode;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::UnlistedCode;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Failed {

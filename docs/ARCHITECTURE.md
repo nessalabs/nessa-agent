@@ -1014,12 +1014,13 @@ and folding committed records into it is `nessa-projection`. The gateway depends
 and so does the device client; it depends on neither
 ([ADR 483](adr/done/483-protocol-and-client-core-crates.md)).
 
-`nessa-protocol/src/product_contract/generated.rs` contains pure schema-derived
-product outcome values and close policy. Product DTOs/socket, read-only sync
-application ports and the gateway's conversation service (its one mapping of
-errors to `ConversationErrorCode`, which the wire answers by and MCP app audit
-records) consume that publication. The product schema owns its vocabulary; this
-contract contains no routing or IO and is separate from generic protocol frames.
+The product contract's shapes, methods, events and bounds are six generated crates,
+`nessa-contract-<area>`, with what two areas share in `nessa-product-values`
+([codebase structure](codebase-structure.md#the-product-contract-by-area)). Product
+DTOs/socket, read-only sync application ports and the gateway's conversation service
+(its one mapping of errors to `ConversationErrorCode`, which the wire answers by and
+MCP app audit records) consume them. The product schema owns their vocabulary; they
+contain no routing or IO and are separate from generic protocol frames.
 
 **Device client core** (`crates/nessa-client-core`) — reusable Rust library and
 standalone retained-sync example. Owns device enrollment, private profile/cache,

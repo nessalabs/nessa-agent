@@ -1,8 +1,8 @@
-use nessa_conversation::application::DecisionLogPageResult;
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
+use nessa_contract_sessions::shapes::{
     DecisionHelperQueueResult, DecisionLogResult, DecisionOverviewResult,
 };
+use nessa_conversation::application::DecisionLogPageResult;
+use nessa_product_values::SharedRefusal;
 
 use super::answers::log_row;
 use crate::room::{bytes_of, Room, Rows};

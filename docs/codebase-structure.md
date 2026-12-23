@@ -907,8 +907,8 @@ a schema change ships its own move. See the
 `crates/nessa-protocol` is the contract between the gateway and its clients:
 what both ends of a gateway connection agree on and nothing only one end does.
 It holds the wire frames and generated payloads (`protocol/`), the product
-contract's outcome values (`product_contract/`), the product DTOs, handshake
-rules and read codecs (`product/`), native pairing framing, codec, channel and
+contract's close policy (`product_contract/`), the handshake rules and the capped
+read encoder (`product/`), native pairing framing, codec, channel and
 socket (`pairing/`), and the monotonic `Clock` port (`clock.rs`). The conversation read model is
 [`nessa-session-view`](../crates/nessa-session-view/README.md), and agent names are
 `nessa-types`. `nessa-server` depends on it; it depends on neither the gateway nor
@@ -2659,7 +2659,7 @@ method identity or prove gateway dispatch. [ADR 921](adr/todo/921-close-product-
 proposes that identity while keeping routing, response lanes, execution capacity and paired-admission
 shape in the gateway.
 
-The pure `crates/nessa-protocol/src/product/owner_phone.rs` mapper is shared by
+The pure `crates/nessa-product-codecs/src/owner_phone.rs` mapper is shared by
 server phone routes and native preparation. It consumes Auth's immutable source,
 context/request constructors and complete consent publication.
 `nessa-auth`'s `application/pairing/owner_phone_private.rs` and
@@ -2668,7 +2668,7 @@ under the existing private directory/operation/publisher owner. The core
 `pairing/owner_phone.rs` consumes these ports without network, preserving the
 original signed proof and refusing missing/incomplete restoration. Matching
 fixtures live in Auth `tests/adapters/private_state/owner_phone.rs`, core
-`tests/pairing/owner_phone.rs` and protocol `tests/product/owner_phone.rs`.
+`tests/pairing/owner_phone.rs` and `crates/nessa-product-codecs/tests/codecs/owner_phone.rs`.
 Auth's `application/pairing/owner_phone_adoption.rs` publishes the explicit local
 adoption port and independent acknowledgement/failure receipts.
 `adapters/pairing/private_state/owner_phone/adoption.rs` validates the actual
@@ -2692,7 +2692,7 @@ and app Send remain consuming integration work.
 `crates/nessa-product-values` holds what a gateway method is: `Method`,
 `ErrorCode`, `SharedRefusal`, `Applied`, `ProductLane` and `NoParams`. It has no
 IO, no runtime and none of our own crates below it.
-`crates/nessa-protocol/src/product/methods.rs` implements `Method` once per
+`src/methods.rs` in the method's area crate implements `Method` once per
 manifest method, and `packages/nessa-client/src/generated/product-methods.ts` is
 the client's map of the same methods. `scripts/generate-product-protocol.mjs`
 writes the generated files through `scripts/product-protocol/method-types.mjs`;
@@ -2704,17 +2704,31 @@ is, from `protocol/product/names.json`, and which of them a plugin may call.
 `method-errors.mjs` names the enum each handler takes its codes from: the error
 type of a method that does not list its own, and the limit for one that does. Rules: [method contract](../design/features/gateway/method-contract.md).
 
-### Shared product contract values
+### The product contract by area
 
-`crates/nessa-protocol/src/product_contract/generated.rs` publishes the pure typed
-product error/close values and their schema-derived policy. The product schema
-remains their owner. Generated product DTOs, the product socket, read-only
-sync application ports and the gateway's conversation service consume this
-publication — the conversation's error codes are mapped once, in
-`crates/nessa-conversation/src/application/error_code.rs`, and both
-wire responses and MCP app audit records use that mapping. The module itself
-contains no routing, IO or runtime state. Generic frame protocol types are `crates/nessa-protocol/src/protocol/`,
-and the generated product DTOs `crates/nessa-protocol/src/product/generated.rs`.
+The gateway's API is six crates, one per area: `crates/nessa-contract-people`,
+`-machines`, `-sessions`, `-work`, `-cloud` and `-desk`. Each holds that area's
+shapes and errors (`shapes.rs`), methods and their names (`methods.rs`), event names
+(`events.rs`) and bounds (`limits.rs`). Every file in them is generated, so there is
+nothing to edit there: change `protocol/product/` and run
+`pnpm protocol:generate`. No area crate names another.
+
+A shape goes to the area whose methods and events use it. One that two areas use goes
+to `crates/nessa-product-values`, with what the connection itself speaks.
+`protocol/product/areas.json` places only what use cannot: a shape no method names, a
+bound, and the connection's events. A line there that says what use already says is
+refused. `scripts/product-protocol/areas.mjs` decides, `rust-contract.mjs` writes the
+files.
+
+`crates/nessa-gateway/src/product/method_list.rs` is the one list of all methods: the
+decoded params, the grant each needs and what the gateway advertises.
+`crates/nessa-product-codecs` holds the reads, the phone sign-in and the wire form of
+an app's page, which several crates translate the same way. The close policy (`ConnectionOutcome`) stays in
+`crates/nessa-protocol/src/product_contract/`; the frames in its `src/protocol/`.
+The conversation's error codes are mapped once, in
+`crates/nessa-conversation/src/application/error_code.rs`, and both wire responses and
+MCP app audit records use that mapping. Rules:
+[method contract](../design/features/gateway/method-contract.md).
 
 ### Record read benchmark
 

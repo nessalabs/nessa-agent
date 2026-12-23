@@ -239,7 +239,7 @@ use a temporary folder where the real store needs one.
 | SESSAREA-013 | `tests/upkeep_contract.rs` |
 | SESSAREA-015 | `tests/deletion_deadline.rs`, against `protocol/defaults/agent-startup-budgets.json`; the limit is the method's own (CONTRACT-022) |
 | SESSAREA-014 | `verification/eval/turns/stories/sessarea-a-chat-from-name-to-deletion.ts` |
-| SESSAREA-016 | `crates/nessa-conversation/tests/conversation/refused_command.rs`, `mutation_commands.rs`, `handoffs.rs`, `crates/nessa-gateway/tests/conversation/gateway_refusals.rs` |
+| SESSAREA-016 | `crates/nessa-conversation/tests/conversation/refused_command.rs`, `mutation_commands.rs`, `handoffs.rs`, `crates/nessa-gateway/tests/conversation/gateway_refusals.rs`, `crates/nessa-gateway/src/product/refusals.rs` |
 | SESSAREA-017 to 021 | `tests/voice.rs`, `tests/voice_pause.rs`; the door behind them in `crates/nessa-gateway/tests/product/socket/voice.rs` |
 | SESSAREA-022 | `tests/decisions_contract.rs` |
 | SESSAREA-023 | `verification/eval/turns/stories/sessarea-a-voice-call-from-key-to-end.ts` |

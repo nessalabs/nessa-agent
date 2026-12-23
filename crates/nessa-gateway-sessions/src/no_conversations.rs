@@ -8,8 +8,8 @@ use nessa_conversation::application::{
     StoredHelperQueue, StoredHelperSettings, VoiceRead, VoiceReadAnswer,
 };
 use nessa_conversation::domain::{ChannelId, ReplyStyle, ReplyStyleSettings, StyleRole};
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_product_values::Applied;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId, ConversationTitle,
 };

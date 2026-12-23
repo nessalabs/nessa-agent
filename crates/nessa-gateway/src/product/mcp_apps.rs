@@ -8,18 +8,21 @@ use crate::conversation::application::{
     error_code, ConversationError, McpAppCall, McpAppContextUpdate, McpAppError, McpAppMessage,
     McpAppRead, McpAppRef, RESOURCE_TICKET_LIFETIME_MS,
 };
-use crate::conversation::mcp_apps_wire::{remote_details, ui_csp, ui_permissions};
 use crate::mcp_servers::entrypoint::http::CONTENT_TYPE;
 use nessa_agent_domain::agent_execution::tools::MAX_MCP_NAME_BYTES;
 use nessa_agent_domain::mcp_apps::MAX_UI_URI_BYTES;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::product::generated::{
-    ConversationMutationResult, McpAppReference, McpCallToolParams, McpCallToolResult,
-    McpReadResourceParams, McpReadResourceResult, McpReleaseAppParams, McpSendMessageParams,
-    McpSendMessageResult, McpUpdateModelContextParams, MAX_MCP_CONTEXT_BYTES,
-    MIN_MCP_MESSAGE_CHARACTERS,
+use nessa_contract_work::{
+    limits::{MAX_MCP_CONTEXT_BYTES, MIN_MCP_MESSAGE_CHARACTERS},
+    shapes::{
+        McpAppReference, McpCallToolParams, McpCallToolResult, McpReadResourceParams,
+        McpReadResourceResult, McpReleaseAppParams, McpSendMessageParams, McpSendMessageResult,
+        McpUpdateModelContextParams,
+    },
 };
-use nessa_protocol::product_contract::generated::{ConversationErrorCode, MAX_MCP_MESSAGE_BYTES};
+use nessa_product_codecs::mcp_apps::{remote_details, ui_csp, ui_permissions};
+use nessa_product_values::shapes::ConversationMutationResult;
+use nessa_product_values::{limits::MAX_MCP_MESSAGE_BYTES, shapes::ConversationErrorCode};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
 /// The longest identity of an execution or a tool call.

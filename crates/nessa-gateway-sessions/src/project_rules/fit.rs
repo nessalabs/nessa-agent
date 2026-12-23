@@ -1,7 +1,7 @@
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
+use nessa_contract_sessions::shapes::{
     ProjectRuleHistoryEntry, ProjectRuleRecord, ProjectRulesResult, RuleChangeResult,
 };
+use nessa_product_values::SharedRefusal;
 
 use crate::room::{Room, Rows};
 

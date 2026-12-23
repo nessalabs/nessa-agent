@@ -1,14 +1,15 @@
 use async_trait::async_trait;
+use nessa_contract_sessions::methods::{VoiceEndCall, VoiceRenewCall, VoiceStartCall};
+use nessa_contract_sessions::methods::{
+    VoiceEndCallError, VoiceRenewCallError, VoiceStartCallError,
+};
+use nessa_contract_sessions::shapes::{
+    VoiceCall, VoiceCallLeaseParams, VoiceCallLeaseResult, VoiceCallPlace, VoiceStartCallParams,
+    VoiceTransport,
+};
 use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::shapes::EmptyResult;
 use nessa_product_values::{Method, SharedRefusal};
-use nessa_protocol::product::generated::{
-    EmptyResult, VoiceCall, VoiceCallLeaseParams, VoiceCallLeaseResult, VoiceCallPlace,
-    VoiceStartCallParams, VoiceTransport,
-};
-use nessa_protocol::product::methods::{
-    VoiceEndCall, VoiceEndCallError, VoiceRenewCall, VoiceRenewCallError, VoiceStartCall,
-    VoiceStartCallError,
-};
 use nessa_session_view::domain::ConversationId;
 
 use super::application::VoiceError;

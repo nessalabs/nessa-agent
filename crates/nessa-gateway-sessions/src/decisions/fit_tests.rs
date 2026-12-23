@@ -1,13 +1,13 @@
-use nessa_conversation::application::{
-    DecisionLogEntry, DecisionLogPageResult, StoredDecisionLogRow,
-};
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
+use nessa_contract_sessions::shapes::{
     DecisionDayBucket, DecisionHelperAnswered, DecisionHelperFlags, DecisionHelperNote,
     DecisionHelperQueueResult, DecisionHelperReturn, DecisionHelperSettingsState,
     DecisionOverviewResult, DecisionOverviewTotals, DecisionProjectSummary, DecisionRecentActor,
     DecisionRecentRow,
 };
+use nessa_conversation::application::{
+    DecisionLogEntry, DecisionLogPageResult, StoredDecisionLogRow,
+};
+use nessa_product_values::SharedRefusal;
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::{

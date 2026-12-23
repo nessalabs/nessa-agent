@@ -1,4 +1,4 @@
-use nessa_protocol::product::generated::{
+use nessa_product_values::shapes::{
     OwnerAsk, OwnerAskAccess, OwnerAskAssumption, OwnerAskChoice, OwnerAskRuleRef,
 };
 use nessa_session_view::view;

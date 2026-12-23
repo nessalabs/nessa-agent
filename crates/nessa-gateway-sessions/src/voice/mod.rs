@@ -9,11 +9,11 @@ mod reads;
 
 use std::sync::Arc;
 
-use nessa_gateway_frame::{Caller, Refused, Routes};
-use nessa_protocol::product::methods::{
+use nessa_contract_sessions::methods::{
     VoiceEndCall, VoiceForgetKey, VoiceRead, VoiceRenewCall, VoiceSaveKey, VoiceStartCall,
     VoiceStatus,
 };
+use nessa_gateway_frame::{Caller, Refused, Routes};
 
 use application::{AutoPickPause, VoiceCaller, VoiceCalls};
 

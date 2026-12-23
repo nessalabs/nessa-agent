@@ -2,6 +2,18 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_contract_sessions::methods::{
+    VoiceEndCall, VoiceForgetKey, VoiceRead, VoiceRenewCall, VoiceSaveKey, VoiceStartCall,
+    VoiceStatus,
+};
+use nessa_contract_sessions::methods::{
+    VoiceEndCallError, VoiceForgetKeyError, VoiceReadError, VoiceRenewCallError, VoiceSaveKeyError,
+    VoiceStartCallError, VoiceStatusError,
+};
+use nessa_contract_sessions::shapes::{
+    VoiceCall, VoiceCallLeaseParams, VoiceCallPlace, VoiceReadArguments, VoiceReadParams,
+    VoiceReadResult, VoiceReadTool, VoiceSaveKeyParams, VoiceStartCallParams,
+};
 use nessa_conversation::application::{
     ConversationCaller, DecisionForCall, VoiceRead as Read, VoiceReadAnswer,
 };
@@ -17,15 +29,6 @@ use nessa_gateway_sessions::voice::decision::CallSetup;
 use nessa_gateway_sessions::voice::domain::{CallGrant, CallTransport, VoiceKey};
 use nessa_gateway_sessions::{DecisionsUnread, NoConversations, Shut, VoiceArea};
 use nessa_product_values::{NoParams, SharedRefusal};
-use nessa_protocol::product::generated::{
-    VoiceCall, VoiceCallLeaseParams, VoiceCallPlace, VoiceReadArguments, VoiceReadParams,
-    VoiceReadResult, VoiceReadTool, VoiceSaveKeyParams, VoiceStartCallParams,
-};
-use nessa_protocol::product::methods::{
-    VoiceEndCall, VoiceEndCallError, VoiceForgetKey, VoiceForgetKeyError, VoiceRead,
-    VoiceReadError, VoiceRenewCall, VoiceRenewCallError, VoiceSaveKey, VoiceSaveKeyError,
-    VoiceStartCall, VoiceStartCallError, VoiceStatus, VoiceStatusError,
-};
 use nessa_session_view::domain::ConversationId;
 use nessa_vault::application::{SecretStore, SecretUnavailable};
 use zeroize::Zeroizing;

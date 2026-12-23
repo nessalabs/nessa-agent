@@ -1,9 +1,8 @@
 //! The follow loop against scripted substitutes, one test per behavior.
 use super::*;
 use crate::read_only_sync::application::{SubscriptionCode, SubscriptionRefusal};
-use nessa_protocol::product_contract::generated::{
-    ConversationErrorCode, RecordReadErrorCode, SessionCloseReason,
-};
+use nessa_contract_sessions::shapes::RecordReadErrorCode;
+use nessa_product_values::shapes::{ConversationErrorCode, SessionCloseReason};
 use std::collections::VecDeque;
 
 #[derive(Debug, PartialEq, Eq)]

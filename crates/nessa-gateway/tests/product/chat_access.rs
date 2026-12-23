@@ -2,20 +2,21 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_contract_sessions::methods::{
+    ConversationClose, ConversationCloseError, ConversationDelete, ConversationSetModel,
+};
+use nessa_contract_sessions::shapes::{
+    ConversationCloseParams, ConversationDeleteParams, ConversationSetModelParams,
+    ConversationSetModelResult,
+};
 use nessa_gateway_frame::testing::owner;
 use nessa_gateway_frame::{Handle, Refused};
 use nessa_gateway_sessions::{
     voice::application::VoiceCalls, CallDoor, ChatDoor, Opened, SessionsArea, Shut,
 };
+use nessa_product_values::shapes::ConversationMutationResult;
 use nessa_product_values::Method;
-use nessa_protocol::product::generated::{
-    ConversationCloseParams, ConversationDeleteParams, ConversationMutationResult,
-    ConversationSetModelParams, ConversationSetModelResult,
-};
-use nessa_protocol::product::methods::{
-    ConversationClose, ConversationCloseError, ConversationDelete, ConversationSetModel,
-    UnlistedCode,
-};
+use nessa_product_values::UnlistedCode;
 
 use super::*;
 use crate::conversation::application::PermissionRuleCatalog;

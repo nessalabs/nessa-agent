@@ -1,12 +1,15 @@
 use async_trait::async_trait;
+use nessa_contract_sessions::methods::VoiceRead;
+use nessa_contract_sessions::methods::VoiceReadError;
+use nessa_contract_sessions::{
+    limits::{
+        MAX_VOICE_READ_OFFSET, MAX_VOICE_READ_PATH_CHARACTERS, MAX_VOICE_READ_QUERY_CHARACTERS,
+    },
+    shapes::{VoiceReadArguments, VoiceReadParams, VoiceReadResult, VoiceReadTool},
+};
 use nessa_conversation::application::{VoiceRead as Read, VoiceReadAnswer};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::{ErrorCode, SharedRefusal};
-use nessa_protocol::product::generated::{
-    VoiceReadArguments, VoiceReadParams, VoiceReadResult, VoiceReadTool, MAX_VOICE_READ_OFFSET,
-    MAX_VOICE_READ_PATH_CHARACTERS, MAX_VOICE_READ_QUERY_CHARACTERS,
-};
-use nessa_protocol::product::methods::{VoiceRead, VoiceReadError};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::is_interaction_key;
 

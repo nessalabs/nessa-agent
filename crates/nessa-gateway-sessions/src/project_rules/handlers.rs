@@ -1,12 +1,13 @@
 use async_trait::async_trait;
-use nessa_conversation::application::{RuleChangeOp, RuleChangeRequest, StoredRuleSource};
-use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
+use nessa_contract_sessions::methods::{ProjectRules, RuleChange};
+use nessa_contract_sessions::shapes::{
     ProjectRuleSource, ProjectRulesParams, ProjectRulesResult, RuleChangeAction, RuleChangeParams,
     RuleChangeResult,
 };
-use nessa_protocol::product::methods::{ProjectRules, RuleChange, UnlistedCode};
+use nessa_conversation::application::{RuleChangeOp, RuleChangeRequest, StoredRuleSource};
+use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::SharedRefusal;
+use nessa_product_values::UnlistedCode;
 
 use super::{answers, fit, ProjectRulesArea, RulesAsked};
 use crate::door::this_request;

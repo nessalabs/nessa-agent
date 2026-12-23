@@ -28,7 +28,7 @@
 //! composition supplies; nothing here reads a clock or a file itself.
 use super::{GatewayError, HeldFileRefusal};
 use crate::read_only_sync::domain::{HeldFile, HeldRange};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use sha2::{Digest, Sha256};
 use std::time::Duration;
 

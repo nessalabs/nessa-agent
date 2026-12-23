@@ -1,8 +1,8 @@
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::UnlistedCode;
 use nessa_product_values::{Method, SharedRefusal};
-use nessa_protocol::product::methods::UnlistedCode;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use serde_json::Value;
 
 pub type Told = Result<Value, Refused<UnlistedCode>>;

@@ -28,7 +28,7 @@ use nessa_agent_domain::agent_execution::prompts::{AppModelContext, MessageSende
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::view::{
     ConversationMessageApp, ConversationMessageStatus, ConversationPermissionOrigin,

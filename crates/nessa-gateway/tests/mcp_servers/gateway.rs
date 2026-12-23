@@ -117,8 +117,8 @@ mod mcp_app_lane {
     use super::*;
     use crate::app_call_test_support::{Fixture, INSTANCE, SERVER};
     use crate::conversation::application::{ConversationCaller, MAX_APP_CALLS};
-    use nessa_protocol::product::generated::MAX_MCP_CONTEXT_BYTES;
-    use nessa_protocol::product_contract::generated::{ConversationErrorCode, MAX_MCP_MESSAGE_BYTES};
+    use nessa_contract_work::limits::MAX_MCP_CONTEXT_BYTES;
+    use nessa_product_values::{limits::MAX_MCP_MESSAGE_BYTES, shapes::ConversationErrorCode};
     use nessa_auth::domain::{OrganizationId, PrincipalId};
     use std::collections::HashMap;
 

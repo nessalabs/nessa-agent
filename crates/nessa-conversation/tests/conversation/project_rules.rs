@@ -1,5 +1,6 @@
 use std::sync::{Arc, Mutex};
 
+use crate::refused_command::ChatCommand;
 use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
 use nessa_auth::application::ports::{AccessError, Clock};
@@ -7,7 +8,6 @@ use nessa_auth::domain::{GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_conversation_core::project_rules::RuleState;
 use nessa_conversation_core::ConversationId;
 use nessa_product_values::Applied;
-use nessa_protocol::product::generated::ProductMethod;
 use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationSummary,
 };
@@ -3908,9 +3908,8 @@ async fn spec_sessarea_026_a_question_refused_after_it_was_saved_may_have_been_a
             h.now_ms
         ))
         .unwrap();
-    let applied = |error: &ConversationError| {
-        crate::refused_command::applied(ProductMethod::RuleChange, error)
-    };
+    let applied =
+        |error: &ConversationError| crate::refused_command::applied(ChatCommand::Other, error);
     let late = ask_question().await.expect_err("the chat is gone");
     assert!(matches!(late.cause(), ConversationError::Deleted), "{late}");
     assert_eq!(applied(&late), Applied::Unknown);

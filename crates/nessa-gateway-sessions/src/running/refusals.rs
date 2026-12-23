@@ -1,10 +1,10 @@
 use nessa_agent_ports::agent_execution::permissions::PermissionSelectionState;
-use nessa_gateway_frame::Refused;
-use nessa_product_values::{Applied, ErrorCode, ReadBack, SharedRefusal};
-use nessa_protocol::product::generated::{
+use nessa_contract_sessions::shapes::{
     ConversationPermissionAnswerErrorDetails, ConversationPermissionSelectionState,
     ConversationSelectionErrorDetails, ConversationSelectionOutcome,
 };
+use nessa_gateway_frame::Refused;
+use nessa_product_values::{Applied, ErrorCode, ReadBack, SharedRefusal};
 use serde_json::{json, Value};
 
 use super::{Beside, NotRun};

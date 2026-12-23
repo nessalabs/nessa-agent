@@ -1,5 +1,5 @@
 //! The one projection of a close reason into what the client does next.
-use super::generated::SessionCloseReason;
+use nessa_product_values::shapes::SessionCloseReason;
 
 /// What the client does next after a close. The wire reason stays
 /// [`SessionCloseReason`]; this is the only projection of that reason, or of
@@ -74,7 +74,7 @@ pub fn bridged_close(code: Option<SessionCloseReason>) -> SessionCloseReason {
 #[cfg(test)]
 mod tests {
     use super::{bridged_close, connection_outcome, ConnectionOutcome};
-    use crate::product_contract::generated::SessionCloseReason;
+    use nessa_product_values::shapes::SessionCloseReason;
 
     #[test]
     fn connection_outcome_is_the_only_close_class() {

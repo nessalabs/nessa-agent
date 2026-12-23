@@ -1,16 +1,17 @@
 use std::sync::Arc;
 
+use nessa_contract_sessions::methods::{ReplyStyleRead, ReplyStyleSet};
+use nessa_contract_sessions::shapes::{
+    ReplyStyleMode, ReplyStyleReadParams, ReplyStyleRole, ReplyStyleSelection, ReplyStyleSetParams,
+    ReplyStyles,
+};
 use nessa_conversation::domain::ChannelId;
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_gateway_sessions::stand_ins::{KeptReplyStyles, StyleFault};
 use nessa_gateway_sessions::{NoConversations, ReplyStyleArea};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
-    ReplyStyleMode, ReplyStyleReadParams, ReplyStyleRole, ReplyStyleSelection, ReplyStyleSetParams,
-    ReplyStyles,
-};
-use nessa_protocol::product::methods::{ReplyStyleRead, ReplyStyleSet, UnlistedCode};
+use nessa_product_values::UnlistedCode;
 
 use serde_json::json;
 

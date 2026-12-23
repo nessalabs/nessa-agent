@@ -3,6 +3,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{MembershipRole, OrganizationId, PrincipalId};
+use nessa_contract_sessions::methods::{VoiceEndCall, VoiceStartCall};
+use nessa_contract_sessions::shapes::{VoiceCallLeaseParams, VoiceCallPlace, VoiceStartCallParams};
 use nessa_conversation::application::{
     ConversationCaller, ConversationLimits, RequestedConversation,
 };
@@ -17,10 +19,6 @@ use nessa_gateway_sessions::voice::application::{
 use nessa_gateway_sessions::voice::decision::CallSetup;
 use nessa_gateway_sessions::voice::domain::{CallGrant, CallTransport, VoiceKey};
 use nessa_gateway_sessions::SessionsArea;
-use nessa_protocol::product::generated::{
-    VoiceCallLeaseParams, VoiceCallPlace, VoiceStartCallParams,
-};
-use nessa_protocol::product::methods::{VoiceEndCall, VoiceStartCall};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::OwnerDecision;
 use nessa_vault::application::{SecretStore, SecretUnavailable};

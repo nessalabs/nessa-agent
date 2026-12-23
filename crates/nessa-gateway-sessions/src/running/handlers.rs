@@ -1,21 +1,25 @@
 use async_trait::async_trait;
+use nessa_contract_sessions::methods::{
+    ConversationClose, ConversationRemove, ConversationReorder, ConversationResetSandbox,
+    ConversationSetApprovalMode, ConversationSetModel, ConversationStartFresh,
+    ConversationSwitchAgent,
+};
+use nessa_contract_sessions::methods::{
+    ConversationCloseError, ConversationRemoveError, ConversationReorderError,
+    ConversationResetSandboxError, ConversationStartFreshError,
+};
+use nessa_contract_sessions::shapes::{
+    ConversationCloseParams, ConversationRemoveParams, ConversationReorderOutcome as WireOutcome,
+    ConversationReorderParams, ConversationReorderResult, ConversationResetSandboxParams,
+    ConversationResetSandboxResult, ConversationSandbox, ConversationSetApprovalModeParams,
+    ConversationSetApprovalModeResult, ConversationSetModelParams, ConversationSetModelResult,
+    ConversationStartFreshParams, ConversationSwitchAgentParams, ConversationSwitchAgentResult,
+    ModelChangeEffect,
+};
 use nessa_conversation::application::AccessAction;
 use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::shapes::{ApprovalMode as WireMode, ConversationMutationResult};
 use nessa_product_values::{Method, ReadBack, SharedRefusal};
-use nessa_protocol::product::generated::{
-    ApprovalMode as WireMode, ConversationCloseParams, ConversationMutationResult,
-    ConversationRemoveParams, ConversationReorderOutcome as WireOutcome, ConversationReorderParams,
-    ConversationReorderResult, ConversationResetSandboxParams, ConversationResetSandboxResult,
-    ConversationSandbox, ConversationSetApprovalModeParams, ConversationSetApprovalModeResult,
-    ConversationSetModelParams, ConversationSetModelResult, ConversationStartFreshParams,
-    ConversationSwitchAgentParams, ConversationSwitchAgentResult, ModelChangeEffect,
-};
-use nessa_protocol::product::methods::{
-    ConversationClose, ConversationCloseError, ConversationRemove, ConversationRemoveError,
-    ConversationReorder, ConversationReorderError, ConversationResetSandbox,
-    ConversationResetSandboxError, ConversationSetApprovalMode, ConversationSetModel,
-    ConversationStartFresh, ConversationStartFreshError, ConversationSwitchAgent,
-};
 
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::view::{ConversationModelChangeEffect, ConversationReorderOutcome};

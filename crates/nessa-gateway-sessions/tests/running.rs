@@ -4,6 +4,11 @@ use nessa_agent_domain::agent_execution::leases::LeaseRefusal;
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::permissions::PermissionSelectionState;
 use nessa_auth::domain::PrincipalId;
+use nessa_contract_sessions::methods::{
+    ConversationClose, ConversationRemove, ConversationReorder, ConversationResetSandbox,
+    ConversationSetApprovalMode, ConversationSetModel, ConversationStartFresh,
+    ConversationSwitchAgent,
+};
 use nessa_conversation::application::{
     error_code, AccessAction, ConversationCaller, ConversationError,
 };
@@ -11,13 +16,8 @@ use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::{Handle, Refused};
 use nessa_gateway_sessions::stand_ins::{Asked, KeptRunning, RunningChat, StandInDoor};
 use nessa_gateway_sessions::{Beside, NoConversations, NotRun, RunningArea, Shut};
+use nessa_product_values::shapes::ConversationErrorCode as Code;
 use nessa_product_values::{Applied, ErrorCode, Method};
-use nessa_protocol::product::methods::{
-    ConversationClose, ConversationRemove, ConversationReorder, ConversationResetSandbox,
-    ConversationSetApprovalMode, ConversationSetModel, ConversationStartFresh,
-    ConversationSwitchAgent,
-};
-use nessa_protocol::product_contract::generated::ConversationErrorCode as Code;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
 use nessa_session_view::view::{ConversationAgentExit, ConversationSandboxView};
 use nessa_types::agents::AgentId;

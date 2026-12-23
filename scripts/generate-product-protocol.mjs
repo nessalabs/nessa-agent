@@ -10,14 +10,13 @@ import {
 } from "./product-protocol/core-contract.mjs"
 import {
   derivePairingValues,
-  pairingArrayOwner,
   pairingValueSchema,
 } from "./product-protocol/pairing-values.mjs"
 import { rustWireShapes } from "./product-protocol/rust-wire-shapes.mjs"
-import {
-  validateExternalRustTypes,
-  validateRefusedNulls,
-} from "./product-protocol/rust-types.mjs"
+import { validateRefusedNulls } from "./product-protocol/rust-types.mjs"
+import { eventAreas, placedByHand, shapeAreas } from "./product-protocol/areas.mjs"
+import { gatewayMethodsRust } from "./product-protocol/gateway-methods.mjs"
+import { rustContract } from "./product-protocol/rust-contract.mjs"
 import { eventMetadataRules } from "./product-protocol/event-metadata.mjs"
 import { pairingDirectory, productOutputs } from "./product-protocol/outputs.mjs"
 import {
@@ -34,16 +33,10 @@ import {
 import { errorEnumsByMethod } from "./product-protocol/method-errors.mjs"
 import { methodGroups, typescriptGroups } from "./product-protocol/method-groups.mjs"
 import { methodFacts, typescriptMethodRules } from "./product-protocol/method-facts.mjs"
+import { commonTimeLimits, ownedTimeLimits } from "./product-protocol/time-limits.mjs"
 import {
-  commonTimeLimits,
-  ownedTimeLimits,
-  rustTimeLimit,
-} from "./product-protocol/time-limits.mjs"
-import {
-  methodTypeName,
   errorDetailShapes,
   ownErrorDetails,
-  rustMethodTypes,
   rustValues,
   sharedErrorEntries,
   sharedErrorFields,
@@ -55,7 +48,6 @@ import {
   appRights,
   appRightsIncludedTs,
   appRightsRust,
-  methodRightRust,
   publishAppRights,
 } from "./product-protocol/app-rights.mjs"
 
@@ -161,7 +153,6 @@ schema.$defs.ConversationListResult.properties.sharedConversationIds.maxItems =
   core.catalogue_max_entries
 // Pairing identity, key and code widths have one owner: Auth's wire-values.json.
 schema.$defs = derivePairingValues(schema, pairingValues).schema.$defs
-schema.$defs.ProductSessionReady.properties.methods.maxItems = readyMethods.length
 schema.$defs.ProductSessionReady.properties.grants.maxItems =
   schema["x-frameBytes"].maxPayloadBytes
 let schemaOutput
@@ -442,26 +433,15 @@ for (const field of ["maxPayloadBytes", "maxRecordBytes"]) {
     throw new Error(`${field} drifted from the SDK physical maximum`)
 }
 const snake = (name) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
-validateExternalRustTypes(schema.$defs)
 validateRefusedNulls(schema.$defs)
-const externalRustTypes = new Set()
-const sharedRustReferences = new Set()
-const rustTypeName = (value) => value.split("::").at(-1)
 function type(node, rust) {
   // A pairing byte array is the owner's fixed width, so serde refuses any other length.
-  const pairingOwner = pairingArrayOwner(node)
-  if (pairingOwner) {
-    if (!rust) return "number[]"
-    externalRustTypes.add(pairingOwner)
-    return `[u8; ${rustTypeName(pairingOwner)}::LENGTH]`
-  }
+  if (Object.hasOwn(node, "x-pairing-byte-array"))
+    return rust ? `[u8; ${node.minItems}]` : "number[]"
   if (node.tsType === "unknown") return rust ? "serde_json::Value" : "unknown"
   if (node.$ref) {
     const name = node.$ref.split("/").at(-1)
-    const externalType = schema.$defs[name]["x-rust-type"]
-    if (rust && !externalType && sharedOutcomes.has(name)) sharedRustReferences.add(name)
-    if (rust && externalType) externalRustTypes.add(externalType)
-    return rust ? (externalType ? rustTypeName(externalType) : name) : name
+    return name
   }
   if (node.enum && !rust) return node.enum.map(JSON.stringify).join(" | ")
   const nullable = nullableReference(node)
@@ -515,33 +495,28 @@ function doc(description) {
 }
 let ts =
   "/* eslint-disable */\n/* Generated from protocol/product/v1.json and manifest.json. Do not edit. */\n"
-let rs =
-  "//! Generated from protocol/product/v1.json and manifest.json. Do not edit.\n//! Bounds are validated at the transport boundary; these are payload types only.\n//! Variant names are the schema's wire spellings, so a shared prefix is the wire's.\n#![allow(dead_code, clippy::enum_variant_names)]\nuse std::time::Duration;\n\nuse nessa_product_values::{Method, ProductLane, TimeLimit};\nuse serde::{Deserialize, Serialize};\nuse serde_json::Value;\nuse super::methods;\n"
-// ConversationErrorCode is named by MCP app audit — a refused call, an app's
-// message answered and not sent — and by the product wire.
-// It has no payload field, so it is published here with the other outcome
-// codes an application module may import.
-const sharedOutcomes = new Set([
-  "SessionCloseReason",
-  "RecordReadErrorCode",
-  "CatalogueReadErrorCode",
-  "ConversationErrorCode",
-])
-// Outcome enums referenced by typed payload fields serialize through Serde.
-// Unreferenced code vocabularies and close-policy enums also expose string codes.
-const payloadOutcomes = new Set(
-  Object.values(schema.$defs).flatMap((definition) =>
-    Object.values(definition.properties ?? {}).flatMap((field) =>
-      typeof field.$ref === "string" && field.$ref.startsWith("#/$defs/")
-        ? [field.$ref.slice("#/$defs/".length)]
-        : [],
-    ),
-  ),
+const areaTable = JSON.parse(
+  readFileSync(resolve(root, "protocol/product/areas.json"), "utf8"),
 )
-let contractRs =
-  "//! Pure product outcome values generated from protocol/product/v1.json. Do not edit.\nuse serde::{Deserialize, Serialize};\n"
-rs += "__SHARED_RUST_IMPORTS__"
-rs += "__EXTERNAL_RUST_IMPORTS__"
+const rustPieces = rustContract({
+  defs: schema.$defs,
+  areas: shapeAreas({
+    defs: schema.$defs,
+    methods: productMethods,
+    events: manifest.events,
+    names,
+    errorEnums,
+    errorDetails,
+    declared: placedByHand(areaTable.shapes, "shape"),
+  }),
+  limits: placedByHand(areaTable.limits, "limit"),
+  events: eventAreas({
+    events: manifest.events,
+    names,
+    declared: placedByHand(areaTable.events, "event"),
+  }),
+  errorEnums,
+})
 for (const [name, def] of Object.entries(schema.$defs)) {
   ts += doc(def.description)
   if (def.enum) {
@@ -551,46 +526,37 @@ for (const [name, def] of Object.entries(schema.$defs)) {
         .map((p) => p[0].toUpperCase() + p.slice(1))
         .join("")
     ts += `export const ${name} = ${JSON.stringify(Object.fromEntries(def.enum.map((v) => [pascal(v), v])))} as const\nexport type ${name} = typeof ${name}[keyof typeof ${name}]\n`
-    let enumRs = ""
-    enumRs += `#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]\npub enum ${name} {${def.enum.map((value) => `#[serde(rename = ${JSON.stringify(value)})] ${pascal(value)}`).join(",")}}\n`
-    // Shared payload outcomes need no separate string-code API.
-    if (!sharedOutcomes.has(name) || !payloadOutcomes.has(name) || def["x-close-policy"])
-      enumRs += `impl ${name} { pub fn as_str(self) -> &'static str { match self {${def.enum.map((v) => `Self::${pascal(v)} => ${JSON.stringify(v)}`).join(",")} } } }\n`
+    let rust = `#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]\npub enum ${name} {${def.enum.map((value) => `#[serde(rename = ${JSON.stringify(value)})] ${pascal(value)}`).join(",")}}\n`
+    rust += `impl ${name} { pub fn as_str(self) -> &'static str { match self {${def.enum.map((v) => `Self::${pascal(v)} => ${JSON.stringify(v)}`).join(",")} } } }\n`
     if (def["x-close-policy"]) {
       ts += `export const sessionClosePolicy = ${JSON.stringify(def["x-close-policy"])} as const\n`
-      enumRs += `impl ${name} { pub fn web_socket_code(self) -> u16 { match self {${def.enum.map((v) => `Self::${pascal(v)} => ${def["x-close-policy"][v].webSocketCode}`).join(",")} } } pub fn retryable(self) -> bool { match self {${def.enum.map((v) => `Self::${pascal(v)} => ${def["x-close-policy"][v].retryable}`).join(",")} } } }\n`
+      rust += `impl ${name} { pub fn web_socket_code(self) -> u16 { match self {${def.enum.map((v) => `Self::${pascal(v)} => ${def["x-close-policy"][v].webSocketCode}`).join(",")} } } pub fn retryable(self) -> bool { match self {${def.enum.map((v) => `Self::${pascal(v)} => ${def["x-close-policy"][v].retryable}`).join(",")} } } }\n`
     }
-    if (sharedOutcomes.has(name)) contractRs += enumRs
-    else rs += enumRs
+    rustPieces.shape(name, rust)
     continue
   }
   // A reusable integer definition keeps request and response bounds under
   // one schema owner, like named string definitions below.
   if (def.type === "integer" && !def.properties) {
     ts += `export type ${name} = ${type(def, false)}\n`
-    rs += `pub type ${name} = ${type(def, true)};\n`
+    rustPieces.shape(name, `pub type ${name} = ${type(def, true)};\n`)
     continue
   }
   if (def.type === "string" && !def.properties) {
     ts += `export type ${name} = string\n`
-    rs += `pub type ${name} = String;\n`
+    rustPieces.shape(name, `pub type ${name} = String;\n`)
     continue
   }
   ts += `export interface ${name} {\n`
-  const externalRust = Boolean(def["x-rust-type"])
-  if (!externalRust)
-    rs += `#[derive(${detailShapes.has(name) ? "Debug, Clone, PartialEq, Eq, " : ""}Deserialize, Serialize)]\n#[serde(rename_all = "camelCase", deny_unknown_fields)]\npub struct ${name} {\n`
+  let rust = `#[derive(${detailShapes.has(name) ? "Debug, Clone, PartialEq, Eq, " : ""}Deserialize, Serialize)]\n#[serde(rename_all = "camelCase", deny_unknown_fields)]\npub struct ${name} {\n`
   for (const [field, node] of Object.entries(def.properties)) {
     const optional = !def.required.includes(field)
     ts += doc(node.description)
     ts += `  ${field}${optional ? "?" : ""}: ${type(node, false)}\n`
-    if (!externalRust)
-      // A required field that may be null must still be present: serde reads
-      // a missing `Option` as `None` unless told otherwise.
-      rs += `${optional ? `#[serde(default, ${node["x-refuses-null"] ? 'deserialize_with = "super::present", ' : ""}skip_serializing_if = "Option::is_none")]\n` : Array.isArray(node.type) || nullableReference(node) ? '#[serde(deserialize_with = "Option::deserialize")]\n' : ""}pub ${rustField(field)}: ${optional ? `Option<${type(node, true).replace(/^Option<(.*)>$/, "$1")}>` : type(node, true)},\n`
+    rust += `${optional ? `#[serde(default, ${node["x-refuses-null"] ? 'deserialize_with = "PRESENT", ' : ""}skip_serializing_if = "Option::is_none")]\n` : Array.isArray(node.type) || nullableReference(node) ? '#[serde(deserialize_with = "Option::deserialize")]\n' : ""}pub ${rustField(field)}: ${optional ? `Option<${type(node, true).replace(/^Option<(.*)>$/, "$1")}>` : type(node, true)},\n`
   }
   ts += "}\n"
-  if (!externalRust) rs += "}\n"
+  rustPieces.shape(name, `${rust}}\n`)
 }
 // Lifetime request/response validation consumes the same published integer
 // definition; clients do not retype the provider's representation bounds.
@@ -634,7 +600,7 @@ function agreeing(name, values) {
 const maxPeers = schema.$defs.PeerListResult.properties.items.maxItems
 if (!Number.isSafeInteger(maxPeers) || maxPeers <= 0)
   throw new Error("Invalid peer list bound")
-rs += `pub const MAX_PEERS: usize = ${maxPeers};\n`
+rustPieces.limit(`pub const MAX_PEERS: usize = ${maxPeers};\n`)
 const maxIssueCountsProjects = schema.$defs.IssueCounts.properties.projects.maxItems
 const maxChannels = schema["x-channelRules"]?.maxChannels
 if (
@@ -643,17 +609,15 @@ if (
   maxIssueCountsProjects < maxChannels + 1
 )
   throw new Error("Invalid issue counts bound")
-rs += `pub const MAX_ISSUE_COUNTS_PROJECTS: usize = ${maxIssueCountsProjects};\n`
+rustPieces.limit(
+  `pub const MAX_ISSUE_COUNTS_PROJECTS: usize = ${maxIssueCountsProjects};\n`,
+)
 ts += `export const maxIssueCountsProjects = ${maxIssueCountsProjects} as const\n`
 ts += `export const nessaRelay = ${JSON.stringify(nessaRelay)} as const\n`
 // Subscription capacity and delivery deadline are product policy too: the
 // server reads these constants, and the desktop keeps within the same limit.
 const subscriptionLimits = schema["x-subscriptionLimits"]
-const subscriptionLimitNames = [
-  "conversationTargets",
-  "listTargets",
-  "deliveryTimeoutMs",
-]
+const subscriptionLimitNames = ["conversationTargets", "listTargets", "deliveryTimeoutMs"]
 for (const name of subscriptionLimitNames) {
   if (
     !subscriptionLimits ||
@@ -665,22 +629,36 @@ for (const name of subscriptionLimitNames) {
 }
 if (Object.keys(subscriptionLimits).length !== subscriptionLimitNames.length)
   throw new Error("Invalid subscription limit: unknown policy key")
-rs += `pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = ${subscriptionLimits.conversationTargets};\n`
-rs += `pub const MAX_CONNECTION_LIST_SUBSCRIPTIONS: usize = ${subscriptionLimits.listTargets};\n`
-rs += `pub const SUBSCRIPTION_DELIVERY_TIMEOUT_MS: u64 = ${subscriptionLimits.deliveryTimeoutMs};\n`
+rustPieces.limit(
+  `pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = ${subscriptionLimits.conversationTargets};\n`,
+)
+rustPieces.limit(
+  `pub const MAX_CONNECTION_LIST_SUBSCRIPTIONS: usize = ${subscriptionLimits.listTargets};\n`,
+)
+rustPieces.limit(
+  `pub const SUBSCRIPTION_DELIVERY_TIMEOUT_MS: u64 = ${subscriptionLimits.deliveryTimeoutMs};\n`,
+)
 ts += `export const subscriptionLimits = ${JSON.stringify(subscriptionLimits)} as const\n`
 const followLimits = schema["x-followLimits"]
 for (const name of ["follows", "readsAtOnce", "askAgainMs"])
   if (!Number.isSafeInteger(followLimits?.[name]) || followLimits[name] <= 0)
     throw new Error(`Invalid follow limit: ${name}`)
 if (Object.keys(followLimits).length !== 3) throw new Error("Unknown follow limit")
-rs += `pub const MAX_CONNECTION_FOLLOWS: usize = ${followLimits.follows};\n`
-rs += `pub const MAX_CONNECTION_FOLLOW_READS: usize = ${followLimits.readsAtOnce};\n`
-rs += `pub const FOLLOW_ASK_AGAIN_MS: u64 = ${followLimits.askAgainMs};\n`
+rustPieces.limit(`pub const MAX_CONNECTION_FOLLOWS: usize = ${followLimits.follows};\n`)
+rustPieces.limit(
+  `pub const MAX_CONNECTION_FOLLOW_READS: usize = ${followLimits.readsAtOnce};\n`,
+)
+rustPieces.limit(`pub const FOLLOW_ASK_AGAIN_MS: u64 = ${followLimits.askAgainMs};\n`)
 const backgroundId = schema.$defs.ConversationTool.properties.backgroundTaskId
-contractRs += `pub const BACKGROUND_TASK_ID_PATTERN: &str = ${JSON.stringify(backgroundId.pattern)};\n`
-contractRs += `pub const MIN_BACKGROUND_TASK_ID_CHARACTERS: usize = ${backgroundId.minLength};\n`
-contractRs += `pub const MAX_BACKGROUND_TASK_ID_CHARACTERS: usize = ${backgroundId.maxLength};\n`
+rustPieces.limit(
+  `pub const BACKGROUND_TASK_ID_PATTERN: &str = ${JSON.stringify(backgroundId.pattern)};\n`,
+)
+rustPieces.limit(
+  `pub const MIN_BACKGROUND_TASK_ID_CHARACTERS: usize = ${backgroundId.minLength};\n`,
+)
+rustPieces.limit(
+  `pub const MAX_BACKGROUND_TASK_ID_CHARACTERS: usize = ${backgroundId.maxLength};\n`,
+)
 const subscriptionId = schema.$defs.ConversationSubscriptionId
 if (
   typeof subscriptionId.pattern !== "string" ||
@@ -693,9 +671,15 @@ if (
 // Published so the client checks the identities a frame names. Rust and
 // TypeScript both read these; neither retypes the schema.
 ts += `export const conversationSubscriptionIdPattern = ${JSON.stringify(subscriptionId.pattern)} as const\n`
-rs += `pub const CONVERSATION_SUBSCRIPTION_ID_PATTERN: &str = ${JSON.stringify(subscriptionId.pattern)};\n`
-rs += `pub const MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS: usize = ${subscriptionId.minLength};\n`
-rs += `pub const MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS: usize = ${subscriptionId.maxLength};\n`
+rustPieces.limit(
+  `pub const CONVERSATION_SUBSCRIPTION_ID_PATTERN: &str = ${JSON.stringify(subscriptionId.pattern)};\n`,
+)
+rustPieces.limit(
+  `pub const MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS: usize = ${subscriptionId.minLength};\n`,
+)
+rustPieces.limit(
+  `pub const MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS: usize = ${subscriptionId.maxLength};\n`,
+)
 const incarnation = schema.$defs.ConversationViewCursor.properties.incarnation
 if (
   !Number.isSafeInteger(incarnation.minLength) ||
@@ -705,8 +689,12 @@ if (
 )
   throw new Error("Invalid view cursor publication")
 ts += `export const maxViewCursorIncarnationLength = ${incarnation.maxLength} as const\n`
-rs += `pub const MIN_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = ${incarnation.minLength};\n`
-rs += `pub const MAX_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = ${incarnation.maxLength};\n`
+rustPieces.limit(
+  `pub const MIN_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = ${incarnation.minLength};\n`,
+)
+rustPieces.limit(
+  `pub const MAX_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = ${incarnation.maxLength};\n`,
+)
 const library = schema.$defs.ArtifactLibraryParams.properties
 const libraryResult = schema.$defs.ArtifactLibraryResult
 if (
@@ -719,10 +707,16 @@ if (
   !Number.isSafeInteger(libraryResult["x-pageBytes"])
 )
   throw new Error("Invalid Library page publication")
-rs += `pub const MAX_LIBRARY_PAGE: usize = ${library.limit.maximum};\n`
-rs += `pub const DEFAULT_LIBRARY_PAGE: usize = ${library.limit["x-default"]};\n`
-rs += `pub const MAX_LIBRARY_QUERY_CHARS: usize = ${library.query.maxLength};\n`
-rs += `pub const LIBRARY_PAGE_BYTES: usize = ${libraryResult["x-pageBytes"]};\n`
+rustPieces.limit(`pub const MAX_LIBRARY_PAGE: usize = ${library.limit.maximum};\n`)
+rustPieces.limit(
+  `pub const DEFAULT_LIBRARY_PAGE: usize = ${library.limit["x-default"]};\n`,
+)
+rustPieces.limit(
+  `pub const MAX_LIBRARY_QUERY_CHARS: usize = ${library.query.maxLength};\n`,
+)
+rustPieces.limit(
+  `pub const LIBRARY_PAGE_BYTES: usize = ${libraryResult["x-pageBytes"]};\n`,
+)
 ts += `export const maxLibraryPage = ${library.limit.maximum} as const\n`
 ts += `export const maxLibraryQueryCharacters = ${library.query.maxLength} as const\n`
 const transcriptStates = schema.$defs.ConversationView.properties.transcriptState.enum
@@ -734,7 +728,9 @@ if (
 )
   throw new Error("Invalid transcript state publication")
 ts += `export const transcriptStates = ${JSON.stringify(transcriptStates)} as const\n`
-rs += `/// Published \`transcriptState\` values. A view carrying any other is outside the contract.\npub const TRANSCRIPT_STATES: &[&str] = &[${transcriptStates.map((state) => JSON.stringify(state)).join(", ")}];\n`
+rustPieces.limit(
+  `pub const TRANSCRIPT_STATES: &[&str] = &[${transcriptStates.map((state) => JSON.stringify(state)).join(", ")}];\n`,
+)
 const image = schema.$defs.ImageAttachment.properties
 const mcpCall = schema.$defs.McpCallToolParams.properties
 const mcpRead = schema.$defs.McpReadResourceParams.properties
@@ -931,14 +927,16 @@ const appTransfer = (() => {
     throw new Error("Invalid app transfer bounds")
   return { maxBytes, partBytes }
 })()
-rs += `pub const MAX_APP_TRANSFER_BYTES: u64 = ${appTransfer.maxBytes};\n`
-rs += `pub const MAX_APP_TRANSFER_PART_BYTES: usize = ${appTransfer.partBytes};\n`
+rustPieces.limit(`pub const MAX_APP_TRANSFER_BYTES: u64 = ${appTransfer.maxBytes};\n`)
+rustPieces.limit(
+  `pub const MAX_APP_TRANSFER_PART_BYTES: usize = ${appTransfer.partBytes};\n`,
+)
 // The gateway refuses a principal id over this many UTF-8 bytes; a caller that
 // builds one (an outside app's key) clips to it.
 const maxPrincipalIdBytes = schema.$defs.ProductPrincipal.properties.id["x-utf8MaxBytes"]
 if (!Number.isSafeInteger(maxPrincipalIdBytes) || maxPrincipalIdBytes <= 0)
   throw new Error("Invalid principal id bound")
-rs += `pub const MAX_PRINCIPAL_ID_BYTES: usize = ${maxPrincipalIdBytes};\n`
+rustPieces.limit(`pub const MAX_PRINCIPAL_ID_BYTES: usize = ${maxPrincipalIdBytes};\n`)
 const bounds = {
   maxOrdinaryResponseBytes,
   maxPrincipalIdBytes,
@@ -965,6 +963,14 @@ const bounds = {
     schema.$defs.AgentsRecheckRuntimesParams.properties.requestId["x-utf8MaxBytes"],
     schema.$defs.AgentsSetExecutablePathParams.properties.requestId["x-utf8MaxBytes"],
   ]),
+  maxCloudRequestIdBytes: agreeing(
+    "cloud request id bytes",
+    Object.entries(manifest.methods)
+      .filter(([method]) => names.methods[method]?.area === "cloud")
+      .map(([, { params }]) => schema.$defs[params]?.properties.requestId)
+      .filter((requestId) => requestId !== undefined)
+      .map((requestId) => requestId["x-utf8MaxBytes"]),
+  ),
   maxExecutablePathBytes: agreeing("agent executable path bytes", [
     schema.$defs.AgentsSetExecutablePathParams.properties.path["x-utf8MaxBytes"],
     schema.$defs.AgentRuntimeStatus.properties.path["x-utf8MaxBytes"],
@@ -1202,6 +1208,7 @@ for (const name of [
   "maxProductClientIdCharacters",
   "maxProductSurfaceInstanceCharacters",
   "maxRuntimeRequestIdBytes",
+  "maxCloudRequestIdBytes",
   "maxExecutablePathBytes",
   "minNativeHooksRequestIdCharacters",
   "maxNativeHooksRequestIdBytes",
@@ -1230,7 +1237,7 @@ for (const name of [
   // is recorded; a blank one is the conversation's to refuse, on record.
   "minMcpMessageCharacters",
 ]) {
-  rs += `/// Published bound from the product schema.\npub const ${snake(name).toUpperCase()}: usize = ${bounds[name]};\n`
+  rustPieces.limit(`pub const ${snake(name).toUpperCase()}: usize = ${bounds[name]};\n`)
 }
 for (const name of [
   "maxVoiceReadPathCharacters",
@@ -1239,34 +1246,46 @@ for (const name of [
   "maxRuntimeNotes",
   "maxRuntimeNoteNames",
 ]) {
-  rs += `pub const ${snake(name).toUpperCase()}: usize = ${bounds[name]};\n`
+  rustPieces.limit(`pub const ${snake(name).toUpperCase()}: usize = ${bounds[name]};\n`)
 }
-rs += `pub const RECHECKS_PER_WINDOW: usize = ${recheckBudget.perWindow};\n`
-rs += `pub const REMEMBERED_RECHECKS: usize = ${recheckBudget.remembered};\n`
-rs += `pub const RECHECK_WINDOW_MS: u64 = ${recheckBudget.windowMs};\n`
-rs += `/// Published request-frame maximum from the product schema, in bytes.\npub const MAX_PAYLOAD_BYTES: i64 = ${maxOrdinaryResponseBytes};\n`
-rs += `/// Published decimal shape from the product schema, including a view cursor position.\npub const DECIMAL_U64_PATTERN: &str = ${JSON.stringify(bounds.decimalU64Pattern)};\n`
-rs += `/// Published decimal width from the product schema, in characters.\npub const MAX_DECIMAL_U64_CHARACTERS: usize = ${bounds.maxDecimalU64Characters};\n`
+rustPieces.limit(`pub const RECHECKS_PER_WINDOW: usize = ${recheckBudget.perWindow};\n`)
+rustPieces.limit(`pub const REMEMBERED_RECHECKS: usize = ${recheckBudget.remembered};\n`)
+rustPieces.limit(`pub const RECHECK_WINDOW_MS: u64 = ${recheckBudget.windowMs};\n`)
+rustPieces.limit(`pub const MAX_PAYLOAD_BYTES: i64 = ${maxOrdinaryResponseBytes};\n`)
+rustPieces.limit(
+  `pub const DECIMAL_U64_PATTERN: &str = ${JSON.stringify(bounds.decimalU64Pattern)};\n`,
+)
+rustPieces.limit(
+  `pub const MAX_DECIMAL_U64_CHARACTERS: usize = ${bounds.maxDecimalU64Characters};\n`,
+)
 // An app's message past it is refused at the wire, before anything is
 // recorded; and the conversation's own input bound is never larger, which the
 // gateway's configuration holds to it — so it sits with the contract.
-contractRs += `/// Published bound from the product schema.\npub const MAX_MCP_MESSAGE_BYTES: usize = ${bounds.maxMcpMessageBytes};\n`
+rustPieces.limit(
+  `pub const MAX_MCP_MESSAGE_BYTES: usize = ${bounds.maxMcpMessageBytes};\n`,
+)
 for (const [name, value] of Object.entries(passiveReadTiming)) {
-  rs += `/// Published passive read timing from the product schema, in milliseconds.\npub const PASSIVE_${snake(name).toUpperCase()}: u64 = ${value};\n`
+  rustPieces.limit(`pub const PASSIVE_${snake(name).toUpperCase()}: u64 = ${value};\n`)
 }
 // Pure values the gateway's own layers read (the review, the call, the read,
 // the ticket), so they sit with the product contract, not the wire. The
 // client's allowance and deadlines are the client's alone.
 for (const name of ["reviewDeadlineMs", "callTimeoutMs", "readTimeoutMs"]) {
-  contractRs += `/// Published MCP App call timing from the product schema, in milliseconds.\npub const MCP_APP_${snake(name).toUpperCase()}: u64 = ${mcpAppCallTiming[name]};\n`
+  rustPieces.limit(
+    `pub const MCP_APP_${snake(name).toUpperCase()}: u64 = ${mcpAppCallTiming[name]};\n`,
+  )
 }
 // The gateway's own bounds for an inspection; the client's allowance and
 // deadline are the client's alone.
 for (const name of ["deadlineMs", "maxToolPages", "maxUiReads", "maxConcurrent"]) {
   const type = name === "deadlineMs" ? "u64" : "usize"
-  contractRs += `/// Published mcpServers.inspect policy from the product schema${name === "deadlineMs" ? ", in milliseconds" : ""}.\npub const MCP_SERVER_INSPECT_${snake(name).toUpperCase()}: ${type} = ${mcpServerInspect[name]};\n`
+  rustPieces.limit(
+    `pub const MCP_SERVER_INSPECT_${snake(name).toUpperCase()}: ${type} = ${mcpServerInspect[name]};\n`,
+  )
 }
-contractRs += `/// Published lifetime of an MCP App's resource ticket from the product schema, in milliseconds.\npub const MCP_RESOURCE_TICKET_MS: u64 = ${bounds.mcpResourceTicketMs};\n`
+rustPieces.limit(
+  `pub const MCP_RESOURCE_TICKET_MS: u64 = ${bounds.mcpResourceTicketMs};\n`,
+)
 ts += `${doc(
   "Passive source and delivery deadlines. The minimum request deadline is their sum and the travel time of every method; clients raise shorter configured timeouts to this floor.",
 )}export const passiveReadTiming = ${JSON.stringify(passiveReadTiming)} as const\n`
@@ -1320,8 +1339,18 @@ function nonNullOptionalFields(definition) {
   })
 }
 const nonNullEventOptions = nonNullOptionalFields(eventOptions)
-rs += `/// Event filter bounds published by the product schema.\npub const MIN_EVENT_SUBSCRIPTION_KINDS: usize = ${eventKinds.minItems};\npub const MAX_EVENT_SUBSCRIPTION_KINDS: usize = ${eventKinds.maxItems};\npub const UNIQUE_EVENT_SUBSCRIPTION_KINDS: bool = ${eventKinds.uniqueItems};\n`
-rs += `/// Optional event subscription fields whose published schema forbids explicit null.\npub const NON_NULL_EVENT_SUBSCRIPTION_OPTIONS: &[&str] = &${JSON.stringify(nonNullEventOptions)};\n`
+rustPieces.limit(
+  `pub const MIN_EVENT_SUBSCRIPTION_KINDS: usize = ${eventKinds.minItems};\n`,
+)
+rustPieces.limit(
+  `pub const MAX_EVENT_SUBSCRIPTION_KINDS: usize = ${eventKinds.maxItems};\n`,
+)
+rustPieces.limit(
+  `pub const UNIQUE_EVENT_SUBSCRIPTION_KINDS: bool = ${eventKinds.uniqueItems};\n`,
+)
+rustPieces.limit(
+  `pub const NON_NULL_EVENT_SUBSCRIPTION_OPTIONS: &[&str] = &${JSON.stringify(nonNullEventOptions)};\n`,
+)
 ts += `/** Kind/metadata relationships derived from ConversationEvent's JSON Schema conditionals. */\nexport const conversationEventMetadataRules = ${JSON.stringify(eventMetadataRules(schema))} as const\n`
 for (const [kind, entries] of [
   ["Method", productMethods],
@@ -1332,25 +1361,19 @@ for (const [kind, entries] of [
       .split(".")
       .map((part) => part[0].toUpperCase() + part.slice(1))
       .join("")
-  rs += `pub mod product_${kind.toLowerCase()} { ${Object.keys(entries)
-    .map(
-      (name) =>
-        `pub const ${snake(key(name)).replace(/^_/, "").toUpperCase()}: &str = ${JSON.stringify(name)};`,
-    )
-    .join("\n")} }\n`
   ts += `export const Product${kind} = ${JSON.stringify(Object.fromEntries(Object.keys(entries).map((name) => [key(name), name])))} as const\n`
 }
-rs += rustWireShapes(schema.$defs, [
-  "SessionChallenge",
-  "SessionAuthenticateParams",
-  "ProductSessionReady",
-])
-rs += `pub const PRODUCT_HANDSHAKE_METHOD: &str = ${JSON.stringify(manifest.handshakeMethod)};
-pub const PRODUCT_READY_METHODS: &[&str] = &[${readyMethods.map(JSON.stringify).join(",")}];
-`
-rs += actionForMethodRust()
-rs += methodEnumRust(productMethods, facts)
-rs += appRightConversionsRust(rights)
+rustPieces.shared(
+  rustWireShapes(schema.$defs, [
+    "SessionChallenge",
+    "SessionAuthenticateParams",
+    "ProductSessionReady",
+  ]),
+)
+rustPieces.limit(
+  `pub const PRODUCT_HANDSHAKE_METHOD: &str = ${JSON.stringify(manifest.handshakeMethod)};\n`,
+)
+rustPieces.shape("AppRight", appRightConversionsRust(rights))
 ts += appRightsIncludedTs(rights)
 ts += permissionsTs(permissions)
 ts += `export const ProductHandshakeMethod = ${JSON.stringify(manifest.handshakeMethod)} as const
@@ -1359,7 +1382,10 @@ export const productReadyMethods = ${JSON.stringify(readyMethods)} as const
 ts += `${doc(
   "The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. What a person works with has a permission for each thing, such as sessions.change or issues.read; reading a chat's records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage.",
 )}export const productMethodGrants = ${JSON.stringify(methodGrants(productMethods))} as const\n`
-rs += `pub const PRODUCT_VERSION: u64 = ${manifest.version};\npub const PRODUCT_SESSION_PATH: &str = ${JSON.stringify(manifest.path)};\n`
+rustPieces.limit(`pub const PRODUCT_VERSION: u64 = ${manifest.version};\n`)
+rustPieces.limit(
+  `pub const PRODUCT_SESSION_PATH: &str = ${JSON.stringify(manifest.path)};\n`,
+)
 const productAnswerShapes = answerShapes(schema.$defs, productMethods, manifest.events)
 const answerShapesTs = await format(answerShapesTypescript(productAnswerShapes), {
   ...(await resolveConfig(resolve(root, "prettier.config.js"))),
@@ -1369,47 +1395,31 @@ ts = await format(ts, {
   ...(await resolveConfig(resolve(root, "prettier.config.js"))),
   parser: "typescript",
 })
-let imports = ""
-const rustImports = new Map()
-for (const externalType of externalRustTypes) {
-  const separator = externalType.lastIndexOf("::")
-  const module = externalType.slice(0, separator)
-  const name = externalType.slice(separator + 2)
-  const names = rustImports.get(module) ?? []
-  names.push(name)
-  rustImports.set(module, names)
-}
-for (const [module, names] of rustImports) {
-  imports += `use ${module}::{${names.sort().join(", ")}};\n`
-}
-rs = rs.replace("__EXTERNAL_RUST_IMPORTS__", imports)
-rs = rs.replace(
-  "__SHARED_RUST_IMPORTS__",
-  sharedRustReferences.size
-    ? `use crate::product_contract::generated::{${[...sharedRustReferences].sort().join(",")}};\n`
-    : "",
-)
-const formatted = spawnSync("rustfmt", ["--edition", "2021"], {
-  input: rs,
-  encoding: "utf8",
-})
-if (formatted.status !== 0) throw new Error(formatted.stderr)
-const formattedMethods = spawnSync("rustfmt", ["--edition", "2021"], {
-  input: rustMethodTypes({
+const rustFiles = [
+  ...rustPieces.files({
     methods: productMethods,
     facts,
-    defs: schema.$defs,
-    sharedEnums: sharedOutcomes,
+    names,
     errorDetails,
-    externalTypes: Object.fromEntries(
-      Object.entries(schema.$defs).flatMap(([name, def]) =>
-        def["x-rust-type"] ? [[name, def["x-rust-type"]]] : [],
-      ),
-    ),
   }),
-  encoding: "utf8",
+  [
+    productOutputs.gatewayMethods,
+    gatewayMethodsRust({
+      methods: productMethods,
+      facts,
+      ready: readyMethods,
+      names,
+      rights,
+    }),
+  ],
+].map(([path, source]) => {
+  const formatted = spawnSync("rustfmt", ["--edition", "2021"], {
+    input: source,
+    encoding: "utf8",
+  })
+  if (formatted.status !== 0) throw new Error(`${path}: ${formatted.stderr}`)
+  return [path, formatted.stdout]
 })
-if (formattedMethods.status !== 0) throw new Error(formattedMethods.stderr)
 const formattedValues = spawnSync("rustfmt", ["--edition", "2021"], {
   input: rustValues(sharedErrors, productLanes, errorFields, timeLimits.common),
   encoding: "utf8",
@@ -1439,11 +1449,6 @@ const formattedPermissions = spawnSync("rustfmt", ["--edition", "2021"], {
   encoding: "utf8",
 })
 if (formattedPermissions.status !== 0) throw new Error(formattedPermissions.stderr)
-const formattedContract = spawnSync("rustfmt", ["--edition", "2021"], {
-  input: contractRs,
-  encoding: "utf8",
-})
-if (formattedContract.status !== 0) throw new Error(formattedContract.stderr)
 // The Rust 1.85 native host consumes the same closed vault vocabulary without
 // linking the newer gateway/client crates. Lists remain owned by this schema.
 const nativeVaultEnums = {
@@ -1500,12 +1505,10 @@ const outputs = [
   [productOutputs.methodMap, methodMapTs],
   [productOutputs.methodRules, methodRulesTs],
   [productOutputs.methodGroups, methodGroupsTs],
-  [productOutputs.rust, formatted.stdout],
-  [productOutputs.rustMethods, formattedMethods.stdout],
+  ...rustFiles,
   [productOutputs.rustValues, formattedValues.stdout],
   [productOutputs.appRights, formattedRights.stdout],
   [productOutputs.permissions, formattedPermissions.stdout],
-  [productOutputs.rustContract, formattedContract.stdout],
 ]
 for (const [path, contents] of outputs) {
   const target = resolve(root, path)
@@ -1593,169 +1596,4 @@ function methodGrants(methods) {
   return Object.fromEntries(
     Object.entries(methods).map(([method, spec]) => [method, spec.grant]),
   )
-}
-
-/** The grant lookup by wire name, over the generated [`ProductMethod`]. */
-function actionForMethodRust() {
-  return `/// The grant Cedar is asked for before this method is dispatched.
-pub fn action_for_method(method: &str) -> Option<&'static str> {
-    ProductMethod::parse(method).and_then(ProductMethod::grant)
-}
-`
-}
-
-/**
- * The manifest's methods as one closed Rust type, so the gateway routes by an
- * exhaustive match rather than by strings: a manifest method with no route is
- * a compile error. Each variant knows its wire name, its grant and its lane,
- * and [`ProductParams`] decodes each method's params into its declared type.
- *
- * @param {Record<string, { params: string | null, grant: string | null, lane: string, guest: boolean }>} methods
- */
-function methodEnumRust(methods, facts) {
-  const entries = Object.entries(methods)
-  const variants = entries.map(([method]) => methodTypeName(method))
-  if (new Set(variants).size !== variants.length)
-    throw new Error("Two product methods share one Rust variant name")
-  return `/// A method \`protocol/product/manifest.json\` declares.
-///
-/// Generated: the manifest is the only list of methods, and this enum is
-/// how the gateway names one once a frame is read. A method with no route
-/// in an exhaustive match does not compile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ProductMethod {
-    ${entries.map(([method]) => `${methodTypeName(method)},`).join("\n    ")}
-}
-
-impl ProductMethod {
-    /// Every method, in manifest order.
-    pub const ALL: &'static [ProductMethod] = &[${variants.map((variant) => `ProductMethod::${variant}`).join(", ")}];
-
-    /// The method a frame names, or \`None\` when the manifest has none by
-    /// that name.
-    pub fn parse(method: &str) -> Option<Self> {
-        match method {
-            ${entries.map(([method]) => `${JSON.stringify(method)} => Some(ProductMethod::${methodTypeName(method)}),`).join("\n            ")}
-            _ => None,
-        }
-    }
-
-    /// The method's wire name.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            ${entries.map(([method]) => `ProductMethod::${methodTypeName(method)} => ${JSON.stringify(method)},`).join("\n            ")}
-        }
-    }
-
-    /// The grant Cedar is asked for; \`None\` when another owner admits the
-    /// method (see [\`action_for_method\`]).
-    pub const fn grant(self) -> Option<&'static str> {
-        match self {
-            ${entries.map(([method, spec]) => `ProductMethod::${methodTypeName(method)} => ${spec.grant === null ? "None" : `Some(${JSON.stringify(spec.grant)})`},`).join("\n            ")}
-        }
-    }
-
-    pub const fn right(self) -> Option<nessa_types::app_rights::AppMethodRight> {
-        match self {
-            ${entries.map(([method]) => `ProductMethod::${methodTypeName(method)} => ${methodRightRust(rights.methods[method])},`).join("\n            ")}
-        }
-    }
-
-    /// Whether a guest session may call the method (manifest \`guest: true\`):
-    /// a teammate from another gateway, who reaches work here only through
-    /// a share, so the work's own admission still decides each call.
-    pub const fn guest(self) -> bool {
-        match self {
-            ${entries.map(([method, spec]) => `ProductMethod::${methodTypeName(method)} => ${spec.guest},`).join("\n            ")}
-        }
-    }
-
-    pub const fn changes(self) -> bool {
-        match self {
-            ${entries.map(([method]) => `ProductMethod::${methodTypeName(method)} => ${facts[method].changes},`).join("\n            ")}
-        }
-    }
-
-    /// The admission lane the method waits in.
-    pub const fn lane(self) -> ProductLane {
-        match self {
-            ${entries.map(([method, spec]) => `ProductMethod::${methodTypeName(method)} => ProductLane::${methodTypeName(spec.lane)},`).join("\n            ")}
-        }
-    }
-
-    pub const fn answered_within(self) -> TimeLimit {
-        match self {
-            ${entries
-              .filter(([method]) => facts[method].answeredWithin !== undefined)
-              .map(
-                ([method]) =>
-                  `ProductMethod::${methodTypeName(method)} => ${rustTimeLimit(facts[method].answeredWithin)},`,
-              )
-              .join("\n            ")}
-            _ => TimeLimit::Ordinary,
-        }
-    }
-
-    /// The schema definitions a successful answer is one of, as the manifest
-    /// declares them; \`None\` when no definition describes the answer.
-    pub const fn result_schemas(self) -> Option<&'static [&'static str]> {
-        match self {
-            ${entries.map(([method, spec]) => `ProductMethod::${methodTypeName(method)} => ${spec.result === null ? "None" : `Some(&[${(typeof spec.result === "string" ? [spec.result] : spec.result).map((name) => JSON.stringify(name)).join(", ")}])`},`).join("\n            ")}
-        }
-    }
-
-    /// Decode \`params\` into this method's declared params type. A method
-    /// whose manifest params are \`null\` takes an empty object.
-    pub fn decode_params(self, params: Value) -> Result<ProductParams, ParamsRefused> {
-        Ok(match self {
-            ${entries
-              .map(([method, spec]) =>
-                spec.params === null
-                  ? `ProductMethod::${methodTypeName(method)} => {
-                decode::<methods::${methodTypeName(method)}>(params)?;
-                ProductParams::${methodTypeName(method)}
-            }`
-                  : `ProductMethod::${methodTypeName(method)} => ProductParams::${methodTypeName(method)}(
-                decode::<methods::${methodTypeName(method)}>(params)?,
-            ),`,
-              )
-              .join("\n            ")}
-        })
-    }
-}
-
-fn decode<M: Method>(params: Value) -> Result<M::Params, ParamsRefused> {
-    serde_json::from_value(params).map_err(|_| ParamsRefused)
-}
-
-/// Params that do not decode into their method's declared type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ParamsRefused;
-
-/// A method's params, decoded into the type the manifest declares for it.
-pub enum ProductParams {
-    ${entries
-      .map(([method, spec]) =>
-        spec.params === null
-          ? `${methodTypeName(method)},`
-          : `${methodTypeName(method)}(${spec.params}),`,
-      )
-      .join("\n    ")}
-}
-
-impl ProductParams {
-    /// The method these params belong to.
-    pub const fn method(&self) -> ProductMethod {
-        match self {
-            ${entries
-              .map(([method, spec]) =>
-                spec.params === null
-                  ? `ProductParams::${methodTypeName(method)} => ProductMethod::${methodTypeName(method)},`
-                  : `ProductParams::${methodTypeName(method)}(_) => ProductMethod::${methodTypeName(method)},`,
-              )
-              .join("\n            ")}
-        }
-    }
-}
-`
 }

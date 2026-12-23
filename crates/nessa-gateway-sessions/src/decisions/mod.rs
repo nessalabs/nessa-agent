@@ -10,7 +10,7 @@ use nessa_conversation::application::{
     DecisionsRead, HelperSettingsChange, StoredHelperQueue, StoredHelperSettings,
 };
 use nessa_gateway_frame::Routes;
-use nessa_protocol::product::methods;
+
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::OwnerAsk;
 
@@ -102,15 +102,15 @@ impl DecisionsArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<methods::ConversationDecisions, _>(&area)
-            .on::<methods::ConversationPauseAutoPick, _>(&area)
-            .on::<methods::DecisionLog, _>(&area)
-            .on::<methods::DecisionOverview, _>(&area)
-            .on::<methods::DecisionExplain, _>(&area)
-            .on::<methods::DecisionHelperSettings, _>(&area)
-            .on::<methods::DecisionSetHelper, _>(&area)
-            .on::<methods::DecisionHelperQueue, _>(&area)
-            .on::<methods::DecisionShowAnyway, _>(&area)
-            .on::<methods::DecisionForgetNote, _>(&area)
+            .on::<nessa_contract_sessions::methods::ConversationDecisions, _>(&area)
+            .on::<nessa_contract_sessions::methods::ConversationPauseAutoPick, _>(&area)
+            .on::<nessa_contract_sessions::methods::DecisionLog, _>(&area)
+            .on::<nessa_contract_sessions::methods::DecisionOverview, _>(&area)
+            .on::<nessa_contract_sessions::methods::DecisionExplain, _>(&area)
+            .on::<nessa_contract_sessions::methods::DecisionHelperSettings, _>(&area)
+            .on::<nessa_contract_sessions::methods::DecisionSetHelper, _>(&area)
+            .on::<nessa_contract_sessions::methods::DecisionHelperQueue, _>(&area)
+            .on::<nessa_contract_sessions::methods::DecisionShowAnyway, _>(&area)
+            .on::<nessa_contract_sessions::methods::DecisionForgetNote, _>(&area)
     }
 }
