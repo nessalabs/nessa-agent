@@ -971,6 +971,7 @@ pub(super) async fn product_state(
         PersistentSessions::open(journal.store, SystemClock.unix_seconds())
             .map_err(|cause| RunError::opening_browser_sessions(&journal.place, cause))?
     }));
+    product = product.with_store_incarnation(leader.store_incarnation());
     if let Some(owner) = catalogue_owner {
         product = product.with_catalogue_owner(owner);
     }
