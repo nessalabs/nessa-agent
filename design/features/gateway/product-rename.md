@@ -48,7 +48,7 @@ flowchart LR
   capital inside it is found wherever it stands. One plain word, such as `hooks`, is
   found only between quotes. The socket's address counts as a name.
 - **Only one kind of text is sure:** quotes or backticks with a method's or event's
-  name in them and nothing else, unless a permission has the same name. A name inside
+  name in them and nothing else, unless a permission or a Cedar action has the same name. A name inside
   a longer text can be part of a stored id, so it is asked about. Each match that isn't
   sure needs a line in `decisions.json`, which says by path and word to rename it or to
   keep it. Without one, nothing is written. A field that keeps its name in one type and
@@ -79,7 +79,8 @@ node scripts/rename-product.mjs
 node scripts/rename-product.mjs --from <commit with an earlier names.json>
 ```
 
-It reads the last commit, so commit first. It needs `rust-analyzer`
+It reads the last commit, so commit first. When files change while it runs, it writes
+nothing. It needs `rust-analyzer`
 (`rustup component add rust-analyzer`), about 11 GB of memory and a quarter of an
 hour. The report has every edit and every undecided match with its line.
 

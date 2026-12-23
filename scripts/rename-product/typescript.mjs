@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import ts from "typescript"
-import { isDistinct } from "./text.mjs"
 
 export const typescriptProjects = [
   "tsconfig.json",
@@ -75,7 +74,6 @@ function propertiesLeft(tree, checker, words, isOurs) {
       .filter(Boolean)
     const declared = properties.flatMap(({ declarations }) => declarations ?? [])
     if (declared.some((each) => isOurs(each.getSourceFile()))) return
-    if (declared.length && !isDistinct(name.text)) return
     found.push({
       start: name.getStart(tree) + (ts.isStringLiteral(name) ? 1 : 0),
       from: name.text,
@@ -89,10 +87,9 @@ function propertiesLeft(tree, checker, words, isOurs) {
     } else if (ts.isPropertyAccessExpression(node))
       note(node.name, checker.getTypeAtLocation(node.expression))
     else if (ts.isObjectBindingPattern(node)) {
-      const from = node.parent.initializer ?? node.parent
-      const type = checker.getTypeAtLocation(
-        ts.isBindingElement(node.parent) ? node : from,
-      )
+      const { parent } = node
+      const from = ts.isVariableDeclaration(parent) ? parent.initializer : undefined
+      const type = checker.getTypeAtLocation(from ?? parent)
       for (const { propertyName, name } of node.elements) note(propertyName ?? name, type)
     } else if (ts.isTypeLiteralNode(node) || ts.isInterfaceDeclaration(node))
       for (const { name } of node.members) note(name, checker.getTypeAtLocation(node))

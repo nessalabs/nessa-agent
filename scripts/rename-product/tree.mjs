@@ -83,6 +83,16 @@ export function changedFiles(root) {
   return git(root, ["status", "--porcelain"]).trim()
 }
 
+export const stateOf = (root) =>
+  git(root, ["rev-parse", "HEAD"]) + git(root, ["status", "--porcelain"])
+
+export function writeResult(root, state, files) {
+  const ready = formatted(root, files)
+  if (stateOf(root) !== state)
+    throw new Error("The files changed while the script ran. Nothing is written.")
+  writeFiles(root, ready)
+}
+
 export function writeFiles(root, files) {
   for (const [file, text] of files) {
     mkdirSync(dirname(join(root, file)), { recursive: true })
@@ -178,10 +188,25 @@ export function openTree(root) {
       return new Set([
         ...Object.values(manifest.methods).map(({ grant }) => grant),
         ...Object.keys(policyChecks),
+        ...policyActions(root),
         ...Object.keys(readJson(root, otherProtocol).methods),
       ])
     },
   }
+}
+
+function policyActions(root) {
+  return git(root, ["ls-files", "*cedar*schema*"])
+    .split("\n")
+    .filter(Boolean)
+    .flatMap((file) => {
+      const text = readFileSync(join(root, file), "utf8")
+      if (!file.endsWith(".json"))
+        return [...text.matchAll(/"([^"]+)"/g)].map(([, name]) => name)
+      return Object.values(JSON.parse(text)).flatMap(({ actions = {} }) =>
+        Object.keys(actions),
+      )
+    })
 }
 
 const needed = [

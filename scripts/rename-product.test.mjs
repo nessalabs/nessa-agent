@@ -1,5 +1,13 @@
 import assert from "node:assert/strict"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import test from "node:test"
@@ -17,7 +25,14 @@ import {
   wordsOfPlan,
   wordsOfTable,
 } from "./rename-product/text.mjs"
-import { formatted, openTree, readContract, readTable } from "./rename-product/tree.mjs"
+import {
+  formatted,
+  openTree,
+  readContract,
+  readTable,
+  stateOf,
+  writeResult,
+} from "./rename-product/tree.mjs"
 import { typescriptEdits } from "./rename-product/typescript.mjs"
 
 const checkout = join(dirname(fileURLToPath(import.meta.url)), "..")
@@ -368,7 +383,46 @@ test("[RENAME-002|test|merged-codes] two codes that become one are listed once",
   ])
   assert.deepEqual(
     renameContract(from, plan, { apart: true }).schema.$defs.GoneCode.enum,
-    ["session_gone", "session_gone_merged2", "other"],
+    ["session_gone_merged1", "session_gone_merged2", "other"],
+  )
+})
+
+test("[RENAME-002|test|merged-codes] a code that becomes a shared one is kept apart to compare", () => {
+  const from = contract()
+  from.facts = { methods: { "chat.read": { errors: ["other"] } } }
+  const names = { ...table(), sharedErrors: { busy: "Later." } }
+  names.errors.GoneCode = { other: "busy" }
+  const errorsOf = (options) =>
+    renameContract(from, planRename({ table: names, contract: from }), options).facts
+      .methods["sessions.get"].errors
+  assert.deepEqual(errorsOf({ apart: true }), ["busy_merged1"])
+  assert.deepEqual(errorsOf(), [])
+})
+
+test("[RENAME-003|test|declarations] codes that become one are compared one by one", async () => {
+  const from = contract()
+  const code = ({ schema }) => {
+    const type = schema.$defs.GoneCode ?? schema.$defs.Missing
+    return `enum GoneCode { ${type.enum.join(", ")} }\n`
+  }
+  const { tree, tools, asked } = world(from, {})
+  tree.generated = () => new Map([["a.rs", code(from)]])
+  tools.generate = (next) => {
+    asked.push(next)
+    return new Map([["a.rs", code(next)]])
+  }
+  let declared
+  tools.rust = (given) => {
+    declared = given
+    return { edits: [], missed: [] }
+  }
+  await renameProduct({ tree, tools, table: table(), decisions: [] })
+  assert.deepEqual(
+    declared[0].names.map(({ from: old, to }) => [old, to]),
+    [
+      ["chat_ended", "session_gone"],
+      ["chat_deleted", "session_gone"],
+    ],
   )
 })
 
@@ -953,6 +1007,11 @@ test("[RENAME-005|test|every-row] every name the table changes is looked for", (
   }
 })
 
+test("[RENAME-005|test|every-kind-of-text] a plain word between escaped quotes is read", () => {
+  const { undecided } = inText(String.raw`let x = "{\"revision\":1} revision";`)
+  assert.equal(undecided.length, 1)
+})
+
 test("[RENAME-005|test|every-kind-of-text] a path, a code and a raw string are read", () => {
   const { undecided } = inText(
     'route("/session", x) + br#"{"chatId":1}"# + "is chat_ended here" + "/sessions /a/session"',
@@ -988,6 +1047,7 @@ test("[RENAME-005|test|untyped-in-typescript] a type that knows the name isn't l
       "export const own: Own = { chatId: 'x' }",
       "export const other: Own = { hooks: 'x' }",
       "export const id = (it: Chat | null) => it?.chatId",
+      "export const deep = ({ a: { chatId } }: { a: Record<string, unknown> }) => chatId",
     ].join("\n"),
   }
   const { properties } = scratch(files, (root) =>
@@ -1005,7 +1065,10 @@ test("[RENAME-005|test|untyped-in-typescript] a type that knows the name isn't l
     properties.map(({ file, from, kind }) => [file, from, kind]),
     [
       ["screen.ts", "chatId", "copy"],
+      ["screen.ts", "hooks", "copy"],
       ["screen.ts", "chatId", "copy"],
+      ["screen.ts", "hooks", "copy"],
+      ["screen.ts", "chatId", "untyped"],
     ],
   )
 })
@@ -1029,7 +1092,12 @@ test("[RENAME-005|test|records] what a review or a record said stays", () => {
 
 test("[RENAME-005|test|the-other-protocol] its files and names are not ours", () => {
   const tree = openTree(checkout)
-  for (const name of ["server.health", "conversation.read", "credential.issue"])
+  for (const name of [
+    "server.health",
+    "conversation.read",
+    "credential.issue",
+    "rule.change",
+  ])
     assert.ok(tree.elsewhere().has(name), name)
   const files = tree.sources().map(([file]) => file)
   assert.ok(!files.includes("packages/nessa-client/src/generated/protocol.ts"))
@@ -1105,6 +1173,11 @@ test("[RENAME-006|test|old-names-left] a second run tells which old names are le
   assert.equal(finish(result, { dryRun: false }).failed, true)
   assert.deepEqual((await run([{ paths: "*.ts", do: "keep" }])).undecided, [])
   assert.equal((await run([{ paths: "*.ts", do: "rename" }])).undecided.length, 2)
+  tools.typescript = () => ({
+    read: new Set(["a.ts"]),
+    properties: [{ file: "a.ts", start: 0, from: "chatId", kind: "untyped" }],
+  })
+  assert.equal((await run([])).undecided[0].kind, "untyped")
 })
 
 test("[RENAME-006|test|old-names-left] it looks at code, fields and starts of names too", async () => {
@@ -1185,7 +1258,10 @@ test("[RENAME-007|test|dry-run] edits, text and what is open come together", asy
       ],
       missed: [],
       read: new Set(["a.ts"]),
-      properties: [{ file: "a.ts", start: 33, from: "revision", kind: "untyped" }],
+      properties: [
+        { file: "a.ts", start: 33, from: "revision", kind: "untyped" },
+        { file: "names.json", start: 1, from: "revision", kind: "untyped" },
+      ],
     }
   }
   tools.rust = () => ({
@@ -1249,6 +1325,27 @@ test("[RENAME-007|test|stopped-run] what can't be formatted is never written", (
   assert.equal(result.get("a/two.rs"), "mod gone;\nfn a() {}\n")
   assert.throws(() => formatted(checkout, new Map([["a.ts", "const ="]])))
   assert.throws(() => formatted(checkout, new Map([["a.rs", "fn ("]])))
+})
+
+test("[RENAME-007|test|stopped-run] work done while it ran is not overwritten", () => {
+  scratch({ "a.ts": "const a = 1\n", "b.ts": "one\n" }, (root) => {
+    symlinkSync(join(checkout, "node_modules"), join(root, "node_modules"))
+    const git = (...args) =>
+      execFileSync("git", ["-c", "user.name=a", "-c", "user.email=a@b", ...args], {
+        cwd: root,
+      })
+    git("init", "-q")
+    git("add", "a.ts", "b.ts")
+    git("commit", "-qm", "one", "--no-verify")
+    const state = stateOf(root)
+    const files = new Map([["a.ts", "const b = 1\n"]])
+    writeFileSync(join(root, "b.ts"), "two\n")
+    assert.throws(() => writeResult(root, state, files), /changed while the script ran/)
+    assert.equal(readFileSync(join(root, "a.ts"), "utf8"), "const a = 1\n")
+    writeFileSync(join(root, "b.ts"), "one\n")
+    writeResult(root, state, files)
+    assert.match(readFileSync(join(root, "a.ts"), "utf8"), /^const b = 1/)
+  })
 })
 
 test("[RENAME-007|test|stopped-run] nothing is written while anything is open", () => {

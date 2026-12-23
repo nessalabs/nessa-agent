@@ -7,11 +7,11 @@ import { lineIndex, rustEdits } from "./rename-product/rust.mjs"
 import { finish, renameProduct } from "./rename-product/rename.mjs"
 import {
   changedFiles,
-  formatted,
   generatorIn,
   openTree,
   readTable,
-  writeFiles,
+  stateOf,
+  writeResult,
 } from "./rename-product/tree.mjs"
 import { typescriptEdits, typescriptProjects } from "./rename-product/typescript.mjs"
 
@@ -31,6 +31,7 @@ if (changedFiles(root)) {
   process.exit(1)
 }
 
+const state = stateOf(root)
 const tree = openTree(root)
 const say = (line) => console.error(line)
 const result = await renameProduct({
@@ -83,7 +84,7 @@ for (const problem of result.problems.slice(0, 20)) say(problem)
 const { open, wrote, failed } = finish(result, {
   dryRun: options["dry-run"],
   write(files) {
-    writeFiles(root, formatted(root, files))
+    writeResult(root, state, files)
   },
 })
 if (open) say(`${result.problems.length} problems, ${result.undecided.length} undecided`)
