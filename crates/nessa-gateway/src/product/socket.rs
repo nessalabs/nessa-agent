@@ -7147,6 +7147,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn spec_contract_020_a_visitor_is_told_whether_a_refused_call_may_have_happened() {
+        let (state, _) = fixture(MembershipRole::Member);
+        let session = authenticate(&state).await;
+        let mut reads = 0;
+        for method in ProductMethod::ALL {
+            let name = method.as_str();
+            if method.changes() || !crate::product::visitor::dispatch_visitor_method(name) {
+                continue;
+            }
+            let answer =
+                crate::product::visitor::shared_answer(&state, &session, request("1", name)).await;
+            let OutgoingMessage::Response(response) = answer else {
+                panic!("response expected")
+            };
+            if let Some(error) = response.error {
+                reads += 1;
+                assert_eq!(error.applied, Applied::No, "{name} {}", error.code);
+            }
+        }
+        assert!(reads > 10, "{reads}");
+    }
+
+    #[tokio::test]
     async fn spec_contract_020_a_change_that_reached_its_handler_may_have_happened() {
         let (state, authority) = fixture(MembershipRole::Admin);
         let session = authenticate(&state).await;

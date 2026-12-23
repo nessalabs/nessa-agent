@@ -1565,7 +1565,6 @@ impl ProductMethod {
         }
     }
 
-    /// Whether the method changes something that outlives the connection.
     pub const fn changes(self) -> bool {
         match self {
             ${entries.map(([method]) => `ProductMethod::${methodTypeName(method)} => ${facts[method].changes},`).join("\n            ")}

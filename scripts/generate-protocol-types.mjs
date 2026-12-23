@@ -204,9 +204,6 @@ function emitStruct(name, schema, ctx) {
     const attrs = []
     if (optional)
       attrs.push('    #[serde(default, skip_serializing_if = "Option::is_none")]')
-    if (propSchema.description) {
-      attrs.push(`    /// ${propSchema.description.replace(/\n/g, " ")}`)
-    }
     fields.push(
       `${attrs.join("\n")}${attrs.length ? "\n" : ""}    pub ${snake}: ${rustTy},`,
     )

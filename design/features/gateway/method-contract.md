@@ -103,8 +103,8 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: only-its-own-codes, both-sides-have-the-codes, no-codes-of-its-own, every-code-is-given, two-codes-one-name
 - **CONTRACT-019**: Every refusal on the wire says `applied`: `no` when nothing happened, `unknown` when it may have. One that nobody says it of is `unknown`.
   Required scenarios: a-refusal-says-whether-it-may-have-happened, the-schema-spells-the-same-two-answers
-- **CONTRACT-020**: What a refusal says follows [GWCALL-002](gateway-call.md): `no` when the method changes nothing, when its handler was not reached, or when the handler knows; `unknown` otherwise. It holds the same for a person, for an installed app and for a visitor's bridge. A call made before signing in did nothing; a refused sign-in is `unknown`.
-  Required scenarios: a-change-that-reached-its-handler-may-have-happened, a-handler-that-cannot-tell-leaves-a-change-unknown, an-app-is-told-whether-a-refused-call-may-have-happened, a-call-before-sign-in-did-nothing-and-a-refused-sign-in-may-have, the-window-cannot-send-session-or-guest-methods-or-the-bridge-ids, reads-answered-outside-the-router-change-nothing, a-method-that-is-not-built-yet-did-nothing
+- **CONTRACT-020**: What a refusal says follows [GWCALL-002](gateway-call.md): `no` when the method changes nothing, when its handler was not reached, or when the handler knows; `unknown` otherwise. It holds the same for a person, for an installed app, for a visitor and for the bridge to a person's own gateway. A call made before signing in did nothing; a refused sign-in is `unknown`.
+  Required scenarios: a-change-that-reached-its-handler-may-have-happened, a-handler-that-cannot-tell-leaves-a-change-unknown, an-app-is-told-whether-a-refused-call-may-have-happened, a-call-before-sign-in-did-nothing-and-a-refused-sign-in-may-have, the-window-cannot-send-session-or-guest-methods-or-the-bridge-ids, reads-answered-outside-the-router-change-nothing, a-method-that-is-not-built-yet-did-nothing, a-visitor-is-told-whether-a-refused-call-may-have-happened
 
 ## Checks
 

@@ -149,13 +149,13 @@ where
         tokio::select! {
             incoming = socket.next() => match incoming {
                 Some(Ok(Message::Text(text))) => {
-                    match from_window(text.as_str()) {
-                        Ok(()) => {
+                    match refused_from_window(text.as_str()) {
+                        None => {
                             if to_personal_gateway(state, &mut link, text.as_str().as_bytes().to_vec()).await.is_err() {
                                 return Some(SessionCloseReason::GuestRetry);
                             }
                         }
-                        Err(refusal) => {
+                        Some(refusal) => {
                             let Ok(text) = refusal.to_wire_text() else {
                                 return Some(SessionCloseReason::GuestRetry);
                             };
@@ -333,12 +333,12 @@ where
     }
 }
 
-fn from_window(text: &str) -> Result<(), nessa_protocol::protocol::OutgoingMessage> {
+fn refused_from_window(text: &str) -> Option<nessa_protocol::protocol::OutgoingMessage> {
     let Ok(frame) = serde_json::from_str::<Value>(text) else {
-        return Ok(());
+        return None;
     };
     if frame["type"] != "req" {
-        return Ok(());
+        return None;
     }
     let id = frame["id"].as_str().unwrap_or_default();
     let method = frame["method"].as_str().unwrap_or_default();
@@ -346,9 +346,9 @@ fn from_window(text: &str) -> Result<(), nessa_protocol::protocol::OutgoingMessa
         || method.starts_with("session.")
         || method.starts_with("guest.")
     {
-        return Err(nothing_done(id, "invalid_request"));
+        return Some(nothing_done(id, "invalid_request"));
     }
-    Ok(())
+    None
 }
 
 enum Passage {

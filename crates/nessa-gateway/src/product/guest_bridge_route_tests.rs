@@ -14,7 +14,7 @@ fn spec_contract_020_the_window_cannot_send_session_or_guest_methods_or_the_brid
         ("w3", "guest.dial"),
     ] {
         let frame = text(json!({"type": "req", "id": id, "method": method, "params": {}}));
-        let refusal = from_window(&frame).unwrap_err().to_wire_text().unwrap();
+        let refusal = refused_from_window(&frame).unwrap().to_wire_text().unwrap();
         let refusal: Value = serde_json::from_str(&refusal).unwrap();
         assert_eq!(refusal["id"], id);
         assert_eq!(refusal["error"]["code"], "invalid_request");
@@ -22,7 +22,7 @@ fn spec_contract_020_the_window_cannot_send_session_or_guest_methods_or_the_brid
     }
     let ordinary =
         text(json!({"type": "req", "id": "w4", "method": "conversation.list", "params": {}}));
-    assert!(from_window(&ordinary).is_ok());
+    assert!(refused_from_window(&ordinary).is_none());
 }
 
 #[test]
