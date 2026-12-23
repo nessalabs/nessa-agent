@@ -179,9 +179,27 @@ export class NessaAnswerShapeError extends TypeError {
     readonly answerOf: string,
     /** Where it first differs from the schema, and how. */
     readonly detail: string,
+    cause?: unknown,
   ) {
-    super(`Invalid ${answerOf} answer: ${detail}`)
+    super(
+      `Invalid ${answerOf} answer: ${detail}`,
+      cause === undefined ? undefined : { cause },
+    )
   }
+}
+
+/** The error for an answer that breaks its contract, said once where the running app's checks read it. */
+export function brokenAnswer(
+  answerOf: string,
+  detail: string,
+  cause?: unknown,
+): NessaAnswerShapeError {
+  const error = new NessaAnswerShapeError(answerOf, detail, cause)
+  // A gateway answer the schema does not describe is a broken contract, not a
+  // refusal: say it where every check of the running app reads it. It names
+  // where the answer differs, never what it holds.
+  console.error(error.message)
+  return error
 }
 
 function fitting(
@@ -201,12 +219,7 @@ function fitting(
     if (miss === undefined) return value
     misses.push(miss)
   }
-  const error = new NessaAnswerShapeError(name, misses.join("; "))
-  // A gateway answer the schema does not describe is a broken contract, not a
-  // refusal: say it where every check of the running app reads it. It names
-  // where the answer differs, never what it holds.
-  console.error(error.message)
-  throw error
+  throw brokenAnswer(name, misses.join("; "))
 }
 
 /** Whether `value` fits the named schema definition. */
@@ -224,8 +237,8 @@ export function checkedShape(
   return fitting(answerOf, value, [shape])
 }
 
-/** The answer of `method`, once it fits the result the manifest declares; a method with none is passed through for its own validator. */
-export function checkedAnswer(method: string, value: unknown): unknown {
+/** The answer of `method`, once it fits the result the manifest declares; a method with none is passed through for its own rule. */
+export function fittingAnswer(method: string, value: unknown): unknown {
   return fitting(method, value, productMethodResults[method])
 }
 

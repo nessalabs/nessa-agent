@@ -41,7 +41,7 @@ export type CallParts = {
   readonly sharedRefusals: readonly string[]
   readonly timeoutMs: number
   readonly longestWait: (method: string, params: unknown) => number | undefined
-  readonly readAnswer: (method: string, payload: unknown) => unknown
+  readonly readAnswer: (method: string, payload: unknown, sent: unknown) => unknown
 }
 
 const samePeer = (first: Peer, now: Peer) =>
@@ -186,7 +186,7 @@ class Call {
   private read(payload: unknown, send: number): void {
     let answer: unknown
     try {
-      answer = this.parts.readAnswer(this.method, payload)
+      answer = this.parts.readAnswer(this.method, payload, this.params)
     } catch (cause) {
       return this.take({ type: "unreadable", send }, { cause })
     }

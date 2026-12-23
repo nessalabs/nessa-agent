@@ -44,16 +44,8 @@ import type {
   ConversationPermission,
   ConversationQuestion,
   ConversationLease,
-  ConversationReceipt,
-  ConversationMutationResult,
-  ConversationSwitchAgentResult,
-  ConversationReorderResult,
-  ConversationSetApprovalModeResult,
-  ConversationSetUsageLimitAutoContinueResult,
-  ConversationSetModelResult,
   ConversationShareResult,
   ConversationSharesResult,
-  ApprovalMode,
   ImageAttachment,
   LinkedFile,
 } from "../generated/product.js"
@@ -349,53 +341,6 @@ export function conversationPeek(
   return { conversationId: expected, executionId }
 }
 
-export function conversationReceipt(
-  value: unknown,
-  executionId: string,
-): ConversationReceipt {
-  const item = { ...record(value) }
-  if (identity(item, "executionId") !== executionId)
-    throw new Error("Conversation receipt belongs to another execution")
-  const disposition = text(item, "disposition")
-  oneOf(disposition, ["queued", "injected", "settled"])
-  return { executionId, disposition } as ConversationReceipt
-}
-export function conversationCommandReceipt(
-  value: unknown,
-  requestId: string,
-): { requestId: string; stage: string; outcome?: string } {
-  const item = record(value)
-  if (identity(item, "requestId") !== requestId)
-    throw new Error("Conversation receipt belongs to another action")
-  oneOf(text(item, "stage"), ["accepted", "attempted", "ready", "settled"])
-  if (item.outcome !== undefined)
-    oneOf(text(item, "outcome"), [
-      "dispatched",
-      "withdrawn",
-      "cancelled",
-      "already_final",
-      "no_effect",
-      "refused_after_save",
-      "unavailable_after_save",
-    ])
-  return item as { requestId: string; stage: string; outcome?: string }
-}
-export function conversationMutation(
-  value: unknown,
-  requestId: string,
-): ConversationMutationResult {
-  const item = record(value)
-  if (identity(item, "requestId") !== requestId)
-    throw new Error("Conversation receipt belongs to another action")
-  flag(item, "applied")
-  return item as unknown as ConversationMutationResult
-}
-export function conversationSwitch(
-  value: unknown,
-  requestId: string,
-): ConversationSwitchAgentResult {
-  return conversationMutation(value, requestId)
-}
 /** Confirm a share's answer belongs to its request and names the grant's revision. */
 export function conversationShareResult(
   value: unknown,
@@ -425,44 +370,6 @@ export const minExpectedPolicyRevision = 0
  */
 export const minPolicyRevision = 1
 
-/** Confirm the reply belongs to the requested change and names the exact preset. */
-export function conversationApprovalMode(
-  value: unknown,
-  requestId: string,
-  requested: ApprovalMode,
-): ConversationSetApprovalModeResult {
-  const item = record(value)
-  if (identity(item, "requestId") !== requestId || text(item, "mode") !== requested)
-    throw new Error("Conversation mode result contradicts the requested change")
-  return item as unknown as ConversationSetApprovalModeResult
-}
-
-/** Confirm the reply belongs to the requested preference and names that choice. */
-export function conversationUsageLimitAutoContinue(
-  value: unknown,
-  requestId: string,
-  requested: boolean,
-): ConversationSetUsageLimitAutoContinueResult {
-  const item = record(value)
-  if (identity(item, "requestId") !== requestId || item.enabled !== requested)
-    throw new Error(
-      "Conversation usage-limit preference contradicts the requested change",
-    )
-  return item as unknown as ConversationSetUsageLimitAutoContinueResult
-}
-/** Correlate the model reply before a caller can display its selection. */
-export function conversationModel(
-  value: unknown,
-  requestId: string,
-  requested: string,
-): ConversationSetModelResult {
-  const item = record(value)
-  if (identity(item, "requestId") !== requestId || text(item, "model") !== requested)
-    throw new Error("Conversation model result contradicts the requested change")
-  oneOf(text(item, "approvalMode"), ["ask", "auto", "full"])
-  oneOf(text(item, "effect"), ["subsequentResponses", "nextTurn"])
-  return item as unknown as ConversationSetModelResult
-}
 /**
  * The turns `item` lists, checked as a view's: shared by a view and a page of
  * earlier turns. `targetsListed` says a steering message's target must be
@@ -1428,22 +1335,6 @@ export function conversationMessageStatus(
   )
     throw new Error("Conversation status describes a note it did not find")
   return item as unknown as ConversationMessageStatusResult
-}
-
-export function conversationReorder(
-  value: unknown,
-  requestId: string,
-): ConversationReorderResult {
-  const item = record(value)
-  if (identity(item, "requestId") !== requestId)
-    throw new Error("Conversation reorder belongs to another action")
-  oneOf(text(item, "outcome"), [
-    "applied",
-    "unchanged",
-    "queue_changed",
-    "priority_conflict",
-  ])
-  return item as unknown as ConversationReorderResult
 }
 
 /** Null, or text of 1 to `max` UTF-8 bytes: what a summary has not got is null, never "". */

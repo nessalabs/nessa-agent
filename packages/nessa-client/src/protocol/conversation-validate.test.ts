@@ -4,9 +4,6 @@ import { describe, expect, it } from "vitest"
 import {
   conversationDecisions,
   conversationId as readConversationId,
-  conversationMutation as readConversationMutation,
-  conversationReceipt as readConversationReceipt,
-  conversationReorder as readConversationReorder,
   conversationView as readConversationView,
   decisionExplain,
   decisionForgetNote,
@@ -26,7 +23,7 @@ import {
   conversationQuestion as readConversationQuestion,
   permissionReviewRange as readPermissionReviewRange,
 } from "./conversation-validate.js"
-import { checkedShape } from "./product-shape.js"
+import { checkedShape, fittingAnswer } from "./product-shape.js"
 import type { ProductShapeName } from "../generated/product-shapes.js"
 
 const CONVERSATION = "c0000000-0000-4000-8000-000000000000"
@@ -47,12 +44,6 @@ const shaped =
   (value: unknown, ...rest: A): R =>
     read(checkedShape(shape, value, shape), ...rest)
 const conversationId = shaped("ConversationCreateResult", readConversationId)
-const conversationMutation = shaped(
-  "ConversationMutationResult",
-  readConversationMutation,
-)
-const conversationReceipt = shaped("ConversationReceipt", readConversationReceipt)
-const conversationReorder = shaped("ConversationReorderResult", readConversationReorder)
 const conversationView = shaped("ConversationView", readConversationView)
 const conversationPermission = shaped(
   "ConversationPermission",
@@ -1442,13 +1433,25 @@ describe("conversation view agreement", () => {
   it("rejects unknown fields in receipts and control results", () => {
     expect(() => conversationId({ conversationId: "c", extra: true }, "c")).toThrow()
     expect(() =>
-      conversationReceipt({ executionId: "e", disposition: "queued", extra: true }, "e"),
+      fittingAnswer("conversation.send", {
+        executionId: "e",
+        disposition: "queued",
+        extra: true,
+      }),
     ).toThrow()
     expect(() =>
-      conversationMutation({ requestId: "r", applied: true, extra: true }, "r"),
+      fittingAnswer("conversation.archive", {
+        requestId: "r",
+        applied: true,
+        extra: true,
+      }),
     ).toThrow()
     expect(() =>
-      conversationReorder({ requestId: "r", outcome: "applied", extra: true }, "r"),
+      fittingAnswer("conversation.reorder", {
+        requestId: "r",
+        outcome: "applied",
+        extra: true,
+      }),
     ).toThrow()
   })
 })

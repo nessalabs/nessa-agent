@@ -17,13 +17,7 @@ import {
   type McpServersWriteResult,
   type ProductSessionReady,
 } from "../generated/product.js"
-import {
-  mcpServersAuthorizeResult,
-  mcpServersInspectResult,
-  mcpServersListResult,
-  mcpServersRevokeResult,
-  mcpServersWriteResult,
-} from "../protocol/mcp-servers-validate.js"
+import {} from "../protocol/mcp-servers-validate.js"
 import { checkedRequests } from "./checked-requests.js"
 
 // The methods this API calls, named by the published table rather than listed again.
@@ -124,27 +118,19 @@ export type McpServersApi = {
 
 export function createMcpServersApi(port: RpcRequester): McpServersApi {
   const session = checkedRequests(port)
-  async function call<T>(
-    method: McpServersMethod,
-    params: unknown,
-    validate: (value: unknown) => T,
-  ): Promise<T> {
+  async function call<T>(method: McpServersMethod, params: unknown): Promise<T> {
     try {
-      return validate(await session.request(method, params))
+      return (await session.request(method, params)) as T
     } catch (cause) {
       throw new NessaMcpServersError(method, cause)
     }
   }
   return {
-    list: () => call(ProductMethod.McpServersList, {}, mcpServersListResult),
-    save: (params) => call(ProductMethod.McpServersSave, params, mcpServersWriteResult),
-    remove: (params) =>
-      call(ProductMethod.McpServersRemove, params, mcpServersWriteResult),
-    inspect: (name) =>
-      call(ProductMethod.McpServersInspect, { name }, mcpServersInspectResult),
-    authorize: (params) =>
-      call(ProductMethod.McpServersAuthorize, params, mcpServersAuthorizeResult),
-    revoke: (params) =>
-      call(ProductMethod.McpServersRevoke, params, mcpServersRevokeResult),
+    list: () => call(ProductMethod.McpServersList, {}),
+    save: (params) => call(ProductMethod.McpServersSave, params),
+    remove: (params) => call(ProductMethod.McpServersRemove, params),
+    inspect: (name) => call(ProductMethod.McpServersInspect, { name }),
+    authorize: (params) => call(ProductMethod.McpServersAuthorize, params),
+    revoke: (params) => call(ProductMethod.McpServersRevoke, params),
   }
 }

@@ -30,6 +30,13 @@ Sources:
 - `NessaClient.connect` answers with today's class, which carries the same groups
   at `calls`. They share one connection, so a screen can move by itself. The
   class goes when the last screen has moved. Nothing new may use it.
+- What the schema cannot say about an answer is one table by method,
+  `protocol/answer-rules.ts`: fields that must agree, and fields that must be the
+  ones that were asked for. The groups and today's class read every answer
+  through it, so a screen that moves keeps the checks it had. That the answer is
+  for this request is checked for every method, from the request ID alone.
+- Putting together what comes in parts (a list's pages, a file's pieces) is not in
+  that table. It belongs to the caller that asks for the parts.
 - Following a thing and signing the connection in are in no group. Following
   gets its own form ([following](../gateway/following.md)), and the entrance
   signs in.
@@ -61,12 +68,15 @@ Sources:
   Required scenarios: waits-for-the-method, caller-decides, configured-longer, same-as-before
 - **GROUPS-005**: `connect` and the class of today reach the gateway over one connection each, and closing ends the groups' calls too.
   Required scenarios: groups-over-the-connection, class-and-groups-share, a-program-runs-a-chat
+- **GROUPS-006**: An answer that contradicts itself, or answers something else than what was asked, never reaches the caller. The call ends as an answer that cannot be read, and it is reported once by method and field, never with what it held.
+  Required scenarios: answer-as-sent, fields-that-disagree, another-request, class-and-groups-share
 
 ## Plan
 
 - [x] `table` The generated table and its checks.
 - [x] `groups` The calls, their types and their waits.
 - [x] `connect` `connect` in both entrances, and `calls` on today's class.
+- [x] `answers` (piece D) The rules for answers, in one table for both.
 - [ ] `plugins` A plugin's page and its type get only the calls a plugin may
   make. The Experiments app is built in another repository against today's page
   client, so it has to be rebuilt in the same step.

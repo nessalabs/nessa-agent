@@ -4,7 +4,6 @@ import {
   type McpReadResourceResult,
   type McpRemoteErrorDetails,
   type McpAppReference,
-  type McpSendMessageResult,
 } from "../generated/product.js"
 import { fitsProductShape } from "./product-shape.js"
 import { wellFormedText } from "./unicode.js"
@@ -171,11 +170,6 @@ export function mcpAppModelContext(context: unknown): McpAppModelContext | strin
     parts[part] = value
   }
   return parts
-}
-
-/** The answer to `mcp.sendMessage`: the turn the message became. */
-export function mcpSendMessageResult(value: unknown): McpSendMessageResult {
-  return value as McpSendMessageResult
 }
 
 const instanceIdPattern = new RegExp(bounds.mcpAppInstanceIdPattern)

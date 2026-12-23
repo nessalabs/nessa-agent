@@ -4,9 +4,10 @@ import {
   ProductMethod,
   CloudErrorCode,
   CloudBoxErrorCode,
-  CloudBoxState,
   type Cloud,
   type CloudChoice,
+  type CloudBoxesListResult,
+  type CloudBoxResult,
   type CloudBoxSummary,
   type CloudBoxCreateParams,
   type CloudBoxCreateResult,
@@ -53,61 +54,6 @@ export type CloudApi = {
   readonly boxes: CloudBoxesApi
 }
 
-const CLOUD_BOX_STATES = new Set<string>(Object.values(CloudBoxState))
-
-function readOwnString(obj: Record<string, unknown>, key: string): string {
-  const value = Object.hasOwn(obj, key) ? obj[key] : undefined
-  if (typeof value !== "string" || value.length === 0) {
-    throw new TypeError(`Invalid cloud box field: ${key}`)
-  }
-  return value
-}
-
-function readOwnNumber(obj: Record<string, unknown>, key: string): number {
-  const value = Object.hasOwn(obj, key) ? obj[key] : undefined
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-    throw new TypeError(`Invalid cloud box field: ${key}`)
-  }
-  return value
-}
-
-function parseCloudBoxSummary(value: unknown): CloudBoxSummary {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new TypeError("Invalid cloud box summary")
-  }
-  const obj = value as Record<string, unknown>
-  const cloud = readOwnString(obj, "cloud")
-  if (cloud !== "boat" && cloud !== "agent37") {
-    throw new TypeError("Invalid cloud box provider")
-  }
-  const state = readOwnString(obj, "state")
-  if (!CLOUD_BOX_STATES.has(state)) {
-    throw new TypeError("Invalid cloud box state")
-  }
-  return {
-    boxId: readOwnString(obj, "boxId"),
-    name: readOwnString(obj, "name"),
-    cloud,
-    vm: readOwnString(obj, "vm"),
-    url: readOwnString(obj, "url"),
-    state: state as CloudBoxState,
-    createdAtMs: readOwnNumber(obj, "createdAtMs"),
-    updatedAtMs: readOwnNumber(obj, "updatedAtMs"),
-  }
-}
-
-function parseCreateResult(raw: unknown): CloudBoxCreateResult {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    throw new TypeError("Invalid cloud box create result")
-  }
-  const obj = raw as Record<string, unknown>
-  const cloudBox = parseCloudBoxSummary(
-    Object.hasOwn(obj, "cloudBox") ? obj.cloudBox : null,
-  )
-  const credential = readOwnString(obj, "credential")
-  return { cloudBox, credential }
-}
-
 /** Redacted cloud choice failure. */
 export class NessaCloudError extends Error {
   /** A recognized gateway refusal, or undefined for an unclassified failure. */
@@ -152,75 +98,30 @@ export function createCloudApi(port: RpcRequester): CloudApi {
   const callBox = async <T>(
     method: string,
     params: Record<string, unknown>,
-    parse: (raw: unknown) => T,
   ): Promise<T> => {
     try {
-      const raw = await session.request(method, params)
-      return parse(raw)
+      return (await session.request(method, params)) as T
     } catch (cause) {
       throw new NessaCloudBoxError(cause)
     }
   }
 
   const boxes: CloudBoxesApi = {
-    list: () =>
-      callBox(ProductMethod.CloudBoxesList, {}, (raw) => {
-        if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-          throw new TypeError("Invalid cloud boxes list")
-        }
-        const obj = raw as Record<string, unknown>
-        const items = Object.hasOwn(obj, "boxes") ? obj.boxes : undefined
-        if (!Array.isArray(items)) {
-          throw new TypeError("Invalid cloud boxes list")
-        }
-        return items.map(parseCloudBoxSummary)
-      }),
-    create: (params) =>
-      callBox(ProductMethod.CloudBoxesCreate, { ...params }, parseCreateResult),
-    ensure: (cloud) =>
-      callBox(ProductMethod.CloudBoxesEnsure, { cloud }, parseCreateResult),
-    wake: (boxId) =>
-      callBox(ProductMethod.CloudBoxesWake, { boxId }, (raw) => {
-        if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-          throw new TypeError("Invalid cloud box wake result")
-        }
-        const obj = raw as Record<string, unknown>
-        return {
-          boxId: readOwnString(obj, "boxId"),
-          url: readOwnString(obj, "url"),
-        }
-      }),
-    sleep: (boxId) =>
-      callBox(ProductMethod.CloudBoxesSleep, { boxId }, (raw) => {
-        if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-          throw new TypeError("Invalid cloud box sleep result")
-        }
-        const obj = raw as Record<string, unknown>
-        return parseCloudBoxSummary(Object.hasOwn(obj, "cloudBox") ? obj.cloudBox : null)
-      }),
-    rename: (boxId, name) =>
-      callBox(ProductMethod.CloudBoxesRename, { boxId, name }, (raw) => {
-        if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-          throw new TypeError("Invalid cloud box rename result")
-        }
-        const obj = raw as Record<string, unknown>
-        return parseCloudBoxSummary(Object.hasOwn(obj, "cloudBox") ? obj.cloudBox : null)
-      }),
-    delete: (boxId) =>
-      callBox(ProductMethod.CloudBoxesDelete, { boxId }, (raw) => {
-        if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-          throw new TypeError("Invalid cloud box delete result")
-        }
-        const obj = raw as Record<string, unknown>
-        const deleted = Object.hasOwn(obj, "deleted") ? obj.deleted : undefined
-        if (deleted !== true) {
-          throw new TypeError("Invalid cloud box delete confirmation")
-        }
-        return {
-          boxId: readOwnString(obj, "boxId"),
-          deleted: true,
-        }
-      }),
+    list: async () =>
+      (await callBox<CloudBoxesListResult>(ProductMethod.CloudBoxesList, {})).boxes,
+    create: (params) => callBox(ProductMethod.CloudBoxesCreate, { ...params }),
+    ensure: (cloud) => callBox(ProductMethod.CloudBoxesEnsure, { cloud }),
+    wake: (boxId) => callBox(ProductMethod.CloudBoxesWake, { boxId }),
+    sleep: async (boxId) =>
+      (await callBox<CloudBoxResult>(ProductMethod.CloudBoxesSleep, { boxId })).cloudBox,
+    rename: async (boxId, name) =>
+      (
+        await callBox<CloudBoxResult>(ProductMethod.CloudBoxesRename, {
+          boxId,
+          name,
+        })
+      ).cloudBox,
+    delete: (boxId) => callBox(ProductMethod.CloudBoxesDelete, { boxId }),
   }
 
   return {

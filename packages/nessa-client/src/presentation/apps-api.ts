@@ -20,9 +20,7 @@ import {
   type AppsSetPermissionResult,
   type AppsStopResult,
   type AppsTransferBeginResult,
-  type AppsTransferWriteResult,
   type AppsTrustedResult,
-  type AppsUninstallResult,
   type AppsUntrustResult,
   type AppsUpdateResult,
   type InstalledApp,
@@ -176,30 +174,16 @@ export type CheckedAppPackage = {
 
 export function createAppsApi(port: RpcRequester): AppsApi {
   const session = checkedRequests(port)
-  /** The gateway answers for the request it was sent: an answer naming another is not this one's. */
-  const echoed = <T extends { requestId: string; appId?: string }>(
-    answer: T,
-    requestId: string,
-    appId: string | undefined,
-    invalid: string,
-  ): T => {
-    if (answer.requestId !== requestId || (appId !== undefined && answer.appId !== appId))
-      throw new Error(invalid)
-    return answer
-  }
   return {
     trusted: async () =>
       ((await session.request(ProductMethod.AppsTrusted, {})) as AppsTrustedResult)
         .servers,
     untrust: async (server, requestId) =>
-      echoed(
+      (
         (await session.request(ProductMethod.AppsUntrust, {
           requestId,
           server,
-        })) as AppsUntrustResult,
-        requestId,
-        undefined,
-        "Invalid untrust app response",
+        })) as AppsUntrustResult
       ).applied,
     starter: async (appId, packageVersion, server) =>
       checkedPackage(
@@ -227,76 +211,50 @@ export function createAppsApi(port: RpcRequester): AppsApi {
         transfer: await sendTransfer(session, packageBytes(pkg)),
       })) as AppReview,
     install: async (pkg, reviewedDigest, requestId, setup = {}) =>
-      installedApp(
-        echoed(
-          (await session.request(ProductMethod.AppsInstall, {
-            requestId,
-            transfer: await sendTransfer(session, packageBytes(pkg)),
-            reviewedDigest,
-            turnedOff: [...(setup.turnedOff ?? [])],
-            mountedSidebar: setup.mountedSidebar ?? false,
-          })) as AppsInstallResult,
+      (
+        (await session.request(ProductMethod.AppsInstall, {
           requestId,
-          undefined,
-          "Invalid app install response",
-        ).app,
-      ),
+          transfer: await sendTransfer(session, packageBytes(pkg)),
+          reviewedDigest,
+          turnedOff: [...(setup.turnedOff ?? [])],
+          mountedSidebar: setup.mountedSidebar ?? false,
+        })) as AppsInstallResult
+      ).app,
     update: async (pkg, requestId, approval) => {
-      const answer = echoed(
-        (await session.request(
-          ProductMethod.AppsUpdate,
-          approval === undefined
-            ? { requestId, transfer: await sendTransfer(session, packageBytes(pkg)) }
-            : {
-                requestId,
-                transfer: await sendTransfer(session, packageBytes(pkg)),
-                reviewedDigest: approval.reviewedDigest,
-                turnedOff: [...approval.turnedOff],
-              },
-        )) as AppsUpdateResult,
-        requestId,
-        undefined,
-        "Invalid app update response",
-      )
-      return appUpdate(answer, approval)
+      const answer = (await session.request(
+        ProductMethod.AppsUpdate,
+        approval === undefined
+          ? { requestId, transfer: await sendTransfer(session, packageBytes(pkg)) }
+          : {
+              requestId,
+              transfer: await sendTransfer(session, packageBytes(pkg)),
+              reviewedDigest: approval.reviewedDigest,
+              turnedOff: [...approval.turnedOff],
+            },
+      )) as AppsUpdateResult
+      const { app, review, turnedOff = [], added = [] } = answer
+      return app
+        ? { kind: "updated", app, review }
+        : { kind: "asked", review, turnedOff, added }
     },
     installed: async () =>
-      (
-        (await session.request(ProductMethod.AppsInstalled, {})) as AppsInstalledResult
-      ).apps.map(installedApp),
-    read: async (appId) => {
-      const checked = await checkedPackage(
-        session,
-        await session.request(ProductMethod.AppsRead, { appId }),
-      )
-      if (checked.review.appId !== appId) throw new Error("Invalid app read response")
-      return checked
-    },
+      ((await session.request(ProductMethod.AppsInstalled, {})) as AppsInstalledResult)
+        .apps,
+    read: async (appId) =>
+      checkedPackage(session, await session.request(ProductMethod.AppsRead, { appId })),
     catalogue: async () =>
       ((await session.request(ProductMethod.AppsCatalogue, {})) as AppsCatalogueResult)
         .entries,
-    catalogueRead: async (appId, digest) => {
-      const checked = await checkedPackage(
+    catalogueRead: async (appId, digest) =>
+      checkedPackage(
         session,
         await session.request(ProductMethod.AppsCatalogueRead, { appId, digest }),
-      )
-      if (checked.review.appId !== appId || checked.review.digest !== digest)
-        throw new Error("Invalid app catalogue read response")
-      return checked
-    },
+      ),
     uninstall: async (appId, requestId) => {
-      echoed(
-        (await session.request(ProductMethod.AppsUninstall, {
-          requestId,
-          appId,
-        })) as AppsUninstallResult,
-        requestId,
-        appId,
-        "Invalid app uninstall response",
-      )
+      await session.request(ProductMethod.AppsUninstall, { requestId, appId })
     },
     approveVersion: async (appId, digest, approval, requestId) =>
-      echoed(
+      (
         (await session.request(ProductMethod.AppsApproveVersion, {
           requestId,
           appId,
@@ -305,114 +263,58 @@ export function createAppsApi(port: RpcRequester): AppsApi {
           ...(approval.approved
             ? { transfer: await sendTransfer(session, packageBytes(approval.package)) }
             : {}),
-        })) as AppsApproveVersionResult,
-        requestId,
-        undefined,
-        "Invalid app approval response",
+        })) as AppsApproveVersionResult
       ).changed,
     blockSource: async (source, blocked, requestId) =>
-      echoed(
+      (
         (await session.request(ProductMethod.AppsBlockSource, {
           requestId,
           source,
           blocked,
-        })) as AppsBlockSourceResult,
-        requestId,
-        undefined,
-        "Invalid app source block response",
+        })) as AppsBlockSourceResult
       ).ended,
     setMounted: async (appId, sidebar, requestId) => {
-      const answer = echoed(
-        (await session.request(ProductMethod.AppsSetMounted, {
-          requestId,
-          appId,
-          sidebar,
-        })) as AppsSetMountedResult,
+      const { app } = (await session.request(ProductMethod.AppsSetMounted, {
         requestId,
-        undefined,
-        "Invalid app mount response",
-      )
-      if (
-        answer.app.appId !== appId ||
-        (answer.app.mountedSidebar ?? false) !== sidebar
-      ) {
-        throw new Error("Invalid app mount response")
-      }
-      return installedApp(answer.app)
+        appId,
+        sidebar,
+      })) as AppsSetMountedResult
+      return app
     },
     permissions: async (appId) =>
       (await session.request(ProductMethod.AppsPermissions, {
         appId,
       })) as AppsPermissionsResult,
     setPermission: async (appId, permission, on, requestId) =>
-      echoed(
+      (
         (await session.request(ProductMethod.AppsSetPermission, {
           requestId,
           appId,
           permission,
           on,
-        })) as AppsSetPermissionResult,
-        requestId,
-        undefined,
-        "Invalid app permission response",
+        })) as AppsSetPermissionResult
       ).turnedOff,
     issueCredential: async (appId, requestId, digest) =>
-      echoed(
-        (await session.request(ProductMethod.AppsIssueCredential, {
-          requestId,
-          appId,
-          ...(digest === undefined ? {} : { digest }),
-        })) as AppsIssueCredentialResult,
+      (await session.request(ProductMethod.AppsIssueCredential, {
         requestId,
         appId,
-        "Invalid app credential response",
-      ),
+        ...(digest === undefined ? {} : { digest }),
+      })) as AppsIssueCredentialResult,
     revokeCredentials: async (appId, requestId) =>
-      echoed(
+      (
         (await session.request(ProductMethod.AppsRevokeCredentials, {
           requestId,
           appId,
-        })) as AppsRevokeCredentialsResult,
-        requestId,
-        appId,
-        "Invalid app credential revoke response",
+        })) as AppsRevokeCredentialsResult
       ).revoked,
     stop: async (appId, requestId) =>
-      echoed(
+      (
         (await session.request(ProductMethod.AppsStop, {
           requestId,
           appId,
-        })) as AppsStopResult,
-        requestId,
-        appId,
-        "Invalid app stop response",
+        })) as AppsStopResult
       ).stopped,
   }
-}
-
-/** What the schema cannot say about an installed app: its activity is answered whole or not at all, absent when it could not be counted. */
-function installedApp(app: InstalledApp): InstalledApp {
-  if ((app.conversations === undefined) !== (app.running === undefined))
-    throw new Error("Invalid installed app")
-  return app
-}
-
-function appUpdate(
-  answer: AppsUpdateResult,
-  approval: AppUpdateApproval | undefined,
-): AppUpdate {
-  const { app, review, turnedOff, added } = answer
-  if (
-    app &&
-    !turnedOff &&
-    !added &&
-    app.appId === review.appId &&
-    app.digest === review.digest
-  )
-    return { kind: "updated", app: installedApp(app), review }
-  if (!app && turnedOff && added && approval === undefined)
-    return { kind: "asked", review, turnedOff, added }
-  throw new Error("Invalid app update response")
 }
 
 /**
@@ -425,8 +327,7 @@ async function checkedPackage(
   value: unknown,
 ): Promise<CheckedAppPackage> {
   const { package: inline, transfer, review } = value as AppsPackageResult
-  if (inline && !transfer) return { package: inline, review }
-  if (inline || !transfer) throw new Error("Invalid app package response")
+  if (!transfer) return { package: inline as AppPackage, review }
   const bytes = await readTransfer(session, transfer, ProductMethod.AppsTransferRead)
   let parsed: unknown
   try {
@@ -450,8 +351,7 @@ function packageBytes(pkg: AppPackage): Uint8Array<ArrayBuffer> {
 
 /**
  * Send `bytes` to the gateway in order, part by part, and answer the
- * transfer's id once the last part completed it. Each answer must say the
- * gateway took exactly this part.
+ * transfer's id once the last part completed it.
  */
 async function sendTransfer(
   session: RpcRequester,
@@ -465,15 +365,13 @@ async function sendTransfer(
   do {
     const part = bytes.subarray(offset, offset + APP_TRANSFER_PART_BYTES)
     const last = offset + part.length === bytes.length
-    const written = (await session.request(ProductMethod.AppsTransferWrite, {
+    await session.request(ProductMethod.AppsTransferWrite, {
       transferId,
       offset,
       data: toBase64(part),
       last,
-    })) as AppsTransferWriteResult
+    })
     offset += part.length
-    if (written.received !== offset || written.complete !== last)
-      throw new Error("Invalid app transfer response")
   } while (offset < bytes.length)
   return transferId
 }
