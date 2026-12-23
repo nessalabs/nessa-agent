@@ -201,12 +201,13 @@ must be true of it:
   told is new: today no error says whether anything happened.
 
 It keeps one fixed-size entry for each original message, not one for the session.
-An entry can go only when nothing that can still happen could make its message
-owed: its own turns ended for good, or a failure cut it and a later message has
-since ended for good and can no longer change. A later message that is only live
-does not free it. It also stays while it can still rule out or hold back another
-message, as the newest one that ended for good or hit a usage limit does. Where the
-newest message stands is one number, kept without its entry. Loading a session reads its history once.
+One definition says when an entry can go, and it uses only what nothing can undo: no
+step of it can follow, and it is not owed even then. A failure stops being owed once a
+later message ran, or ended and is owed nothing. A later message that is only waiting
+does not free it. The newest message that moved the session on this way stays too,
+because it rules out earlier failures and its usage limit holds later ones. Where the
+newest message stands is one number, kept without its entry. The comparison checks after
+every step that nothing else is kept. Loading a session reads its history once.
 
 The states and steps are `Fate`, `Step` and `Cause` in
 [`fate.rs`](../../../crates/nessa-agent-core/src/fate.rs), and what later messages do is

@@ -257,3 +257,28 @@ fn spec_embed_014_a_failure_behind_a_finished_message_is_let_go() {
     assert!(messages.fate(&"a").is_none());
     assert_eq!(messages.kept(), 1);
 }
+
+#[test]
+fn spec_embed_014_a_run_of_failures_keeps_only_the_newest() {
+    let mut messages = Messages::default();
+    for id in 0..500_u32 {
+        messages.admit(id, Sent::Queued, true).unwrap();
+        for step in ran_into(RETRYABLE) {
+            messages.step(&id, step, true).unwrap();
+        }
+        messages.release(|_| false);
+        assert_eq!(messages.kept(), 1);
+    }
+}
+
+#[test]
+fn spec_embed_014_a_message_that_may_still_be_owed_frees_nothing() {
+    let mut messages = session(&[
+        ("a", Sent::Queued, &ran_into(RETRYABLE)),
+        ("b", Sent::Queued, &[failed(&[RETRYABLE])]),
+    ]);
+    assert!(owed(&messages, &["b"]).is_empty());
+    messages.release(|id| *id == "b");
+    run(&mut messages, "b", &[Step::Ended(Cause::Failed)]);
+    assert_eq!(owed(&messages, &[]), ["a", "b"]);
+}

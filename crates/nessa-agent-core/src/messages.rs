@@ -149,8 +149,7 @@ impl<Id: PartialEq> Messages<Id> {
             .kept
             .iter()
             .rev()
-            .filter(|entry| !may_step(&entry.id) && entry.fate.moved_on(false))
-            .find(|entry| !still_owed(entry, None))
+            .find(|entry| entry.fate.moved_on_for_good(may_step(&entry.id)))
             .map(|entry| entry.first);
         let keep: Vec<_> = self
             .kept

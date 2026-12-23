@@ -524,6 +524,29 @@ impl Session {
     pub(super) fn release(&mut self) {
         let live = self.live();
         self.released.release(|root| live.contains(root));
+        self.keeps_only_what_can_matter(&live);
+    }
+
+    fn keeps_only_what_can_matter(&self, live: &[u8]) {
+        let owed = self.released.owed(|_| false);
+        let owed: Vec<_> = owed.iter().map(|owed| *owed.id).collect();
+        let explained = |root: &u8| {
+            let turn = self.turns.iter().rfind(|turn| turn.root == *root).unwrap();
+            let behind = Some(Owing::Resume {
+                behind_a_failure: true,
+            });
+            let fate = self.released.fate(root).unwrap();
+            live.contains(root)
+                || owed.contains(root)
+                || turn.declined
+                || fate.owing(false, false) == behind
+                || (fate.owing(false, false).is_some() && live.iter().any(|later| later > root))
+        };
+        let unexplained = (0..self.roots)
+            .filter(|root| self.released.fate(root).is_some())
+            .filter(|root| !explained(root))
+            .count();
+        assert!(unexplained <= 1, "{}", self.told());
     }
 
     pub(super) fn agrees(&self) {
