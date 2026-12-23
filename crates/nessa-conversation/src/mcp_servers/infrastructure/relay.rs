@@ -233,7 +233,6 @@ pub struct Relay {
     /// Whose chats are a team's, and their connectors; `None` serves every
     /// chat as a person's.
     team: Option<TeamSlot>,
-    /// Begins the run of each tool call the gateway answers itself.
     runs: Runs,
 }
 impl Relay {
@@ -248,8 +247,6 @@ impl Relay {
         }
     }
 
-    /// This relay, telling what its tool calls go through to whoever `runs`
-    /// tell.
     pub fn with_runs(mut self, runs: Runs) -> Self {
         self.runs = runs;
         self

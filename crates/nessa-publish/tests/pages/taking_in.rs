@@ -5,7 +5,7 @@ use nessa_cloud_contract::{Mode, Page, PageAccess, PageRole, PageStanding, Relea
 use nessa_publish::{
     application::{
         Builder, Builders, Caller, LedgerUnavailable, Outcome, PageAct, PageView, ReleaseAsk,
-        SetAccess, TakeIn,
+        Restore, SetAccess, TakeIn,
     },
     domain::PageProblem,
     infrastructure::stand_in::{Fault, Operation},
@@ -279,7 +279,10 @@ async fn spec_pagepub_018_a_draft_is_made_without_going_live_and_then_goes_live_
     assert_eq!(made[0], made[1]);
     assert_eq!(fixture.cloud.switches().len(), 1);
     let restore = ask("request_restore", &view);
-    let restored = fixture.pages.restore(&caller(), &restore, &made[0]).await;
+    let restored = fixture
+        .pages
+        .restore(&caller(), &restore, &earlier(&made[0]))
+        .await;
     assert_eq!(restored, Err(PageProblem::ReleaseNotFound));
     fixture.cloud.set_draft(&view.page.page, &made[0]);
     let looked = fixture
@@ -293,11 +296,127 @@ async fn spec_pagepub_018_a_draft_is_made_without_going_live_and_then_goes_live_
     assert!(draft.has_live);
     let live = fixture
         .pages
-        .restore(&caller(), &restore, &made[0])
+        .restore(&caller(), &restore, &earlier(&made[0]))
         .await
         .unwrap();
     assert_eq!(live.artifact_version, Some(2));
     assert_eq!(fixture.cloud.switches().len(), 2);
+}
+
+#[tokio::test]
+async fn spec_pagepub_021_a_draft_that_is_over_does_not_go_live() {
+    for in_the_last_instant in [true, false] {
+        for fault in [None, Some(Fault::AnswerLost), Some(Fault::LostOnTheWay)] {
+            for from_draft in [true, false] {
+                let fixture = fixture();
+                let view = fixture.published("planner", public("trip")).await;
+                let page = &view.page.page;
+                let release = fixture
+                    .pages
+                    .make_release(&caller(), &draft_of(&view, 2))
+                    .await
+                    .unwrap();
+                fixture.cloud.set_draft(page, &release);
+                match in_the_last_instant {
+                    true => fixture.cloud.close_draft_before_next_switch(),
+                    false => fixture.cloud.close_draft(page),
+                }
+                if let Some(fault) = &fault {
+                    fixture.cloud.next(Operation::Switch, fault.clone());
+                }
+                let restore = ask("request_restore", &view);
+                let back = Restore {
+                    release,
+                    from_draft,
+                };
+                for _ in 0..2 {
+                    let told = fixture.pages.restore(&caller(), &restore, &back).await;
+                    match from_draft || in_the_last_instant {
+                        true => assert!(matches!(told, Err(PageProblem::Stale(_))), "{told:?}"),
+                        false => assert_eq!(told, Err(PageProblem::ReleaseNotFound)),
+                    }
+                }
+                let now = fixture.pages.page(&caller(), page).await.unwrap();
+                assert_eq!(live(&now), live(&view));
+                assert_eq!(fixture.cloud.switches().len(), 1);
+            }
+        }
+    }
+}
+
+async fn unanswered_draft(fault: Fault) -> (Fixture, PageView, Restore) {
+    let mut fixture = fixture();
+    let view = fixture.published("planner", public("trip")).await;
+    let draft = draft_of(&view, 2);
+    let made = fixture.pages.make_release(&caller(), &draft).await;
+    let back = Restore {
+        release: made.unwrap(),
+        from_draft: true,
+    };
+    fixture.cloud.set_draft(&view.page.page, &back.release);
+    for _ in 0..3 {
+        fixture.cloud.next(Operation::Switch, fault.clone());
+    }
+    let restore = ask("request_restore", &view);
+    let told = fixture.pages.restore(&caller(), &restore, &back).await;
+    assert_eq!(told, Err(PageProblem::Unconfirmed));
+    fixture.restart();
+    (fixture, view, back)
+}
+
+#[tokio::test]
+async fn spec_pagepub_021_a_draft_goes_live_once_when_the_answer_is_lost() {
+    for fault in [Fault::AnswerLost, Fault::LostOnTheWay] {
+        for forgets in [true, false] {
+            let (fixture, view, back) = unanswered_draft(fault.clone()).await;
+            if forgets {
+                fixture.cloud.forget_answers();
+            }
+            let restore = ask("request_restore", &view);
+            let told = fixture.pages.restore(&caller(), &restore, &back).await;
+            assert_eq!(live(&told.unwrap()), back.release);
+            assert_eq!(fixture.cloud.switches().len(), 2);
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_pagepub_021_a_draft_closed_while_its_request_waits_does_not_go_live() {
+    let (fixture, view, back) = unanswered_draft(Fault::LostOnTheWay).await;
+    fixture.cloud.close_draft(&view.page.page);
+    let restore = ask("request_restore", &view);
+    for _ in 0..2 {
+        let told = fixture.pages.restore(&caller(), &restore, &back).await;
+        assert!(matches!(told, Err(PageProblem::Stale(_))), "{told:?}");
+    }
+    assert_eq!(fixture.cloud.switches().len(), 1);
+}
+
+#[tokio::test]
+async fn spec_pagepub_021_an_earlier_version_goes_live_unless_it_was_asked_for_as_the_draft() {
+    for from_draft in [true, false] {
+        for in_the_last_instant in [true, false] {
+            let fixture = fixture();
+            let one = fixture.published("planner", public("trip")).await;
+            let update = again("request_two", "planner", 2, &one);
+            let two = fixture.pages.publish(&caller(), &update).await.unwrap();
+            let back = Restore {
+                release: live(&one).to_owned(),
+                from_draft,
+            };
+            fixture.cloud.set_draft(&two.page.page, &back.release);
+            match in_the_last_instant {
+                true => fixture.cloud.close_draft_before_next_switch(),
+                false => fixture.cloud.close_draft(&two.page.page),
+            }
+            let restore = ask("request_back", &two);
+            let told = fixture.pages.restore(&caller(), &restore, &back).await;
+            match from_draft {
+                true => assert!(matches!(told, Err(PageProblem::Stale(_))), "{told:?}"),
+                false => assert_eq!(live(&told.unwrap()), back.release),
+            }
+        }
+    }
 }
 
 #[tokio::test]
@@ -337,7 +456,7 @@ async fn spec_pagepub_019_nothing_goes_live_without_what_is_live() {
         fixture.pages.publish(&caller(), &update).await,
         fixture
             .pages
-            .restore(&caller(), &ask("request_back", &two), &release)
+            .restore(&caller(), &ask("request_back", &two), &earlier(&release))
             .await,
     ];
     for answer in answers {

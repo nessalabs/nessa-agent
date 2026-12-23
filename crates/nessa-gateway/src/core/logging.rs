@@ -8,10 +8,6 @@
 //! for the line that matters. Colour is for a terminal, so it is asked for only
 //! when stderr is one.
 //!
-//! An error line and a panic are also failures of the run they happen in: where
-//! in the program is told to `nessa_telemetry`, never the line's words
-//! (`an_error_line_fails_its_run_and_tells_no_words`).
-//!
 //! Telemetry (turn and decision spans) is not logging: it is told as
 //! `nessa_telemetry` events, sent only where the runtime configuration's
 //! `telemetry` section turns a sink on.
@@ -61,8 +57,6 @@ pub fn init() {
     }));
 }
 
-/// Only error lines reach it, so the lines nobody reads stay switched off
-/// (`error_lines_alone_reach_the_run`).
 fn fails_its_run<S>() -> impl Layer<S>
 where
     S: tracing::Subscriber + for<'span> tracing_subscriber::registry::LookupSpan<'span>,
@@ -70,7 +64,6 @@ where
     FailsItsRun.with_filter(LevelFilter::ERROR)
 }
 
-/// Tells each error line of a Nessa crate as a failure of its run.
 struct FailsItsRun;
 
 impl<S: tracing::Subscriber> Layer<S> for FailsItsRun {

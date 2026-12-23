@@ -14,7 +14,7 @@ mod taking_in;
 mod turns;
 mod view;
 
-pub use changes::{ChangeAsk, LiveSettings, SetAccess};
+pub use changes::{ChangeAsk, LiveSettings, Restore, SetAccess};
 pub use drafting::ReleaseAsk;
 pub use files::{open_part, private_version, Part, Version};
 pub use first::PublishFirst;

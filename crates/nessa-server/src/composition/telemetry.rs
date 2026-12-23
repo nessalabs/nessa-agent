@@ -1,18 +1,6 @@
 //! Telemetry as `config.json` turns it on: which sinks the one
 //! [`Telemetry`] dispatcher sends to, started once per process.
 //!
-//! ```text
-//! config.json "telemetry": { "otel": { "enabled": true, "endpoint"? } }
-//!        │ absent, or enabled false: nothing leaves this computer
-//!        ▼
-//! start ──▶ Telemetry ──▶ logs/runs.log: what runs raise, always, on this computer
-//!               ▲
-//!               ├── every run of this process ([`Runs::serve_process`])
-//!               └── conversation service (turn submitted, decisions)
-//!               └── each agent's ObservedExecutionAudit (admitted … ended)
-//! process exit ──▶ flush_at_exit: what is queued is sent, bounded
-//! ```
-//!
 //! Only `nessa-gateway`'s spans leave through it. With `otel` on and no
 //! `endpoint`, the exporter reads the standard `OTEL_EXPORTER_OTLP_*`
 //! variables; those variables alone turn nothing on.
@@ -74,13 +62,8 @@ const SERVICE: &str = "nessa-gateway";
 /// place with `execve`, which starts a new process, so once is per run.
 static STARTED: OnceLock<Telemetry> = OnceLock::new();
 
-/// The file in the logs folder that keeps what runs raise.
 pub(super) const RUN_LOG: &str = "runs.log";
 
-/// The process's telemetry, started from `config` the first time, with the
-/// run log in `logs`. A sink that cannot start is said once and left out: the
-/// gateway runs the same without it.
-///
 /// # Errors
 /// The section is malformed ([`TelemetryConfig::otel`]).
 pub(super) fn start(config: &TelemetryConfig, logs: &Path) -> Result<Telemetry, RunError> {

@@ -81,6 +81,7 @@ struct World {
     calls: Vec<Operation>,
     switches: Vec<(String, String)>,
     restored_first: Vec<String>,
+    closes_draft_first: bool,
     created: usize,
 }
 
@@ -143,6 +144,7 @@ impl PagesStandIn {
                 calls: Vec::new(),
                 switches: Vec::new(),
                 restored_first: Vec::new(),
+                closes_draft_first: false,
                 created: 0,
             }),
         }
@@ -180,6 +182,16 @@ impl PagesStandIn {
 
     pub fn restore_before_next_switch(&self, first: &str, then: &str) {
         self.world().restored_first = vec![first.to_owned(), then.to_owned()];
+    }
+
+    pub fn close_draft_before_next_switch(&self) {
+        self.world().closes_draft_first = true;
+    }
+
+    pub fn close_draft(&self, page: &str) {
+        if let Ok(held) = self.world().held(page) {
+            held.page.draft = None;
+        }
     }
 
     pub fn calls(&self) -> Vec<Operation> {
@@ -405,8 +417,12 @@ impl World {
                         request_id,
                         revision,
                         release,
+                        from_draft: false,
                     };
                     self.decide(Call::Switch(page.clone(), elsewhere))?;
+                }
+                if std::mem::take(&mut self.closes_draft_first) {
+                    self.held(&page)?.page.draft = None;
                 }
                 self.at(&page, ask.revision)?;
                 let now = self.tick();
@@ -428,6 +444,16 @@ impl World {
                 if matches!(&held.page.standing, PageStanding::Live { release, .. } if *release == ask.release)
                 {
                     return Ok(held.page.clone());
+                }
+                let draft = held.page.draft.as_ref();
+                if ask.from_draft && draft.is_none_or(|draft| draft.release != ask.release) {
+                    return no(Refusal::DraftChanged {
+                        message: message(),
+                        current: held.page.draft.clone(),
+                    });
+                }
+                if draft.is_some_and(|draft| draft.release == ask.release) {
+                    held.page.draft = None;
                 }
                 release.last_live_at_ms = Some(now);
                 held.page.standing = PageStanding::Live {

@@ -343,6 +343,7 @@ describe("whether the page still waits for a lost press", () => {
     pageId: "page",
     releaseId: "draft-1",
     over: 3,
+    fromDraft: true,
   } as const
   const newDraft = {
     kind: "publish_draft",

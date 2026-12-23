@@ -11671,6 +11671,18 @@
                         }
                       },
                       "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
+                          "$ref": "#/components/schemas/DraftChanged"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
                     }
                   ]
                 }
@@ -18937,7 +18949,8 @@
         "required": [
           "requestId",
           "revision",
-          "release"
+          "release",
+          "fromDraft"
         ],
         "properties": {
           "requestId": {
@@ -18948,6 +18961,10 @@
           },
           "release": {
             "$ref": "#/components/schemas/ReleaseId"
+          },
+          "fromDraft": {
+            "type": "boolean",
+            "description": "The version goes live because it is the page's draft. Refused with draft_changed when it no longer is, so a draft that someone closed or replaced never goes live."
           }
         },
         "description": "Publishes a new version, goes back to an older one, or brings a page back after it was taken down.",

@@ -140,6 +140,7 @@ fn request(row: &Row<'_>) -> rusqlite::Result<RequestRecord> {
             page: row.get(2)?,
             revision: count(row, 3)?.unwrap_or_default(),
             release: row.get(4)?,
+            from_draft: row.get(9)?,
         })
     };
     Ok(RequestRecord {
@@ -331,7 +332,7 @@ impl Ledger for SqliteLedger {
         self.with(move |held| {
             held.query_row(
                 "SELECT input, state, page, revision, release, version, live_before, moved, \
-                 account FROM requests WHERE request = ?1",
+                 account, from_draft FROM requests WHERE request = ?1",
                 params![asked],
                 request,
             )
@@ -375,7 +376,7 @@ impl Ledger for SqliteLedger {
             };
             let changed = held.execute(
                 "UPDATE requests SET state = ?4, page = ?5, revision = ?6, release = ?7, \
-                 version = ?8, live_before = ?9, moved = ?10 \
+                 version = ?8, live_before = ?9, moved = ?10, from_draft = ?11 \
                  WHERE request = ?1 AND account = ?2 AND input = ?3",
                 params![
                     asked,
@@ -387,7 +388,8 @@ impl Ledger for SqliteLedger {
                     switch.map(|switch| &switch.release),
                     record.version,
                     saved(record.live_before)?,
-                    saved(record.moved)?
+                    saved(record.moved)?,
+                    switch.is_some_and(|switch| switch.from_draft)
                 ],
             )?;
             match changed {

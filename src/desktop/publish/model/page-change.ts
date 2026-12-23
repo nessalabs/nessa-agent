@@ -35,7 +35,11 @@ export type FirstPublish = {
 
 export type OverPageChange =
   | ({ readonly kind: "update"; readonly version: number } & OverPage)
-  | ({ readonly kind: "make_live"; readonly releaseId: string } & OverPage)
+  | ({
+      readonly kind: "make_live"
+      readonly releaseId: string
+      readonly fromDraft?: true
+    } & OverPage)
   | ({ readonly kind: "make_public"; readonly name: string } & OverPage)
   | ({ readonly kind: "make_private" } & OverPage)
   | ({ readonly kind: "set_options"; readonly options: PageOptions } & OverPage)
