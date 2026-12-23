@@ -18,8 +18,8 @@ use nessa_gateway_frame::Routes;
 use nessa_gateway_people::{
     AttestArea, BrowserLoginCodes, CredentialsArea, EnterpriseArea, GatewayProver, GroupsArea,
     GuestVisits, LinkingArea, MintedCode, NotMinted, OrgAttest, OrgLinkKeeper, OrgPolicyArea,
-    OwnersArea, PeopleArea, Roster, RuleFollower, StillKept, ThisGateway, VisitRefusal, WhoReaches,
-    Withdrawn,
+    OwnersArea, PeopleArea, Roster, RuleFollower, StillKept, ThisGateway, TunnelSecrets,
+    VisitRefusal, WhoReaches, Withdrawn,
 };
 
 pub(super) fn people(
