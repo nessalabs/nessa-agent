@@ -1121,22 +1121,42 @@ export interface ProductMethods {
       | "agent_signs_in_with_its_provider"
       | "agent_unavailable"
   }
-  "agents.list": { params: Record<string, never>; result: AgentsListResult }
-  "agents.describe": { params: Record<string, never>; result: AgentsDescribeResult }
+  "agents.list": {
+    params: Record<string, never>
+    result: AgentsListResult
+    errors: "conversations_not_configured"
+  }
+  "agents.describe": {
+    params: Record<string, never>
+    result: AgentsDescribeResult
+    errors: never
+  }
   "agents.applyLaunchSources": {
     params: Omit<AgentsApplyLaunchSourcesParams, "requestId">
     result: AgentsApplyLaunchSourcesResult
     requestId: true
+    errors:
+      | "agent_runtime_audit_failed"
+      | "conversations_not_configured"
+      | "gateway_cannot_restart"
   }
   "agents.setLaunchSource": {
     params: Omit<AgentsSetLaunchSourceParams, "requestId">
     result: AgentsSetLaunchSourceResult
     requestId: true
+    errors:
+      | "agent_runtime_audit_failed"
+      | "agent_runtime_storage_failed"
+      | "conversations_not_configured"
   }
   "agents.setNativeHooks": {
     params: Omit<AgentsSetNativeHooksParams, "requestId">
     result: AgentsSetNativeHooksResult
     requestId: true
+    errors:
+      | "agent_runtime_audit_failed"
+      | "agent_runtime_storage_failed"
+      | "conversations_not_configured"
   }
   "agents.follow": {
     params: AgentsFollowParams
@@ -1148,21 +1168,35 @@ export interface ProductMethods {
   "agents.runtimeStatus": {
     params: Record<string, never>
     result: AgentsRuntimeStatusResult
+    errors: never
   }
   "agents.recheckRuntimes": {
     params: Omit<AgentsRecheckRuntimesParams, "requestId">
     result: AgentsRecheckRuntimesResult
     requestId: true
+    errors: "agent_runtime_managed" | "rate_limited"
   }
   "agents.setExecutablePath": {
     params: Omit<AgentsSetExecutablePathParams, "requestId">
     result: AgentsSetExecutablePathResult
     requestId: true
+    errors:
+      | "agent_executable_invalid"
+      | "agent_runtime_audit_failed"
+      | "agent_runtime_managed"
+      | "agent_runtime_storage_failed"
+      | "conversations_not_configured"
   }
   "agents.setEnabled": {
     params: Omit<AgentsSetEnabledParams, "requestId">
     result: AgentsSetEnabledResult
     requestId: true
+    errors:
+      | "agent_runtime_audit_failed"
+      | "agent_runtime_storage_failed"
+      | "conversations_not_configured"
+      | "launch_changed"
+      | "not_a_catalog_agent"
   }
   "conversation.setApprovalMode": {
     params: Omit<ConversationSetApprovalModeParams, "requestId">

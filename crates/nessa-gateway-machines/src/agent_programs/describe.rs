@@ -1,13 +1,11 @@
-use nessa_conversation::application::agent_profiles::team_agent;
 use nessa_protocol::product::generated::{
     AgentAccountKind, AgentDescription, AgentLaunch, AgentsDescribeResult,
 };
-use nessa_types::agents::{AccountKind, Credential, RegistryEntry};
+use nessa_types::agents::{vendors, AccountKind, Credential, RegistryEntry};
 
-/// The answer, in descriptor order.
-pub(crate) fn describe(
-    catalog: &nessa_gateway_machines::agents::application::GatewayCatalog,
-) -> AgentsDescribeResult {
+use crate::agents::application::GatewayCatalog;
+
+pub fn describe(catalog: &GatewayCatalog) -> AgentsDescribeResult {
     let snapshot = catalog.current();
     let wire = catalog.wire_of(&snapshot);
     AgentsDescribeResult {
@@ -59,7 +57,8 @@ fn description(entry: &RegistryEntry) -> AgentDescription {
         offered_at_setup: agent.offered_at_setup,
         catalog_provider: agent.catalog_provider.into(),
         model_maker: agent.model_maker.into(),
-        runs_team_profiles: team_agent(entry.id()),
+        runs_team_profiles: vendors::compiled(entry.id())
+            .is_some_and(|compiled| compiled.runs_team_profiles()),
         mark: agent.mark.into(),
         figure: agent.figure.map(Into::into),
         sign_in_art: agent.sign_in_art.into(),
@@ -111,8 +110,7 @@ mod tests {
             )
             .unwrap(),
         );
-        let gateway =
-            nessa_gateway_machines::agents::application::GatewayCatalog::start(catalog.clone());
+        let gateway = crate::agents::application::GatewayCatalog::start(catalog.clone());
         let described = super::describe(&gateway);
         let snapshot = gateway.current();
         assert_eq!(

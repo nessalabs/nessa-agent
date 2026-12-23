@@ -30,11 +30,6 @@ impl ErrorCode for dto::AppsErrorCode {
         self.as_str()
     }
 }
-impl ErrorCode for dto::AgentRuntimeCommandErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
 impl ErrorCode for outcomes::RecordReadErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
@@ -724,6 +719,74 @@ impl ErrorCode for AgentAccountSignInCommandError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentsListError {
+    ConversationsNotConfigured,
+}
+impl ErrorCode for AgentsListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentsDescribeError {}
+impl ErrorCode for AgentsDescribeError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentsApplyLaunchSourcesError {
+    AgentRuntimeAuditFailed,
+    ConversationsNotConfigured,
+    GatewayCannotRestart,
+}
+impl ErrorCode for AgentsApplyLaunchSourcesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AgentRuntimeAuditFailed => "agent_runtime_audit_failed",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::GatewayCannotRestart => "gateway_cannot_restart",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentsSetLaunchSourceError {
+    AgentRuntimeAuditFailed,
+    AgentRuntimeStorageFailed,
+    ConversationsNotConfigured,
+}
+impl ErrorCode for AgentsSetLaunchSourceError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AgentRuntimeAuditFailed => "agent_runtime_audit_failed",
+            Self::AgentRuntimeStorageFailed => "agent_runtime_storage_failed",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentsSetNativeHooksError {
+    AgentRuntimeAuditFailed,
+    AgentRuntimeStorageFailed,
+    ConversationsNotConfigured,
+}
+impl ErrorCode for AgentsSetNativeHooksError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AgentRuntimeAuditFailed => "agent_runtime_audit_failed",
+            Self::AgentRuntimeStorageFailed => "agent_runtime_storage_failed",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentsFollowError {
     FollowLimitReached,
 }
@@ -740,6 +803,80 @@ pub enum FollowsStopError {}
 impl ErrorCode for FollowsStopError {
     fn code(&self) -> &'static str {
         match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentsRuntimeStatusError {}
+impl ErrorCode for AgentsRuntimeStatusError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AgentsRecheckRuntimesError {
+    AgentRuntimeManaged,
+    RateLimited(dto::AgentRuntimeRateLimitedDetails),
+}
+impl ErrorCode for AgentsRecheckRuntimesError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::AgentRuntimeManaged => "agent_runtime_managed",
+            Self::RateLimited(_) => "rate_limited",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::RateLimited(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AgentsSetExecutablePathError {
+    AgentExecutableInvalid(dto::AgentExecutableInvalidDetails),
+    AgentRuntimeAuditFailed,
+    AgentRuntimeManaged,
+    AgentRuntimeStorageFailed,
+    ConversationsNotConfigured,
+}
+impl ErrorCode for AgentsSetExecutablePathError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::AgentExecutableInvalid(_) => "agent_executable_invalid",
+            Self::AgentRuntimeAuditFailed => "agent_runtime_audit_failed",
+            Self::AgentRuntimeManaged => "agent_runtime_managed",
+            Self::AgentRuntimeStorageFailed => "agent_runtime_storage_failed",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::AgentExecutableInvalid(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentsSetEnabledError {
+    AgentRuntimeAuditFailed,
+    AgentRuntimeStorageFailed,
+    ConversationsNotConfigured,
+    LaunchChanged,
+    NotACatalogAgent,
+}
+impl ErrorCode for AgentsSetEnabledError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AgentRuntimeAuditFailed => "agent_runtime_audit_failed",
+            Self::AgentRuntimeStorageFailed => "agent_runtime_storage_failed",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::LaunchChanged => "launch_changed",
+            Self::NotACatalogAgent => "not_a_catalog_agent",
+        }
     }
 }
 
@@ -3982,7 +4119,7 @@ impl Method for AgentsList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::AgentsListResult;
-    type Error = UnlistedCode;
+    type Error = AgentsListError;
 }
 pub struct AgentsDescribe;
 impl Method for AgentsDescribe {
@@ -3993,7 +4130,7 @@ impl Method for AgentsDescribe {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::AgentsDescribeResult;
-    type Error = UnlistedCode;
+    type Error = AgentsDescribeError;
 }
 pub struct AgentsApplyLaunchSources;
 impl Method for AgentsApplyLaunchSources {
@@ -4004,7 +4141,7 @@ impl Method for AgentsApplyLaunchSources {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AgentsApplyLaunchSourcesParams;
     type Answer = dto::AgentsApplyLaunchSourcesResult;
-    type Error = UnlistedCode;
+    type Error = AgentsApplyLaunchSourcesError;
 }
 pub struct AgentsSetLaunchSource;
 impl Method for AgentsSetLaunchSource {
@@ -4015,7 +4152,7 @@ impl Method for AgentsSetLaunchSource {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AgentsSetLaunchSourceParams;
     type Answer = dto::AgentsSetLaunchSourceResult;
-    type Error = UnlistedCode;
+    type Error = AgentsSetLaunchSourceError;
 }
 pub struct AgentsSetNativeHooks;
 impl Method for AgentsSetNativeHooks {
@@ -4026,7 +4163,7 @@ impl Method for AgentsSetNativeHooks {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AgentsSetNativeHooksParams;
     type Answer = dto::AgentsSetNativeHooksResult;
-    type Error = UnlistedCode;
+    type Error = AgentsSetNativeHooksError;
 }
 pub struct AgentsFollow;
 impl Method for AgentsFollow {
@@ -4059,7 +4196,7 @@ impl Method for AgentsRuntimeStatus {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::AgentsRuntimeStatusResult;
-    type Error = UnlistedCode;
+    type Error = AgentsRuntimeStatusError;
 }
 pub struct AgentsRecheckRuntimes;
 impl Method for AgentsRecheckRuntimes {
@@ -4070,7 +4207,7 @@ impl Method for AgentsRecheckRuntimes {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AgentsRecheckRuntimesParams;
     type Answer = dto::AgentsRecheckRuntimesResult;
-    type Error = dto::AgentRuntimeCommandErrorCode;
+    type Error = AgentsRecheckRuntimesError;
 }
 pub struct AgentsSetExecutablePath;
 impl Method for AgentsSetExecutablePath {
@@ -4081,7 +4218,7 @@ impl Method for AgentsSetExecutablePath {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AgentsSetExecutablePathParams;
     type Answer = dto::AgentsSetExecutablePathResult;
-    type Error = dto::AgentRuntimeCommandErrorCode;
+    type Error = AgentsSetExecutablePathError;
 }
 pub struct AgentsSetEnabled;
 impl Method for AgentsSetEnabled {
@@ -4092,7 +4229,7 @@ impl Method for AgentsSetEnabled {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AgentsSetEnabledParams;
     type Answer = dto::AgentsSetEnabledResult;
-    type Error = dto::AgentRuntimeCommandErrorCode;
+    type Error = AgentsSetEnabledError;
 }
 pub struct ConversationSetApprovalMode;
 impl Method for ConversationSetApprovalMode {

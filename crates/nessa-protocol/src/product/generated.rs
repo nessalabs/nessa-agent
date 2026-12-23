@@ -5679,6 +5679,8 @@ pub enum AgentRuntimeCommandErrorCode {
     NotACatalogAgent,
     #[serde(rename = "launch_changed")]
     LaunchChanged,
+    #[serde(rename = "gateway_cannot_restart")]
+    GatewayCannotRestart,
 }
 impl AgentRuntimeCommandErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -5693,15 +5695,16 @@ impl AgentRuntimeCommandErrorCode {
             Self::TemporarilyUnavailable => "temporarily_unavailable",
             Self::NotACatalogAgent => "not_a_catalog_agent",
             Self::LaunchChanged => "launch_changed",
+            Self::GatewayCannotRestart => "gateway_cannot_restart",
         }
     }
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentExecutableInvalidDetails {
     pub reason: AgentRuntimeInvalidReason,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentRuntimeRateLimitedDetails {
     pub retry_after_ms: u64,

@@ -2,6 +2,14 @@
   "timeLimits": { "ordinarySeconds": 25, "travelSeconds": 5 },
   "sharedErrorDetails": { "revision_moved": "GroupRevisionConflictDetails" },
   "errorDetails": {
+    "AgentRuntimeCommandErrorCode.rate_limited": {
+      "shape": "AgentRuntimeRateLimitedDetails",
+      "always": true
+    },
+    "agent_executable_invalid": {
+      "shape": "AgentExecutableInvalidDetails",
+      "always": true
+    },
     "app_record_conflict": { "shape": "AppRecordConflict", "always": true },
     "enterprise_refused": { "shape": "EnterpriseRefusedDetails", "always": true },
     "mcp_servers_invalid": { "shape": "McpServersInvalidDetails", "always": true },
@@ -431,21 +439,73 @@
         "agent_unavailable"
       ]
     },
-    "agents.list": { "changes": false, "repeat": "safe" },
-    "agents.describe": { "changes": false, "repeat": "safe" },
-    "agents.applyLaunchSources": { "changes": true, "repeat": "once" },
-    "agents.setLaunchSource": { "changes": true, "repeat": "once" },
-    "agents.setNativeHooks": { "changes": true, "repeat": "once" },
+    "agents.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["conversations_not_configured"]
+    },
+    "agents.describe": { "changes": false, "repeat": "safe", "errors": [] },
+    "agents.applyLaunchSources": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "agent_runtime_audit_failed",
+        "conversations_not_configured",
+        "gateway_cannot_restart"
+      ]
+    },
+    "agents.setLaunchSource": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "agent_runtime_audit_failed",
+        "agent_runtime_storage_failed",
+        "conversations_not_configured"
+      ]
+    },
+    "agents.setNativeHooks": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "agent_runtime_audit_failed",
+        "agent_runtime_storage_failed",
+        "conversations_not_configured"
+      ]
+    },
     "agents.follow": {
       "changes": false,
       "repeat": "safe",
       "errors": ["follow_limit_reached"]
     },
     "follows.stop": { "changes": false, "repeat": "safe", "errors": [] },
-    "agents.runtimeStatus": { "changes": false, "repeat": "safe" },
-    "agents.recheckRuntimes": { "changes": true, "repeat": "once" },
-    "agents.setExecutablePath": { "changes": true, "repeat": "once" },
-    "agents.setEnabled": { "changes": true, "repeat": "once" },
+    "agents.runtimeStatus": { "changes": false, "repeat": "safe", "errors": [] },
+    "agents.recheckRuntimes": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["agent_runtime_managed", "rate_limited"]
+    },
+    "agents.setExecutablePath": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "agent_executable_invalid",
+        "agent_runtime_audit_failed",
+        "agent_runtime_managed",
+        "agent_runtime_storage_failed",
+        "conversations_not_configured"
+      ]
+    },
+    "agents.setEnabled": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "agent_runtime_audit_failed",
+        "agent_runtime_storage_failed",
+        "conversations_not_configured",
+        "launch_changed",
+        "not_a_catalog_agent"
+      ]
+    },
     "conversation.setApprovalMode": { "changes": true, "repeat": "once" },
     "conversation.setUsageLimitAutoContinue": { "changes": true, "repeat": "once" },
     "conversation.catalogueHead": {

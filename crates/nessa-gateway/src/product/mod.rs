@@ -27,8 +27,6 @@
 
 mod acting;
 mod admission;
-pub(crate) mod agents_describe;
-pub mod agents_listing;
 mod app_artifacts;
 mod app_conversations;
 mod app_references;
@@ -73,8 +71,7 @@ pub use shares::restore_enterprise_offers;
 pub use socket::handle_socket;
 pub use socket::{RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
 pub use state::{
-    catalog_status, GuestRoutes, InvalidSessionSettings, ProductDependencies, ProductRouteState,
-    SessionSettings,
+    GuestRoutes, InvalidSessionSettings, ProductDependencies, ProductRouteState, SessionSettings,
 };
 
 mod budgets;
@@ -130,8 +127,6 @@ mod terminal;
 mod voice;
 
 pub use native::{DeviceCredentials, NativeSessions};
-
-mod agent_runtime;
 
 #[cfg(test)]
 pub use conversation::dispatch as dispatch_conversation;

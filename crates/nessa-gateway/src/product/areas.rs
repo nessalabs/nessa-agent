@@ -166,6 +166,15 @@ answered_by_areas! {
     RecordWrite
     RecordDelete
     DevicesList
+    AgentsList
+    AgentsDescribe
+    AgentsRuntimeStatus
+    AgentsRecheckRuntimes
+    AgentsSetExecutablePath
+    AgentsSetEnabled
+    AgentsSetNativeHooks
+    AgentsSetLaunchSource
+    AgentsApplyLaunchSources
     AgentAccountList
     AgentAccountAdd
     AgentAccountRename

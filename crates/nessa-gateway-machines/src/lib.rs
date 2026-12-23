@@ -1,5 +1,6 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 mod agent_accounts;
+pub mod agent_programs;
 pub mod agent_warm_up;
 pub mod agents;
 #[cfg(unix)]
@@ -16,6 +17,7 @@ mod this_computer;
 pub mod workspaces;
 
 pub use agent_accounts::AgentAccountsArea;
+pub use agent_programs::{AgentProgramsArea, AgentProgramsParts};
 #[cfg(unix)]
 pub use cloud_accounts::CloudAccountsArea;
 pub use rented_machines::RentedMachinesArea;

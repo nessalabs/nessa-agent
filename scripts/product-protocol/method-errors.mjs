@@ -20,6 +20,10 @@ export const methodErrorEnums = {
   Agent37ErrorCode: ["agent37."],
   AgentAccountErrorCode: ["agentAccount."],
   AgentRuntimeCommandErrorCode: [
+    "agents.list",
+    "agents.applyLaunchSources",
+    "agents.setLaunchSource",
+    "agents.setNativeHooks",
     "agents.recheckRuntimes",
     "agents.setExecutablePath",
     "agents.setEnabled",

@@ -961,7 +961,6 @@ pub(super) async fn product_state(
         nessa_gateway::product::preview::GatewayPreviewConnections,
     ))
     .with_vault(vault)
-    .with_caller_kinds(caller_kinds)
     .with_windows(admin.clone())
     .with_admin(admin)
     .with_groups(groups, group_admission)
@@ -1011,9 +1010,8 @@ pub(super) async fn product_state(
     }
     product = product.with_gateway_catalog(gateway_catalog.clone());
     let standard_changes = agent_probe.1.as_ref().map(|sign_ins| sign_ins.changes());
-    if let Some(sign_ins) = agent_probe.1 {
-        product = product.with_standard_sign_ins(sign_ins);
-    }
+    let standard_sign_ins = agent_probe.1;
+    let mut enablements = None;
     #[cfg(unix)]
     {
         product = product.with_host_runtimes(host_launch.runtimes().clone());
@@ -1529,23 +1527,19 @@ pub(super) async fn product_state(
             .with_attachments(attachments.0, attachments.1)
             .with_agents_listing(agents_catalog)
             .with_native_hooks(native_hooks)
-            .with_launch_sources(launch_sources)
-            .with_agent_enablements(Arc::new(
-                nessa_gateway_machines::agents::application::EnablementCommands::new(
-                    Arc::new(super::catalog::CatalogEnabler(catalog_service.clone())),
-                    Arc::new(
-                        nessa_gateway_machines::agents::infrastructure::DurableEnablementAudit::new(
-                            super::catalog::namespace(directory)?,
-                            Arc::new(SystemClock),
-                        )
-                        .map_err(|_| setup_error("agent enablement audit could not be opened"))?,
-                    ),
+            .with_launch_sources(launch_sources);
+        enablements = Some(Arc::new(
+            nessa_gateway_machines::agents::application::EnablementCommands::new(
+                Arc::new(super::catalog::CatalogEnabler(catalog_service.clone())),
+                Arc::new(
+                    nessa_gateway_machines::agents::infrastructure::DurableEnablementAudit::new(
+                        super::catalog::namespace(directory)?,
+                        Arc::new(SystemClock),
+                    )
+                    .map_err(|_| setup_error("agent enablement audit could not be opened"))?,
                 ),
-            ));
-        #[cfg(unix)]
-        {
-            product = product.with_self_restart(restart.clone());
-        }
+            ),
+        ));
         // The route redeems on the store the conversation service issues on.
         if let Some((tickets, audit)) = resource_route {
             product = product.with_resource_tickets(tickets, audit);
@@ -1625,6 +1619,18 @@ pub(super) async fn product_state(
     }
     let sessions = super::sessions_area::sessions(&product);
     product = product.with_areas(sessions);
+    #[cfg(unix)]
+    let run_restart = Some(super::machines_area::run_restart(restart.clone()));
+    #[cfg(not(unix))]
+    let run_restart = None;
+    let programs = super::machines_area::agent_programs(
+        &product,
+        standard_sign_ins,
+        enablements,
+        run_restart,
+        caller_kinds,
+    );
+    product = product.with_areas(programs);
     let work = super::work_area::work(&product, github_answered);
     product = product.with_areas(work);
     // The auth directory's parent is the stage namespace. Timings sit in its
@@ -1806,7 +1812,7 @@ struct BuiltConversations {
     metadata: Arc<LocalConversationStore>,
     share_grants: Arc<dyn ShareGrants>,
     attachments: (AttachmentService, HeldReads),
-    agents_catalog: Arc<dyn crate::product::agents_listing::AgentsListing>,
+    agents_catalog: Arc<dyn nessa_gateway_machines::agent_programs::AgentsListing>,
     native_hooks: Arc<crate::agents::infrastructure::NativeHooksPreferences>,
     launch_sources: Arc<crate::agents::infrastructure::LaunchSourcePreferences>,
     /// Which configured agents this run cannot start even though they are
@@ -2624,9 +2630,9 @@ async fn conversations(
         built.started_sources.clone(),
     )?
     .compiled_defaults(&start_catalog)?;
-    crate::product::agents_listing::AgentsListing::list(&agents_catalog, &start_catalog)
+    nessa_gateway_machines::agent_programs::AgentsListing::list(&agents_catalog, &start_catalog)
         .map_err(RunError::Agent)?;
-    let agents_catalog: Arc<dyn crate::product::agents_listing::AgentsListing> =
+    let agents_catalog: Arc<dyn nessa_gateway_machines::agent_programs::AgentsListing> =
         Arc::new(agents_catalog);
     // The one registry of how each agent deletes its own record of a session:
     // the fixed agents' bindings, built above, and OpenCode's, whose binding
@@ -3093,7 +3099,7 @@ impl ComposedAgentsListing {
 }
 
 #[cfg(unix)]
-impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
+impl nessa_gateway_machines::agent_programs::AgentsListing for ComposedAgentsListing {
     fn list(
         &self,
         snapshot: &nessa_catalog::application::CatalogSnapshot,
@@ -3183,7 +3189,7 @@ impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
             .map_err(|error| error.to_string())?,
             launch_sources: Vec::new(),
             runtimes: Vec::new(),
-            catalog: nessa_gateway::product::catalog_status(&wire),
+            catalog: nessa_gateway_machines::agent_programs::catalog_status(&wire),
             snapshot_id: wire.snapshot_id,
             gateway_epoch: wire.gateway_epoch,
         })

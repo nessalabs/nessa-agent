@@ -512,7 +512,7 @@ async fn dispatch(
     };
     let app = session.app_identity();
     match right.group {
-        AppRightGroup::Agents => super::socket::agents(state, app, method, frame).await,
+        AppRightGroup::Agents => nothing_done(&frame.id, "unknown_method"),
         AppRightGroup::Artifacts => match method {
             ProductMethod::ArtifactSave => super::app_artifacts::save(state, session, frame).await,
             ProductMethod::ArtifactRead => {
