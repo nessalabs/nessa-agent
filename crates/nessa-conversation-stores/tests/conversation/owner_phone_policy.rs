@@ -44,7 +44,7 @@ async fn owner_phone_cedar_admits_published_chat_methods_and_default_denies_admi
         "conversation.delete",
         "conversation.rename",
         "conversation.subscribe",
-        "conversation.subscribeList",
+        "conversation.followList",
         "conversation.subscribeEvents",
         "conversation.peek",
         "conversation.readEarlier",

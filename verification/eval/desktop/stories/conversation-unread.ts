@@ -4,6 +4,7 @@ import agentsDescribed from "../../../../protocol/defaults/agents-described.json
 import { gatewayHost } from "../../src/desktop-host.mjs"
 import { gateway, story, waitFor } from "../../src/index.ts"
 import { workPermissions } from "../../src/permissions.ts"
+import { tellList } from "../pages/list-follow.ts"
 
 const FAKE_GATEWAY = "ws://127.0.0.1:7499"
 const CONVERSATION_ID = "11111111-1111-4111-8111-111111111111"
@@ -56,7 +57,7 @@ const SESSION_READY = {
     "agents.follow",
     "follows.stop",
     "conversation.subscribe",
-    "conversation.subscribeList",
+    "conversation.followList",
     "conversation.unsubscribe",
   ],
 }
@@ -126,7 +127,6 @@ function createUnreadGateway(seen: { reads: number; unexpected: string[] }) {
   return (socket: WebSocketRoute) => {
     const nonce = "unread-eval-nonce"
     let seq = 1
-    let subscriptions = 0
     socket.send(
       JSON.stringify({
         type: "event",
@@ -170,28 +170,17 @@ function createUnreadGateway(seen: { reads: number; unexpected: string[] }) {
         send({ ok: true, payload: { apps: [] } })
         return
       }
-      if (frame.method === "conversation.subscribeList") {
+      if (frame.method === "conversation.followList") {
         const archived = frame.params?.archived === true
-        subscriptions += 1
-        const subscriptionId = String(subscriptions)
-        send({ ok: true, payload: { subscriptionId } })
-        seq += 1
-        socket.send(
-          JSON.stringify({
-            type: "event",
-            event: "conversation.listed",
-            seq,
-            stateVersion: 0,
-            payload: {
-              subscriptionId,
-              replace: true,
-              conversations: archived ? [] : [{ ...LISTED, archived }],
-              removed: [],
-              complete: true,
-              serverNowMs: 1_700_000_200_000,
-            },
-          }),
-        )
+        send({ ok: true, payload: {} })
+        const tell = (event: string, payload: unknown) => {
+          seq += 1
+          socket.send(
+            JSON.stringify({ type: "event", event, seq, stateVersion: 0, payload }),
+          )
+        }
+        const chats = archived ? [] : [LISTED]
+        tellList(tell, frame.params?.followId, chats, 1_700_000_200_000)
         return
       }
       if (frame.method === "conversation.unsubscribe") {

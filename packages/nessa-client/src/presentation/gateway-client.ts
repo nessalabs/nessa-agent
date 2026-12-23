@@ -19,6 +19,10 @@ import { createChangesApi, type ChangesApi } from "./changes-api.js"
 import { createArtifactsApi, type ArtifactsApi } from "./artifacts-api.js"
 import { createLibraryApi, type LibraryApi } from "./library-api.js"
 import type { Follower } from "../application/connection-follows.js"
+import {
+  createConversationListApi,
+  type ConversationListApi,
+} from "./conversation-list-api.js"
 import { createSubscriptionApi, type SubscriptionApi } from "./subscription-api.js"
 import type { ProductSessionReady } from "../protocol/product-types.js"
 import type { ConnectionState } from "../application/managed-session.js"
@@ -158,6 +162,7 @@ export class GatewayClient {
   readonly catalogue: CatalogueReadApi
   /** Replay-to-live conversation views and lists on this connection. */
   readonly subscriptions: SubscriptionApi
+  readonly conversationList: ConversationListApi
   /** Configured agents, models, and provider-specific approval choices. */
   readonly agents: AgentsApi
   /** The agent accounts on this gateway: default and the caller's own. */
@@ -256,6 +261,7 @@ export class GatewayClient {
     this.appRecords = createAppRecordsApi(wire)
     this.catalogue = createCatalogueReadApi(wire)
     this.subscriptions = createSubscriptionApi(wire)
+    this.conversationList = createConversationListApi(follower)
     this.agents = createAgentsApi(wire, follower)
     this.agentAccounts = createAgentAccountsApi(wire)
     this.attachments = createAttachmentApi(wire, upload, newRequestId, httpTimer)

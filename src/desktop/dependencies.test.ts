@@ -387,6 +387,7 @@ function gatewayWithApp() {
       return Promise.resolve({
         conversation: client.conversation,
         subscriptions: client.subscriptions,
+        conversationList: client.conversationList,
         stopThread: client.stopThread,
         get connectionState() {
           return client.connectionState
@@ -654,7 +655,7 @@ describe("the window's workspace", () => {
     expect(connects).toBe(0)
     await workspace.index()
     expect(connects).toBe(1)
-    expect(gateway.count("subscribeList")).toBe(1)
+    expect(gateway.count("followList")).toBe(1)
   })
 
   it("learns the gateway's agents from the client it connected, without setup asking", async () => {

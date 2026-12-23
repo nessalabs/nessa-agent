@@ -1682,7 +1682,7 @@
       "permission": "sessions.read",
       "right": null
     },
-    "conversation.subscribeList": {
+    "conversation.followList": {
       "name": "sessions.followList",
       "area": "sessions",
       "client": "sessions.followList",
@@ -3670,7 +3670,6 @@
     "session.challenge": { "name": "connection.challenged", "area": "desk" },
     "session.terminated": { "name": "connection.ended", "area": "desk" },
     "conversation.view": { "name": "sessions.viewChanged", "area": "sessions" },
-    "conversation.listed": { "name": "sessions.listChanged", "area": "sessions" },
     "conversation.events": { "name": "sessions.changed", "area": "sessions" },
     "conversation.subscriptionEnded": {
       "name": "sessions.followEnded",
@@ -3695,7 +3694,6 @@
   "moving": {
     "conversation.unsubscribe": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "conversation.view": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
-    "conversation.listed": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "conversation.events": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "conversation.subscriptionEnded": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "artifact.changed": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
@@ -3892,7 +3890,7 @@
       "conversation.subscribeEvents",
       "conversation.list",
       "conversation.observe",
-      "conversation.subscribeList",
+      "conversation.followList",
       "conversation.unsubscribe",
       "grants.follow"
     ],

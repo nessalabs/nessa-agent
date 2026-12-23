@@ -7089,7 +7089,10 @@ pub struct ConversationSubscribeParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationSubscribeListParams {
+pub struct ConversationFollowListParams {
+    pub follow_id: FollowId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<FollowPlace>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived: Option<bool>,
 }
@@ -7112,13 +7115,59 @@ pub struct ConversationViewed {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationListed {
-    pub subscription_id: ConversationSubscriptionId,
-    pub replace: bool,
-    pub conversations: Vec<ConversationSummary>,
-    pub removed: Vec<String>,
-    pub complete: bool,
+pub struct ConversationRow {
+    pub conversation_id: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub title: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub preview: Option<String>,
+    pub created_at_ms: u64,
+    pub updated_at_ms: u64,
+    pub archived: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<OwnerAsk>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationLive {
+    pub conversation_id: String,
+    pub running: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub running_since_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<ConversationPlanProgress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub questions: Option<Vec<ConversationQuestionEntry>>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationsLive {
+    pub at: u64,
+    pub of: u64,
     pub server_now_ms: u64,
+    pub conversations: Vec<ConversationLive>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationsShared {
+    pub at: u64,
+    pub of: u64,
+    pub complete: bool,
+    pub conversations: Vec<ConversationSummary>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationListFollowed {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rows: Option<Vec<ConversationRow>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removed: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live: Option<ConversationsLive>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared: Option<ConversationsShared>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ConversationSubscriptionEndReason {
@@ -14159,7 +14208,6 @@ pub struct ComputeJobRead {
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
-pub const MAX_CONNECTION_LIST_SUBSCRIPTIONS: usize = 2;
 pub const SUBSCRIPTION_DELIVERY_TIMEOUT_MS: u64 = 10000;
 pub const MAX_CONNECTION_FOLLOWS: usize = 64;
 pub const MAX_CONNECTION_FOLLOW_READS: usize = 4;
@@ -14223,6 +14271,8 @@ pub const MAX_SHARE_PAGE: usize = 8;
 pub const MAX_REVIEW_RANGE_BYTES: usize = 32768;
 /// Published bound from the product schema.
 pub const MAX_LISTED_REVIEWS: usize = 144;
+/// Published bound from the product schema.
+pub const MAX_LISTED_CONVERSATIONS: usize = 500;
 /// Published bound from the product schema.
 pub const MAX_REVIEW_ENTRY_TOOL_NAME_BYTES: usize = 64;
 /// Published bound from the product schema.
@@ -14437,7 +14487,7 @@ pub mod product_method {
     pub const REMOTE_CREDENTIAL: &str = "remote.credential";
     pub const GRANTS_FOLLOW: &str = "grants.follow";
     pub const CONVERSATION_SUBSCRIBE: &str = "conversation.subscribe";
-    pub const CONVERSATION_SUBSCRIBE_LIST: &str = "conversation.subscribeList";
+    pub const CONVERSATION_FOLLOW_LIST: &str = "conversation.followList";
     pub const CONVERSATION_UNSUBSCRIBE: &str = "conversation.unsubscribe";
     pub const CONVERSATION_SHARE: &str = "conversation.share";
     pub const CONVERSATION_UNSHARE: &str = "conversation.unshare";
@@ -14719,7 +14769,6 @@ pub mod product_event {
     pub const SESSION_CHALLENGE: &str = "session.challenge";
     pub const SESSION_TERMINATED: &str = "session.terminated";
     pub const CONVERSATION_VIEW: &str = "conversation.view";
-    pub const CONVERSATION_LISTED: &str = "conversation.listed";
     pub const FOLLOWS_CHANGED: &str = "follows.changed";
     pub const FOLLOWS_ENDED: &str = "follows.ended";
     pub const CONVERSATION_SUBSCRIPTION_ENDED: &str = "conversation.subscriptionEnded";
@@ -15126,7 +15175,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "remote.credential",
     "grants.follow",
     "conversation.subscribe",
-    "conversation.subscribeList",
+    "conversation.followList",
     "conversation.unsubscribe",
     "conversation.share",
     "conversation.unshare",
@@ -15593,7 +15642,7 @@ pub enum ProductMethod {
     RemoteCredential,
     GrantsFollow,
     ConversationSubscribe,
-    ConversationSubscribeList,
+    ConversationFollowList,
     ConversationUnsubscribe,
     ConversationShare,
     ConversationUnshare,
@@ -16053,7 +16102,7 @@ impl ProductMethod {
         ProductMethod::RemoteCredential,
         ProductMethod::GrantsFollow,
         ProductMethod::ConversationSubscribe,
-        ProductMethod::ConversationSubscribeList,
+        ProductMethod::ConversationFollowList,
         ProductMethod::ConversationUnsubscribe,
         ProductMethod::ConversationShare,
         ProductMethod::ConversationUnshare,
@@ -16516,7 +16565,7 @@ impl ProductMethod {
             "remote.credential" => Some(ProductMethod::RemoteCredential),
             "grants.follow" => Some(ProductMethod::GrantsFollow),
             "conversation.subscribe" => Some(ProductMethod::ConversationSubscribe),
-            "conversation.subscribeList" => Some(ProductMethod::ConversationSubscribeList),
+            "conversation.followList" => Some(ProductMethod::ConversationFollowList),
             "conversation.unsubscribe" => Some(ProductMethod::ConversationUnsubscribe),
             "conversation.share" => Some(ProductMethod::ConversationShare),
             "conversation.unshare" => Some(ProductMethod::ConversationUnshare),
@@ -16984,7 +17033,7 @@ impl ProductMethod {
             ProductMethod::RemoteCredential => "remote.credential",
             ProductMethod::GrantsFollow => "grants.follow",
             ProductMethod::ConversationSubscribe => "conversation.subscribe",
-            ProductMethod::ConversationSubscribeList => "conversation.subscribeList",
+            ProductMethod::ConversationFollowList => "conversation.followList",
             ProductMethod::ConversationUnsubscribe => "conversation.unsubscribe",
             ProductMethod::ConversationShare => "conversation.share",
             ProductMethod::ConversationUnshare => "conversation.unshare",
@@ -17446,7 +17495,7 @@ impl ProductMethod {
             ProductMethod::RemoteCredential => Some("credential.manage"),
             ProductMethod::GrantsFollow => Some("sharing.read"),
             ProductMethod::ConversationSubscribe => Some("sessions.read"),
-            ProductMethod::ConversationSubscribeList => Some("sessions.read"),
+            ProductMethod::ConversationFollowList => Some("sessions.read"),
             ProductMethod::ConversationUnsubscribe => Some("sessions.read"),
             ProductMethod::ConversationShare => Some("credential.manage"),
             ProductMethod::ConversationUnshare => Some("credential.manage"),
@@ -18088,7 +18137,7 @@ impl ProductMethod {
             ProductMethod::RemoteCredential => None,
             ProductMethod::GrantsFollow => None,
             ProductMethod::ConversationSubscribe => None,
-            ProductMethod::ConversationSubscribeList => None,
+            ProductMethod::ConversationFollowList => None,
             ProductMethod::ConversationUnsubscribe => None,
             ProductMethod::ConversationShare => None,
             ProductMethod::ConversationUnshare => None,
@@ -18681,7 +18730,7 @@ impl ProductMethod {
             ProductMethod::RemoteCredential => false,
             ProductMethod::GrantsFollow => false,
             ProductMethod::ConversationSubscribe => true,
-            ProductMethod::ConversationSubscribeList => false,
+            ProductMethod::ConversationFollowList => false,
             ProductMethod::ConversationUnsubscribe => true,
             ProductMethod::ConversationShare => false,
             ProductMethod::ConversationUnshare => false,
@@ -19141,7 +19190,7 @@ impl ProductMethod {
             ProductMethod::RemoteCredential => true,
             ProductMethod::GrantsFollow => false,
             ProductMethod::ConversationSubscribe => false,
-            ProductMethod::ConversationSubscribeList => false,
+            ProductMethod::ConversationFollowList => false,
             ProductMethod::ConversationUnsubscribe => false,
             ProductMethod::ConversationShare => true,
             ProductMethod::ConversationUnshare => true,
@@ -19602,7 +19651,7 @@ impl ProductMethod {
             ProductMethod::RemoteCredential => ProductLane::Requests,
             ProductMethod::GrantsFollow => ProductLane::Requests,
             ProductMethod::ConversationSubscribe => ProductLane::Requests,
-            ProductMethod::ConversationSubscribeList => ProductLane::Requests,
+            ProductMethod::ConversationFollowList => ProductLane::Requests,
             ProductMethod::ConversationUnsubscribe => ProductLane::Requests,
             ProductMethod::ConversationShare => ProductLane::Requests,
             ProductMethod::ConversationUnshare => ProductLane::Requests,
@@ -19914,9 +19963,6 @@ impl ProductMethod {
             }
             ProductMethod::McpServersInspect => TimeLimit::Always(Duration::from_millis(40000)),
             ProductMethod::ConversationSubscribe => TimeLimit::Always(Duration::from_millis(40000)),
-            ProductMethod::ConversationSubscribeList => {
-                TimeLimit::Always(Duration::from_millis(40000))
-            }
             ProductMethod::ConversationSubscribeEvents => {
                 TimeLimit::Always(Duration::from_millis(40000))
             }
@@ -20149,7 +20195,7 @@ impl ProductMethod {
             ProductMethod::RemoteCredential => Some(&["RemoteCredentialResult"]),
             ProductMethod::GrantsFollow => Some(&["EmptyResult"]),
             ProductMethod::ConversationSubscribe => Some(&["ConversationSubscribeResult"]),
-            ProductMethod::ConversationSubscribeList => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::ConversationFollowList => Some(&["EmptyResult"]),
             ProductMethod::ConversationUnsubscribe => Some(&["ConversationSubscribeResult"]),
             ProductMethod::ConversationShare => Some(&["ConversationShareResult"]),
             ProductMethod::ConversationUnshare => Some(&["ConversationMutationResult"]),
@@ -21042,11 +21088,9 @@ impl ProductMethod {
                     params,
                 )?)
             }
-            ProductMethod::ConversationSubscribeList => {
-                ProductParams::ConversationSubscribeList(decode::<
-                    methods::ConversationSubscribeList,
-                >(params)?)
-            }
+            ProductMethod::ConversationFollowList => ProductParams::ConversationFollowList(
+                decode::<methods::ConversationFollowList>(params)?,
+            ),
             ProductMethod::ConversationUnsubscribe => ProductParams::ConversationUnsubscribe(
                 decode::<methods::ConversationUnsubscribe>(params)?,
             ),
@@ -22136,7 +22180,7 @@ pub enum ProductParams {
     RemoteCredential(RemoteIdParams),
     GrantsFollow(GrantsFollowParams),
     ConversationSubscribe(ConversationSubscribeParams),
-    ConversationSubscribeList(ConversationSubscribeListParams),
+    ConversationFollowList(ConversationFollowListParams),
     ConversationUnsubscribe(ConversationUnsubscribeParams),
     ConversationShare(ConversationShareParams),
     ConversationUnshare(ConversationUnshareParams),
@@ -22611,7 +22655,7 @@ impl ProductParams {
             ProductParams::RemoteCredential(_) => ProductMethod::RemoteCredential,
             ProductParams::GrantsFollow(_) => ProductMethod::GrantsFollow,
             ProductParams::ConversationSubscribe(_) => ProductMethod::ConversationSubscribe,
-            ProductParams::ConversationSubscribeList(_) => ProductMethod::ConversationSubscribeList,
+            ProductParams::ConversationFollowList(_) => ProductMethod::ConversationFollowList,
             ProductParams::ConversationUnsubscribe(_) => ProductMethod::ConversationUnsubscribe,
             ProductParams::ConversationShare(_) => ProductMethod::ConversationShare,
             ProductParams::ConversationUnshare(_) => ProductMethod::ConversationUnshare,

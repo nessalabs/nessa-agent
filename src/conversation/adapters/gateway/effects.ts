@@ -1,14 +1,17 @@
 import {
   clientDueAtMs,
   conversationErrorCode,
+  heldConversationList,
   NessaConversationControlError,
   NessaConversationMutationError,
   NessaRpcError,
   questionDetails,
+  Refusal,
   reviewDetails,
   type ConversationErrorCode,
   type ConversationView as GatewayConversationView,
   type ConversationViewCursor,
+  type FollowState,
   type NessaClient,
   type QuestionDetail,
   type ReviewDetail,
@@ -438,7 +441,9 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
  */
 function readFailure(error: unknown): ConversationReadFailedError {
   const code =
-    error instanceof NessaRpcError ? conversationErrorCode(error.code) : undefined
+    error instanceof NessaRpcError || error instanceof Refusal
+      ? conversationErrorCode(error.code)
+      : undefined
   const named = code === undefined ? undefined : readFailures[code]
   return new ConversationReadFailedError(named ?? "unavailable", error)
 }
@@ -642,57 +647,46 @@ export function gatewayEffects(
         })
     },
     followList: sharedListFollows((archived, follower) => {
-      let stopped = false
-      let token = {}
-      let giveUp: AbortController | undefined
+      const stop = new AbortController()
+      const { signal } = stop
       const failed = (error: unknown) => {
-        if (stopped) return
         const failure = readFailure(error)
         follower.failed(failure.reason, failure)
-        if (!stopped) void wait(FOLLOW_RETRY_MS).then(open)
+      }
+      const follow = async () => {
+        const held = heldConversationList()
+        let whole = false
+        const show = () => {
+          if (whole) follower.list({ conversations: [...held.rows()], complete: true })
+        }
+        const onState = (state: FollowState, code?: string) => {
+          if (state === "waiting")
+            failed(
+              code === undefined
+                ? new Error("The list is not followed now")
+                : new NessaRpcError(code, code),
+            )
+          if (state !== "live") return
+          whole = true
+          show()
+        }
+        const { conversationList } = connected()
+        const steps = conversationList.follow({ archived }, { signal, onState })
+        for await (const step of steps) {
+          held.take(step)
+          show()
+        }
       }
       const open = (): void => {
-        if (stopped) return
-        const mine = (token = {})
-        giveUp?.abort()
-        const { signal } = (giveUp = new AbortController())
-        const current = () => !stopped && token === mine
-        void Promise.resolve()
-          .then(() =>
-            connected().subscriptions.list(
-              {
-                list: (list) => {
-                  if (current()) follower.list(list)
-                },
-                ended: (end) => {
-                  if (!current()) return
-                  // Lagging is a fresh replacement, not a failed catalogue read.
-                  if (end.reason === "lagging") return open()
-                  token = {}
-                  failed(
-                    end.reason === "refused" && end.code
-                      ? new NessaRpcError(end.code, end.code)
-                      : new Error(`The list's subscription ended: ${end.reason}`),
-                  )
-                },
-              },
-              { archived, signal },
-            ),
-          )
-          .then(
-            (opened) => {
-              if (!current()) void opened.close().catch(() => undefined)
-            },
-            (error: unknown) => {
-              if (current()) failed(error)
-            },
-          )
+        if (signal.aborted) return
+        follow().catch((error: unknown) => {
+          if (signal.aborted) return
+          failed(error)
+          if (!signal.aborted) void wait(FOLLOW_RETRY_MS).then(open)
+        })
       }
       open()
-      return () => {
-        stopped = true
-        giveUp?.abort()
-      }
+      return () => stop.abort()
     }),
     follow(conversationId, follower) {
       let stopped = false

@@ -107,7 +107,7 @@ const CHAT_METHODS: [&str; 31] = [
     "conversation.rename",
     "conversation.reorder",
     "conversation.subscribe",
-    "conversation.subscribeList",
+    "conversation.followList",
     "conversation.subscribeEvents",
     "conversation.peek",
     "conversation.readEarlier",

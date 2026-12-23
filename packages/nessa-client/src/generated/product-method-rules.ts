@@ -438,11 +438,11 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     requestId: false,
     answeredWithin: { ms: 40000 },
   },
-  "conversation.subscribeList": {
+  "conversation.followList": {
     changes: false,
     repeat: "safe",
     requestId: false,
-    answeredWithin: { ms: 40000 },
+    errors: ["follow_limit_reached"],
   },
   "conversation.unsubscribe": { changes: false, repeat: "safe", requestId: false },
   "conversation.share": { changes: true, repeat: "remembered", requestId: true },

@@ -114,11 +114,14 @@ import {
   type ChannelApi,
   type ConnectionState,
   type ConversationApi,
+  type ConversationListApi,
+  CallFailed,
+  heldConversationList,
+  Refusal,
   conversationTitle,
   conversationWorkspaceTimeoutMs,
   ordinaryWaitMs,
   type AgentsListResult,
-  type ConversationListResult,
   type ConversationQuestionEntry,
   type ConversationSummary,
   type ConversationEarlier,
@@ -231,7 +234,8 @@ export interface GatewayClient {
   /** Where a message's images are put before it names them. */
   readonly attachments: Pick<AttachmentApi, "begin" | "upload">
   readonly team?: TeamApi
-  readonly subscriptions: Pick<SubscriptionApi, "view" | "list">
+  readonly subscriptions: Pick<SubscriptionApi, "view">
+  readonly conversationList: ConversationListApi
   /** The person's channels, which the index lists and a new session names. */
   readonly channels: Pick<ChannelApi, "list" | "create">
   /** The gateway's agents, whose default its default channel starts new sessions on. */
@@ -455,6 +459,11 @@ interface Followed<T> {
 
 type FollowedView = Followed<Transcript>
 
+interface ListedRows {
+  readonly conversations: readonly ConversationSummary[]
+  readonly complete: boolean
+}
+
 const followed = <T>(): Followed<T> => ({
   handle: undefined,
   closing: undefined,
@@ -491,7 +500,10 @@ const letGo = <T>(follow: Followed<T>) => {
   follow.applied = false
 }
 
-const settle = <T>(follow: Followed<T>, outcome: { value: T } | { error: unknown }) => {
+const settle = <T>(
+  follow: Pick<Followed<T>, "waiters">,
+  outcome: { value: T } | { error: unknown },
+) => {
   const waiters = [...follow.waiters]
   follow.waiters.clear()
   for (const waiter of waiters)
@@ -1054,7 +1066,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     guestRetries.delete(sessionId)
     guestRefusals.delete(sessionId)
   }
-  const list: Followed<void> = followed()
+  const list = { applied: false, waiters: new Set<Waiter<void>>() }
+  let listFollow: AbortController | undefined
   // Sessions whose archive or delete is on its way: a list frame that arrives
   // meanwhile may have been read before it, and does not list them again (W6).
   const archiving = new Set<string>()
@@ -1106,7 +1119,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     emit({ kind: "session-removed", sessionId, revision })
   }
 
-  const applyList = (result: ConversationListResult, clock: number): void => {
+  const applyList = (result: ListedRows, clock: number): void => {
     const listed = new Set<string>()
     for (const row of result.conversations) {
       // A newer complete frame already left this row out.
@@ -1157,17 +1170,13 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
    * a frame is the membership. A frame of a subscription no longer current,
    * or one a newer frame overtook in the turn, applies nothing.
    */
-  const listFrame = (
-    result: ConversationListResult,
-    current: () => boolean,
-    clock: number,
-  ) => {
+  const listFrame = (result: ListedRows, current: () => boolean, clock: number) => {
     const crossed = new Set(archiving)
     const crossedRenames = new Map(renaming)
     const mine = ++listFrames
     const { settled } = inTurn(listing, async () => {
       if (!current() || mine !== listFrames) return
-      const apply = (applied: ConversationListResult) =>
+      const apply = (applied: ListedRows) =>
         applyList(
           {
             ...applied,
@@ -1204,7 +1213,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         list.applied = true
         listWhole = true
         heldWhole = true
-        if (gap) resync()
+        if (gap && !indexOwed) resync()
         settle(list, { value: undefined })
       } else if (!indexAnswered) {
         list.applied = true
@@ -1222,76 +1231,71 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           ? "not-supported"
           : "unavailable",
       )
-    const code = conversationErrorCode(end.code)
-    return new WorkspaceSourceError(
-      code === undefined ? "unavailable" : reasonFor(code, false),
-    )
+    return refusedWith(end.code)
   }
 
-  /** Opens the list subscription, unless it is open or opening. */
-  const openList = (who: Caller): Promise<void> => {
-    if (options.listed === false || list.handle) return Promise.resolve()
-    if (list.opening) return list.opening
-    const token = {}
-    list.token = token
+  const openList = (who: Caller): void => {
+    if (options.listed === false || listFollow) return
+    listFollow = new AbortController()
+    void followList(who, listFollow)
+  }
+
+  const notListed = () => {
     list.applied = false
     listWhole = false
-    const { signal } = (list.giveUp = new AbortController())
-    const current = () => list.token === token && !disposed
-    const opening = within(
-      async (live) => {
-        const connected = await client(who)
-        if (list.closing) await list.closing
-        if (!live() || !current()) throw new WorkspaceSourceError("unavailable")
-        const listed = (result: ConversationListResult) => {
-          if (!current()) return
-          const clock = ++listClock
-          gatewayOffsetMs = options.clock.now() - result.serverNowMs
-          applyList(result, clock)
-          listFrame(result, current, clock)
-        }
-        const handle = await connected.subscriptions
-          .list(
-            {
-              list: (result) => listed(result),
-              firstRows: (result) => {
-                if (!heldWhole) listed(result)
-              },
-              ended: (end) => {
-                if (current()) listEnded(end)
-              },
-            },
-            { signal },
-          )
-          .catch((error: unknown) => {
-            // Given up on its way: the answer of an open let go once answered.
-            if (signal.aborted) throw new WorkspaceSourceError("unavailable")
-            throw error
-          })
-        if (!live() || !current()) {
-          void handle.close()
-          throw new WorkspaceSourceError("unavailable")
-        }
-        list.handle = handle
-      },
-      { subject: "index" },
-    )
-    list.opening = opening
-    opening.then(
-      () => {
-        if (list.opening === opening) list.opening = undefined
-      },
-      (error: unknown) => {
-        if (list.opening === opening) list.opening = undefined
-        if (list.token !== token) return
-        // Let go: anything it brings later is not this list's.
-        list.token = {}
-        gap = true
-        settle(list, { error })
-        scheduleRetry()
-      },
-    )
-    return opening
+  }
+
+  const followList = async (who: Caller, stop: AbortController): Promise<void> => {
+    const current = () => listFollow === stop && !disposed
+    const held = heldConversationList()
+    let whole = heldWhole
+    const show = () => {
+      const listed = { conversations: held.rows(), complete: whole }
+      const clock = ++listClock
+      applyList(listed, clock)
+      listFrame(listed, current, clock)
+    }
+    const trace: ReadTrace = { subject: "index" }
+    const failed = (error: unknown, cause: unknown = error) => {
+      gap = true
+      noteTraced(trace, error, cause)
+      settle(list, { error })
+    }
+    notListed()
+    noteReadAsked(trace)
+    try {
+      const { conversationList } = await client(who)
+      const steps = conversationList.follow(
+        {},
+        {
+          shown: whole,
+          signal: stop.signal,
+          onState: (state, code) => {
+            if (!current()) return
+            if (state === "live") {
+              whole = true
+              return show()
+            }
+            notListed()
+            if (code !== undefined) failed(refusedWith(code), { code })
+          },
+        },
+      )
+      for await (const step of steps) {
+        if (!current()) return
+        for (const { live } of step.changes)
+          if (live) gatewayOffsetMs = options.clock.now() - live.serverNowMs
+        held.take(step)
+        show()
+      }
+    } catch (error) {
+      if (!current()) return
+      listFollow = undefined
+      notListed()
+      const closed = error instanceof CallFailed && error.reason === "not_connected"
+      if (!closed) failed(listRefusal(error), error)
+      scheduleRetry()
+    }
   }
 
   const followAgents = async (): Promise<void> => {
@@ -1308,24 +1312,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     }
     if (agentsFollow !== stop) return
     agentsFollow = undefined
-    scheduleRetry()
-  }
-
-  /** How the list subscription ended decides what follows (D9). */
-  const listEnded = (end: SubscriptionEnd) => {
-    // Ended, even before its open finished: that open is let go.
-    list.handle = undefined
-    list.opening = undefined
-    list.applied = false
-    listWhole = false
-    list.token = {}
-    if (end.reason === "disconnected") return
-    if (end.reason === "lagging") {
-      void openList("stream").catch(noop)
-      return
-    }
-    gap = true
-    settle(list, { error: endRefusal(end) })
     scheduleRetry()
   }
 
@@ -1433,9 +1419,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     const ready = new Promise<void>((resolve, reject) =>
       list.waiters.add({ resolve, reject }),
     )
-    // An open that fails rejects both; the open's rejection is the one answered.
-    ready.catch(noop)
-    await openList(who)
+    openList(who)
     await ready
   }
 
@@ -1875,7 +1859,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   }
   const restore = () => {
     if (disposed || listeners.size === 0) return
-    void openList("stream").catch(noop)
+    openList("stream")
     if (options.listed !== false) void followAgents()
     for (const [sessionId, follow] of views) open(sessionId, follow, "stream")
   }
@@ -1885,7 +1869,9 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     cancelRetry = undefined
     // An open on its way is let go too, so a listener back before it is
     // answered opens anew, after its close (D24).
-    letGo(list)
+    listFollow?.abort()
+    listFollow = undefined
+    notListed()
     agentsFollow?.abort()
     agentsFollow = undefined
     for (const follow of views.values()) letGo(follow)
@@ -2694,6 +2680,22 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
 
 function noop() {}
 
+function refusedWith(code: string): WorkspaceSourceError {
+  const known = conversationErrorCode(code)
+  return new WorkspaceSourceError(
+    known === undefined ? "unavailable" : reasonFor(known, false),
+  )
+}
+
+function listRefusal(error: unknown): unknown {
+  if (error instanceof Refusal) return refusedWith(error.code)
+  if (error instanceof CallFailed)
+    return new WorkspaceSourceError(
+      error.reason === "too_large" ? "not-supported" : "unavailable",
+    )
+  return refusalOf(error)
+}
+
 function chatProfiles(listed: Awaited<ReturnType<TeamApi["profilesFor"]>>): ChatProfiles {
   return {
     profiles: listed.profiles.map(({ profileId, name, agent, model, approvalMode }) => ({
@@ -2892,8 +2894,8 @@ function refusedForGood(error: unknown): boolean {
 }
 
 /**
- * Which subscription the desktop opened. `index` is the list subscription,
- * `conversation.subscribeList`. `conversation` is one
+ * Which subscription the desktop opened. `index` is the follow of the list,
+ * `conversation.followList`. `conversation` is one
  * conversation's `conversation.subscribe`.
  */
 type ReadTrace = { subject: "index" | "conversation"; sessionId?: string }
@@ -2939,7 +2941,7 @@ function noteReadRefused(
 function readTrace(subject: "index" | "conversation", sessionId?: string) {
   return {
     subject,
-    method: subject === "index" ? "conversation.subscribeList" : "conversation.subscribe",
+    method: subject === "index" ? "conversation.followList" : "conversation.subscribe",
     ...(sessionId === undefined ? {} : { sessionId }),
   }
 }

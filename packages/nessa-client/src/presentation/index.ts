@@ -77,7 +77,6 @@ export {
   type SubscriptionGate,
 } from "./subscription-gate.js"
 export type {
-  ListSubscriptionHandlers,
   Subscription,
   SubscriptionApi,
   SubscriptionEnd,

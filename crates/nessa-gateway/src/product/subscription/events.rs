@@ -71,7 +71,7 @@ pub(super) async fn run(run: Run) {
     let Some(service) = service.as_ref() else {
         refuse!("conversations_not_configured");
     };
-    let mut sources = match Sources::register(&state, Some(service), &session, &target, None) {
+    let mut sources = match Sources::register(&state, Some(service), &target) {
         Ok(sources) => sources,
         Err(code) => refuse!(&code),
     };
@@ -228,7 +228,7 @@ pub(super) async fn run(run: Run) {
         }
         if idle {
             match sources.changed().await {
-                Wake::Changed | Wake::Catalogue | Wake::Shared => {}
+                Wake::Changed | Wake::Shared => {}
                 Wake::Closed => {
                     end(&deliveries, &id, "source_closed", None, last.as_deref());
                     return;

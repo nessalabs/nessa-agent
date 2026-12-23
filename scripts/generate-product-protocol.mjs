@@ -640,7 +640,6 @@ ts += `export const nessaRelay = ${JSON.stringify(nessaRelay)} as const\n`
 const subscriptionLimits = schema["x-subscriptionLimits"]
 const subscriptionLimitNames = [
   "conversationTargets",
-  "listTargets",
   "deliveryTimeoutMs",
 ]
 for (const name of subscriptionLimitNames) {
@@ -655,7 +654,6 @@ for (const name of subscriptionLimitNames) {
 if (Object.keys(subscriptionLimits).length !== subscriptionLimitNames.length)
   throw new Error("Invalid subscription limit: unknown policy key")
 rs += `pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = ${subscriptionLimits.conversationTargets};\n`
-rs += `pub const MAX_CONNECTION_LIST_SUBSCRIPTIONS: usize = ${subscriptionLimits.listTargets};\n`
 rs += `pub const SUBSCRIPTION_DELIVERY_TIMEOUT_MS: u64 = ${subscriptionLimits.deliveryTimeoutMs};\n`
 ts += `export const subscriptionLimits = ${JSON.stringify(subscriptionLimits)} as const\n`
 const followLimits = schema["x-followLimits"]
@@ -1208,6 +1206,7 @@ for (const name of [
   "maxReviewRangeBytes",
   // The most reviews a view lists, the agent's and the apps' together.
   "maxListedReviews",
+  "maxListedConversations",
   // How much of a tool's name a view's review entry carries.
   "maxReviewEntryToolNameBytes",
   // How much of the agent's message a view's question entry carries.

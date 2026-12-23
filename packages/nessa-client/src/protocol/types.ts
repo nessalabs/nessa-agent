@@ -36,7 +36,6 @@ export { ProductEvent, ProductMethod } from "./product-types.js"
 export type ClientEventMap = {
   "session.challenge": import("./product-types.js").SessionChallenge
   "conversation.view": import("../generated/product.js").ConversationViewed
-  "conversation.listed": import("../generated/product.js").ConversationListed
   "conversation.events": import("../generated/product.js").ConversationEvents
   "conversation.subscriptionEnded": import("../generated/product.js").ConversationSubscriptionEnded
   "permission.reviewWaiting": import("../generated/product.js").PermissionReviewWaiting

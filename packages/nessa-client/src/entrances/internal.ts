@@ -23,7 +23,6 @@ export {
   type AgentsApi,
   type AgentAccountsApi,
   type RecordReadApi,
-  type ListSubscriptionHandlers,
   type Subscription,
   type SubscriptionApi,
   type SubscriptionEnd,
@@ -257,4 +256,7 @@ export type {
   PairingPendingResult,
   ShareOffersResult,
 } from "../generated/product.js"
+export { heldConversationList } from "../protocol/held-conversation-list.js"
+export type { ConversationListApi } from "../presentation/conversation-list-api.js"
+export type { ConversationListFollowed } from "../generated/product.js"
 export { FOLLOW_STEADY_MS } from "../domain/model/follow.js"

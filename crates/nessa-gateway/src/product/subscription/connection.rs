@@ -16,11 +16,11 @@ use crate::product::{
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
-    product_method, ConversationSubscribeEventsParams, ConversationSubscribeListParams,
-    ConversationSubscribeParams, ConversationSubscribeResult, ConversationSubscriptionErrorCode,
-    ConversationUnsubscribeParams, MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS,
-    MAX_CONNECTION_LIST_SUBSCRIPTIONS, MAX_EVENT_SUBSCRIPTION_KINDS, MIN_EVENT_SUBSCRIPTION_KINDS,
-    NON_NULL_EVENT_SUBSCRIPTION_OPTIONS, UNIQUE_EVENT_SUBSCRIPTION_KINDS,
+    product_method, ConversationSubscribeEventsParams, ConversationSubscribeParams,
+    ConversationSubscribeResult, ConversationSubscriptionErrorCode, ConversationUnsubscribeParams,
+    MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_EVENT_SUBSCRIPTION_KINDS,
+    MIN_EVENT_SUBSCRIPTION_KINDS, NON_NULL_EVENT_SUBSCRIPTION_OPTIONS,
+    UNIQUE_EVENT_SUBSCRIPTION_KINDS,
 };
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
@@ -45,9 +45,7 @@ impl ConnectionSubscriptions {
     /// Events continue `sequence`, the socket's one numbering.
     pub fn new(sequence: Arc<EventSequence>, focus: Option<WindowFocus>) -> Self {
         Self {
-            entries: Vec::with_capacity(
-                MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS + MAX_CONNECTION_LIST_SUBSCRIPTIONS,
-            ),
+            entries: Vec::with_capacity(MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS),
             minted: 0,
             focus,
             deliveries: Arc::new(SubscriptionDeliveries::new(sequence)),
@@ -60,7 +58,6 @@ impl ConnectionSubscriptions {
             method,
             product_method::CONVERSATION_SUBSCRIBE
                 | product_method::CONVERSATION_SUBSCRIBE_EVENTS
-                | product_method::CONVERSATION_SUBSCRIBE_LIST
                 | product_method::CONVERSATION_UNSUBSCRIBE
         )
     }
@@ -161,7 +158,7 @@ impl ConnectionSubscriptions {
                     .map(|kind| kind.as_str().to_owned())
                     .collect(),
             }
-        } else if frame.method == product_method::CONVERSATION_SUBSCRIBE {
+        } else {
             let Ok(params) =
                 serde_json::from_value::<ConversationSubscribeParams>(frame.params.clone())
             else {
@@ -178,15 +175,6 @@ impl ConnectionSubscriptions {
             Target::View {
                 conversation,
                 after,
-            }
-        } else {
-            let Ok(params) =
-                serde_json::from_value::<ConversationSubscribeListParams>(frame.params.clone())
-            else {
-                return Some(invalid());
-            };
-            Target::List {
-                archived: params.archived.unwrap_or(false),
             }
         };
         let not_configured = || {
@@ -211,28 +199,8 @@ impl ConnectionSubscriptions {
                 ConversationSubscriptionErrorCode::SubscriptionCapacity.as_str(),
             )
         };
-        let (limit, of_kind, named) = match target {
-            Target::View { .. } | Target::Events { .. } => (
-                MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS,
-                self.entries
-                    .iter()
-                    .filter(|entry| {
-                        matches!(entry.target, Target::View { .. } | Target::Events { .. })
-                    })
-                    .count(),
-                "socket.conversation_subscriptions",
-            ),
-            Target::List { .. } => (
-                MAX_CONNECTION_LIST_SUBSCRIPTIONS,
-                self.entries
-                    .iter()
-                    .filter(|entry| matches!(entry.target, Target::List { .. }))
-                    .count(),
-                "socket.list_subscriptions",
-            ),
-        };
-        if of_kind >= limit {
-            note_limit(named);
+        if self.entries.len() >= MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS {
+            note_limit("socket.conversation_subscriptions");
             return Some(capacity());
         }
         let Some(minted) = self.minted.checked_add(1) else {

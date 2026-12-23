@@ -7,9 +7,7 @@ type OpenList = (archived: boolean, follower: ConversationListFollower) => () =>
  * One gateway list follow for each of archived and not, however many
  * followers want it.
  *
- * The gateway keeps one live subscription per target on a connection and
- * refuses a second as a duplicate, so two followers of the same list (the
- * panel's Messages and its asked decisions) must share one. The first
+ * The panel's Messages and its asked decisions follow the same list. The first
  * follower opens it, each list goes to every follower, a follower that joins
  * later is told the last list at once, and the last one to stop closes it.
  */

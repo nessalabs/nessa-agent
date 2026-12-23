@@ -8,6 +8,7 @@ use crate::application::{
 use nessa_auth::domain::{Owner, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::view::ConversationListEntry;
+use std::collections::HashMap;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ListChange {
@@ -27,12 +28,6 @@ pub struct ChangePage {
     pub since: u64,
     pub after: Option<ChangeCursor>,
     pub limit: usize,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct LiveRows {
-    pub rows: Vec<ConversationListEntry>,
-    pub open: Vec<ConversationId>,
 }
 
 pub struct ListScope<'a> {
@@ -82,11 +77,10 @@ impl ConversationService {
             .collect();
         let admitted =
             self.admitted_for(listed, &caller, scope.reader, scope.owner, scope.policy)?;
-        let running = self.running_ids(&admitted).await;
         let channels = self.listed_channels(listed_ids(&admitted)).await?;
         let entries = list_entries(
             &admitted,
-            &running,
+            &HashMap::new(),
             &channels,
             scope.reader,
             &self.asks_for_list(&caller),
@@ -117,28 +111,22 @@ impl ConversationService {
         })
     }
 
-    pub async fn live_list_rows(
+    pub async fn open_conversations(&self) -> Vec<ConversationId> {
+        let live = self.inner.conversations.lock().await;
+        live.keys().cloned().collect()
+    }
+
+    pub async fn listed_rows(
         &self,
         caller: ConversationCaller,
         archived: bool,
         scope: &ListScope<'_>,
-        also: &[ConversationId],
-    ) -> Result<LiveRows, ConversationError> {
+        ids: &[ConversationId],
+    ) -> Result<Vec<ConversationListEntry>, ConversationError> {
         let _admission = self.admit().await?;
         caller.actor()?;
-        let open: Vec<ConversationId> = {
-            let live = self.inner.conversations.lock().await;
-            live.keys().cloned().collect()
-        };
-        let mut ids = open.clone();
-        ids.extend(also.iter().cloned());
-        ids.sort_by_key(ToString::to_string);
-        ids.dedup();
         if ids.is_empty() {
-            return Ok(LiveRows {
-                rows: Vec::new(),
-                open,
-            });
+            return Ok(Vec::new());
         }
         let own = Owner::person(caller.organization_id.clone(), scope.owner.clone());
         let reached = match scope.reader {
@@ -148,7 +136,7 @@ impl ConversationService {
         let listed = self
             .inner
             .listing
-            .listed(&ids, archived, scope.reader)
+            .listed(ids, archived, scope.reader)
             .await?
             .into_iter()
             .filter(|row| reached.iter().any(|owner| row.conversation.allows(owner)))
@@ -157,15 +145,12 @@ impl ConversationService {
             self.admitted_for(listed, &caller, scope.reader, scope.owner, scope.policy)?;
         let running = self.running_ids(&admitted).await;
         let channels = self.listed_channels(listed_ids(&admitted)).await?;
-        Ok(LiveRows {
-            rows: list_entries(
-                &admitted,
-                &running,
-                &channels,
-                scope.reader,
-                &self.asks_for_list(&caller),
-            ),
-            open,
-        })
+        Ok(list_entries(
+            &admitted,
+            &running,
+            &channels,
+            scope.reader,
+            &self.asks_for_list(&caller),
+        ))
     }
 }

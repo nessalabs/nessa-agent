@@ -2,6 +2,7 @@ import type { BrowserContext, Page, WebSocketRoute } from "playwright"
 import agentsDescribed from "../../../../protocol/defaults/agents-described.json" with { type: "json" }
 import { gatewayHost } from "../../src/desktop-host.mjs"
 import { loadProductShapes } from "../../src/person.ts"
+import { tellList } from "./list-follow.ts"
 import { vaultStatus } from "./vault.ts"
 
 export type RpcResponse =
@@ -67,7 +68,7 @@ const DEFAULT_METHODS = [
   "server.health",
   "auth.session",
   "workspace.publish",
-  "conversation.subscribeList",
+  "conversation.followList",
   "conversation.unsubscribe",
   "conversation.read",
   "conversation.subscribe",
@@ -144,7 +145,6 @@ export async function openScriptedGatewayPage(
       consoleErrors.push(msg.text())
   })
 
-  let subscriptions = 1_000_000
   const { fittingAnswer, checkedEvent, productMethodResults } = await loadProductShapes()
   const unknown = (options.methods ?? []).filter(
     (method) => !Object.hasOwn(productMethodResults, method),
@@ -280,18 +280,10 @@ export async function openScriptedGatewayPage(
           const applied = held === undefined || revision >= held
           if (applied) publication = { windowId, revision }
           result = { ok: true, payload: { revision: applied ? revision : held, applied } }
-        } else if (frame.method === "conversation.subscribeList") {
-          subscriptions += 1
-          const subscriptionId = String(subscriptions)
-          answer(id, method, { ok: true, payload: { subscriptionId } })
-          emitEvent("conversation.listed", {
-            subscriptionId,
-            replace: true,
-            conversations: options.conversations ?? [],
-            removed: [],
-            complete: true,
-            serverNowMs: options.now(),
-          })
+        } else if (frame.method === "conversation.followList") {
+          answer(id, method, { ok: true, payload: {} })
+          const conversations = options.conversations ?? []
+          tellList(emitEvent, params.followId, conversations, options.now())
           return
         } else if (frame.method === "conversation.unsubscribe") {
           result = {

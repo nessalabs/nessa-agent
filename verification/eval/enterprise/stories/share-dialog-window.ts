@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import type { Browser, Page, Route, WebSocketRoute } from "playwright"
 import agentsDescribed from "../../../../protocol/defaults/agents-described.json" with { type: "json" }
+import { tellList } from "../../desktop/pages/list-follow.ts"
 import { repoRoot } from "../../src/capabilities.ts"
 import { gateway, story, waitFor } from "../../src/index.ts"
 import { workPermissions } from "../../src/permissions.ts"
@@ -98,7 +99,7 @@ const SESSION_READY = {
     "agents.list",
     "agents.follow",
     "follows.stop",
-    "conversation.subscribeList",
+    "conversation.followList",
     "conversation.unsubscribe",
     "conversation.shares",
     "conversation.share",
@@ -199,7 +200,6 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
       },
     ]),
   ]
-  let subscriptions = 0
   const sent: SentRpc[] = []
   const unexpected: string[] = []
   const held: (() => void)[] = []
@@ -310,10 +310,8 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
         return { ok: true, payload: agentsList }
       case "agents.follow":
       case "follows.stop":
+      case "conversation.followList":
         return { ok: true, payload: {} }
-      case "conversation.subscribeList":
-        subscriptions += 1
-        return { ok: true, payload: { subscriptionId: String(subscriptions) } }
       case "conversation.unsubscribe":
         return { ok: true, payload: {} }
       case "conversation.subscribe":
@@ -441,24 +439,14 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
           }),
         )
       }
-      if (frame.method === "conversation.subscribeList" && result.ok) {
-        seq += 1
-        socket.send(
-          JSON.stringify({
-            type: "event",
-            event: "conversation.listed",
-            seq,
-            stateVersion: 0,
-            payload: {
-              subscriptionId: result.payload?.subscriptionId,
-              replace: true,
-              conversations: [LISTED],
-              removed: [],
-              complete: true,
-              serverNowMs: nowMs(),
-            },
-          }),
-        )
+      if (frame.method === "conversation.followList" && result.ok) {
+        const tell = (event: string, payload: unknown) => {
+          seq += 1
+          socket.send(
+            JSON.stringify({ type: "event", event, seq, stateVersion: 0, payload }),
+          )
+        }
+        tellList(tell, frame.params?.followId, [LISTED], nowMs())
       }
     })
   }

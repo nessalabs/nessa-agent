@@ -26,7 +26,7 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "conversation.send": 363_000 + travelMs,
     "conversation.steer": 363_000 + travelMs,
     "conversation.subscribe": 45_000,
-    "conversation.subscribeList": 45_000,
+    "conversation.followList": 45_000,
     "conversation.subscribeEvents": 45_000,
     "conversation.peek": 45_000,
     "conversation.recordsHead": 45_000,

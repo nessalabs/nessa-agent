@@ -230,9 +230,9 @@ describe("the index and the list subscription", () => {
       }),
     ])
     expect(gateway.calls.map((call) => call.method).sort()).toEqual([
+      "followList",
       "listAgents",
       "listChannels",
-      "subscribeList",
     ])
   })
 
@@ -291,9 +291,9 @@ describe("the index and the list subscription", () => {
     const rest = deferred<void>()
     gateway.firstListRest = rest.promise
     updates.length = 0
-    gateway.end("list", { reason: "lagging" })
+    gateway.endList({ again: true })
     await flush()
-    expect(gateway.count("subscribeList")).toBe(2)
+    expect(gateway.count("followList")).toBe(2)
     expect(updates).toEqual([])
     rest.resolve()
     await flush()
@@ -701,7 +701,7 @@ describe("the index and the list subscription", () => {
     gateway.rows.set(conversationA, row(conversationA))
     await source.index()
     expect((await source.index()).sessions[0].revision).toBe(1)
-    expect(gateway.count("subscribeList")).toBe(1)
+    expect(gateway.count("followList")).toBe(1)
   })
 
   it("D1: a listener opens one list subscription and one follow of the agents, and nothing is asked on a timer", async () => {
@@ -711,7 +711,7 @@ describe("the index and the list subscription", () => {
     await advance(timing.callMs * 3)
     expect(gateway.calls.map((call) => call.method).sort()).toEqual([
       "followAgents",
-      "subscribeList",
+      "followList",
     ])
   })
 
@@ -763,29 +763,29 @@ describe("the index and the list subscription", () => {
     ])
   })
 
-  it("D9: a list subscription that ends is a gap: opened again on the retry clock, never at once, and its first frame resyncs once", async () => {
+  it("D9: a list follow that is over is a gap: opened again on the retry clock, never at once, and its first whole list resyncs once", async () => {
     const { gateway, source, updates, follow, advance } = started()
     follow()
     await source.index()
     updates.length = 0
-    gateway.end("list", { reason: "source_closed" })
+    gateway.endList({ again: false, refusal: rpcCode("temporarily_unavailable") })
     await advance(timing.retryMs - 1)
-    expect(gateway.count("subscribeList")).toBe(1)
+    expect(gateway.count("followList")).toBe(1)
     await advance(1)
-    expect(gateway.count("subscribeList")).toBe(2)
+    expect(gateway.count("followList")).toBe(2)
     expect(updates).toEqual([{ kind: "resync" }])
     gateway.publishList()
     await flush()
     expect(updates).toEqual([{ kind: "resync" }])
   })
 
-  it("D3 (list): a lagging list subscription is opened again at once, and is no gap", async () => {
+  it("D3 (list): a list follow the gateway ends for now comes back by itself, and is no gap", async () => {
     const { gateway, source, updates, follow } = started()
     follow()
     await source.index()
-    gateway.end("list", { reason: "lagging" })
+    gateway.endList({ again: true })
     await flush()
-    expect(gateway.count("subscribeList")).toBe(2)
+    expect(gateway.count("followList")).toBe(2)
     expect(kinds(updates)).not.toContain("resync")
   })
 
@@ -795,10 +795,8 @@ describe("the index and the list subscription", () => {
     await source.index()
     // The list opened again at once after it lagged is refused; so is the index.
     for (let i = 0; i < 2; i++)
-      gateway.once("subscribeList", () =>
-        Promise.reject(rpcCode("temporarily_unavailable")),
-      )
-    gateway.end("list", { reason: "lagging" })
+      gateway.once("followList", () => Promise.reject(rpcCode("temporarily_unavailable")))
+    gateway.endList({ again: true })
     await flush()
     await expect(source.index()).rejects.toMatchObject({ reason: "unavailable" })
     updates.length = 0
@@ -1538,10 +1536,10 @@ describe("conversations", () => {
     await expect(source.transcript(conversationB)).rejects.toMatchObject({
       reason: "unavailable",
     })
-    const opened = gateway.count("subscribe") + gateway.count("subscribeList")
+    const opened = gateway.count("subscribe") + gateway.count("followList")
     stop()
     await advance(timing.retryMs * 3)
-    expect(gateway.count("subscribe") + gateway.count("subscribeList")).toBe(opened)
+    expect(gateway.count("subscribe") + gateway.count("followList")).toBe(opened)
   })
 
   it("D7: past the published limit the conversation opened least recently is let go, says only its row, and is followed again when opened", async () => {
@@ -1779,28 +1777,28 @@ describe("conversations", () => {
     gateway.views.set(conversationA, view(conversationA))
     const listHeld = deferred<void>()
     const viewHeld = deferred<void>()
-    gateway.once("subscribeList", (normal) => listHeld.promise.then(normal))
+    gateway.once("followList", (normal) => listHeld.promise.then(normal))
     gateway.once("subscribe", (normal) => viewHeld.promise.then(normal))
     const stop = follow()
     const shown = source.transcript(conversationA)
     await flush()
-    expect(gateway.count("subscribeList")).toBe(1)
+    expect(gateway.count("followList")).toBe(1)
     expect(subscribesOf(gateway, conversationA)).toHaveLength(1)
     // Mounted, unmounted and mounted again, as StrictMode does.
     stop()
     follow()
     await flush()
-    expect(gateway.count("subscribeList")).toBe(1)
+    expect(gateway.followedLists()).toBe(1)
     expect(subscribesOf(gateway, conversationA)).toHaveLength(1)
     listHeld.resolve()
     viewHeld.resolve()
     await flush()
-    expect(gateway.count("unsubscribe")).toBe(2)
+    expect(gateway.count("unsubscribe")).toBe(1)
     expect(gateway.count("followAgents")).toBe(2)
     expect(gateway.followedAgents()).toBe(1)
-    expect(gateway.count("subscribeList")).toBe(2)
+    expect(gateway.count("followList")).toBe(2)
     expect(subscribesOf(gateway, conversationA)).toHaveLength(2)
-    expect(gateway.live("list")).toBe(1)
+    expect(gateway.followedLists()).toBe(1)
     expect(gateway.live(conversationA)).toBe(1)
     expect((await shown).sessionId).toBe(conversationA)
     expect((await source.index()).sessions.map((session) => session.id)).toEqual([
@@ -1846,7 +1844,7 @@ describe("every call settles on its own timer (C4)", () => {
     gateway.views.set(conversationA, view(conversationA))
     gateway.views.set(conversationB, view(conversationB))
     await source.transcript(conversationA)
-    for (const method of ["subscribeList", "subscribe", "send", "archive"] as const)
+    for (const method of ["followList", "subscribe", "send", "archive"] as const)
       gateway.once(method, () => new Promise(() => {}))
     const calls = [
       source.index(),
@@ -1890,7 +1888,7 @@ describe("every call settles on its own timer (C4)", () => {
     arriving.resolve(late.client)
     await flush()
     expect(late.closed()).toBe(true)
-    expect(late.count("subscribeList")).toBe(0)
+    expect(late.count("followList")).toBe(0)
   })
 
   it("a connection that fails is unavailable, and the next call connects again", async () => {
@@ -2332,10 +2330,10 @@ describe("a connection that could not be made says why (#419)", () => {
     })
     await expect(source.index()).rejects.toMatchObject({ reason: "not-listening" })
     expect(dead.closed()).toBe(true)
-    expect(dead.count("subscribeList")).toBe(0)
+    expect(dead.count("followList")).toBe(0)
     await expect(source.index()).resolves.toMatchObject({ sessions: [] })
     expect(attempts).toBe(2)
-    expect(live.count("subscribeList")).toBe(1)
+    expect(live.count("followList")).toBe(1)
     warn.mockRestore()
   })
 
@@ -2351,7 +2349,7 @@ describe("a connection that could not be made says why (#419)", () => {
     follow()
     await expect(source.index()).rejects.toMatchObject({ reason: "signed-out" })
     expect(dead.closed()).toBe(true)
-    expect(dead.count("subscribeList")).toBe(0)
+    expect(dead.count("followList")).toBe(0)
     expect(attempts).toBe(1)
     // The failed attempt starts the same wait as any refused connect.
     await advance(timing.retryMs - 1)
@@ -2361,7 +2359,7 @@ describe("a connection that could not be made says why (#419)", () => {
     // A person's call does not wait out that budget.
     await expect(source.index()).resolves.toMatchObject({ sessions: [] })
     expect(attempts).toBe(2)
-    expect(live.count("subscribeList")).toBe(1)
+    expect(live.count("followList")).toBe(1)
     warn.mockRestore()
   })
 
@@ -2373,6 +2371,7 @@ describe("a connection that could not be made says why (#419)", () => {
     const client = {
       conversation: inner.conversation,
       subscriptions: inner.subscriptions,
+      conversationList: inner.conversationList,
       get connectionState() {
         return inner.connectionState
       },
@@ -2399,7 +2398,7 @@ describe("a connection that could not be made says why (#419)", () => {
     })
     await expect(source.index()).rejects.toMatchObject({ reason: "signed-out" })
     expect(gateway.closed()).toBe(true)
-    expect(gateway.count("subscribeList")).toBe(0)
+    expect(gateway.count("followList")).toBe(0)
     await expect(source.index()).resolves.toMatchObject({ sessions: [] })
     expect(attempts).toBe(2)
     warn.mockRestore()
@@ -2501,6 +2500,7 @@ describe("a connection that could not be made says why (#419)", () => {
     const handingOver = {
       conversation: inner.conversation,
       subscriptions: inner.subscriptions,
+      conversationList: inner.conversationList,
       get connectionState() {
         return inner.connectionState
       },
@@ -2558,17 +2558,17 @@ describe("a connection that could not be made says why (#419)", () => {
       return Promise.resolve(client!)
     })
     await expect(source.index()).resolves.toMatchObject({ sessions: [] })
-    expect(first.count("subscribeList")).toBe(1)
+    expect(first.count("followList")).toBe(1)
     first.setState({
       status: "closed",
       error: new NessaConnectionClosedError(1006, ""),
     })
     await expect(source.index()).rejects.toMatchObject({ reason: "signed-out" })
     expect(dead.closed()).toBe(true)
-    expect(dead.count("subscribeList")).toBe(0)
+    expect(dead.count("followList")).toBe(0)
     await expect(source.index()).resolves.toMatchObject({ sessions: [] })
     expect(attempts).toBe(3)
-    expect(live.count("subscribeList")).toBe(1)
+    expect(live.count("followList")).toBe(1)
     warn.mockRestore()
   })
 
@@ -2587,17 +2587,21 @@ describe("a connection that could not be made says why (#419)", () => {
         ? Promise.resolve(recovering.client)
         : Promise.resolve(live.client)
     })
-    await expect(source.index()).resolves.toMatchObject({ sessions: [] })
+    const index = source.index()
+    await flush()
+    expect(recovering.count("followList")).toBe(0)
+    recovering.setState({ status: "connected" })
+    await expect(index).resolves.toMatchObject({ sessions: [] })
     expect(attempts).toBe(1)
     expect(recovering.closed()).toBe(false)
-    expect(recovering.count("subscribeList")).toBe(1)
+    expect(recovering.count("followList")).toBe(1)
     recovering.setState({
       status: "closed",
       error: new NessaConnectionClosedError(1006, ""),
     })
     await expect(source.index()).resolves.toMatchObject({ sessions: [] })
     expect(attempts).toBe(2)
-    expect(live.count("subscribeList")).toBe(1)
+    expect(live.count("followList")).toBe(1)
   })
 
   for (const [path, call] of [
@@ -2717,7 +2721,7 @@ describe("a connection that could not be made says why (#419)", () => {
     await flush()
     expect(await index).toMatchObject({ reason: "unavailable" })
     expect(late.closed()).toBe(true)
-    expect(late.count("subscribeList")).toBe(0)
+    expect(late.count("followList")).toBe(0)
   })
 
   it("S13: a connect refused after dispose is unavailable, and nothing is said of it", async () => {
@@ -2915,11 +2919,11 @@ describe("the connection", () => {
     })
     await flush()
     expect(updates).toEqual([])
-    expect(gateway.count("subscribe") + gateway.count("subscribeList")).toBe(2)
+    expect(gateway.count("subscribe") + gateway.count("followList")).toBe(2)
     gateway.setState({ status: "connected" })
     expect(updates).toEqual([{ kind: "resync" }])
     await flush()
-    expect(gateway.count("subscribeList")).toBe(2)
+    expect(gateway.count("followList")).toBe(2)
     expect(subscribesOf(gateway, conversationA)).toEqual([
       {},
       { after: { incarnation: "history-1", position: "2" } },
@@ -2942,7 +2946,7 @@ describe("the connection", () => {
     await source.index()
     expect(attempts).toBe(2)
     expect(told(updates)).toEqual([{ kind: "resync" }])
-    expect(next.count("subscribeList")).toBe(1)
+    expect(next.count("followList")).toBe(1)
   })
 
   it("C3: after a close for good the retry clock connects the next client, which resyncs and follows again", async () => {
@@ -2962,7 +2966,7 @@ describe("the connection", () => {
     await advance(timing.retryMs)
     expect(attempts).toBe(2)
     expect(kinds(updates)).toEqual(["resync"])
-    expect(next.count("subscribeList")).toBe(1)
+    expect(next.count("followList")).toBe(1)
     expect(subscribesOf(next, conversationA)).toEqual([
       { after: { incarnation: "history-1", position: "1" } },
     ])
@@ -2978,7 +2982,8 @@ describe("the connection", () => {
     source.dispose()
     await flush()
     expect(gateway.closed()).toBe(true)
-    expect(gateway.count("unsubscribe")).toBe(2)
+    expect(gateway.count("unsubscribe")).toBe(1)
+    expect(gateway.followedLists()).toBe(0)
     expect(gateway.followedAgents()).toBe(0)
     await expect(source.index()).rejects.toMatchObject({ reason: "unavailable" })
     const said = updates.length
@@ -2988,13 +2993,13 @@ describe("the connection", () => {
     gateway.setState({ status: "connected" })
     await advance(timing.retryMs * 3)
     expect(updates).toHaveLength(said)
-    expect(gateway.count("subscribeList")).toBe(1)
+    expect(gateway.count("followList")).toBe(1)
   })
 
   it("C3: a call in flight when the source is disposed settles unavailable", async () => {
     const { gateway, source } = started()
     const held = deferred<void>()
-    gateway.once("subscribeList", (normal) => held.promise.then(normal))
+    gateway.once("followList", (normal) => held.promise.then(normal))
     const index = source.index()
     await flush()
     source.dispose()
@@ -4730,7 +4735,7 @@ describe("refusals are typed (F)", () => {
   it("F3: a fault that is no answer is passed on as it is, for the window to log", async () => {
     const { gateway, source } = started()
     const fault = new Error("Invalid conversation response")
-    gateway.once("subscribeList", () => Promise.reject(fault))
+    gateway.once("followList", () => Promise.reject(fault))
     await expect(source.index()).rejects.toBe(fault)
   })
 
@@ -4811,17 +4816,15 @@ describe("refusals are typed (F)", () => {
 
       debug.mockClear()
       warn.mockClear()
-      gateway.once("subscribeList", () =>
-        Promise.reject(rpcCode("temporarily_unavailable")),
-      )
+      gateway.once("followList", () => Promise.reject(rpcCode("temporarily_unavailable")))
       await expect(source.index()).rejects.toMatchObject({ reason: "unavailable" })
       expect(debug).toHaveBeenCalledWith("[nessa] conversation read asked", {
         subject: "index",
-        method: "conversation.subscribeList",
+        method: "conversation.followList",
       })
       expect(warn).toHaveBeenCalledWith("[nessa] conversation read refused", {
         subject: "index",
-        method: "conversation.subscribeList",
+        method: "conversation.followList",
         reason: "unavailable",
         code: "temporarily_unavailable",
       })
@@ -4874,7 +4877,7 @@ describe("through the window's store, unchanged", () => {
     gateway.publish(conversationA)
     await flush()
     expect(state().transcripts[conversationA]?.revision).toBe(2)
-    const lists = gateway.count("subscribeList")
+    const lists = gateway.count("followList")
     gateway.setState({
       status: "reconnecting",
       attempt: 1,
@@ -4882,7 +4885,7 @@ describe("through the window's store, unchanged", () => {
     })
     gateway.setState({ status: "connected" })
     await flush()
-    expect(gateway.count("subscribeList")).toBe(lists + 1)
+    expect(gateway.count("followList")).toBe(lists + 1)
     expect(state().status).toBe("ready")
   })
 

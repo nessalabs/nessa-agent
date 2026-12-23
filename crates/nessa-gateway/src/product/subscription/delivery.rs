@@ -14,9 +14,7 @@
 //! subscription's to keep, by withdrawing it.
 
 use super::super::event_sequence::EventSequence;
-use nessa_protocol::product::generated::{
-    MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_CONNECTION_LIST_SUBSCRIPTIONS,
-};
+use nessa_protocol::product::generated::MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS;
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use nessa_timer::clock::Instant;
 use serde_json::Value;
@@ -113,9 +111,7 @@ impl SubscriptionDeliveries {
     pub fn new(sequence: Arc<EventSequence>) -> Self {
         Self {
             state: Mutex::new(State {
-                slots: Vec::with_capacity(
-                    MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS + MAX_CONNECTION_LIST_SUBSCRIPTIONS,
-                ),
+                slots: Vec::with_capacity(MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS),
                 order: 0,
                 closed: false,
             }),

@@ -445,7 +445,7 @@ pub use service::{
     LIBRARY_KINDS_ARTIFACTS, LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET, OPENED_MARK_FORWARD_MS,
     OWNER_ARTIFACT_READ, SHARE_READ,
 };
-pub use service::{ChangePage, ListChange, ListChanges, ListScope, LiveRows};
+pub use service::{ChangePage, ListChange, ListChanges, ListScope};
 pub use service::{ChangesFailure, ConversationChanges};
 pub use service::{CommandStanding, LinkOrgError, SharedRefusal, SharedUse, SharedWork};
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};
