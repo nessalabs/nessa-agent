@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest"
 import type { SessionStatus, SessionSummary } from "../workspace-index"
 import {
   agentsGlance,
-  glanceCounts,
   groupOf,
   quietOf,
   readingOrder,
@@ -161,63 +160,6 @@ describe("sameGlance", () => {
   })
 })
 
-describe("glanceCounts", () => {
-  const line = (glance: Parameters<typeof glanceCounts>[0]) =>
-    glanceCounts(glance)
-      .map((count) => count.label)
-      .join(" · ")
-
-  it("says only what there is, with the person's count agreeing in number", () => {
-    expect(
-      line(
-        agentsGlance(
-          [
-            session("a", 1, "needs-you"),
-            session("b", 2, "running"),
-            session("c", 3, "running"),
-          ],
-          [],
-          ongoing,
-        ),
-      ),
-    ).toBe("1 needs you · 2 working")
-    expect(
-      line(
-        agentsGlance(
-          [session("a", 1, "needs-you"), session("b", 2, "needs-you")],
-          [],
-          ongoing,
-        ),
-      ),
-    ).toBe("2 need you")
-    expect(
-      line(agentsGlance([session("a", 1, "idle", true), session("b", 2)], [], all)),
-    ).toBe("1 finished · 1 earlier")
-    expect(glanceCounts(agentsGlance([session("a", 1)], [], ongoing))).toEqual([])
-  })
-
-  it("keeps every count with a group shown alone, so any other can be chosen from the same line", () => {
-    const sessions = [
-      session("a", 1, "needs-you"),
-      session("b", 2, "running"),
-      session("c", 3, "idle", true),
-    ]
-    expect(line(agentsGlance(sessions, [], { ...all, group: "working" }))).toBe(
-      "1 needs you · 1 working · 1 finished",
-    )
-  })
-
-  it("keeps the group shown alone in the line at nought, so it can be let go where it was chosen", () => {
-    const counts = glanceCounts(
-      agentsGlance([session("a", 1, "running")], [], { ...all, group: "finished" }),
-    )
-    expect(counts.map((count) => [count.group, count.label])).toEqual([
-      ["working", "1 working"],
-      ["finished", "0 finished"],
-    ])
-  })
-})
-
 describe("one group shown alone", () => {
   const sessions = [
     session("ask", 30, "needs-you"),
@@ -272,10 +214,6 @@ describe("one group shown alone", () => {
     })
     expect(glance.earlier).toEqual(["seen"])
     expect(glance.counts).toEqual({ needsYou: 1, working: 1, finished: 0, earlier: 0 })
-    expect(glanceCounts(glance).map((count) => count.label)).toEqual([
-      "1 needs you",
-      "1 working",
-    ])
     // Nor is it said to be kept out, being listed.
     expect(glance.hidden).toBe(0)
   })

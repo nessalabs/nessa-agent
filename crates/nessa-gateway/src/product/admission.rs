@@ -54,7 +54,7 @@ impl Admission {
                 permit: place.into_permit(),
             }),
             Err(full) => Err(LaneFull {
-                request_id: request.frame.id,
+                frame: Box::new(request.frame),
                 limit_id: full.limit_id,
             }),
         }
@@ -99,8 +99,7 @@ impl Admission {
 
 /// A request refused because its lane's pool was full.
 pub struct LaneFull {
-    /// The refused frame's id, to answer it by.
-    pub request_id: String,
+    pub frame: Box<RequestFrame>,
     /// The limit the refusal is noted under.
     pub limit_id: &'static str,
 }

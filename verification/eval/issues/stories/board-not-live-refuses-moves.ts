@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { story } from "../../src/index.ts"
+import { story, waitFor } from "../../src/index.ts"
 import { asApp } from "../client.ts"
 import { agentWorld } from "../world.ts"
 import {
@@ -21,7 +21,7 @@ export default story(
     needs: [...WITH_WINDOW, "fault.kill"],
     world: agentWorld(),
   },
-  async ({ people, world }) => {
+  async ({ people, world, abort }) => {
     const opened = await asApp(people, (client) =>
       client.issues.create({ projectId: "default", title: TITLE }),
     )
@@ -64,7 +64,12 @@ export default story(
     await world.server.restart()
     await page.locator(`${BOARD}[data-phase='live']`).waitFor({ timeout: 60_000 })
     await settledIn(page, TITLE, "todo")
-    assert.equal(await card(page, TITLE).getAttribute("data-disabled"), null)
+    await waitFor(
+      () => card(page, TITLE).getAttribute("data-disabled"),
+      (disabled) => disabled === null,
+      abort,
+      "the card to move again once the board is live",
+    )
     const stored = await asApp(people, (client) => client.issues.read(opened.issueId))
     assert.equal(stored.issue.status, "todo")
     assert.equal(stored.issue.version, opened.version)

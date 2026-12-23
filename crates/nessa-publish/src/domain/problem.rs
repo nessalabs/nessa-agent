@@ -126,12 +126,12 @@ impl From<ServiceProblem> for PageProblem {
             Refusal::UsernameNeeded { .. } => Self::UsernameNeeded,
             Refusal::AddressTaken { .. } => Self::AddressTaken,
             Refusal::TooLarge { .. } => Self::TooLarge,
-            Refusal::LimitReached { .. } => Self::LimitReached,
-            Refusal::Paused { .. } => Self::Paused,
+            Refusal::LimitReached { .. } | Refusal::OverLimit { .. } => Self::LimitReached,
+            Refusal::Paused { .. } | Refusal::FeaturePaused { .. } => Self::Paused,
             Refusal::PageStopped { .. } => Self::Stopped,
             Refusal::NotLive { .. } => Self::NotLive,
             Refusal::RequestReused { .. } => Self::RequestConflict,
-            Refusal::WrongMode { .. } => Self::AccessChanged,
+            Refusal::WrongMode { .. } | Refusal::NotLinkOnly { .. } => Self::AccessChanged,
             Refusal::Changed { current, .. } => Self::Stale(Box::new(Elsewhere {
                 change: current,
                 ..Elsewhere::default()
@@ -146,17 +146,23 @@ impl From<ServiceProblem> for PageProblem {
             | Refusal::AlreadyInvited { .. }
             | Refusal::AlreadySaved { .. }
             | Refusal::AttemptReplaced { .. }
+            | Refusal::BeingDeleted { .. }
             | Refusal::CannotOpen { .. }
+            | Refusal::ClockOff { .. }
             | Refusal::ContentMissing { .. }
             | Refusal::CopiesOff { .. }
             | Refusal::CopiesStopped { .. }
+            | Refusal::DeviceHasOtherKeys { .. }
+            | Refusal::DevicesFull { .. }
             | Refusal::DraftChanged { .. }
             | Refusal::HostChanged { .. }
             | Refusal::KeyInUse { .. }
             | Refusal::KeyReplaced { .. }
+            | Refusal::NotLetIn { .. }
             | Refusal::PartsMissing { .. }
             | Refusal::ProofRefused { .. }
             | Refusal::ServersNotAllowed { .. }
+            | Refusal::SignInAgain { .. }
             | Refusal::TaskEnded { .. }
             | Refusal::Unknown => Self::Unavailable,
         }

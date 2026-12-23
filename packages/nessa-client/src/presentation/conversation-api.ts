@@ -40,6 +40,7 @@ import type {
   ProjectRulesResult,
   RuleChangeParams,
   RuleChangeResult,
+  ConversationForkParams,
   ConversationReadTranscriptParams,
   ConversationSearchTranscriptParams,
   ConversationReadAttachmentParams,
@@ -282,7 +283,8 @@ export type ConversationApi = {
    */
   fork: (
     sourceConversationId: string,
-    options?: Pick<ConversationCreateOptions, "conversationId" | "requestId">,
+    options?: Pick<ConversationCreateOptions, "conversationId" | "requestId"> &
+      Pick<ConversationForkParams, "title" | "side">,
   ) => Promise<ConversationCreateResult>
   /** Read current provider lifecycle, output, queue, tools, and complete actionable permission choices. */
   read: (conversationId: string) => Promise<ConversationView>
@@ -1211,7 +1213,13 @@ export function createConversationApi(
       const requestId = boundedText(options.requestId ?? newId(), "Request ID", 256)
       return mutate(
         ProductMethod.ConversationFork,
-        { conversationId: id, requestId, sourceConversationId: source },
+        {
+          conversationId: id,
+          requestId,
+          sourceConversationId: source,
+          ...(options.title === undefined ? {} : { title: options.title }),
+          ...(options.side === undefined ? {} : { side: options.side }),
+        },
         (value) => conversationId(value, id),
       )
     },

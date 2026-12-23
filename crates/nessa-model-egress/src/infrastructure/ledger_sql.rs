@@ -6,6 +6,7 @@ use nessa_agent_launch::spec::EgressProvider;
 use nessa_deployment_core::{Epoch, StoreIncarnation};
 use nessa_sql::{params, Dialect, Row, SqlError, SqlSchema, SqlStore, Tx};
 
+use crate::application::proxy::now_ms;
 use crate::application::{
     AccountSpend, AccountsAt, AdmitRequest, Attribution, BudgetRefusal, CostLimitStore, DayRecord,
     DayRecorded, EgressStore, EgressStoreError, Held, LimitApplied, PayerDays, ProviderDays,
@@ -81,11 +82,15 @@ impl SqlLedger {
         {
             return Ok(at);
         }
-        let sql = match tx.dialect() {
-            Dialect::Sqlite => "SELECT CAST(unixepoch('subsec') * 1000 AS INTEGER)",
-            Dialect::Postgres => "SELECT (extract(epoch FROM clock_timestamp()) * 1000)::bigint",
-        };
-        tx.query_one(sql, params![])?.get(0)
+        match tx.dialect() {
+            Dialect::Sqlite => Ok(now_ms()),
+            Dialect::Postgres => tx
+                .query_one(
+                    "SELECT (extract(epoch FROM clock_timestamp()) * 1000)::bigint",
+                    params![],
+                )?
+                .get(0),
+        }
     }
 
     async fn blocking<T: Send + 'static>(

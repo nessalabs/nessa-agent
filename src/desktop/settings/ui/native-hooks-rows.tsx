@@ -171,7 +171,7 @@ function HookRow({
   if (phase.kind !== "ready") {
     const detail =
       phase.kind === "absent"
-        ? "Not available in this window."
+        ? "Connect to Nessa to change this."
         : phase.kind === "reading"
           ? "Loading"
           : "Couldn’t read this"

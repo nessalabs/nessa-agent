@@ -66,6 +66,8 @@ pub struct ConversationView {
     pub title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<ConversationSandboxView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_of: Option<String>,
     /// The conversation's latest lease: where its agent runs and under what
     /// limits, or why it could not. Absent before any lease was recorded.
     #[serde(skip_serializing_if = "Option::is_none")]

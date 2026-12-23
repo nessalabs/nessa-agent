@@ -2,6 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { ClockProvider } from "../../../clock"
 import type { MadeKey, OutsideKeysGateway } from "../adapters/outside-keys-gateway"
 import type { OutsideKey } from "../model/outside-keys"
 import { ClipboardProvider } from "../../../conversation"
@@ -59,9 +60,11 @@ async function show(
   ids = 0
   await act(async () => {
     root.render(
-      <ClipboardProvider write={write}>
-        <OutsideApps gateway={gateway} requestId={() => `req-${++ids}`} />
-      </ClipboardProvider>,
+      <ClockProvider now={() => 1000} elapsed={() => 1000}>
+        <ClipboardProvider write={write}>
+          <OutsideApps gateway={gateway} requestId={() => `req-${++ids}`} />
+        </ClipboardProvider>
+      </ClockProvider>,
     )
   })
 }

@@ -8,14 +8,16 @@
 //! so no success goes unrecorded. A change that failed answers its own cause;
 //! the outcome record's failure is only logged then, so neither cause is lost.
 use super::{ConversationCaller, ConversationFuture};
-use crate::domain::{ChannelDefaults, ChannelId, ChannelTwin, ReplyStyle, StyleRole};
+use crate::domain::{ChannelDefaults, ChannelId, ChannelPath, ChannelTwin, ReplyStyle, StyleRole};
 use nessa_protocol::conversation::domain::ConversationId;
 
 /// What the person asked to change, with what it was before.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SettingsChange {
     /// Stop always allowing `server`'s app ("Always allow this app").
-    AppUntrust { server: String },
+    AppUntrust {
+        server: String,
+    },
     /// `channel`'s coordinator turned on or off, from `before` to `after`;
     /// `coordinator` is its main conversation, kept either way.
     ChannelCoordinator {
@@ -36,6 +38,14 @@ pub enum SettingsChange {
         channel: ChannelId,
         before: ChannelDefaults,
         after: ChannelDefaults,
+    },
+    ChannelMade {
+        channel: ChannelId,
+        name: String,
+        folder: ChannelPath,
+    },
+    ChannelFolderCopied {
+        channel: ChannelId,
     },
     ChannelHome {
         channel: ChannelId,

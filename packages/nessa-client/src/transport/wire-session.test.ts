@@ -63,6 +63,18 @@ describe("WireSession", () => {
       expect(configuredSettled).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(1_001)
       expect(configuredSettled).toHaveBeenCalledOnce()
+
+      const endless = new WireSession(new WebSocketWire(socket, systemClock), {
+        clock: systemClock,
+        requestTimeoutMs: 25,
+        newRunId: counted(),
+      })
+      const endlessSettled = vi.fn()
+      void endless
+        .request("conversation.create", {}, { atLeastMs: 2 ** 40 })
+        .catch(endlessSettled)
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(endlessSettled).not.toHaveBeenCalled()
     } finally {
       vi.useRealTimers()
     }
@@ -182,7 +194,11 @@ describe("WireSession", () => {
       type: "res",
       id: "1",
       ok: false,
-      error: { code: "unauthorized", message: "invalid auth token" },
+      error: {
+        code: "unauthorized",
+        message: "invalid auth token",
+        applied: "no",
+      },
     })
 
     await expect(pending).rejects.toBeInstanceOf(NessaRpcError)
@@ -271,7 +287,7 @@ describe("WireSession", () => {
 })
 
 it.each([
-  [undefined, undefined],
+  [undefined, "unknown"],
   ["no", "no"],
   ["unknown", "unknown"],
   ["perhaps", "unknown"],

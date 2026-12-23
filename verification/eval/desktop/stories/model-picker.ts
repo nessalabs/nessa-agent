@@ -245,8 +245,7 @@ export default story(
     const afterView = await client.conversation.read(chatId)
     assert.equal(afterView.approvalMode, endMode)
 
-    const stepped =
-      endMode !== startMode ? "This conversation uses Ask for approval." : undefined
+    const stepped = endMode !== startMode ? "This chat uses Ask for approval." : undefined
     const accessButton = dock.locator(ACCESS_BUTTON)
     const readTooltip = async () =>
       (await accessButton.count()) > 0
@@ -260,7 +259,7 @@ export default story(
         "access shield tooltip to confirm Ask",
       )
     } else {
-      assert.equal((await readTooltip()).includes("This conversation uses"), false)
+      assert.equal((await readTooltip()).includes("This chat uses"), false)
     }
     assert.equal(await dock.locator(COMPOSER_SAID).count(), 0)
     assert.equal(

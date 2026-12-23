@@ -15,6 +15,7 @@ import { isMac } from "../../../adapters/platform"
 import { commandLabel } from "../../../model/keyboard"
 import { sessionTime } from "../../model/time-labels"
 import { ListRow } from "../../../ui/list-row"
+import { usePageInFront } from "../chrome/sidebar-view"
 import { StatusGlyph } from "../chrome/status-glyph"
 import { WorkingWords } from "../chrome/working-words"
 import { SessionMenuItems, useOpenFromRow } from "../session-actions"
@@ -45,10 +46,12 @@ export const ThreadRow = memo(function ThreadRow({
     listPaintFrame,
   )
   // The focused mark waits with it, so opening a pane does not render the row.
-  const focused = usePaintedWithPanes(
-    (state) => selectFocusedSessionId(state) === sessionId,
-    listPaintFrame,
-  )
+  const page = usePageInFront()
+  const focused =
+    usePaintedWithPanes(
+      (state) => selectFocusedSessionId(state) === sessionId,
+      listPaintFrame,
+    ) && !page
   const actions = useOpenFromRow()
   // Delete only: the row is a button, which holds no field to rename in.
   const row = useSessionRowActions(sessionId)

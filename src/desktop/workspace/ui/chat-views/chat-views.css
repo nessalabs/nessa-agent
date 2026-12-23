@@ -65,9 +65,8 @@
 }
 
 .chat-outputs-row-icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
+  width: 18px;
+  height: 18px;
 }
 
 .chat-outputs-total,

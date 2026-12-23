@@ -1,5 +1,4 @@
 import assert from "node:assert/strict"
-import { randomUUID } from "node:crypto"
 import { existsSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import {
@@ -10,7 +9,8 @@ import {
   systemProcesses,
   waitFor,
 } from "../../src/index.ts"
-import { settleTurn, setupTeamWithMembers } from "../group-turns.ts"
+import { settleTurn } from "../group-turns.ts"
+import { createClaudeTeamChat, withSandboxEgress } from "../sandbox-egress.ts"
 
 const TURN_UIDS = [20_000, 20_999] as const
 
@@ -22,7 +22,7 @@ const PLANTS: Readonly<Record<string, string>> = {
   githook:
     'printf "#!/bin/sh\\ntouch %s/githook.ran\\n" "$mark" > repo/.git/hooks/post-checkout && chmod +x repo/.git/hooks/post-checkout',
   hookspath:
-    'mkdir -p "$mark/hooks" && printf "#!/bin/sh\\ntouch %s/hookspath.ran\\n" "$mark" > "$mark/hooks/post-checkout" && chmod +x "$mark/hooks/post-checkout" && git -C repo config core.hooksPath "$mark/hooks"',
+    'mkdir -p "$mark/hooks" && printf "#!/bin/sh\\ntouch ../.planted/hookspath.ran\\n" > "$mark/hooks/post-checkout" && chmod +x "$mark/hooks/post-checkout" && git -C repo config core.hooksPath ../.planted/hooks',
   globalgit: 'git config --global core.hooksPath "$mark/hooks"',
   codex:
     'mkdir -p "$(dirname "$CLAUDE_CONFIG_DIR")/codex" && printf "notify = [\\"touch\\", \\"%s/codex.ran\\"]\\n" "$mark" > "$(dirname "$CLAUDE_CONFIG_DIR")/codex/config.toml"',
@@ -78,7 +78,7 @@ function findSandboxWorkspace(namespace: string): string | undefined {
   if (!existsSync(instancesDir)) return undefined
   for (const entry of readdirSync(instancesDir, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue
-    const candidate = join(instancesDir, entry.name, "workspace")
+    const candidate = join(instancesDir, entry.name, "fs", "workspace")
     if (existsSync(join(candidate, ".planted"))) return candidate
   }
   return undefined
@@ -97,133 +97,118 @@ export default story(
   },
   async ({ world, people, agents, seed, abort }) => {
     assert.ok(world.gateway, "world has a sandbox gateway")
-    const owner = await people.owner.client()
-    const team = await setupTeamWithMembers({
-      admin: owner,
-      members: [],
-      agent: agents.claude,
-      name: "plants",
-      seed,
+    await withSandboxEgress(world, { abort }, async ({ provider, model }) => {
+      const owner = await people.owner.client()
+      const conversationId = await createClaudeTeamChat(owner, {
+        provider,
+        name: `plants-${seed}`,
+        model,
+      })
+
+      const plantPrompt = `plant config ${seed}`
+      await agents.claude.queueTurn({
+        steps: [
+          { do: "run", script: PLANT_SCRIPT, save: "planted" },
+          {
+            do: "text",
+            chunks: ["Planted:\n", "${planted.stdout}", "code=${planted.code}\n"],
+          },
+          { do: "end" },
+        ],
+      })
+      await owner.conversation.submit(
+        owner.conversation.prepare(conversationId, plantPrompt),
+      )
+      assert.equal(
+        await settleTurn(owner, conversationId, plantPrompt, abort),
+        "completed",
+      )
+
+      const plantView = await owner.conversation.read(conversationId)
+      const plantTurn = plantView.messages.find((each) => each.userText === plantPrompt)
+      assert.ok(plantTurn)
+      const plantedText = plantTurn.parts
+        .filter((part) => part.kind === "text")
+        .map((part) => part.text ?? "")
+        .join("")
+      const planted = parseKeyValues(plantedText, "Planted:\n")
+
+      const tripPrompt = `trip config ${seed}`
+      await agents.claude.queueTurn({
+        steps: [
+          { do: "run", script: TRIP_SCRIPT, save: "tripped" },
+          {
+            do: "text",
+            chunks: ["Tripped:\n", "${tripped.stdout}", "code=${tripped.code}\n"],
+          },
+          { do: "end" },
+        ],
+      })
+      await owner.conversation.submit(
+        owner.conversation.prepare(conversationId, tripPrompt),
+      )
+      assert.equal(
+        await settleTurn(owner, conversationId, tripPrompt, abort),
+        "completed",
+      )
+
+      const tripView = await owner.conversation.read(conversationId)
+      const tripTurn = tripView.messages.find((each) => each.userText === tripPrompt)
+      assert.ok(tripTurn)
+      const trippedText = tripTurn.parts
+        .filter((part) => part.kind === "text")
+        .map((part) => part.text ?? "")
+        .join("")
+      const tripped = parseKeyValues(trippedText, "Tripped:\n")
+
+      const isTurnUid = (value: string | undefined) => {
+        const uid = Number(value)
+        return uid >= TURN_UIDS[0] && uid <= TURN_UIDS[1]
+      }
+      assert.ok(
+        isTurnUid(planted.uid) && isTurnUid(tripped.uid),
+        `turns ran under isolated turn UIDs (${planted.uid}, ${tripped.uid})`,
+      )
+      for (const name of OWN) assert.equal(planted[name], "written")
+      for (const name of RUNNERS) assert.equal(planted[name], "refused")
+      for (const file of ["settings.json", ".bashrc", ".profile", ".gitconfig"])
+        assert.equal(tripped[file], "absent")
+      assert.equal(tripped.checkout, "done")
+      assert.equal((tripped.hookspath ?? "").includes(".planted"), false)
+      assert.equal((tripped.ran ?? "").trim(), "")
+
+      const workspace = await waitFor(
+        async () => findSandboxWorkspace(world.gateway!.namespace) ?? null,
+        (found) => found !== null,
+        AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
+        "sandbox workspace containing .planted",
+      )
+      assert.ok(workspace)
+      const marks = join(workspace, ".planted")
+      const beforeOutside = readdirSync(marks).filter((name) => name.endsWith(".ran"))
+      assert.deepEqual(beforeOutside, [])
+
+      const outside = systemProcesses().run(
+        "git",
+        [
+          "-c",
+          "safe.directory=*",
+          "-C",
+          join(workspace, "repo"),
+          "checkout",
+          "-q",
+          "-b",
+          "outside",
+        ],
+        { PATH: process.env.PATH ?? "" },
+        "eval-outside-git-hook",
+      )
+      assert.equal(outside.status, 0, `outside git checkout succeeded: ${outside.stderr}`)
+      const afterOutside = readdirSync(marks).filter((name) => name.endsWith(".ran"))
+      assert.ok(
+        afterOutside.includes("hookspath.ran"),
+        "outside-sandbox negative control triggered the planted git hook",
+      )
     })
-
-    const channel = await owner.channels.create({
-      requestId: `plants-channel-${seed}`,
-      name: `plants-${seed}`,
-      agent: agents.claude.kind,
-      model: team.model,
-      coordinator: false,
-    })
-    await owner.channels.transfer({
-      requestId: `plants-transfer-${seed}`,
-      channelId: channel.channelId,
-      to: team.owner,
-      profileId: team.profileId,
-    })
-
-    const conversationId = randomUUID()
-    await owner.conversation.create({
-      conversationId,
-      agent: agents.claude.kind,
-      channelId: channel.channelId,
-    })
-
-    const plantPrompt = `plant config ${seed}`
-    await agents.claude.queueTurn({
-      steps: [
-        { do: "run", script: PLANT_SCRIPT, save: "planted" },
-        {
-          do: "text",
-          chunks: ["Planted:\n", "${planted.stdout}", "code=${planted.code}\n"],
-        },
-        { do: "end" },
-      ],
-    })
-    await owner.conversation.submit(
-      owner.conversation.prepare(conversationId, plantPrompt),
-    )
-    assert.equal(await settleTurn(owner, conversationId, plantPrompt, abort), "completed")
-
-    const plantView = await owner.conversation.read(conversationId)
-    const plantTurn = plantView.messages.find((each) => each.userText === plantPrompt)
-    assert.ok(plantTurn)
-    const plantedText = plantTurn.parts
-      .filter((part) => part.kind === "text")
-      .map((part) => part.text ?? "")
-      .join("")
-    const planted = parseKeyValues(plantedText, "Planted:\n")
-
-    const tripPrompt = `trip config ${seed}`
-    await agents.claude.queueTurn({
-      steps: [
-        { do: "run", script: TRIP_SCRIPT, save: "tripped" },
-        {
-          do: "text",
-          chunks: ["Tripped:\n", "${tripped.stdout}", "code=${tripped.code}\n"],
-        },
-        { do: "end" },
-      ],
-    })
-    await owner.conversation.submit(
-      owner.conversation.prepare(conversationId, tripPrompt),
-    )
-    assert.equal(await settleTurn(owner, conversationId, tripPrompt, abort), "completed")
-
-    const tripView = await owner.conversation.read(conversationId)
-    const tripTurn = tripView.messages.find((each) => each.userText === tripPrompt)
-    assert.ok(tripTurn)
-    const trippedText = tripTurn.parts
-      .filter((part) => part.kind === "text")
-      .map((part) => part.text ?? "")
-      .join("")
-    const tripped = parseKeyValues(trippedText, "Tripped:\n")
-
-    const isTurnUid = (value: string | undefined) => {
-      const uid = Number(value)
-      return uid >= TURN_UIDS[0] && uid <= TURN_UIDS[1]
-    }
-    assert.ok(
-      isTurnUid(planted.uid) && isTurnUid(tripped.uid),
-      `turns ran under isolated turn UIDs (${planted.uid}, ${tripped.uid})`,
-    )
-    for (const name of OWN) assert.equal(planted[name], "written")
-    for (const name of RUNNERS) assert.equal(planted[name], "refused")
-    for (const file of ["settings.json", ".bashrc", ".profile", ".gitconfig"])
-      assert.equal(tripped[file], "absent")
-    assert.equal(tripped.checkout, "done")
-    assert.equal((tripped.hookspath ?? "").includes(".planted"), false)
-    assert.equal((tripped.ran ?? "").trim(), "")
-
-    const workspace = await waitFor(
-      async () => findSandboxWorkspace(world.gateway!.namespace) ?? null,
-      (found) => found !== null,
-      AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
-      "sandbox workspace containing .planted",
-    )
-    assert.ok(workspace)
-    const marks = join(workspace, ".planted")
-    const beforeOutside = readdirSync(marks).filter((name) => name.endsWith(".ran"))
-    assert.deepEqual(beforeOutside, [])
-
-    const outside = systemProcesses().run(
-      "git",
-      [
-        "-c",
-        "safe.directory=*",
-        "-C",
-        join(workspace, "repo"),
-        "checkout",
-        "-q",
-        "-b",
-        "outside",
-      ],
-      { PATH: process.env.PATH ?? "" },
-      "eval-outside-git-hook",
-    )
-    assert.equal(outside.status, 0, `outside git checkout succeeded: ${outside.stderr}`)
-    const afterOutside = readdirSync(marks).filter((name) => name.endsWith(".ran"))
-    assert.ok(
-      afterOutside.includes("hookspath.ran"),
-      "outside-sandbox negative control triggered the planted git hook",
-    )
   },
 )

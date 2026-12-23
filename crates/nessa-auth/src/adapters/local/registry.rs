@@ -1812,7 +1812,11 @@ fn access_snapshot(
             None => (crate::application::ports::PersonStanding::Active, None),
         },
         PrincipalKind::Integration => {
-            if origin.cause() == crate::domain::IssuanceCause::SurfaceProvision {
+            if matches!(
+                origin.cause(),
+                crate::domain::IssuanceCause::SurfaceProvision
+                    | crate::domain::IssuanceCause::AppIssue
+            ) {
                 owner_standing()
             } else {
                 (crate::application::ports::PersonStanding::NotAPerson, None)

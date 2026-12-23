@@ -38,7 +38,7 @@ const rule: PermissionRule = {
 
 it("rests when this window has no gateway", async () => {
   await act(async () => root.render(<PermissionRuleRows />))
-  expect(host.textContent).toContain("Not available in this window")
+  expect(host.textContent).toContain("Connect to Nessa to see these")
 })
 
 it("lists a rule and revokes it", async () => {

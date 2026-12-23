@@ -17,7 +17,8 @@ export default story(
   },
   async ({ people, abort }) => {
     const owner = await people.owner.client()
-    const shipped = (await owner.apps.catalogue()).find((each) => each.appId === STUDENT)
+    const catalogue = await owner.apps.catalogue()
+    const shipped = catalogue.find((each) => each.appId === STUDENT)
     assert.ok(shipped, "the gateway offers Student workspace")
     const bundled = await owner.apps.catalogueRead(STUDENT, shipped.digest)
     await owner.apps.install(bundled.package, shipped.digest, randomUUID())

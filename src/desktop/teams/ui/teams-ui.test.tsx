@@ -220,7 +220,7 @@ describe("TeamPage", () => {
         }),
       )
       await menuItem("Delete team…")
-      await act(async () => button("Delete").click())
+      await act(async () => button("Delete team").click())
       expect(changes).toEqual([{ kind: "delete" }])
       act(() => root.render(null))
     }
@@ -402,7 +402,7 @@ describe("TeamPage", () => {
       (each) => each.textContent === "Delete team…",
     )
     await act(async () => item?.click())
-    click(button("Delete"))
+    click(button("Delete team"))
     render(page({ teamId: "design", onChange }))
     await act(async () => refuse(new NessaRpcError("revision_conflict", "stale")))
     expect(texts(".teams-title")).toEqual(["Design"])
@@ -429,7 +429,7 @@ describe("TeamPage", () => {
       (each) => each.textContent === "Delete team…",
     )
     await act(async () => item?.click())
-    click(button("Delete"))
+    click(button("Delete team"))
     expect(changes).toEqual([{ kind: "delete" }])
     await act(async () => refuse(new NessaRpcError("revision_conflict", "stale")))
     expect(document.querySelector(".teams-refusal")?.textContent).toBe(
@@ -462,7 +462,7 @@ describe("TeamPage", () => {
     await act(async () => item?.click())
     const dialog = () => document.querySelector("[role=dialog]")?.textContent ?? ""
     expect(dialog()).not.toContain("Atlas")
-    click(button("Delete"))
+    click(button("Delete team"))
     await act(async () => refuse(new NessaRpcError("group_owns_resources", "owns")))
     expect(dialog()).toContain("Motion still owns work")
     expect(dialog()).toContain("Atlas")

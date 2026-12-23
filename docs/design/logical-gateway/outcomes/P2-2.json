@@ -1181,5 +1181,17 @@
     ],
     "text": "Leader-scoped",
     "note": "Nothing here is the only copy. A new leader joins each page's room again, works out what the room and the document lack from each other, and compares the people list with who has the key. Two carriers of one page would send a change twice, which both sides take once."
+  },
+  {
+    "id": "A48",
+    "item": "Turns of rented machine groups and the stops waiting on them",
+    "sites": ["crates/nessa-compute/src/application/compute.rs"],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped",
+    "note": "Which machines a group has is read from their tags at the provider on every call; a new leader starts with an empty map and loses nothing. See design/features/gateway/compute.md."
   }
 ]

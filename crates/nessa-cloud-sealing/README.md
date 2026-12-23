@@ -1,7 +1,8 @@
 # Nessa Cloud's key formats
 
 The exact bytes of every lock, sealed part, signature and approval number in the
-[keys contract](https://github.com/nessalabs/nessa-pages/blob/build/nessa-cloud/contract/keys/keys.md).
+[keys](https://github.com/nessalabs/nessa-pages/blob/build/nessa-cloud/contract/keys/keys.md) and
+[devices](https://github.com/nessalabs/nessa-pages/blob/build/nessa-cloud/contract/devices/devices.md) contracts.
 It has no storage, no network and no rules about who may do what.
 
 | File | Holds | Library |
@@ -10,7 +11,7 @@ It has no storage, no network and no rules about who may do what.
 | `src/account.rs` | The lock pair and signing pair made from an account secret | `ring`, `ed25519-dalek`, `hpke` |
 | `src/locks.rs` | Locking an account secret, an artifact's key or the answer to a sign-in to somebody's public half | `hpke` (RFC 9180) |
 | `src/content.rs` | Sealing and opening an artifact's parts | `ring` (AES-256-GCM) |
-| `src/statements.rs` | The bytes an account key signs | none |
+| `src/statements.rs` | The bytes an account key and a device sign, and the promise of a sign-in | `ring` (SHA-256) |
 | `src/approval.rs` | The promise and the six digits two devices show | `ring` (SHA-256) |
 
 `tests/vectors.rs` holds each of them to the contract's own test values, including

@@ -125,10 +125,7 @@ export default story(
       const view = window.page.locator(`${chat.decisionsView}[data-place="modal"]`)
       const page = view.locator(`[data-decisions-decide="${ask.askId}"]`)
       await page.waitFor({ state: "visible", timeout: STEP_MS })
-      assert.match(
-        await page.locator("[data-decisions-reason]").innerText(),
-        /Add a retry queue/,
-      )
+      assert.equal(await page.locator("[data-decisions-reason]").innerText(), ASK.reason)
       assert.equal(await page.locator("[data-decisions-option]").count(), 2)
       await page
         .locator('[data-decisions-option="Add a retry queue"] svg')

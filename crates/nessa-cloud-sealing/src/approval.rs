@@ -1,6 +1,6 @@
 use ring::digest::{digest, SHA256};
 
-use crate::{bound, ApprovalNonce, Field, Halves};
+use crate::{bound, text::digest_text, ApprovalNonce, Field, Halves};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Asking<'a> {
@@ -21,23 +21,14 @@ pub struct Answering<'a> {
 }
 
 pub fn approval_promise(asking: Asking<'_>) -> String {
-    let hash = digest(
-        &SHA256,
-        &bound(&[
-            Field::Text("nessa-approval/v1"),
-            Field::Text(asking.account),
-            Field::Text(asking.device),
-            Field::Bytes(asking.sealing),
-            Field::Bytes(asking.signing),
-            Field::Bytes(asking.nonce.expose()),
-        ]),
-    );
-    hash.as_ref()
-        .iter()
-        .fold(String::from("sha256:"), |mut text, byte| {
-            text.push_str(&format!("{byte:02x}"));
-            text
-        })
+    digest_text(&bound(&[
+        Field::Text("nessa-approval/v1"),
+        Field::Text(asking.account),
+        Field::Text(asking.device),
+        Field::Bytes(asking.sealing),
+        Field::Bytes(asking.signing),
+        Field::Bytes(asking.nonce.expose()),
+    ]))
 }
 
 pub fn approval_number(asking: Asking<'_>, answering: Answering<'_>) -> String {

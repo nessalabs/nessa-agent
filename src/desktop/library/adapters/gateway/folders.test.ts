@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { NessaRpcError } from "@nessa/client"
+import { NessaRpcError, RetryableConnectError } from "@nessa/client"
 import { createLibraryApi } from "../../../../../packages/nessa-client/src/presentation/library-api"
 import { cloudChangesMs } from "../../../cloud/adapters/gateway/follow"
 import { CloudRefused } from "../../../cloud/model/refusal"
@@ -206,6 +206,34 @@ partContract<FolderChange>("the gateway's folders", (): PartWorld<FolderChange> 
 })
 
 describe("the gateway's folders", () => {
+  it("[DEVRUN-008|test|library-outage] keeps the run of an outage and of a lost answer, not of a refusal", async () => {
+    const outOf = (code: string) =>
+      new NessaRpcError(code, "No.", undefined, "7K2MQ4RT9XWB")
+    const refusedWith = async (cause: Error) => {
+      const request = async () => {
+        throw cause
+      }
+      const { newest, after } = scriptedGateway()
+      const part = gatewayFolders({
+        gatewayIds: () => ["local"],
+        clientOf: async () => ({ library: createLibraryApi({ request }) }),
+        newest,
+        changes: [],
+        after,
+      })
+      return refusalFrom(part.change("one", { kind: "delete", folder: ref(1) }))
+    }
+    expect(await refusedWith(outOf("library_storage_unavailable"))).toEqual({
+      kind: "unavailable",
+      runId: "7K2MQ4RT9XWB",
+    })
+    expect(await refusedWith(new RetryableConnectError("No.", "7K2MQ4RT9XWB"))).toEqual({
+      kind: "unanswered",
+      runId: "7K2MQ4RT9XWB",
+    })
+    expect(await refusedWith(outOf("folder_not_found"))).toEqual({ kind: "gone" })
+  })
+
   it("[LIBACT-011|test|every-folder-once] reads every page, with the project and owner the computer gives each folder", async () => {
     const gateway = scriptedGateway(120)
     gateway.folders.set(id(1), {

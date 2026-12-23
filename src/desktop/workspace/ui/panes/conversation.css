@@ -179,6 +179,12 @@
   );
 }
 
+@container workspace-pane (width >= 860px) {
+  [data-details] > .workspace-conversation {
+    margin-inline-end: calc(20rem + 10px);
+  }
+}
+
 @container workspace-docked (width >= 0) {
   /* The composer sits at the foot of the pane, a little tighter than on home. */
   .workspace-dock {

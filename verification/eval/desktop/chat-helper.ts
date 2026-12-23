@@ -38,7 +38,7 @@ function chatHelperPackage() {
     packageVersion: "1.0.0",
     entrypoint: "index.html",
     icon: null,
-    requestedCapabilities: ["read"],
+    requestedCapabilities: ["chats.read"],
     views: [
       { id: "home", title: "Chat helper", places: ["pane"] },
       { id: "aside", title: "Side notes", places: ["pane"], opens: "beside" },

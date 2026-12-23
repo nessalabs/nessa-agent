@@ -1,10 +1,9 @@
 import type { CloudSources } from "./cloud"
+import { lazyCode } from "./lazy/lazy-code"
 import {
-  gatewayLiveDocs,
-  notSavedNote,
   gatewayStandings,
-  windowKeeping,
-  windowOutboxes,
+  loadedLiveDocs,
+  notSavedNote,
   type DocClient,
 } from "./live-docs"
 import {
@@ -46,6 +45,10 @@ import type {
   SettingsEnvironments,
   WorkspaceSettingsGateways,
 } from "./settings/ui/environments-provider"
+import {
+  rentedMachinesGateway,
+  type RentedMachinesGateway,
+} from "./settings/adapters/rented-machines-gateway"
 import type { CookieHelpersSource } from "./settings/adapters/cookie-helpers-source"
 import {
   boatGateway,
@@ -114,6 +117,7 @@ import { openPlaceEvent } from "./workspace/adapters/open-place"
 import { gatewayVault, type VaultSource } from "../vault"
 import type {
   Agent37Api,
+  ComputeApi,
   CloudApi,
   CopiesApi,
   LibraryApi,
@@ -355,6 +359,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly reached: ReachedGateways<unknown> | undefined
   readonly outsideKeys: OutsideKeysGateway | undefined
   readonly agent37: Agent37Gateway | undefined
+  readonly rentedMachines: RentedMachinesGateway | undefined
   readonly github: GithubGateway | undefined
   /** The gateway's side of a voice call; absent without a gateway. Provided by `main.tsx`. */
   readonly voice: VoiceGateway | undefined
@@ -745,34 +750,34 @@ export function createDesktopDependencies(
         after,
       })
     : undefined
+  const docGateways = {
+    lasting: lastingGatewayId,
+    current: (name: string) =>
+      name === LOCAL_GATEWAY_ID
+        ? name
+        : [...(reached?.entries() ?? []), ...(gatewayRegistry?.list() ?? [])].find(
+            ({ gatewayId }) => lastingGatewayId(gatewayId) === name,
+          )?.gatewayId,
+    ...gatewayStandings({
+      local: LOCAL_GATEWAY_ID,
+      registry: gatewayRegistry ?? { list: () => [], subscribe: () => () => {} },
+      ...(sshHosts ? { sshHosts } : {}),
+    }),
+  }
   const liveDocs = source
-    ? gatewayLiveDocs({
-        client: async (gatewayId) => (await clientOf(gatewayId)) as WindowGatewayClient,
-        gateways: {
-          lasting: lastingGatewayId,
-          current: (name) =>
-            name === LOCAL_GATEWAY_ID
-              ? name
-              : [...(reached?.entries() ?? []), ...(gatewayRegistry?.list() ?? [])].find(
-                  ({ gatewayId }) => lastingGatewayId(gatewayId) === name,
-                )?.gatewayId,
-          ...gatewayStandings({
-            local: LOCAL_GATEWAY_ID,
-            registry: gatewayRegistry ?? { list: () => [], subscribe: () => () => {} },
-            ...(sshHosts ? { sshHosts } : {}),
-          }),
-        },
-        after,
-        now,
-        ...(typeof indexedDB === "undefined" ? {} : { keeping: windowKeeping(after) }),
-        retryMs: defaultGatewayTiming.retryMs,
-        merge: async (updates) => (await import("yjs")).mergeUpdates(updates),
-        words: async (updates) =>
-          (await import("./live-docs/adapters/yjs/typed-words")).typedWords(updates),
-        outboxes: windowOutboxes(after),
-        notSaved: (lost) =>
-          new Promise<void>((seen) => toasts.raise({ ...notSavedNote("", lost), seen })),
-      })
+    ? loadedLiveDocs(async () =>
+        (await liveDocsCode.request()).windowLiveDocs({
+          client: async (gatewayId) => (await clientOf(gatewayId)) as WindowGatewayClient,
+          gateways: docGateways,
+          after,
+          now,
+          retryMs: defaultGatewayTiming.retryMs,
+          notSaved: (lost) =>
+            new Promise<void>((seen) =>
+              toasts.raise({ ...notSavedNote("", lost), seen }),
+            ),
+        }),
+      )
     : samples?.liveDocs
   const installedApps = source
     ? installedAppsGateway(() => source.connected())
@@ -832,6 +837,7 @@ export function createDesktopDependencies(
       usage: usageGateway({ connected, newId }),
       enterprise: enterpriseGateway({ connected }),
       agent37: agent37Gateway(connected),
+      rentedMachines: rentedMachinesGateway(connected),
       github: githubGateway({ connected }),
     }
   }
@@ -1036,6 +1042,11 @@ export function createDesktopDependencies(
   }
 }
 
+const liveDocsCode = lazyCode(
+  "Live documents",
+  () => import("./live-docs/adapters/window-live-docs"),
+)
+
 const noSettingsGateways: Record<keyof WorkspaceSettingsGateways, undefined> = {
   mcpServers: undefined,
   agentRuntimes: undefined,
@@ -1049,6 +1060,7 @@ const noSettingsGateways: Record<keyof WorkspaceSettingsGateways, undefined> = {
   usage: undefined,
   enterprise: undefined,
   agent37: undefined,
+  rentedMachines: undefined,
   github: undefined,
 }
 
@@ -1145,6 +1157,7 @@ type WindowGatewayClient = {
     readonly library: LibraryApi
     readonly boat: BoatApi
     readonly agent37: Agent37Api
+    readonly compute: ComputeApi
     readonly cloud: CloudApi
     readonly remote: RemoteApi
     readonly replyStyle: ReplyStyleApi

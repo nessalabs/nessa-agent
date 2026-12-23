@@ -310,7 +310,7 @@ describe("terminal open failure feedback", () => {
       await act(settle)
       const option = Array.from(
         document.querySelectorAll<HTMLElement>('[role="option"]'),
-      ).find((each) => (each.textContent ?? "").includes("New terminal in #"))
+      ).find((each) => (each.textContent ?? "").includes("New terminal in "))
       expect(option).toBeDefined()
       await act(async () => option?.click())
       await act(settle)
@@ -353,7 +353,7 @@ describe("terminal open failure feedback", () => {
     }
   })
 
-  it("offers Channel settings for folder-missing and elsewhere and opens Where it runs", async () => {
+  it("offers Project settings for folder-missing and elsewhere and opens Where it runs", async () => {
     let reason: TerminalOpenFailure = "folder-missing"
     const mounted = await mountWorkspace(ThreeColumns, async () => {
       throw new TerminalOpenError(reason)
@@ -364,7 +364,7 @@ describe("terminal open failure feedback", () => {
         await act(async () => pressShortcut("newTerminal"))
         await act(settle)
         const action = host.querySelector<HTMLButtonElement>("[data-toast-action='next']")
-        expect(action?.textContent).toBe("Channel settings")
+        expect(action?.textContent).toBe("Project settings")
         await act(async () => action?.click())
         await act(settle)
         await act(async () => {

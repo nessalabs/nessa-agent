@@ -1296,7 +1296,7 @@ Each candidate passes Cedar `sandbox.egress` (§14) before it goes into `egressP
 
 ### 11.3 Hosted person-owned chats
 
-Hosted refuses person-owned conversations (M18, m9). It does this with two Cedar forbids in `profiles.cedar` over the context key `hosted` (§14), which P2-H's hosted composition sets with `CedarConversationAccessPolicy::hosted()` (5b builds the switch and its tests; no composition sets it before H-B): `hosted.no_person_owner` on `channel.create` and `owner.transfer`, and `hosted.no_person_conversation` on `conversation.act` over a person-owned conversation, which closes every other way a person's chat would start or run (a new chat outside a project, a fork, an agent's thread). It is answered as `owner_required` (`ConversationErrorCode`, and `ChannelErrorCode` for the channel and transfer methods). P2-H's hosted composition test asserts it and builds nothing of its own.
+Hosted refuses person-owned conversations (M18, m9). It does this with two Cedar forbids in `profiles.cedar` over the context key `hosted` (§14), which P2-H's hosted composition sets with `CedarConversationAccessPolicy::hosted()` (5b builds the switch and its tests; no composition sets it before H-B): `hosted.no_person_owner` on `channel.create` and `owner.transfer`, and `hosted.no_person_conversation` on `conversation.act` and `attachment.keep` over a person-owned conversation, which closes every other way a person's chat would start or run (a new chat outside a project, a fork, an agent's thread). It is answered as `owner_required` (`ConversationErrorCode`, and `ChannelErrorCode` for the channel and transfer methods). P2-H's hosted composition test asserts it and builds nothing of its own.
 
 ## 12. ServedOrigin and the hosted configuration
 
@@ -1501,7 +1501,7 @@ forbid (principal, action in [NessaConversation::Action::"channel.create", Nessa
 when { context has hosted && context.hosted && resource.ownerKind == "person" };
 
 @id("hosted.no_person_conversation")
-forbid (principal, action == NessaConversation::Action::"conversation.act", resource is NessaConversation::Conversation)
+forbid (principal, action in [NessaConversation::Action::"conversation.act", NessaConversation::Action::"attachment.keep"], resource is NessaConversation::Conversation)
 when { context has hosted && context.hosted && resource.ownerKind == "person" };
 ```
 
