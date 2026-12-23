@@ -4592,7 +4592,6 @@ dependencies = [
  "nessa-deployment-core",
  "nessa-docs",
  "nessa-docs-core",
- "nessa-https-archives",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-mcp-authorization",
@@ -4613,7 +4612,6 @@ dependencies = [
  "nessa-timer",
  "nessa-types",
  "regex",
- "reqwest 0.13.4",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -4631,6 +4629,33 @@ dependencies = [
 [[package]]
 name = "nessa-conversation-core"
 version = "0.1.0"
+
+[[package]]
+name = "nessa-conversation-local"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "libc",
+ "nessa-agent-domain",
+ "nessa-agent-ports",
+ "nessa-auth",
+ "nessa-conversation",
+ "nessa-conversation-core",
+ "nessa-conversation-stores",
+ "nessa-https-archives",
+ "nessa-local-storage",
+ "nessa-mcp-client",
+ "nessa-telemetry",
+ "nessa-timer",
+ "reqwest 0.13.4",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+]
 
 [[package]]
 name = "nessa-conversation-stores"
@@ -5911,6 +5936,7 @@ dependencies = [
  "nessa-cognito-aws",
  "nessa-compute",
  "nessa-conversation",
+ "nessa-conversation-local",
  "nessa-conversation-stores",
  "nessa-copies",
  "nessa-deployment",
