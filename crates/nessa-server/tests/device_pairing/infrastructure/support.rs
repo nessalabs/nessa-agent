@@ -90,7 +90,7 @@ pub fn pending(parent: &Path, name: &str) -> (PathBuf, Arc<FilePairingState>) {
 }
 
 /// What the fixture's owner holds unless a constructor says otherwise.
-const OWNER_GRANTS: &[&str] = &["credential.manage", "conversation.read"];
+const OWNER_GRANTS: &[&str] = &["credential.manage", "sessions.history", "artifacts.read"];
 pub struct Fixture {
     pub directory: TempDir,
     pub registry: Arc<LocalCredentialStore>,
@@ -120,11 +120,7 @@ impl Fixture {
     /// it to their own phone.
     pub async fn phone_owner() -> Self {
         Self::build(
-            &nessa_types::permissions::work_and(&[
-                "credential.manage",
-                "conversation.read",
-                "server.read",
-            ]),
+            &nessa_types::permissions::person_and(&["credential.manage"]),
             OWNER_EXPIRES_S,
             |registry| registry,
             real_receivers,

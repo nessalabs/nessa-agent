@@ -2,6 +2,9 @@ import {
   PairingEnrollee,
   PairingRefusalCode,
   nessaRelay,
+  ownerPhonePermissions,
+  pairedReaderPermissions,
+  readPermissions,
   workPermissions,
   type ConnectionState,
   type PairingTunnelResult,
@@ -14,15 +17,6 @@ import {
   type LinkedDevicesClient,
 } from "./linked-devices-gateway"
 
-const PHONE_WORK = [
-  "artifacts.change",
-  "issues.change",
-  "issues.read",
-  "projects.read",
-  "sessions.change",
-  "sessions.read",
-]
-
 const invitationId = Array.from({ length: 16 }, (_, index) => index)
 const deviceKey = Array.from({ length: 32 }, () => 1)
 const invitation = invitationId.map((byte) => byte.toString(16).padStart(2, "0")).join("")
@@ -33,7 +27,7 @@ const status = {
   generation: 1,
   class: "gateway-conversation-read",
   grant: {
-    action: "conversation.read",
+    action: "sessions.history",
     resource: { organizationId: "personal", id: "gateway" },
   },
   createdAtMs: 1_000,
@@ -137,22 +131,25 @@ describe("linkedDevicesGateway", () => {
 
   it("L20: lists only a non-revoked paired device credential that is not this session", async () => {
     const listed = [
-      credential("session-credential", ["conversation.read"]),
-      credential("owner", ["conversation.read", "credential.manage"]),
-      credential("revoked", ["conversation.read"], 10),
-      credential("device-1", ["conversation.read"]),
-      credential("phone", ["conversation.read", ...PHONE_WORK, "server.read"]),
-      credential("everything", ["conversation.read", ...workPermissions, "server.read"]),
-      credential("reordered", [...PHONE_WORK, "conversation.read", "server.read"]),
+      credential("session-credential", [...pairedReaderPermissions]),
+      credential("owner", [...pairedReaderPermissions, "credential.manage"]),
+      credential("revoked", [...pairedReaderPermissions], 10),
+      credential("device-1", [...pairedReaderPermissions]),
+      credential("phone", [...ownerPhonePermissions]),
+      credential("everything", [...workPermissions, ...readPermissions]),
+      credential("reordered", [...ownerPhonePermissions].reverse()),
+      credential("made-again", ["nobody.used"]),
     ]
     const { gateway } = over({
       "credential.list": () => ({
         credentials: [...listed].sort((a, b) => (a.id < b.id ? -1 : 1)),
+        outdated: ["made-again"],
       }),
     })
     const read = await gateway.read()
     expect(read.ok && read.value.kind === "on" && read.value.devices).toEqual([
       { credentialId: "device-1", issuedAt: 1_700_000_000, access: "shared" },
+      { credentialId: "made-again", issuedAt: 1_700_000_000, access: "outdated" },
       { credentialId: "phone", issuedAt: 1_700_000_000, access: "full" },
     ])
   })
@@ -163,7 +160,7 @@ describe("linkedDevicesGateway", () => {
         throw losing()
       },
       "credential.list": () => ({
-        credentials: [credential("device-1", ["conversation.read"])],
+        credentials: [credential("device-1", [...pairedReaderPermissions])],
       }),
     })
     await expect(gateway.read()).resolves.toEqual({

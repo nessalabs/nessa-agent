@@ -1,5 +1,6 @@
 import {
   ownerPhonePermissions,
+  pairedReaderPermissions,
   type ClientGroups,
   type CredentialMetadata,
 } from "@nessa/client/internal"
@@ -10,6 +11,7 @@ import type { LinkedDevice } from "../model/linked-device"
 export function linkedDeviceOf(
   credential: CredentialMetadata,
   sessionId: string,
+  outdated: ReadonlySet<string>,
 ): LinkedDevice | undefined {
   if (
     credential.revokedAt !== null ||
@@ -17,38 +19,45 @@ export function linkedDeviceOf(
     isOutsidePrincipal(credential.principalId)
   )
     return undefined
-  const actions = credential.grants.map((grant) => grant.action).join(" ")
-  const access = ACCESS.get(actions)
+  const access = outdated.has(credential.id)
+    ? "outdated"
+    : accessOf(credential.grants.map((grant) => grant.action))
   return access && { credentialId: credential.id, issuedAt: credential.issuedAt, access }
 }
 
-const ACCESS = new Map<string, LinkedDevice["access"]>([
-  [ownerPhonePermissions.join(" "), "full"],
-  ["conversation.read", "shared"],
-  ["conversation.read conversation.write server.read", "outdated"],
-])
+function accessOf(actions: readonly string[]): LinkedDevice["access"] | undefined {
+  const words = actions.join(" ")
+  if (words === ownerPhonePermissions.join(" ")) return "full"
+  if (words === pairedReaderPermissions.join(" ")) return "shared"
+  return undefined
+}
 
 export async function everyCredential({
   organization,
-}: Pick<ClientGroups, "organization">): Promise<readonly CredentialMetadata[]> {
-  const all: CredentialMetadata[] = []
+}: Pick<ClientGroups, "organization">): Promise<{
+  readonly credentials: readonly CredentialMetadata[]
+  readonly outdated: ReadonlySet<string>
+}> {
+  const credentials: CredentialMetadata[] = []
+  const outdated = new Set<string>()
   let after: string | undefined
   do {
     const page = await organization.listCredentials(after === undefined ? {} : { after })
-    all.push(...page.credentials)
+    credentials.push(...page.credentials)
+    for (const id of page.outdated ?? []) outdated.add(id)
     after = page.next
   } while (after !== undefined)
-  return all
+  return { credentials, outdated }
 }
 
 export async function linkedDevicesOf(
   calls: Pick<ClientGroups, "connection" | "organization">,
 ): Promise<readonly LinkedDevice[]> {
-  const [session, credentials] = await Promise.all([
+  const [session, { credentials, outdated }] = await Promise.all([
     calls.connection.get(),
     everyCredential(calls),
   ])
   return credentials.flatMap(
-    (credential) => linkedDeviceOf(credential, session.credentialId) ?? [],
+    (credential) => linkedDeviceOf(credential, session.credentialId, outdated) ?? [],
   )
 }

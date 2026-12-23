@@ -349,11 +349,11 @@ fn published_pinned_classifier_preserves_phase_receiver_and_epoch() {
     use nessa_auth::domain::{AudienceId, OrganizationId, Resource};
     let public = intent();
     let consent = Box::new(
-        DisclosedConsent::new(
+        DisclosedConsent::with_grants(
             public,
             AudienceId::new("gateway").unwrap(),
             ConsentClass::DeviceRead
-                .grant(Resource::new(
+                .grants(Resource::new(
                     OrganizationId::new("org").unwrap(),
                     ResourceId::new("owner").unwrap(),
                 ))

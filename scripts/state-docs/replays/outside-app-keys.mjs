@@ -22,7 +22,7 @@ function credentialFor(key, index) {
     principalId: `${OUTSIDE_PRINCIPAL}${key}:Outside app`,
     revokedAt: null,
     issuedAt: index + 1,
-    grants: [{ action: "server.read" }],
+    grants: [{ action: "machines.read" }, { action: "agents.read" }],
   }
 }
 
