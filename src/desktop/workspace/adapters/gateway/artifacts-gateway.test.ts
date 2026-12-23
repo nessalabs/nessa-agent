@@ -191,7 +191,7 @@ describe("an artifact's newest version through the gateway adapter", () => {
     expect(agent.version.author.app).toBeUndefined()
   })
 
-  it("[APPRIGHT-008|test|named-with-its-person] reads an app's comment and reply as the person with the app beside them", async () => {
+  it("[APPRIGHT-009|test|named-with-its-person] reads an app's comment and reply as the person with the app beside them", async () => {
     const author = { kind: "person", person: "p", surface: "app:notes", app: "notes" }
     const written = { author, text: "Say more.", createdAt: 1 }
     const source = artifactsGateway(

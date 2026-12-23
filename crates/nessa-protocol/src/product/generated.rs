@@ -4373,6 +4373,10 @@ pub enum AppRight {
     RecordsChange,
     #[serde(rename = "workspace.change")]
     WorkspaceChange,
+    #[serde(rename = "usage.read.everywhere")]
+    UsageReadEverywhere,
+    #[serde(rename = "usage.change.everywhere")]
+    UsageChangeEverywhere,
 }
 impl AppRight {
     pub fn as_str(self) -> &'static str {
@@ -4392,6 +4396,8 @@ impl AppRight {
             Self::RecordsRead => "records.read",
             Self::RecordsChange => "records.change",
             Self::WorkspaceChange => "workspace.change",
+            Self::UsageReadEverywhere => "usage.read.everywhere",
+            Self::UsageChangeEverywhere => "usage.change.everywhere",
         }
     }
 }
@@ -11925,6 +11931,309 @@ pub struct DirectoryTeamsResult {
     pub teams: Vec<DirectoryTeam>,
     pub complete: bool,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ComputeCloud {
+    #[serde(rename = "modal")]
+    Modal,
+    #[serde(rename = "lambda")]
+    Lambda,
+}
+impl ComputeCloud {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Modal => "modal",
+            Self::Lambda => "lambda",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ComputeErrorCode {
+    #[serde(rename = "compute_not_configured")]
+    ComputeNotConfigured,
+    #[serde(rename = "compute_not_connected")]
+    ComputeNotConnected,
+    #[serde(rename = "compute_already_connected")]
+    ComputeAlreadyConnected,
+    #[serde(rename = "compute_in_use")]
+    ComputeInUse,
+    #[serde(rename = "compute_key_refused")]
+    ComputeKeyRefused,
+    #[serde(rename = "compute_account_refused")]
+    ComputeAccountRefused,
+    #[serde(rename = "compute_quota")]
+    ComputeQuota,
+    #[serde(rename = "compute_no_room")]
+    ComputeNoRoom,
+    #[serde(rename = "compute_shape_not_offered")]
+    ComputeShapeNotOffered,
+    #[serde(rename = "compute_out_of_bounds")]
+    ComputeOutOfBounds,
+    #[serde(rename = "compute_group_differs")]
+    ComputeGroupDiffers,
+    #[serde(rename = "compute_job_differs")]
+    ComputeJobDiffers,
+    #[serde(rename = "compute_rejected")]
+    ComputeRejected,
+    #[serde(rename = "compute_not_found")]
+    ComputeNotFound,
+    #[serde(rename = "compute_unavailable")]
+    ComputeUnavailable,
+    #[serde(rename = "compute_uncertain")]
+    ComputeUncertain,
+    #[serde(rename = "compute_left_running")]
+    ComputeLeftRunning,
+    #[serde(rename = "compute_unrecorded")]
+    ComputeUnrecorded,
+    #[serde(rename = "compute_storage_unavailable")]
+    ComputeStorageUnavailable,
+    #[serde(rename = "vault_locked")]
+    VaultLocked,
+}
+impl ComputeErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotConnected => "compute_not_connected",
+            Self::ComputeAlreadyConnected => "compute_already_connected",
+            Self::ComputeInUse => "compute_in_use",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeAccountRefused => "compute_account_refused",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeShapeNotOffered => "compute_shape_not_offered",
+            Self::ComputeOutOfBounds => "compute_out_of_bounds",
+            Self::ComputeGroupDiffers => "compute_group_differs",
+            Self::ComputeJobDiffers => "compute_job_differs",
+            Self::ComputeRejected => "compute_rejected",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeUnavailable => "compute_unavailable",
+            Self::ComputeUncertain => "compute_uncertain",
+            Self::ComputeLeftRunning => "compute_left_running",
+            Self::ComputeUnrecorded => "compute_unrecorded",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeAccount {
+    pub cloud: ComputeCloud,
+    pub connected: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sweep_problem: Option<String>,
+    pub ends_machines_itself: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeAccounts {
+    pub accounts: Vec<ComputeAccount>,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeConnectParams {
+    pub cloud: ComputeCloud,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_id: Option<String>,
+    pub key: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeDisconnectParams {
+    pub cloud: ComputeCloud,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leave_machines: Option<bool>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeCloudParams {
+    pub cloud: ComputeCloud,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeOffer {
+    pub shape: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<String>,
+    pub gpus: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cents_per_hour: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub regions: Option<Vec<String>>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeOffers {
+    pub offers: Vec<ComputeOffer>,
+    pub complete: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ComputeMachineState {
+    #[serde(rename = "starting")]
+    Starting,
+    #[serde(rename = "ready")]
+    Ready,
+    #[serde(rename = "stopping")]
+    Stopping,
+    #[serde(rename = "broken")]
+    Broken,
+}
+impl ComputeMachineState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Starting => "starting",
+            Self::Ready => "ready",
+            Self::Stopping => "stopping",
+            Self::Broken => "broken",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeMachine {
+    pub machine: u64,
+    pub id: String,
+    pub shape: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
+    pub state: ComputeMachineState,
+    pub ends_at: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeGroup {
+    pub group: String,
+    pub ready: bool,
+    pub machines: Vec<ComputeMachine>,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeGroupSummary {
+    pub group: String,
+    pub machines: u64,
+    pub ready: bool,
+    pub ends_at: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeGroups {
+    pub groups: Vec<ComputeGroupSummary>,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeGroupParams {
+    pub cloud: ComputeCloud,
+    pub group: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeStartParams {
+    pub cloud: ComputeCloud,
+    pub group: String,
+    pub size: u64,
+    pub shape: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    pub seconds: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeStopResult {
+    pub stopped: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeAddresses {
+    pub addresses: Vec<ComputeAddress>,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeAddress {
+    pub machine: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeRunParams {
+    pub cloud: ComputeCloud,
+    pub group: String,
+    pub machine: u64,
+    pub script: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<String>,
+    pub seconds: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeRunResult {
+    pub code: i64,
+    pub stdout: String,
+    pub stderr: String,
+    pub cut: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeStartJobParams {
+    pub cloud: ComputeCloud,
+    pub group: String,
+    pub machine: u64,
+    pub job: String,
+    pub script: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeReadJobParams {
+    pub cloud: ComputeCloud,
+    pub group: String,
+    pub machine: u64,
+    pub job: String,
+    pub from: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeJobParams {
+    pub cloud: ComputeCloud,
+    pub group: String,
+    pub machine: u64,
+    pub job: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ComputeJobState {
+    #[serde(rename = "running")]
+    Running,
+    #[serde(rename = "ended")]
+    Ended,
+    #[serde(rename = "stopped")]
+    Stopped,
+    #[serde(rename = "lost")]
+    Lost,
+}
+impl ComputeJobState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Running => "running",
+            Self::Ended => "ended",
+            Self::Stopped => "stopped",
+            Self::Lost => "lost",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeJobRead {
+    pub state: ComputeJobState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<i64>,
+    pub output: String,
+    pub output_bytes: u64,
+}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
@@ -12402,6 +12711,19 @@ pub mod product_method {
     pub const NESSA_CLOUD_HOOKS_QUOTA: &str = "nessaCloudHooks.quota";
     pub const NESSA_CLOUD_HOOKS_DEAD_LETTERS: &str = "nessaCloudHooks.deadLetters";
     pub const NESSA_CLOUD_HOOKS_DISMISS_DEAD_LETTER: &str = "nessaCloudHooks.dismissDeadLetter";
+    pub const COMPUTE_ACCOUNTS: &str = "compute.accounts";
+    pub const COMPUTE_CONNECT: &str = "compute.connect";
+    pub const COMPUTE_DISCONNECT: &str = "compute.disconnect";
+    pub const COMPUTE_OFFERS: &str = "compute.offers";
+    pub const COMPUTE_GROUPS: &str = "compute.groups";
+    pub const COMPUTE_GROUP: &str = "compute.group";
+    pub const COMPUTE_START: &str = "compute.start";
+    pub const COMPUTE_STOP: &str = "compute.stop";
+    pub const COMPUTE_ADDRESSES: &str = "compute.addresses";
+    pub const COMPUTE_RUN: &str = "compute.run";
+    pub const COMPUTE_START_JOB: &str = "compute.startJob";
+    pub const COMPUTE_READ_JOB: &str = "compute.readJob";
+    pub const COMPUTE_STOP_JOB: &str = "compute.stopJob";
 }
 pub mod product_event {
     pub const SESSION_CHALLENGE: &str = "session.challenge";
@@ -12613,7 +12935,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 372
+                items.len() <= 385
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -13012,6 +13334,19 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "nessaCloudHooks.quota",
     "nessaCloudHooks.deadLetters",
     "nessaCloudHooks.dismissDeadLetter",
+    "compute.accounts",
+    "compute.connect",
+    "compute.disconnect",
+    "compute.offers",
+    "compute.groups",
+    "compute.group",
+    "compute.start",
+    "compute.stop",
+    "compute.addresses",
+    "compute.run",
+    "compute.startJob",
+    "compute.readJob",
+    "compute.stopJob",
 ];
 /// The grant Cedar is asked for before this method is dispatched.
 ///
@@ -13452,6 +13787,19 @@ pub enum ProductMethod {
     NessaCloudHooksQuota,
     NessaCloudHooksDeadLetters,
     NessaCloudHooksDismissDeadLetter,
+    ComputeAccounts,
+    ComputeConnect,
+    ComputeDisconnect,
+    ComputeOffers,
+    ComputeGroups,
+    ComputeGroup,
+    ComputeStart,
+    ComputeStop,
+    ComputeAddresses,
+    ComputeRun,
+    ComputeStartJob,
+    ComputeReadJob,
+    ComputeStopJob,
 }
 
 impl ProductMethod {
@@ -13830,6 +14178,19 @@ impl ProductMethod {
         ProductMethod::NessaCloudHooksQuota,
         ProductMethod::NessaCloudHooksDeadLetters,
         ProductMethod::NessaCloudHooksDismissDeadLetter,
+        ProductMethod::ComputeAccounts,
+        ProductMethod::ComputeConnect,
+        ProductMethod::ComputeDisconnect,
+        ProductMethod::ComputeOffers,
+        ProductMethod::ComputeGroups,
+        ProductMethod::ComputeGroup,
+        ProductMethod::ComputeStart,
+        ProductMethod::ComputeStop,
+        ProductMethod::ComputeAddresses,
+        ProductMethod::ComputeRun,
+        ProductMethod::ComputeStartJob,
+        ProductMethod::ComputeReadJob,
+        ProductMethod::ComputeStopJob,
     ];
 
     /// The method a frame names, or `None` when the manifest has none by
@@ -14215,6 +14576,19 @@ impl ProductMethod {
             "nessaCloudHooks.dismissDeadLetter" => {
                 Some(ProductMethod::NessaCloudHooksDismissDeadLetter)
             }
+            "compute.accounts" => Some(ProductMethod::ComputeAccounts),
+            "compute.connect" => Some(ProductMethod::ComputeConnect),
+            "compute.disconnect" => Some(ProductMethod::ComputeDisconnect),
+            "compute.offers" => Some(ProductMethod::ComputeOffers),
+            "compute.groups" => Some(ProductMethod::ComputeGroups),
+            "compute.group" => Some(ProductMethod::ComputeGroup),
+            "compute.start" => Some(ProductMethod::ComputeStart),
+            "compute.stop" => Some(ProductMethod::ComputeStop),
+            "compute.addresses" => Some(ProductMethod::ComputeAddresses),
+            "compute.run" => Some(ProductMethod::ComputeRun),
+            "compute.startJob" => Some(ProductMethod::ComputeStartJob),
+            "compute.readJob" => Some(ProductMethod::ComputeReadJob),
+            "compute.stopJob" => Some(ProductMethod::ComputeStopJob),
             _ => None,
         }
     }
@@ -14597,6 +14971,19 @@ impl ProductMethod {
             ProductMethod::NessaCloudHooksQuota => "nessaCloudHooks.quota",
             ProductMethod::NessaCloudHooksDeadLetters => "nessaCloudHooks.deadLetters",
             ProductMethod::NessaCloudHooksDismissDeadLetter => "nessaCloudHooks.dismissDeadLetter",
+            ProductMethod::ComputeAccounts => "compute.accounts",
+            ProductMethod::ComputeConnect => "compute.connect",
+            ProductMethod::ComputeDisconnect => "compute.disconnect",
+            ProductMethod::ComputeOffers => "compute.offers",
+            ProductMethod::ComputeGroups => "compute.groups",
+            ProductMethod::ComputeGroup => "compute.group",
+            ProductMethod::ComputeStart => "compute.start",
+            ProductMethod::ComputeStop => "compute.stop",
+            ProductMethod::ComputeAddresses => "compute.addresses",
+            ProductMethod::ComputeRun => "compute.run",
+            ProductMethod::ComputeStartJob => "compute.startJob",
+            ProductMethod::ComputeReadJob => "compute.readJob",
+            ProductMethod::ComputeStopJob => "compute.stopJob",
         }
     }
 
@@ -14977,6 +15364,19 @@ impl ProductMethod {
             ProductMethod::NessaCloudHooksQuota => Some("credential.manage"),
             ProductMethod::NessaCloudHooksDeadLetters => Some("credential.manage"),
             ProductMethod::NessaCloudHooksDismissDeadLetter => Some("credential.manage"),
+            ProductMethod::ComputeAccounts => Some("credential.manage"),
+            ProductMethod::ComputeConnect => Some("credential.manage"),
+            ProductMethod::ComputeDisconnect => Some("credential.manage"),
+            ProductMethod::ComputeOffers => Some("credential.manage"),
+            ProductMethod::ComputeGroups => Some("credential.manage"),
+            ProductMethod::ComputeGroup => Some("credential.manage"),
+            ProductMethod::ComputeStart => Some("credential.manage"),
+            ProductMethod::ComputeStop => Some("credential.manage"),
+            ProductMethod::ComputeAddresses => Some("credential.manage"),
+            ProductMethod::ComputeRun => Some("credential.manage"),
+            ProductMethod::ComputeStartJob => Some("credential.manage"),
+            ProductMethod::ComputeReadJob => Some("credential.manage"),
+            ProductMethod::ComputeStopJob => Some("credential.manage"),
         }
     }
 
@@ -15427,11 +15827,26 @@ impl ProductMethod {
             ProductMethod::GuestDial => None,
             ProductMethod::GuestHangUp => None,
             ProductMethod::VisitorStatement => None,
-            ProductMethod::BudgetList => None,
-            ProductMethod::BudgetSet => None,
-            ProductMethod::BudgetRemove => None,
-            ProductMethod::ModelUsageList => None,
-            ProductMethod::UsageSummary => None,
+            ProductMethod::BudgetList => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Usage,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
+            ProductMethod::BudgetSet => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Usage,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
+            ProductMethod::BudgetRemove => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Usage,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
+            ProductMethod::ModelUsageList => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Usage,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
+            ProductMethod::UsageSummary => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Usage,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
             ProductMethod::ModelAccountGet => None,
             ProductMethod::ModelAccountSetKey => None,
             ProductMethod::ModelAccountClearKey => None,
@@ -15458,6 +15873,19 @@ impl ProductMethod {
             ProductMethod::NessaCloudHooksQuota => None,
             ProductMethod::NessaCloudHooksDeadLetters => None,
             ProductMethod::NessaCloudHooksDismissDeadLetter => None,
+            ProductMethod::ComputeAccounts => None,
+            ProductMethod::ComputeConnect => None,
+            ProductMethod::ComputeDisconnect => None,
+            ProductMethod::ComputeOffers => None,
+            ProductMethod::ComputeGroups => None,
+            ProductMethod::ComputeGroup => None,
+            ProductMethod::ComputeStart => None,
+            ProductMethod::ComputeStop => None,
+            ProductMethod::ComputeAddresses => None,
+            ProductMethod::ComputeRun => None,
+            ProductMethod::ComputeStartJob => None,
+            ProductMethod::ComputeReadJob => None,
+            ProductMethod::ComputeStopJob => None,
         }
     }
 
@@ -15839,6 +16267,19 @@ impl ProductMethod {
             ProductMethod::NessaCloudHooksQuota => false,
             ProductMethod::NessaCloudHooksDeadLetters => false,
             ProductMethod::NessaCloudHooksDismissDeadLetter => false,
+            ProductMethod::ComputeAccounts => false,
+            ProductMethod::ComputeConnect => false,
+            ProductMethod::ComputeDisconnect => false,
+            ProductMethod::ComputeOffers => false,
+            ProductMethod::ComputeGroups => false,
+            ProductMethod::ComputeGroup => false,
+            ProductMethod::ComputeStart => false,
+            ProductMethod::ComputeStop => false,
+            ProductMethod::ComputeAddresses => false,
+            ProductMethod::ComputeRun => false,
+            ProductMethod::ComputeStartJob => false,
+            ProductMethod::ComputeReadJob => false,
+            ProductMethod::ComputeStopJob => false,
         }
     }
 
@@ -16218,6 +16659,19 @@ impl ProductMethod {
             ProductMethod::NessaCloudHooksQuota => ProductLane::Requests,
             ProductMethod::NessaCloudHooksDeadLetters => ProductLane::Requests,
             ProductMethod::NessaCloudHooksDismissDeadLetter => ProductLane::Requests,
+            ProductMethod::ComputeAccounts => ProductLane::Requests,
+            ProductMethod::ComputeConnect => ProductLane::Requests,
+            ProductMethod::ComputeDisconnect => ProductLane::Requests,
+            ProductMethod::ComputeOffers => ProductLane::Requests,
+            ProductMethod::ComputeGroups => ProductLane::Requests,
+            ProductMethod::ComputeGroup => ProductLane::Requests,
+            ProductMethod::ComputeStart => ProductLane::Requests,
+            ProductMethod::ComputeStop => ProductLane::Controls,
+            ProductMethod::ComputeAddresses => ProductLane::Requests,
+            ProductMethod::ComputeRun => ProductLane::Requests,
+            ProductMethod::ComputeStartJob => ProductLane::Requests,
+            ProductMethod::ComputeReadJob => ProductLane::Requests,
+            ProductMethod::ComputeStopJob => ProductLane::Controls,
         }
     }
 
@@ -16618,6 +17072,19 @@ impl ProductMethod {
             ProductMethod::NessaCloudHooksDismissDeadLetter => {
                 Some(&["NessaCloudDeadLettersResult"])
             }
+            ProductMethod::ComputeAccounts => Some(&["ComputeAccounts"]),
+            ProductMethod::ComputeConnect => Some(&["ComputeAccounts"]),
+            ProductMethod::ComputeDisconnect => Some(&["ComputeAccounts"]),
+            ProductMethod::ComputeOffers => Some(&["ComputeOffers"]),
+            ProductMethod::ComputeGroups => Some(&["ComputeGroups"]),
+            ProductMethod::ComputeGroup => Some(&["ComputeGroup"]),
+            ProductMethod::ComputeStart => Some(&["ComputeGroup"]),
+            ProductMethod::ComputeStop => Some(&["ComputeStopResult"]),
+            ProductMethod::ComputeAddresses => Some(&["ComputeAddresses"]),
+            ProductMethod::ComputeRun => Some(&["ComputeRunResult"]),
+            ProductMethod::ComputeStartJob => Some(&["EmptyResult"]),
+            ProductMethod::ComputeReadJob => Some(&["ComputeJobRead"]),
+            ProductMethod::ComputeStopJob => Some(&["EmptyResult"]),
         }
     }
 
@@ -17826,6 +18293,46 @@ impl ProductMethod {
                     serde_json::from_value(params).map_err(|_| ParamsRefused)?,
                 )
             }
+            ProductMethod::ComputeAccounts => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::ComputeAccounts,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::ComputeConnect => ProductParams::ComputeConnect(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ComputeDisconnect => ProductParams::ComputeDisconnect(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ComputeOffers => ProductParams::ComputeOffers(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ComputeGroups => ProductParams::ComputeGroups(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ComputeGroup => ProductParams::ComputeGroup(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ComputeStart => ProductParams::ComputeStart(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ComputeStop => ProductParams::ComputeStop(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ComputeAddresses => ProductParams::ComputeAddresses(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ComputeRun => ProductParams::ComputeRun(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ComputeStartJob => ProductParams::ComputeStartJob(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ComputeReadJob => ProductParams::ComputeReadJob(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ComputeStopJob => ProductParams::ComputeStopJob(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
         })
     }
 }
@@ -18209,6 +18716,19 @@ pub enum ProductParams {
     NessaCloudHooksQuota,
     NessaCloudHooksDeadLetters,
     NessaCloudHooksDismissDeadLetter(NessaCloudDismissDeadLetterParams),
+    ComputeAccounts,
+    ComputeConnect(ComputeConnectParams),
+    ComputeDisconnect(ComputeDisconnectParams),
+    ComputeOffers(ComputeCloudParams),
+    ComputeGroups(ComputeCloudParams),
+    ComputeGroup(ComputeGroupParams),
+    ComputeStart(ComputeStartParams),
+    ComputeStop(ComputeGroupParams),
+    ComputeAddresses(ComputeGroupParams),
+    ComputeRun(ComputeRunParams),
+    ComputeStartJob(ComputeStartJobParams),
+    ComputeReadJob(ComputeReadJobParams),
+    ComputeStopJob(ComputeJobParams),
 }
 
 impl ProductParams {
@@ -18616,6 +19136,19 @@ impl ProductParams {
             ProductParams::NessaCloudHooksDismissDeadLetter(_) => {
                 ProductMethod::NessaCloudHooksDismissDeadLetter
             }
+            ProductParams::ComputeAccounts => ProductMethod::ComputeAccounts,
+            ProductParams::ComputeConnect(_) => ProductMethod::ComputeConnect,
+            ProductParams::ComputeDisconnect(_) => ProductMethod::ComputeDisconnect,
+            ProductParams::ComputeOffers(_) => ProductMethod::ComputeOffers,
+            ProductParams::ComputeGroups(_) => ProductMethod::ComputeGroups,
+            ProductParams::ComputeGroup(_) => ProductMethod::ComputeGroup,
+            ProductParams::ComputeStart(_) => ProductMethod::ComputeStart,
+            ProductParams::ComputeStop(_) => ProductMethod::ComputeStop,
+            ProductParams::ComputeAddresses(_) => ProductMethod::ComputeAddresses,
+            ProductParams::ComputeRun(_) => ProductMethod::ComputeRun,
+            ProductParams::ComputeStartJob(_) => ProductMethod::ComputeStartJob,
+            ProductParams::ComputeReadJob(_) => ProductMethod::ComputeReadJob,
+            ProductParams::ComputeStopJob(_) => ProductMethod::ComputeStopJob,
         }
     }
 }
@@ -18643,6 +19176,8 @@ impl From<nessa_types::app_rights::AppRight> for AppRight {
             nessa_types::app_rights::AppRight::RecordsRead => Self::RecordsRead,
             nessa_types::app_rights::AppRight::RecordsChange => Self::RecordsChange,
             nessa_types::app_rights::AppRight::WorkspaceChange => Self::WorkspaceChange,
+            nessa_types::app_rights::AppRight::UsageReadEverywhere => Self::UsageReadEverywhere,
+            nessa_types::app_rights::AppRight::UsageChangeEverywhere => Self::UsageChangeEverywhere,
         }
     }
 }
@@ -18664,6 +19199,8 @@ impl From<AppRight> for nessa_types::app_rights::AppRight {
             AppRight::RecordsRead => Self::RecordsRead,
             AppRight::RecordsChange => Self::RecordsChange,
             AppRight::WorkspaceChange => Self::WorkspaceChange,
+            AppRight::UsageReadEverywhere => Self::UsageReadEverywhere,
+            AppRight::UsageChangeEverywhere => Self::UsageChangeEverywhere,
         }
     }
 }

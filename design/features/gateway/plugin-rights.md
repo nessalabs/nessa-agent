@@ -21,7 +21,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 
 | Part | Values | Means |
 | --- | --- | --- |
-| Group | `chats`, `issues`, `artifacts`, `records`, `workspace` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it. |
+| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `usage` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it. `usage` is tokens, spend and cost limits. |
 | Access | `read`, `change` | To change includes to read. |
 | Reach | none, or `everywhere` | None is the plugin's own: its project, its chats, its records. `everywhere` is everything of the person's, and includes its own. |
 
@@ -29,7 +29,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 
 - Each Product method that a plugin may call names its right once, as `right` in
   `protocol/product/manifest.json`. The groups are declared beside it as
-  `rightGroups`, each saying whether it reaches everywhere. The Rust and
+  `rightGroups`, each listing how far its reading and its changing reach. The Rust and
   TypeScript lists of rights, and which right a method needs, are generated from
   there. Rejected: the hand-kept list of methods and one permission each, which
   had to agree in seven places.
@@ -87,6 +87,20 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 - Every right that reaches everywhere is a critical card of its own and is off
   until the person turns it on. A right to the plugin's own work is an ordinary
   line.
+- A group with nothing that is the plugin's own reaches only everywhere, so it is
+  a critical card and starts off. The generator says so for each method
+  (`AppMethodRight::least_reach`), and the gateway asks policy for that reach.
+  Rejected: an own reach that is refused on every call, which would be a switch
+  that does nothing.
+- `usage` is such a group. The ledger counts by organization, team and person,
+  not by plugin or project. Rejected for now: the spend of the plugin's own chats
+  as an own reach, until a plugin needs it, since the ledger does not say whose
+  plugin a chat is.
+- Setting a cost limit is `usage.change`, not organization policy: it is part of
+  the same page in Settings, and the person who may allow it is an admin. The
+  limit is kept as set by the plugin's own principal.
+  Keeping what a limit was before, for a person's change or a plugin's, is
+  [#2606](https://github.com/nessalabs/nessa-agent/issues/2606).
 - The permission to use the person's GitHub sign-in is gone. No method ever
   read it.
 - Installed plugins keep what they have. The store rewrites each manifest and
@@ -161,14 +175,24 @@ authorizes by, so it is never handed to that one.
   off, records each rewrite in the apps audit once, and lets the next version
   ask for what the old names did not cover.
   Required scenarios: store-upgraded, off-stays-off, rewrite-audited, update-asks-for-the-rest
-- **APPRIGHT-007**: With `artifacts.read` a plugin lists, reads and follows the
+- **APPRIGHT-007**: A right in a group with nothing of the plugin's own exists
+  only everywhere, and its methods are asked for at that reach. A plugin with
+  `usage.read.everywhere` reads tokens, spend and cost limits and changes none;
+  one with `usage.change.everywhere` also sets and removes limits, and a limit it
+  set names it as the one who set it. A plugin without either is refused both. An
+  answer too big for one message is refused `response_too_large`, and the plugin's
+  session goes on. A plugin's credential takes its owner's standing in the
+  organization, as the owner's own window does: while the owner is suspended,
+  removed or not listed, every call is refused, whatever its rights.
+  Required scenarios: no-own-part, usage-read-changes-nothing, limit-set-by-plugin, owner-not-active
+- **APPRIGHT-008**: With `artifacts.read` a plugin lists, reads and follows the
   versions and comments of the artifacts in chats made for it; with
   `artifacts.read.everywhere`, of those in every live chat its person owns. It
   finds no other artifact, in the library or by name: not another person's, not a
   group's, not the decision helper's. The right is read from the credential as it
   stands at the call.
   Required scenarios: own-artifacts-read, persons-artifacts-read, library-lists-what-it-reads, chat-rights-read-no-artifact, page-works-with-artifacts
-- **APPRIGHT-008**: With `artifacts.change`, at the same two reaches, a plugin
+- **APPRIGHT-009**: With `artifacts.change`, at the same two reaches, a plugin
   uploads and records a new version, deletes an artifact, and comments, replies
   and resolves. A version, a deletion and a comment are recorded as the person's
   with the plugin named, and a version and a comment are shown so. Resolving keeps
@@ -176,7 +200,7 @@ authorizes by, so it is never handed to that one.
   turn stops that change. A retry is answered once, two plugins never meet in one retry, and a
   plugin's comments never use up its person's.
   Required scenarios: own-artifacts-changed, persons-artifacts-changed, named-with-its-person, retry-is-per-plugin, separate-comment-limit, turned-off-while-waiting, page-works-with-artifacts
-- **APPRIGHT-009**: A plugin saves a new artifact in its own project with
+- **APPRIGHT-010**: A plugin saves a new artifact in its own project with
   `artifacts.change`, and in another of the person's projects only with
   `artifacts.change.everywhere` and `chats.change.everywhere` together.
   Required scenarios: save-elsewhere-needs-both
@@ -203,11 +227,19 @@ authorizes by, so it is never handed to that one.
   `crates/nessa-app-package/tests/installed_store.rs`, from a stored version 8
   database, and in `crates/nessa-gateway/tests/installed_apps/mod.rs`
   (rewrite-audited, update-asks-for-the-rest).
-- APPRIGHT-007, 008: `spec_appright_007_*` and `spec_appright_008_*` in
+- APPRIGHT-007: `scripts/product-protocol/protocol-generation.test.mjs`
+  (no-own-part), `spec_appright_007_*` in
+  `crates/nessa-gateway/tests/product/app_session.rs` and
+  `crates/nessa-gateway/tests/product/socket/installed_apps.rs`, and eval story
+  `verification/eval/desktop/stories/app-right-usage.ts` over a running gateway
+  (usage-read-changes-nothing, limit-set-by-plugin). `spec_appright_007_*` in
+  `crates/nessa-auth/src/adapters/local/registry/app_credentials.rs`
+  (owner-not-active).
+- APPRIGHT-008, 009: `spec_appright_008_*` and `spec_appright_009_*` in
   `crates/nessa-conversation/tests/conversation/app_artifacts.rs`, and `an_apps_window_is_its_own` in
   `artifact_comments_store.rs`; `artifacts-gateway.test.ts` (named-with-its-person
   in the window); and eval story `verification/eval/desktop/stories/app-artifacts.ts`,
   a plugin's page that reads, rewrites and comments on the person's artifact, and
   is refused once the person turns its right off.
-- APPRIGHT-009: `spec_appright_009_*` in the policy table, and in
+- APPRIGHT-010: `spec_appright_010_*` in the policy table, and in
   `crates/nessa-gateway/tests/product/app_session.rs`.

@@ -996,7 +996,7 @@ fn spec_plugin_003_an_app_starts_a_lead_only_in_its_own_project_with_issues_and_
 }
 
 #[test]
-fn spec_appright_009_an_app_saves_in_another_project_only_where_it_starts_chats() {
+fn spec_appright_010_an_app_saves_in_another_project_only_where_it_starts_chats() {
     holds("app-saves-where-it-starts-chats");
 }
 

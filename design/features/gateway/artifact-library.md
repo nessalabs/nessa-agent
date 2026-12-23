@@ -61,7 +61,7 @@ Sources, each quoted where a rule below rests on it:
   the chat list feed. Reach is read from the allowing policy.
 - `read_access`: a person's own window reads the Library, and a plugin reads the
   part its right to artifacts reaches
-  ([APPRIGHT-007](plugin-rights.md)). Agents and guests are refused, because the
+  ([APPRIGHT-008](plugin-rights.md)). Agents and guests are refused, because the
   read spans every chat the caller can open and neither is given that.
 - Opened marks live in the listing file beside their rows, not in
   `metadata.sqlite3` as plan 3b said: the join that orders Recents and the

@@ -43,7 +43,7 @@ press("comment", async () => {
 
 export default story(
   {
-    rule: "APPRIGHT-008",
+    rule: "APPRIGHT-009",
     scenario: "page-works-with-artifacts",
     needs: ["world.local", "world.window.chromium", "world.window.host", "records.read"],
     world: appWorld(),
@@ -65,14 +65,14 @@ export default story(
     assert.equal(
       await refusal(other.artifacts.get({ conversationId, artifactId })),
       "conversation_not_found",
-      "APPRIGHT-007: a plugin with its own reach finds no other project's artifact",
+      "APPRIGHT-008: a plugin with its own reach finds no other project's artifact",
     )
     assert.equal(
       await refusal(
         other.artifacts.save({ ...file, projectId: project, requestId: randomUUID() }),
       ),
       "forbidden",
-      "APPRIGHT-009: and saves nothing there",
+      "APPRIGHT-010: and saves nothing there",
     )
     maker.close()
     other.close()
@@ -97,7 +97,7 @@ export default story(
     await press(
       "Read",
       /^read Ship on Monday\.$/,
-      "APPRIGHT-007: the page reads the plan",
+      "APPRIGHT-008: the page reads the plan",
     )
     await press(
       "Rewrite",
@@ -107,9 +107,9 @@ export default story(
     await press(
       "Read",
       /^read Ship on Friday\.$/,
-      "APPRIGHT-008: the new version is read",
+      "APPRIGHT-009: the new version is read",
     )
-    await press("Comment", /^commented$/, "APPRIGHT-008: the page comments on the plan")
+    await press("Comment", /^commented$/, "APPRIGHT-009: the page comments on the plan")
 
     const { artifact } = await owner.artifacts.get({ conversationId, artifactId })
     const person = owner.productSession.principalId
@@ -120,7 +120,7 @@ export default story(
     assert.deepEqual(
       comments.map(({ text, author }) => [text, author.person, author.app]),
       [["Moved to Friday.", person, "editor"]],
-      "APPRIGHT-008 named-with-its-person: the comment names the plugin",
+      "APPRIGHT-009 named-with-its-person: the comment names the plugin",
     )
 
     await owner.apps.setPermission(
@@ -129,8 +129,8 @@ export default story(
       false,
       randomUUID(),
     )
-    await press("Read", /^refused /, "APPRIGHT-007: turned off, it reads nothing")
-    await press("Read", /^refused forbidden$/, "APPRIGHT-007: signed in again, neither")
+    await press("Read", /^refused /, "APPRIGHT-008: turned off, it reads nothing")
+    await press("Read", /^refused forbidden$/, "APPRIGHT-008: signed in again, neither")
 
     await openLibrary(page)
     await page.locator(`[data-library-card="${PLAN}"] .library-card-open`).click()

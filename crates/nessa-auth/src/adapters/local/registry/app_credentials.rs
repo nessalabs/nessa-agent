@@ -314,6 +314,7 @@ impl AppReaches for LocalCredentialStore {
             if snapshot.credential.organization_id() != organization
                 || !snapshot.credential.is_valid_at(now)
                 || !snapshot.membership.is_active()
+                || snapshot.standing != crate::application::ports::PersonStanding::Active
             {
                 return Ok(None);
             }
@@ -547,7 +548,10 @@ mod tests {
     use super::*;
     use crate::application::dto::{RevocationCauseDto, SupersessionDto, TransitionCauseDto};
     use crate::application::{
-        ports::{PortFuture, SessionEvidence, SessionVerifier, VerifiedSessionCredential},
+        ports::{
+            PersonStanding, PersonStandings, PortFuture, SessionEvidence, SessionVerifier,
+            VerifiedSessionCredential,
+        },
         session::{
             AdmitAppCall, AdmitAppUsage, AppCallAsk, AppCallFacts, AppUsage,
             AuthenticateAppSession, AuthenticateSession, ReadCurrentAppSession, ResumeSession,
@@ -564,7 +568,10 @@ mod tests {
     };
     use std::{
         fs,
-        sync::atomic::{AtomicU64, Ordering},
+        sync::{
+            atomic::{AtomicU64, Ordering},
+            Arc, Mutex,
+        },
     };
 
     struct Time(u64);
@@ -1376,6 +1383,92 @@ mod tests {
             current_first.credential.principal_id(),
             current_second.credential.principal_id()
         );
+    }
+
+    #[test]
+    fn spec_appright_007_an_app_loses_its_rights_while_its_owner_is_not_active() {
+        struct Standing(Mutex<PersonStanding>, PrincipalId);
+        impl PersonStandings for Standing {
+            fn standing(&self, principal: &PrincipalId) -> (PersonStanding, Option<u64>) {
+                assert_eq!(principal, &self.1);
+                (*self.0.lock().unwrap(), Some(1))
+            }
+        }
+        let root = tempfile::tempdir().unwrap();
+        let store = open_store(root.path().join("auth/credentials.v1.json")).unwrap();
+        let bootstrap = store.bootstrap(bootstrap()).unwrap();
+        let policy = CedarPolicyEvaluator::new().unwrap();
+        let audience = AudienceId::new("gateway-1").unwrap();
+        let clock = Time(110);
+        let owner = ready(
+            AuthenticateSession {
+                policy: &policy,
+                verifier: &store,
+                access: &store,
+                clock: &clock,
+            }
+            .execute(&bootstrap.evidence, &audience),
+        )
+        .unwrap();
+        let IssueCredentialOutcome::Issued {
+            metadata, evidence, ..
+        } = ready(store.issue_app(
+            &owner,
+            request("app-a", "notes", AppRight::UsageChangeEverywhere),
+            &clock,
+            &policy,
+        ))
+        .unwrap()
+        else {
+            panic!("issued once")
+        };
+        let app = PrincipalId::new(metadata.principal_id).unwrap();
+        let session = ready(
+            AuthenticateAppSession {
+                credentials: &store,
+                clock: &clock,
+                policy: &policy,
+            }
+            .execute(&evidence, &audience),
+        )
+        .unwrap();
+        let admit = AdmitAppCall {
+            credentials: &store,
+            clock: &clock,
+            policy: &policy,
+        };
+        let organization = owner.context().organization_id().clone();
+        let standings = Arc::new(Standing(
+            Mutex::new(PersonStanding::Active),
+            owner.context().principal_id().clone(),
+        ));
+        store.set_person_standings(standings.clone());
+        for (standing, reaches) in [
+            (PersonStanding::Active, true),
+            (PersonStanding::Suspended, false),
+            (PersonStanding::Removed, false),
+            (PersonStanding::Unlisted, false),
+            (PersonStanding::Active, true),
+        ] {
+            *standings.0.lock().unwrap() = standing;
+            let called = ready(admit.execute(
+                &session,
+                AppCallFacts {
+                    method: "budget.set",
+                    right: AppMethodRight {
+                        group: Group::Usage,
+                        access: Access::Change,
+                    },
+                    reach: Reach::Everywhere,
+                    asks: &[],
+                },
+            ));
+            assert_eq!(called.is_ok(), reaches, "{standing:?}");
+            assert_eq!(
+                store.reach(&organization, &app, 120).unwrap().is_some(),
+                reaches
+            );
+        }
     }
 
     #[test]

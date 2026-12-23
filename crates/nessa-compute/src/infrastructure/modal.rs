@@ -1,4 +1,4 @@
-use std::{ffi::OsString, io::Write, net::IpAddr, path::PathBuf, sync::Arc, time::Duration};
+use std::{io::Write, net::IpAddr, path::PathBuf, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -14,7 +14,7 @@ use crate::{
         Command, CommandEnd, ComputeCloud, ComputeError, GroupName, Kept, Machine, MachineId,
         MachineSpec, MachineState, MachineTags, Offer, Refusal, Regions, MOST_OUTPUT_BYTES,
     },
-    infrastructure::{Program, ProgramError, Programs},
+    infrastructure::{Program, ProgramEnv, ProgramError, Programs},
 };
 
 const HELPER: &str = include_str!("modal/helper.mjs");
@@ -52,9 +52,10 @@ pub trait ModalKeys: Send + Sync + 'static {
     async fn token(&self) -> Result<ModalToken, ComputeError>;
 }
 
+#[derive(Clone)]
 pub struct ModalConfig {
     pub node: PathBuf,
-    pub env: Vec<(OsString, OsString)>,
+    pub env: ProgramEnv,
     pub folder: PathBuf,
 }
 
@@ -302,7 +303,7 @@ impl ModalProvider {
             ask,
         })
         .map_err(|error| ComputeError::Unavailable(error.to_string()))?;
-        let mut env = self.config.env.clone();
+        let mut env = (self.config.env)();
         env.push((
             "MODAL_CONFIG_PATH".into(),
             self.config.folder.join("no-modal-config").into(),

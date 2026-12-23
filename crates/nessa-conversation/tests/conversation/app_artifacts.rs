@@ -181,7 +181,7 @@ impl Files {
 }
 
 #[tokio::test]
-async fn spec_appright_007_an_app_reads_artifacts_as_far_as_its_right_reaches() {
+async fn spec_appright_008_an_app_reads_artifacts_as_far_as_its_right_reaches() {
     let files = Files::new();
     let project = files.chats.project_of(APP).await;
     let (own, in_own) = files.chat("person", Some(&project)).await;
@@ -212,7 +212,7 @@ async fn spec_appright_007_an_app_reads_artifacts_as_far_as_its_right_reaches() 
 }
 
 #[tokio::test]
-async fn spec_appright_007_no_right_reaches_a_groups_or_the_decision_helpers_chat() {
+async fn spec_appright_008_no_right_reaches_a_groups_or_the_decision_helpers_chat() {
     let files = Files::new();
     let project = files.chats.project_of(APP).await;
     let (id, _) = files.chat("person", Some(&project)).await;
@@ -253,7 +253,7 @@ async fn spec_appright_007_no_right_reaches_a_groups_or_the_decision_helpers_cha
 }
 
 #[tokio::test]
-async fn spec_appright_007_an_apps_library_holds_only_the_chats_it_reads() {
+async fn spec_appright_008_an_apps_library_holds_only_the_chats_it_reads() {
     let files = Files::new();
     let project = files.chats.project_of(APP).await;
     let mut chats = Vec::new();
@@ -321,7 +321,7 @@ async fn spec_appright_007_an_apps_library_holds_only_the_chats_it_reads() {
 }
 
 #[tokio::test]
-async fn spec_appright_008_an_app_changes_artifacts_as_far_as_its_right_reaches() {
+async fn spec_appright_009_an_app_changes_artifacts_as_far_as_its_right_reaches() {
     let files = Files::new();
     let project = files.chats.project_of(APP).await;
     for (right, changes_own, changes_persons) in [
@@ -374,7 +374,7 @@ async fn spec_appright_008_an_app_changes_artifacts_as_far_as_its_right_reaches(
 }
 
 #[tokio::test]
-async fn spec_appright_008_what_an_app_writes_names_the_app_and_its_person() {
+async fn spec_appright_009_what_an_app_writes_names_the_app_and_its_person() {
     let files = Files::new();
     let (chat, artifact) = files.chat("person", None).await;
     files.holds(AppRight::ArtifactsChangeEverywhere);
@@ -441,7 +441,7 @@ async fn spec_appright_008_what_an_app_writes_names_the_app_and_its_person() {
 }
 
 #[tokio::test]
-async fn spec_appright_008_a_deletion_names_the_app_and_its_person() {
+async fn spec_appright_009_a_deletion_names_the_app_and_its_person() {
     let files = Files::new();
     let (chat, artifact) = files.chat("person", None).await;
     let next = files.upload(&chat, b"# Plan\n\nnext\n", "person").await;
@@ -475,7 +475,7 @@ async fn spec_appright_008_a_deletion_names_the_app_and_its_person() {
 }
 
 #[tokio::test]
-async fn spec_appright_008_a_right_turned_off_stops_a_revision_waiting_its_turn() {
+async fn spec_appright_009_a_right_turned_off_stops_a_revision_waiting_its_turn() {
     let files = Files::new();
     let (chat, artifact) = files.chat("person", None).await;
     let next = files.upload(&chat, b"# Plan\n\nnext\n", "person").await;

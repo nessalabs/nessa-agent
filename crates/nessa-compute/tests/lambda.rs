@@ -175,14 +175,15 @@ async fn world(pace: Pace) -> World {
     let ssh = folder.path().join("ssh");
     std::fs::write(&ssh, STAND_IN_SSH).unwrap();
     std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let env = vec![
+        ("SEEN".into(), folder.path().into()),
+        ("PATH".into(), "/usr/local/bin:/usr/bin:/bin".into()),
+    ];
     let provider = LambdaProvider::new(
         LambdaConfig {
             api,
             ssh,
-            env: vec![
-                ("SEEN".into(), folder.path().into()),
-                ("PATH".into(), "/usr/local/bin:/usr/bin:/bin".into()),
-            ],
+            env: Arc::new(move || env.clone()),
             folder: folder.path().join("a folder"),
             pace,
         },
@@ -524,7 +525,7 @@ fn spec_compute_013_a_key_is_never_sent_in_the_clear() {
     let config = |api: &str| LambdaConfig {
         api: api.to_owned(),
         ssh: "ssh".into(),
-        env: Vec::new(),
+        env: Arc::new(Vec::new),
         folder: "x".into(),
         pace: NO_PACE,
     };

@@ -1046,5 +1046,18 @@
   "nessaCloudHooks.revoke": { "readOnly": false, "destructive": true },
   "nessaCloudHooks.quota": { "readOnly": true, "destructive": false },
   "nessaCloudHooks.deadLetters": { "readOnly": true, "destructive": false },
-  "nessaCloudHooks.dismissDeadLetter": { "readOnly": false, "destructive": false }
+  "nessaCloudHooks.dismissDeadLetter": { "readOnly": false, "destructive": false },
+  "compute.accounts": { "readOnly": true, "destructive": false },
+  "compute.connect": { "readOnly": false, "destructive": false },
+  "compute.disconnect": { "readOnly": false, "destructive": true },
+  "compute.offers": { "readOnly": true, "destructive": false },
+  "compute.groups": { "readOnly": true, "destructive": false },
+  "compute.group": { "readOnly": true, "destructive": false },
+  "compute.start": { "readOnly": false, "destructive": true },
+  "compute.stop": { "readOnly": false, "destructive": true },
+  "compute.addresses": { "readOnly": true, "destructive": false },
+  "compute.run": { "readOnly": false, "destructive": true },
+  "compute.startJob": { "readOnly": false, "destructive": true },
+  "compute.readJob": { "readOnly": true, "destructive": false },
+  "compute.stopJob": { "readOnly": false, "destructive": true }
 }
