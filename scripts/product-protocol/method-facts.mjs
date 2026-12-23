@@ -1,8 +1,17 @@
 const promises = ["safe", "remembered", "once"]
-const fields = ["changes", "repeat", "guard", "ends", "proofs", "requestIdOf"]
+const fields = ["changes", "repeat", "guard", "ends", "proofs", "requestIdOf", "errors"]
 const endingVerb = /^(delete|remove|revoke|cancel|close|end|deny)([A-Z]|$)/
 
-export function methodFacts({ facts, methods, defs, hints, names }) {
+export function methodFacts({
+  facts,
+  methods,
+  defs,
+  hints,
+  names,
+  sharedErrors,
+  errorEnums,
+}) {
+  const shared = new Set(sharedErrors.map(({ code }) => code))
   for (const method of Object.keys(facts))
     if (!Object.hasOwn(methods, method))
       throw new Error(`Method facts name ${method}, which is not a manifest method`)
@@ -18,12 +27,26 @@ export function methodFacts({ facts, methods, defs, hints, names }) {
       }
       for (const key of Object.keys(fact))
         if (!fields.includes(key)) refuse(`unknown field ${key}`)
-      const { changes, repeat, guard, ends, proofs, requestIdOf } = fact
+      const { changes, repeat, guard, ends, proofs, requestIdOf, errors } = fact
       if (typeof changes !== "boolean") refuse("changes must be true or false")
       if (!promises.includes(repeat))
         refuse(`repeat must be one of ${promises.join(", ")}`)
       if (changes && Object.hasOwn(hints, method) && hints[method].readOnly)
         refuse("the surface hints call it read-only")
+      const own = {}
+      if (errors !== undefined) {
+        if (!Array.isArray(errors) || new Set(errors).size !== errors.length)
+          refuse("errors must be a list without doubles")
+        const known = errorEnums[method] ? defs[errorEnums[method]].enum : []
+        for (const code of errors) {
+          if (shared.has(code)) refuse(`${code} is a refusal any method may give`)
+          if (!known.includes(code))
+            refuse(
+              `${code} is not a code of ${errorEnums[method] ?? "any enum of the schema"}`,
+            )
+        }
+        own.errors = errors
+      }
       const params = methods[method].params
       const takes = params === null ? {} : (defs[params].properties ?? {})
       const required = params === null ? [] : (defs[params].required ?? [])
@@ -40,7 +63,7 @@ export function methodFacts({ facts, methods, defs, hints, names }) {
       if (!changes) {
         if (repeat !== "safe" || reasons.length)
           refuse("a method that changes nothing is safe to repeat, for no other reason")
-        return [method, { changes, repeat, requestId: false }]
+        return [method, { changes, repeat, requestId: false, ...own }]
       }
       if (repeat === "once" && reasons.length) refuse("once needs no reason")
       if (repeat === "safe") {
@@ -70,10 +93,24 @@ export function methodFacts({ facts, methods, defs, hints, names }) {
       }
       return [
         method,
-        { changes, repeat, requestId: takesId && requestIdOf === undefined },
+        { changes, repeat, requestId: takesId && requestIdOf === undefined, ...own },
       ]
     }),
   )
+}
+
+export function neverGivenCodes(facts, defs, errorEnums, sharedErrors) {
+  const shared = new Set(sharedErrors.map(({ code }) => code))
+  return [...new Set(Object.values(errorEnums))].filter(Boolean).flatMap((name) => {
+    const methods = Object.keys(facts).filter((method) => errorEnums[method] === name)
+    if (methods.some((method) => facts[method].errors === undefined)) return []
+    const given = new Set(methods.flatMap((method) => facts[method].errors))
+    return defs[name].enum.filter((code) => !shared.has(code) && !given.has(code))
+  })
+}
+
+export function withoutListedErrors(facts) {
+  return Object.keys(facts).filter((method) => facts[method].errors === undefined)
 }
 
 export function changesWithoutRequestId(facts) {
@@ -85,7 +122,8 @@ export function changesWithoutRequestId(facts) {
 export function typescriptMethodRules(facts) {
   const rows = Object.entries(facts)
     .filter(
-      ([, { changes, repeat, requestId }]) => !changes || repeat !== "once" || requestId,
+      ([, { changes, repeat, requestId, errors }]) =>
+        !changes || repeat !== "once" || requestId || errors !== undefined,
     )
     .map(([method, rule]) => `  ${JSON.stringify(method)}: ${JSON.stringify(rule)},`)
   return `/** What a caller may do about a method when its answer is lost. */
@@ -94,9 +132,11 @@ export interface ProductMethodRule {
   readonly repeat: "safe" | "remembered" | "once"
   /** Whether the change carries the id of its call. An id that names an earlier request stays in the params. */
   readonly requestId: boolean
+  /** The codes this method adds to the ones any method may be refused with. Missing when they are not listed yet. */
+  readonly errors?: readonly string[]
 }
 
-/** A method missing here changes something, may happen twice when repeated and takes no request id. */
+/** A method missing here changes something, may happen twice when repeated and takes no request id. Its errors are not listed yet. */
 export const productMethodRules: { readonly [method: string]: ProductMethodRule } = {
 ${rows.join("\n")}
 }
