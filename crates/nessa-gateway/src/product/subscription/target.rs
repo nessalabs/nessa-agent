@@ -552,13 +552,9 @@ async fn read_batch(
             },
         };
         let read = match (target, service) {
-            (
-                Target::Events { .. }
-                | Target::Grants { .. }
-                | Target::Issues { .. }
-               ,
-                _,
-            ) => return Err("invalid_request".to_owned()),
+            (Target::Events { .. } | Target::Grants { .. } | Target::Issues { .. }, _) => {
+                return Err("invalid_request".to_owned())
+            }
             (_, None) => {
                 drop(permit);
                 return Err(not_configured());
@@ -1091,8 +1087,7 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
         Target::List { .. }
         | Target::Events { .. }
         | Target::Grants { .. }
-        | Target::Issues { .. }
-        => None,
+        | Target::Issues { .. } => None,
     };
     let mut sent = Sent::new(deliveries.clone(), id.clone(), after.clone());
     let mut feed = ListFeed::new(id.clone());

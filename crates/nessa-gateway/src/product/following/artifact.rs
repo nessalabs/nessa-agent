@@ -1,5 +1,7 @@
 use super::access::request_turn;
-use crate::conversation::application::{error_code, ConversationError, ConversationService};
+use crate::conversation::application::{
+    error_code, ArtifactIndexEntry, ConversationError, ConversationService,
+};
 use crate::product::{conversation::caller, state::ProductRouteState};
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
@@ -67,10 +69,11 @@ impl Followed for OneArtifact {
         let _turn = request_turn(&self.state).await?;
         let caller = caller(session, product_method::ARTIFACT_FOLLOW.to_owned());
         let read = kept.service.readable_artifact(&caller, self.artifact).await;
-        let artifact = read.map_err(|error| not_read(error_code(&error)))?;
+        let newest = read.map(ArtifactIndexEntry::from);
+        let newest = newest.map_err(|error| not_read(error_code(&error)))?;
         Ok(Read::picture(ArtifactFollowed {
-            version: u64::from(artifact.version),
-            change: artifact.change,
+            version: u64::from(newest.version),
+            change: newest.change,
         }))
     }
 
@@ -86,7 +89,6 @@ fn not_read(code: ConversationErrorCode) -> NotRead {
     };
     match code {
         ConversationErrorCode::ArtifactNotFound
-        | ConversationErrorCode::Forbidden
         | ConversationErrorCode::InvalidRequest
         | ConversationErrorCode::ConversationsNotConfigured => NotRead::Refused(refusal),
         _ => NotRead::Again(Some(refusal)),

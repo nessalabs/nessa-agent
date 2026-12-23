@@ -10,7 +10,7 @@ use nessa_gateway_follows::{Followed, Limits, Place};
 use std::sync::atomic::AtomicUsize;
 use nessa_gateway_follows::contract_tests::{whole_contract, SourceHarness};
 use nessa_protocol::product::generated::{
-    AgentsListResult, FollowsChanged, FollowsEnded, MAX_CONNECTION_FOLLOWS,
+    AgentsListResult, FollowsChanged, MAX_CONNECTION_FOLLOWS,
 };
 
 struct AgentsFixture {
@@ -59,7 +59,7 @@ impl AgentsFixture {
 
     async fn followed(&self) -> Client {
         let mut client = self.inner.connect();
-        assert_eq!(client.follow("agents").await["ok"], true);
+        assert_eq!(client.follow_agents("agents").await["ok"], true);
         assert_eq!(claude(&client.told("agents").await), "off");
         client
     }
@@ -84,50 +84,11 @@ impl SourceHarness for AgentsFixture {
     }
 }
 
-impl Client {
-    async fn follow(&mut self, follow: &str) -> Value {
-        self.ask("agents.follow", json!({"followId": follow})).await
-    }
-
-    async fn ask(&mut self, method: &str, params: Value) -> Value {
-        let request = Uuid::new_v4().to_string();
-        self.send(&request, method, params);
-        self.reply(&request).await.0
-    }
-
-    async fn told(&mut self, follow: &str) -> Value {
-        loop {
-            let message = self.next().await;
-            if message["type"] == "event" && message["payload"]["followId"] == follow {
-                return message;
-            }
-        }
-    }
-
-    async fn nothing_told(&mut self, follow: &str) {
-        let until = Instant::now() + QUIET;
-        while let Ok(Some(message)) = timeout_at(until, self.output.recv()).await {
-            let Message::Text(text) = message else {
-                continue;
-            };
-            let message: Value = serde_json::from_str(&text).unwrap();
-            assert_ne!(message["payload"]["followId"], follow, "{message}");
-        }
-    }
-}
-
 fn claude(told: &Value) -> &str {
     assert_eq!(told["event"], "follows.changed", "{told}");
     told["payload"]["change"]["nativeHooks"]["claude"]
         .as_str()
         .unwrap()
-}
-
-fn refusal(told: &Value) -> String {
-    assert_eq!(told["event"], "follows.ended", "{told}");
-    let ended: FollowsEnded = serde_json::from_value(told["payload"].clone()).unwrap();
-    assert!(!ended.again, "{told}");
-    ended.refusal.unwrap().code
 }
 
 #[tokio::test]
@@ -194,7 +155,7 @@ async fn spec_follow_023_a_stopped_follow_says_nothing_more() {
     fixture.switch(true).await;
     client.nothing_told("agents").await;
     assert_eq!(client.ask("follows.stop", stop).await["ok"], true);
-    assert_eq!(client.follow("agents").await["ok"], true);
+    assert_eq!(client.follow_agents("agents").await["ok"], true);
     assert_eq!(claude(&client.told("agents").await), "on");
     client.close().await;
 }
@@ -250,7 +211,7 @@ async fn spec_follow_022_agents_that_can_not_be_listed_now_are_asked_for_again()
         .clone()
         .with_agents_listing(Arc::new(BrokenListing));
     let mut client = fixture.inner.connect();
-    assert_eq!(client.follow("agents").await["ok"], true);
+    assert_eq!(client.follow_agents("agents").await["ok"], true);
     let told = client.told("agents").await;
     assert_eq!(told["event"], "follows.ended", "{told}");
     let ended: FollowsEnded = serde_json::from_value(told["payload"].clone()).unwrap();
@@ -262,7 +223,7 @@ async fn spec_follow_022_a_gateway_without_agents_says_so_for_good() {
     let mut fixture = AgentsFixture::new().await;
     fixture.inner.state.agents.catalog = None;
     let mut client = fixture.inner.connect();
-    assert_eq!(client.follow("agents").await["ok"], true);
+    assert_eq!(client.follow_agents("agents").await["ok"], true);
     assert_eq!(refusal(&client.told("agents").await), "unknown_method");
 }
 
@@ -334,7 +295,7 @@ async fn spec_follow_022_whoever_may_list_the_agents_may_follow_them() {
         let listed = fixture.inner.call("agents.list", json!({})).await;
         assert_eq!(listed["ok"], allowed, "{action} {listed}");
         let mut client = fixture.inner.connect();
-        client.follow("agents").await;
+        client.follow_agents("agents").await;
         let told = client.told("agents").await;
         if allowed {
             assert_eq!(told["payload"]["change"], listed["payload"]);
@@ -371,15 +332,15 @@ async fn spec_follow_023_a_bad_ask_and_one_follow_too_many_are_refused() {
     let refused = client.ask("follows.stop", json!({})).await;
     assert_eq!(refused["error"]["code"], "invalid_request");
     for follow in 0..MAX_CONNECTION_FOLLOWS {
-        assert_eq!(client.follow(&follow.to_string()).await["ok"], true);
+        assert_eq!(client.follow_agents(&follow.to_string()).await["ok"], true);
     }
-    let twice = client.follow("0").await;
+    let twice = client.follow_agents("0").await;
     assert_eq!(twice["error"]["code"], "invalid_request");
-    let refused = client.follow("one more").await;
+    let refused = client.follow_agents("one more").await;
     assert_eq!(refused["error"]["code"], "follow_limit_reached");
     assert_eq!(refused["error"]["applied"], "no");
     client.ask("follows.stop", json!({"followId": "0"})).await;
-    assert_eq!(client.follow("one more").await["ok"], true);
+    assert_eq!(client.follow_agents("one more").await["ok"], true);
     client.close().await;
 }
 

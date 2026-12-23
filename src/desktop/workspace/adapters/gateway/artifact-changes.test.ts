@@ -11,7 +11,7 @@ const artifactId = "a".repeat(32)
 type Link = FakeFollowGateway<ArtifactFollowed, unknown>
 
 const refused = (code: string) =>
-  new Refusal("artifact.follow", code, "no", { message: code })
+  new Refusal("artifact.follow", code, "no", { message: code, listed: true })
 
 function gateway() {
   const opened: { artifactId: string; link: Link }[] = []
@@ -161,11 +161,12 @@ describe("an artifact followed by itself", () => {
     const heard: ArtifactChange[] = []
     hub.follow(alone, (change) => heard.push(change))
     await vi.waitFor(() => expect(heard).toHaveLength(1))
+    const inChat = artifactIn(qualifyEntityId("gw-2", conversationId), artifactId)
     const kinds = ["version", "comments", "renamed", "moved"] as const
     for (const [at, kind] of kinds.entries())
       hub.take("gw-2", { conversationId, artifactId, kind, version: 1, change: at + 2 })
     expect(heard.slice(1)).toEqual(
-      [2, 3, 4, 5].map((change) => ({ kind: "changed", key: alone, change })),
+      [2, 3, 4, 5].map((change) => ({ kind: "changed", key: inChat, change })),
     )
   })
 })

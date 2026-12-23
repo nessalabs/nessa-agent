@@ -1,6 +1,4 @@
-use crate::product::{
-    artifacts::own_session, socket::admit_now, state::ProductRouteState,
-};
+use crate::product::{artifacts::own_session, socket::admit_now, state::ProductRouteState};
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_follows::{Access, NotRead, Refusal};

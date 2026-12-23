@@ -144,7 +144,7 @@ test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names t
   assert.equal(expected["boat.save"], null)
 })
 
-const UNLISTED_METHODS = 181
+const UNLISTED_METHODS = 179
 
 test("[CONTRACT-010|test|no-enum-is-lost] a method keeps the error type it has", () => {
   const unlisted = published.filter(({ error }) => error === "UnlistedCode").length

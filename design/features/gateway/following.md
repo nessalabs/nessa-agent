@@ -191,7 +191,7 @@ peer's chat stays with the window's focus owner, which already counts who shows 
 | Followed thing | Kind | Where it is today |
 |---|---|---|
 | The agents | picture | done: `product/following/agents.rs` |
-| One artifact | picture | `artifacts.rs` |
+| One artifact | picture | done: `product/following/artifact.rs` |
 | Issues of a project, or of all | log, plus source, counts and GitHub work | `issues.rs` |
 | Grants of a paired gateway | log | `grants.rs` |
 | The chat list | log of rows, plus running chats and shared chats | `list_feed.rs` |

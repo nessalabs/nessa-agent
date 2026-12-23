@@ -255,7 +255,6 @@ import {
   outputsGateway,
   heldFilesGateway,
   artifactChangeHub,
-  type ArtifactFollowClient,
   type ArtifactChangeHub,
   artifactsGateway,
   asArtifactsClient,
@@ -491,7 +490,7 @@ export function createDesktopDependencies(
       : undefined
   const subagents = samples?.subagents ?? unreadSubagentSource()
   const artifactChangesHere = artifactChangeHub({
-    clientOf: async (gatewayId) => (await clientOf(gatewayId)) as WindowGatewayClient,
+    clientOf: async (gatewayId) => asArtifactsClient(await clientOf(gatewayId)),
     after,
     retryMs: defaultGatewayTiming.retryMs,
   })
@@ -1149,7 +1148,6 @@ type WindowGatewayClient = {
   readonly sessionUrl?: string
   readonly productSession?: { readonly gatewayId: string; readonly buildVersion?: string }
 } & GatewayClient &
-  ArtifactFollowClient &
   DevicesClient &
   VoiceClient &
   GithubClient &

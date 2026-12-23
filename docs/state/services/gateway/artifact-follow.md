@@ -8,7 +8,7 @@ summary: A window that shows an artifact is told of each change,
   also after a lost connection, and of nothing once it may not read it.
 sources:
   - design/features/gateway/artifact-store.md
-  - crates/nessa-gateway/src/product/subscription/artifacts.rs
+  - crates/nessa-gateway/src/product/following/artifact.rs
   - src/desktop/workspace/adapters/gateway/artifact-changes.ts
 diagramLinks: {}
 sourceRevision: "a046ad43880975379a8beac407a9d285dc70e03a"
@@ -37,19 +37,19 @@ sequenceDiagram
     participant Store as Artifact store
     Window->>Gateway: Follow this artifact
     Gateway->>Store: Watch for changes, then read where it stands
-    Gateway-->>Window: Followed, at change 4
+    Gateway-->>Window: It stands at change 4
     Note over Window: Shows change 3, so it reads again
     Store-->>Gateway: Something changed
     Gateway->>Gateway: May this person still read it?
-    Gateway-->>Window: Renamed, change 5
+    Gateway-->>Window: It stands at change 5
     Note over Window: Connection lost, follows again
-    Gateway-->>Window: Followed, at change 7
+    Gateway-->>Window: It stands at change 7
 ```
 
 - The gateway watches before it reads, so a change in between is not missed.
-- It asks who may read before each read, and tells only what that read found.
+- It asks who may read before and after each read, and tells only what that read found.
 - The window reads again when it hears a change number above the one it shows,
-  the number of the answer included.
+  the first one included.
 - A lost connection loses what was on its way, a read included. Following again
   tells the newest number, and the window reads again if it shows less.
 
