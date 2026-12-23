@@ -1,13 +1,16 @@
 {
   "schemaVersion": 1,
   "appId": "experiments",
-  "packageVersion": "0.2.1",
+  "packageVersion": "0.3.0",
   "entrypoint": "index.html",
   "icon": null,
   "requestedCapabilities": [
     "records",
+    "list",
+    "read",
     "create",
     "send",
+    "stop",
     "tabs"
   ],
   "views": [
@@ -23,8 +26,8 @@
   "assets": [
     {
       "path": "index.html",
-      "sizeBytes": 460032,
-      "sha256": "50a9dd6250f54ce950cf45a6756dcc792f8039d6004fdec3e147763bd487f7f3"
+      "sizeBytes": 546740,
+      "sha256": "eccb5e4923fd6d9b9eb224a313aef8bc5d8728dcebd8c76216bd0a2650920e20"
     }
   ]
 }

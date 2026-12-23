@@ -17,6 +17,21 @@ enum Credential {
 
 struct Credentials(Mutex<Credential>);
 
+impl crate::application::AppHoldings for Credentials {
+    fn holds<'a>(
+        &'a self,
+        app: &'a PrincipalId,
+    ) -> crate::application::ConversationFuture<'a, Vec<AppCapability>> {
+        assert_eq!(app.as_str(), APP);
+        let held = match &*self.0.lock().unwrap() {
+            Credential::Live(capabilities) => Ok(capabilities.iter().collect()),
+            Credential::Gone => Ok(Vec::new()),
+            Credential::Unreadable => Err(ConversationError::Unavailable),
+        };
+        Box::pin(async move { held })
+    }
+}
+
 impl AppReaches for Credentials {
     fn reach(
         &self,
@@ -75,6 +90,7 @@ impl Chats {
             policy(&credentials),
         );
         fixture.service.bind_app_reaches(credentials.clone());
+        fixture.service.bind_app_holdings(credentials.clone());
         Self {
             fixture,
             credentials,
@@ -85,6 +101,7 @@ impl Chats {
         self.fixture.service.shutdown().await.unwrap();
         let fixture = self.fixture.restarted_under(policy(&self.credentials));
         fixture.service.bind_app_reaches(self.credentials.clone());
+        fixture.service.bind_app_holdings(self.credentials.clone());
         Self {
             fixture,
             credentials: self.credentials,
@@ -115,6 +132,22 @@ impl Chats {
             )
             .await
             .map(|_| id)
+    }
+
+    async fn project_of(&self, app: &str) -> Channel {
+        self.fixture
+            .service
+            .create_channel(
+                caller("person", app),
+                caller("person", app).owner(),
+                app.into(),
+                ChannelRequest {
+                    made_for: Some(PrincipalId::new(app).unwrap()),
+                    ..request(None)
+                },
+            )
+            .await
+            .unwrap()
     }
 
     async fn persons(&self, mode: ConversationApprovalMode) -> ConversationId {
@@ -254,6 +287,37 @@ async fn spec_appchats_002_an_app_without_either_permission_reaches_only_its_own
         chats.sends(&persons, "other").await,
         Err(ConversationError::NotFound)
     ));
+}
+
+#[tokio::test]
+async fn spec_plugin_016_an_app_lists_the_chats_in_its_own_project_and_no_other() {
+    let auto = ConversationApprovalMode::Auto;
+    for allowed in [AppCapability::List, AppCapability::AllChats] {
+        let chats = Chats::with(allowed);
+        let project = chats.project_of(APP).await;
+        let other = chats.project_of("app:person:other").await;
+        let mut own = Vec::new();
+        for (who, channel) in [
+            (APP, Some(&project)),
+            ("person", Some(&project)),
+            (APP, None),
+        ] {
+            let id = chats.started(who, channel, auto).await.unwrap();
+            chats.says(who, &id, &id.to_string()).await.unwrap();
+            own.push(id.to_string());
+        }
+        for channel in [Some(&other), None] {
+            let id = chats.started("person", channel, auto).await.unwrap();
+            chats.says("person", &id, &id.to_string()).await.unwrap();
+            if allowed == AppCapability::AllChats {
+                own.push(id.to_string());
+            }
+        }
+        let mut listed = chats.listed().await;
+        listed.sort();
+        own.sort();
+        assert_eq!(listed, own);
+    }
 }
 
 #[tokio::test]
@@ -1036,23 +1100,46 @@ async fn spec_appchats_003_work_in_a_persons_own_chat_is_not_counted_as_the_apps
 
 #[tokio::test]
 async fn spec_appchats_003_an_agent_in_an_apps_own_chat_keeps_its_tools() {
-    let chats = Chats::with_steering();
-    chats.now(Credential::Live(AppCapabilities::new(
-        AppCapability::Create,
-        &[AppCapability::Send],
-    )));
-    let id = chats
-        .started(APP, None, ConversationApprovalMode::Auto)
-        .await
-        .unwrap();
-    let finish = chats.holds_the_next_turn();
-    chats.sends(&id, "own").await.unwrap();
-    chats.ran(1).await;
-    chats.starts_a_thread(&id, "sent").await.unwrap();
-    chats
-        .says_as(APP, &id, "steer", SubmissionMode::Steer)
-        .await
-        .unwrap();
-    chats.starts_a_thread(&id, "steered").await.unwrap();
-    finish.send(()).unwrap();
+    for in_its_project in [false, true] {
+        let chats = Chats::with_steering();
+        chats.now(Credential::Live(AppCapabilities::new(
+            AppCapability::Create,
+            &[AppCapability::Send],
+        )));
+        let project = chats.project_of(APP).await;
+        let id = chats
+            .started(
+                APP,
+                in_its_project.then_some(&project),
+                ConversationApprovalMode::Auto,
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            chats.record(&id).await.owner() == &caller("person", "read").owner(),
+            in_its_project
+        );
+        let finish = chats.holds_the_next_turn();
+        chats.sends(&id, "own").await.unwrap();
+        chats.ran(1).await;
+        chats.starts_a_thread(&id, "sent").await.unwrap();
+        chats
+            .says_as(APP, &id, "steer", SubmissionMode::Steer)
+            .await
+            .unwrap();
+        chats.starts_a_thread(&id, "steered").await.unwrap();
+        if in_its_project {
+            for (off, left) in [
+                ("no-create", AppCapability::Send),
+                ("no-send", AppCapability::Create),
+            ] {
+                chats.now(Credential::Live(AppCapabilities::new(left, &[])));
+                assert!(matches!(
+                    chats.starts_a_thread(&id, off).await,
+                    Err(ConversationError::NotFound)
+                ));
+            }
+        }
+        finish.send(()).unwrap();
+    }
 }

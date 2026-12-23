@@ -20,7 +20,7 @@
 use super::{ChannelError, ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
-    OwnerTransfer, RequestShape,
+    ListedConversation, OwnerTransfer, Reader, RequestShape,
 };
 use crate::domain::{Channel, ChannelId, Conversation, ConversationRefusal};
 use nessa_auth::application::owner_moves::{OwnerMoves, OwnerMoving, OwnersSteady};
@@ -188,6 +188,25 @@ impl ConversationService {
             AccessDecision::Deny(AccessDenial::Unavailable) => Err(ConversationError::Unavailable),
             AccessDecision::Deny(_) => Ok(None),
         }
+    }
+
+    pub(super) async fn listed_in_app_projects(
+        &self,
+        caller: &ConversationCaller,
+        archived: bool,
+    ) -> Result<Vec<ListedConversation>, ConversationError> {
+        if self.app_acts_for(caller)?.is_none() {
+            return Ok(Vec::new());
+        }
+        let ids = self
+            .inner
+            .metadata
+            .of_app(&caller.organization_id, &caller.principal_id)
+            .await?;
+        self.inner
+            .listing
+            .listed(&ids, archived, &Reader::Owner)
+            .await
     }
 
     pub(super) fn unplaced_owner(
