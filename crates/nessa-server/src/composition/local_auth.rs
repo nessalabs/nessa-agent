@@ -88,6 +88,7 @@ use nessa_auth::{
     },
     domain::{AudienceId, OrganizationId, Owner, OwnerRef, Resource, ResourceId},
 };
+#[cfg(unix)]
 use nessa_conversation_local::mcp_servers::OsConfigFiles;
 #[cfg(unix)]
 use nessa_conversation_stores::infrastructure::NessaRecordWatches;

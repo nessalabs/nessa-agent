@@ -9,7 +9,7 @@ pub struct BoundRelay {
     _lock: std::fs::File,
 }
 
-pub fn lock_path(socket: &std::path::Path) -> std::path::PathBuf {
+fn lock_path(socket: &std::path::Path) -> std::path::PathBuf {
     let mut name = socket.as_os_str().to_owned();
     name.push(".lock");
     name.into()
