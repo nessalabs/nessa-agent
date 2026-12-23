@@ -4,10 +4,8 @@
 use std::{path::Path, sync::Arc};
 
 use super::local_auth::{conversation_root, SystemClock};
-use crate::installed_apps::application::InstalledApps;
-use crate::installed_apps::infrastructure::{
-    CedarAppVersionPolicy, DurableAppsAudit, SqliteAppStore,
-};
+use nessa_gateway_work::installed_apps::{CedarAppVersionPolicy, DurableAppsAudit, SqliteAppStore};
+use nessa_installed_apps::application::InstalledApps;
 
 /// The installed apps kept under `namespace`, or `None` — logged — when the
 /// store cannot be opened. Without them the apps methods answer

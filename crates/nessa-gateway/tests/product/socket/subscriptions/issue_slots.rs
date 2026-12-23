@@ -160,10 +160,10 @@ async fn with_slots() -> (IssueFixture, Arc<FakeSlots>) {
     let mut fixture = window_fixture().await;
     let slots = FakeSlots::new();
     let folder = fixture._directory.path().join("private");
-    let apps = crate::installed_apps::application::InstalledApps::new(
-        Box::new(crate::installed_apps::infrastructure::SqliteAppStore::open(&folder.join("apps.sqlite3")).unwrap()),
+    let apps = nessa_installed_apps::application::InstalledApps::new(
+        Box::new(nessa_gateway_work::installed_apps::SqliteAppStore::open(&folder.join("apps.sqlite3")).unwrap()),
         Arc::new(NoAudit),
-        Arc::new(crate::installed_apps::infrastructure::CedarAppVersionPolicy::new().unwrap()),
+        Arc::new(nessa_gateway_work::installed_apps::CedarAppVersionPolicy::new().unwrap()),
         crate::product::listing_fits,
         crate::product::catalogue_fits,
     );
@@ -176,11 +176,11 @@ async fn with_slots() -> (IssueFixture, Arc<FakeSlots>) {
 }
 
 struct NoAudit;
-impl crate::installed_apps::application::AppsAudit for NoAudit {
+impl nessa_installed_apps::application::AppsAudit for NoAudit {
     fn record(
         &self,
-        _record: &crate::installed_apps::application::AppsRecord,
-    ) -> Result<(), crate::installed_apps::application::AuditUnavailable> {
+        _record: &nessa_installed_apps::application::AppsRecord,
+    ) -> Result<(), nessa_installed_apps::application::AuditUnavailable> {
         Ok(())
     }
 }

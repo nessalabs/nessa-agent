@@ -70,6 +70,7 @@ nessa-changes = { path = "../nessa-changes" }
 # Issues (nessa-agent#1540), composed in composition/issues.rs.
 nessa-issues = { path = "../nessa-issues" }
 nessa-app-package = { path = "../nessa-app-package" }
+nessa-installed-apps = { path = "../nessa-installed-apps" }
 nessa-apps-core = { path = "../nessa-apps-core" }
 nessa-github-provider = { path = "../nessa-github-provider" }
 # Turn and decision spans, sent only where config.json turns a sink on.

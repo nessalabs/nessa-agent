@@ -52,11 +52,9 @@ pub use cedar::CedarAgentAccountPolicy;
 mod keys;
 pub use keys::KeychainAccountKeys;
 mod registry;
-mod sign_out;
 pub use registry::{
     DiskAccountFolders, RandomAccountIds, SqliteAgentAccounts, SystemProcessGroups,
 };
-pub use sign_out::ProcessAccountSignOut;
 
 #[cfg(test)]
 mod tests;

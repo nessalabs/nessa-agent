@@ -30,6 +30,10 @@ mod application;
 mod domain;
 mod infrastructure;
 
+/// What a test needs to read which facts a run was told.
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
+
 pub use application::{blocking, spawn, OutsideCall, Run, Runs, Sink, Telemetry, DEFAULT_CAPACITY};
 pub use domain::{
     Attributes, Event, Fact, Failure, MeasureKind, RunId, Shape, SpanRef, StartedBy, Step, Trail,
