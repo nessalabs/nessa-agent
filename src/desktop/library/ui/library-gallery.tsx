@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react"
 import { useNow } from "../../../clock"
-import { DesktopIcon } from "../../ui/icons"
+import { FileGlyph } from "../../ui/file-glyph/file-glyph"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { selectChannels, selectGateways } from "../../workspace/adapters/store/selectors"
 import type { LibraryKind } from "../../workspace/model/artifact-library"
@@ -16,7 +16,6 @@ import {
 } from "../model/library-feed"
 import { rowKey, whenOf, type LibraryRow } from "../model/library-row"
 import { whereNote } from "../model/library-where"
-import { kindIcons } from "./kind-icons"
 import type { LibraryLayout } from "./library-filters"
 import { RowShell, type RowActions } from "./library-row-menu"
 import { RenameArtifact } from "./rename-artifact"
@@ -259,7 +258,7 @@ function ArtifactListRow({
         onClick={() => actions.open(row)}
       >
         <span className="library-row-icon">
-          <KindIcon kind={row.kind} />
+          <FileGlyph kind={row.kind} size={30} />
         </span>
         <span className="library-row-text">
           <span className="library-row-title">{title}</span>
@@ -341,12 +340,8 @@ function Thumb({ kind, title }: { kind: LibraryKind; title: string }): ReactNode
     case "file":
       return (
         <span className="library-thumb-icon" aria-hidden="true">
-          <KindIcon kind={kind} size={22} />
+          <FileGlyph kind={kind} size={56} />
         </span>
       )
   }
-}
-
-function KindIcon({ kind, size = 15 }: { kind: LibraryKind; size?: number }) {
-  return <DesktopIcon name={kindIcons[kind]} size={size} aria-hidden="true" />
 }

@@ -89,7 +89,7 @@ function worstCase() {
     session: React.createElement(AgentNotification, {
       className: "mb-2",
       state: "disconnected",
-      title: "Session needs attention",
+      title: "Chat needs attention",
       description: "The saved sign-in could not be restored.",
     }),
     conversation: React.createElement(AgentNotification, {
@@ -146,7 +146,7 @@ it("says all six at once, in the order this component declares", async () => {
     "Update available",
     "Image didn't upload",
     "File is too large",
-    "Session needs attention",
+    "Chat needs attention",
     "Message didn't send",
   ])
 })

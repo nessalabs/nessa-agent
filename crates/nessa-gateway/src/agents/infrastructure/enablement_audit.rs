@@ -4,6 +4,7 @@ use crate::agents::application::{
 };
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
+use nessa_telemetry::{Fact, Run};
 use nessa_types::agents::AgentId;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -95,6 +96,10 @@ impl DurableEnablementAudit {
     }
 }
 
+fn fact(command: &EnablementCommand, on: &'static str, off: &'static str) -> Fact {
+    Fact::new(if command.enabled { on } else { off }).id("agent", command.agent.name())
+}
+
 fn requested(command: &EnablementCommand) -> Value {
     json!({ "enabled": command.enabled, "launchDigest": command.launch_digest })
 }
@@ -177,6 +182,11 @@ impl EnablementAudit for DurableEnablementAudit {
             }),
         );
         self.write(&self.path(command, attempt, REQUESTED).1, &record)?;
+        Run::here().raise(fact(
+            command,
+            "agent.enable_requested",
+            "agent.disable_requested",
+        ));
         Ok(EnablementAttempt::Run(attempt))
     }
 
@@ -208,7 +218,13 @@ impl EnablementAudit for DurableEnablementAudit {
             }),
         };
         let record = self.record(command, attempt, OUTCOME, transition);
-        self.write(&self.path(command, attempt, OUTCOME).1, &record)
+        self.write(&self.path(command, attempt, OUTCOME).1, &record)?;
+        Run::here().raise(match result {
+            Ok(_) => fact(command, "agent.enabled", "agent.disabled"),
+            Err(refusal) => fact(command, "agent.enable_failed", "agent.disable_failed")
+                .word("failure", refusal.name()),
+        });
+        Ok(())
     }
 }
 
@@ -246,6 +262,40 @@ mod tests {
             launch_digest: Some("digest-a".into()),
             enabled_digest: None,
         }
+    }
+
+    #[tokio::test]
+    async fn spec_devrun_010_an_agent_turned_on_or_off_is_told_once_recorded() {
+        let directory = tempfile::tempdir().unwrap();
+        let audit = DurableEnablementAudit::new(directory.path(), Arc::new(Fixed)).unwrap();
+        let (on, off) = (command(true, "on"), command(false, "off"));
+        let told = crate::told_facts::told_in(async {
+            audit.requested(&on, Some(&before())).unwrap();
+            audit.requested(&on, Some(&before())).unwrap();
+            let outcome = EnablementOutcome {
+                agent: on.agent,
+                enabled: true,
+                launch_digest: "digest-a".into(),
+                previous_digest: None,
+                snapshot: 4,
+                gateway_epoch: "epoch-1".into(),
+            };
+            audit.finished(&on, 1, &Ok(outcome)).unwrap();
+            audit.requested(&off, None).unwrap();
+            audit
+                .finished(&off, 1, &Err(EnablementRefusal::Storage))
+                .unwrap();
+        })
+        .await;
+        assert_eq!(
+            told,
+            [
+                "agent.enable_requested",
+                "agent.enabled",
+                "agent.disable_requested",
+                "agent.disable_failed"
+            ]
+        );
     }
 
     #[test]

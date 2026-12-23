@@ -13,5 +13,5 @@ pub use ready::ProductReady;
 pub use registry::{client_key, LaptopRegistry, UnreachableRegistry};
 pub use run_lock::{GatewayClaims, HostRunLock};
 pub use ssh_hosts::ConfigSshHosts;
-pub use ssh_link::{quoted, SshHostLink};
+pub use ssh_link::SshHostLink;
 pub use waits::ClockWaits;

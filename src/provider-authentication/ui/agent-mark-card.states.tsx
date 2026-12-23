@@ -66,6 +66,6 @@ export const OpeningRefused = card(
   "codex",
   "Codex",
   "Error opening chat",
-  "Retry continues this chat in a new session.",
+  "Retry continues this chat with a new agent.",
   [{ label: "Retry", primary: true }],
 )

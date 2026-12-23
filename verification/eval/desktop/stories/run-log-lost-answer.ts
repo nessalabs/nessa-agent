@@ -22,7 +22,6 @@ type Line = {
   readonly run: string
   readonly by: string
   readonly event: string
-  readonly details?: { readonly act?: string; readonly result?: string }
   readonly part?: string
   readonly step?: string
   readonly before?: readonly (readonly [number, string])[]
@@ -108,24 +107,39 @@ export default story(
       const before = failed?.before?.map(([, step]) => step) ?? []
       assert.ok(before.includes("nessa-pages POST /pages"), before.join())
 
+      await owner.agents.setNativeHooks("codex", false, "own-hooks-off")
+      const hooks = await waitFor(
+        () =>
+          readFileSync(path, "utf8")
+            .trimEnd()
+            .split("\n")
+            .map((line) => JSON.parse(line) as Line)
+            .filter(({ by }) => by === "agents.setNativeHooks"),
+        (found) => found.length === 2,
+        abort,
+        "the change of the agent's own hooks to be in the records",
+      )
+      assert.deepEqual(
+        hooks.map(({ event }) => event),
+        ["agent.own_hooks_change_requested", "agent.own_hooks_set"],
+      )
+      assert.equal(new Set(hooks.map(({ run }) => run)).size, 1)
+
       const kept = readFileSync(path, "utf8")
       const all = kept
         .trimEnd()
         .split("\n")
         .map((line) => JSON.parse(line) as Line)
-      const signIn = all.filter(({ event }) => event === "cloud.event")
-      assert.deepEqual(signIn.map(({ details }) => details?.act).slice(0, 2), [
-        "connect-requested",
-        "connected",
+      const signIn = all.filter(({ event }) => event.startsWith("cloud."))
+      assert.deepEqual(signIn.map(({ event }) => event).slice(0, 2), [
+        "cloud.connect_requested",
+        "cloud.connected",
       ])
       assert.equal(new Set(signIn.slice(0, 2).map(({ run }) => run)).size, 1)
       const vault = all.filter(({ by }) => by === "vault.setup")
       assert.deepEqual(
-        vault.map(({ event, details }) => [event, details?.act, details?.result]),
-        [
-          ["vault.event", "setup", "requested"],
-          ["vault.event", "setup", "published"],
-        ],
+        vault.map(({ event }) => event),
+        ["vault.setup_requested", "vault.set_up"],
       )
       assert.equal(new Set(vault.map(({ run }) => run)).size, 1)
       for (const secret of PRIVATE) assert.ok(!kept.includes(secret), secret)

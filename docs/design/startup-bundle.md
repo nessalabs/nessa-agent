@@ -12,6 +12,10 @@ What startup imports from Settings is its providers and gateways, never its
 views. A context, or words that startup also shows, therefore live beside the
 provider (`settings-wiring.tsx`) or in a module of their own
 (`linked-device-words.ts`), not in the file that draws the view.
+A view is not exported from an `index.ts` that startup reads either; Settings
+imports it from its own file (`EnterpriseTab`). Opening Settings on a tab hands
+the asked tab on unread: `settings-surface.tsx` checks it against the catalogue
+of settings, which loads with it.
 
 A module named in a vertical's `index.ts` is startup code as soon as startup
 imports anything from that `index.ts`, even when only a lazy surface uses it:
@@ -28,6 +32,9 @@ conversation ports (`src/desktop/widgets/app/adapters/gateway/server-ports-code.
 The app's view asks for its ports with its own code, so a failure of either is
 the view's failure, with the same Try again. A voice call whose transport did
 not load is refused with a sentence that says to reopen Nessa.
+Live documents (`src/desktop/live-docs/adapters/window-live-docs.ts`) are asked for
+as soon as the window is put together, because they send what a closed window left.
+When they do not load, a document says that it can't be opened right now.
 
 Search (⌘K) stays in the startup code. It takes the keys that follow the
 shortcut, and while its code loaded those keys would go to the composer.

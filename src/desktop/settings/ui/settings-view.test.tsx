@@ -8,7 +8,7 @@ import { ClockProvider } from "../../../clock"
 import { chordEvent } from "../../model/keyboard"
 import { settingsCategories } from "../model/settings-catalogue"
 import { settingsCategoryPages } from "./settings-tabs"
-import { SettingsHost } from "./settings-view"
+import { openSettings, SettingsHost, useSettingsOpening } from "./settings-view"
 import { LaunchSourcesProvider } from "./settings-wiring"
 import { testStore } from "../../workspace/testing"
 import type { CheckedAppPackage, InstalledApp } from "@nessa/client"
@@ -78,13 +78,20 @@ function Harness() {
   )
 }
 
-async function mount(width = 1440) {
+function Opening() {
+  const { open, at, close } = useSettingsOpening()
+  return (
+    <SettingsHost hostKind="browser" browserSurface open={open} {...at} onClose={close} />
+  )
+}
+
+async function mount(width = 1440, child = <Harness />) {
   Object.defineProperty(window, "innerWidth", { value: width, configurable: true })
   await act(async () =>
     root.render(
       <Provider store={testStore()}>
         <ClockProvider now={() => 1000} elapsed={() => 1000}>
-          <Harness />
+          {child}
         </ClockProvider>
       </Provider>,
     ),
@@ -153,12 +160,14 @@ describe("the keys Settings names", () => {
       expect(settings()?.dataset.sidebar).toBe("closed")
       await act(async () =>
         root.render(
-          <Provider store={testStore()}>
-            {(() => {
-              const Workspace = settingsCategoryPages.workspace
-              return <Workspace />
-            })()}
-          </Provider>,
+          <ClockProvider now={() => 1000} elapsed={() => 1000}>
+            <Provider store={testStore()}>
+              {(() => {
+                const Workspace = settingsCategoryPages.workspace
+                return <Workspace />
+              })()}
+            </Provider>
+          </ClockProvider>,
         ),
       )
       const keys = [...host.querySelectorAll(".settings-kbd")].map(
@@ -376,12 +385,14 @@ describe("what Settings offers", () => {
       try {
         await act(async () =>
           root.render(
-            <Provider store={testStore()}>
-              {(() => {
-                const Workspace = settingsCategoryPages.workspace
-                return <Workspace />
-              })()}
-            </Provider>,
+            <ClockProvider now={() => 1000} elapsed={() => 1000}>
+              <Provider store={testStore()}>
+                {(() => {
+                  const Workspace = settingsCategoryPages.workspace
+                  return <Workspace />
+                })()}
+              </Provider>
+            </ClockProvider>,
           ),
         )
         for (const id of sessionList) {
@@ -466,6 +477,7 @@ describe("what Settings offers", () => {
       expect(button, category.id).toBeDefined()
       await act(async () => button?.click())
       for (const tab of category.tabs) {
+        if ("gate" in tab && tab.gate === "setup") continue
         expect(
           document.querySelector(`[data-section="${tab.id}"]`),
           `${category.id}/${tab.id}`,
@@ -494,7 +506,6 @@ describe("what Settings offers", () => {
       for (const [query, expectedSection] of [
         ["motion", "motion"],
         ["keyboard", "keyboard"],
-        ["setup", "setup"],
       ] as const) {
         await act(async () => {
           setter?.call(search, query)
@@ -758,5 +769,21 @@ describe("the app setup sheet", () => {
       expect(document.activeElement).toBe(button)
     })
     button.remove()
+  })
+})
+
+describe("opening Settings on a tab", () => {
+  const shown = () =>
+    document.querySelector('.settings-nav-item[aria-current="page"]')?.textContent?.trim()
+
+  it.each([
+    { asked: "layout", category: "Workspace" },
+    { asked: "no-such-tab", category: "Appearance" },
+    { asked: { type: "click" }, category: "Appearance" },
+    { asked: undefined, category: "Appearance" },
+  ])("asked for $asked, shows $category", async ({ asked, category }) => {
+    await mount(1440, <Opening />)
+    await act(async () => openSettings(asked as Parameters<typeof openSettings>[0]))
+    expect(shown()).toBe(category)
   })
 })

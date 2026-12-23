@@ -259,7 +259,7 @@ describe("a draft with something typed in it", () => {
       text: "half a thought",
     })
 
-  it("outlives its pane when another chat takes it, and New Session shows it again", () => {
+  it("outlives its pane when another chat takes it, and New Chat shows it again", () => {
     const away = openSession(typed(), { sessionId: "b" })
     expect(drawn(away)).toEqual([["b"]])
     expect(away.composerText.new?.text).toBe("half a thought")

@@ -11,6 +11,7 @@ pub mod browser_session;
 pub mod cell;
 pub mod cli;
 pub use nessa_conversation as conversation;
+pub mod compute;
 pub mod core;
 pub use nessa_conversation::desktop_runtime;
 pub mod devices;

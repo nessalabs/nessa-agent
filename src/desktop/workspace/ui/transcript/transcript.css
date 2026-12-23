@@ -87,14 +87,7 @@
   margin: 0;
   overflow-wrap: anywhere;
   text-wrap: balance;
-  background: linear-gradient(
-    100deg,
-    var(--foreground) 0%,
-    color-mix(in oklab, var(--foreground) 64%, transparent) 100%
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--foreground);
   -webkit-user-select: text;
   user-select: text;
 }
@@ -476,6 +469,7 @@
 /* Inline code only: a code block, maths or a diagram draws its own. */
 .workspace-message
   code:not(
+    .workspace-code *,
     [data-slot="code-block"] *,
     [data-slot="math-block"] *,
     [data-slot="mermaid-diagram"] *
@@ -529,8 +523,7 @@
 }
 
 .workspace-code code {
-  padding: 0;
-  background: none;
+  font-family: var(--nessa-font-mono);
   font-size: inherit;
 }
 

@@ -507,6 +507,35 @@ button.teams-item,
   opacity: 1;
 }
 
+@media (hover: hover) and (not (any-pointer: coarse)) {
+  .teams-row-side:has(> .teams-person-actions) {
+    position: relative;
+  }
+
+  .teams-row-side > .teams-person-actions {
+    position: absolute;
+    top: 50%;
+    right: -4px;
+    translate: 0 -50%;
+  }
+
+  .teams-row-side:has(> .teams-person-actions) > span {
+    transition: opacity var(--desktop-fast) var(--desktop-ease);
+  }
+
+  .teams-item:is(:hover, :focus-within) > .teams-row-side > .teams-person-actions,
+  .teams-row-side > .teams-person-actions[data-state="open"] {
+    opacity: 1;
+  }
+
+  .teams-item:is(:hover, :focus-within)
+    > .teams-row-side:has(> .teams-person-actions)
+    > span,
+  .teams-row-side:has(> .teams-person-actions[data-state="open"]) > span {
+    opacity: 0;
+  }
+}
+
 @media (hover: none), (any-pointer: coarse) {
   .teams-person-actions {
     opacity: 1;

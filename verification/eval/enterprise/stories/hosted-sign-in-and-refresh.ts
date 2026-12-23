@@ -225,16 +225,10 @@ export default story(
             async () => {
               const at = new URL(webPage.url())
               if (at.origin !== origin || at.searchParams.has("code")) return false
-              const status = await webPage.evaluate(
-                async () =>
-                  (
-                    await fetch("/browser/check", {
-                      method: "POST",
-                      headers: { "x-nessa-browser": "1" },
-                    })
-                  ).status,
-              )
-              return status === 204
+              const checked = await webContext.request.post(`${origin}/browser/check`, {
+                headers: { "x-nessa-browser": "1", origin },
+              })
+              return checked.status() === 204
             },
             (signedIn) => signedIn,
             AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),

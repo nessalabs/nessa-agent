@@ -72,7 +72,11 @@ const joinCardSources = [
 
 const SHARES = "src/desktop/shares/"
 
-const librarySources = ["src/desktop/library/"]
+const librarySources = [
+  "src/desktop/library/",
+  "src/desktop/ui/file-glyph/",
+  "src/desktop/ui/folder/",
+]
 const FOLDER = "[data-library-own-folder]"
 
 const libraryActions = (name, act) => ({
@@ -1700,7 +1704,7 @@ export const screens = [
       await page
         .locator('[data-plugin="app:lab-notes"] [data-slot="plugin-tile"]')
         .click()
-      await page.locator('[data-app-permission="allChats"]').waitFor()
+      await page.locator('[data-app-permission="chats.change.everywhere"]').waitFor()
     },
     sources: [
       "src/desktop/installed-apps/model/app-permissions.ts",
@@ -1824,7 +1828,7 @@ export const screens = [
         .first()
         .click()
       await page.locator("[data-plugin-page] [data-plugin-add]").click()
-      await page.locator('[data-setup-critical="allChats"]').waitFor()
+      await page.locator('[data-setup-critical="chats.change.everywhere"]').waitFor()
     },
     sources: [
       "src/desktop/installed-apps/model/setup-sheet.ts",
@@ -2131,11 +2135,58 @@ export const screens = [
     name: "settings-accounts-clouds",
     page: "/settings-preview.html?view=accounts-clouds",
     ready: '[data-setting="cloud-choice"]',
-    size: { width: 1440, height: 900 },
+    size: { width: 1440, height: 1200 },
     sources: [
       "src/desktop/settings/ui/accounts-tab.tsx",
       "src/desktop/clouds/ui/default-cloud-row.tsx",
+      "src/desktop/settings/ui/rented-machines-rows.tsx",
     ],
+  },
+  {
+    name: "settings-accounts-connect-lambda",
+    page: "/settings-preview.html?view=accounts",
+    ready: '[data-setting="lambda"][data-compute-state="disconnected"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page
+        .locator('[data-setting="lambda"] [data-compute-action="connect"]')
+        .click()
+      await page.locator('[data-compute-dialog="lambda"]').waitFor()
+    },
+    sources: ["src/desktop/settings/ui/rented-machines-rows.tsx"],
+  },
+  {
+    name: "settings-accounts-connect-modal",
+    page: "/settings-preview.html?view=accounts",
+    ready: '[data-setting="modal"][data-compute-state="disconnected"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-setting="modal"] [data-compute-action="connect"]').click()
+      await page.locator('[data-compute-dialog="modal"]').waitFor()
+    },
+    sources: ["src/desktop/settings/ui/rented-machines-rows.tsx"],
+  },
+  {
+    name: "settings-accounts-connect-modal-narrow",
+    page: "/settings-preview.html?view=accounts",
+    ready: '[data-setting="modal"][data-compute-state="disconnected"]',
+    size: { width: 480, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-setting="modal"] [data-compute-action="connect"]').click()
+      await page.locator('[data-compute-dialog="modal"]').waitFor()
+    },
+    sources: ["src/desktop/settings/ui/rented-machines-rows.tsx"],
+  },
+  {
+    name: "settings-accounts-stop-machines",
+    page: "/settings-preview.html?view=accounts-clouds",
+    ready: "[data-compute-group]",
+    size: { width: 1440, height: 1200 },
+    open: async (page) => {
+      await page.locator('[data-compute-action="stop"]').click()
+      await page.locator("[data-compute-question]").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/rented-machines-rows.tsx"],
   },
   {
     name: "settings-gateways",
@@ -2191,7 +2242,7 @@ export const screens = [
   {
     name: "settings-advanced",
     page: "/settings-preview.html?view=advanced",
-    ready: '[data-section="mock-agents"]',
+    ready: '[data-section="mode"]',
     size: { width: 1440, height: 900 },
     sources: [
       "src/desktop/settings/ui/advanced-tab.tsx",
@@ -3134,6 +3185,23 @@ export const screens = [
     await page.locator("[data-library-results='list']").waitFor()
   }),
   {
+    ...libraryActions("folders-over-a-list", async (page) => {
+      await page.getByRole("radio", { name: "List" }).click()
+      await page.locator("[data-library-results='list']").waitFor()
+    }),
+    check: (page) =>
+      page.evaluate(() => {
+        const middle = (selector) => {
+          const box = document.querySelector(selector).getBoundingClientRect()
+          return (box.left + box.right) / 2
+        }
+        const [folder, file] = [".glass-folder", ".library-row-icon"].map(middle)
+        return Math.abs(folder - file) <= 0.5
+          ? []
+          : [`the folder's middle is at ${folder} px and the file icons' at ${file} px`]
+      }),
+  },
+  {
     name: "library-type-menu",
     page: "/desktop.html",
     ready: css.workspace,
@@ -3166,6 +3234,18 @@ export const screens = [
       await openLibrary(page)
       await page.getByRole("radio", { name: "List" }).click()
       await page.locator("[data-library-results='list']").waitFor()
+    },
+    sources: librarySources,
+  },
+  {
+    name: "library-projects",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openLibrary(page)
+      await page.getByRole("tab", { name: "Projects" }).click()
+      await page.locator("[data-library-folder]").first().waitFor()
     },
     sources: librarySources,
   },
@@ -3485,6 +3565,45 @@ export const screens = [
     ],
   },
   {
+    name: "app-setup-sheet-changes-agents",
+    page: "/__lightbox/?state=apps-setup-sheet--changes-agents",
+    ready: "[data-setup-sheet]",
+    size: { width: 1280, height: 860 },
+    sources: [
+      "src/desktop/installed-apps/ui/ask-cards.",
+      "src/desktop/installed-apps/ui/setup-sheet.tsx",
+      "src/desktop/installed-apps/ui/setup-sheet.css",
+      "src/desktop/installed-apps/ui/setup-sheet.states.tsx",
+      "src/desktop/installed-apps/model/setup-sheet.ts",
+    ],
+  },
+  {
+    name: "app-setup-sheet-changes-projects",
+    page: "/__lightbox/?state=apps-setup-sheet--changes-projects",
+    ready: "[data-setup-sheet]",
+    size: { width: 1280, height: 860 },
+    sources: [
+      "src/desktop/installed-apps/ui/ask-cards.",
+      "src/desktop/installed-apps/ui/setup-sheet.tsx",
+      "src/desktop/installed-apps/ui/setup-sheet.css",
+      "src/desktop/installed-apps/ui/setup-sheet.states.tsx",
+      "src/desktop/installed-apps/model/setup-sheet.ts",
+    ],
+  },
+  {
+    name: "app-setup-sheet-allows-everything",
+    page: "/__lightbox/?state=apps-setup-sheet--allows-everything",
+    ready: "[data-setup-sheet]",
+    size: { width: 1280, height: 860 },
+    sources: [
+      "src/desktop/installed-apps/ui/ask-cards.",
+      "src/desktop/installed-apps/ui/setup-sheet.tsx",
+      "src/desktop/installed-apps/ui/setup-sheet.css",
+      "src/desktop/installed-apps/ui/setup-sheet.states.tsx",
+      "src/desktop/installed-apps/model/setup-sheet.ts",
+    ],
+  },
+  {
     name: "app-setup-sheet-unknown-ask",
     page: "/__lightbox/?state=apps-setup-sheet--unknown-ask",
     ready: "[data-setup-sheet]",
@@ -3500,6 +3619,19 @@ export const screens = [
   {
     name: "app-setup-sheet-update",
     page: "/__lightbox/?state=apps-setup-sheet--update-asks-again",
+    ready: "[data-setup-sheet]",
+    size: { width: 1280, height: 860 },
+    sources: [
+      "src/desktop/installed-apps/ui/ask-cards.",
+      "src/desktop/installed-apps/ui/setup-sheet.tsx",
+      "src/desktop/installed-apps/ui/setup-sheet.css",
+      "src/desktop/installed-apps/ui/setup-sheet.states.tsx",
+      "src/desktop/installed-apps/model/setup-sheet.ts",
+    ],
+  },
+  {
+    name: "app-setup-sheet-group-apart",
+    page: "/__lightbox/?state=apps-setup-sheet--update-group-apart",
     ready: "[data-setup-sheet]",
     size: { width: 1280, height: 860 },
     sources: [
@@ -3775,7 +3907,8 @@ export const screens = [
     open: async (page) => {
       await page.keyboard.press(keys.settings)
       await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
-      await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
+      await page.getByRole("button", { name: "Layout", exact: true }).click()
+      await page.getByRole("menuitemradio", { name: "Issues", exact: true }).click()
       await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
       await page.locator(css.settings).waitFor({ state: "detached" })
       await page.locator(".issues-side-nav button", { hasText: "Tasks" }).first().click()
@@ -3791,7 +3924,8 @@ export const screens = [
     open: async (page) => {
       await page.keyboard.press(keys.settings)
       await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
-      await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
+      await page.getByRole("button", { name: "Layout", exact: true }).click()
+      await page.getByRole("menuitemradio", { name: "Issues", exact: true }).click()
       await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
       await page.locator(css.settings).waitFor({ state: "detached" })
       await page.locator(".issues-side-nav button", { hasText: "Tasks" }).first().click()
@@ -3820,7 +3954,7 @@ export const screens = [
     sources: [
       "src/desktop/issues/ui/projects-page.",
       "src/desktop/issues/ui/pinned-projects.",
-      "src/desktop/issues/ui/project-icons.ts",
+      "src/desktop/ui/folder/",
       "src/desktop/issues/ui/issues-sidebar.",
       "src/desktop/issues/ui/general-tabs.tsx",
       "src/desktop/issues/ui/issues-layout.tsx",
@@ -4199,7 +4333,8 @@ async function openLibrary(page) {
 async function chooseIssuesLayout(page) {
   await page.keyboard.press(keys.settings)
   await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
-  await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
+  await page.getByRole("button", { name: "Layout", exact: true }).click()
+  await page.getByRole("menuitemradio", { name: "Issues", exact: true }).click()
   await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
   await page.locator(css.settings).waitFor({ state: "detached" })
 }

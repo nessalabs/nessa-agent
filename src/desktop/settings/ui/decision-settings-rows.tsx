@@ -30,7 +30,7 @@ export function DecisionSettingsRows() {
           picked
             ? (readingStatus(picked) ??
               [row.detail, picked.note].filter(Boolean).join(" "))
-            : "Connect a gateway"
+            : row.detail
         }
         setting="auto-pick"
         unavailable={!picked || readingStatus(picked) !== undefined}

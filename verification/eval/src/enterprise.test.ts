@@ -8,6 +8,7 @@ import {
   type AnswerRow,
   type AuthorityRow,
   answersMatchAudit,
+  authoritySpec,
   committedRevisionsInAudit,
   MalformedAnswer,
   oneWinnerPerRevision,
@@ -232,4 +233,12 @@ describe("enterprise authority records", () => {
     assert.throws(() => readAnswer({ result: { kind: "committed" } }), MalformedAnswer)
     assert.throws(() => readAnswer({ result: { kind: "surprise" } }), MalformedAnswer)
   })
+})
+
+test("a warp or a fault waits for the authority too, when it reads the control folder", () => {
+  const authority = { executable: "nessa", baseEnv: {} } as unknown as Parameters<
+    typeof authoritySpec
+  >[0]
+  assert.equal(authoritySpec(authority, "eval").acknowledges, true)
+  assert.equal(authoritySpec(authority, "stress").acknowledges, false)
 })

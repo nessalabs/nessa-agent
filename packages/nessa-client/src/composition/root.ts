@@ -184,7 +184,6 @@ export async function establishManagedSession(
         ).get(request)
       },
     },
-    // The real clock for those requests' deadlines; tests of the APIs pass their own.
     httpTimer: systemClock.after,
   }
 }

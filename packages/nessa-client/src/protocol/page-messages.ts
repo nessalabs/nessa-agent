@@ -1,0 +1,39 @@
+import type { ReferenceOpenParams } from "../generated/product.js"
+
+export const pageMessages = {
+  call: "nessa/call",
+  open: "nessa/open",
+  ready: "nessa/ready",
+  context: "nessa/app-context",
+  command: "nessa/command",
+  hostContext: "nessa/host-context",
+} as const
+
+export const pageTokensStyleId = "nessa-host-tokens"
+
+export type PageReference = ReferenceOpenParams
+
+export interface PageContext {
+  readonly view: string
+  readonly place: "sidebar" | "pane"
+  readonly projectId?: string
+}
+
+export interface PageCommand {
+  readonly id: string
+  readonly reference: PageReference
+}
+
+export type PageTheme = "light" | "dark"
+
+export interface PageHostContext {
+  readonly theme: PageTheme
+  readonly tokens: Readonly<Record<string, string>>
+}
+
+export function pageTokensCss({ theme, tokens }: PageHostContext): string {
+  const entries = Object.entries(tokens)
+    .map(([name, value]) => `${name}:${value};`)
+    .join("")
+  return `:root{color-scheme:${theme};${entries}}`
+}

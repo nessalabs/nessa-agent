@@ -105,8 +105,8 @@ fn run(asked: Asked, reply: &'static str) {
             "malformed" => "{not-json}".to_owned(),
             "payload-null" => json!({"type":"res","id":request["id"],"ok":true,"payload":null}).to_string(),
             "payload-unlocked" => json!({"type":"res","id":request["id"],"ok":true,"payload":{"state":"unlocked"}}).to_string(),
-            "missing-ok" => json!({"type":"res","id":request["id"],"error":{"code":"vault_change_unchanged","message":"redacted synthetic refusal"}}).to_string(),
-            code => json!({"type":"res","id":request["id"],"ok":false,"error":{"code":code,"message":"redacted synthetic refusal"}})
+            "missing-ok" => json!({"type":"res","id":request["id"],"error":{"code":"vault_change_unchanged","message":"redacted synthetic refusal","applied":"unknown"}}).to_string(),
+            code => json!({"type":"res","id":request["id"],"ok":false,"error":{"code":code,"message":"redacted synthetic refusal","applied":"unknown"}})
                 .to_string(),
         };
         socket.send(Message::Text(response.into())).unwrap();

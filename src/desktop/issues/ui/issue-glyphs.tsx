@@ -184,7 +184,7 @@ export function NeedsYouMark() {
   )
 }
 
-export type PlaceGlyphName = "issues" | "needsYou" | "library" | "project"
+export type PlaceGlyphName = "issues" | "needsYou" | "library" | "project" | "app"
 
 export function PlaceGlyph({ name }: { name: PlaceGlyphName }) {
   const common = {
@@ -205,6 +205,15 @@ export function PlaceGlyph({ name }: { name: PlaceGlyphName }) {
     return (
       <svg {...common} viewBox="0 0 16 16" strokeWidth="1.3" strokeLinecap="round">
         <path d="M3 3v10M6.3 3v10M9.4 3.3l3 9.7" />
+      </svg>
+    )
+  if (name === "app")
+    return (
+      <svg {...common} viewBox="0 0 16 16" strokeWidth="1.3">
+        <rect x="2.5" y="2.5" width="4.6" height="4.6" rx="1.3" />
+        <rect x="2.5" y="8.9" width="4.6" height="4.6" rx="1.3" />
+        <rect x="8.9" y="8.9" width="4.6" height="4.6" rx="1.3" />
+        <circle cx="11.2" cy="4.8" r="2.3" />
       </svg>
     )
   if (name === "project")

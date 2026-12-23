@@ -10,6 +10,7 @@ import {
 const WORKSPACE = "[data-workspace]"
 const PANE = "[data-pane-key]"
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
+const CALIBRATION_RUNS = 5
 const FIELD = 'textarea[aria-label="Message"]'
 
 async function busyLoop(page: Page): Promise<void> {
@@ -18,6 +19,16 @@ async function busyLoop(page: Page): Promise<void> {
     for (let i = 0; i < 6_000_000; i++) sum += (i * 31) % 97
     return sum
   })
+}
+
+async function fastestLoop(page: Page, now: () => number): Promise<number> {
+  const took: number[] = []
+  for (let run = 0; run < CALIBRATION_RUNS; run += 1) {
+    const started = now()
+    await busyLoop(page)
+    took.push(now() - started)
+  }
+  return Math.max(1, Math.min(...took))
 }
 
 function assertWithinBudget(label: string, stats: FrameStats): void {
@@ -56,14 +67,9 @@ export default story(
 
     const cdp = await page.context().newCDPSession(page)
     try {
-      const plainStart = world.clock.wallNow()
-      await busyLoop(page)
-      const plainMs = Math.max(1, world.clock.wallNow() - plainStart)
-
+      const plainMs = await fastestLoop(page, () => world.clock.wallNow())
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 })
-      const throttledStart = world.clock.wallNow()
-      await busyLoop(page)
-      const throttledMs = world.clock.wallNow() - throttledStart
+      const throttledMs = await fastestLoop(page, () => world.clock.wallNow())
       assert.ok(
         throttledMs >= plainMs,
         `4x CPU throttling calibration failed (plain=${plainMs}ms, throttled=${throttledMs}ms)`,

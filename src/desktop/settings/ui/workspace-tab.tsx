@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { chordLabel } from "../../model/keyboard"
 import { isMac } from "../../adapters/platform"
-import { workspaceLayouts, type WorkspaceLayoutId } from "../../model/workspace-layout"
+import { workspaceLayouts } from "../../model/workspace-layout"
 import { useWorkspaceLayoutPreference } from "../../adapters/workspace-layout-preference"
 import { labelOf } from "../../adapters/key-bindings"
 import { commandName } from "../../installed-apps/model/command-choices"
@@ -24,35 +24,10 @@ import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
 } from "../../workspace"
+import { setting } from "../model/settings-catalogue"
 import { DesktopIcon } from "../../ui/icons"
-import {
-  Choices,
-  Group,
-  ItemRow,
-  Row,
-  SettingGroup,
-  SettingsKeys,
-  Toggle,
-} from "./settings-controls"
+import { Choice, Group, ItemRow, Row, SettingsKeys, Toggle } from "./settings-controls"
 import { Section } from "./settings-section"
-import { ChoiceCheck } from "./choice-check"
-
-function LayoutSketch({ id }: { id: WorkspaceLayoutId }) {
-  const columns =
-    id === "columns"
-      ? ["side", "list", "main"]
-      : id === "issues"
-        ? ["side", "board"]
-        : ["tree", "main"]
-  return (
-    <span className="settings-choice-art settings-sketch" aria-hidden="true">
-      {columns.map((kind, index) => (
-        <span key={index} data-kind={kind} />
-      ))}
-      <ChoiceCheck />
-    </span>
-  )
-}
 
 export function WorkspaceTab() {
   const [layout, setLayout] = useWorkspaceLayoutPreference()
@@ -63,17 +38,19 @@ export function WorkspaceTab() {
   return (
     <>
       <Section id="layout">
-        <SettingGroup id="workspace-layout">
-          <Choices
-            options={workspaceLayouts}
-            value={layout}
-            onChange={setLayout}
-            art={(id) => <LayoutSketch id={id} />}
-          />
-        </SettingGroup>
+        <Group>
+          <Row id="workspace-layout">
+            <Choice
+              label={setting("workspace-layout").label}
+              value={layout}
+              onChange={setLayout}
+              options={workspaceLayouts}
+            />
+          </Row>
+        </Group>
       </Section>
       <Section id="sessions">
-        <Group title="Sessions">
+        <Group title="Chats">
           <Row id="show-session-list">
             <Toggle
               checked={list}

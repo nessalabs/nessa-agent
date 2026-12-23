@@ -4,45 +4,28 @@
   "$defs": {
     "ClientRole": {
       "type": "string",
-      "enum": [
-        "surface"
-      ],
+      "enum": ["surface"],
       "description": "Caller role metadata; authorization comes from the credential and membership."
     },
     "Scope": {
       "type": "string",
-      "enum": [
-        "server.read"
-      ],
+      "enum": ["server.read"],
       "description": "Shared server-read scope name. Product grants carry exact actions and resources."
     },
     "SurfaceKind": {
       "type": "string",
-      "enum": [
-        "panel",
-        "web",
-        "desktop",
-        "cli"
-      ],
+      "enum": ["panel", "web", "desktop", "cli"],
       "description": "Kinds of surfaces that can describe a connection."
     },
     "RuntimeStatus": {
       "type": "string",
-      "enum": [
-        "ready",
-        "starting",
-        "unavailable",
-        "error"
-      ],
+      "enum": ["ready", "starting", "unavailable", "error"],
       "description": "Server-reported runtime availability states."
     },
     "SurfaceInfo": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "kind",
-        "instance"
-      ],
+      "required": ["kind", "instance"],
       "properties": {
         "kind": {
           "$ref": "#/$defs/SurfaceKind",
@@ -59,11 +42,7 @@
     "ClientInfo": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "id",
-        "version",
-        "platform"
-      ],
+      "required": ["id", "version", "platform"],
       "properties": {
         "id": {
           "type": "string",
@@ -82,13 +61,16 @@
       },
       "description": "Application metadata supplied when connecting. The product handshake sends only id."
     },
+    "Applied": {
+      "type": "string",
+      "enum": ["no", "unknown"],
+      "x-rust-type": "nessa_product_values::Applied",
+      "description": "What a refused call may have done. After no, nothing happened and calling again is safe. After unknown, it may have happened, so read the state first."
+    },
     "GatewayError": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "code",
-        "message"
-      ],
+      "required": ["code", "message", "applied"],
       "properties": {
         "code": {
           "type": "string",
@@ -98,6 +80,10 @@
         "message": {
           "type": "string",
           "description": "Server-provided explanation of the rejection."
+        },
+        "applied": {
+          "$ref": "#/$defs/Applied",
+          "description": "Whether the refused call may have happened: no when nothing did, unknown when it may have."
         },
         "details": {
           "description": "Optional structured context; its shape depends on the error code.",
@@ -109,14 +95,7 @@
     "ClientPlatform": {
       "type": "string",
       "description": "Runtime and host platform identifiers used in client metadata.",
-      "enum": [
-        "node",
-        "browser",
-        "macos",
-        "linux",
-        "windows",
-        "other"
-      ]
+      "enum": ["node", "browser", "macos", "linux", "windows", "other"]
     }
   }
 }

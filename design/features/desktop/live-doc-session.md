@@ -101,7 +101,7 @@ sequenceDiagram
 | What is unsent, its order, and what of it is on disk | the engine's `Outbox`, one for each open editor |
 | Which window may send what a closed one left | the engine, through Web Locks |
 | The key that locks what one person typed | the gateway, `doc.personKey` ([LIVEDOC-021](../gateway/live-docs.md)). The system's keychain remembers it, for [opening without a connection](live-doc-offline.md). |
-| Sending what closed windows left | `adapters/gateway/courier.ts`, when the app starts and when a document is opened. It looks again after two seconds, then less and less often, down to every five minutes |
+| Sending what closed windows left | `adapters/gateway/courier.ts`, when the app has started and its code has loaded, and when a document is opened. It looks again after two seconds, then less and less often, down to every five minutes |
 | Whether the window is connected | the client, read by `adapters/gateway/doc-link.ts` |
 | The text, its merge and the caret | the editor behind `DocSession` |
 | What a refusal code means | the gateway; `adapters/gateway/doc-session.ts` maps every code |
@@ -153,6 +153,8 @@ cross it.
   Required scenarios: killed-while-away, sent-only-from-disk, killed-after-the-save, killed-while-sending-what-was-left, left-while-away, can-not-be-opened-now, two-windows, one-window-takes-over, opened-again, another-person, signed-in-as-another, signed-in-as-another-without-a-disk, signed-in-as-another-same-connection, key-later, nothing-readable-on-disk, moved-on-disk, disk-fails, disk-recovers, gateway-removed, gateway-called-otherwise, looks-again-soon, sent-without-opening-the-document, killed-and-started-again, killed-and-started-again-in-webkit
 - **DOCWIRE-010**: Typing that can't be saved is shown to the person in words, with the reason, until they close the notice, also after a restart.
   Required scenarios: gone-meanwhile, not-seen-yet, access-ends-while-typing, the-words, words-unreadable, sends-while-shown, deleted-while-the-app-was-closed
+- **DOCWIRE-011**: The code for live documents is not part of what the window needs to start. It is asked for once, when the window is put together, and what closed windows left is sent when it arrives. A document opened before that joins when it arrives, unless it was closed again. If it doesn't load, the document says that it can't be opened right now, and typing that is on disk stays there for the next start.
+  Required scenarios: asked-for-at-once, opened-before-it-loaded, closed-before-it-loaded, did-not-load
 
 ## Decisions
 
@@ -210,4 +212,4 @@ both or two refusals. A fault is a lost connection or answer, a failed save, a
 restart or the document being deleted. In further searches the app is killed, once or twice, also together with a fault or a refusal, and the disk fails. The queue in it is the engine's own (`@nessalabs/nessa-sync-web/model`). Each search ends by itself, and eight planted mistakes must each be caught.
 `adapters/gateway/doc-session.test.ts` runs the session against
 `testing/docs-room.ts`, a gateway in memory that can refuse, fail or lose an
-answer, and `kept-typing.test.ts` beside it kills windows that share one disk. `verification/eval/desktop/live-doc-killed.ts` does it with a real gateway and a real browser: it stops the gateway, types, closes the window, and starts both again. The engine checks its own store, and kills a real browser, in its repository. [The document view](live-doc-view.md) has the evaluation story.
+answer, and `kept-typing.test.ts` beside it kills windows that share one disk. `adapters/loaded-live-docs.test.ts` opens and closes documents before the code has loaded. `verification/eval/desktop/live-doc-killed.ts` does it with a real gateway and a real browser: it stops the gateway, types, closes the window, and starts both again. The engine checks its own store, and kills a real browser, in its repository. [The document view](live-doc-view.md) has the evaluation story.

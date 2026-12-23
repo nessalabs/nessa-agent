@@ -61,14 +61,10 @@
 }
 
 .settings-installed-app [data-slot="settings-group-title"] {
-  padding: 0 4px;
+  padding: 0;
   color: var(--desktop-muted);
   font-size: 13px;
   line-height: 1.4;
-}
-
-.settings-installed-app .app-permissions-note {
-  padding: 0 4px;
 }
 
 .settings-installed-app .app-commands {
