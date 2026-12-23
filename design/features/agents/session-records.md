@@ -29,6 +29,7 @@ transcript reads any record that says what it should, whoever hands it over.
 | RECORDS-001 | nessa-session-records, built on its own with default or all features, links no database and none of our I/O tools or adapters, directly or through another crate. | `[RECORDS-001]` in `database-free-crates.test.mjs`, and `node scripts/check-runtime-dependencies.mjs`, which takes our crates from `crate-layers.json`. The step `Compile the session records alone` in `local-auth.yml` builds it without the store |
 | RECORDS-002 | nessa-session-records reads no clock and starts no process, and it names only the crates listed for it in `crate-layers.json`. | Clippy's refused calls in the crate, and `node scripts/check-architecture.mjs` |
 | RECORDS-003 | The split changes no saved format, so there is no conversion. Bytes of another version, or that contradict themselves, are refused as before. | The code that writes and reads was moved, not rewritten. The recorded bytes in `crates/nessa-session-records/src/fixtures` are refused by tests whose cases did not change with the move |
+| RECORDS-004 | nessa-client-core names the records crate and no store. Tests and examples may take a real store, in `[dev-dependencies]`. | `node scripts/check-architecture.mjs`: the use case may name no adapter |
 
 What the format and the store promise is unchanged, and written in
 [history](../../../docs/state/services/sdk/history.md) and

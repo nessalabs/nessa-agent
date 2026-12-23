@@ -2769,7 +2769,8 @@ times the owner route. `ENTLOAD-002` checks that two windows stay in step.
 report. `read_only_sync/domain/link.rs` decides who may copy; `read_only_sync/application/link.rs`
 runs one page only after that decision. The example copies a real SDK record
 source into the private cache, unpaced and at 8,000 payload bytes per second,
-then reopens the cache. The table is [weak-link scheduling](design/weak-link-scheduling.md).
+then reopens the cache. `tests/support/weak_link_records.rs` makes that source, so the
+crate itself names no record store. The table is [weak-link scheduling](design/weak-link-scheduling.md).
 One recorded run is [weak-link-measurements.json](design/weak-link-measurements.json).
 
 The client incoming wire admission uses `packages/nessa-client/src/protocol/unique-json.ts` for decoded object-key uniqueness before `parseWireMessage` delegates grammar/value conversion to JSON.parse.

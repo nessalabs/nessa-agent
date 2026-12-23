@@ -5,7 +5,7 @@ use crate::read_only_sync::application::driver::{
     run_catalogue, run_records, RecordDriverCause, TranscriptCache,
 };
 use crate::read_only_sync::application::CacheError;
-use nessa_sdk::application::agent_execution::sessions::CommittedViewState;
+use nessa_agent_engine::agent_execution::sessions::CommittedViewState;
 use nessa_sync::replication::application::{
     Access, RecordSource, ReplicaStore, ScopeAuthorizer, SourceError, StoreError, SyncError,
 };

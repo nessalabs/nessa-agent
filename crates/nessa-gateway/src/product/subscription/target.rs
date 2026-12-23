@@ -1257,6 +1257,12 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
 mod tests {
     use super::*;
     use crate::product::event_sequence::EventSequence;
+    use nessa_sdk::application::agent_execution::sessions::committed_changes::{
+        CommittedChangeRegistration, CommittedChangeSignal,
+    };
+
+    struct Registered;
+    impl CommittedChangeRegistration for Registered {}
 
     #[test]
     fn two_boards_with_one_project_filter_are_two_subscriptions() {
@@ -1509,15 +1515,11 @@ mod tests {
         };
         struct Unregistered;
         impl CatalogueWatchRegistration for Unregistered {}
-        let directory = tempfile::tempdir().unwrap();
-        let changes = nessa_sdk::infrastructure::session_storage::RecordStorage::new(
-            directory.path().join("records.sqlite"),
-        )
-        .unwrap();
+        let changes = Arc::new(CommittedChangeSignal::default());
         let signal = Arc::new(CatalogueChangeSignal::default());
         let (live, receiver) = watch::channel(0u64);
         let mut sources = Sources {
-            records: Some(changes.watch_any_committed().unwrap()),
+            records: Some(CommittedChangeWatch::new(changes, Box::new(Registered))),
             catalogue_owners: Vec::new(),
             catalogue: vec![CatalogueChangeWatch::new(
                 signal.clone(),
@@ -1546,18 +1548,13 @@ mod tests {
         assert!(drained.shared, "a peer-cache notice is said");
         assert!(!drained.catalogue);
         assert!(waits(&mut sources).await);
-        drop(changes);
     }
 
     /// Row S19 at the source level.
     #[tokio::test]
     async fn a_closed_source_ends_the_subscription() {
-        let directory = tempfile::tempdir().unwrap();
-        let changes = nessa_sdk::infrastructure::session_storage::RecordStorage::new(
-            directory.path().join("records.sqlite"),
-        )
-        .unwrap();
-        let records = changes.watch_any_committed().unwrap();
+        let changes = Arc::new(CommittedChangeSignal::default());
+        let records = CommittedChangeWatch::new(changes.clone(), Box::new(Registered));
         let mut sources = Sources {
             catalogue_owners: Vec::new(),
             records: Some(records),
@@ -1565,7 +1562,7 @@ mod tests {
             live: None,
             shared_chats: None,
         };
-        drop(changes);
+        changes.close();
         assert!(matches!(sources.changed().await, Wake::Closed));
     }
 }
