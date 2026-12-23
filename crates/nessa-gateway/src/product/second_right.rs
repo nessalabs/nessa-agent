@@ -47,7 +47,14 @@ pub(super) async fn admit(
             | ProductMethod::OrgAttestSession
             | ProductMethod::ShareOffer
             | ProductMethod::ShareOfferRevoke
-            | ProductMethod::ShareOffers,
+            | ProductMethod::ShareOffers
+            | ProductMethod::OrgLink
+            | ProductMethod::OrgUnlink
+            | ProductMethod::OrgLinkStatus
+            | ProductMethod::OrgGatewayProof
+            | ProductMethod::GuestKey
+            | ProductMethod::GuestDial
+            | ProductMethod::GuestHangUp,
         ) => admit_grant(state, session, "owner.surface").await,
         _ => Ok(()),
     }

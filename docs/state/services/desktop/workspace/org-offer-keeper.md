@@ -20,7 +20,7 @@ sources:
   - src/desktop/org-link/ui/mac-organization.tsx
   - src/desktop/org-link/ui/org-link-context.tsx
   - src/desktop/shares/adapters/shares-gateway.ts
-  - crates/nessa-gateway/src/product/org_link.rs
+  - crates/nessa-gateway-people/src/linking/link.rs
   - crates/nessa-gateway-people/src/attest/offers.rs
   - crates/nessa-gateway/src/product/socket.rs
 diagramLinks: {}
