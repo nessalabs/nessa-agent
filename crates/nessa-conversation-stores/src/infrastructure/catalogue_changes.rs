@@ -1,10 +1,4 @@
 //! Producer-owned registrations; publication never waits for a reader.
-//!
-//! Interest is indexed by owner, so a commit wakes only that owner's
-//! registrations, however many are open, and a registration leaves in
-//! constant time. There is no gateway-wide count:
-//! each registration belongs to a live list subscription, which its socket's
-//! own published limit already bounds.
 
 #![deny(missing_docs)]
 

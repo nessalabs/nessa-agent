@@ -1782,7 +1782,7 @@
       "permission": "sessions.read",
       "right": null
     },
-    "conversation.subscribeList": {
+    "conversation.followList": {
       "name": "sessions.followList",
       "area": "sessions",
       "client": "sessions.followList",
@@ -3807,10 +3807,6 @@
       "name": "sessions.viewChanged",
       "area": "sessions"
     },
-    "conversation.listed": {
-      "name": "sessions.listChanged",
-      "area": "sessions"
-    },
     "conversation.events": {
       "name": "sessions.changed",
       "area": "sessions"
@@ -3876,7 +3872,6 @@
   "moving": {
     "conversation.unsubscribe": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "conversation.view": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
-    "conversation.listed": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "conversation.events": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "conversation.subscriptionEnded": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "artifact.changed": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
@@ -4161,7 +4156,7 @@
       "conversation.subscribeEvents",
       "conversation.list",
       "conversation.observe",
-      "conversation.subscribeList",
+      "conversation.followList",
       "conversation.unsubscribe",
       "grants.follow"
     ],
@@ -4570,11 +4565,15 @@
     "ConversationSubscriptionId": "SessionFollowId",
     "ConversationViewCursor": "SessionViewCursor",
     "ConversationSubscribeParams": "SessionsFollowViewParams",
-    "ConversationSubscribeListParams": "SessionsFollowListParams",
+    "ConversationFollowListParams": "SessionsFollowListParams",
+    "ConversationRow": "SessionRow",
+    "ConversationLive": "SessionLive",
+    "ConversationsLive": "SessionsLive",
+    "ConversationsShared": "SessionsShared",
+    "ConversationListFollowed": "SessionsListFollowed",
     "ConversationSubscribeResult": "SessionFollowResult",
     "ConversationUnsubscribeParams": "SessionsUnfollowParams",
     "ConversationViewed": "SessionViewed",
-    "ConversationListed": "SessionListed",
     "ConversationSubscriptionEndReason": "FollowEndReason",
     "ConversationSubscriptionEnded": "FollowEnded",
     "ConversationSubscriptionErrorCode": "SessionFollowErrorCode",
@@ -5630,8 +5629,17 @@
       "subscriptionId": "followId",
       "cursor": "place"
     },
-    "ConversationListed": {
-      "subscriptionId": "followId",
+    "ConversationRow": {
+      "conversationId": "sessionId",
+      "channelId": "projectId"
+    },
+    "ConversationLive": {
+      "conversationId": "sessionId"
+    },
+    "ConversationsLive": {
+      "conversations": "sessions"
+    },
+    "ConversationsShared": {
       "conversations": "sessions"
     },
     "ConversationSubscriptionEnded": {

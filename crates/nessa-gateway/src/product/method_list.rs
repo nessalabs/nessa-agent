@@ -179,7 +179,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "remote.credential",
     "grants.follow",
     "conversation.subscribe",
-    "conversation.subscribeList",
+    "conversation.followList",
     "conversation.unsubscribe",
     "conversation.share",
     "conversation.unshare",
@@ -646,7 +646,7 @@ pub enum ProductMethod {
     RemoteCredential,
     GrantsFollow,
     ConversationSubscribe,
-    ConversationSubscribeList,
+    ConversationFollowList,
     ConversationUnsubscribe,
     ConversationShare,
     ConversationUnshare,
@@ -1110,7 +1110,7 @@ impl ProductMethod {
         ProductMethod::RemoteCredential,
         ProductMethod::GrantsFollow,
         ProductMethod::ConversationSubscribe,
-        ProductMethod::ConversationSubscribeList,
+        ProductMethod::ConversationFollowList,
         ProductMethod::ConversationUnsubscribe,
         ProductMethod::ConversationShare,
         ProductMethod::ConversationUnshare,
@@ -1576,7 +1576,7 @@ impl ProductMethod {
             "remote.credential" => Some(ProductMethod::RemoteCredential),
             "grants.follow" => Some(ProductMethod::GrantsFollow),
             "conversation.subscribe" => Some(ProductMethod::ConversationSubscribe),
-            "conversation.subscribeList" => Some(ProductMethod::ConversationSubscribeList),
+            "conversation.followList" => Some(ProductMethod::ConversationFollowList),
             "conversation.unsubscribe" => Some(ProductMethod::ConversationUnsubscribe),
             "conversation.share" => Some(ProductMethod::ConversationShare),
             "conversation.unshare" => Some(ProductMethod::ConversationUnshare),
@@ -2050,7 +2050,7 @@ impl ProductMethod {
             ProductMethod::RemoteCredential => "remote.credential",
             ProductMethod::GrantsFollow => "grants.follow",
             ProductMethod::ConversationSubscribe => "conversation.subscribe",
-            ProductMethod::ConversationSubscribeList => "conversation.subscribeList",
+            ProductMethod::ConversationFollowList => "conversation.followList",
             ProductMethod::ConversationUnsubscribe => "conversation.unsubscribe",
             ProductMethod::ConversationShare => "conversation.share",
             ProductMethod::ConversationUnshare => "conversation.unshare",
@@ -2515,7 +2515,7 @@ impl ProductMethod {
             ProductMethod::RemoteCredential => Some("machines.manage"),
             ProductMethod::GrantsFollow => Some("sharing.read"),
             ProductMethod::ConversationSubscribe => Some("sessions.read"),
-            ProductMethod::ConversationSubscribeList => Some("sessions.read"),
+            ProductMethod::ConversationFollowList => Some("sessions.read"),
             ProductMethod::ConversationUnsubscribe => Some("sessions.read"),
             ProductMethod::ConversationShare => Some("sharing.manage"),
             ProductMethod::ConversationUnshare => Some("sharing.manage"),
@@ -3162,7 +3162,7 @@ impl ProductMethod {
             ProductMethod::RemoteCredential => None,
             ProductMethod::GrantsFollow => None,
             ProductMethod::ConversationSubscribe => None,
-            ProductMethod::ConversationSubscribeList => None,
+            ProductMethod::ConversationFollowList => None,
             ProductMethod::ConversationUnsubscribe => None,
             ProductMethod::ConversationShare => None,
             ProductMethod::ConversationUnshare => None,
@@ -3861,7 +3861,7 @@ impl ProductMethod {
             ProductMethod::RemoteCredential => false,
             ProductMethod::GrantsFollow => false,
             ProductMethod::ConversationSubscribe => true,
-            ProductMethod::ConversationSubscribeList => false,
+            ProductMethod::ConversationFollowList => false,
             ProductMethod::ConversationUnsubscribe => true,
             ProductMethod::ConversationShare => false,
             ProductMethod::ConversationUnshare => false,
@@ -4326,7 +4326,7 @@ impl ProductMethod {
             ProductMethod::RemoteCredential => true,
             ProductMethod::GrantsFollow => false,
             ProductMethod::ConversationSubscribe => false,
-            ProductMethod::ConversationSubscribeList => false,
+            ProductMethod::ConversationFollowList => false,
             ProductMethod::ConversationUnsubscribe => false,
             ProductMethod::ConversationShare => true,
             ProductMethod::ConversationUnshare => true,
@@ -4791,7 +4791,7 @@ impl ProductMethod {
             ProductMethod::RemoteCredential => ProductLane::Requests,
             ProductMethod::GrantsFollow => ProductLane::Requests,
             ProductMethod::ConversationSubscribe => ProductLane::Requests,
-            ProductMethod::ConversationSubscribeList => ProductLane::Requests,
+            ProductMethod::ConversationFollowList => ProductLane::Requests,
             ProductMethod::ConversationUnsubscribe => ProductLane::Requests,
             ProductMethod::ConversationShare => ProductLane::Requests,
             ProductMethod::ConversationUnshare => ProductLane::Requests,
@@ -5173,9 +5173,6 @@ impl ProductMethod {
             }
             ProductMethod::ConversationSubscribe => {
                 within::<nessa_contract_sessions::methods::ConversationSubscribe>()
-            }
-            ProductMethod::ConversationSubscribeList => {
-                within::<nessa_contract_sessions::methods::ConversationSubscribeList>()
             }
             ProductMethod::ConversationSubscribeEvents => {
                 within::<nessa_contract_sessions::methods::ConversationSubscribeEvents>()
@@ -5813,8 +5810,8 @@ impl ProductMethod {
             ProductMethod::ConversationSubscribe => {
                 decodes::<nessa_contract_sessions::methods::ConversationSubscribe>(params)
             }
-            ProductMethod::ConversationSubscribeList => {
-                decodes::<nessa_contract_sessions::methods::ConversationSubscribeList>(params)
+            ProductMethod::ConversationFollowList => {
+                decodes::<nessa_contract_sessions::methods::ConversationFollowList>(params)
             }
             ProductMethod::ConversationUnsubscribe => {
                 decodes::<nessa_contract_sessions::methods::ConversationUnsubscribe>(params)

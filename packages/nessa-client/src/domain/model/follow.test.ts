@@ -231,11 +231,13 @@ function receive(world: World, wire: NonNullable<World["wire"]>): World {
     return { ...world, follow: ended(follow, follow.open, ending) }
   }
   const next = received(follow, follow.open, wire)
+  const { waiting } = next.follow
+  const nothingNew = !waiting || (!waiting.start && !waiting.last)
   return {
     ...world,
     heard: world.heard || !wire.more,
-    missed: world.missed && (wire.more === true || next.follow.waiting !== undefined),
-    complete: world.complete || (!wire.more && next.follow.waiting === undefined),
+    missed: world.missed && (wire.more === true || !nothingNew),
+    complete: world.complete || (!wire.more && nothingNew),
     follow: next.follow,
     ...(next.stop ? { served: undefined } : {}),
   }
@@ -264,7 +266,8 @@ const invariantsFor = (step: Step) => [
     check: (world: World) =>
       world.threw ||
       WORKS.some((action) => step(world, action) !== undefined) ||
-      JSON.stringify(world.shown) === JSON.stringify(world.rows),
+      (JSON.stringify(world.shown) === JSON.stringify(world.rows) &&
+        !world.follow.halfway),
   },
   {
     name: "never opens offline, forgets a refusal or drops what waits",
@@ -408,7 +411,7 @@ describe("places", () => {
     const cut = connected(lost(receiving(following("a"), { ...wholeOf(1), more: true })))
     expect(opensAfter(cut)).toBe("1")
     const whole = receiving(open(cut), placed(2))
-    expect(take(whole)?.taken).toEqual({ start: true, changes: [1, 2] })
+    expect(take(whole)?.taken).toEqual({ start: true, changes: [1, 2], more: false })
   })
 
   it("asks for a new start when a cut start has no place", () => {
@@ -426,13 +429,40 @@ describe("places", () => {
     expect(take(receiving(following(), part))?.taken).toEqual({
       start: true,
       changes: [1],
+      more: true,
     })
     const later = receiving(following("a"), part)
     expect(take(later)).toBeUndefined()
     expect(take(receiving(later, placed(2)))?.taken).toEqual({
       start: true,
       changes: [1, 2],
+      more: false,
     })
+  })
+})
+
+describe("[FOLLOW-007|test|says-more] what one read tells", () => {
+  const step = (follow: Numbers) => take(follow)?.taken
+
+  it("says with each step whether more of the same read is coming", () => {
+    const half = receiving(following("a"), { ...placed(1), more: true })
+    expect(step(half)).toEqual({ start: false, changes: [1], more: true })
+    const rest = receiving(taking(half), placed(2))
+    expect(step(rest)).toEqual({ start: false, changes: [2], more: false })
+    expect(step(receiving(half, placed(2)))).toEqual({
+      start: false,
+      changes: [1, 2],
+      more: false,
+    })
+  })
+
+  it("tells the end also when the last part changes nothing, and after a cut", () => {
+    const half = taking(receiving(following("a"), { ...placed(1), more: true }))
+    const end = { start: false, changes: [], more: false }
+    expect(step(receiving(half, { place: "2" }))).toEqual(end)
+    const again = open(connected(lost(half)))
+    expect(step(receiving(again, {}))).toEqual(end)
+    expect(step(receiving(taking(receiving(again, {})), {}))).toBeUndefined()
   })
 })
 
@@ -457,7 +487,9 @@ describe("the state it tells", () => {
     const last = receiving(first, placed(2))
     expect(told(last)).toBe("opening")
     expect(told(taking(last))).toBe("live")
-    expect(told(receiving(first, { place: "2" }))).toBe("live")
+    const empty = receiving(first, { place: "2" })
+    expect(told(empty)).toBe("live")
+    expect(told(taking(empty))).toBe("live")
   })
 
   it("replaces what waits with a later start", () => {
@@ -465,6 +497,7 @@ describe("the state it tells", () => {
     expect(take(receiving(changed, wholeOf(3)))?.taken).toEqual({
       start: true,
       changes: [3],
+      more: false,
     })
   })
 
@@ -473,7 +506,7 @@ describe("the state it tells", () => {
     let follow = receiving(following("a"), { whole: true, more: true })
     for (const change of numbers) follow = receiving(follow, { change, more: true })
     const last = receiving(follow, { place: "b" })
-    expect(take(last)?.taken).toEqual({ start: true, changes: numbers })
+    expect(take(last)?.taken).toEqual({ start: true, changes: numbers, more: false })
   })
 
   it("holds back a later start after a first start that ended empty", () => {
@@ -509,7 +542,7 @@ describe("the state it tells", () => {
     const shown = taking(receiving(following(), picture))
     const newer = receiving(shown, { change: 2, whole: true })
     expect(told(newer)).toBe("live")
-    expect(take(newer)?.taken).toEqual({ start: true, changes: [2] })
+    expect(take(newer)?.taken).toEqual({ start: true, changes: [2], more: false })
     expect(told(receiving(shown, wholeOf(2)))).toBe("catching up")
     expect(told(receiving(shown, { ...picture, more: true }))).toBe("catching up")
   })

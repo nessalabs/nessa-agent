@@ -19,7 +19,7 @@
   "attachment.write": "One piece of an upload's bytes for a surface that cannot reach PUT /attachments. The action is attachment.begin; the bytes are not a JSON call.",
   "grants.follow": "Follows this receiver's grants by a stream of events after the answer. One call would drop the stream.",
   "conversation.subscribe": "Follows one conversation by a stream of events after the acknowledgement. One call would drop the stream.",
-  "conversation.subscribeList": "Follows the conversation list by a stream of events after the acknowledgement. One call would drop the stream.",
+  "conversation.followList": "Follows the conversation list by a stream of events after the answer. One call would drop the stream.",
   "conversation.subscribeEvents": "Follows one conversation's events by a stream after the acknowledgement. One call would drop the stream.",
   "agents.follow": "Follows the agent catalog by a stream of events after the answer. One call would drop the stream.",
   "follows.stop": "Stops a follow of the same connection. One call has none to stop.",

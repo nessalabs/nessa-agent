@@ -177,8 +177,7 @@ import { probes as usageReconcile } from "./probes/usage-reconcile.mjs"
 import { probes as cellRouting } from "./probes/cell-routing.mjs"
 import { probes as tenancyRow } from "./probes/tenancy-row.mjs"
 import { probes as deploymentHost } from "./probes/deployment-host.mjs"
-import { probes as listFeed } from "./probes/list-feed.mjs"
-import { probes as listFirstRows } from "./probes/list-first-rows.mjs"
+import { probes as followList } from "./probes/follow-list.mjs"
 import { probes as saveTakeover } from "./probes/save-takeover.mjs"
 import { probes as enterpriseOrgSet } from "./probes/org-set.mjs"
 import { probes as enterpriseView } from "./probes/view.mjs"
@@ -382,8 +381,7 @@ const probes = [
   ...cellRouting,
   ...tenancyRow,
   ...deploymentHost,
-  ...listFeed,
-  ...listFirstRows,
+  ...followList,
   ...saveTakeover,
   ...personNames,
   ...membershipSources,

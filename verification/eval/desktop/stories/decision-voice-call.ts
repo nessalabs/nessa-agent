@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import type { WebSocketRoute } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { tellList } from "../pages/list-follow.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
 const CHAT_EASY = "33333333-4444-4555-8666-777777777771"
@@ -175,7 +176,7 @@ export default story(
         "server.health",
         "auth.session",
         "workspace.publish",
-        "conversation.subscribeList",
+        "conversation.followList",
         "conversation.unsubscribe",
         "conversation.read",
         "conversation.subscribe",
@@ -215,20 +216,10 @@ export default story(
         })
       },
       handle: (method, params, _socket, emitEvent) => {
-        if (method === "conversation.subscribeList") {
-          subscriptions += 1
-          const subscriptionId = String(subscriptions)
-          emitList = () =>
-            emitEvent("conversation.listed", {
-              subscriptionId,
-              replace: true,
-              conversations: listedRows(),
-              removed: [],
-              complete: true,
-              serverNowMs: now(),
-            })
+        if (method === "conversation.followList") {
+          emitList = () => tellList(emitEvent, params.followId, listedRows(), now())
           queueMicrotask(() => emitList?.())
-          return { ok: true, payload: { subscriptionId } }
+          return { ok: true, payload: {} }
         }
         if (method === "conversation.read") {
           const cid = String(params.conversationId ?? CHAT_EASY)

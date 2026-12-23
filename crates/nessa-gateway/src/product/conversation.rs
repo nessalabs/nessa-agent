@@ -34,9 +34,9 @@ use nessa_contract_desk::shapes::{
     ConversationSetUsageLimitAutoContinueParams, ConversationSetUsageLimitAutoContinueResult,
 };
 use nessa_contract_sessions::shapes::{
-    ConversationMessageDelivery, ConversationMessageParams, ConversationMessageReceipt,
-    ConversationMessageRetiredReason, ConversationMessageState, ConversationMessageStatusParams,
-    ConversationMessageStatusResult,
+    ConversationLive, ConversationMessageDelivery, ConversationMessageParams,
+    ConversationMessageReceipt, ConversationMessageRetiredReason, ConversationMessageState,
+    ConversationMessageStatusParams, ConversationMessageStatusResult, ConversationRow,
 };
 use nessa_contract_sessions::{
     limits::MAX_REVIEW_RANGE_BYTES,
@@ -558,8 +558,12 @@ async fn answer(
                         trace_conversation_observe(observed.as_ref().err());
                         observe_result(observed?)
                     };
-                    super::read_access::admit_index_rows(state, session, &observed.conversations)
-                        .await?;
+                    super::read_access::admit_index_rows(
+                        state,
+                        session,
+                        row_ids(&observed.conversations),
+                    )
+                    .await?;
                     if let Some(appended) = append_shared(
                         state,
                         session,
@@ -1271,8 +1275,6 @@ fn name_notes(
     }
 }
 
-/// The list `conversation.list` answers; a list subscription's frame is this
-/// same read. Its callers have asked `read_access::admit_list`.
 pub(super) async fn read_list(
     state: &ProductRouteState,
     service: &ConversationService,
@@ -1295,7 +1297,7 @@ pub(super) async fn read_list(
     trace_conversation_index(listed.as_ref().err());
     let (listed, head) = listed?;
     let mut listed = list_result(listed, state.view_clock.unix_milliseconds());
-    super::read_access::admit_index_rows(state, session, &listed.conversations).await?;
+    super::read_access::admit_index_rows(state, session, row_ids(&listed.conversations)).await?;
     if let Some(appended) = append_shared(
         state,
         session,
@@ -2080,6 +2082,36 @@ pub fn wire_summary(entry: nessa_session_view::view::ConversationListEntry) -> C
         ask: entry.ask.map(told_ask),
         questions: wire_questions(entry.questions),
     }
+}
+
+fn row_ids(rows: &[ConversationSummary]) -> impl Iterator<Item = &str> {
+    rows.iter().map(|row| row.conversation_id.as_str())
+}
+
+pub(super) fn wire_row(entry: nessa_session_view::view::ConversationListEntry) -> ConversationRow {
+    ConversationRow {
+        conversation_id: entry.conversation_id,
+        title: entry.title,
+        preview: entry.preview,
+        created_at_ms: entry.created_at_ms,
+        updated_at_ms: entry.updated_at_ms,
+        archived: entry.archived,
+        channel_id: entry.channel_id,
+        ask: entry.ask.map(told_ask),
+    }
+}
+
+pub(super) fn wire_live(
+    entry: nessa_session_view::view::ConversationListEntry,
+) -> Option<ConversationLive> {
+    let live = ConversationLive {
+        conversation_id: entry.conversation_id,
+        running: entry.running,
+        running_since_ms: entry.running_since_ms,
+        plan: entry.plan.map(wire_plan),
+        questions: wire_questions(entry.questions),
+    };
+    (live.running || live.plan.is_some() || live.questions.is_some()).then_some(live)
 }
 
 /// The questions a row lists, on the wire only when there are some.

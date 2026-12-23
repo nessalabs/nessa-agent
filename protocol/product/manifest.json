@@ -1229,11 +1229,12 @@
       "lane": "requests",
       "result": "ConversationSubscribeResult"
     },
-    "conversation.subscribeList": {
-      "params": "ConversationSubscribeListParams",
+    "conversation.followList": {
+      "params": "ConversationFollowListParams",
       "grant": "sessions.read",
       "lane": "requests",
-      "result": "ConversationSubscribeResult"
+      "result": "EmptyResult",
+      "change": "ConversationListFollowed"
     },
     "conversation.unsubscribe": {
       "guest": true,
@@ -2999,7 +3000,6 @@
     "session.challenge": "SessionChallenge",
     "session.terminated": "SessionTermination",
     "conversation.view": "ConversationViewed",
-    "conversation.listed": "ConversationListed",
     "follows.changed": "FollowsChanged",
     "follows.ended": "FollowsEnded",
     "conversation.subscriptionEnded": "ConversationSubscriptionEnded",

@@ -165,7 +165,7 @@ test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names t
   assert.deepEqual(expected["boat.save"], [])
 })
 
-const UNLISTED_METHODS = 94
+const UNLISTED_METHODS = 93
 
 test("[CONTRACT-010|test|no-enum-is-lost] a method keeps the error type it has", () => {
   const unlisted = published.filter(({ error }) => error === "UnlistedCode").length
@@ -229,4 +229,15 @@ test("[CONTRACT-004|test|a-bad-declaration-is-refused] a shared refusal has a na
     [{ busy: { meaning: "a\nb" } }, /what it means/],
   ])
     assert.throws(() => sharedErrorEntries(declared), reason)
+})
+
+test("a part of the followed list holds as many chats as the list itself", () => {
+  const most = $defs.ConversationListResult.properties.conversations.maxItems
+  assert.ok(most > 0)
+  for (const [type, field] of [
+    ["ConversationsLive", "conversations"],
+    ["ConversationsShared", "conversations"],
+    ["ConversationListFollowed", "rows"],
+  ])
+    assert.equal($defs[type].properties[field].maxItems, most, `${type}.${field}`)
 })

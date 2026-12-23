@@ -621,7 +621,7 @@ ts += `export const nessaRelay = ${JSON.stringify(nessaRelay)} as const\n`
 // Subscription capacity and delivery deadline are product policy too: the
 // server reads these constants, and the desktop keeps within the same limit.
 const subscriptionLimits = schema["x-subscriptionLimits"]
-const subscriptionLimitNames = ["conversationTargets", "listTargets", "deliveryTimeoutMs"]
+const subscriptionLimitNames = ["conversationTargets", "deliveryTimeoutMs"]
 for (const name of subscriptionLimitNames) {
   if (
     !subscriptionLimits ||
@@ -635,9 +635,6 @@ if (Object.keys(subscriptionLimits).length !== subscriptionLimitNames.length)
   throw new Error("Invalid subscription limit: unknown policy key")
 rustPieces.limit(
   `pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = ${subscriptionLimits.conversationTargets};\n`,
-)
-rustPieces.limit(
-  `pub const MAX_CONNECTION_LIST_SUBSCRIPTIONS: usize = ${subscriptionLimits.listTargets};\n`,
 )
 rustPieces.limit(
   `pub const SUBSCRIPTION_DELIVERY_TIMEOUT_MS: u64 = ${subscriptionLimits.deliveryTimeoutMs};\n`,
@@ -1230,6 +1227,7 @@ for (const name of [
   "maxReviewRangeBytes",
   // The most reviews a view lists, the agent's and the apps' together.
   "maxListedReviews",
+  "maxListedConversations",
   // How much of a tool's name a view's review entry carries.
   "maxReviewEntryToolNameBytes",
   // How much of the agent's message a view's question entry carries.

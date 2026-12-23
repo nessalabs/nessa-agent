@@ -105,7 +105,8 @@ admission, not downstream application policies inside a successful handler.
 | ManifestThenArtifactRead | Request owner admits generated grant, then attachment reader calls `admit_conversation` before artifact effects |
 | PassiveRecord / PassiveCatalogue | Record/catalogue read facade constructs `AdmitPassiveRead`: generated passive grant, current identity/binding, metadata/grant and policy checks before source work |
 | ManifestThenShare(Share / Unshare / Shares) | Request owner admits generated grant, then `ChatGrantsArea` asks paired-share admission with the typed action before effects; transactional share checks remain in application/storage |
-| FollowConversation / FollowList / FollowAgents | Subscription owner calls `authorize_batch` before registration and before each batch; conversation follow retains pairing-grant substitution, list follow calls `admit_list`, and agents follow asks its manifest grant |
+| FollowConversation | Subscription owner calls `authorize_batch` before registration and before each batch; it retains pairing-grant substitution |
+| FollowList / FollowAgents | The follow engine asks before and after each read; the list's read calls `admit_list`, and agents follow asks its manifest grant |
 | UnsubscribeConversation / UnsubscribeAgents | Socket calls `admit_now` inline before connection-owned stop; conversation unsubscribe retains paired-follow grant substitution and token ownership |
 
 The other fields select a handler entry point, response lane and execution
@@ -226,7 +227,7 @@ as described above; unknown names are absent and retain Requests/Ordinary refusa
 | `cloud.boxes.remove` | `cloud_boxes` | Ordinary | Requests | Manifest |
 | `grants.follow` | `following` | Ordinary | ConnectionOwned | FollowGrants |
 | `conversation.subscribe` | `subscription` | Ordinary | ConnectionOwned | FollowConversation |
-| `conversation.subscribeList` | `subscription` | Ordinary | ConnectionOwned | FollowList |
+| `conversation.followList` | `following` | Ordinary | ConnectionOwned | FollowList |
 | `conversation.unsubscribe` | `subscription` | Ordinary | ConnectionOwned | UnsubscribeConversation |
 | `conversation.share` | `nessa_gateway_people::ChatGrantsArea` | Ordinary | Requests | ManifestThenShare(Share) |
 | `conversation.unshare` | `nessa_gateway_people::ChatGrantsArea` | Ordinary | Requests | ManifestThenShare(Unshare) |

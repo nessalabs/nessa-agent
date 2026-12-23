@@ -81,8 +81,8 @@
       "reason": "Follows one conversation by a stream of events after the acknowledgement. One call would drop the stream."
     },
     {
-      "method": "conversation.subscribeList",
-      "reason": "Follows the conversation list by a stream of events after the acknowledgement. One call would drop the stream."
+      "method": "conversation.followList",
+      "reason": "Follows the conversation list by a stream of events after the answer. One call would drop the stream."
     },
     {
       "method": "conversation.subscribeEvents",

@@ -1412,10 +1412,10 @@
       "repeat": "safe",
       "answeredWithin": "passiveRead"
     },
-    "conversation.subscribeList": {
+    "conversation.followList": {
       "changes": false,
       "repeat": "safe",
-      "answeredWithin": "passiveRead"
+      "errors": ["follow_limit_reached"]
     },
     "conversation.unsubscribe": {
       "changes": false,

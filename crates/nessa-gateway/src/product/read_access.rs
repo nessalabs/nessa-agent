@@ -226,7 +226,7 @@ pub(super) async fn admit_paired_read(
             | "conversation.subscribeEvents"
             | "conversation.list"
             | "conversation.observe"
-            | "conversation.subscribeList"
+            | "conversation.followList"
             | "conversation.unsubscribe"
             | "grants.follow"
     ) {
@@ -380,10 +380,10 @@ pub(super) async fn admit_command_target(
 /// A list/index is buffered as one response. Every actual returned candidate
 /// asks target policy; a failure refuses the whole batch without a cursor or
 /// partial metadata disclosure. Ordinary/legacy readers keep their admission.
-pub(super) async fn admit_index_rows(
+pub(super) async fn admit_index_rows<'a>(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
-    rows: &[nessa_product_values::shapes::ConversationSummary],
+    ids: impl IntoIterator<Item = &'a str>,
 ) -> Result<(), ConversationError> {
     let Some(phone) = super::owner_phone::current(state, session)
         .await
@@ -394,8 +394,8 @@ pub(super) async fn admit_index_rows(
     let Some((_, repository, _)) = state.reads.passive_read.as_ref() else {
         return Err(ConversationError::Metadata);
     };
-    for row in rows {
-        let id = conversation_id(&row.conversation_id)?;
+    for id in ids {
+        let id = conversation_id(id)?;
         let target = load_conversation(repository.as_ref(), &id)
             .await?
             .ok_or(ConversationError::Metadata)?;
@@ -465,7 +465,7 @@ const ADMITTED_BY_ITS_OWN_CHECK: [&str; 9] = [
     "conversation.subscribe",
     "conversation.subscribeEvents",
     "conversation.peek",
-    "conversation.subscribeList",
+    "conversation.followList",
     "conversation.unsubscribe",
 ];
 

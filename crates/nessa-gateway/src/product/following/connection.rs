@@ -4,6 +4,7 @@ use super::{
     artifact::OneArtifact,
     grants::Grants,
     issues::Issues,
+    list::ConversationList,
     outlet::{SocketWriter, WRITE_TIMEOUT},
 };
 use crate::product::{
@@ -18,6 +19,7 @@ use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_desk::shapes::FollowsStopParams;
 use nessa_contract_machines::shapes::AgentsFollowParams;
 use nessa_contract_people::shapes::GrantsFollowParams;
+use nessa_contract_sessions::shapes::ConversationFollowListParams;
 use nessa_contract_work::shapes::{ArtifactFollowParams, IssueFollowParams};
 use nessa_gateway_follows::{Followed, Follows, GatewayName, Limits, NotOpened, Opening};
 use nessa_product_values::{
@@ -60,6 +62,7 @@ impl ConnectionFollows {
             method,
             nessa_contract_machines::methods::names::AGENTS_FOLLOW
                 | nessa_contract_work::methods::names::ARTIFACT_FOLLOW
+                | nessa_contract_sessions::methods::names::CONVERSATION_FOLLOW_LIST
                 | nessa_contract_people::methods::names::GRANTS_FOLLOW
                 | nessa_contract_work::methods::names::ISSUE_FOLLOW
                 | nessa_contract_desk::methods::names::FOLLOWS_STOP
@@ -120,10 +123,19 @@ impl ConnectionFollows {
             );
             return self.open(follow.follow_id, None, source, access);
         }
+        if frame.method == nessa_contract_sessions::methods::names::CONVERSATION_FOLLOW_LIST {
+            none_is_null(frame, &["after", "archived"])?;
+            let follow: ConversationFollowListParams = params(frame)?;
+            let archived = follow.archived.unwrap_or(false);
+            let source = ConversationList::new(state, &follow.follow_id, archived);
+            let access = access(
+                nessa_contract_sessions::methods::names::CONVERSATION_FOLLOW_LIST,
+                Also::Nothing,
+            );
+            return self.open(follow.follow_id, follow.after, source, access);
+        }
         if frame.method == nessa_contract_people::methods::names::GRANTS_FOLLOW {
-            if frame.params.get("after").is_some_and(|sent| sent.is_null()) {
-                return Err(SharedRefusal::InvalidRequest.code());
-            }
+            none_is_null(frame, &["after"])?;
             let follow: GrantsFollowParams = params(frame)?;
             let access = access(
                 nessa_contract_people::methods::names::GRANTS_FOLLOW,
@@ -132,11 +144,7 @@ impl ConnectionFollows {
             return self.open(follow.follow_id, follow.after, Grants::new(state), access);
         }
         if frame.method == nessa_contract_work::methods::names::ISSUE_FOLLOW {
-            let options = ["projectId", "owner", "after", "closedSince"];
-            let is_null = |name: &&str| frame.params.get(*name).is_some_and(|sent| sent.is_null());
-            if options.iter().any(is_null) {
-                return Err(SharedRefusal::InvalidRequest.code());
-            }
+            none_is_null(frame, &["projectId", "owner", "after", "closedSince"])?;
             let follow: IssueFollowParams = params(frame)?;
             let source = Issues::new(state, session, &follow)
                 .ok_or_else(|| SharedRefusal::InvalidRequest.code())?;
@@ -183,4 +191,12 @@ impl ConnectionFollows {
 
 fn params<T: DeserializeOwned>(frame: &RequestFrame) -> Result<T, &'static str> {
     serde_json::from_value(frame.params.clone()).map_err(|_| SharedRefusal::InvalidRequest.code())
+}
+
+fn none_is_null(frame: &RequestFrame, options: &[&str]) -> Result<(), &'static str> {
+    let is_null = |name: &&str| frame.params.get(*name).is_some_and(|sent| sent.is_null());
+    if options.iter().any(is_null) {
+        return Err(SharedRefusal::InvalidRequest.code());
+    }
+    Ok(())
 }

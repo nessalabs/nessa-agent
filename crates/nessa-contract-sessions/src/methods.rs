@@ -52,7 +52,7 @@ pub mod names {
     pub const CONVERSATION_CATALOGUE_MANIFEST: &str = "conversation.catalogueManifest";
     pub const CONVERSATION_CATALOGUE_RESOLVE: &str = "conversation.catalogueResolve";
     pub const CONVERSATION_SUBSCRIBE: &str = "conversation.subscribe";
-    pub const CONVERSATION_SUBSCRIBE_LIST: &str = "conversation.subscribeList";
+    pub const CONVERSATION_FOLLOW_LIST: &str = "conversation.followList";
     pub const CONVERSATION_UNSUBSCRIBE: &str = "conversation.unsubscribe";
     pub const CONVERSATION_PERMISSION_RULES: &str = "conversation.permissionRules";
     pub const CONVERSATION_REVOKE_PERMISSION_RULE: &str = "conversation.revokePermissionRule";
@@ -137,7 +137,7 @@ pub mod names {
         CONVERSATION_CATALOGUE_MANIFEST,
         CONVERSATION_CATALOGUE_RESOLVE,
         CONVERSATION_SUBSCRIBE,
-        CONVERSATION_SUBSCRIBE_LIST,
+        CONVERSATION_FOLLOW_LIST,
         CONVERSATION_UNSUBSCRIBE,
         CONVERSATION_PERMISSION_RULES,
         CONVERSATION_REVOKE_PERMISSION_RULE,
@@ -636,6 +636,18 @@ impl ReadBack for ConversationSetApprovalModeError {
             "approval_mode_not_applied" => Some(Self::ApprovalModeNotApplied),
             "model_change_not_applied" => Some(Self::ModelChangeNotApplied),
             _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationFollowListError {
+    FollowLimitReached,
+}
+impl ErrorCode for ConversationFollowListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
         }
     }
 }
@@ -1693,16 +1705,16 @@ impl Method for ConversationSubscribe {
     type Answer = shapes::ConversationSubscribeResult;
     type Error = UnlistedCode;
 }
-pub struct ConversationSubscribeList;
-impl Method for ConversationSubscribeList {
-    const NAME: &'static str = names::CONVERSATION_SUBSCRIBE_LIST;
+pub struct ConversationFollowList;
+impl Method for ConversationFollowList {
+    const NAME: &'static str = names::CONVERSATION_FOLLOW_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sessions.read");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
-    type Params = shapes::ConversationSubscribeListParams;
-    type Answer = shapes::ConversationSubscribeResult;
-    type Error = UnlistedCode;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationFollowListParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = ConversationFollowListError;
 }
 pub struct ConversationUnsubscribe;
 impl Method for ConversationUnsubscribe {

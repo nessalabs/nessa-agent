@@ -30,7 +30,6 @@
   "x-recheckBudget": { "perWindow": 6, "windowMs": 60000, "remembered": 64 },
   "x-subscriptionLimits": {
     "conversationTargets": 8,
-    "listTargets": 2,
     "deliveryTimeoutMs": 10000
   },
   "x-followLimits": { "follows": 64, "readsAtOnce": 4, "askAgainMs": 60000 },
@@ -17652,17 +17651,24 @@
       "required": ["conversationId"],
       "description": "Follow one conversation's view: the reply comes after the first read, then a conversation.view frame whenever what the view shows changes, until conversation.subscriptionEnded or conversation.unsubscribe."
     },
-    "ConversationSubscribeListParams": {
+    "ConversationFollowListParams": {
       "type": "object",
       "additionalProperties": false,
+      "required": ["followId"],
       "properties": {
+        "followId": {
+          "$ref": "#/$defs/FollowId"
+        },
+        "after": {
+          "$ref": "#/$defs/FollowPlace",
+          "description": "The place of the last change taken. Without it, or when it no longer counts, the follow begins with a fresh start."
+        },
         "archived": {
           "type": "boolean",
           "description": "Follow only archived conversations when true; only unarchived ones when false or absent."
         }
       },
-      "required": [],
-      "description": "Follow the caller's conversation list: the reply comes after the first list, then a conversation.listed frame whenever the list changes."
+      "description": "Follow the caller's list of conversations. A fresh start has every row, last changed first; then each row that changes or leaves. What runs and what other gateways share is told beside the rows, whole on every open and again where it differs. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended."
     },
     "ConversationSubscribeResult": {
       "type": "object",
@@ -17680,7 +17686,7 @@
         "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" }
       },
       "required": ["subscriptionId"],
-      "description": "Stop one subscription of this connection: conversation.unsubscribe stops one made by conversation.subscribe or conversation.subscribeList and answers unknown_subscription for another kind's. A frame already being written may arrive before the reply; none arrives after it."
+      "description": "Stop one subscription of this connection: conversation.unsubscribe stops one made by conversation.subscribe and answers unknown_subscription for another kind's. A frame already being written may arrive before the reply; none arrives after it."
     },
     "ConversationViewed": {
       "type": "object",
@@ -17696,52 +17702,197 @@
       "required": ["subscriptionId", "cursor", "view"],
       "description": "The conversation's current view, read after a committed or live change. Replace what was held with it."
     },
-    "ConversationListed": {
+    "ConversationRow": {
       "type": "object",
       "additionalProperties": false,
+      "required": [
+        "conversationId",
+        "title",
+        "preview",
+        "createdAtMs",
+        "updatedAtMs",
+        "archived"
+      ],
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
-        "replace": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+        },
+        "title": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Name the gateway derived from the conversation's first message, or the one a person renamed it to, the same one its view carries; null when none is on record."
+        },
+        "preview": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "The last thing said in the conversation, as one line of plain text, or null when there is none on record."
+        },
+        "createdAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the conversation was created, in Unix milliseconds, as its creator requested it."
+        },
+        "updatedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When something was last said in the conversation, in Unix milliseconds; the creation time until then."
+        },
+        "archived": {
           "type": "boolean",
-          "description": "True on the first frame of a replay: drop every row held before applying this frame. A subscription replays when it opens, and again when the gateway can no longer say what changed: its store was reset, the caller's groups changed, or the caller is a paired device. False on every other frame."
+          "description": "Somebody archived the conversation and nothing has been said in it since."
         },
-        "conversations": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/ConversationSummary" },
-          "maxItems": 500,
-          "description": "Rows to put in place by conversationId: new ones, and ones whose summary, running turn, plan, ask or questions changed. After the replay only changed rows are sent."
+        "channelId": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^ch_[a-z2-7]{10}$",
+          "description": "The channel the conversation was created in, one channel.list returns. Absent for a conversation in the default channel."
         },
-        "removed": {
+        "ask": {
+          "$ref": "#/$defs/OwnerAsk",
+          "description": "The question an agent in the conversation asked its owner with ask_owner, waiting for an answer. A person's next message in the conversation is the answer and removes it; a later ask replaces it. Absent when nothing is asked."
+        }
+      },
+      "description": "One conversation of this gateway as a list keeps it: what it is called, the last thing said in it, and when. What runs in it is told beside the rows."
+    },
+    "ConversationLive": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["conversationId", "running"],
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "running": {
+          "type": "boolean",
+          "description": "The conversation is open on this gateway and an invocation is in progress."
+        },
+        "runningSinceMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the running turn started, in Unix milliseconds on the gateway's clock. Present exactly while `running` is true; read from the same scheduling edge. Move it onto the reader's clock with the list's `serverNowMs`."
+        },
+        "plan": {
+          "$ref": "#/$defs/ConversationPlanProgress",
+          "description": "How far the agent is through the plan it published for its newest turn. Absent until it publishes one for that turn, and while the conversation is not open on this gateway."
+        },
+        "questions": {
           "type": "array",
+          "maxItems": 16,
           "items": {
-            "type": "string",
-            "minLength": 36,
-            "maxLength": 36,
-            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            "$ref": "#/$defs/ConversationQuestionEntry"
           },
-          "maxItems": 1500,
-          "description": "Conversations to take out of the list: deleted, archived the other way, moved to an owner the caller does not reach, or no longer shared with the caller. An id not held is ignored."
+          "description": "The questions the conversation's live agent waits on its owner to answer, oldest first: the same entries its view lists. Read what each asks with conversation.questionReview. Absent or empty while the conversation is not open on this gateway, and for a reader who is not its owner."
+        }
+      },
+      "description": "What an open conversation of the list is doing."
+    },
+    "ConversationsLive": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["part", "of", "serverNowMs", "conversations"],
+      "properties": {
+        "part": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095,
+          "description": "Which part this is, from 0."
         },
-        "complete": {
-          "type": "boolean",
-          "description": "True on the last frame of a pass: once it is applied, the rows held are the caller's list under this filter, so a client shows the rows from here. False on the frames before it when a pass is too large for one frame."
+        "of": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096,
+          "description": "How many parts what is live come in now. Another number than before drops every part held."
         },
         "serverNowMs": {
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "description": "The gateway's clock when the frame was read, in Unix milliseconds. Pair it with when the frame arrived to move `runningSinceMs` onto the reader's clock."
+          "description": "The gateway's clock when this part was told, in Unix milliseconds. Pair it with when the frame arrived to move `runningSinceMs` onto the reader's clock."
+        },
+        "conversations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConversationLive"
+          },
+          "maxItems": 500
         }
       },
-      "required": [
-        "subscriptionId",
-        "replace",
-        "conversations",
-        "removed",
-        "complete",
-        "serverNowMs"
-      ],
-      "description": "A change to the caller's conversation list. A replay comes first, its first frame marked replace; after it, each frame carries only the rows that changed and the ids that left. Apply frames in order."
+      "description": "Every listed conversation that runs, has a plan for its newest turn or waits for an answer, in parts. One that no part names does none of these."
+    },
+    "ConversationsShared": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["part", "of", "complete", "conversations"],
+      "properties": {
+        "part": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095,
+          "description": "Which part this is, from 0."
+        },
+        "of": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096,
+          "description": "How many parts the shared conversations come in now. Another number than before drops every part held."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False while another gateway could not be read: keep what was held of the shared conversations and add these. The gateway looks again."
+        },
+        "conversations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConversationSummary"
+          },
+          "maxItems": 500
+        }
+      },
+      "description": "The conversations other gateways share with the caller, in parts. A row of this gateway goes before a shared one of the same id."
+    },
+    "ConversationListFollowed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConversationRow"
+          },
+          "maxItems": 500,
+          "description": "Rows to put in place by conversationId. Many in a fresh start, then one for each change."
+        },
+        "removed": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "A conversation to take out of the rows: deleted, archived the other way, moved to an owner the caller does not reach, or no longer the caller's to see. One not held is ignored."
+        },
+        "live": {
+          "$ref": "#/$defs/ConversationsLive"
+        },
+        "shared": {
+          "$ref": "#/$defs/ConversationsShared"
+        }
+      },
+      "description": "One change of the conversation list: rows, one that left, or a part of what is live or shared."
     },
     "ConversationSubscriptionEndReason": {
       "type": "string",
@@ -17766,7 +17917,7 @@
         },
         "lastDelivered": {
           "$ref": "#/$defs/ConversationViewCursor",
-          "description": "Where a view subscription resumes from: the cursor of the last view frame written or, when none was, the after it was opened with. Absent for a list, and for a view subscription opened without after that wrote no frame."
+          "description": "Where a view subscription resumes from: the cursor of the last view frame written or, when none was, the after it was opened with. Absent for a view subscription opened without after that wrote no frame."
         }
       },
       "required": ["subscriptionId", "reason"],

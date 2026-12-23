@@ -1593,7 +1593,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ConversationCatalogueManifest
         | ProductMethod::ConversationCatalogueResolve
         | ProductMethod::ConversationSubscribe
-        | ProductMethod::ConversationSubscribeList
         | ProductMethod::ConversationUnsubscribe
         | ProductMethod::ConversationSubscribeEvents
         | ProductMethod::ConversationReadEarlier
@@ -1856,6 +1855,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::AuthSession
         | ProductMethod::SessionRefresh
         | ProductMethod::AgentsFollow
+        | ProductMethod::ConversationFollowList
         | ProductMethod::FollowsStop
         | ProductMethod::GrantsFollow
         | ProductMethod::IssueFollow

@@ -96,7 +96,7 @@ pub use publishing::publish_file::{
     PublishFileError, PublishOver, PublishedFileAnswer, MAX_DOCUMENT_BYTES, PUBLISH_READ,
 };
 pub use reading::changes::{ChangesFailure, ConversationChanges};
-pub use reading::list_feed::{ChangePage, ListChange, ListChanges, ListScope, LiveRows};
+pub use reading::list_feed::{ChangePage, ListChange, ListChanges, ListScope};
 pub use reviewing::decision_helper::{
     DecisionScreenInput, DecisionScreenOutcome, HelperNotesEditInput, HelperProposeRuleInput,
     DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL, HELPER_NOTES_EDIT_TOOL,

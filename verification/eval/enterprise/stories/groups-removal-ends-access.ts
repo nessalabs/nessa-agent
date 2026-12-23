@@ -66,15 +66,18 @@ export default story(
       let latestIds: readonly string[] | undefined
       let viewEnded = false
       const following: { close(): Promise<void> }[] = []
+      const stop = new AbortController()
+      const { signal } = stop
+      const followList = async () => {
+        const { heldConversationList } = await import("@nessa/client/internal")
+        const held = heldConversationList()
+        for await (const step of carl.conversationList.follow({}, { signal })) {
+          held.take(step)
+          latestIds = held.rows().map((each) => each.conversationId)
+        }
+      }
       try {
-        following.push(
-          await carl.subscriptions.list({
-            list: (list) => {
-              latestIds = list.conversations.map((each) => each.conversationId)
-            },
-            ended: () => {},
-          }),
-        )
+        void followList()
         following.push(
           await carl.subscriptions.view(conversationId, {
             view: () => {},
@@ -130,6 +133,7 @@ export default story(
           "a person taken out of the group cannot send a message in its conversation",
         )
       } finally {
+        stop.abort()
         for (const sub of following) await sub.close().catch(() => {})
       }
     })

@@ -227,7 +227,9 @@ import type {
   ConversationDecisionsResult,
   ConversationDeleteParams,
   ConversationEarlier,
+  ConversationFollowListParams,
   ConversationForkParams,
+  ConversationListFollowed,
   ConversationListParams,
   ConversationListResult,
   ConversationMessageParams,
@@ -281,7 +283,6 @@ import type {
   ConversationStartFreshParams,
   ConversationStopParams,
   ConversationSubscribeEventsParams,
-  ConversationSubscribeListParams,
   ConversationSubscribeParams,
   ConversationSubscribeResult,
   ConversationSwitchAgentParams,
@@ -1850,9 +1851,11 @@ export interface ProductMethods {
     params: ConversationSubscribeParams
     result: ConversationSubscribeResult
   }
-  "conversation.subscribeList": {
-    params: ConversationSubscribeListParams
-    result: ConversationSubscribeResult
+  "conversation.followList": {
+    params: ConversationFollowListParams
+    result: EmptyResult
+    change: ConversationListFollowed
+    errors: "follow_limit_reached"
   }
   "conversation.unsubscribe": {
     params: ConversationUnsubscribeParams

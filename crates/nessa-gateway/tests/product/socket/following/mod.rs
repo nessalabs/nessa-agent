@@ -4,20 +4,22 @@ use nessa_contract_desk::shapes::FollowsEnded;
 mod agents;
 mod artifact;
 mod grants;
+pub(super) mod held_list;
 mod issues;
+mod list;
 
 impl Client {
     async fn follow_agents(&mut self, follow: &str) -> Value {
         self.ask("agents.follow", json!({"followId": follow})).await
     }
 
-    async fn ask(&mut self, method: &str, params: Value) -> Value {
+    pub(super) async fn ask(&mut self, method: &str, params: Value) -> Value {
         let request = Uuid::new_v4().to_string();
         self.send(&request, method, params);
         self.reply(&request).await.0
     }
 
-    async fn told(&mut self, follow: &str) -> Value {
+    pub(super) async fn told(&mut self, follow: &str) -> Value {
         loop {
             let message = self.next().await;
             if message["type"] == "event" && message["payload"]["followId"] == follow {
@@ -26,7 +28,7 @@ impl Client {
         }
     }
 
-    async fn nothing_told(&mut self, follow: &str) {
+    pub(super) async fn nothing_told(&mut self, follow: &str) {
         let until = Instant::now() + QUIET;
         while let Ok(Some(message)) = timeout_at(until, self.output.recv()).await {
             let Message::Text(text) = message else {

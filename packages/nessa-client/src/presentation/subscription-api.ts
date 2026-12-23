@@ -2,7 +2,6 @@ import type { RpcRequester } from "../ports/session-port.js"
 import type { ConnectionState } from "../application/managed-session.js"
 import { ProductEvent, ProductMethod, subscriptionLimits } from "../generated/product.js"
 import type {
-  ConversationListResult,
   ConversationSubscriptionEnded,
   ConversationView,
   ConversationViewCursor,
@@ -13,8 +12,6 @@ import { conversationIdPattern } from "../protocol/conversation-validate.js"
 import {
   endedFrame,
   framedSubscription,
-  listedFrame,
-  listFold,
   subscribeResult,
   validViewCursor,
   viewedFrame,
@@ -45,13 +42,6 @@ export type ViewFrame = { cursor: ConversationViewCursor; view: ConversationView
 export type ViewSubscriptionHandlers = {
   /** Replace what is held with this view. */
   view(frame: ViewFrame): void
-  /** Called once; nothing of the subscription follows. */
-  ended(end: SubscriptionEnd): void
-}
-
-export type ListSubscriptionHandlers = {
-  list(list: ConversationListResult): void
-  firstRows?(list: ConversationListResult): void
   /** Called once; nothing of the subscription follows. */
   ended(end: SubscriptionEnd): void
 }
@@ -89,11 +79,6 @@ export interface SubscriptionApi {
     handlers: ViewSubscriptionHandlers,
     options?: { after?: ConversationViewCursor; signal?: AbortSignal },
   ): Promise<Subscription>
-  /** Follow the caller's conversation list. */
-  list(
-    handlers: ListSubscriptionHandlers,
-    options?: { archived?: boolean; signal?: AbortSignal },
-  ): Promise<Subscription>
 }
 
 /** What the API needs of the managed session: requests, events, and its state. */
@@ -121,7 +106,6 @@ type Unclaimed = {
 /** Events whose frames are changes: each one is kept, in order. */
 export const orderedEvents: ReadonlySet<string> = new Set([
   ProductEvent.ConversationEvents,
-  ProductEvent.ConversationListed,
 ])
 
 export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
@@ -147,8 +131,7 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
   // identity, and all of them let go once no open is on its way.
   let opening = 0
   const unclaimed = new Map<string, Unclaimed>()
-  const maxUnclaimedIdentities =
-    subscriptionLimits.conversationTargets + subscriptionLimits.listTargets
+  const maxUnclaimedIdentities = subscriptionLimits.conversationTargets
   let unclaimedBatches = 0
   let openingFailure: SubscriptionEnd | undefined
   const failOpening = (reason: "lagging" | "invalid_frame") => {
@@ -245,9 +228,6 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
   )
   session.onEvent(ProductEvent.ConversationEvents, (payload) =>
     route(ProductEvent.ConversationEvents, payload),
-  )
-  session.onEvent(ProductEvent.ConversationListed, (payload) =>
-    route(ProductEvent.ConversationListed, payload),
   )
   const onEnded = (payload: unknown) => {
     let ended: ConversationSubscriptionEnded
@@ -371,30 +351,6 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
             check: (payload) => {
               const frame = viewedFrame(payload, conversationId)
               return () => handlers.view(frame)
-            },
-            ended: (end) => handlers.ended(end),
-          },
-          options.signal,
-        ),
-      )
-    },
-    list: (handlers, options = {}) => {
-      const archived = options.archived ?? false
-      const fold = listFold()
-      return gated(`list:${archived}`, options.signal, () =>
-        open(
-          ProductMethod.ConversationSubscribeList,
-          options.archived === undefined ? {} : { archived },
-          {
-            event: ProductEvent.ConversationListed,
-            stop: ProductMethod.ConversationUnsubscribe,
-            check: (payload) => {
-              const frame = listedFrame(payload, archived)
-              return () => {
-                const list = fold(frame)
-                if (list?.complete) handlers.list(list)
-                else if (list) handlers.firstRows?.(list)
-              }
             },
             ended: (end) => handlers.ended(end),
           },

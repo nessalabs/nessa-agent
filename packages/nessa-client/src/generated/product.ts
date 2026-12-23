@@ -6814,8 +6814,11 @@ export interface ConversationSubscribeParams {
   /** The cursor of the last view this client applied. No frame behind it in the same incarnation is sent; at least one frame at or past it is. */
   after?: ConversationViewCursor
 }
-/** Follow the caller's conversation list: the reply comes after the first list, then a conversation.listed frame whenever the list changes. */
-export interface ConversationSubscribeListParams {
+/** Follow the caller's list of conversations. A fresh start has every row, last changed first; then each row that changes or leaves. What runs and what other gateways share is told beside the rows, whole on every open and again where it differs. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface ConversationFollowListParams {
+  followId: FollowId
+  /** The place of the last change taken. Without it, or when it no longer counts, the follow begins with a fresh start. */
+  after?: FollowPlace
   /** Follow only archived conversations when true; only unarchived ones when false or absent. */
   archived?: boolean
 }
@@ -6823,7 +6826,7 @@ export interface ConversationSubscribeListParams {
 export interface ConversationSubscribeResult {
   subscriptionId: ConversationSubscriptionId
 }
-/** Stop one subscription of this connection: conversation.unsubscribe stops one made by conversation.subscribe or conversation.subscribeList and answers unknown_subscription for another kind's. A frame already being written may arrive before the reply; none arrives after it. */
+/** Stop one subscription of this connection: conversation.unsubscribe stops one made by conversation.subscribe and answers unknown_subscription for another kind's. A frame already being written may arrive before the reply; none arrives after it. */
 export interface ConversationUnsubscribeParams {
   subscriptionId: ConversationSubscriptionId
 }
@@ -6834,19 +6837,65 @@ export interface ConversationViewed {
   /** The same bounded replacement conversation.read returns. */
   view: ConversationView
 }
-/** A change to the caller's conversation list. A replay comes first, its first frame marked replace; after it, each frame carries only the rows that changed and the ids that left. Apply frames in order. */
-export interface ConversationListed {
-  subscriptionId: ConversationSubscriptionId
-  /** True on the first frame of a replay: drop every row held before applying this frame. A subscription replays when it opens, and again when the gateway can no longer say what changed: its store was reset, the caller's groups changed, or the caller is a paired device. False on every other frame. */
-  replace: boolean
-  /** Rows to put in place by conversationId: new ones, and ones whose summary, running turn, plan, ask or questions changed. After the replay only changed rows are sent. */
-  conversations: ConversationSummary[]
-  /** Conversations to take out of the list: deleted, archived the other way, moved to an owner the caller does not reach, or no longer shared with the caller. An id not held is ignored. */
-  removed: string[]
-  /** True on the last frame of a pass: once it is applied, the rows held are the caller's list under this filter, so a client shows the rows from here. False on the frames before it when a pass is too large for one frame. */
-  complete: boolean
-  /** The gateway's clock when the frame was read, in Unix milliseconds. Pair it with when the frame arrived to move `runningSinceMs` onto the reader's clock. */
+/** One conversation of this gateway as a list keeps it: what it is called, the last thing said in it, and when. What runs in it is told beside the rows. */
+export interface ConversationRow {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** Name the gateway derived from the conversation's first message, or the one a person renamed it to, the same one its view carries; null when none is on record. */
+  title: string | null
+  /** The last thing said in the conversation, as one line of plain text, or null when there is none on record. */
+  preview: string | null
+  /** When the conversation was created, in Unix milliseconds, as its creator requested it. */
+  createdAtMs: number
+  /** When something was last said in the conversation, in Unix milliseconds; the creation time until then. */
+  updatedAtMs: number
+  /** Somebody archived the conversation and nothing has been said in it since. */
+  archived: boolean
+  /** The channel the conversation was created in, one channel.list returns. Absent for a conversation in the default channel. */
+  channelId?: string
+  /** The question an agent in the conversation asked its owner with ask_owner, waiting for an answer. A person's next message in the conversation is the answer and removes it; a later ask replaces it. Absent when nothing is asked. */
+  ask?: OwnerAsk
+}
+/** What an open conversation of the list is doing. */
+export interface ConversationLive {
+  conversationId: string
+  /** The conversation is open on this gateway and an invocation is in progress. */
+  running: boolean
+  /** When the running turn started, in Unix milliseconds on the gateway's clock. Present exactly while `running` is true; read from the same scheduling edge. Move it onto the reader's clock with the list's `serverNowMs`. */
+  runningSinceMs?: number
+  /** How far the agent is through the plan it published for its newest turn. Absent until it publishes one for that turn, and while the conversation is not open on this gateway. */
+  plan?: ConversationPlanProgress
+  /** The questions the conversation's live agent waits on its owner to answer, oldest first: the same entries its view lists. Read what each asks with conversation.questionReview. Absent or empty while the conversation is not open on this gateway, and for a reader who is not its owner. */
+  questions?: ConversationQuestionEntry[]
+}
+/** Every listed conversation that runs, has a plan for its newest turn or waits for an answer, in parts. One that no part names does none of these. */
+export interface ConversationsLive {
+  /** Which part this is, from 0. */
+  part: number
+  /** How many parts what is live come in now. Another number than before drops every part held. */
+  of: number
+  /** The gateway's clock when this part was told, in Unix milliseconds. Pair it with when the frame arrived to move `runningSinceMs` onto the reader's clock. */
   serverNowMs: number
+  conversations: ConversationLive[]
+}
+/** The conversations other gateways share with the caller, in parts. A row of this gateway goes before a shared one of the same id. */
+export interface ConversationsShared {
+  /** Which part this is, from 0. */
+  part: number
+  /** How many parts the shared conversations come in now. Another number than before drops every part held. */
+  of: number
+  /** False while another gateway could not be read: keep what was held of the shared conversations and add these. The gateway looks again. */
+  complete: boolean
+  conversations: ConversationSummary[]
+}
+/** One change of the conversation list: rows, one that left, or a part of what is live or shared. */
+export interface ConversationListFollowed {
+  /** Rows to put in place by conversationId. Many in a fresh start, then one for each change. */
+  rows?: ConversationRow[]
+  /** A conversation to take out of the rows: deleted, archived the other way, moved to an owner the caller does not reach, or no longer the caller's to see. One not held is ignored. */
+  removed?: string
+  live?: ConversationsLive
+  shared?: ConversationsShared
 }
 /** Why a subscription ended. lagging: a frame waited longer than x-subscriptionLimits.deliveryTimeoutMs to be written; subscribe again from lastDelivered. refused: a read or its access check was refused, with code. source_closed: the change source closed; subscribe again. too_large: a frame would not fit the frame bound. */
 export const ConversationSubscriptionEndReason = {
@@ -6865,7 +6914,7 @@ export interface ConversationSubscriptionEnded {
   code?: string
   /** Last semantic event cursor written, or the supplied after cursor if no batch was written. A written cursor records socket delivery, not application processing. Resume from your application's own last-applied batch cursor. */
   lastEventCursor?: ConversationEventCursor
-  /** Where a view subscription resumes from: the cursor of the last view frame written or, when none was, the after it was opened with. Absent for a list, and for a view subscription opened without after that wrote no frame. */
+  /** Where a view subscription resumes from: the cursor of the last view frame written or, when none was, the after it was opened with. Absent for a view subscription opened without after that wrote no frame. */
   lastDelivered?: ConversationViewCursor
 }
 /** Follow what is shared with this paired gateway. A fresh start has each session shared with it now; then each grant that is given, changed or taken away. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
@@ -12869,7 +12918,6 @@ export const maxIssueCountsProjects = 1024 as const
 export const nessaRelay = "relay.nessalabs.ai:443" as const
 export const subscriptionLimits = {
   conversationTargets: 8,
-  listTargets: 2,
   deliveryTimeoutMs: 10000,
 } as const
 export const conversationSubscriptionIdPattern = "^[1-9][0-9]{0,19}$" as const
@@ -13357,7 +13405,7 @@ export const ProductMethod = {
   RemoteCredential: "remote.credential",
   GrantsFollow: "grants.follow",
   ConversationSubscribe: "conversation.subscribe",
-  ConversationSubscribeList: "conversation.subscribeList",
+  ConversationFollowList: "conversation.followList",
   ConversationUnsubscribe: "conversation.unsubscribe",
   ConversationShare: "conversation.share",
   ConversationUnshare: "conversation.unshare",
@@ -13644,7 +13692,6 @@ export const ProductEvent = {
   SessionChallenge: "session.challenge",
   SessionTerminated: "session.terminated",
   ConversationView: "conversation.view",
-  ConversationListed: "conversation.listed",
   FollowsChanged: "follows.changed",
   FollowsEnded: "follows.ended",
   ConversationSubscriptionEnded: "conversation.subscriptionEnded",
@@ -14053,7 +14100,7 @@ export const productReadyMethods = [
   "remote.credential",
   "grants.follow",
   "conversation.subscribe",
-  "conversation.subscribeList",
+  "conversation.followList",
   "conversation.unsubscribe",
   "conversation.share",
   "conversation.unshare",
@@ -14516,7 +14563,7 @@ export const productMethodGrants = {
   "remote.credential": "machines.manage",
   "grants.follow": "sharing.read",
   "conversation.subscribe": "sessions.read",
-  "conversation.subscribeList": "sessions.read",
+  "conversation.followList": "sessions.read",
   "conversation.unsubscribe": "sessions.read",
   "conversation.share": "sharing.manage",
   "conversation.unshare": "sharing.manage",
