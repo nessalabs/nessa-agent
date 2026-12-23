@@ -720,7 +720,9 @@ async fn assert_failed_seal_retires_github(
                 )),
             )),
             evidence.clone(),
-            Arc::new(crate::timer::manual::ManualTimer::default()), Arc::new(nessa_gateway_work::github::RunTasks))
+            Arc::new(crate::timer::manual::ManualTimer::default()),
+            Arc::new(nessa_gateway_work::github::RunTasks),
+        )
         .await,
     );
     let (state, _) = fixture(MembershipRole::Admin);
@@ -799,7 +801,7 @@ async fn assert_failed_seal_retires_github(
 #[tokio::test]
 async fn a_queued_disconnect_cannot_delete_a_sign_in_restored_by_a_new_unlock() {
     let _fixture_capacity = VAULT_FIXTURE_CAPACITY.lock().await;
-    use nessa_github_access::{GithubTokenStore};
+    use nessa_github_access::GithubTokenStore;
     use nessa_github::domain::{AccessToken, GithubAccount, GithubSignIn, GithubStatus};
     use nessa_vault::application::Caller;
     use nessa_vault::domain::{EntryName, Passphrase};
@@ -846,7 +848,9 @@ async fn a_queued_disconnect_cannot_delete_a_sign_in_restored_by_a_new_unlock() 
             )),
             store.clone(),
             Arc::new(GithubEvidence::default()),
-            Arc::new(crate::timer::manual::ManualTimer::default()), Arc::new(nessa_gateway_work::github::RunTasks))
+            Arc::new(crate::timer::manual::ManualTimer::default()),
+            Arc::new(nessa_gateway_work::github::RunTasks),
+        )
         .await,
     );
     let github = Arc::new(crate::product::GithubRoutes {
@@ -1026,7 +1030,9 @@ async fn an_in_flight_old_unlock_cannot_disable_live_events_or_disconnect_new_se
                 )),
             )),
             Arc::new(GithubEvidence::default()),
-            Arc::new(crate::timer::manual::ManualTimer::default()), Arc::new(nessa_gateway_work::github::RunTasks))
+            Arc::new(crate::timer::manual::ManualTimer::default()),
+            Arc::new(nessa_gateway_work::github::RunTasks),
+        )
         .await,
     );
     let github = Arc::new(crate::product::GithubRoutes {

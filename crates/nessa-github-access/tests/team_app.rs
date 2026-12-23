@@ -20,13 +20,8 @@ use nessa_mcp_authorization::application::team_credentials::{
 };
 use nessa_mcp_authorization::application::AuditFailure;
 
-struct RunTasks;
-
-impl nessa_github_access::Tasks for RunTasks {
-    fn spawn(&self, work: nessa_github_access::Work) -> tokio::task::AbortHandle {
-        nessa_telemetry::spawn(work).abort_handle()
-    }
-}
+mod support;
+use support::RunTasks;
 
 struct FakeJwt;
 
@@ -74,6 +69,7 @@ struct Api {
     converting: Option<Arc<Notify>>,
     app_of_installation: u64,
     converted: Mutex<Option<ConvertedApp>>,
+    converted_in: Mutex<Option<nessa_telemetry::RunId>>,
     jwts: Mutex<Vec<String>>,
     failing: bool,
     transit: Duration,
@@ -88,6 +84,7 @@ impl Api {
             converting: None,
             app_of_installation: 7,
             converted: Mutex::new(None),
+            converted_in: Mutex::default(),
             jwts: Mutex::new(Vec::new()),
             failing: false,
             transit: Duration::ZERO,
@@ -136,6 +133,7 @@ impl GithubAppApi for Api {
         if code != "good" {
             return Err(AppApiFailure::NotFound);
         }
+        *self.converted_in.lock().unwrap() = nessa_telemetry::Run::current().map(|run| run.id());
         if let Some(converting) = &self.converting {
             converting.notified().await;
         }
@@ -365,6 +363,7 @@ async fn spec_conn_009_unregistered_and_foreign_installations_are_refused() {
 #[derive(Default)]
 struct Audit {
     records: Mutex<Vec<TeamAuditRecord>>,
+    recorded_in: Mutex<Vec<Option<nessa_telemetry::RunId>>>,
     broken: std::sync::atomic::AtomicBool,
 }
 
@@ -375,6 +374,10 @@ impl TeamCredentialAudit for Audit {
             return Err(AuditFailure);
         }
         self.records.lock().unwrap().push(record.clone());
+        self.recorded_in
+            .lock()
+            .unwrap()
+            .push(nessa_telemetry::Run::current().map(|run| run.id()));
         Ok(())
     }
 }
@@ -842,4 +845,33 @@ async fn spec_conn_010_a_dropped_callback_still_keeps_the_conversion() {
             .map(|pending| pending.slug),
         Some("nessa-team".to_owned())
     );
+}
+
+#[tokio::test]
+async fn spec_workarea_012_a_registration_is_finished_in_the_run_that_asked() {
+    let api = Arc::new(Api::new(HOUR));
+    let audit = Arc::new(Audit::default());
+    let registrations = AppRegistrations::new(
+        site(),
+        api.clone(),
+        Arc::new(Registry::default()),
+        audit.clone(),
+        Arc::new(RunTasks),
+    );
+    let run = nessa_telemetry::Run::here();
+    run.carry(async {
+        let (nonce, binder, confirm) = pending_attempt(&registrations, &api).await;
+        registrations
+            .settle(&nonce, Some(&binder), &confirm, true)
+            .await
+            .unwrap();
+        pending_attempt(&registrations, &api).await;
+        registrations.begin(initiated(), None, 0).unwrap();
+    })
+    .await;
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(*api.converted_in.lock().unwrap(), Some(run.id()));
+    assert_eq!(*audit.recorded_in.lock().unwrap(), [Some(run.id()); 3]);
 }

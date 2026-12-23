@@ -34,7 +34,7 @@ owns which crate may name which.
 - **WORKAREA-011**: What connecting, keeping, using and ending a GitHub sign-in does, for a person and for a team's app, is decided in `nessa-github-access`. It reaches GitHub, the vault, the audit and the signing key only through ports.
   Required scenarios: the-border-check
 - **WORKAREA-012**: Work on a GitHub sign-in that outlives the request that asked for it (waiting for the person at GitHub, renewing a token, finishing a team app's registration) runs in the run of that request.
-  Required scenarios: the-spawner-keeps-its-run
+  Required scenarios: the-spawner-keeps-its-run, waiting, renewing, registering
 
 ## Plan
 
@@ -43,7 +43,7 @@ owns which crate may name which.
 | Use cases of plugins, and the ports `AppStore`, `AppsAudit`, `AppCredentialAuthority`, `AppConversations`, `AppProjects` | `nessa-installed-apps` | use cases |
 | The plugins' store and audit | `nessa-gateway-work` | adapters |
 | GitHub sign-in, the team's app and its tokens, and the ports `GithubTokenStore`, `GithubAccess`, `GithubAudit`, `GithubAppRegistry`, `AppJwtSigner`, `Tasks` | `nessa-github-access` | use cases |
-| The sign-in in the vault, its audit and the app's RSA signature | `nessa-gateway-work/src/github` | adapters |
+| The sign-in in the vault, its audit, the app's RSA signature and background work | `nessa-gateway-work/src/github` | adapters |
 | Handlers of `folder.*`, and their port `Library` | `nessa-gateway-work/src/folders` | adapters |
 | Putting them together | `nessa-server/src/composition/installed_apps.rs` and `work_area.rs` | composition |
 
@@ -89,7 +89,10 @@ What still sits in `nessa-gateway`, and why:
 - WORKAREA-011: `nessa-github-access` in `scripts/architecture/crate-layers.json`,
   checked by `node scripts/check-architecture.mjs`.
 - WORKAREA-012: `spec_workarea_012_sign_in_work_keeps_the_run_that_asked` in
-  `crates/nessa-gateway-work/tests/github.rs`.
+  `crates/nessa-gateway-work/tests/github.rs`. In `crates/nessa-github-access/tests`:
+  `spec_devrun_010_a_sign_in_is_saved_in_the_run_that_asked_for_it`,
+  `unauthorized_read_refreshes_once_persists_and_retries` and
+  `spec_workarea_012_a_registration_is_finished_in_the_run_that_asked`.
 - WORKAREA-002: `store_work_keeps_its_run_and_a_broken_one_is_lost` in
   `crates/nessa-gateway-work/src/installed_apps/store.rs` for the real store, and
   `crates/nessa-installed-apps/tests/store_work.rs`.

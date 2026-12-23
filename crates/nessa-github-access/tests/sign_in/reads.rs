@@ -369,8 +369,9 @@ async fn unauthorized_read_refreshes_once_persists_and_retries() {
         }));
     let connections = fixture.connections().await;
     let repo = GithubRepository::new("nessalabs", "nessa-agent").unwrap();
-    let value = connections
-        .read_repository(&repo, GithubReadKind::Issue(7), never_stopped())
+    let run = nessa_telemetry::Run::here();
+    let value = run
+        .carry(connections.read_repository(&repo, GithubReadKind::Issue(7), never_stopped()))
         .await
         .unwrap();
     assert_eq!(value, serde_json::json!({"number": 7}));
@@ -378,6 +379,7 @@ async fn unauthorized_read_refreshes_once_persists_and_retries() {
     let stored = fixture.store.held.lock().unwrap().clone().unwrap();
     assert_eq!(stored.token, token("ghu_fresh"));
     assert_eq!(stored.refresh_token, Some(token("ghr_fresh")));
+    assert_eq!(*fixture.store.saved_in.lock().unwrap(), Some(run.id()));
 }
 
 #[tokio::test]

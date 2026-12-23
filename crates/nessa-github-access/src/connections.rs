@@ -325,8 +325,7 @@ impl GithubConnections {
     /// Read one resource within the vault generation that admitted this call.
     /// The generation's change gate orders local reads before Disconnect.
     /// Cancellation drops the lock wait or HTTP future; a sent GET may already
-    /// have reached GitHub. See the read ordering table in `github-connect.md`
-    /// and `tests/github/reads.rs` plus `read_http.rs` for forced interleavings.
+    /// have reached GitHub.
     pub async fn read_repository(
         &self,
         repository: &GithubRepository,

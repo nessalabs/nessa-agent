@@ -83,9 +83,11 @@ the provider in. It does no I/O and names none of our crates.
 tests name it. `crates/nessa-keychain/` keeps one named secret in this computer's
 credential store, with a missing entry distinct from a failure of the store.
 `crates/nessa-github-access/` owns the person's sign-in in the gateway, the team's
-GitHub App with its installation tokens, and the ports of their store, vault access,
-audit and signer. `crates/nessa-gateway-work/src/github/` answers those ports with the
-vault, the audit's records and RSA. The gateway's own `github` module only passes these
+GitHub App with its installation tokens, and the ports they need.
+`crates/nessa-gateway-work/src/github/` answers the ports of the person's store, vault
+access and audit, of the app's signature and of background work. nessa-server answers
+the app's registry from its secrets, and the app's audit is nessa-mcp-authorization's.
+The gateway's own `github` module only passes these
 names on to `github_relay`. The provider names none of the gateway.
 
 ## Today
@@ -3171,7 +3173,7 @@ vocabulary: domain identities/order, application catch-up and ports, and
 infrastructure adapters for the existing `GithubConnections` token owner,
 HTTPS/WebSocket and encrypted SQLite. `application/catch_up.rs` obtains the
 existing zeroizing credential for each page request; `transport.rs` owns bounded
-success/refusal bodies and protocol-sized WebSocket frames/messages. `infrastructure/vault.rs` obtains the inbox key through the injected `VaultSecret` of `nessa-vault`; `github/infrastructure/token_vault.rs` uses a separate vault entry for sign-in. `nessa-keychain` holds this computer's vault key and is the legacy import adapter. `nessa-local-database::encryption` owns SQLCipher and the atomic plaintext upgrade. `application/live_events.rs` coordinates opt-in
+success/refusal bodies and protocol-sized WebSocket frames/messages. `infrastructure/vault.rs` obtains the inbox key through the injected `VaultSecret` of `nessa-vault`; `nessa-gateway-work/src/github/token_vault.rs` uses a separate vault entry for sign-in. `nessa-keychain` holds this computer's vault key and is the legacy import adapter. `nessa-local-database::encryption` owns SQLCipher and the atomic plaintext upgrade. `application/live_events.rs` coordinates opt-in
 and `infrastructure/selection.rs` commits selection changes and cleanup evidence.
 `product/github.rs` serializes enable/disable with sign-out;
 `settings/ui/github-row.tsx` presents that state. Composition
