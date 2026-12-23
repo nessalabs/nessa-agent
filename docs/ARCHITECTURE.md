@@ -1116,7 +1116,7 @@ configuration. The gateway holds the connection to each configured MCP server
 for each harness session (ADR 344): each provider open gets a stand-in in the
 place of each server configured then — `McpServers` owns that live set, which
 can be replaced while conversations run — (`nessa mcp-relay`,
-`crates/nessa-gateway/src/mcp_servers/`);
+`crates/nessa-conversation/src/mcp_servers/`);
 when a harness starts it, the SDK's `infrastructure::mcp::McpServers` opens a
 session of its own — the server process and the one connection to it — lists
 its tools with their MCP Apps `_meta.ui`, reads `ui://` resources, and

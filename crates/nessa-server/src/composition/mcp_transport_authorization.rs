@@ -4,10 +4,10 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_sdk::infrastructure::mcp::{Bearer, McpError, RemoteAuthorization};
+use nessa_sdk::application::agent_execution::mcp_servers::{Bearer, McpError, RemoteAuthorization};
 use uuid::Uuid;
 
-use crate::application::{AdmissionRefusal, AdmittedToken, AuthorizationOwner};
+use nessa_mcp_authorization::application::{AdmissionRefusal, AdmittedToken, AuthorizationOwner};
 
 /// The transport's view of [`AuthorizationOwner`].
 pub struct TransportAuthorization {

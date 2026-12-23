@@ -6,7 +6,7 @@ export {
   type GuestReachOptions,
 } from "./entrances/nessa-client.js"
 export type { ConnectedClient } from "./entrances/connected-client.js"
-export type { ClientGroups } from "./presentation/client-groups.js"
+export type { ClientGroups, PluginGroups } from "./presentation/client-groups.js"
 export {
   type GatewayClient,
   createSubscriptionGate,

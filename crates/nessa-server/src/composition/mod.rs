@@ -154,6 +154,8 @@ mod desktop;
 mod background_tools;
 #[cfg(unix)]
 mod mcp_servers;
+#[cfg(unix)]
+mod mcp_transport_authorization;
 
 mod provisioning;
 

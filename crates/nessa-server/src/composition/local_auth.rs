@@ -981,7 +981,7 @@ pub(super) async fn product_state(
             .seed_first_admin(SystemClock.unix_seconds())
             .await
             .map_err(setup_error)?;
-        product = product.with_hosted_sign_in(hosted.descriptor.clone(), hosted.people());
+        product = product.with_hosted_sign_in(hosted.descriptor.clone());
     }
     product = product.with_session_journal(session_journal.clone());
     if let Some(ledger) = ledger {
@@ -1606,7 +1606,8 @@ pub(super) async fn product_state(
             product = product.with_mcp_authorization(authorization);
         }
     }
-    if let Some(people) = super::areas::people(&product, group_resources) {
+    let roster = hosted.as_ref().map(super::identity::HostedSignIn::people);
+    if let Some(people) = super::areas::people(&product, group_resources, roster) {
         product = product.with_areas(people);
     }
     // The auth directory's parent is the stage namespace. Timings sit in its
@@ -1704,7 +1705,7 @@ fn issue_provider(
             scopes,
             mirrors,
             journal,
-            Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+            super::issues::provider_connections()?,
         )?
     } else {
         probe
@@ -1885,9 +1886,9 @@ pub(super) fn mcp_app_ports(
 ) -> McpAppPorts {
     let dropped = mcp.start_recorders(audit.clone());
     McpAppPorts {
-        apps: Arc::new(crate::mcp_servers::infrastructure::SessionApps(
+        apps: Arc::new(crate::mcp_servers::infrastructure::SessionApps(Arc::new(
             mcp.servers.clone(),
-        )),
+        ))),
         audit,
         tickets: mcp.resource_tickets.clone(),
         dropped,
@@ -2614,9 +2615,9 @@ async fn conversations(
     resolver.register_session_eraser(&mut erasers);
     // The view finds each MCP call's UI in its server's open sessions' lists.
     let tool_uis: Arc<dyn McpToolUis> = match &mcp {
-        Some(mcp) => Arc::new(crate::mcp_servers::infrastructure::ListedToolUis(
+        Some(mcp) => Arc::new(crate::mcp_servers::infrastructure::ListedToolUis(Arc::new(
             mcp.servers.clone(),
-        )),
+        ))),
         None => Arc::new(NoMcpToolUis),
     };
     let environment = match &local_team {

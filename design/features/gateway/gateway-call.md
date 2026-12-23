@@ -114,6 +114,9 @@ file in `crates/nessa-gateway/src/product` at a time.
    ports the handlers use, such as `GroupsArea`. An area never sees
    `ProductRouteState`. Something the gateway did after a change becomes a small
    port in the area's own words, such as `WhoReaches`.
+   When a method needs a second right that depends on what it names, such as
+   who may see who reaches an owner, the gate asks it: add the method to
+   `crates/nessa-gateway/src/product/second_right.rs`. A handler never asks Cedar.
 4. **Write a `Handle` for each method.** The params arrive read and the caller is
    already allowed, so a handler asks its ports and answers. It doesn't measure
    its answer, log a refusal or count a lane.
@@ -132,7 +135,7 @@ file in `crates/nessa-gateway/src/product` at a time.
 9. **Test it.** Test each handler against stand-ins in its own crate: what
    reaches the ports, every refusal and whether it happened. Keep the old tests
    that go through the gateway, without changing what they expect. Their state
-   needs the area set up, as `with_groups_area` in
+   needs the area set up, as `with_people_area` in
    `crates/nessa-gateway/tests/product/groups.rs` does. If an answer
    does change, say so under "What changes for a person".
 
@@ -144,16 +147,22 @@ no area sets up fails the test that composes a real server.
 
 - A handler that breaks used to close the whole connection without an answer.
   Now that one request is refused and the connection stays.
-- A group method that takes more than two minutes is now refused as unknown. It
+- A group, person or owner method that takes more than two minutes is now refused as unknown. It
   used to stay unanswered for as long as it ran.
 - A gateway without groups refuses a group method as `unknown_method` instead of
   `group_store_unavailable`.
-- A group list too large to send is refused as `response_too_large`. It used to
+- A list of groups, people or owners too large to send is refused as `response_too_large`. It used to
   close the connection.
 - Params sent as a list instead of an object are refused. They used to be read by
   position, which the contract never offered.
 - When it isn't known whether a group change was saved, open documents ask again
   who may read them. They used to ask only after a change that was known to be saved.
+- `person.*` and `owner.*`: params that can't be read are refused as
+  `invalid_request` first, also where the identity provider manages people. A
+  gateway without groups or people refuses `person.*` and `owner.*` as
+  `unknown_method`, after the checks of who may ask. When the user pool refuses the second half of a
+  change, the answer is `person_store_unavailable`, and it says that the change may
+  have happened. It used to be a code that promised nothing had changed.
 - Everything else answers as before, with the same codes.
 
 ## Adversarial review

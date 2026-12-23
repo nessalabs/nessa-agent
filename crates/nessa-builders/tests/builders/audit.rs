@@ -113,3 +113,28 @@ async fn what_changed_is_written_down() {
         })
     );
 }
+
+#[tokio::test]
+async fn spec_devrun_010_a_change_of_a_pages_builders_is_told_once_it_is_kept() {
+    let disk = tempfile::tempdir().unwrap();
+    let audit = DurableBuildersAudit::new(disk.path().join("audit"), Arc::new(|| 7));
+    let told = nessa_telemetry::testing::told_lines_in(async {
+        audit.record(&invited(Outcome::Requested)).await.unwrap();
+        let done = invited(Outcome::Done {
+            result: Some("member_1".into()),
+            taken: None,
+            left: None,
+        });
+        audit.record(&done).await.unwrap();
+        audit.record(&done).await.unwrap_err();
+    })
+    .await;
+    let of = "act=invite page=page_1 request=operation-1";
+    assert_eq!(
+        told,
+        [
+            format!("page_builders.change_requested {of}"),
+            format!("page_builders.changed {of}"),
+        ]
+    );
+}

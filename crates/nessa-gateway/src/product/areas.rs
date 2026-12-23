@@ -47,6 +47,16 @@ answered_by_areas! {
     GroupDelete
     GroupAddMember
     GroupRemoveMember
+    OwnerChoices
+    OwnerPeople
+    PersonRename
+    PersonMembership
+    PersonInvite
+    PersonInvites
+    PersonWithdrawInvite
+    PersonRemove
+    PersonRestore
+    PersonSetRole
 }
 
 pub(super) use answered_by_an_area;
@@ -142,6 +152,7 @@ impl Gate for SocketGate<'_> {
         let initiation = super::read_access::admit_request(self.state, &session, &asked)
             .await
             .map_err(refused)?;
+        super::second_right::admit(self.state, &session, method, params).map_err(refused)?;
         Ok(Allowed {
             admitted_as: admitted_as(&initiation).ok_or(refused("forbidden"))?,
             session,
