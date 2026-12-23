@@ -317,7 +317,7 @@ jobs:
         uses: ./.github/actions/fetch-base
       - run: node scripts/check-architecture.mjs
         if: ${{ !cancelled() }}
-      - name: Build and run the outside example as somebody else would
+      - name: Build and run the outside examples as somebody else would
         if: ${{ !cancelled() && needs.changes.outputs.sdk != 'false' }}
         run: node scripts/outside-example.mjs
       - name: Compile nessa-sdk with each adapter alone and with none

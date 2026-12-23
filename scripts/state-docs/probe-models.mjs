@@ -24,6 +24,7 @@ import { probes as projectTabsSplit } from "./probes/project-tabs-split.mjs"
 import { probes as turnProgress } from "./probes/turn-progress.mjs"
 import { probes as agentHandles } from "./probes/agent-handles.mjs"
 import { probes as agentStartAndDrop } from "./probes/agent-start-and-drop.mjs"
+import { probes as outsideServer } from "./probes/outside-server.mjs"
 import { probes as agentSend } from "./probes/agent-send.mjs"
 import { probes as turnEvents } from "./probes/turn-events.mjs"
 import { probes as turnStop } from "./probes/turn-stop.mjs"
@@ -230,6 +231,7 @@ const probes = [
   ...turnProgress,
   ...agentHandles,
   ...agentStartAndDrop,
+  ...outsideServer,
   ...agentSend,
   ...turnEvents,
   ...turnStop,
