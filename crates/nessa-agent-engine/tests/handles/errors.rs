@@ -601,9 +601,10 @@ fn spec_embed_023_a_stop_says_whether_it_may_have_reached_the_turn() {
         (StopFailure::Unsupported, Applied::No, "cannot stop"),
         (
             StopFailure::Asked(AgentError::Closed),
-            Applied::No,
-            "closing",
+            Applied::Unknown,
+            "may not",
         ),
+        (StopFailure::Closing, Applied::No, "closing"),
         (StopFailure::Asked(lost()), Applied::Unknown, "pipe"),
         (
             StopFailure::Removed(AgentError::Storage(io())),
@@ -634,7 +635,7 @@ fn spec_embed_024_a_change_of_the_queue_says_whether_it_was_made() {
             QueueError::Unrecorded(EvidenceFault::Store),
         ),
     ] {
-        let unknown = matches!(wanted, QueueError::Unrecorded(_));
+        let unknown = !matches!(wanted, QueueError::Invalid(_));
         let failure = queue_failure(&error);
         assert_eq!(failure, wanted);
         assert_eq!(failure.applied() == Applied::Unknown, unknown);

@@ -228,11 +228,14 @@ impl Turn {
     /// it go on. It answers before the turn has ended; [`Turn::result`] waits for
     /// that. It goes on when the caller stops waiting.
     ///
-    /// A turn that waited is recorded as stopped by who acts through the agent. A
-    /// later stop is recorded without a name.
+    /// The turn is recorded as stopped by who acts through the agent.
     ///
     /// # Errors
-    /// [`StopError::Ended`] when there is nothing left to stop.
+    /// [`StopError::Ended`] when there is nothing left to stop, and
+    /// [`StopError::Unsupported`] when this agent cannot stop one turn that runs.
+    /// [`StopError::Closed`] when a close or a failure ends the turn already. In the
+    /// other cases the stop may have worked: [`StopError::Undelivered`] when the agent
+    /// may not have been told, and [`StopError::Unrecorded`] when a record is missing.
     pub async fn stop(&self) -> Result<(), StopError> {
         let Some(engine) = self.engine.upgrade() else {
             return Err(StopError::Ended);
@@ -260,7 +263,8 @@ impl Turn {
                 Some(settled) => match settled.result {
                     Ok(outcome) => return Ok(outcome),
                     Err(AgentError::Closed)
-                        if ended_by(settled.record, SchedulingCause::Withdrawn) =>
+                        if ended_by(settled.record, SchedulingCause::Withdrawn)
+                            || ended_by(settled.record, SchedulingCause::TurnStopped) =>
                     {
                         return Ok(ExecutionOutcome::Cancelled)
                     }

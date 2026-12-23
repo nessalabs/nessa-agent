@@ -224,8 +224,25 @@ pub enum Release {
     Fails,
 }
 
+/// What the program does when it is asked to stop its turn.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Stopping {
+    /// It cannot stop one turn.
+    Cannot,
+    /// It agrees, and goes on.
+    Agrees,
+    /// It never answers.
+    Waits,
+    /// It says that it failed, and goes on.
+    Fails,
+}
+
 struct Session {
     capabilities: EffectiveCapabilities,
+    stopping: Mutex<Stopping>,
+    asked_to_stop: Notify,
+    preparing: Notify,
+    ready: watch::Sender<Release>,
     controller: Mutex<ExecutionController>,
     said: Mutex<Option<mpsc::UnboundedSender<ExecutionEvent>>>,
     waiting: Mutex<Option<oneshot::Sender<String>>>,
@@ -238,6 +255,10 @@ impl Asking {
         let id = ExecutionSessionId::new("asking").unwrap();
         Self(Arc::new(Session {
             capabilities: capabilities(),
+            stopping: Mutex::new(Stopping::Cannot),
+            asked_to_stop: Notify::new(),
+            preparing: Notify::new(),
+            ready: watch::Sender::new(Release::Works),
             controller: Mutex::new(ExecutionController::new(id)),
             said: Mutex::default(),
             waiting: Mutex::default(),
@@ -248,6 +269,26 @@ impl Asking {
 
     pub fn release(&self, release: Release) {
         self.0.release.send_replace(release);
+    }
+
+    pub fn stopping(self, stopping: Stopping) -> Self {
+        *self.0.stopping.lock().unwrap() = stopping;
+        self
+    }
+
+    /// Wait until the program was asked to stop its turn.
+    pub async fn asked_to_stop(&self) {
+        self.0.asked_to_stop.notified().await;
+    }
+
+    /// Say whether the program gets ready for its next turns.
+    pub fn ready(&self, ready: Release) {
+        self.0.ready.send_replace(ready);
+    }
+
+    /// Wait until the program gets ready for a turn.
+    pub async fn preparing(&self) {
+        self.0.preparing.notified().await;
     }
 
     /// Wait until the program is being released.
@@ -381,8 +422,32 @@ impl ProviderSessionBackend for Session {
         let controller = self.controller.lock().unwrap();
         controller.permission_authority_source().read()
     }
+    fn supports_turn_cancel(&self) -> bool {
+        *self.stopping.lock().unwrap() != Stopping::Cannot
+    }
+    fn cancel_turn(&self, _: ExecutionId) -> ProviderOperationFuture<'_, ()> {
+        Box::pin(async {
+            self.asked_to_stop.notify_one();
+            let stopping = *self.stopping.lock().unwrap();
+            match stopping {
+                Stopping::Agrees => Ok(()),
+                Stopping::Waits => std::future::pending().await,
+                Stopping::Cannot | Stopping::Fails => {
+                    Err(refused(AgentError::Transport("pipe".into())))
+                }
+            }
+        })
+    }
     fn prepare_invocation(&self) -> ProviderOperationFuture<'_, ()> {
-        Box::pin(async { Ok(()) })
+        Box::pin(async {
+            self.preparing.notify_one();
+            let mut ready = self.ready.subscribe();
+            let ready = ready.wait_for(|how| *how != Release::Waits).await;
+            if *ready.unwrap() == Release::Fails {
+                return Err(refused(AgentError::Transport("pipe".into())));
+            }
+            Ok(())
+        })
     }
     fn execute(
         &self,

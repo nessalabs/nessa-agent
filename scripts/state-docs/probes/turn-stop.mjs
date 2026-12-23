@@ -3,41 +3,75 @@ const document = "sdk-turn-stop"
 export const probes = [
   {
     document,
-    name: "Lose sight of a turn between the queue and the agent",
-    expectedRules: ["NotRunningMeansEnded"],
+    name: "Look only once, before the queue",
+    expectedRules: ["EndedMeansEnded"],
     mutate: (spec) =>
       spec.replace(
-        `  /\\ IF place = "Selected"\n     THEN marked' = TRUE`,
-        `  /\\ IF FALSE\n     THEN marked' = TRUE`,
+        `ELSE step' = "LookAgain" /\\ UNCHANGED <<place, how, answer>>`,
+        `ELSE Answer("Ended") /\\ UNCHANGED <<place, how>>`,
       ),
   },
   {
     document,
     name: "Give a stopped turn to the agent",
-    expectedRules: ["OkReachesTheTurn", "StoppedBeforeMeansNeverGiven"],
+    expectedRules: ["StoppedBeforeMeansNeverGiven"],
     mutate: (spec) =>
       spec.replace(
-        `place = "Selected" /\\ ~marked /\\ place'`,
+        `place = "Selected" /\\ mark = "None" /\\ place'`,
         `place = "Selected" /\\ place'`,
       ),
   },
   {
     document,
+    name: "Say a turn that a close cuts was stopped",
+    expectedRules: ["OkIsNeverOwed", "OkReachesTheTurn"],
+    mutate: (spec) =>
+      spec.replace(
+        `Answer("Closed") /\\ UNCHANGED <<mark, asked>>`,
+        `Answer("Ok") /\\ UNCHANGED <<mark, asked>>`,
+      ),
+  },
+  {
+    document,
+    name: "Let a close forget that the agent was asked",
+    expectedRules: ["OkIsNeverOwed"],
+    mutate: (spec) =>
+      spec.replace(`mark' = IF asked THEN "Stop" ELSE "Close"`, `mark' = "Close"`),
+  },
+  {
+    document,
     name: "Say the turn stops when the agent cannot stop one",
     expectedRules: ["OkReachesTheTurn", "StoppedBeforeMeansNeverGiven"],
-    mutate: (spec) => spec.replace(`IF can THEN "Ok" ELSE "Unsupported"`, `"Ok"`),
+    mutate: (spec) => spec.replace(`Answer("Unsupported")`, `Answer("Ok")`),
   },
   {
     document,
     name: "Ask an agent that cannot stop one turn",
-    expectedRules: ["UnsupportedTouchesNothing"],
-    mutate: (spec) => spec.replace(`/\\ asked' = can`, `/\\ asked' = TRUE`),
+    expectedRules: ["RefusedTouchesNothing"],
+    mutate: (spec) =>
+      spec.replace(
+        `Answer("Unsupported") /\\ UNCHANGED <<mark, asked>>`,
+        `Answer("Unsupported") /\\ asked' = TRUE /\\ UNCHANGED mark`,
+      ),
+  },
+  {
+    document,
+    name: "Say a turn is closing when a stop came first",
+    expectedRules: ["ClosedMeansClosing"],
+    mutate: (spec) =>
+      spec.replace(
+        `            mark' = "Stop" /\\ Answer("Ok") /\\ UNCHANGED asked`,
+        `            Answer("Closed") /\\ UNCHANGED <<mark, asked>>`,
+      ),
   },
   {
     document,
     name: "End a prepared turn as stopped when nobody stopped it",
     expectedRules: ["OnlyAStopStops"],
     mutate: (spec) =>
-      spec.replace(`place = "Selected" /\\ marked /\\ End`, `place = "Selected" /\\ End`),
+      spec.replace(
+        `place = "Selected" /\\ mark = "Stop" /\\ End`,
+        `place = "Selected" /\\ End`,
+      ),
   },
 ]

@@ -6,7 +6,7 @@ use super::{
         AttachmentAttemptFailure, AttachmentEvidenceTransition, AttachmentFailureSource,
     },
     audit_observation::AuditObserver,
-    lifecycle::{SessionLifecycle, Stopped, WorkPermit},
+    lifecycle::{SessionLifecycle, Stopped, TurnStop, WorkPermit},
     live_events::{LiveEvents, TurnFeed},
     scheduling::{ActiveInvocation, Scheduler},
 };
@@ -553,28 +553,30 @@ impl Agent {
         contain_caller_wake(waiter, self.cancel_active_turn(id)).await
     }
     async fn cancel_active_turn(&self, id: ExecutionId) -> ProviderOperationResult<()> {
-        if self.inner.lifecycle.cancel_preparing_turn(&id) {
-            return Ok(());
+        match self.inner.lifecycle.stop_turn(&id, None) {
+            TurnStop::Stopped => Ok(()),
+            TurnStop::Ask { session, permit } => self.ask_to_stop(&session, &permit, id).await,
+            TurnStop::Closing => Err(ProviderOperationFailure::new(
+                AgentError::Closed,
+                ProviderSessionState::CleanupRequired,
+            )),
+            TurnStop::Absent | TurnStop::Ended | TurnStop::Unsupported => {
+                Err(ProviderOperationFailure::new(
+                    AgentError::Unsupported("turn cancel".into()),
+                    ProviderSessionState::Usable,
+                ))
+            }
         }
-        if !self.turn_is_active(&id) || !self.supports_turn_cancel() {
-            return Err(ProviderOperationFailure::new(
-                AgentError::Unsupported("turn cancel".into()),
-                ProviderSessionState::Usable,
-            ));
-        }
-        let permit = self.inner.lifecycle.accept_control().map_err(|error| {
-            ProviderOperationFailure::new(error, ProviderSessionState::CleanupRequired)
-        })?;
-        let attached = self
-            .inner
-            .lifecycle
-            .attached_provider(&permit)
-            .map_err(|error| {
-                ProviderOperationFailure::new(error, ProviderSessionState::CleanupRequired)
-            })?;
+    }
+    pub(super) async fn ask_to_stop(
+        &self,
+        session: &ProviderSession,
+        permit: &WorkPermit,
+        id: ExecutionId,
+    ) -> ProviderOperationResult<()> {
         self.inner
             .lifecycle
-            .run_control_observed(&permit, attached.session.cancel_turn(id))
+            .run_control_observed(permit, session.cancel_turn(id))
             .await
     }
     /// Query a committed review against the exact live invocation's domain owner.
@@ -1846,19 +1848,18 @@ impl Agent {
         index: usize,
         saved_index: Option<usize>,
         work: &WorkPermit,
-        mut error: AgentError,
+        mut result: Result<ExecutionOutcome, AgentError>,
     ) -> Result<ExecutionOutcome, AgentError> {
         if let Err(storage) = self
             .record_undispatched_stop(index, saved_index, work)
             .await
         {
-            error = AgentError::StorageAfterExecution {
+            let failure = AgentError::StorageAfterExecution {
                 error: storage,
-                execution_result: Box::new(Err(error)),
-            }
-            .bounded();
+                execution_result: Box::new(result),
+            };
+            result = Err(failure.bounded());
         }
-        let result = Err(error);
         let result = match self.inner.manager.finish(index, result.clone()).await {
             Ok(()) => result,
             Err(error) => Err(AgentError::StorageAfterExecution {
@@ -1952,17 +1953,23 @@ impl Agent {
             Some(index) => index,
             None => self.inner.manager.begin(input.clone(), submitter).await?,
         };
+        let stopped = Ok(ExecutionOutcome::Cancelled);
+        if work.turn_stopped() {
+            return self
+                .settle_undispatched_invocation(index, saved_index, work, stopped)
+                .await;
+        }
         let attached = match self.inner.lifecycle.attached_provider(work) {
             Ok(attached) => attached,
             Err(error) => {
                 return self
-                    .settle_undispatched_invocation(index, saved_index, work, error)
+                    .settle_undispatched_invocation(index, saved_index, work, Err(error))
                     .await;
             }
         };
         if let Err(error) = attached.session.validate(&input) {
             return self
-                .settle_undispatched_invocation(index, saved_index, work, error)
+                .settle_undispatched_invocation(index, saved_index, work, Err(error))
                 .await;
         }
         // Drop the registry guard before hook code runs: a hook may register another.
@@ -1991,6 +1998,18 @@ impl Agent {
                 .map(|()| initiation),
             Err(error) => Err(AgentError::Storage(error)),
         };
+        if work.turn_stopped() {
+            let admitted = before_gate.is_ok();
+            let settled = self
+                .settle_undispatched_invocation(index, saved_index, work, stopped)
+                .await;
+            return if admitted {
+                self.settle_after_hooks(&hooks, &session_id, &input, index, settled)
+                    .await
+            } else {
+                settled
+            };
+        }
         let initiation = match before_gate {
             Ok(initiation) => initiation,
             Err(mut error) => {
@@ -2828,10 +2847,6 @@ impl Agent {
                 }
             }
         }
-    }
-
-    fn turn_is_active(&self, id: &ExecutionId) -> bool {
-        self.inner.lifecycle.active().as_ref() == Some(id)
     }
 
     async fn deliver_hook_refusal(

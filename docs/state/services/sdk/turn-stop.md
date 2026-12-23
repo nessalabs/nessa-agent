@@ -19,16 +19,18 @@ model:
   config: tla/services/sdk/TurnStop.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T20:10:54.726Z
+  date: 2026-12-23T20:40:49.943Z
   config: tla/services/sdk/TurnStop.cfg
-  modelDigest: a5ce87cb3a2fdcdfb3cfa6bb3387a68aaf775bf12dc0604a3cf177e42b1d1c5b
-  states: 63
+  modelDigest: 1c0f13d33e24f19817b33e10e899d8000bee8074d98c5dc59be3a4adcd107713
+  states: 185
   held:
     - TypeOK
     - OkReachesTheTurn
-    - NotRunningMeansEnded
+    - OkIsNeverOwed
+    - EndedMeansEnded
     - StoppedBeforeMeansNeverGiven
-    - UnsupportedTouchesNothing
+    - RefusedTouchesNothing
+    - ClosedMeansClosing
     - OnlyAStopStops
   broke: []
   unchecked: []
@@ -39,17 +41,18 @@ modelCheck:
 agent, or run. A caller cannot know which, and it can change while it asks. See the
 [agent API plan](../../../../design/features/agents/agent-api.md).
 
-nessa-conversation still asks each of these places by itself and tries again until one
-answers. It uses this call once it moves to the handles.
+nessa-conversation still asks each of these places by itself, in
+`sending/mutation.rs`, `sending/turn_outcomes.rs` and `sharing/shared_use.rs`. They use
+this call once they move to the handles.
 
 ## Who owns what
 
 | Fact | Owner |
 | --- | --- |
 | Whether the turn waits | the queue |
-| Whether the turn was selected, and a stop that reached it before the agent got it | the lifecycle |
+| Whether the turn was selected, runs or is being settled, and which stop reached it first | the lifecycle, in one look under its lock |
 | Whether the turn runs in the agent program | the agent program |
-| How the turn ended | the turn's settlement |
+| How the turn ended, and who stopped it | the turn's settlement, from the lifecycle's first stop |
 
 ## States and events
 
@@ -61,46 +64,53 @@ stateDiagram-v2
     Selected --> Marked: a stop reaches it
     Marked --> Ended: it is never given to the agent
     Selected --> Runs: the agent gets it
+    Selected --> Ended: getting ready fails
     Runs --> Asked: a stop asks the agent
-    Runs --> Ended: it finishes
-    Asked --> Ended: the agent stops, or the turn finished first
+    Runs --> Settling: it finishes
+    Asked --> Settling: the agent stops, or the turn finished first
+    Settling --> Ended: its ending is saved
 ```
 
-A close can end the turn in any of these states.
+A close can end the turn in any of these states. Whether the session still owes it then
+depends on what came first.
 
 ## What happens when two things meet
 
 | First | Then | What holds |
 | --- | --- | --- |
 | the turn waits | a stop, while the queue selects it | one of the two wins; the stop then finds it as selected |
-| the turn is selected | a stop, before it reaches the agent | the agent never gets it |
+| the turn is selected | a stop, before it reaches the agent | the agent never gets it, and hooks that did not run yet do not |
 | the agent gets the turn | a stop | the agent is asked, or the call says it cannot stop one turn |
 | the turn is just ending | a stop | the call says that it has ended |
 | a stop was asked | the turn finishes first | it ends as it finished |
+| a close cuts the turn | a stop | the call says that the agent is closing, and a close for a restart leaves the turn owed |
+| a stop reached the turn | a close | the turn ends as stopped, and is not owed |
 | a stop reached the turn | the turn fails before it sees that | what waits behind ends because of the failure, and is not recorded as stopped by a person |
+| another message is being saved | a stop of a turn that left the queue | the stop does not wait for the save |
 
-A stopped turn ends as cancelled, also one that only waited. The turns behind it go on.
+A stopped turn ends as cancelled, also one that only waited, and its record names who
+stopped it. The turns behind it go on.
 
 ## Bounded rule model
 
 [TurnStop.tla](../../tla/services/sdk/TurnStop.tla) follows one turn and one stop that
-asks the queue, the lifecycle and the agent in this order, with the turn free to move,
-finish or be closed between two questions.
+looks at the lifecycle, tries the queue and looks again. The turn is free to move, fail,
+finish or be closed between these steps.
 
 | Rule | What it says |
 | --- | --- |
-| `OkReachesTheTurn` | After ok the turn has ended, is marked, or its agent was asked. |
-| `NotRunningMeansEnded` | "Ended" is answered only for a turn that has ended. |
+| `OkReachesTheTurn` | After ok the turn is over, is marked, or its agent was asked. |
+| `OkIsNeverOwed` | After ok no close leaves the turn owed. |
+| `EndedMeansEnded` | "Ended" is answered only for a turn that is over. |
 | `StoppedBeforeMeansNeverGiven` | A turn that was stopped without asking the agent is never given to it. |
-| `UnsupportedTouchesNothing` | When the agent cannot stop one turn, nothing about the turn changes. |
+| `RefusedTouchesNothing` | When the agent is closing or cannot stop one turn, the stop changes nothing. |
+| `ClosedMeansClosing` | "Closed" is answered only when a close came first. |
 | `OnlyAStopStops` | No turn ends as stopped unless a stop was called. |
 
 The controls in `scripts/state-docs/probes/turn-stop.mjs` break each rule.
 
 ## What the model leaves out
 
-Whether an agent that was asked obeys, and when. The code asks for `Ended` also when the
-agent program has just finished with a turn that the engine still settles. Other turns are
-not in the model; tests cover them. Messages sent into a running turn are in
-[mid-turn input](mid-turn-input.md). A stop that reaches a selected or running turn is
-saved without who asked: the domain lets only a stop of a waiting turn name a caller.
+Whether an agent that was asked obeys, and when. Other turns are not in the model; tests
+cover them. Messages sent into a running turn are in [mid-turn input](mid-turn-input.md).
+A turn that a restart continued under another id is not found by its first id yet.

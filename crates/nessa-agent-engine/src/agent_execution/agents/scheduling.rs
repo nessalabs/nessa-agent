@@ -1323,14 +1323,10 @@ impl Agent {
             }
             Err(error) => Err(AgentError::Storage(error)),
         };
-        let cancellation = if !pending._work.execution_started()
+        let was_stopped = !pending._work.execution_started()
             || self.inner.manager.invocation_cancelled(pending.index).await
-            || matches!(&result, Err(AgentError::Closed))
-        {
-            pending._work.cancellation()
-        } else {
-            None
-        };
+            || matches!(&result, Err(AgentError::Closed));
+        let cancellation = pending._work.end_turn().filter(|_| was_stopped);
         // Preserve failure settlement even if dispatch never reached a provider.
         let finish_failure = self
             .inner
@@ -1385,17 +1381,13 @@ impl Agent {
             // Never blindly dispatch further work after a potentially
             // uncertain provider or storage failure. Preserve every cause.
             let mut scheduler = self.inner.scheduler.lock().await;
-            if let Err(error) = self
-                .cancel_pending(
-                    &mut scheduler,
-                    match cancellation.as_ref().map(|event| event.cause) {
-                        None | Some(SchedulingCause::TurnStopped) => SchedulingCause::RunnerStopped,
-                        Some(cause) => cause,
-                    },
-                    cancellation.as_ref().and_then(|event| event.actor.clone()),
-                )
-                .await
-            {
+            let (cause, actor) = match cancellation {
+                Some(stop) if stop.cause != SchedulingCause::TurnStopped => {
+                    (stop.cause, stop.actor)
+                }
+                _ => (SchedulingCause::RunnerStopped, None),
+            };
+            if let Err(error) = self.cancel_pending(&mut scheduler, cause, actor).await {
                 result = Err(match error {
                     AgentError::Storage(error) => AgentError::StorageAfterExecution {
                         error,

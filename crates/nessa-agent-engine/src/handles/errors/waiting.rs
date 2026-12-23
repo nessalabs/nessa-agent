@@ -15,6 +15,9 @@ pub enum StopError {
     /// It has ended, or is just ending. Its result says how.
     Ended,
     /// The agent is closing, or stopped after a failure, and the turn ends with it.
+    /// This stop changed nothing: after a
+    /// [`Close::ForRestart`](crate::handles::Close::ForRestart) the session still
+    /// owes the turn.
     Closed,
     /// The agent has it and cannot stop one turn. Closing the agent ends it.
     Unsupported,
@@ -52,18 +55,12 @@ impl fmt::Display for StopError {
 impl Error for StopError {}
 
 pub(in crate::handles) fn stop_failure(failure: StopFailure) -> StopError {
-    let error = match failure {
-        StopFailure::Ended => return StopError::Ended,
-        StopFailure::Unsupported => return StopError::Unsupported,
-        StopFailure::Removed(error) => return StopError::Unrecorded(missing(&error)),
-        StopFailure::Asked(error) => error,
-    };
-    match Failure::new(&error) {
-        Failure {
-            first: Fault::Closed | Fault::NotReady(_),
-            ..
-        } => StopError::Closed,
-        failure => StopError::Undelivered(failure.told()),
+    match failure {
+        StopFailure::Ended => StopError::Ended,
+        StopFailure::Closing => StopError::Closed,
+        StopFailure::Unsupported => StopError::Unsupported,
+        StopFailure::Removed(error) => StopError::Unrecorded(missing(&error)),
+        StopFailure::Asked(error) => StopError::Undelivered(Failure::new(&error).told()),
     }
 }
 
@@ -71,7 +68,8 @@ pub(in crate::handles) fn stop_failure(failure: StopFailure) -> StopError {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum QueueError {
-    /// The agent is closing or stopped, and what waited ends with it.
+    /// The agent closed or stopped, and what waited ends with it. The change may
+    /// have been made before.
     Closed,
     /// The turn runs, has ended, or never waited here.
     NotWaiting,
@@ -89,12 +87,8 @@ impl QueueError {
     /// Whether the queue may have changed.
     pub fn applied(&self) -> Applied {
         match self {
-            Self::Closed
-            | Self::NotWaiting
-            | Self::Changed
-            | Self::SteeredFirst
-            | Self::Invalid(_) => Applied::No,
-            Self::Unrecorded(_) => Applied::Unknown,
+            Self::NotWaiting | Self::Changed | Self::SteeredFirst | Self::Invalid(_) => Applied::No,
+            Self::Closed | Self::Unrecorded(_) => Applied::Unknown,
         }
     }
 }
