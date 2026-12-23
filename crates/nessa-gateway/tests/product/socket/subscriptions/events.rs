@@ -291,7 +291,7 @@ async fn event_read_reauthorizes_page_and_idle_before_publication() {
         CommittedEvent, CommittedEventCursor, CommittedEventPage, CommittedEventReader,
         EventFuture, EventRead, EventReadLimits, SessionChange,
     };
-    use nessa_sync::replication::domain::Id;
+    use nessa_sdk::application::agent_execution::sessions::StreamIncarnation;
 
     struct GatedReader {
         entered: Arc<AtomicBool>,
@@ -336,7 +336,7 @@ async fn event_read_reauthorizes_page_and_idle_before_publication() {
             };
             let cursor = CommittedEventCursor::new(
                 conversation_session(&fixture.id),
-                Id::new("source").unwrap(),
+                StreamIncarnation::new("source").unwrap(),
                 1,
                 if page { Some(1) } else { None },
             );
@@ -355,7 +355,7 @@ async fn event_read_reauthorizes_page_and_idle_before_publication() {
                         cursor.clone(),
                         CommittedEventCursor::new(
                             conversation_session(&fixture.id),
-                            Id::new("source").unwrap(),
+                            StreamIncarnation::new("source").unwrap(),
                             1,
                             None,
                         ),
