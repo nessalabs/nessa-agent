@@ -84,28 +84,30 @@ export const TENANT_GLOBALS = {
   "crates/nessa-conversation/src/domain/background_task/values.rs": {
     PATTERN: fixed("OnceLock<Regex>", "the background task id pattern, compiled in"),
   },
-  "crates/nessa-conversation/src/infrastructure/directory_policy/cedar/mod.rs": {
+  "crates/nessa-conversation-stores/src/infrastructure/directory_policy/cedar/mod.rs": {
     BASE: cache(
       "LazyLock<Result<DirectoryBundle, ()>>",
       "the directory policy and schema, compiled in, with the last validated rule set, handed back only for rules equal to the ones it was built from; deployments with different rules rebuild it in turn",
     ),
   },
-  "crates/nessa-conversation/src/infrastructure/browser_policy/cedar/evaluator.rs": {
-    SHIPPED: cache(
-      "LazyLock<Result<Arc<Bundle>, BrowserPolicyUnavailable>>",
-      "the browser policy bundle, compiled in, shared across deployments",
-    ),
-  },
-  "crates/nessa-conversation/src/infrastructure/permission_rules/cedar/evaluator.rs": {
-    SHIPPED: cache(
-      "LazyLock<Result<Arc<Loaded>, PermissionRuleUnavailable>>",
-      "the permission policy bundle, compiled in, with the last validated rule set, handed back only for rules equal to the ones it was built from; deployments with different rules rebuild it in turn",
-    ),
-  },
-  "crates/nessa-conversation/src/infrastructure/store/grant_database.rs": {
+  "crates/nessa-conversation-stores/src/infrastructure/browser_policy/cedar/evaluator.rs":
+    {
+      SHIPPED: cache(
+        "LazyLock<Result<Arc<Bundle>, BrowserPolicyUnavailable>>",
+        "the browser policy bundle, compiled in, shared across deployments",
+      ),
+    },
+  "crates/nessa-conversation-stores/src/infrastructure/permission_rules/cedar/evaluator.rs":
+    {
+      SHIPPED: cache(
+        "LazyLock<Result<Arc<Loaded>, PermissionRuleUnavailable>>",
+        "the permission policy bundle, compiled in, with the last validated rule set, handed back only for rules equal to the ones it was built from; deployments with different rules rebuild it in turn",
+      ),
+    },
+  "crates/nessa-conversation-stores/src/infrastructure/store/grant_database.rs": {
     UPGRADES: fixed("[Upgrade; 3]", "the grant file's upgrade steps, compiled in"),
   },
-  "crates/nessa-conversation/src/infrastructure/store/share_grants.rs": {
+  "crates/nessa-conversation-stores/src/infrastructure/store/share_grants.rs": {
     RELEASE_PAUSE: fixed(
       "std::cell::Cell<Option<Arc<std::sync::Barrier>>>",
       "built only with the test-support feature: per thread, where a test pauses a release",

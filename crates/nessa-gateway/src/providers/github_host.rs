@@ -3,6 +3,7 @@ use super::mcp::{Client, MirrorAudit, MirrorOutcome, MirrorRun};
 use super::slot_reads::{self, SlotJob};
 use super::writes::{self, ProviderWrite, WriteDecision, WriteJob, WriteOutcome, WriteRefusal};
 use super::{McpSource, CLEANUP_GRACE, CLEANUP_KILL, EXCHANGE_TIMEOUT, MCP_EXCHANGE_TIMEOUT};
+use crate::core::local_programs::{LocalPrograms, ProgramStart};
 use crate::github::application::{GithubConnections, GithubLease, Renewed};
 use futures_util::future::BoxFuture;
 use nessa_auth::domain::Owner;
@@ -64,13 +65,19 @@ impl GithubSignIns for GithubConnections {
 pub struct ServeGithub {
     executable: PathBuf,
     environment: Vec<(String, String)>,
+    programs: Arc<dyn LocalPrograms>,
 }
 
 impl ServeGithub {
-    pub fn new(executable: PathBuf, environment: Vec<(String, String)>) -> Option<Self> {
+    pub fn new(
+        executable: PathBuf,
+        environment: Vec<(String, String)>,
+        programs: Arc<dyn LocalPrograms>,
+    ) -> Option<Self> {
         executable.is_absolute().then_some(Self {
             executable,
             environment,
+            programs,
         })
     }
 }
@@ -92,13 +99,14 @@ impl ProviderProcesses for ServeGithub {
             (HANDED_ACCOUNT.to_owned(), account.id.to_string()),
             (HANDED_LOGIN.to_owned(), account.login.clone()),
         ]);
-        crate::core::infrastructure::process::start(
-            &self.executable,
-            &[OsString::from("issue-provider"), OsString::from("github")],
-            Path::new(data),
-            environment,
-        )
-        .map_err(|_| NotStarted::Failed)
+        self.programs
+            .start(ProgramStart {
+                executable: &self.executable,
+                arguments: &[OsString::from("issue-provider"), OsString::from("github")],
+                workspace: Path::new(data),
+                environment: &environment,
+            })
+            .map_err(|_| NotStarted::Failed)
     }
 }
 

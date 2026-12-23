@@ -46,7 +46,7 @@ pub use enablement_audit::DurableEnablementAudit;
 pub use launch_sources::{DurableLaunchSourceAudit, LaunchSourceError, LaunchSourcePreferences};
 pub use launched_credentials::LaunchedAgentCredentials;
 #[cfg(unix)]
-pub use launched_provider::{Launch, LaunchedProvider};
+pub use launched_provider::{current_credentials, Launch, LaunchedProvider};
 pub use local::{AgentLaunchFiles, LocalAgentProbe};
 pub use native_hooks::NativeHooksPreferences;
 #[cfg(unix)]
@@ -55,4 +55,4 @@ pub use vendors::{
     account_folder, account_settings, provider_credentials, runtime_notes, sign_in_provider,
     UserSettings,
 };
-pub use vendors::{own_sign_in, OwnSignIn};
+pub use vendors::{own_sign_in, OwnSignInStatus};

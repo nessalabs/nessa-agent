@@ -1,16 +1,6 @@
-//! How Kiro's own CLI reports being signed in, and where it keeps that login.
-//!
-//! `kiro-cli login` writes a login session into Kiro's own data folder, and
-//! `kiro-cli whoami --format json` answers whether one is there. Nessa asks
-//! the copy of Kiro it would launch, under that launch's environment as Kiro
-//! is asked about its login (`login_environment`), and never reads the
-//! session itself.
-//!
 //! The exit status alone is not the answer: `whoami` exits 1 both when nobody
 //! is signed in and when it fails. [`answer`] is the one table of what each
 //! reply means (design/features/agents/kiro-sign-in.md, KIROSI-001).
-use nessa_sdk::infrastructure::acp::vendors::kiro::sessions::login_environment;
-
 use crate::agents::application::ProbeFailure;
 use crate::agents::infrastructure::credentials;
 use crate::agents::infrastructure::local::AgentLaunchFiles;
@@ -59,7 +49,7 @@ pub(crate) fn sign_in(files: &AgentLaunchFiles) -> Result<bool, ProbeFailure> {
             agent: "kiro",
             program: &files.command,
             arguments: &SIGN_IN_QUERY,
-            environment: &login_environment(&files.environment),
+            environment: &files.environment,
         },
         answer,
     )

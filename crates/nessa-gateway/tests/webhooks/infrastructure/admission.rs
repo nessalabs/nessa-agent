@@ -6,7 +6,6 @@ use crate::conversation::{
         RequestShape, ShareGrantChange, ShareGrantTransition, ShareGrants, ShareTarget,
     },
     domain::{Conversation, ShareAccess},
-    infrastructure::{CedarConversationAccessPolicy, LocalConversationStore},
 };
 use crate::webhooks::application::{AdmissionFailure, AdmitDelivery};
 use nessa_auth::{
@@ -25,6 +24,9 @@ use nessa_auth::{
         ports::{AccessReader, Clock},
     },
     domain::{CredentialId, OrganizationId, PrincipalId, Resource, ResourceId},
+};
+use nessa_conversation_stores::infrastructure::{
+    CedarConversationAccessPolicy, LocalConversationStore,
 };
 use nessa_protocol::{
     agents::AgentId,

@@ -11,7 +11,7 @@ summary: "modelAccount.setKey and clearKey change two stores, the key row the
   retry never answers for a key that was not written."
 sources:
   - crates/nessa-conversation/src/application/model_accounts.rs
-  - crates/nessa-conversation/src/infrastructure/agent_profiles/mod.rs
+  - crates/nessa-conversation-stores/src/infrastructure/agent_profiles/mod.rs
   - crates/nessa-gateway/src/product/model_accounts.rs
   - crates/nessa-server/src/composition/stores/secrets.rs
   - docs/design/logical-gateway/enterprise-contracts.md

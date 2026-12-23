@@ -4,11 +4,11 @@ version.workspace = true
 edition.workspace = true
 rust-version = "1.89"
 publish = false
-description = "Product conversations: the conversation service, its domain, and the stores and environments it runs agents through"
+description = "Product conversations: the conversation service, its domain, and the ports nessa-conversation-stores answers"
 
 [features]
 contract-tests = []
-# Lets nessa-server's tests use the conversation fixtures these tests use.
+# The hooks other crates' tests call. The fixtures are nessa-conversation-stores'.
 test-support = [
     "nessa-artifacts/test-support",
     "nessa-attachments/test-support",
@@ -23,7 +23,6 @@ nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-attachments = { path = "../nessa-attachments" }
 nessa-changes = { path = "../nessa-changes" }
 nessa-deployment-core = { path = "../nessa-deployment-core" }
-nessa-sql = { path = "../nessa-sql" }
 nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-docs = { path = "../nessa-docs" }
 nessa-docs-core = { path = "../nessa-docs-core" }
@@ -31,7 +30,6 @@ nessa-auth = { path = "../nessa-auth" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-types = { path = "../nessa-types" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
-nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-projection = { path = "../nessa-projection" }
 nessa-projection-core = { path = "../nessa-projection-core" }
@@ -45,16 +43,7 @@ nessa-vault = { path = "../nessa-vault" }
 async-trait = "0.1"
 base64 = "0.22"
 jsonschema = { version = "0.60.2", default-features = false }
-# The tool, access, owner-phone and usage-limit policies' evaluators, the
-# same pinned build nessa-auth and nessa-backup embed.
-cedar-policy = { version = "=4.12.0", default-features = false }
-# A resolved Windows path without the `\\?\` prefix, so a channel's folder is
-# kept, shown and handed to an agent as the person knows it.
-dunce = "1"
 getrandom = "0.3"
-# Packing a project's folder to copy it into its twin on a box, and unpacking it there.
-flate2 = "1"
-tar = "0.4"
 futures-util = "0.3"
 minisign-verify = "0.2"
 # Keying each MCP server's configuration digest with a per-process secret.
@@ -66,7 +55,6 @@ reqwest = { version = "0.13", default-features = false, features = ["blocking", 
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
-memchr = "2"
 sha2 = "0.10"
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time", "signal", "io-util", "io-std", "process"] }
@@ -78,9 +66,14 @@ zeroize = "=1.9.0"
 [target.'cfg(unix)'.dependencies]
 workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "8c9968e07bf6b168fcdd3fedee890e09057821f0", features = ["agent37"] }
 libc = "0.2"
-shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 
 [dev-dependencies]
+nessa-sql = { path = "../nessa-sql" }
+nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
+cedar-policy = { version = "=4.12.0", default-features = false }
+dunce = "1"
+flate2 = "1"
+tar = "0.4"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 nessa-policy-table = { path = "../nessa-policy-table" }
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
@@ -90,6 +83,9 @@ nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
 tokio = { version = "1", features = ["test-util", "io-util"] }
 axum = { version = "0.8", features = ["ws"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 
 [lints]
 workspace = true
