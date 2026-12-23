@@ -254,3 +254,10 @@ export { pageBounds } from "../presentation/pages-api.js"
 export type { NessaCloudApi } from "../presentation/nessa-cloud-api.js"
 export type { NessaCloudHooksApi } from "../presentation/nessa-cloud-hooks-api.js"
 export { following } from "../application/following.js"
+export type {
+  PairingApproveResult,
+  PairingCreateParams,
+  PairingCreateResult,
+  PairingPendingResult,
+  ShareOffersResult,
+} from "../generated/product.js"

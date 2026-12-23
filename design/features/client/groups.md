@@ -79,6 +79,22 @@ Sources:
   Required scenarios: exactly-the-plugin-list, wrong-plugin-call
 - **GROUPS-007**: An answer that breaks its method's rule, or names a request id other than the one sent, never reaches the caller. A method's rule says which fields must agree with each other and which must be the ones asked for; a method without a rule is held to its schema and request id alone. The call ends as an answer that cannot be read, and it is reported once by method and what is wrong, never with what it held. A reader that turns an answer into bytes reads it through the same rule function, so the rule still has one owner.
   Required scenarios: answer-as-sent, fields-that-disagree, another-request, every-rule-shown, as-it-was-sent, class-and-groups-share
+- **GROUPS-008**: A test's client sends, checks, reads and refuses as the real one does. It takes no answer the contract does not allow, and says which call it was not told to answer. Only tests import it.
+  Required scenarios: as-the-real-one, answers-the-contract
+
+## How a screen uses the calls
+
+- A feature's adapter asks for the groups it uses and no more, such as
+  `Pick<ClientGroups, "sharing">`. Composition hands it `calls` of the connected
+  client (`callsOf` in `src/desktop/dependencies.ts`).
+- The adapter turns answers and refusals into the feature's own words, in
+  `model/**`. A view knows those words and no error class of the client. `src/desktop/shares/model/share-refusal.ts`
+  is the example.
+- Connection state and events stay on today's class until following moves.
+- A test of an adapter answers methods with `answeringClient` from
+  `@nessa/client/testing`.
+- A call made while the window connects again waits for the connection, up to its
+  time limit. Today's class refuses it at once.
 
 ## Plan
 
@@ -92,7 +108,8 @@ Sources:
 - [ ] `switch` The groups become `nessa.client` and the plugins move to them. The
   Experiments app is built in another repository against today's page client, so
   it is rebuilt in the same step.
-- [ ] `screens` (piece D) Our own screens move, and the class goes.
+- [ ] `screens` (piece D) Our own screens move, and the class goes. Moved:
+  shares, devices.
 
 ## Verification
 

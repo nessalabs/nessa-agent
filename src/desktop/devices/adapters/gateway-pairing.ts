@@ -9,15 +9,27 @@ import {
   NessaClient,
   NessaClientConfig,
   PairingEnrollee,
-  type PairingApi,
+  type ClientGroups,
+  type PairingApproveResult,
+  type PairingCreateParams,
+  type PairingCreateResult,
+  type PairingOwnerStatus,
+  type PairingPendingResult,
   type Stage,
 } from "@nessa/client/internal"
 
+export interface GatewayInvitations {
+  create(params: PairingCreateParams): Promise<PairingCreateResult>
+  pending(): Promise<PairingPendingResult>
+  status(invitationId: number[]): Promise<PairingOwnerStatus>
+  approve(invitationId: number[], deviceKey: number[]): Promise<PairingApproveResult>
+  cancel(invitationId: number[]): Promise<PairingOwnerStatus>
+}
+
+type PairingCalls = Pick<ClientGroups, "machines" | "connection">
+
 export interface PairingScope {
-  readonly pairing: Pick<
-    PairingApi,
-    "create" | "pending" | "status" | "approve" | "cancel"
-  >
+  readonly pairing: GatewayInvitations
   close(): void
 }
 
@@ -26,7 +38,7 @@ export interface GatewayPairing {
   open(token: string | undefined, signal: AbortSignal): Promise<PairingScope>
 }
 
-type Panel = Pick<NessaClient, "auth" | "pairing"> & { readonly sessionUrl?: string }
+type Panel = { readonly calls: PairingCalls; readonly sessionUrl?: string }
 
 /** Abandon this scope's wait without cancelling work owned by the shared panel.
  * A connection this scope owns is retired if it arrives after cancellation. */
@@ -73,9 +85,9 @@ export function gatewayPairing(options: {
     after: options.after,
     async open(token, signal) {
       let privileged: NessaClient | undefined
-      let pairing: PairingApi | undefined
+      let machines: PairingCalls["machines"] | undefined
       const close = () => {
-        pairing = undefined
+        machines = undefined
         signal.removeEventListener("abort", close)
         privileged?.close()
         privileged = undefined
@@ -88,11 +100,11 @@ export function gatewayPairing(options: {
         check()
         const panel = await inScope(options.connected(), signal)
         check()
-        pairing = panel.pairing
+        machines = panel.calls.machines
         if (token !== undefined) {
           const endpoint = panel.sessionUrl
           if (!endpoint) throw new Error("Gateway is reconnecting")
-          const expected = await inScope(panel.auth.session(), signal)
+          const expected = await inScope(panel.calls.connection.get(), signal)
           check()
           if (panel.sessionUrl !== endpoint)
             throw new Error("Gateway changed during sign-in; continue again")
@@ -119,7 +131,7 @@ export function gatewayPairing(options: {
           // returned. Retire that late result before exposing any command.
           privileged = client
           check()
-          const actual = await inScope(client.auth.session(), signal)
+          const actual = await inScope(client.calls.connection.get(), signal)
           check()
           if (
             actual.gatewayId !== expected.gatewayId ||
@@ -127,24 +139,28 @@ export function gatewayPairing(options: {
             actual.audienceId !== expected.audienceId
           )
             throw new Error("Owner sign-in reached a different gateway")
-          pairing = client.pairing
+          machines = client.calls.machines
         }
-        const run = async <T>(call: (api: PairingApi) => Promise<T>): Promise<T> => {
+        const run = async <T>(
+          call: (machines: PairingCalls["machines"]) => Promise<T>,
+        ): Promise<T> => {
           check()
-          const api = pairing
-          if (!api) throw new DOMException("Pairing closed", "AbortError")
-          return call(api)
+          if (!machines) throw new DOMException("Pairing closed", "AbortError")
+          return call(machines)
         }
         // No general client or credential reaches React. Do not automatically
         // replay a mutation: a lost answer is resolved with pending/status.
         return {
           close,
           pairing: {
-            create: (params) => run((api) => api.create(params)),
-            pending: () => run((api) => api.pending()),
-            status: (id) => run((api) => api.status(id)),
-            approve: (id, key) => run((api) => api.approve(id, key)),
-            cancel: (id) => run((api) => api.cancel(id)),
+            create: (params) => run((machines) => machines.createPairing(params)),
+            pending: () => run((machines) => machines.listPairings()),
+            status: (invitationId) =>
+              run((machines) => machines.getPairing({ invitationId })),
+            approve: (invitationId, deviceKey) =>
+              run((machines) => machines.approvePairing({ invitationId, deviceKey })),
+            cancel: (invitationId) =>
+              run((machines) => machines.cancelPairing({ invitationId })),
           },
         }
       } catch (error) {
