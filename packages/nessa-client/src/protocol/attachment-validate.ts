@@ -39,6 +39,9 @@ const mediaTypePattern = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]
 export function validDigest(value: unknown): value is string {
   return typeof value === "string" && digestPattern.test(value)
 }
+export function validUploadTicket(value: unknown): value is string {
+  return typeof value === "string" && ticketPattern.test(value)
+}
 export function validMediaType(value: unknown): value is string {
   return typeof value === "string" && value.length <= 127 && mediaTypePattern.test(value)
 }

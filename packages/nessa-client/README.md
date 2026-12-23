@@ -69,6 +69,11 @@ client.close()
   workspace may have to start first.
 - `client.connectionState`, `onConnectionStateChange`, `onClose` and `close` are
   about the connection.
+- `client.files` has what travels as bytes. `upload` sends a file with the ticket
+  that `sessions.beginAttachmentUpload` gave. `read` reads back a file a session or
+  an artifact holds. `readAppResource` fetches the page of an MCP app that
+  `sessions.getMcpAppResource` described. The last two hand over only bytes that
+  match the named size and SHA-256.
 - The parameters and answers still have the gateway's names of today, such as
   `conversationId`.
 

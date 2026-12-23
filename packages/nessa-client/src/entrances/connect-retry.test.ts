@@ -288,14 +288,20 @@ describe("product connection recovery", () => {
         bytes: new Blob(["payload"]),
       }),
     ).resolves.toEqual(stored)
-    expect(uploadRequest.mock.calls[0]?.[0]).toBe("http://127.0.0.1:9138/attachments")
+    await expect(
+      client.files.upload({ ticket, mimeType: "image/png", bytes: new Blob(["again"]) }),
+    ).resolves.toEqual(stored)
+    expect(uploadRequest.mock.calls.map(([target]) => target)).toEqual([
+      "http://127.0.0.1:9138/attachments",
+      "http://127.0.0.1:9138/attachments",
+    ])
     expect(uploadRequest.mock.calls[0]?.[1]).toMatchObject({
       headers: { "x-nessa-upload-ticket": ticket },
     })
     client.close()
   })
 
-  it("rejects a different gateway before restoring a pinned client's events or RPCs", async () => {
+  it("[GROUPS-009|test|on-the-gateway-of-now] rejects a different gateway before restoring a pinned client's events or RPCs", async () => {
     scenarios = ["ready", "different-gateway"]
     const connecting = NessaClient.connect({ ...options, pinGatewayIdentity: true })
     await vi.runAllTimersAsync()
@@ -324,6 +330,21 @@ describe("product connection recovery", () => {
         size: 7,
       }),
     ).rejects.toMatchObject({ code: "unreachable" })
+    const file = {
+      artifactId: "ab".repeat(16),
+      digest: `sha256:${"b".repeat(64)}`,
+      mimeType: "image/png",
+      size: 7,
+    }
+    const away = { reason: "not_connected", applied: "no" }
+    await expect(client.files.read(file)).rejects.toMatchObject(away)
+    await expect(
+      client.files.upload({
+        ticket: "a".repeat(64),
+        mimeType: "image/png",
+        bytes: new Blob(["payload"]),
+      }),
+    ).rejects.toMatchObject(away)
     expect(client.connectionState).toMatchObject({
       status: "closed",
       error: expect.any(NessaGatewayIdentityError),
