@@ -506,6 +506,8 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `adapters/storage/kept-docs.ts` for names and unused writer numbers,
   `adapters/host/person-keys.ts` for the key in the keychain, and
   `adapters/gateway/rechecks.ts`, which asks the gateway what may stay.
+  `adapters/gateway/standings.ts` says whether a gateway is still set up here, and
+  `adapters/gateway/forgetting.ts` deletes what is kept of one that is gone.
   `src/desktop/library/model/library-kept.ts` makes the Library's rows of it.
   `application/ports.ts` is `DocSession`, what a live editor reads.
   `adapters/gateway/` carries it over `client.docs`, and `testing/` has a gateway
