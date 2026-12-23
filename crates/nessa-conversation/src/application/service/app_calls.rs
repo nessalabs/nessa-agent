@@ -207,7 +207,7 @@ impl ConversationService {
         // Dropped with this future: the caller went.
         let (_present, gone) = oneshot::channel::<()>();
         let service = self.clone();
-        tokio::spawn(async move {
+        nessa_telemetry::spawn(async move {
             let _running = running;
             service.app_tool_call(id, caller, call, gone).await
         })
@@ -225,7 +225,7 @@ impl ConversationService {
     ) -> Result<McpAppResource, ConversationError> {
         let running = self.app_call_permit()?;
         let service = self.clone();
-        tokio::spawn(async move {
+        nessa_telemetry::spawn(async move {
             let _running = running;
             service.app_resource_read(id, caller, read).await
         })
@@ -248,7 +248,7 @@ impl ConversationService {
         // Dropped with this future: the caller went.
         let (_present, gone) = oneshot::channel::<()>();
         let service = self.clone();
-        tokio::spawn(async move {
+        nessa_telemetry::spawn(async move {
             let _running = running;
             service.app_message(id, caller, message, gone).await
         })
@@ -267,7 +267,7 @@ impl ConversationService {
     ) -> Result<(), ConversationError> {
         let running = self.app_call_permit()?;
         let service = self.clone();
-        tokio::spawn(async move {
+        nessa_telemetry::spawn(async move {
             let _running = running;
             service.app_model_context(id, caller, update).await
         })

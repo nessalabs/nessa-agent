@@ -6,7 +6,7 @@ mod keys;
 mod pauses;
 mod randomness;
 
-pub use accounts::SignedInAccounts;
+pub use accounts::{PublishingAccounts, SignedInAccounts};
 pub use agent::{Approvers, PagesForAgents};
 pub use artifacts::ConversationArtifacts;
 pub use audit::DurablePagesAudit;

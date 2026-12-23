@@ -1,12 +1,10 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_account_key::application::{Clock, Session, SignIn, SignIns, SignedIn, StoreProblem};
+use nessa_account_key::application::{Session, SignIn, SignIns, SignedIn, StoreProblem};
 use zeroize::Zeroizing;
 
-use crate::nessa_cloud::application::{
-    CloudAccess, CloudConnectionWatcher, CloudError, NessaCloudConnections,
-};
+use super::{CloudAccess, CloudConnectionWatcher, CloudError, NessaCloudConnections};
 
 pub struct CloudSignIns {
     pub access: Arc<dyn CloudAccess>,
@@ -41,16 +39,13 @@ impl SignIns for CloudSignIns {
     }
 }
 
+#[async_trait]
 impl CloudConnectionWatcher for SignedIn {
+    async fn connection_ends(&self) {
+        self.ends().await;
+    }
+
     fn connection_changed(&self) {
         self.changes();
-    }
-}
-
-pub struct KeyClock(pub Arc<dyn nessa_auth::application::ports::Clock>);
-
-impl Clock for KeyClock {
-    fn now_ms(&self) -> u64 {
-        self.0.unix_milliseconds()
     }
 }

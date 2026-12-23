@@ -94,6 +94,7 @@ pub struct Account {
 pub struct Session {
     pub account: Account,
     pub pages: Arc<dyn PagesService>,
+    pub builders: Arc<dyn Builders>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

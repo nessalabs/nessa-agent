@@ -84,7 +84,7 @@ impl Pages {
             .ledger
             .releases(&session.account.id, page)
             .await?;
-        let everyone = self.world.builders.everyone(page).await;
+        let everyone = session.builders.everyone(page).await;
         let releases = listed
             .items
             .into_iter()

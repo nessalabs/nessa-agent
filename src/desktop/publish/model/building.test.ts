@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { answersTheRunnerBetweenTests } from "../../../test/answers-the-runner"
 import {
   heldReducer,
   nothingHeld,
@@ -282,6 +283,8 @@ const check = (screen: Partial<Screen>) =>
     invariants: [nothingLost],
     maxStates: 500_000,
   })
+
+answersTheRunnerBetweenTests()
 
 describe("two people build one app", () => {
   it("[BUILDUI-001|test|two-builders] no order of publishes, looks and merges loses a change", () => {
