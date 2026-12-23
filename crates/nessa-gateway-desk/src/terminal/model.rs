@@ -188,8 +188,6 @@ pub enum TerminalError {
     Invalid,
     /// The program could not be started.
     Spawn(String),
-    /// The helper did not say in time that the program started, so it was
-    /// asked to end it. The program may have run.
     StartUnanswered,
     /// A kept program's file could not be changed.
     Storage(String),
