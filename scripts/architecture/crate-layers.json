@@ -99,6 +99,10 @@
     "nessa-enterprise-core": {
       "layer": "domain"
     },
+    "nessa-gateway-frame-core": {
+      "layer": "domain",
+      "only": []
+    },
     "nessa-host-core": {
       "layer": "domain"
     },
@@ -279,7 +283,13 @@
     },
     "nessa-gateway-frame": {
       "layer": "use cases",
-      "only": ["nessa-auth", "nessa-product-values", "nessa-timer", "nessa-types"]
+      "only": [
+        "nessa-auth",
+        "nessa-gateway-frame-core",
+        "nessa-product-values",
+        "nessa-timer",
+        "nessa-types"
+      ]
     },
     "nessa-issues": {
       "layer": "use cases",
@@ -490,9 +500,6 @@
     }
   },
   "expected": {
-    "nessa-acp": "S",
-    "nessa-agent-domain": "S",
-    "nessa-agent-engine": "S",
     "nessa-agent-ports": "S",
     "nessa-contract-cloud": "C",
     "nessa-contract-desk": "C",
@@ -502,18 +509,15 @@
     "nessa-contract-work": "C",
     "nessa-conversation-stores": "V",
     "nessa-gateway-cloud": "cloud",
-    "nessa-gateway-desk": "F",
-    "nessa-gateway-frame": "F",
-    "nessa-gateway-machines": "F",
-    "nessa-gateway-people": "F",
-    "nessa-gateway-sessions": "F",
-    "nessa-gateway-work": "F",
-    "nessa-mcp-client": "S",
     "nessa-session-records": "R",
-    "nessa-session-store": "S",
     "nessa-session-view": "C"
   },
   "toRemove": [
+    {
+      "from": "nessa-acp",
+      "to": "nessa-agent-engine",
+      "piece": "S"
+    },
     {
       "from": "nessa-artifacts",
       "to": "nessa-protocol",
@@ -825,6 +829,16 @@
       "piece": "M"
     },
     {
+      "from": "nessa-mcp-client",
+      "to": "nessa-agent-engine",
+      "piece": "S"
+    },
+    {
+      "from": "nessa-mcp-client",
+      "to": "nessa-types",
+      "piece": "M"
+    },
+    {
       "from": "nessa-projection",
       "to": "nessa-sdk",
       "piece": "S"
@@ -835,29 +849,24 @@
       "piece": "C"
     },
     {
-      "from": "nessa-sdk",
-      "to": "nessa-agent-launch",
+      "from": "nessa-session-store",
+      "to": "nessa-agent-domain",
+      "piece": "R"
+    },
+    {
+      "from": "nessa-session-store",
+      "to": "nessa-agent-engine",
       "piece": "S"
     },
     {
-      "from": "nessa-sdk",
-      "to": "nessa-local-database",
-      "piece": "S"
-    },
-    {
-      "from": "nessa-sdk",
-      "to": "nessa-local-storage",
-      "piece": "S"
-    },
-    {
-      "from": "nessa-sdk",
+      "from": "nessa-session-store",
       "to": "nessa-timer",
-      "piece": "S"
+      "piece": "R"
     },
     {
-      "from": "nessa-sdk",
+      "from": "nessa-session-store",
       "to": "nessa-types",
-      "piece": "S"
+      "piece": "R"
     },
     {
       "from": "nessa-terminal-helper",

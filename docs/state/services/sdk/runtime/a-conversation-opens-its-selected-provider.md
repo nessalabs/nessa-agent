@@ -10,14 +10,14 @@ sources:
   - "crates/nessa-conversation/src/application/service.rs"
   - "crates/nessa-server/src/composition/current_agent.rs"
   - "crates/nessa-server/src/composition/host_adapter.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/agents/agent.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/agents/attachment.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/agents/initialization.rs"
-  - "crates/nessa-sdk/src/infrastructure/acp/sessions/binding.rs"
-  - "crates/nessa-sdk/src/infrastructure/acp/sessions/configuration.rs"
-  - "crates/nessa-sdk/src/infrastructure/acp/sessions/identity.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/agents/initialization/startup_control.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/providers/opening.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/agents/agent.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/agents/attachment.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/agents/initialization.rs"
+  - "crates/nessa-acp/src/sessions/binding.rs"
+  - "crates/nessa-acp/src/sessions/configuration.rs"
+  - "crates/nessa-acp/src/sessions/identity.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/agents/initialization/startup_control.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/providers/opening.rs"
   - "crates/nessa-conversation/tests/conversation/opening_diagnostics.rs"
   - "crates/nessa-server/tests/composition/current_agent.rs"
   - "docs/design/conversation-admission.md"
@@ -73,7 +73,7 @@ sequenceDiagram
 
 ## Further reading
 
-[Source](../../../../../crates/nessa-conversation/src/application/service.rs) · [Related source](../../../../../crates/nessa-server/src/composition/current_agent.rs) · [Related tests](../../../../../crates/nessa-sdk/tests/application/agent_execution/agents/initialization/startup_control.rs)
+[Source](../../../../../crates/nessa-conversation/src/application/service.rs) · [Related source](../../../../../crates/nessa-server/src/composition/current_agent.rs) · [Related tests](../../../../../crates/nessa-agent-engine/tests/application/agent_execution/agents/initialization/startup_control.rs)
 
 ## Model coverage
 

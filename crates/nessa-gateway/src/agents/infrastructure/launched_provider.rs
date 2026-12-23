@@ -55,7 +55,7 @@ use nessa_types::agents::launch::{
 use crate::agents::application::{
     AgentCredentialFailure, AgentCredentialKind, AgentCredentialSource, LaunchLease,
 };
-use crate::conversation::infrastructure::LaunchedDeletions;
+use crate::conversation::application::LaunchedDeletions;
 use nessa_protocol::agents::AgentId;
 
 const CREDENTIAL_READ_DEADLINE: Duration = Duration::from_secs(3);

@@ -1196,7 +1196,7 @@ Each row above has a test, named after it:
   ["Tests (desktop)"](#tests-desktop).
 - An app in its conversation, the SDK's rows: "The app a message names",
   each row asked by admission, restoration and a replayed record log alike,
-  in `crates/nessa-sdk/tests/application/agent_execution/sessions/app_sources.rs`
+  in `crates/nessa-agent-engine/tests/application/agent_execution/sessions/app_sources.rs`
   (A1c among them); the saved steering position in `sessions/steering_position.rs`:
   A11 (`a11_a_steering_target_and_offset_are_saved_together_or_not_at_all`,
   and round 3's repro of a steered snapshot stripped of its offset,
@@ -1214,14 +1214,14 @@ Each row above has a test, named after it:
   that no durable history holds one call as two MCP tools, so the rule has
   nothing to disagree on, in
   `no_durable_history_holds_one_call_as_two_mcp_tools`; V1–V7 in
-  `crates/nessa-sdk/tests/domain/agent_execution/user_messages.rs`; P1–P5
+  `crates/nessa-agent-domain/tests/domain/agent_execution/user_messages.rs`; P1–P5
   in `snapshot/semantic.rs` (P5's current-record `Corrupt`, and a record
   main wrote with no `schemaVersion` as `AnotherVersion`), and P5's other
   conversation opening in the tests of
-  `crates/nessa-sdk/src/infrastructure/session_storage/record.rs`
+  `crates/nessa-session-store/src/record.rs`
   (it plants the record with `append_encoded_batch`); P6 in
   `snapshot/errors.rs`, P7 in `session_storage/transcript.rs`; B1–B5 in
-  `crates/nessa-sdk/tests/infrastructure/acp/executions/prompt_content.rs`;
-  B6 in `crates/nessa-sdk/tests/application/agent_execution/providers/session.rs`,
+  `crates/nessa-acp/tests/acp/executions/prompt_content.rs`;
+  B6 in `crates/nessa-agent-engine/tests/application/agent_execution/providers/session.rs`,
   and at every entry, as a text message is refused, in `agents/messages.rs`
   (`an_image_message_carrying_a_context_is_refused_by_a_model_without_text_at_every_entry`).

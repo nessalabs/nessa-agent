@@ -6,10 +6,10 @@ status: "implemented"
 summary: "This follows one conversation connecting to its external agent."
 parent: "sdk"
 sources:
-  - "crates/nessa-sdk/src/application/agent_execution/agents/lifecycle.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/agents/attachment.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/agents/initialization.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/agents/initialization/s\
+  - "crates/nessa-agent-engine/src/agent_execution/agents/lifecycle.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/agents/attachment.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/agents/initialization.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/agents/initialization/s\
     tartup_control.rs"
 diagramLinks: {}
 model:
@@ -62,7 +62,7 @@ stateDiagram-v2
 
 ## Further reading
 
-[Source](../../../../crates/nessa-sdk/src/application/agent_execution/agents/lifecycle.rs) · [Related source](../../../../crates/nessa-sdk/src/application/agent_execution/agents/attachment.rs) · [Related tests](../../../../crates/nessa-sdk/tests/application/agent_execution/agents/initialization/startup_control.rs)
+[Source](../../../../crates/nessa-agent-engine/src/agent_execution/agents/lifecycle.rs) · [Related source](../../../../crates/nessa-agent-engine/src/agent_execution/agents/attachment.rs) · [Related tests](../../../../crates/nessa-agent-engine/tests/application/agent_execution/agents/initialization/startup_control.rs)
 
 ## Model coverage
 

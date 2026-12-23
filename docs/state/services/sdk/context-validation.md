@@ -10,14 +10,14 @@ summary: "One custom snapshot or semantic context transition validates retained
 parent: sdk
 sourceRevision: "719dfce93892e09dcb95e86a060b6d2f42c8f3cc"
 sources:
-  - crates/nessa-sdk/src/domain/agent_execution/sessions/value_objects/attachment.rs
-  - crates/nessa-sdk/src/application/agent_execution/sessions/validation.rs
-  - crates/nessa-sdk/src/application/agent_execution/sessions/records.rs
-  - crates/nessa-sdk/src/infrastructure/session_storage/snapshot/context.rs
-  - crates/nessa-sdk/src/infrastructure/session_storage/snapshot/checkpoint.rs
-  - crates/nessa-sdk/src/infrastructure/session_storage/snapshot/semantic.rs
-  - crates/nessa-sdk/tests/application/agent_execution/sessions/context_admission.rs
-  - crates/nessa-sdk/tests/domain/agent_execution/provider_context.rs
+  - crates/nessa-agent-domain/src/agent_execution/sessions/value_objects/attachment.rs
+  - crates/nessa-agent-engine/src/agent_execution/sessions/validation.rs
+  - crates/nessa-agent-engine/src/agent_execution/sessions/records.rs
+  - crates/nessa-session-store/src/snapshot/context.rs
+  - crates/nessa-session-store/src/snapshot/checkpoint.rs
+  - crates/nessa-session-store/src/snapshot/semantic.rs
+  - crates/nessa-agent-engine/tests/application/agent_execution/sessions/context_admission.rs
+  - crates/nessa-agent-domain/tests/domain/agent_execution/provider_context.rs
 model:
   spec: tla/services/sdk/ContextValidation.tla
   config: tla/services/sdk/ContextValidation.cfg

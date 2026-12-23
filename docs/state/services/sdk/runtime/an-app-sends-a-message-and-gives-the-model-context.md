@@ -12,7 +12,7 @@ sources:
   - "crates/nessa-conversation/src/application/app_reviews.rs"
   - "crates/nessa-conversation/src/application/service.rs"
   - "crates/nessa-conversation/src/infrastructure/context_drops.rs"
-  - "crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/app_message.rs"
+  - "crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/app_message.rs"
   - "packages/nessa-client/src/presentation/mcp-apps-api.ts"
   - "packages/nessa-client/src/protocol/mcp-app-validate.ts"
   - "docs/design/mcp-app-calls.md"

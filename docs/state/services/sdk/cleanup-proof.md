@@ -8,9 +8,9 @@ summary: A close names the attachment and provider generations it retires, and
   records its cleanup proof only while both still hold. Its own retirement of
   the attachment it closed must not count as a newer one.
 sources:
-  - crates/nessa-sdk/src/application/agent_execution/agents/lifecycle.rs
-  - crates/nessa-sdk/src/application/agent_execution/agents/scheduling.rs
-  - crates/nessa-sdk/tests/application/agent_execution/agents/coordination/confirmed_cleanup.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/lifecycle.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/scheduling.rs
+  - crates/nessa-agent-engine/tests/application/agent_execution/agents/coordination/confirmed_cleanup.rs
   - crates/nessa-conversation/src/application/service.rs
 diagramLinks: {}
 model:

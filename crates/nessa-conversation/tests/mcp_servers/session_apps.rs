@@ -61,7 +61,7 @@ async fn an_apps_call_and_read_wait_the_protocols_budgets() {
         name: "fixture".into(),
         command: PathBuf::from("/usr/bin/python3"),
         args: vec![format!(
-            "{}/../nessa-sdk/tests/infrastructure/mcp/fixtures/server.py",
+            "{}/../nessa-mcp-client/tests/mcp/fixtures/server.py",
             env!("CARGO_MANIFEST_DIR")
         )],
     };

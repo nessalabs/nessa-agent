@@ -216,7 +216,7 @@ every valid state: the state stays valid, a refused step changes nothing, nothin
 follows a `No`, an ending that owes nothing stays so, only an owed ending is resumed, a later message or a live turn only
 takes an answer away, and one more fault only takes the retry away.
 
-The [comparison](../../../crates/nessa-sdk/tests/application/agent_execution/fates.rs)
+The [comparison](../../../crates/nessa-agent-engine/tests/application/agent_execution/fates.rs)
 runs every history below through today's code and the new crate, and compares the
 answers after every step, with entries let go and with none let go:
 

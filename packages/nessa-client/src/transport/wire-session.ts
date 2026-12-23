@@ -11,6 +11,7 @@ import { newRunId } from "../protocol/run-id.js"
 import { NessaRequestTooLargeError } from "../ports/request-too-large-error.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
+import type { Applied } from "../domain/model/call.js"
 import type { RequestDeadline } from "../ports/session-port.js"
 import { bounds, ProductEvent, ProductMethod } from "../generated/product.js"
 
@@ -45,6 +46,11 @@ const REPLACING_EVENTS: ReadonlySet<string> = new Set([
   ProductEvent.PairingWaiting,
   "browser.agent",
 ])
+
+function appliedOf(said: unknown): Applied | undefined {
+  if (said === undefined) return undefined
+  return said === "no" ? "no" : "unknown"
+}
 
 type PendingRequest = {
   method: string
@@ -198,13 +204,15 @@ export class WireSession {
     }
 
     const error = frame.error as
-      { code?: string; message?: string; details?: unknown } | undefined
+      | { code?: string; message?: string; details?: unknown; applied?: unknown }
+      | undefined
     pending.reject(
       new NessaRpcError(
         error?.code ?? "request_failed",
         error?.message ?? "request failed",
         error?.details,
         frame.id,
+        appliedOf(error?.applied),
       ),
     )
   }

@@ -39,6 +39,11 @@ nessa-host-core = { path = "../nessa-host-core" }
 nessa-timer = { path = "../nessa-timer" }
 nessa-eval-control = { path = "../nessa-eval-control" }
 # The request path this crate composes and starts.
+nessa-gateway-people = { path = "../nessa-gateway-people" }
+nessa-gateway-machines = { path = "../nessa-gateway-machines" }
+nessa-gateway-sessions = { path = "../nessa-gateway-sessions" }
+nessa-gateway-work = { path = "../nessa-gateway-work" }
+nessa-gateway-desk = { path = "../nessa-gateway-desk" }
 nessa-gateway = { path = "../nessa-gateway" }
 tempfile = "3"
 nessa-account-key = { path = "../nessa-account-key" }

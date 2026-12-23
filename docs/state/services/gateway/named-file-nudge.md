@@ -27,7 +27,7 @@ sources:
   - crates/nessa-conversation/src/application/service/background_tasks.rs
   - crates/nessa-conversation/src/application/service.rs
   - crates/nessa-conversation/src/application/service/turn_origins.rs
-  - crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/app_message.rs
+  - crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/app_message.rs
   - crates/nessa-conversation/src/application/publish_file.rs
 sourceRevision: "c1968f862450edd853740b85230c2bc9b91b1b51"
 diagramLinks: {}

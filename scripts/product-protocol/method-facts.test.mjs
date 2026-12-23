@@ -1,30 +1,46 @@
 import assert from "node:assert/strict"
 import { existsSync, readFileSync } from "node:fs"
 import { test } from "node:test"
+import { errorEnumByMethod } from "./method-errors.mjs"
 import {
   changesWithoutRequestId,
   methodFacts,
+  neverGivenCodes,
   typescriptMethodRules,
+  withoutListedErrors,
 } from "./method-facts.mjs"
+import {
+  rustMethodTypes,
+  sharedErrorEntries,
+  sharedErrorFields,
+} from "./method-types.mjs"
 import { productOutputs } from "./outputs.mjs"
 
 const at = (path) => new URL(`../../${path}`, import.meta.url)
 const read = (path) => readFileSync(at(path), "utf8")
 const json = (path) => JSON.parse(read(`protocol/product/${path}`))
-const table = json("method-facts.json")
+const table = json("method-facts.json").methods
+const sharedErrors = sharedErrorEntries(json("manifest.json").sharedErrors)
+const methods = json("manifest.json").methods
+const defs = json("v1.json").$defs
 const real = {
   facts: table,
-  methods: json("manifest.json").methods,
-  defs: json("v1.json").$defs,
+  methods,
+  defs,
+  errorEnums: errorEnumByMethod(Object.keys(methods), defs),
   hints: json("surface-hints.json"),
   names: json("names.json"),
+  sharedErrors,
 }
 const facts = methodFacts(real)
 
+const METHODS_WITHOUT_LISTED_ERRORS = 437
 const CHANGES_WITHOUT_REQUEST_ID = 164
 
 const small = (fact, { hint, name = "things.rename", requestId = {} } = {}) =>
   methodFacts({
+    sharedErrors: [],
+    errorEnums: {},
     facts: { "a.b": fact },
     methods: { "a.b": { params: "P" } },
     defs: {
@@ -166,6 +182,10 @@ test("[CONTRACT-015|test|missing-means-careful] the client's table leaves out on
     typescriptMethodRules({ "a.b": { ...careful, requestId: true } }),
     /"a\.b": \{"changes":true,"repeat":"once","requestId":true\}/,
   )
+  assert.match(
+    typescriptMethodRules({ "a.b": { ...careful, errors: ["c"] } }),
+    /"a\.b": \{.*"errors":\["c"\]\}/,
+  )
 })
 
 test("[CONTRACT-016|test|only-a-changes-own-id] only the id of the call itself leaves the client's params", () => {
@@ -205,17 +225,160 @@ test("[CONTRACT-016|test|only-a-changes-own-id] only the id of the call itself l
   )
 })
 
+test("[CONTRACT-018|test|only-its-own-codes] a method lists codes of its handler that no other method shares", () => {
+  const change = (errors) =>
+    methodFacts({
+      ...real,
+      facts: { ...table, "group.rename": { ...table["group.rename"], errors } },
+    })
+  assert.deepEqual(change(["group_not_found"])["group.rename"].errors, [
+    "group_not_found",
+  ])
+  assert.throws(() => change(["revision_conflict"]), /any method may give/)
+  assert.throws(() => change(["temporarily_unavailable"]), /any method may give/)
+  assert.throws(() => change(["person_not_found"]), /not a code of GroupErrorCode/)
+  assert.throws(() => change(["group_cycle", "group_cycle"]), /without doubles/)
+  assert.throws(() => change("group_cycle"), /must be a list/)
+  const joins = { ...table, "doc.join": { ...table["doc.join"], errors: ["too_large"] } }
+  assert.deepEqual(methodFacts({ ...real, facts: joins })["doc.join"].errors, [
+    "too_large",
+  ])
+  assert.throws(() => small({ changes: true, repeat: "once", errors: ["a"] }), /any enum/)
+})
+
+test("[CONTRACT-018|test|both-sides-have-the-codes] Rust and TypeScript name exactly the listed codes", () => {
+  const rust = read(productOutputs.rustMethods)
+  const map = read(productOutputs.methodMap)
+  const codesIn = (text) => [...text.matchAll(/"([a-z0-9_]+)"/g)].map(([, code]) => code)
+  const listed = Object.keys(facts).filter((method) => facts[method].errors)
+  assert.ok(listed.length > 0)
+  for (const method of listed) {
+    const name = method.split(".").map((part) => part[0].toUpperCase() + part.slice(1))
+    const type = `${name.join("")}Error`
+    const code = rust.match(
+      new RegExp(`impl ErrorCode for ${type} \\{([\\s\\S]*?)\\n\\}`),
+    )[1]
+    assert.deepEqual(codesIn(code), facts[method].errors, method)
+    assert.match(
+      rust,
+      new RegExp(`NAME: &'static str = "${method}";[^}]*type Error = ${type};`),
+    )
+    const entry = map.match(new RegExp(`^  "${method}": \\{([^}]*)\\}`, "m"))[1]
+    assert.deepEqual(codesIn(entry.split("errors:")[1]), facts[method].errors, method)
+  }
+  assert.doesNotMatch(map.match(/^ {2}"boat\.save": \{([^}]*)\}/m)[1], /errors/)
+})
+
+test("[CONTRACT-018|test|no-codes-of-its-own] an empty list is a type without values", () => {
+  const rust = rustMethodTypes({
+    methods: { "a.b": { params: null, result: null, lane: "requests", grant: null } },
+    facts: { "a.b": { changes: false, errors: [] } },
+    defs: real.defs,
+    sharedEnums: new Set(),
+    externalTypes: {},
+    errorTable: {},
+  })
+  assert.match(rust, /pub enum ABError \{ {2}\}/)
+  assert.match(rust, /type Error = ABError;/)
+})
+
+test("[CONTRACT-018|test|every-code-is-given] a listed enum has no code that none of its methods gives", () => {
+  const { errorEnums } = real
+  const never = (from) => neverGivenCodes(from, defs, errorEnums, sharedErrors)
+  assert.deepEqual(never(facts), [])
+  const errors = facts["group.move"].errors.filter((code) => code !== "group_cycle")
+  assert.deepEqual(
+    never({ ...facts, "group.move": { ...facts["group.move"], errors } }),
+    ["group_cycle"],
+  )
+  const large = [{ name: "too_large", code: "response_too_large" }]
+  assert.deepEqual(
+    neverGivenCodes(
+      { a: { errors: [] } },
+      { E: { enum: ["too_large"] } },
+      { a: "E" },
+      large,
+    ),
+    ["too_large"],
+  )
+})
+
+test("[CONTRACT-018|test|two-codes-one-name] codes that read the same in Rust are refused", () => {
+  const types = (errors) =>
+    rustMethodTypes({
+      methods: { "a.b": { params: null, result: null, lane: "requests", grant: null } },
+      facts: { "a.b": { changes: false, errors } },
+      defs,
+      sharedEnums: new Set(),
+      externalTypes: {},
+      errorTable: {},
+    })
+  assert.match(types(["a_1", "a_2"]), /pub enum ABError \{ A1,A2 \}/)
+  assert.throws(() => types(["a_1", "a1"]), /same Rust name/)
+})
+
+test("[CONTRACT-010|test|the-count-only-falls] a new method lists its errors", () => {
+  const without = withoutListedErrors(facts).length
+  assert.ok(
+    without <= METHODS_WITHOUT_LISTED_ERRORS,
+    `${without} methods do not list their errors; list those of the new one`,
+  )
+  assert.equal(
+    without,
+    METHODS_WITHOUT_LISTED_ERRORS,
+    `only ${without} methods do not list their errors now; lower METHODS_WITHOUT_LISTED_ERRORS`,
+  )
+})
+
+test("[CONTRACT-017|test|details-are-declared] details of a shared refusal are a shape of the schema", () => {
+  const fieldsOf = (details, shapes = defs) =>
+    sharedErrorFields(details, sharedErrors, shapes)
+  assert.deepEqual(fieldsOf(json("method-facts.json").sharedErrorDetails), {
+    revision_moved: ["revision"],
+  })
+  const same = Object.keys(defs).filter(
+    (name) => /RevisionConflictDetails$/.test(name) && !name.startsWith("McpServers"),
+  )
+  assert.ok(same.length > 1)
+  for (const name of same)
+    assert.deepEqual(fieldsOf({ revision_moved: name }), { revision_moved: ["revision"] })
+  assert.throws(() => fieldsOf({ gone: "X" }), /not a shared error/)
+  assert.throws(() => fieldsOf({ busy: "X" }), /not a shape/)
+  assert.throws(() => fieldsOf({ busy: "X" }, { X: {} }), /say nothing/)
+  assert.throws(
+    () => fieldsOf({ revision_moved: "McpServersRevisionConflictDetails" }),
+    /a required count/,
+  )
+  const count = { type: "integer", minimum: 0 }
+  const shape = (revision, required) =>
+    fieldsOf({ busy: "X" }, { X: { properties: { revision }, required } })
+  assert.deepEqual(shape(count, ["revision"]), { busy: ["revision"] })
+  assert.throws(() => shape(count, []), /a required count/)
+  assert.throws(() => shape({ type: "integer" }, ["revision"]), /a required count/)
+  assert.throws(
+    () => shape({ type: "number", minimum: 0 }, ["revision"]),
+    /required count/,
+  )
+})
+
 function parsed(source) {
   const rows = [
     ...source.matchAll(
-      /^ {2}"([^"]+)": \{\s*changes: (\w+),\s*repeat: "(\w+)",\s*requestId: (\w+),?\s*\}/gm,
+      /^ {2}"([^"]+)": \{\s*changes: (\w+),\s*repeat: "(\w+)",\s*requestId: (\w+),?\s*(?:errors: \[([^\]]*)\],?\s*)?\}/gm,
     ),
   ]
   return {
     productMethodRules: Object.fromEntries(
-      rows.map(([, method, changes, repeat, requestId]) => [
+      rows.map(([, method, changes, repeat, requestId, errors]) => [
         method,
-        { changes: changes === "true", repeat, requestId: requestId === "true" },
+        {
+          changes: changes === "true",
+          repeat,
+          requestId: requestId === "true",
+          ...(errors === undefined
+            ? {}
+            : { errors: [...errors.matchAll(/"([^"]+)"/g)].map(([, code]) => code) }),
+        },
       ]),
     ),
   }

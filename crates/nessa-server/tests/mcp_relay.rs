@@ -27,7 +27,7 @@ use std::{
 
 fn fixture(args: &[&str]) -> StdioMcpServer {
     let mut arguments = vec![format!(
-        "{}/../nessa-sdk/tests/infrastructure/mcp/fixtures/server.py",
+        "{}/../nessa-mcp-client/tests/mcp/fixtures/server.py",
         env!("CARGO_MANIFEST_DIR")
     )];
     arguments.extend(args.iter().map(|arg| (*arg).to_owned()));

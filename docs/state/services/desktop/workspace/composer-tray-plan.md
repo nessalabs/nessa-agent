@@ -16,8 +16,8 @@ sources:
   - crates/nessa-protocol/src/conversation/plan.rs
   - crates/nessa-conversation/src/mcp_servers/plan_tool.rs
   - crates/nessa-conversation/src/application/service/plans.rs
-  - crates/nessa-sdk/src/application/agent_execution/sessions/plans.rs
-  - crates/nessa-sdk/src/infrastructure/session_storage/snapshot/plans.rs
+  - crates/nessa-agent-engine/src/agent_execution/sessions/plans.rs
+  - crates/nessa-session-store/src/snapshot/plans.rs
   - crates/nessa-projection/src/projection.rs
   - crates/nessa-projection/tests/plan.rs
   - src/desktop/workspace/model/agent-plan.ts

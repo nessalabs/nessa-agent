@@ -8,13 +8,13 @@ summary: "Original file references survive sending and recovery; verified paths
 sourceRevision: "beca8c80d864590857174c7227b5930de48cb994"
 parent: "gateway-attachments"
 sources:
-  - "crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/uploaded\
+  - "crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/uploaded\
     _file.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/providers/session.rs"
-  - "crates/nessa-sdk/src/infrastructure/acp/sessions/binding.rs"
-  - "crates/nessa-sdk/tests/infrastructure/acp/contracts/input_files.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/agents/lifecycle.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/agents/input_files.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/providers/session.rs"
+  - "crates/nessa-acp/src/sessions/binding.rs"
+  - "crates/nessa-acp/tests/acp/contracts/input_files.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/agents/lifecycle.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/agents/input_files.rs"
   - "crates/nessa-server/src/composition/agent.rs"
   - "crates/nessa-conversation/src/application/service.rs"
   - "crates/nessa-conversation/src/application/input_files.rs"
@@ -23,7 +23,7 @@ sources:
   - "crates/nessa-local-storage/src/retained_directory.rs"
   - "crates/nessa-local-storage/src/unix/retained_directory.rs"
   - "crates/nessa-local-storage/tests/retained_directory.rs"
-  - "crates/nessa-sdk/tests/domain/agent_execution/uploaded_delivery.rs"
+  - "crates/nessa-agent-domain/tests/domain/agent_execution/uploaded_delivery.rs"
   - "crates/nessa-conversation/tests/conversation/input_files.rs"
   - "crates/nessa-conversation/tests/conversation/ssh_artifacts.rs"
 diagramLinks: {}

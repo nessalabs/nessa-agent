@@ -64,7 +64,6 @@ use nessa_sdk::domain::agent_execution::tools::{ToolCallId, ToolCallUpdate};
 use nessa_sdk::domain::effective_capabilities::value_objects::{
     BindingRestrictions, EffectiveCapabilities,
 };
-use nessa_sdk::domain::model_metadata::entities::ModelMetadata;
 use nessa_sdk::domain::model_metadata::value_objects::{EffortLevel, Modalities, ModelFeatures};
 pub use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -3364,7 +3363,7 @@ fn capabilities_for_model(image_input: bool, model_id: &str) -> EffectiveCapabil
         image: false,
         audio: false,
     };
-    let model = ModelMetadata::from_dto(
+    let model = ModelMetadataDto::into_metadata(
         ModelMetadataDto {
             provider: "anthropic".into(),
             model_id: model_id.into(),

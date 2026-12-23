@@ -10,7 +10,7 @@ sources:
   - "src/panel/adapters/attachment-resources.ts"
   - "crates/nessa-attachments/src/application/service.rs"
   - "crates/nessa-gateway/src/attachments/mod.rs"
-  - "crates/nessa-sdk/src/infrastructure/acp/executions/prompt_content.rs"
+  - "crates/nessa-acp/src/executions/prompt_content.rs"
   - "src/panel/ui/use-file-attachments-races.test.ts"
 diagramLinks:
   F0: "gateway-attachments-paste-text-or-code-and-inspect-the-full-pasted-payload"

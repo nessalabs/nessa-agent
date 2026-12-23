@@ -31,8 +31,9 @@ pub(super) fn model_choices(catalog: &nessa_catalog::application::CatalogService
             tracing::error!(agent = name, "NESSA_EVAL_MODEL_CHOICES names no agent");
             continue;
         };
-        let choices =
-            nessa_sdk::application::model_catalog::ModelChoices::read(agent, &session, true, None);
+        let choices = nessa_sdk::infrastructure::acp::vendors::discovery::read_model_choices(
+            agent, &session, true, None,
+        );
         if let Err(error) = choices
             .ok_or_else(|| "no model choices".to_owned())
             .and_then(|choices| catalog.replace_choices(agent, Some(choices)))

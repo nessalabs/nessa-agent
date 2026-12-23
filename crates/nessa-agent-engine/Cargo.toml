@@ -1,0 +1,42 @@
+[package]
+name = "nessa-agent-engine"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+description = "Runs an agent: turns, the queue, reviews and recovery, through injected ports"
+publish = false
+
+[features]
+# The hand-moved clock and the counters the adapters' tests read. Production builds leave it off.
+test-support = ["nessa-timer/test-support"]
+
+[dependencies]
+async-trait = "=0.1.92"
+base64 = "0.22"
+data-encoding = "2.11"
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-sync.workspace = true
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+nessa-types = { path = "../nessa-types" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt", "macros", "io-util", "sync", "time"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+nessa-agent-core = { path = "../nessa-agent-core" }
+libc = "0.2"
+nessa-agent-domain = { path = "../nessa-agent-domain", features = ["test-support"] }
+nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
+nessa-session-store = { path = "../nessa-session-store" }
+nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
+rusqlite = { version = "0.40", default-features = false, features = ["bundled"] }
+shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
+tempfile = "3"
+tokio = { version = "1", features = ["test-util", "rt-multi-thread"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
+
+[lints]
+workspace = true
