@@ -630,16 +630,17 @@ mod tests {
 
     #[test]
     fn partial_settings_override_only_their_scope() {
-        let a = RuntimeConfig::parse(br#"{"registry":{"maxCredentials":2000,"maxRegistryBytes":8388608},"session":{"writeTimeoutMs":75}}"#).unwrap();
+        let a = RuntimeConfig::parse(br#"{"registry":{"maxCredentials":2000,"maxRegistryBytes":16777216},"session":{"writeTimeoutMs":75}}"#).unwrap();
         let b = RuntimeConfig::parse(b"{}").unwrap();
         assert_eq!(a.registry.max_credentials, 2000);
-        assert_eq!(a.registry.max_registry_bytes, 8388608);
+        assert_eq!(a.registry.max_registry_bytes, 16777216);
         assert_eq!(a.registry.max_receipts, 2000);
         assert_eq!(
             a.session().unwrap().write_timeout(),
             Duration::from_millis(75)
         );
         assert_eq!(b.registry.max_credentials, 1000);
+        assert_eq!(b.registry.max_registry_bytes, 8388608);
         assert_eq!(b.session().unwrap().write_timeout(), Duration::from_secs(5));
         let narrowed = RuntimeConfig::parse(br#"{"limits":{"requests":2}}"#).unwrap();
         assert_eq!(narrowed.limits().unwrap().requests(), 2);

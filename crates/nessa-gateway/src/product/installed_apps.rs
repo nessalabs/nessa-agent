@@ -1,6 +1,3 @@
-//! The installed-app methods (Cedar has admitted `credential.manage`, so the
-//! caller is the owner), translated into [`InstalledApps`]:
-//!
 //! ```text
 //! apps.starter {appId, packageVersion} ──▶ { package, review }   nothing kept
 //! apps.review {package}                ──▶ AppReview             nothing kept

@@ -291,9 +291,6 @@ pub trait AppCredentialAuthority: Send + Sync {
         rights: AppRights,
     ) -> PortFuture<'a, IssuedAppCredential, CredentialRefusal>;
 
-    /// Revoke every live credential of `app` in `organization` for
-    /// `issuer`, the owner's principal (admitted to `credential.manage`
-    /// before this is asked); how many there were.
     fn revoke_all<'a>(
         &'a self,
         organization: String,

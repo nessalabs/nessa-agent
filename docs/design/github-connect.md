@@ -192,7 +192,7 @@ GitHub's Settings › Applications for that.
 ## Methods
 
 `github.status`, `github.connect`, `github.cancel`, `github.disconnect`
-(`protocol/product/manifest.json`), each `credential.manage` in Cedar and
+(`protocol/product/manifest.json`), each `issues.manage` in Cedar and
 taking `{}`. Each answers a `GithubConnection` (`protocol/product/v1.json`).
 `github_not_configured` when the gateway runs without agents or could not
 read its app. See the [protocol table](../../protocol/README.md).
@@ -235,7 +235,7 @@ for the L1–L10 ordering matrix and [the relay runbook](../../packages/github-w
 for private App-token authorization, capacity and gap acknowledgement.
 
 `github.liveEvents` takes `{ enabled, acceptGaps? }` and the same
-`credential.manage` admission as the existing GitHub methods. `GithubConnection`
+`issues.manage` admission as the existing GitHub methods. `GithubConnection`
 includes optional `liveEvents` counts where this build stage has a configured
 relay. Alpha/CI/prod are unconfigured and cannot fall back to dev. A reported gap
 requires an explicit **Continue with retained events** action. No event starts a

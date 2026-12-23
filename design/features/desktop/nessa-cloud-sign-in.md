@@ -21,7 +21,7 @@ The gateway holds its own Ed25519 identity key, listens on an ephemeral loopback
 
 ## Plan
 
-- [x] `protocol` Add `protocol/defaults/nessa-cloud.json` and `nessaCloud.{status,signIn,cancelSignIn,disconnect}` under `credential.manage`, then regenerate protocol bindings and `@nessa/client` `NessaCloudApi`.
+- [x] `protocol` Add `protocol/defaults/nessa-cloud.json` and `nessaCloud.{status,signIn,cancelSignIn,disconnect}` under `cloud.manage`, then regenerate protocol bindings and `@nessa/client` `NessaCloudApi`.
 - [x] `gateway` Build `crates/nessa-gateway/src/nessa_cloud` (`domain`, `application`, `infrastructure`) with offline Ed25519 admission verification, generation-fenced vault storage, loopback callback listener, and durable private audit files, composed in `nessa-server`.
 - [x] `desktop` Build `NessaCloudRow` and `NessaCloudSignInDialog` in `src/desktop/settings` wired through `openInBrowser(hasNativeHost())`.
 

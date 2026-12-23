@@ -1,7 +1,3 @@
-// The installed-app methods at the socket: refused without the manifest's
-// `credential.manage`, shape-checked before anything is kept,
-// `apps_not_configured` without a store, and a reviewed package installed,
-// read back byte for byte, listed and removed through the real SQLite store.
 use super::*;
 use nessa_installed_apps::application::{
     AppsAudit, AppsRecord, AuditUnavailable, InstalledApps, AppStore,
@@ -72,7 +68,7 @@ async fn owner(grants: &[&str], role: MembershipRole) -> (ProductRouteState, Aut
 }
 
 #[test]
-fn every_apps_method_but_the_transfer_read_is_admitted_as_credential_manage() {
+fn every_apps_method_but_the_transfer_read_is_admitted_as_plugins_manage() {
     for method in [
         "apps.starter",
         "apps.review",
@@ -86,7 +82,7 @@ fn every_apps_method_but_the_transfer_read_is_admitted_as_credential_manage() {
     ] {
         assert_eq!(
             nessa_protocol::product::generated::action_for_method(method),
-            Some("credential.manage"),
+            Some("plugins.manage"),
             "{method}"
         );
     }
@@ -99,7 +95,7 @@ fn every_apps_method_but_the_transfer_read_is_admitted_as_credential_manage() {
 #[tokio::test]
 async fn apps_set_mounted_validates_request_id_and_round_trips_mount_state() {
     let (state, session, _kept, _folder) =
-        owner(&["credential.manage"], MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::MANAGE, MembershipRole::Admin).await;
     assert_eq!(
         code_of(
             dispatch(
@@ -209,7 +205,7 @@ async fn without_a_store_every_method_says_it_is_not_configured() {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        &["credential.manage"],
+        &nessa_types::permissions::MANAGE,
     );
     let session = authenticate(&state).await;
     assert_eq!(
@@ -219,9 +215,9 @@ async fn without_a_store_every_method_says_it_is_not_configured() {
 }
 
 #[tokio::test]
-async fn a_caller_without_credential_manage_installs_nothing() {
+async fn a_caller_without_plugins_manage_installs_nothing() {
     let (state, session, kept, _folder) =
-        owner(&nessa_types::permissions::work_and(&[]), MembershipRole::Member).await;
+        owner(&owner_without("plugins.manage"), MembershipRole::Admin).await;
     let starter = with(
         "1",
         "apps.starter",
@@ -244,7 +240,7 @@ async fn a_caller_without_credential_manage_installs_nothing() {
 #[tokio::test]
 async fn a_dynamic_starter_names_its_server_and_what_it_asks_for() {
     let (state, session, _kept, _folder) =
-        owner(&["credential.manage"], MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::MANAGE, MembershipRole::Admin).await;
     let made = payload(
         dispatch(
             &state,
@@ -302,7 +298,7 @@ async fn a_dynamic_starter_names_its_server_and_what_it_asks_for() {
 #[tokio::test]
 async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() {
     let (state, session, kept, _folder) =
-        owner(&["credential.manage"], MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::MANAGE, MembershipRole::Admin).await;
     let made = payload(
         dispatch(
             &state,
@@ -413,7 +409,7 @@ async fn spec_plugcmd_001_commands_are_listed_once_setup_has_finished() {
     use nessa_types::app_identity::ExtensionAppId;
 
     let (state, session, _kept, folder) =
-        owner(&["credential.manage"], MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::MANAGE, MembershipRole::Admin).await;
     let mut package = payload(
         dispatch(
             &state,
@@ -483,7 +479,7 @@ async fn spec_plugin_013_an_unfinished_setup_is_listed_at_its_recorded_step() {
     use nessa_types::app_identity::ExtensionAppId;
 
     let (state, session, _kept, folder) =
-        owner(&["credential.manage"], MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::MANAGE, MembershipRole::Admin).await;
     let made = payload(
         dispatch(
             &state,
@@ -658,7 +654,7 @@ async fn read_back(
 async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
     use base64::{engine::general_purpose::STANDARD, Engine};
     let (state, session, _kept, _folder) =
-        owner(&nessa_types::permissions::person_and(&["credential.manage"]), MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::owner(), MembershipRole::Admin).await;
     let page = format!("<!doctype html><title>Big</title>{}", "x".repeat(300 * 1024));
     let page_transfer = sent(&state, &session, page.as_bytes()).await;
     let another_connection = connected(state.clone());
@@ -793,7 +789,7 @@ async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
 #[tokio::test]
 async fn shapes_are_checked_before_anything_is_kept() {
     let (state, session, kept, _folder) =
-        owner(&["credential.manage"], MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::MANAGE, MembershipRole::Admin).await;
     for (id, method, params) in [
         ("1", "apps.starter", json!({ "appId": "nessa", "packageVersion": "1" })),
         ("2", "apps.starter", json!({ "appId": "notes" })),
@@ -816,11 +812,11 @@ async fn shapes_are_checked_before_anything_is_kept() {
 }
 
 #[test]
-fn spec_plugin_006_approving_and_blocking_are_admitted_as_organization_policy() {
+fn spec_plugin_006_approving_and_blocking_are_admitted_as_plugins_manage() {
     for method in ["apps.approveVersion", "apps.blockSource"] {
         assert_eq!(
             nessa_protocol::product::generated::action_for_method(method),
-            Some("org.policy.set"),
+            Some("plugins.manage"),
             "{method}"
         );
     }
@@ -829,7 +825,7 @@ fn spec_plugin_006_approving_and_blocking_are_admitted_as_organization_policy() 
 #[tokio::test]
 async fn spec_plugin_006_a_member_neither_approves_nor_blocks() {
     let (state, session, kept, _folder) =
-        owner(&nessa_types::permissions::work_and(&[]), MembershipRole::Member).await;
+        owner(&owner_without("plugins.manage"), MembershipRole::Admin).await;
     for (id, method, params) in [
         (
             "1",
@@ -854,7 +850,7 @@ async fn spec_plugin_006_a_member_neither_approves_nor_blocks() {
 #[tokio::test]
 async fn spec_plugin_006_an_approval_or_block_that_names_nothing_valid_is_refused() {
     let (state, session, kept, _folder) =
-        owner(&["credential.manage"], MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::MANAGE, MembershipRole::Admin).await;
     for (id, method, params) in [
         (
             "1",
@@ -1010,7 +1006,7 @@ mod credentials {
         *authority.snapshot.lock().unwrap() = snapshot_with(
             MembershipRole::Admin,
             MembershipStatus::Active,
-            &["credential.manage"],
+            &nessa_types::permissions::MANAGE,
         );
         let state = connected(state.with_apps(Arc::new(apps)));
         let session = authenticate(&state).await;
@@ -1077,11 +1073,11 @@ mod credentials {
     }
 
     #[test]
-    fn the_credential_methods_are_admitted_as_credential_manage() {
+    fn the_credential_methods_are_admitted_as_plugins_manage() {
         for method in ["apps.issueCredential", "apps.revokeCredentials"] {
             assert_eq!(
                 nessa_protocol::product::generated::action_for_method(method),
-                Some("credential.manage"),
+                Some("plugins.manage"),
                 "{method}"
             );
         }
@@ -1827,10 +1823,10 @@ mod credentials {
     }
 
     #[test]
-    fn spec_plugin_005_an_update_is_admitted_as_credential_manage() {
+    fn spec_plugin_005_an_update_is_admitted_as_plugins_manage() {
         assert_eq!(
             nessa_protocol::product::generated::action_for_method("apps.update"),
-            Some("credential.manage")
+            Some("plugins.manage")
         );
     }
 }
@@ -1842,7 +1838,7 @@ mod catalogue {
     use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 
     async fn admin() -> (ProductRouteState, AuthenticatedSession, Arc<Kept>, tempfile::TempDir) {
-        owner(&nessa_types::permissions::person_and(&["credential.manage"]), MembershipRole::Admin).await
+        owner(&nessa_types::permissions::owner(), MembershipRole::Admin).await
     }
 
     #[tokio::test]
@@ -1925,20 +1921,20 @@ mod catalogue {
     }
 
     #[test]
-    fn spec_plugin_018_the_catalogue_and_its_read_are_admitted_as_credential_manage() {
+    fn spec_plugin_018_the_catalogue_and_its_read_are_admitted_as_plugins_manage() {
         for method in ["apps.catalogue", "apps.catalogueRead"] {
             assert_eq!(
                 nessa_protocol::product::generated::action_for_method(method),
-                Some("credential.manage"),
+                Some("plugins.manage"),
                 "{method}"
             );
         }
     }
 
     #[tokio::test]
-    async fn spec_plugin_018_a_session_without_credential_manage_reads_no_catalogue() {
+    async fn spec_plugin_018_a_session_without_plugins_manage_reads_no_catalogue() {
         let (state, session, _kept, _folder) =
-            owner(&nessa_types::permissions::work_and(&[]), MembershipRole::Member).await;
+            owner(&owner_without("plugins.manage"), MembershipRole::Admin).await;
         for (method, params) in [
             ("apps.catalogue", json!({})),
             (
@@ -2558,7 +2554,7 @@ mod admission {
                 issued_at: 99,
                 expires_at: None,
                 grants: vec![CredentialGrantDto {
-                    action: "credential.manage".into(),
+                    action: "plugins.manage".into(),
                     resource: ResourceDto {
                         organization_id: "organization".into(),
                         id: "gateway".into(),

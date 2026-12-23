@@ -1473,7 +1473,7 @@ impl Method for ProvidersProbe {
     const NAME: &'static str = "providers.probe";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ProviderProbeParams;
     type Answer = dto::ProviderProbeResult;
@@ -1484,7 +1484,7 @@ impl Method for ServerActivity {
     const NAME: &'static str = "server.activity";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::ServerActivityResult;
@@ -1495,7 +1495,7 @@ impl Method for ServerDrain {
     const NAME: &'static str = "server.drain";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::ServerDrainResult;
@@ -1506,7 +1506,7 @@ impl Method for ServerReopen {
     const NAME: &'static str = "server.reopen";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::EmptyResult;
@@ -1517,7 +1517,7 @@ impl Method for CredentialIssue {
     const NAME: &'static str = "credential.issue";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = dto::CredentialIssueParams;
     type Answer = CredentialIssueAnswer;
@@ -1528,7 +1528,7 @@ impl Method for CredentialIssueWindow {
     const NAME: &'static str = "credential.issueWindow";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::CredentialIssueWindowParams;
     type Answer = dto::IssuedCredentialResult;
@@ -1539,7 +1539,7 @@ impl Method for CredentialList {
     const NAME: &'static str = "credential.list";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::CredentialListParams;
     type Answer = dto::CredentialListResult;
@@ -1550,7 +1550,7 @@ impl Method for CredentialRevoke {
     const NAME: &'static str = "credential.revoke";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::CredentialRevokeParams;
     type Answer = dto::CredentialRevokeResult;
@@ -1561,7 +1561,7 @@ impl Method for GroupList {
     const NAME: &'static str = "group.list";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::GroupListResult;
@@ -1572,7 +1572,7 @@ impl Method for GroupMembers {
     const NAME: &'static str = "group.members";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::GroupMembersParams;
     type Answer = dto::GroupMembersResult;
@@ -1583,7 +1583,7 @@ impl Method for GroupCreate {
     const NAME: &'static str = "group.create";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::GroupCreateParams;
     type Answer = dto::GroupChangeResult;
@@ -1594,7 +1594,7 @@ impl Method for PersonRename {
     const NAME: &'static str = "person.rename";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PersonRenameParams;
     type Answer = dto::PersonRenameResult;
@@ -1605,7 +1605,7 @@ impl Method for PersonMembership {
     const NAME: &'static str = "person.membership";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::PersonMembershipResult;
@@ -1616,7 +1616,7 @@ impl Method for PersonInvite {
     const NAME: &'static str = "person.invite";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PersonInviteParams;
     type Answer = dto::PersonInviteResult;
@@ -1627,7 +1627,7 @@ impl Method for PersonInvites {
     const NAME: &'static str = "person.invites";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PersonInvitesParams;
     type Answer = dto::PersonInvitesResult;
@@ -1638,7 +1638,7 @@ impl Method for PersonWithdrawInvite {
     const NAME: &'static str = "person.withdrawInvite";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PersonWithdrawInviteParams;
     type Answer = dto::PersonChangeResult;
@@ -1649,7 +1649,7 @@ impl Method for PersonRemove {
     const NAME: &'static str = "person.remove";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PersonRemoveParams;
     type Answer = dto::PersonChangeResult;
@@ -1660,7 +1660,7 @@ impl Method for PersonRestore {
     const NAME: &'static str = "person.restore";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PersonRestoreParams;
     type Answer = dto::PersonChangeResult;
@@ -1671,7 +1671,7 @@ impl Method for PersonSetRole {
     const NAME: &'static str = "person.setRole";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PersonSetRoleParams;
     type Answer = dto::PersonChangeResult;
@@ -1682,7 +1682,7 @@ impl Method for GroupRename {
     const NAME: &'static str = "group.rename";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::GroupRenameParams;
     type Answer = dto::GroupChangeResult;
@@ -1693,7 +1693,7 @@ impl Method for GroupMove {
     const NAME: &'static str = "group.move";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::GroupMoveParams;
     type Answer = dto::GroupChangeResult;
@@ -1704,7 +1704,7 @@ impl Method for GroupDelete {
     const NAME: &'static str = "group.delete";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::GroupDeleteParams;
     type Answer = dto::GroupChangeResult;
@@ -1715,7 +1715,7 @@ impl Method for GroupAddMember {
     const NAME: &'static str = "group.addMember";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::GroupMemberParams;
     type Answer = dto::GroupChangeResult;
@@ -1726,7 +1726,7 @@ impl Method for GroupRemoveMember {
     const NAME: &'static str = "group.removeMember";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::GroupMemberParams;
     type Answer = dto::GroupChangeResult;
@@ -1737,7 +1737,7 @@ impl Method for BrowserLoginCode {
     const NAME: &'static str = "browser.loginCode";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::BrowserLoginCodeResult;
@@ -2464,7 +2464,7 @@ impl Method for AgentsApplyLaunchSources {
     const NAME: &'static str = "agents.applyLaunchSources";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("agents.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AgentsApplyLaunchSourcesParams;
     type Answer = dto::AgentsApplyLaunchSourcesResult;
@@ -2475,7 +2475,7 @@ impl Method for AgentsSetLaunchSource {
     const NAME: &'static str = "agents.setLaunchSource";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("agents.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AgentsSetLaunchSourceParams;
     type Answer = dto::AgentsSetLaunchSourceResult;
@@ -2486,7 +2486,7 @@ impl Method for AgentsSetNativeHooks {
     const NAME: &'static str = "agents.setNativeHooks";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("agents.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AgentsSetNativeHooksParams;
     type Answer = dto::AgentsSetNativeHooksResult;
@@ -2530,7 +2530,7 @@ impl Method for AgentsRecheckRuntimes {
     const NAME: &'static str = "agents.recheckRuntimes";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("runtime.manage");
+    const GRANT: Option<&'static str> = Some("agents.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AgentsRecheckRuntimesParams;
     type Answer = dto::AgentsRecheckRuntimesResult;
@@ -2541,7 +2541,7 @@ impl Method for AgentsSetExecutablePath {
     const NAME: &'static str = "agents.setExecutablePath";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("runtime.manage");
+    const GRANT: Option<&'static str> = Some("agents.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AgentsSetExecutablePathParams;
     type Answer = dto::AgentsSetExecutablePathResult;
@@ -2552,7 +2552,7 @@ impl Method for AgentsSetEnabled {
     const NAME: &'static str = "agents.setEnabled";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("runtime.manage");
+    const GRANT: Option<&'static str> = Some("agents.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AgentsSetEnabledParams;
     type Answer = dto::AgentsSetEnabledResult;
@@ -2574,7 +2574,7 @@ impl Method for ConversationSetUsageLimitAutoContinue {
     const NAME: &'static str = "conversation.setUsageLimitAutoContinue";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ConversationSetUsageLimitAutoContinueParams;
     type Answer = dto::ConversationSetUsageLimitAutoContinueResult;
@@ -2673,7 +2673,7 @@ impl Method for McpServersList {
     const NAME: &'static str = "mcpServers.list";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::McpServersListResult;
@@ -2684,7 +2684,7 @@ impl Method for McpServersSave {
     const NAME: &'static str = "mcpServers.save";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::McpServersSaveParams;
     type Answer = dto::McpServersWriteResult;
@@ -2695,7 +2695,7 @@ impl Method for McpServersRemove {
     const NAME: &'static str = "mcpServers.remove";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::McpServersRemoveParams;
     type Answer = dto::McpServersWriteResult;
@@ -2706,7 +2706,7 @@ impl Method for McpServersInspect {
     const NAME: &'static str = "mcpServers.inspect";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = dto::McpServersInspectParams;
     type Answer = dto::McpServersInspectResult;
@@ -2717,7 +2717,7 @@ impl Method for McpServersAuthorize {
     const NAME: &'static str = "mcpServers.authorize";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::McpServersAuthorizeParams;
     type Answer = dto::McpServersAuthorizeResult;
@@ -2728,7 +2728,7 @@ impl Method for McpServersRevoke {
     const NAME: &'static str = "mcpServers.revoke";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::McpServersRevokeParams;
     type Answer = dto::McpServersRevokeResult;
@@ -2739,7 +2739,7 @@ impl Method for AppsTrusted {
     const NAME: &'static str = "apps.trusted";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::AppsTrustedResult;
@@ -2750,7 +2750,7 @@ impl Method for AppsUntrust {
     const NAME: &'static str = "apps.untrust";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppsUntrustParams;
     type Answer = dto::AppsUntrustResult;
@@ -2761,7 +2761,7 @@ impl Method for AppsStarter {
     const NAME: &'static str = "apps.starter";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppsStarterParams;
     type Answer = dto::AppsPackageResult;
@@ -2772,7 +2772,7 @@ impl Method for AppsReview {
     const NAME: &'static str = "apps.review";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppsReviewParams;
     type Answer = dto::AppReview;
@@ -2783,7 +2783,7 @@ impl Method for AppsInstall {
     const NAME: &'static str = "apps.install";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppsInstallParams;
     type Answer = dto::AppsInstallResult;
@@ -2794,7 +2794,7 @@ impl Method for AppsUpdate {
     const NAME: &'static str = "apps.update";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppsUpdateParams;
     type Answer = dto::AppsUpdateResult;
@@ -2805,7 +2805,7 @@ impl Method for AppsInstalled {
     const NAME: &'static str = "apps.installed";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::AppsInstalledResult;
@@ -2816,7 +2816,7 @@ impl Method for AppsRead {
     const NAME: &'static str = "apps.read";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppsReadParams;
     type Answer = dto::AppsPackageResult;
@@ -2827,7 +2827,7 @@ impl Method for AppsCatalogue {
     const NAME: &'static str = "apps.catalogue";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::AppsCatalogueResult;
@@ -2838,7 +2838,7 @@ impl Method for AppsCatalogueRead {
     const NAME: &'static str = "apps.catalogueRead";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppsCatalogueReadParams;
     type Answer = dto::AppsPackageResult;
@@ -2849,7 +2849,7 @@ impl Method for AppsUninstall {
     const NAME: &'static str = "apps.uninstall";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppsUninstallParams;
     type Answer = dto::AppsUninstallResult;
@@ -2860,7 +2860,7 @@ impl Method for AppsApproveVersion {
     const NAME: &'static str = "apps.approveVersion";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("org.policy.set");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppsApproveVersionParams;
     type Answer = dto::AppsApproveVersionResult;
@@ -2871,7 +2871,7 @@ impl Method for AppsBlockSource {
     const NAME: &'static str = "apps.blockSource";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("org.policy.set");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppsBlockSourceParams;
     type Answer = dto::AppsBlockSourceResult;
@@ -2882,7 +2882,7 @@ impl Method for AppsSetMounted {
     const NAME: &'static str = "apps.setMounted";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppsSetMountedParams;
     type Answer = dto::AppsSetMountedResult;
@@ -2893,7 +2893,7 @@ impl Method for AppsPermissions {
     const NAME: &'static str = "apps.permissions";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppsPermissionsParams;
     type Answer = dto::AppsPermissionsResult;
@@ -2904,7 +2904,7 @@ impl Method for AppsSetPermission {
     const NAME: &'static str = "apps.setPermission";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppsSetPermissionParams;
     type Answer = dto::AppsSetPermissionResult;
@@ -2915,7 +2915,7 @@ impl Method for AppsIssueCredential {
     const NAME: &'static str = "apps.issueCredential";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppsIssueCredentialParams;
     type Answer = dto::AppsIssueCredentialResult;
@@ -2926,7 +2926,7 @@ impl Method for AppsRevokeCredentials {
     const NAME: &'static str = "apps.revokeCredentials";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppsRevokeCredentialsParams;
     type Answer = dto::AppsRevokeCredentialsResult;
@@ -2937,7 +2937,7 @@ impl Method for AppsStop {
     const NAME: &'static str = "apps.stop";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppsStopParams;
     type Answer = dto::AppsStopResult;
@@ -2948,7 +2948,7 @@ impl Method for AppsTransferBegin {
     const NAME: &'static str = "apps.transferBegin";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppsTransferBeginParams;
     type Answer = dto::AppsTransferBeginResult;
@@ -2959,7 +2959,7 @@ impl Method for AppsTransferWrite {
     const NAME: &'static str = "apps.transferWrite";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppsTransferWriteParams;
     type Answer = dto::AppsTransferWriteResult;
@@ -2992,7 +2992,7 @@ impl Method for PhoneAuthorize {
     const NAME: &'static str = "phone.authorize";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PhoneAuthorizeParams;
     type Answer = dto::PhoneAuthorizationStatus;
@@ -3003,7 +3003,7 @@ impl Method for PhoneStatus {
     const NAME: &'static str = "phone.status";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PhoneStatusParams;
     type Answer = dto::PhoneAuthorizationStatus;
@@ -3014,7 +3014,7 @@ impl Method for PairingCreate {
     const NAME: &'static str = "pairing.create";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PairingCreateParams;
     type Answer = dto::PairingCreateResult;
@@ -3025,7 +3025,7 @@ impl Method for PairingPending {
     const NAME: &'static str = "pairing.pending";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::PairingPendingResult;
@@ -3036,7 +3036,7 @@ impl Method for PairingStatus {
     const NAME: &'static str = "pairing.status";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PairingInvitationParams;
     type Answer = dto::PairingOwnerStatus;
@@ -3047,7 +3047,7 @@ impl Method for PairingApprove {
     const NAME: &'static str = "pairing.approve";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PairingApproveParams;
     type Answer = dto::PairingApproveResult;
@@ -3058,7 +3058,7 @@ impl Method for PairingDeny {
     const NAME: &'static str = "pairing.deny";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PairingInvitationParams;
     type Answer = dto::PairingOwnerStatus;
@@ -3069,7 +3069,7 @@ impl Method for PairingCancel {
     const NAME: &'static str = "pairing.cancel";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PairingInvitationParams;
     type Answer = dto::PairingOwnerStatus;
@@ -3080,7 +3080,7 @@ impl Method for PairingSetLinking {
     const NAME: &'static str = "pairing.setLinking";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PairingSetLinkingParams;
     type Answer = dto::PairingSetLinkingResult;
@@ -3091,7 +3091,7 @@ impl Method for PairingSetTunnel {
     const NAME: &'static str = "pairing.setTunnel";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PairingSetTunnelParams;
     type Answer = dto::PairingSetTunnelResult;
@@ -3102,7 +3102,7 @@ impl Method for PairingTunnel {
     const NAME: &'static str = "pairing.tunnel";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::PairingTunnelResult;
@@ -3113,7 +3113,7 @@ impl Method for GithubLiveEvents {
     const NAME: &'static str = "github.liveEvents";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::GithubLiveEventsParams;
     type Answer = dto::GithubConnection;
@@ -3124,7 +3124,7 @@ impl Method for GithubStatus {
     const NAME: &'static str = "github.status";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::GithubConnection;
@@ -3135,7 +3135,7 @@ impl Method for GithubConnect {
     const NAME: &'static str = "github.connect";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::GithubConnection;
@@ -3157,7 +3157,7 @@ impl Method for GithubCancel {
     const NAME: &'static str = "github.cancel";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::GithubConnection;
@@ -3168,7 +3168,7 @@ impl Method for GithubDisconnect {
     const NAME: &'static str = "github.disconnect";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::GithubConnection;
@@ -3179,7 +3179,7 @@ impl Method for GithubRepositories {
     const NAME: &'static str = "github.repositories";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::GithubRepositoriesResult;
@@ -3190,7 +3190,7 @@ impl Method for GithubFeed {
     const NAME: &'static str = "github.feed";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::GithubFeedParams;
     type Answer = dto::GithubFeedResult;
@@ -3201,7 +3201,7 @@ impl Method for GithubComments {
     const NAME: &'static str = "github.comments";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::GithubCommentsParams;
     type Answer = dto::GithubCommentsResult;
@@ -3212,7 +3212,7 @@ impl Method for GithubAddComment {
     const NAME: &'static str = "github.addComment";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::GithubAddCommentParams;
     type Answer = dto::GithubAddCommentResult;
@@ -3223,7 +3223,7 @@ impl Method for GithubReactComment {
     const NAME: &'static str = "github.reactComment";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::GithubReactCommentParams;
     type Answer = dto::GithubReactCommentResult;
@@ -3234,7 +3234,7 @@ impl Method for GithubUnreactComment {
     const NAME: &'static str = "github.unreactComment";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::GithubUnreactCommentParams;
     type Answer = dto::GithubUnreactCommentResult;
@@ -3245,7 +3245,7 @@ impl Method for PeerEnroll {
     const NAME: &'static str = "peer.enroll";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PeerEnrollParams;
     type Answer = dto::PeerGateway;
@@ -3256,7 +3256,7 @@ impl Method for PeerList {
     const NAME: &'static str = "peer.list";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::PeerListResult;
@@ -3267,7 +3267,7 @@ impl Method for PeerForget {
     const NAME: &'static str = "peer.forget";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PeerForgetParams;
     type Answer = dto::PeerGateway;
@@ -3278,7 +3278,7 @@ impl Method for PeerRelay {
     const NAME: &'static str = "peer.relay";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PeerRelayParams;
     type Answer = dto::PeerGateway;
@@ -3289,7 +3289,7 @@ impl Method for PeerFollow {
     const NAME: &'static str = "peer.follow";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PeerFollowParams;
     type Answer = dto::PeerFollowResult;
@@ -3311,7 +3311,7 @@ impl Method for RemoteAdd {
     const NAME: &'static str = "remote.add";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::RemoteAddParams;
     type Answer = dto::RemoteGateway;
@@ -3322,7 +3322,7 @@ impl Method for RemoteRemove {
     const NAME: &'static str = "remote.remove";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::RemoteIdParams;
     type Answer = dto::RemoteGateway;
@@ -3333,7 +3333,7 @@ impl Method for RemoteCredential {
     const NAME: &'static str = "remote.credential";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::RemoteIdParams;
     type Answer = dto::RemoteCredentialResult;
@@ -3410,7 +3410,7 @@ impl Method for ConversationShare {
     const NAME: &'static str = "conversation.share";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ConversationShareParams;
     type Answer = dto::ConversationShareResult;
@@ -3421,7 +3421,7 @@ impl Method for ConversationUnshare {
     const NAME: &'static str = "conversation.unshare";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ConversationUnshareParams;
     type Answer = dto::ConversationMutationResult;
@@ -3432,7 +3432,7 @@ impl Method for ConversationShares {
     const NAME: &'static str = "conversation.shares";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ConversationSharesParams;
     type Answer = dto::ConversationSharesResult;
@@ -3443,7 +3443,7 @@ impl Method for DirectoryShare {
     const NAME: &'static str = "directory.share";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::DirectoryShareParams;
     type Answer = dto::DirectoryShareResult;
@@ -3454,7 +3454,7 @@ impl Method for DirectoryRevoke {
     const NAME: &'static str = "directory.revoke";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::DirectoryRevokeParams;
     type Answer = dto::DirectoryRevokeResult;
@@ -3465,7 +3465,7 @@ impl Method for DirectoryGrants {
     const NAME: &'static str = "directory.grants";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::DirectoryGrantsParams;
     type Answer = dto::DirectoryGrantsResult;
@@ -3828,7 +3828,7 @@ impl Method for VaultStatus {
     const NAME: &'static str = "vault.status";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::VaultStatus;
@@ -3839,7 +3839,7 @@ impl Method for VaultSetup {
     const NAME: &'static str = "vault.setup";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::VaultPassphraseParams;
     type Answer = dto::VaultStatus;
@@ -3850,7 +3850,7 @@ impl Method for VaultUnlock {
     const NAME: &'static str = "vault.unlock";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::VaultPassphraseParams;
     type Answer = dto::VaultStatus;
@@ -3861,7 +3861,7 @@ impl Method for VaultChangePassphrase {
     const NAME: &'static str = "vault.changePassphrase";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::VaultPassphraseParams;
     type Answer = dto::VaultPassphraseChangeStatus;
@@ -3872,7 +3872,7 @@ impl Method for VaultMakeRecoveryCode {
     const NAME: &'static str = "vault.makeRecoveryCode";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::VaultRecoveryCode;
@@ -3883,7 +3883,7 @@ impl Method for VaultConfirmRecoveryCode {
     const NAME: &'static str = "vault.confirmRecoveryCode";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::VaultRecoveryCodeParams;
     type Answer = dto::VaultStatus;
@@ -3894,7 +3894,7 @@ impl Method for VaultUnlockWithRecoveryCode {
     const NAME: &'static str = "vault.unlockWithRecoveryCode";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::VaultRecoveryCodeParams;
     type Answer = dto::VaultStatus;
@@ -3905,7 +3905,7 @@ impl Method for VaultLock {
     const NAME: &'static str = "vault.lock";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::VaultStatus;
@@ -3916,7 +3916,7 @@ impl Method for BoatStatus {
     const NAME: &'static str = "boat.status";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::BoatStatus;
@@ -3927,7 +3927,7 @@ impl Method for BoatSave {
     const NAME: &'static str = "boat.save";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::BoatSaveParams;
     type Answer = dto::BoatStatus;
@@ -3938,7 +3938,7 @@ impl Method for BoatSignIn {
     const NAME: &'static str = "boat.signIn";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::BoatStatus;
@@ -3949,7 +3949,7 @@ impl Method for BoatCancelSignIn {
     const NAME: &'static str = "boat.cancelSignIn";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::BoatStatus;
@@ -3960,7 +3960,7 @@ impl Method for BoatDisconnect {
     const NAME: &'static str = "boat.disconnect";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::BoatStatus;
@@ -3971,7 +3971,7 @@ impl Method for Agent37Status {
     const NAME: &'static str = "agent37.status";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::Agent37Status;
@@ -3982,7 +3982,7 @@ impl Method for Agent37Save {
     const NAME: &'static str = "agent37.save";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::Agent37SaveParams;
     type Answer = dto::Agent37Status;
@@ -3993,7 +3993,7 @@ impl Method for Agent37Disconnect {
     const NAME: &'static str = "agent37.disconnect";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::Agent37Status;
@@ -4004,7 +4004,7 @@ impl Method for CloudRead {
     const NAME: &'static str = "cloud.read";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::CloudChoice;
@@ -4015,7 +4015,7 @@ impl Method for CloudChoose {
     const NAME: &'static str = "cloud.choose";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::CloudChooseParams;
     type Answer = dto::CloudChoice;
@@ -4026,7 +4026,7 @@ impl Method for PreviewOpen {
     const NAME: &'static str = "preview.open";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("window.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PreviewOpenParams;
     type Answer = Value;
@@ -4037,7 +4037,7 @@ impl Method for CloudAwsProfiles {
     const NAME: &'static str = "cloud.aws.profiles";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::AwsProfilesResult;
@@ -4048,7 +4048,7 @@ impl Method for CloudAwsBegin {
     const NAME: &'static str = "cloud.aws.begin";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AwsSetupBeginParams;
     type Answer = dto::AwsSetupResult;
@@ -4059,7 +4059,7 @@ impl Method for CloudAwsRead {
     const NAME: &'static str = "cloud.aws.read";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::AwsSetupReadResult;
@@ -4070,7 +4070,7 @@ impl Method for CloudAwsPlan {
     const NAME: &'static str = "cloud.aws.plan";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AwsSetupPlanParams;
     type Answer = dto::AwsSetupResult;
@@ -4081,7 +4081,7 @@ impl Method for CloudAwsBack {
     const NAME: &'static str = "cloud.aws.back";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AwsSetupPressParams;
     type Answer = dto::AwsSetupResult;
@@ -4092,7 +4092,7 @@ impl Method for CloudAwsApprove {
     const NAME: &'static str = "cloud.aws.approve";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AwsSetupPressParams;
     type Answer = dto::AwsSetupResult;
@@ -4103,7 +4103,7 @@ impl Method for CloudAwsRemove {
     const NAME: &'static str = "cloud.aws.remove";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AwsSetupPressParams;
     type Answer = dto::AwsSetupResult;
@@ -4114,7 +4114,7 @@ impl Method for CloudAwsAgain {
     const NAME: &'static str = "cloud.aws.again";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AwsSetupPressParams;
     type Answer = dto::AwsSetupResult;
@@ -4125,7 +4125,7 @@ impl Method for CloudAwsClose {
     const NAME: &'static str = "cloud.aws.close";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AwsSetupCloseParams;
     type Answer = Value;
@@ -4136,7 +4136,7 @@ impl Method for CloudAwsGateway {
     const NAME: &'static str = "cloud.aws.gateway";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AwsSetupGatewayParams;
     type Answer = dto::AwsSetupGatewayResult;
@@ -4147,7 +4147,7 @@ impl Method for CloudBoxesList {
     const NAME: &'static str = "cloud.boxes.list";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::CloudBoxesListResult;
@@ -4158,7 +4158,7 @@ impl Method for CloudBoxesCreate {
     const NAME: &'static str = "cloud.boxes.create";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(240000));
     type Params = dto::CloudBoxCreateParams;
     type Answer = dto::CloudBoxCreateResult;
@@ -4169,7 +4169,7 @@ impl Method for CloudBoxesEnsure {
     const NAME: &'static str = "cloud.boxes.ensure";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(240000));
     type Params = dto::CloudBoxEnsureParams;
     type Answer = dto::CloudBoxCreateResult;
@@ -4180,7 +4180,7 @@ impl Method for CloudBoxesWake {
     const NAME: &'static str = "cloud.boxes.wake";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::CloudBoxIdParams;
     type Answer = dto::CloudBoxWakeResult;
@@ -4191,7 +4191,7 @@ impl Method for CloudBoxesSleep {
     const NAME: &'static str = "cloud.boxes.sleep";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = dto::CloudBoxIdParams;
     type Answer = dto::CloudBoxResult;
@@ -4202,7 +4202,7 @@ impl Method for CloudBoxesRename {
     const NAME: &'static str = "cloud.boxes.rename";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::CloudBoxRenameParams;
     type Answer = dto::CloudBoxResult;
@@ -4213,7 +4213,7 @@ impl Method for CloudBoxesDelete {
     const NAME: &'static str = "cloud.boxes.delete";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = dto::CloudBoxIdParams;
     type Answer = dto::CloudBoxDeleteResult;
@@ -4224,7 +4224,7 @@ impl Method for ConversationWebhookCursor {
     const NAME: &'static str = "conversation.webhook.cursor";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sessions.manage");
     const ANSWERED_WITHIN: TimeLimit =
         TimeLimit::With(&["includeSourceHead"], Duration::from_millis(40000));
     type Params = dto::ConversationWebhookCursorParams;
@@ -4236,7 +4236,7 @@ impl Method for ConversationWebhookReset {
     const NAME: &'static str = "conversation.webhook.reset";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sessions.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ConversationWebhookResetParams;
     type Answer = dto::ConversationWebhookResetResult;
@@ -4258,7 +4258,7 @@ impl Method for VoiceStatus {
     const NAME: &'static str = "voice.status";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("voice.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::VoiceStatus;
@@ -4269,7 +4269,7 @@ impl Method for VoiceSaveKey {
     const NAME: &'static str = "voice.saveKey";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("voice.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::VoiceSaveKeyParams;
     type Answer = dto::VoiceStatus;
@@ -4280,7 +4280,7 @@ impl Method for VoiceForgetKey {
     const NAME: &'static str = "voice.forgetKey";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("voice.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::VoiceStatus;
@@ -4335,7 +4335,7 @@ impl Method for TerminalOpen {
     const NAME: &'static str = "terminal.open";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("window.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::TerminalOpenParams;
     type Answer = dto::TerminalOpenResult;
@@ -4346,7 +4346,7 @@ impl Method for TerminalList {
     const NAME: &'static str = "terminal.list";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("window.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::TerminalListResult;
@@ -4357,7 +4357,7 @@ impl Method for TerminalAttach {
     const NAME: &'static str = "terminal.attach";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("window.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::TerminalViewParams;
     type Answer = dto::EmptyResult;
@@ -4368,7 +4368,7 @@ impl Method for TerminalFocus {
     const NAME: &'static str = "terminal.focus";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("window.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::TerminalViewParams;
     type Answer = dto::EmptyResult;
@@ -4379,7 +4379,7 @@ impl Method for TerminalFit {
     const NAME: &'static str = "terminal.fit";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("window.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::TerminalViewParams;
     type Answer = dto::EmptyResult;
@@ -4390,7 +4390,7 @@ impl Method for TerminalDetach {
     const NAME: &'static str = "terminal.detach";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("window.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::TerminalDetachParams;
     type Answer = dto::EmptyResult;
@@ -4401,7 +4401,7 @@ impl Method for TerminalInput {
     const NAME: &'static str = "terminal.input";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("window.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::TerminalInputParams;
     type Answer = dto::EmptyResult;
@@ -4412,7 +4412,7 @@ impl Method for TerminalHistory {
     const NAME: &'static str = "terminal.history";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("window.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::TerminalHistoryParams;
     type Answer = dto::EmptyResult;
@@ -4423,7 +4423,7 @@ impl Method for TerminalClose {
     const NAME: &'static str = "terminal.close";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("window.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::TerminalCloseParams;
     type Answer = dto::EmptyResult;
@@ -4434,7 +4434,7 @@ impl Method for TerminalRename {
     const NAME: &'static str = "terminal.rename";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("window.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::TerminalRenameParams;
     type Answer = dto::EmptyResult;
@@ -4445,7 +4445,7 @@ impl Method for TerminalResumeSettings {
     const NAME: &'static str = "terminal.resumeSettings";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("window.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::TerminalResumeState;
@@ -4456,7 +4456,7 @@ impl Method for TerminalSetResumeSettings {
     const NAME: &'static str = "terminal.setResumeSettings";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("window.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::TerminalResumeSettings;
     type Answer = dto::TerminalResumeState;
@@ -4467,7 +4467,7 @@ impl Method for TerminalForgetSaved {
     const NAME: &'static str = "terminal.forgetSaved";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("window.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::TerminalForgetSavedParams;
     type Answer = dto::TerminalResumeState;
@@ -4863,7 +4863,7 @@ impl Method for OrgLink {
     const NAME: &'static str = "org.link";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::OrgLinkParams;
     type Answer = dto::OrgLinkStatusResult;
@@ -4874,7 +4874,7 @@ impl Method for OrgGatewayProof {
     const NAME: &'static str = "org.gatewayProof";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::OrgGatewayProofParams;
     type Answer = dto::OrgGatewayProofResult;
@@ -4885,7 +4885,7 @@ impl Method for OrgUnlink {
     const NAME: &'static str = "org.unlink";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::OrgUnlinkResult;
@@ -4907,7 +4907,7 @@ impl Method for EnterpriseLeave {
     const NAME: &'static str = "enterprise.leave";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::EnterpriseLeaveResult;
@@ -4918,7 +4918,7 @@ impl Method for EnterpriseInspectInvite {
     const NAME: &'static str = "enterprise.inspectInvite";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::EnterpriseTokenParams;
     type Answer = dto::EnterpriseInspectInviteResult;
@@ -4929,7 +4929,7 @@ impl Method for EnterpriseJoin {
     const NAME: &'static str = "enterprise.join";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = dto::EnterpriseTokenParams;
     type Answer = dto::EnterpriseJoinResult;
@@ -4940,7 +4940,7 @@ impl Method for EnterpriseRepin {
     const NAME: &'static str = "enterprise.repin";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = dto::EnterpriseTokenParams;
     type Answer = dto::EnterpriseRevisionResult;
@@ -5105,7 +5105,7 @@ impl Method for OrgPolicySet {
     const NAME: &'static str = "org.policy.set";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("org.policy.set");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::OrgPolicySetParams;
     type Answer = dto::OrgPolicySetResult;
@@ -5160,7 +5160,7 @@ impl Method for GuestKey {
     const NAME: &'static str = "guest.key";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::GuestKeyResult;
@@ -5171,7 +5171,7 @@ impl Method for GuestDial {
     const NAME: &'static str = "guest.dial";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::GuestDialParams;
     type Answer = dto::GuestDialResult;
@@ -5182,7 +5182,7 @@ impl Method for GuestHangUp {
     const NAME: &'static str = "guest.hangUp";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::GuestHangUpParams;
     type Answer = dto::EmptyResult;
@@ -5204,7 +5204,7 @@ impl Method for BudgetList {
     const NAME: &'static str = "budget.list";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("budget.manage");
+    const GRANT: Option<&'static str> = Some("usage.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::BudgetListResult;
@@ -5215,7 +5215,7 @@ impl Method for BudgetSet {
     const NAME: &'static str = "budget.set";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("budget.manage");
+    const GRANT: Option<&'static str> = Some("usage.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::BudgetSetParams;
     type Answer = dto::BudgetChangeResult;
@@ -5226,7 +5226,7 @@ impl Method for BudgetRemove {
     const NAME: &'static str = "budget.remove";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("budget.manage");
+    const GRANT: Option<&'static str> = Some("usage.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::BudgetRemoveParams;
     type Answer = dto::BudgetChangeResult;
@@ -5237,7 +5237,7 @@ impl Method for ModelUsageList {
     const NAME: &'static str = "modelUsage.list";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("usage.read");
+    const GRANT: Option<&'static str> = Some("usage.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ModelUsageListParams;
     type Answer = dto::ModelUsageListResult;
@@ -5248,7 +5248,7 @@ impl Method for UsageSummary {
     const NAME: &'static str = "usage.summary";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("usage.read");
+    const GRANT: Option<&'static str> = Some("usage.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::UsageSummaryParams;
     type Answer = dto::UsageSummaryResult;
@@ -5259,7 +5259,7 @@ impl Method for ModelAccountGet {
     const NAME: &'static str = "modelAccount.get";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ModelAccountParams;
     type Answer = dto::ModelAccountView;
@@ -5270,7 +5270,7 @@ impl Method for ModelAccountSetKey {
     const NAME: &'static str = "modelAccount.setKey";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ModelAccountSetKeyParams;
     type Answer = dto::ModelAccountChangeResult;
@@ -5281,7 +5281,7 @@ impl Method for ModelAccountClearKey {
     const NAME: &'static str = "modelAccount.clearKey";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ModelAccountClearKeyParams;
     type Answer = dto::ModelAccountChangeResult;
@@ -5435,7 +5435,7 @@ impl Method for NessaCloudStatus {
     const NAME: &'static str = "nessaCloud.status";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("cloud.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::NessaCloudStatus;
@@ -5446,7 +5446,7 @@ impl Method for NessaCloudSignIn {
     const NAME: &'static str = "nessaCloud.signIn";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("cloud.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::NessaCloudSignInParams;
     type Answer = dto::NessaCloudStatus;
@@ -5457,7 +5457,7 @@ impl Method for NessaCloudCancelSignIn {
     const NAME: &'static str = "nessaCloud.cancelSignIn";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("cloud.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::NessaCloudStatus;
@@ -5468,7 +5468,7 @@ impl Method for NessaCloudDisconnect {
     const NAME: &'static str = "nessaCloud.disconnect";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("cloud.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::NessaCloudStatus;
@@ -5479,7 +5479,7 @@ impl Method for NessaCloudHooksList {
     const NAME: &'static str = "nessaCloudHooks.list";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("cloud.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::NessaCloudHooksListResult;
@@ -5490,7 +5490,7 @@ impl Method for NessaCloudHooksCreate {
     const NAME: &'static str = "nessaCloudHooks.create";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("cloud.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::NessaCloudHookCreateParams;
     type Answer = dto::NessaCloudHookCreateResult;
@@ -5501,7 +5501,7 @@ impl Method for NessaCloudHooksRevoke {
     const NAME: &'static str = "nessaCloudHooks.revoke";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("cloud.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::NessaCloudHookRevokeParams;
     type Answer = dto::NessaCloudHooksListResult;
@@ -5512,7 +5512,7 @@ impl Method for NessaCloudHooksQuota {
     const NAME: &'static str = "nessaCloudHooks.quota";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("cloud.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::NessaCloudHooksQuotaResult;
@@ -5523,7 +5523,7 @@ impl Method for NessaCloudHooksDeadLetters {
     const NAME: &'static str = "nessaCloudHooks.deadLetters";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("cloud.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::NessaCloudDeadLettersResult;
@@ -5534,7 +5534,7 @@ impl Method for NessaCloudHooksDismissDeadLetter {
     const NAME: &'static str = "nessaCloudHooks.dismissDeadLetter";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("cloud.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::NessaCloudDismissDeadLetterParams;
     type Answer = dto::NessaCloudDeadLettersResult;
@@ -5776,7 +5776,7 @@ impl Method for PageList {
     const NAME: &'static str = "page.list";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.read");
+    const GRANT: Option<&'static str> = Some("pages.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PageListParams;
     type Answer = dto::PageListResult;
@@ -5787,7 +5787,7 @@ impl Method for PageFind {
     const NAME: &'static str = "page.find";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.read");
+    const GRANT: Option<&'static str> = Some("pages.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PageFindParams;
     type Answer = dto::PageFindResult;
@@ -5798,7 +5798,7 @@ impl Method for PageRead {
     const NAME: &'static str = "page.read";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.read");
+    const GRANT: Option<&'static str> = Some("pages.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PageReadParams;
     type Answer = dto::PageResult;
@@ -5809,7 +5809,7 @@ impl Method for PageReleases {
     const NAME: &'static str = "page.releases";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.read");
+    const GRANT: Option<&'static str> = Some("pages.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PageReleasesParams;
     type Answer = dto::PageReleasesResult;
@@ -5820,7 +5820,7 @@ impl Method for PageSaves {
     const NAME: &'static str = "page.saves";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.read");
+    const GRANT: Option<&'static str> = Some("pages.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PageSavesParams;
     type Answer = dto::PageSavesResult;
@@ -5831,7 +5831,7 @@ impl Method for PageVisits {
     const NAME: &'static str = "page.visits";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.read");
+    const GRANT: Option<&'static str> = Some("pages.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PageVisitsParams;
     type Answer = dto::PageVisitsResult;
@@ -5842,7 +5842,7 @@ impl Method for PagePublish {
     const NAME: &'static str = "page.publish";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.publish");
+    const GRANT: Option<&'static str> = Some("pages.publish");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = dto::PagePublishParams;
     type Answer = dto::PageChangeResult;
@@ -5853,7 +5853,7 @@ impl Method for PageRestore {
     const NAME: &'static str = "page.restore";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.publish");
+    const GRANT: Option<&'static str> = Some("pages.publish");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PageRestoreParams;
     type Answer = dto::PageChangeResult;
@@ -5864,7 +5864,7 @@ impl Method for PageRestoreSave {
     const NAME: &'static str = "page.restoreSave";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.publish");
+    const GRANT: Option<&'static str> = Some("pages.publish");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PageRestoreSaveParams;
     type Answer = dto::PageRestoreSaveResult;
@@ -5875,7 +5875,7 @@ impl Method for PageSetAccess {
     const NAME: &'static str = "page.setAccess";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.share");
+    const GRANT: Option<&'static str> = Some("pages.share");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = dto::PageSetAccessParams;
     type Answer = dto::PageChangeResult;
@@ -5886,7 +5886,7 @@ impl Method for PageSetOptions {
     const NAME: &'static str = "page.setOptions";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.share");
+    const GRANT: Option<&'static str> = Some("pages.share");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PageSetOptionsParams;
     type Answer = dto::PageChangeResult;
@@ -5897,7 +5897,7 @@ impl Method for PageSetLive {
     const NAME: &'static str = "page.setLive";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.share");
+    const GRANT: Option<&'static str> = Some("pages.share");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PageSetLiveParams;
     type Answer = dto::PageChangeResult;
@@ -5908,7 +5908,7 @@ impl Method for PageSetServerUnlock {
     const NAME: &'static str = "page.setServerUnlock";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.share");
+    const GRANT: Option<&'static str> = Some("pages.share");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PageSetServerUnlockParams;
     type Answer = dto::PageChangeResult;
@@ -5919,7 +5919,7 @@ impl Method for PageTakeDown {
     const NAME: &'static str = "page.takeDown";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.publish");
+    const GRANT: Option<&'static str> = Some("pages.publish");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PageTakeDownParams;
     type Answer = dto::PageChangeResult;
@@ -5930,7 +5930,7 @@ impl Method for PageDelete {
     const NAME: &'static str = "page.delete";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.publish");
+    const GRANT: Option<&'static str> = Some("pages.publish");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PageDeleteParams;
     type Answer = dto::PageDeleteResult;
@@ -5941,7 +5941,7 @@ impl Method for PageInvite {
     const NAME: &'static str = "page.invite";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.share");
+    const GRANT: Option<&'static str> = Some("pages.share");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PageInviteParams;
     type Answer = dto::PagePersonResult;
@@ -5952,7 +5952,7 @@ impl Method for PageSetRole {
     const NAME: &'static str = "page.setRole";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.share");
+    const GRANT: Option<&'static str> = Some("pages.share");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PageSetRoleParams;
     type Answer = dto::PagePersonResult;
@@ -5963,7 +5963,7 @@ impl Method for PageRemovePerson {
     const NAME: &'static str = "page.removePerson";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.share");
+    const GRANT: Option<&'static str> = Some("pages.share");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PageRemovePersonParams;
     type Answer = dto::PageRemovePersonResult;
@@ -5974,7 +5974,7 @@ impl Method for PagePublishDraft {
     const NAME: &'static str = "page.publishDraft";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.publish");
+    const GRANT: Option<&'static str> = Some("pages.publish");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = dto::PagePublishDraftParams;
     type Answer = dto::PageChangeResult;
@@ -5985,7 +5985,7 @@ impl Method for PageCloseDraft {
     const NAME: &'static str = "page.closeDraft";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.publish");
+    const GRANT: Option<&'static str> = Some("pages.publish");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PageCloseDraftParams;
     type Answer = dto::PageChangeResult;
@@ -5996,7 +5996,7 @@ impl Method for PagePeople {
     const NAME: &'static str = "page.people";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.read");
+    const GRANT: Option<&'static str> = Some("pages.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PagePeopleParams;
     type Answer = dto::PagePeopleResult;
@@ -6007,7 +6007,7 @@ impl Method for PageCopy {
     const NAME: &'static str = "page.copy";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.publish");
+    const GRANT: Option<&'static str> = Some("pages.publish");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = dto::PageCopyParams;
     type Answer = dto::PageArtifactResult;
@@ -6018,7 +6018,7 @@ impl Method for PageCheckOut {
     const NAME: &'static str = "page.checkOut";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.publish");
+    const GRANT: Option<&'static str> = Some("pages.publish");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = dto::PageCheckOutParams;
     type Answer = dto::PageArtifactResult;
@@ -6029,7 +6029,7 @@ impl Method for PageStanding {
     const NAME: &'static str = "page.standing";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("page.read");
+    const GRANT: Option<&'static str> = Some("pages.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::PageStandingParams;
     type Answer = dto::PageStandingResult;
@@ -6051,7 +6051,7 @@ impl Method for CopiesSet {
     const NAME: &'static str = "copies.set";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("copies.manage");
+    const GRANT: Option<&'static str> = Some("copies.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::CopiesSetParams;
     type Answer = dto::CopiesChangeResult;
@@ -6062,7 +6062,7 @@ impl Method for CopiesSetArtifact {
     const NAME: &'static str = "copies.setArtifact";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("copies.manage");
+    const GRANT: Option<&'static str> = Some("copies.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::CopiesSetArtifactParams;
     type Answer = dto::CopiesChangeResult;
@@ -6128,7 +6128,7 @@ impl Method for AccountKeyCreate {
     const NAME: &'static str = "accountKey.create";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    const GRANT: Option<&'static str> = Some("accountKey.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AccountKeyRequestParams;
     type Answer = dto::AccountKeyChangeResult;
@@ -6139,7 +6139,7 @@ impl Method for AccountKeyRequestApproval {
     const NAME: &'static str = "accountKey.requestApproval";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    const GRANT: Option<&'static str> = Some("accountKey.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AccountKeyRequestParams;
     type Answer = dto::AccountKeyChangeResult;
@@ -6150,7 +6150,7 @@ impl Method for AccountKeyConfirmRequest {
     const NAME: &'static str = "accountKey.confirmRequest";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    const GRANT: Option<&'static str> = Some("accountKey.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AccountKeyConfirmParams;
     type Answer = dto::AccountKeyChangeResult;
@@ -6161,7 +6161,7 @@ impl Method for AccountKeyCancelRequest {
     const NAME: &'static str = "accountKey.cancelRequest";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    const GRANT: Option<&'static str> = Some("accountKey.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AccountKeyRequestParams;
     type Answer = dto::AccountKeyChangeResult;
@@ -6183,7 +6183,7 @@ impl Method for AccountKeyApprove {
     const NAME: &'static str = "accountKey.approve";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    const GRANT: Option<&'static str> = Some("accountKey.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AccountKeyApproveParams;
     type Answer = dto::AccountKeyChangeResult;
@@ -6194,7 +6194,7 @@ impl Method for AccountKeyDeny {
     const NAME: &'static str = "accountKey.deny";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    const GRANT: Option<&'static str> = Some("accountKey.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AccountKeyDenyParams;
     type Answer = dto::AccountKeyChangeResult;
@@ -6205,7 +6205,7 @@ impl Method for AccountKeyRecover {
     const NAME: &'static str = "accountKey.recover";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    const GRANT: Option<&'static str> = Some("accountKey.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AccountKeyRecoverParams;
     type Answer = dto::AccountKeyChangeResult;
@@ -6227,7 +6227,7 @@ impl Method for AccountKeyRemoveDevice {
     const NAME: &'static str = "accountKey.removeDevice";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    const GRANT: Option<&'static str> = Some("accountKey.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AccountKeyRemoveDeviceParams;
     type Answer = dto::AccountKeyChangeResult;
@@ -6238,7 +6238,7 @@ impl Method for AccountKeyReplaceCode {
     const NAME: &'static str = "accountKey.replaceCode";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    const GRANT: Option<&'static str> = Some("accountKey.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AccountKeyReplaceCodeParams;
     type Answer = dto::AccountKeyChangeResult;
@@ -6249,7 +6249,7 @@ impl Method for AccountKeyAcceptReplaced {
     const NAME: &'static str = "accountKey.acceptReplaced";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    const GRANT: Option<&'static str> = Some("accountKey.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AccountKeyAcceptReplacedParams;
     type Answer = dto::AccountKeyChangeResult;
@@ -6260,7 +6260,7 @@ impl Method for AccountKeySetServerAccess {
     const NAME: &'static str = "accountKey.setServerAccess";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    const GRANT: Option<&'static str> = Some("accountKey.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AccountKeySetServerAccessParams;
     type Answer = dto::AccountKeyChangeResult;
@@ -6282,7 +6282,7 @@ impl Method for NessaCloudUsage {
     const NAME: &'static str = "nessaCloud.usage";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("cloud.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::CloudUsage;
@@ -6293,7 +6293,7 @@ impl Method for ComputeAccounts {
     const NAME: &'static str = "compute.accounts";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = NoParams;
     type Answer = dto::ComputeAccounts;
@@ -6304,7 +6304,7 @@ impl Method for ComputeConnect {
     const NAME: &'static str = "compute.connect";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::ComputeConnectParams;
     type Answer = dto::ComputeAccounts;
@@ -6315,7 +6315,7 @@ impl Method for ComputeDisconnect {
     const NAME: &'static str = "compute.disconnect";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::ComputeDisconnectParams;
     type Answer = dto::ComputeAccounts;
@@ -6326,7 +6326,7 @@ impl Method for ComputeOffers {
     const NAME: &'static str = "compute.offers";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::ComputeCloudParams;
     type Answer = dto::ComputeOffers;
@@ -6337,7 +6337,7 @@ impl Method for ComputeGroups {
     const NAME: &'static str = "compute.groups";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::ComputeCloudParams;
     type Answer = dto::ComputeGroups;
@@ -6348,7 +6348,7 @@ impl Method for ComputeGroup {
     const NAME: &'static str = "compute.group";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::ComputeGroupParams;
     type Answer = dto::ComputeGroup;
@@ -6359,7 +6359,7 @@ impl Method for ComputeStart {
     const NAME: &'static str = "compute.start";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(2700000));
     type Params = dto::ComputeStartParams;
     type Answer = dto::ComputeGroup;
@@ -6370,7 +6370,7 @@ impl Method for ComputeStop {
     const NAME: &'static str = "compute.stop";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::ComputeGroupParams;
     type Answer = dto::ComputeStopResult;
@@ -6381,7 +6381,7 @@ impl Method for ComputeAddresses {
     const NAME: &'static str = "compute.addresses";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(2700000));
     type Params = dto::ComputeGroupParams;
     type Answer = dto::ComputeAddresses;
@@ -6392,7 +6392,7 @@ impl Method for ComputeRun {
     const NAME: &'static str = "compute.run";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Plus("seconds", Duration::from_millis(150000));
     type Params = dto::ComputeRunParams;
     type Answer = dto::ComputeRunResult;
@@ -6403,7 +6403,7 @@ impl Method for ComputeStartJob {
     const NAME: &'static str = "compute.startJob";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::ComputeStartJobParams;
     type Answer = dto::EmptyResult;
@@ -6414,7 +6414,7 @@ impl Method for ComputeReadJob {
     const NAME: &'static str = "compute.readJob";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::ComputeReadJobParams;
     type Answer = dto::ComputeJobRead;
@@ -6425,7 +6425,7 @@ impl Method for ComputeStopJob {
     const NAME: &'static str = "compute.stopJob";
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::ComputeJobParams;
     type Answer = dto::EmptyResult;

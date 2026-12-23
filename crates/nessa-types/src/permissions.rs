@@ -37,6 +37,29 @@ pub const READ: [&str; 8] = [
     "voice.read",
 ];
 
+/// What administering the gateway asks for.
+pub const MANAGE: [&str; 19] = [
+    "account.manage",
+    "accountKey.change",
+    "accountKey.read",
+    "agents.manage",
+    "cloud.manage",
+    "copies.change",
+    "copies.read",
+    "issues.manage",
+    "machines.manage",
+    "organization.manage",
+    "pages.publish",
+    "pages.read",
+    "pages.share",
+    "plugins.manage",
+    "sessions.manage",
+    "sharing.manage",
+    "usage.manage",
+    "voice.manage",
+    "window.manage",
+];
+
 /// What seeing whether the gateway and its agents are well asks for.
 pub const GATEWAY_READER: [&str; 2] = ["machines.read", "agents.read"];
 
@@ -67,4 +90,14 @@ pub fn work_and(others: &[&'static str]) -> Vec<&'static str> {
 /// `others` and every permission of [`WORK`] and [`READ`].
 pub fn person_and(others: &[&'static str]) -> Vec<&'static str> {
     others.iter().copied().chain(WORK).chain(READ).collect()
+}
+
+/// `others` and every permission of [`MANAGE`].
+pub fn manage_and(others: &[&'static str]) -> Vec<&'static str> {
+    others.iter().copied().chain(MANAGE).collect()
+}
+
+/// Every permission of [`WORK`], [`READ`] and [`MANAGE`].
+pub fn owner() -> Vec<&'static str> {
+    person_and(&MANAGE)
 }

@@ -2,10 +2,11 @@ import names from "../../../protocol/product/names.json" with { type: "json" }
 
 const heldBy = (holder: string): readonly string[] =>
   Object.entries(names.permissions)
-    .filter(([, permission]) => "holder" in permission && permission.holder === holder)
+    .filter(([, permission]) => permission.holder === holder)
     .map(([name]) => name)
 
 export const workPermissions = heldBy("work")
 export const readPermissions = heldBy("read")
+export const managePermissions = heldBy("manage")
 export const ownerPhonePermissions: readonly string[] = names.ownerPhone
 export const pairedReaderPermissions: readonly string[] = names.pairedReader

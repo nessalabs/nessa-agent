@@ -4,7 +4,7 @@ use crate::application::ports::Clock;
 use std::fs;
 
 fn panel_grants() -> Vec<&'static str> {
-    nessa_types::permissions::work_and(&["machines.read", "agents.read", "credential.manage"])
+    nessa_types::permissions::work_and(&["machines.read", "agents.read", "organization.manage"])
 }
 
 struct At(u64);
@@ -150,7 +150,7 @@ fn a_host_with_no_panel_gives_the_window_the_owner() {
             .unwrap(),
     );
     assert_eq!(window.principal_id, "owner");
-    assert_eq!(actions(&window), vec!["credential.manage".to_owned()]);
+    assert_eq!(actions(&window), nessa_types::permissions::MANAGE);
     assert_eq!(metadata(&store, "owner-credential").revoked_at, None);
     provision_panel(&store, "panel-one", 130);
     assert_eq!(metadata(&store, "window-one").revoked_at, Some(130));
@@ -274,7 +274,7 @@ fn provisioning_the_panel_and_recovering_the_owner_end_every_window() {
             .unwrap(),
     );
     store
-        .recover_owner("owner-two".into(), &["credential.manage"], 124, None)
+        .recover_owner("owner-two".into(), &["organization.manage"], 124, None)
         .unwrap();
     assert_eq!(metadata(&store, "window-two").revoked_at, Some(124));
     assert_eq!(metadata(&store, "panel-two").revoked_at, None);
@@ -325,7 +325,7 @@ fn live_windows_are_capped_and_leave_room_for_the_operator() {
         Err(LocalStoreError::Capacity)
     ));
     store
-        .recover_owner("owner-two".into(), &["credential.manage"], 122, None)
+        .recover_owner("owner-two".into(), &["organization.manage"], 122, None)
         .unwrap();
 }
 
@@ -425,7 +425,7 @@ fn window_steps_in_random_order_follow_the_window_credential_model() {
                 4 if step % 5 == 0 => {
                     let id = format!("owner-{seed}-{step}");
                     store
-                        .recover_owner(id.clone(), &["credential.manage"], at, None)
+                        .recover_owner(id.clone(), &["organization.manage"], at, None)
                         .unwrap();
                     owner = id;
                 }

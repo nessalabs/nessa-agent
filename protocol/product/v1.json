@@ -1984,7 +1984,7 @@
           "description": "The organization's live groups, the root group first. Deleted groups are not listed."
         }
       },
-      "description": "The caller's organization's groups, read at one registry revision. Only an organization admin may list them or their members (Cedar group.manage)."
+      "description": "The caller's organization's groups, read at one registry revision. Only an organization admin may list them or their members (Cedar organization.manage)."
     },
     "GroupView": {
       "type": "object",

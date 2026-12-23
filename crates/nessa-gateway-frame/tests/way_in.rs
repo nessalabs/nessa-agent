@@ -74,7 +74,7 @@ macro_rules! method {
             const NAME: &'static str = $wire;
             const CHANGES: bool = $changes;
             const LANE: ProductLane = ProductLane::$lane;
-            const GRANT: Option<&'static str> = Some("group.manage");
+            const GRANT: Option<&'static str> = Some("organization.manage");
             const ANSWERED_WITHIN: TimeLimit = $limit;
             type Params = Asked;
             type Answer = Seen;

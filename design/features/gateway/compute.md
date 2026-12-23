@@ -57,7 +57,7 @@ private protocol that Modal may change at any time.
   record fails, and then says so.
 
 - **Renting is the gateway manager's.** Every `compute.*` method asks Cedar for
-  `credential.manage`, as cloud boxes do: it is that person's key and money. No
+  `machines.manage`, as cloud boxes do: it is that person's key and money. No
   method has a plugin right yet, so no plugin can call one.
 - **One account for each provider, in the vault.** An entry holds the key, and
   for Lambda the SSH key Nessa made with it. Replacing an account is

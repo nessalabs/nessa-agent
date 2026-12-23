@@ -32,7 +32,7 @@ use crate::{
     nessa_cloud::infrastructure::KnownCredential,
 };
 
-const PUBLISH: &str = "page.publish";
+const PUBLISH: &str = "pages.publish";
 
 pub struct Approvers {
     pub audience: AudienceId,

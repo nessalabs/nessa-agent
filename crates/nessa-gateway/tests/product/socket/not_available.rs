@@ -156,7 +156,7 @@ async fn every_unbuilt_method_answers_not_available_yet() {
             "{method}"
         );
     }
-    let (state, session) = signed_in(MembershipRole::Admin, &["credential.manage"]).await;
+    let (state, session) = signed_in(MembershipRole::Admin, &nessa_types::permissions::MANAGE).await;
     for (method, params) in nessa_cloud() {
         assert_eq!(
             answers(&state, &session, method, params).await,
@@ -170,7 +170,7 @@ async fn every_unbuilt_method_answers_not_available_yet() {
 async fn an_unbuilt_method_refuses_params_it_does_not_declare() {
     let (state, session) = signed_in(
         MembershipRole::Admin,
-        &nessa_types::permissions::person_and(&["credential.manage"]),
+        &nessa_types::permissions::owner(),
     )
     .await;
     for (method, params) in library_and_docs().into_iter().chain(nessa_cloud()) {
@@ -188,7 +188,7 @@ async fn an_unbuilt_method_refuses_params_it_does_not_declare() {
 async fn an_unbuilt_method_is_refused_without_its_grant_before_its_params_are_read() {
     let (member, member_session) = signed_in(
         MembershipRole::Member,
-        &nessa_types::permissions::person_and(&["credential.manage"]),
+        &nessa_types::permissions::owner(),
     )
     .await;
     let (ungranted, ungranted_session) = signed_in(MembershipRole::Admin, &["machines.read", "agents.read"]).await;

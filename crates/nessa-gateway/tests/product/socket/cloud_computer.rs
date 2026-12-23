@@ -320,7 +320,7 @@ impl Computer {
         *authority.snapshot.lock().unwrap() = snapshot_with(
             MembershipRole::Admin,
             MembershipStatus::Active,
-            &["credential.manage"],
+            &nessa_types::permissions::MANAGE,
         );
         let session = authenticate(&state).await;
         let mut state = state.with_account_key(Arc::new(AccountKeyRoutes {

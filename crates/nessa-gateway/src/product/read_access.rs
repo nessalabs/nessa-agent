@@ -759,8 +759,6 @@ fn refusal_code(refusal: ReadRefusal) -> &'static str {
     }
 }
 
-/// `conversation.share`, `.unshare` and `.shares`. The socket has already
-/// asked Cedar for `credential.manage`.
 pub(super) async fn dispatch_share(
     state: &ProductRouteState,
     session: &AuthenticatedSession,

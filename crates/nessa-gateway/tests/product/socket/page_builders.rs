@@ -76,7 +76,7 @@ struct Gateway {
 }
 
 fn builds() -> Vec<&'static str> {
-    nessa_types::permissions::work_and(&["credential.manage", "sessions.history", "artifacts.read"])
+    nessa_types::permissions::owner()
 }
 
 impl Gateway {
@@ -406,7 +406,7 @@ async fn a_copy_keeps_the_name_in_the_link_on_this_computer() {
 #[tokio::test]
 async fn making_an_artifact_also_needs_the_right_to_write_chats() {
     let (service, page, _) = owned_page().await;
-    let limited = Gateway::of(&service, "user_dana", &["credential.manage"]).await;
+    let limited = Gateway::of(&service, "user_dana", &nessa_types::permissions::MANAGE).await;
     for (method, params) in [
         ("page.checkOut", json!({"requestId": "take", "pageId": page, "access": "public"})),
         (

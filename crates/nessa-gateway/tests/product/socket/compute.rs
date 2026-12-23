@@ -148,7 +148,7 @@ async fn spec_compute_020_only_who_manages_the_gateway_rents_machines() {
 
 #[tokio::test]
 async fn spec_compute_020_a_key_is_never_answered_and_odd_params_change_nothing() {
-    let rented = rented(&["credential.manage"]).await;
+    let rented = rented(&nessa_types::permissions::MANAGE).await;
     let before = rented.ok("compute.accounts", json!({})).await;
     assert_eq!(before["accounts"][0]["connected"], false);
     assert_eq!(before["accounts"][0]["endsMachinesItself"], false);
@@ -192,7 +192,7 @@ async fn spec_compute_020_a_key_is_never_answered_and_odd_params_change_nothing(
 #[cfg(unix)]
 #[tokio::test]
 async fn spec_compute_020_a_group_is_rented_used_and_given_back() {
-    let rented = rented(&["credential.manage"]).await;
+    let rented = rented(&nessa_types::permissions::MANAGE).await;
     rented.connect().await;
     let lambda = json!({ "cloud": "lambda" });
     let group = json!({ "cloud": "lambda", "group": "g" });
@@ -256,7 +256,7 @@ async fn spec_compute_020_a_group_is_rented_used_and_given_back() {
 
 #[tokio::test]
 async fn spec_compute_020_a_refusal_says_why_and_a_start_outlives_its_caller() {
-    let rented = rented(&["credential.manage"]).await;
+    let rented = rented(&nessa_types::permissions::MANAGE).await;
     rented.connect().await;
     let calls = rented.provider.calls().len();
     let off = Fault::Before(ComputeError::Unavailable("no route".into()));

@@ -18,7 +18,7 @@ new, and the account's token must reach nobody but Nessa Cloud.
 | CLOUDUSE-002 | Nessa Cloud is asked once per read, at the web address in this gateway's configuration, with the account's own token. A redirect is not followed. Nothing is kept, so no older number can be shown as new. | `usage_is_asked_once_with_the_account_token_and_every_other_answer_is_refused`, `usage_is_asked_with_the_signed_in_accounts_own_token` in the same file |
 | CLOUDUSE-003 | The answer carries Nessa Cloud's plan, limits and use unchanged. Publishing is `paused` when it is paused for this account or for everyone. | `cloud_usage_is_the_clouds_own_answer_in_the_wires_words` in `crates/nessa-gateway/tests/product/socket/cloud_usage.rs` |
 | CLOUDUSE-004 | Without numbers it says why: the vault is locked, no account is signed in, or Nessa Cloud can't be read. An account whose sign-in brought no token, or whose token Nessa Cloud refuses, counts as not signed in, because signing in again is the way out. No answer within 15 seconds, an answer over 16 KiB, one that doesn't fit the contract and a number the app can't hold exactly all count as unreadable. | `cloud_usage_says_why_it_has_no_numbers`, `usage_with_no_cloud_to_reach_is_unavailable`, and the tests of CLOUDUSE-001 and CLOUDUSE-002 |
-| CLOUDUSE-005 | Only an active admin who holds `credential.manage` may ask, and that is decided before anything is read. | `cloud_usage_needs_an_admin_who_manages_credentials` |
+| CLOUDUSE-005 | Only an active admin who holds `cloud.manage` may ask, and that is decided before anything is read. | `cloud_usage_needs_an_admin_who_manages_credentials` |
 
 ## Plan
 

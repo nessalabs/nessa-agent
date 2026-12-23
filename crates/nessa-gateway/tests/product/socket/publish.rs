@@ -174,7 +174,7 @@ impl Publishing {
         *authority.snapshot.lock().unwrap() = snapshot_with(
             MembershipRole::Admin,
             MembershipStatus::Active,
-            &["credential.manage"],
+            &nessa_types::permissions::MANAGE,
         );
         let state = state.with_pages(pages.clone());
         let session = authenticate(&state).await;
@@ -664,9 +664,10 @@ async fn spec_pagepub_015_only_someone_who_may_publish_can_allow_it() {
             refused
         );
     }
+    let without_publish = owner_without("pages.publish");
     for (role, grants) in [
-        (MembershipRole::Member, &["credential.manage"][..]),
-        (MembershipRole::Admin, &nessa_types::permissions::work_and(&[])[..]),
+        (MembershipRole::Member, &nessa_types::permissions::MANAGE[..]),
+        (MembershipRole::Admin, &without_publish[..]),
     ] {
         *publishing.authority.snapshot.lock().unwrap() =
             snapshot_with(role, MembershipStatus::Active, grants);

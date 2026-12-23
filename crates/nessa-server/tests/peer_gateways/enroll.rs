@@ -704,8 +704,6 @@ async fn pin_at(native: SocketAddr) -> [u8; 44] {
     .unwrap()
 }
 
-/// A member's credential: active, but not an admin, so Cedar refuses it
-/// `credential.manage`.
 fn member_token(fixture: &Fixture) -> String {
     let IssueCredentialOutcome::Issued { evidence, .. } = fixture
         .registry

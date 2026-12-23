@@ -12,7 +12,7 @@ use nessa_types::app_rights::{
     AppMethodRight, AppRight, AppRightAccess as Access, AppRightGroup as Group,
     AppRightReach as Reach,
 };
-use nessa_types::permissions::{person_and, PAIRED_READER, READ, WORK};
+use nessa_types::permissions::{owner, MANAGE, PAIRED_READER, READ, WORK};
 
 const ORG: &str = "organization-1";
 const GATEWAY: &str = "gateway-1";
@@ -252,33 +252,18 @@ fn deny(name: &str, ask: Ask) -> Row<Ask> {
     Row::new(name, ask, Table::Deny)
 }
 
-const GRANTED: [(&str, &[MembershipRole], &str); 15] = [
-    ("environment.serve", &[Member], "environment.serve"),
-    ("credential.manage", &[Admin], "credential.manage"),
-    ("group.manage", &[Admin], "credential.manage"),
-    ("person.manage", &[Admin], "credential.manage"),
-    ("org.policy.set", &[Admin], "credential.manage"),
-    ("usage.read", &[Admin], "credential.manage"),
-    ("budget.manage", &[Admin], "credential.manage"),
-    ("runtime.manage", &[Admin], "credential.manage"),
-    ("page.read", &[Admin], "credential.manage"),
-    ("page.publish", &[Admin], "credential.manage"),
-    ("page.share", &[Admin], "credential.manage"),
-    ("copies.read", &[Admin], "credential.manage"),
-    ("copies.manage", &[Admin], "credential.manage"),
-    ("accountKey.read", &[Admin], "credential.manage"),
-    ("accountKey.manage", &[Admin], "credential.manage"),
-];
-
-const GRANTS: [&str; 3] = ["environment.serve", "credential.manage", "app.identity"];
+const APART: [&str; 2] = ["environment.serve", "app.identity"];
 
 fn granted_rows(rows: &mut Vec<Row<Ask>>) {
     let either: &[MembershipRole] = &[Member, Admin];
     let held = WORK
         .into_iter()
         .chain(READ)
-        .map(|permission| (permission, either, permission));
-    for (action, roles, grant) in GRANTED.into_iter().chain(held) {
+        .map(|permission| (permission, either));
+    let administration = MANAGE.map(|permission| (permission, &[Admin][..]));
+    let serving = [("environment.serve", &[Member][..])];
+    for (grant, roles) in serving.into_iter().chain(administration).chain(held) {
+        let action = grant;
         for role in [Member, Admin] {
             let ask = Ask::Actor(actor(role, &[grant]), action, gateway());
             rows.push(if roles.contains(&role) {
@@ -296,8 +281,9 @@ fn granted_rows(rows: &mut Vec<Row<Ask>>) {
             "inactive-refused",
             Ask::Actor(inactive, action, gateway()),
         ));
-        let others: Vec<&'static str> = person_and(&GRANTS)
+        let others: Vec<&'static str> = owner()
             .into_iter()
+            .chain(APART)
             .filter(|other| *other != grant)
             .collect();
         rows.push(deny(
@@ -329,25 +315,29 @@ fn account_rows(rows: &mut Vec<Row<Ask>>) {
             account: Some(account),
             ..gateway()
         };
-        Ask::Actor(actor(Admin, &["credential.manage"]), action, target)
+        Ask::Actor(actor(Admin, &[action]), action, target)
     };
-    for action in ["copies.read", "copies.manage", "accountKey.manage"] {
+    for action in ["copies.read", "copies.change", "accountKey.change"] {
         rows.push(allow("account-its-person", whose(action, "principal-1")));
         rows.push(deny("account-another-admin", whose(action, "principal-2")));
     }
-    for action in ["accountKey.read", "page.publish"] {
+    for action in ["accountKey.read", "pages.publish"] {
         rows.push(allow("account-every-admin", whose(action, "principal-2")));
     }
 }
 
 fn app_issue_rows(rows: &mut Vec<Row<Ask>>) {
-    let admin = || actor(Admin, &["credential.manage"]);
+    let admin = || actor(Admin, &["plugins.manage"]);
     let with = |owner: Option<&'static str>, panel: Option<&'static str>| Target {
         owner,
         panel,
         ..gateway()
     };
     let issue = |actor: Actor, target: Target| Ask::Actor(actor, "appCredential.issue", target);
+    let others: Vec<&'static str> = owner()
+        .into_iter()
+        .filter(|other| *other != "plugins.manage")
+        .collect();
     rows.push(allow(
         "app-owner-issues",
         issue(admin(), with(Some(MEMBERSHIP), None)),
@@ -373,14 +363,31 @@ fn app_issue_rows(rows: &mut Vec<Row<Ask>>) {
     rows.push(deny(
         "member-cannot-issue-app",
         issue(
-            actor(Member, &["credential.manage"]),
+            actor(Member, &["plugins.manage"]),
             with(Some(MEMBERSHIP), None),
         ),
     ));
     rows.push(deny(
         "ungranted-admin-cannot-issue-app",
+        issue(actor(Admin, &others), with(Some(MEMBERSHIP), None)),
+    ));
+    rows.push(deny(
+        "ungranted-admin-cannot-issue-app",
         issue(
-            actor(Admin, &["machines.read", "agents.read"]),
+            Actor {
+                grants: vec![("plugins.manage", "gateway-2")],
+                ..actor(Admin, &[])
+            },
+            with(Some(MEMBERSHIP), None),
+        ),
+    ));
+    rows.push(deny(
+        "inactive-refused",
+        issue(
+            Actor {
+                active: false,
+                ..admin()
+            },
             with(Some(MEMBERSHIP), None),
         ),
     ));
@@ -406,16 +413,18 @@ fn hold_rows(rows: &mut Vec<Row<Ask>>) {
             Ask::Hold(kind, "environment.serve", Bootstrap),
         ));
     }
-    for action in person_and(&["credential.manage"]) {
+    for action in owner() {
         rows.push(allow("person-holds", Ask::Hold(Human, action, Bootstrap)));
         if !PAIRED_READER.contains(&action) {
             rows.push(deny("peer-holds", Ask::Hold(Gateway, action, Bootstrap)));
         }
     }
-    rows.push(deny(
-        "administration-not-product",
-        Ask::Hold(Human, "credential.manage", ProductIssue),
-    ));
+    for action in MANAGE {
+        rows.push(deny(
+            "administration-not-product",
+            Ask::Hold(Human, action, ProductIssue),
+        ));
+    }
     rows.push(allow(
         "administration-not-product",
         Ask::Hold(Human, "machines.read", ProductIssue),

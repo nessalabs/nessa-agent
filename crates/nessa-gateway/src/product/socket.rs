@@ -2838,7 +2838,7 @@ mod tests {
         );
 
         let owner_surface = member_sees(
-            &["machines.read", "agents.read", "credential.manage"],
+            &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
             Arc::new(UnpairedBinding),
             foreign.clone(),
             Arc::new(GrantedConversation(id_a.into())),
@@ -2866,7 +2866,7 @@ mod tests {
         assert_eq!(one_grant.reviews[0].tool, "Bash");
 
         let paired_admin = member_sees(
-            &["sessions.history", "artifacts.read", "credential.manage"],
+            &nessa_types::permissions::manage_and(&["sessions.history", "artifacts.read"]),
             Arc::new(DeviceBinding),
             foreign,
             Arc::new(GrantedConversation(id_a.into())),
@@ -3786,10 +3786,6 @@ mod tests {
         }
     }
 
-    /// Design row O7: ending an enrollment takes the control lane and its
-    /// capacity, so ordinary requests cannot crowd it out; the other pairing
-    /// methods are ordinary requests, and every one asks Cedar for
-    /// `credential.manage` before it is dispatched.
     #[test]
     fn pairing_deny_and_cancel_are_controls() {
         for method in PRODUCT_READY_METHODS
@@ -3810,7 +3806,7 @@ mod tests {
             }
             assert_eq!(
                 action_for_method(method),
-                Some("credential.manage"),
+                Some("machines.manage"),
                 "{method}"
             );
         }
@@ -4286,7 +4282,7 @@ mod tests {
     #[tokio::test]
     async fn drain_and_reopen_are_the_administrators_and_close_an_idle_gateway() {
         for method in ["server.drain", "server.reopen"] {
-            assert_eq!(action_for_method(method), Some("credential.manage"));
+            assert_eq!(action_for_method(method), Some("machines.manage"));
         }
         let (state, authority) = fixture(MembershipRole::Member);
         *authority
@@ -4295,7 +4291,7 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
             MembershipRole::Member,
             MembershipStatus::Active,
-            &["machines.read", "agents.read", "credential.manage"],
+            &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
         );
         let session = authenticate(&state).await;
         for method in ["server.drain", "server.reopen"] {
@@ -4311,7 +4307,7 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
             MembershipRole::Admin,
             MembershipStatus::Active,
-            &["machines.read", "agents.read", "credential.manage"],
+            &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
         );
         let session = authenticate(&state).await;
         let idle = json!({
@@ -4364,7 +4360,7 @@ mod tests {
             ),
         ];
         for (method, _) in &commands {
-            assert_eq!(action_for_method(method), Some("runtime.manage"));
+            assert_eq!(action_for_method(method), Some("agents.manage"));
         }
         assert_eq!(
             action_for_method("agents.runtimeStatus"),
@@ -4381,7 +4377,7 @@ mod tests {
                 .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
                 role,
                 MembershipStatus::Active,
-                &["machines.read", "agents.read", "credential.manage"],
+                &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
             );
             let session = authenticate(&state).await;
             for (method, params) in &commands {
@@ -4439,15 +4435,11 @@ mod tests {
         }
     }
 
-    /// `server.activity` answers for the whole gateway, so it is the owner's
-    /// alone: a member holding `credential.manage` is refused by Cedar, and
-    /// an administrator on a gateway that keeps no conversations and serves
-    /// no terminals hears that nothing runs.
     #[tokio::test]
     async fn activity_is_the_administrators_and_counts_the_whole_gateway() {
         assert_eq!(
             action_for_method("server.activity"),
-            Some("credential.manage")
+            Some("machines.manage")
         );
         let (state, authority) = fixture(MembershipRole::Member);
         *authority
@@ -4456,7 +4448,7 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
             MembershipRole::Member,
             MembershipStatus::Active,
-            &["machines.read", "agents.read", "credential.manage"],
+            &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
         );
         let session = authenticate(&state).await;
         let (ok, answer) = mcp_servers_call(&state, &session, "server.activity", json!({})).await;
@@ -4470,7 +4462,7 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
             MembershipRole::Admin,
             MembershipStatus::Active,
-            &["machines.read", "agents.read", "credential.manage"],
+            &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
         );
         let session = authenticate(&state).await;
         let (ok, answer) = mcp_servers_call(&state, &session, "server.activity", json!({})).await;
@@ -4752,18 +4744,20 @@ mod tests {
         }
     }
 
-    /// #391 S1: a caller without `credential.manage` is refused `forbidden`
-    /// by every MCP server method before its params are read, and nothing is
-    /// audited, read or written.
     #[tokio::test]
-    async fn s1_mcp_servers_are_forbidden_without_credential_manage_before_params() {
+    async fn s1_mcp_servers_are_forbidden_without_plugins_manage_before_params() {
         use crate::mcp_servers::infrastructure::settings_test_support::{
             config, settings_for, MemoryFiles, RecordingAudit,
         };
         let files = MemoryFiles::holding(config(vec![]));
         let audit = Arc::new(RecordingAudit::default());
         let (settings, _) = settings_for(files.clone(), audit.clone());
-        let (state, _) = fixture(MembershipRole::Member);
+        let (state, authority) = fixture(MembershipRole::Admin);
+        *authority.snapshot.lock().unwrap() = snapshot_with(
+            MembershipRole::Admin,
+            MembershipStatus::Active,
+            &owner_without("plugins.manage"),
+        );
         let state = state.with_mcp_server_settings(Arc::new(settings));
         let session = authenticate(&state).await;
         for method in [
@@ -4774,7 +4768,7 @@ mod tests {
             "mcpServers.authorize",
             "mcpServers.revoke",
         ] {
-            assert_eq!(action_for_method(method), Some("credential.manage"));
+            assert_eq!(action_for_method(method), Some("plugins.manage"));
             let (ok, answer) =
                 mcp_servers_call(&state, &session, method, json!({"not": "params"})).await;
             assert!(!ok);
@@ -4816,17 +4810,13 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
             MembershipRole::Member,
             MembershipStatus::Active,
-            &nessa_types::permissions::work_and(&[
-                "machines.read",
-                "agents.read",
-                "credential.manage",
-            ]),
+            &nessa_types::permissions::owner(),
         );
         let state = state.with_native_hooks(preferences);
         let session = authenticate(&state).await;
         assert_eq!(
             action_for_method("agents.setNativeHooks"),
-            Some("credential.manage")
+            Some("agents.manage")
         );
         let (ok, answer) = mcp_servers_call(
             &state,
@@ -6312,7 +6302,8 @@ mod tests {
             "producer readiness must satisfy its published schema: {} methods",
             value["methods"].as_array().unwrap().len()
         );
-        assert_eq!(value["grants"].as_array().unwrap().len(), 3);
+        let held = nessa_types::permissions::MANAGE.len() + 2;
+        assert_eq!(value["grants"].as_array().unwrap().len(), held);
         assert!(value["methods"]
             .as_array()
             .unwrap()
@@ -6326,11 +6317,7 @@ mod tests {
         *authority.snapshot.lock().unwrap() = snapshot_with(
             MembershipRole::Admin,
             MembershipStatus::Active,
-            &nessa_types::permissions::work_and(&[
-                "machines.read",
-                "agents.read",
-                "credential.manage",
-            ]),
+            &nessa_types::permissions::owner(),
         );
         let session = authenticate(&state).await;
         let snapshot = current_snapshot(&state, &session).await.unwrap();
@@ -7415,7 +7402,7 @@ mod tests {
                 issued_at: 50,
                 expires_at: None,
                 grants: vec![CredentialGrantDto {
-                    action: "credential.manage".into(),
+                    action: "machines.manage".into(),
                     resource: ResourceDto {
                         organization_id: "organization".into(),
                         id: "gateway".into(),
@@ -7520,7 +7507,7 @@ mod tests {
                 id: "gateway".into(),
             },
         };
-        let owner = nessa_types::permissions::person_and(&["credential.manage"]);
+        let owner = nessa_types::permissions::owner();
         let owner_grants: Vec<_> = owner.iter().map(|action| grant(action)).collect();
         store
             .bootstrap(BootstrapRequest {

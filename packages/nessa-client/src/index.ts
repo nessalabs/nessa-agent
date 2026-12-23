@@ -223,6 +223,7 @@ export {
   gatewayReaderPermissions,
   ownerPhonePermissions,
   pairedReaderPermissions,
+  managePermissions,
   readPermissions,
   workPermissions,
   type AppCatalogueEntry,

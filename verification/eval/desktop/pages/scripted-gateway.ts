@@ -1,6 +1,7 @@
 import type { BrowserContext, Page, WebSocketRoute } from "playwright"
 import agentsDescribed from "../../../../protocol/defaults/agents-described.json" with { type: "json" }
 import { gatewayHost } from "../../src/desktop-host.mjs"
+import { managePermissions } from "../../src/permissions.ts"
 import { loadProductShapes } from "../../src/person.ts"
 import { vaultStatus } from "./vault.ts"
 
@@ -117,7 +118,7 @@ export function makeSessionReady(
     credentialId: "owner-credential",
     audienceId: "gateway",
     expiresAt: 2_000_000_000,
-    grants: [grant("sessions.history"), grant("credential.manage")],
+    grants: [grant("sessions.history"), ...managePermissions.map(grant)],
     complete: true,
     methods: [...methods],
   }

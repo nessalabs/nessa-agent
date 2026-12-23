@@ -3742,15 +3742,15 @@
   "permissions": {
     "account.manage": {
       "means": "Administer model keys and the vault.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "accountKey.change": {
       "means": "Approve, replace and set up the account key.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "accountKey.read": {
       "means": "Read the account key.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "agents.change": {
       "means": "Change the coding agents and their accounts.",
@@ -3758,7 +3758,7 @@
     },
     "agents.manage": {
       "means": "Administer the coding agents and their accounts.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "agents.read": {
       "means": "Read the coding agents and their accounts.",
@@ -3768,18 +3768,18 @@
     "artifacts.read": { "means": "Read artifacts and folders.", "holder": "read" },
     "cloud.manage": {
       "means": "Administer the Nessa Cloud connection and its webhooks.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
-    "copies.change": { "means": "Change cloud copies.", "heldWith": "credential.manage" },
-    "copies.read": { "means": "Read cloud copies.", "heldWith": "credential.manage" },
+    "copies.change": { "means": "Change cloud copies.", "holder": "manage" },
+    "copies.read": { "means": "Read cloud copies.", "holder": "manage" },
     "docs.change": { "means": "Change docs people edit together.", "holder": "work" },
     "docs.read": { "means": "Read docs people edit together.", "holder": "read" },
     "issues.change": { "means": "Change issues.", "holder": "work" },
-    "issues.manage": { "means": "Administer issues.", "heldWith": "credential.manage" },
+    "issues.manage": { "means": "Administer issues.", "holder": "manage" },
     "issues.read": { "means": "Read issues.", "holder": "work" },
     "machines.manage": {
       "means": "Administer the gateway, computers, cloud boxes, phones and other gateways.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "machines.read": {
       "means": "Read the gateway, computers, cloud boxes, phones and other gateways.",
@@ -3791,7 +3791,7 @@
     },
     "organization.manage": {
       "means": "Administer the organization and who is in it.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "organization.read": {
       "means": "Read the organization and who is in it.",
@@ -3803,12 +3803,12 @@
     },
     "pages.publish": {
       "means": "Make, publish, copy and delete pages.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
-    "pages.read": { "means": "Read published pages.", "heldWith": "credential.manage" },
+    "pages.read": { "means": "Read published pages.", "holder": "manage" },
     "pages.share": {
       "means": "Decide who can open a page.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "plugins.change": {
       "means": "Use the MCP apps a session shows: call their tools, send their messages.",
@@ -3816,7 +3816,7 @@
     },
     "plugins.manage": {
       "means": "Administer installed plugins and MCP servers.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "plugins.read": {
       "means": "Read the bytes of a plugin being moved.",
@@ -3833,23 +3833,23 @@
     },
     "sessions.manage": {
       "means": "Administer sessions.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "sessions.read": { "means": "Read sessions.", "holder": "work" },
     "sharing.change": { "means": "Change shares, offers and guests.", "holder": "work" },
     "sharing.manage": {
       "means": "Administer shares, offers and guests.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "sharing.read": { "means": "Read shares, offers and guests.", "holder": "work" },
     "usage.manage": {
       "means": "Administer usage and cost limits.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "voice.change": { "means": "Start, keep and end a voice call.", "holder": "work" },
     "voice.manage": {
       "means": "Administer voice calls.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "voice.read": {
       "means": "Read what a voice call about a decision asks for.",
@@ -3861,11 +3861,10 @@
     },
     "window.manage": {
       "means": "Administer the desktop window.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "window.read": { "means": "Read the desktop window.", "holder": "work" }
   },
-  "narrowed": {},
   "policyChecks": {
     "appCredential.call": "plugins.call",
     "appCredential.enter": "plugins.enter",
@@ -3908,6 +3907,23 @@
     "webhook_reset.rs": { "sessions.history": "sessions.history" },
     "page_builds.rs": { "artifacts.change": "artifacts.change" },
     "nessa_cloud_hooks.rs": { "sessions.change": "sessions.change" }
+  },
+  "namedAgain": {
+    "crates/nessa-auth/src/adapters/cedar/policies.cedar#app_credential.issue": [
+      "apps.issueCredential"
+    ],
+    "crates/nessa-auth/src/adapters/local/registry.rs": ["credential.issue"],
+    "crates/nessa-auth/src/application/pairing/admission.rs": ["pairing.create"],
+    "crates/nessa-conversation-stores/src/infrastructure/usage_limit_policy/cedar/policies.cedar": [
+      "conversation.setUsageLimitAutoContinue"
+    ],
+    "crates/nessa-gateway/src/nessa_cloud/publish/agent.rs": ["page.publish"],
+    "crates/nessa-gateway/src/product/account_key.rs": ["accountKey.approve"],
+    "crates/nessa-gateway/src/product/nessa_cloud.rs": ["accountKey.approve"],
+    "crates/nessa-gateway/src/product/webhook_reset.rs": [
+      "conversation.webhook.reset",
+      "conversation.webhook.cursor"
+    ]
   },
   "paired": {
     "permission": "sessions.history",

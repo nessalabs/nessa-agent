@@ -1,18 +1,3 @@
-//! The stored MCP servers' wire commands (#391): `mcpServers.list`,
-//! `mcpServers.save`, `mcpServers.remove` and `mcpServers.inspect`,
-//! translated into [`McpServerSettings`]. The socket has already checked
-//! current access and the `credential.manage` grant before these params are
-//! read. Variable values come in on `save` and never go out: a list, a
-//! refusal and the audit carry names only
-//! (`mcp_servers_on_the_wire_carry_names_only_and_typed_refusals`). An
-//! inspection's answer is fitted to the frame's byte bound here, where the
-//! frame is written: tools are dropped from the end until it fits
-//! (`i5_an_answer_past_the_frame_bound_drops_tools_until_it_fits`). A list
-//! is not cut: one past the bound — a file edited by hand — is refused
-//! `mcp_servers_config_too_large` with its revision, so a remove still
-//! works (`l2_a_list_past_the_frame_bound_is_refused_with_its_revision`),
-//! and a save whose list would pass it is refused before it is written
-//! ([`list_fits`]).
 use super::{
     mcp_apps::{remote_details, ui_csp, ui_permissions},
     socket::{failure, failure_with_details, success},

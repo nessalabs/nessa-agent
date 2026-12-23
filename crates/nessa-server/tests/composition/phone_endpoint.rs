@@ -27,7 +27,7 @@ fn token(registry: &LocalCredentialStore, read: bool) -> String {
             issued_at: SystemClock.unix_seconds() - 1,
             expires_at: None,
             grants: [
-                "credential.manage",
+                "machines.manage",
                 if read {
                     "machines.read"
                 } else {

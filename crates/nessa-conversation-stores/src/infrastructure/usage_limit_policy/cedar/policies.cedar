@@ -36,7 +36,7 @@ when {
     principal.role == "admin" &&
     principal.organizationId == resource.organizationId &&
     principal.grants.contains({
-        action: "credential.manage",
+        action: "machines.manage",
         resourceId: resource.id,
         organizationId: resource.organizationId
     })

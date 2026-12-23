@@ -7,7 +7,7 @@ summary: "HostRuntimes publishes one status per agent with a per-agent
   generation. Every input (capture, catalog snapshot, pin, Re-check, external
   re-probe) starts a new generation, and a probe answer from an older one is
   never published. agents.runtimeStatus reads it; agents.recheckRuntimes and
-  agents.setExecutablePath are commands under runtime.manage."
+  agents.setExecutablePath are commands under agents.manage."
 parent: gateway-host-agent-runtimes
 sources:
   - crates/nessa-gateway-machines/src/agents/application/launch_sources.rs
@@ -80,8 +80,8 @@ passed 3, and could show `ready` for a program that is now `outdated`.
 | Method | Kind | Cedar (C7) | What it does |
 | --- | --- | --- | --- |
 | `agents.runtimeStatus` | read | `agents.read` | Returns the published status of every agent with its generation and `snapshotId`. Never starts a process. |
-| `agents.recheckRuntimes { agent? , requestId }` | command | `runtime.manage`, six per gateway a minute ([pin command](runtime-pin-command.md#re-check-budget)) | Calls `HostRuntimes::recheck`, which recaptures (single flight) and re-probes; answers the new generation at once. The window shows "Checking" until a status at or after that generation arrives on `agents.follow`. |
-| `agents.setExecutablePath { agent, path \| null, requestId }` | command | `runtime.manage` | Asks `HostRuntimes::validate_candidate`; refuses `agent_executable_invalid` with the reason and stores nothing; otherwise writes the pin to `launch-sources.json` (requested record, file replaced, outcome record) and calls `after_pin_change`, which starts a new generation ([pin command](runtime-pin-command.md)). A pin to an outdated or blocked copy is stored and the status says so. `null` clears it. Live processes keep their program; the next opening uses the pin. |
+| `agents.recheckRuntimes { agent? , requestId }` | command | `agents.manage`, six per gateway a minute ([pin command](runtime-pin-command.md#re-check-budget)) | Calls `HostRuntimes::recheck`, which recaptures (single flight) and re-probes; answers the new generation at once. The window shows "Checking" until a status at or after that generation arrives on `agents.follow`. |
+| `agents.setExecutablePath { agent, path \| null, requestId }` | command | `agents.manage` | Asks `HostRuntimes::validate_candidate`; refuses `agent_executable_invalid` with the reason and stores nothing; otherwise writes the pin to `launch-sources.json` (requested record, file replaced, outcome record) and calls `after_pin_change`, which starts a new generation ([pin command](runtime-pin-command.md)). A pin to an outdated or blocked copy is stored and the status says so. `null` clears it. Live processes keep their program; the next opening uses the pin. |
 
 On team sandboxes and hosted team gateways both commands answer
 `agent_runtime_managed` and change nothing (C1). A duplicate `requestId`

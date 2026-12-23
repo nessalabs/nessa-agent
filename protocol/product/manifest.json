@@ -82,13 +82,13 @@
     },
     "providers.probe": {
       "params": "ProviderProbeParams",
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "lane": "requests",
       "result": "ProviderProbeResult"
     },
     "server.activity": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "right": "devices.read.everywhere",
       "lane": "requests",
       "result": "ServerActivityResult"
@@ -96,138 +96,138 @@
     "server.drain": {
       "params": null,
       "result": "ServerDrainResult",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests"
     },
     "server.reopen": {
       "params": null,
       "result": "EmptyResult",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests"
     },
     "credential.issue": {
       "params": "CredentialIssueParams",
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": ["IssuedCredentialResult", "ExistingCredentialResult"]
     },
     "credential.issueWindow": {
       "params": "CredentialIssueWindowParams",
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "IssuedCredentialResult"
     },
     "credential.list": {
       "params": "CredentialListParams",
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "CredentialListResult"
     },
     "credential.revoke": {
       "params": "CredentialRevokeParams",
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "CredentialRevokeResult"
     },
     "group.list": {
       "params": null,
-      "grant": "group.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "GroupListResult"
     },
     "group.members": {
       "params": "GroupMembersParams",
-      "grant": "group.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "GroupMembersResult"
     },
     "group.create": {
       "params": "GroupCreateParams",
-      "grant": "group.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "GroupChangeResult"
     },
     "person.rename": {
       "params": "PersonRenameParams",
-      "grant": "person.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "PersonRenameResult"
     },
     "person.membership": {
       "params": null,
-      "grant": "person.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "PersonMembershipResult"
     },
     "person.invite": {
       "params": "PersonInviteParams",
-      "grant": "person.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "PersonInviteResult"
     },
     "person.invites": {
       "params": "PersonInvitesParams",
-      "grant": "person.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "PersonInvitesResult"
     },
     "person.withdrawInvite": {
       "params": "PersonWithdrawInviteParams",
-      "grant": "person.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "PersonChangeResult"
     },
     "person.remove": {
       "params": "PersonRemoveParams",
-      "grant": "person.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "PersonChangeResult"
     },
     "person.restore": {
       "params": "PersonRestoreParams",
-      "grant": "person.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "PersonChangeResult"
     },
     "person.setRole": {
       "params": "PersonSetRoleParams",
-      "grant": "person.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "PersonChangeResult"
     },
     "group.rename": {
       "params": "GroupRenameParams",
-      "grant": "group.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "GroupChangeResult"
     },
     "group.move": {
       "params": "GroupMoveParams",
-      "grant": "group.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "GroupChangeResult"
     },
     "group.delete": {
       "params": "GroupDeleteParams",
-      "grant": "group.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "GroupChangeResult"
     },
     "group.addMember": {
       "params": "GroupMemberParams",
-      "grant": "group.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "GroupChangeResult"
     },
     "group.removeMember": {
       "params": "GroupMemberParams",
-      "grant": "group.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "GroupChangeResult"
     },
     "browser.loginCode": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "BrowserLoginCodeResult"
     },
@@ -675,21 +675,21 @@
     },
     "agents.applyLaunchSources": {
       "params": "AgentsApplyLaunchSourcesParams",
-      "grant": "credential.manage",
+      "grant": "agents.manage",
       "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsApplyLaunchSourcesResult"
     },
     "agents.setLaunchSource": {
       "params": "AgentsSetLaunchSourceParams",
-      "grant": "credential.manage",
+      "grant": "agents.manage",
       "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsSetLaunchSourceResult"
     },
     "agents.setNativeHooks": {
       "params": "AgentsSetNativeHooksParams",
-      "grant": "credential.manage",
+      "grant": "agents.manage",
       "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsSetNativeHooksResult"
@@ -717,21 +717,21 @@
     },
     "agents.recheckRuntimes": {
       "params": "AgentsRecheckRuntimesParams",
-      "grant": "runtime.manage",
+      "grant": "agents.manage",
       "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsRecheckRuntimesResult"
     },
     "agents.setExecutablePath": {
       "params": "AgentsSetExecutablePathParams",
-      "grant": "runtime.manage",
+      "grant": "agents.manage",
       "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsSetExecutablePathResult"
     },
     "agents.setEnabled": {
       "params": "AgentsSetEnabledParams",
-      "grant": "runtime.manage",
+      "grant": "agents.manage",
       "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsSetEnabledResult"
@@ -744,7 +744,7 @@
     },
     "conversation.setUsageLimitAutoContinue": {
       "params": "ConversationSetUsageLimitAutoContinueParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "ConversationSetUsageLimitAutoContinueResult"
     },
@@ -798,163 +798,163 @@
     },
     "mcpServers.list": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "McpServersListResult"
     },
     "mcpServers.save": {
       "params": "McpServersSaveParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "McpServersWriteResult"
     },
     "mcpServers.remove": {
       "params": "McpServersRemoveParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "McpServersWriteResult"
     },
     "mcpServers.inspect": {
       "params": "McpServersInspectParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "McpServersInspectResult"
     },
     "mcpServers.authorize": {
       "params": "McpServersAuthorizeParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "McpServersAuthorizeResult"
     },
     "mcpServers.revoke": {
       "params": "McpServersRevokeParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "McpServersRevokeResult"
     },
     "apps.trusted": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "AppsTrustedResult"
     },
     "apps.untrust": {
       "params": "AppsUntrustParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "AppsUntrustResult"
     },
     "apps.starter": {
       "params": "AppsStarterParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "AppsPackageResult"
     },
     "apps.review": {
       "params": "AppsReviewParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "AppReview"
     },
     "apps.install": {
       "params": "AppsInstallParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "AppsInstallResult"
     },
     "apps.update": {
       "params": "AppsUpdateParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "AppsUpdateResult"
     },
     "apps.installed": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "AppsInstalledResult"
     },
     "apps.read": {
       "params": "AppsReadParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "AppsPackageResult"
     },
     "apps.catalogue": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "AppsCatalogueResult"
     },
     "apps.catalogueRead": {
       "params": "AppsCatalogueReadParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "AppsPackageResult"
     },
     "apps.uninstall": {
       "params": "AppsUninstallParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "AppsUninstallResult"
     },
     "apps.approveVersion": {
       "params": "AppsApproveVersionParams",
-      "grant": "org.policy.set",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "AppsApproveVersionResult"
     },
     "apps.blockSource": {
       "params": "AppsBlockSourceParams",
-      "grant": "org.policy.set",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "AppsBlockSourceResult"
     },
     "apps.setMounted": {
       "params": "AppsSetMountedParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "AppsSetMountedResult"
     },
     "apps.permissions": {
       "params": "AppsPermissionsParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "AppsPermissionsResult"
     },
     "apps.setPermission": {
       "params": "AppsSetPermissionParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "AppsSetPermissionResult"
     },
     "apps.issueCredential": {
       "params": "AppsIssueCredentialParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "AppsIssueCredentialResult"
     },
     "apps.revokeCredentials": {
       "params": "AppsRevokeCredentialsParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "AppsRevokeCredentialsResult"
     },
     "apps.stop": {
       "params": "AppsStopParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "AppsStopResult"
     },
     "apps.transferBegin": {
       "params": "AppsTransferBeginParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "AppsTransferBeginResult"
     },
     "apps.transferWrite": {
       "params": "AppsTransferWriteParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "lane": "requests",
       "result": "AppsTransferWriteResult"
     },
@@ -972,85 +972,85 @@
     },
     "phone.authorize": {
       "params": "PhoneAuthorizeParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "PhoneAuthorizationStatus"
     },
     "phone.status": {
       "params": "PhoneStatusParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "PhoneAuthorizationStatus"
     },
     "pairing.create": {
       "params": "PairingCreateParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "PairingCreateResult"
     },
     "pairing.pending": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "PairingPendingResult"
     },
     "pairing.status": {
       "params": "PairingInvitationParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "PairingOwnerStatus"
     },
     "pairing.approve": {
       "params": "PairingApproveParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "PairingApproveResult"
     },
     "pairing.deny": {
       "params": "PairingInvitationParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "controls",
       "result": "PairingOwnerStatus"
     },
     "pairing.cancel": {
       "params": "PairingInvitationParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "controls",
       "result": "PairingOwnerStatus"
     },
     "pairing.setLinking": {
       "params": "PairingSetLinkingParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "PairingSetLinkingResult"
     },
     "pairing.setTunnel": {
       "params": "PairingSetTunnelParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "PairingSetTunnelResult"
     },
     "pairing.tunnel": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "PairingTunnelResult"
     },
     "github.liveEvents": {
       "params": "GithubLiveEventsParams",
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "lane": "requests",
       "result": "GithubConnection"
     },
     "github.status": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "lane": "requests",
       "result": "GithubConnection"
     },
     "github.connect": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "lane": "requests",
       "result": "GithubConnection"
     },
@@ -1063,79 +1063,79 @@
     },
     "github.cancel": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "lane": "requests",
       "result": "GithubConnection"
     },
     "github.disconnect": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "lane": "requests",
       "result": "GithubConnection"
     },
     "github.repositories": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "lane": "requests",
       "result": "GithubRepositoriesResult"
     },
     "github.feed": {
       "params": "GithubFeedParams",
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "lane": "requests",
       "result": "GithubFeedResult"
     },
     "github.comments": {
       "params": "GithubCommentsParams",
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "lane": "requests",
       "result": "GithubCommentsResult"
     },
     "github.addComment": {
       "params": "GithubAddCommentParams",
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "lane": "requests",
       "result": "GithubAddCommentResult"
     },
     "github.reactComment": {
       "params": "GithubReactCommentParams",
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "lane": "requests",
       "result": "GithubReactCommentResult"
     },
     "github.unreactComment": {
       "params": "GithubUnreactCommentParams",
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "lane": "requests",
       "result": "GithubUnreactCommentResult"
     },
     "peer.enroll": {
       "params": "PeerEnrollParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "PeerGateway"
     },
     "peer.list": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "PeerListResult"
     },
     "peer.forget": {
       "params": "PeerForgetParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "PeerGateway"
     },
     "peer.relay": {
       "params": "PeerRelayParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "PeerGateway"
     },
     "peer.follow": {
       "params": "PeerFollowParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "PeerFollowResult"
     },
@@ -1148,20 +1148,20 @@
     },
     "remote.add": {
       "params": "RemoteAddParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "RemoteGateway"
     },
     "remote.remove": {
       "params": "RemoteIdParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "right": "devices.change.everywhere",
       "lane": "requests",
       "result": "RemoteGateway"
     },
     "remote.credential": {
       "params": "RemoteIdParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "RemoteCredentialResult"
     },
@@ -1205,37 +1205,37 @@
     },
     "conversation.share": {
       "params": "ConversationShareParams",
-      "grant": "credential.manage",
+      "grant": "sharing.manage",
       "lane": "requests",
       "result": "ConversationShareResult"
     },
     "conversation.unshare": {
       "params": "ConversationUnshareParams",
-      "grant": "credential.manage",
+      "grant": "sharing.manage",
       "lane": "requests",
       "result": "ConversationMutationResult"
     },
     "conversation.shares": {
       "params": "ConversationSharesParams",
-      "grant": "credential.manage",
+      "grant": "sharing.manage",
       "lane": "requests",
       "result": "ConversationSharesResult"
     },
     "directory.share": {
       "params": "DirectoryShareParams",
-      "grant": "credential.manage",
+      "grant": "sharing.manage",
       "lane": "requests",
       "result": "DirectoryShareResult"
     },
     "directory.revoke": {
       "params": "DirectoryRevokeParams",
-      "grant": "credential.manage",
+      "grant": "sharing.manage",
       "lane": "requests",
       "result": "DirectoryRevokeResult"
     },
     "directory.grants": {
       "params": "DirectoryGrantsParams",
-      "grant": "credential.manage",
+      "grant": "sharing.manage",
       "lane": "requests",
       "result": "DirectoryGrantsResult"
     },
@@ -1448,236 +1448,236 @@
     },
     "vault.status": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "account.manage",
       "lane": "requests",
       "result": "VaultStatus"
     },
     "vault.setup": {
       "params": "VaultPassphraseParams",
-      "grant": "credential.manage",
+      "grant": "account.manage",
       "lane": "requests",
       "result": "VaultStatus"
     },
     "vault.unlock": {
       "params": "VaultPassphraseParams",
-      "grant": "credential.manage",
+      "grant": "account.manage",
       "lane": "requests",
       "result": "VaultStatus"
     },
     "vault.changePassphrase": {
       "params": "VaultPassphraseParams",
-      "grant": "credential.manage",
+      "grant": "account.manage",
       "lane": "requests",
       "result": "VaultPassphraseChangeStatus"
     },
     "vault.makeRecoveryCode": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "account.manage",
       "lane": "requests",
       "result": "VaultRecoveryCode"
     },
     "vault.confirmRecoveryCode": {
       "params": "VaultRecoveryCodeParams",
-      "grant": "credential.manage",
+      "grant": "account.manage",
       "lane": "requests",
       "result": "VaultStatus"
     },
     "vault.unlockWithRecoveryCode": {
       "params": "VaultRecoveryCodeParams",
-      "grant": "credential.manage",
+      "grant": "account.manage",
       "lane": "requests",
       "result": "VaultStatus"
     },
     "vault.lock": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "account.manage",
       "lane": "requests",
       "result": "VaultStatus"
     },
     "boat.status": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "BoatStatus"
     },
     "boat.save": {
       "params": "BoatSaveParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "BoatStatus"
     },
     "boat.signIn": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "BoatStatus"
     },
     "boat.cancelSignIn": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "BoatStatus"
     },
     "boat.disconnect": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "BoatStatus"
     },
     "agent37.status": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "Agent37Status"
     },
     "agent37.save": {
       "params": "Agent37SaveParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "Agent37Status"
     },
     "agent37.disconnect": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "Agent37Status"
     },
     "cloud.read": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "right": "devices.read.everywhere",
       "lane": "requests",
       "result": "CloudChoice"
     },
     "cloud.choose": {
       "params": "CloudChooseParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "right": "devices.change.everywhere",
       "lane": "requests",
       "result": "CloudChoice"
     },
     "preview.open": {
       "params": "PreviewOpenParams",
-      "grant": "credential.manage",
+      "grant": "window.manage",
       "lane": "requests",
       "result": null
     },
     "cloud.aws.profiles": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "AwsProfilesResult"
     },
     "cloud.aws.begin": {
       "params": "AwsSetupBeginParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "AwsSetupResult"
     },
     "cloud.aws.read": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "AwsSetupReadResult"
     },
     "cloud.aws.plan": {
       "params": "AwsSetupPlanParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "AwsSetupResult"
     },
     "cloud.aws.back": {
       "params": "AwsSetupPressParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "AwsSetupResult"
     },
     "cloud.aws.approve": {
       "params": "AwsSetupPressParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "AwsSetupResult"
     },
     "cloud.aws.remove": {
       "params": "AwsSetupPressParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "AwsSetupResult"
     },
     "cloud.aws.again": {
       "params": "AwsSetupPressParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "AwsSetupResult"
     },
     "cloud.aws.close": {
       "params": "AwsSetupCloseParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": null
     },
     "cloud.aws.gateway": {
       "params": "AwsSetupGatewayParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "AwsSetupGatewayResult"
     },
     "cloud.boxes.list": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "right": "devices.read.everywhere",
       "lane": "requests",
       "result": "CloudBoxesListResult"
     },
     "cloud.boxes.create": {
       "params": "CloudBoxCreateParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "CloudBoxCreateResult"
     },
     "cloud.boxes.ensure": {
       "params": "CloudBoxEnsureParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "CloudBoxCreateResult"
     },
     "cloud.boxes.wake": {
       "params": "CloudBoxIdParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "right": "devices.change.everywhere",
       "lane": "requests",
       "result": "CloudBoxWakeResult"
     },
     "cloud.boxes.sleep": {
       "params": "CloudBoxIdParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "right": "devices.change.everywhere",
       "lane": "requests",
       "result": "CloudBoxResult"
     },
     "cloud.boxes.rename": {
       "params": "CloudBoxRenameParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "right": "devices.change.everywhere",
       "lane": "requests",
       "result": "CloudBoxResult"
     },
     "cloud.boxes.delete": {
       "params": "CloudBoxIdParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "right": "devices.change.everywhere",
       "lane": "requests",
       "result": "CloudBoxDeleteResult"
     },
     "conversation.webhook.cursor": {
       "params": "ConversationWebhookCursorParams",
-      "grant": "credential.manage",
+      "grant": "sessions.manage",
       "lane": "requests",
       "result": "ConversationWebhookCursorResult"
     },
     "conversation.webhook.reset": {
       "params": "ConversationWebhookResetParams",
-      "grant": "credential.manage",
+      "grant": "sessions.manage",
       "lane": "requests",
       "result": "ConversationWebhookResetResult"
     },
@@ -1689,19 +1689,19 @@
     },
     "voice.status": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "voice.manage",
       "lane": "requests",
       "result": "VoiceStatus"
     },
     "voice.saveKey": {
       "params": "VoiceSaveKeyParams",
-      "grant": "credential.manage",
+      "grant": "voice.manage",
       "lane": "requests",
       "result": "VoiceStatus"
     },
     "voice.forgetKey": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "voice.manage",
       "lane": "requests",
       "result": "VoiceStatus"
     },
@@ -1731,79 +1731,79 @@
     },
     "terminal.open": {
       "params": "TerminalOpenParams",
-      "grant": "credential.manage",
+      "grant": "window.manage",
       "lane": "requests",
       "result": "TerminalOpenResult"
     },
     "terminal.list": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "window.manage",
       "lane": "requests",
       "result": "TerminalListResult"
     },
     "terminal.attach": {
       "params": "TerminalViewParams",
-      "grant": "credential.manage",
+      "grant": "window.manage",
       "lane": "requests",
       "result": "EmptyResult"
     },
     "terminal.focus": {
       "params": "TerminalViewParams",
-      "grant": "credential.manage",
+      "grant": "window.manage",
       "lane": "requests",
       "result": "EmptyResult"
     },
     "terminal.fit": {
       "params": "TerminalViewParams",
-      "grant": "credential.manage",
+      "grant": "window.manage",
       "lane": "requests",
       "result": "EmptyResult"
     },
     "terminal.detach": {
       "params": "TerminalDetachParams",
-      "grant": "credential.manage",
+      "grant": "window.manage",
       "lane": "requests",
       "result": "EmptyResult"
     },
     "terminal.input": {
       "params": "TerminalInputParams",
-      "grant": "credential.manage",
+      "grant": "window.manage",
       "lane": "requests",
       "result": "EmptyResult"
     },
     "terminal.history": {
       "params": "TerminalHistoryParams",
-      "grant": "credential.manage",
+      "grant": "window.manage",
       "lane": "requests",
       "result": "EmptyResult"
     },
     "terminal.close": {
       "params": "TerminalCloseParams",
-      "grant": "credential.manage",
+      "grant": "window.manage",
       "lane": "requests",
       "result": "EmptyResult"
     },
     "terminal.rename": {
       "params": "TerminalRenameParams",
-      "grant": "credential.manage",
+      "grant": "window.manage",
       "lane": "requests",
       "result": "EmptyResult"
     },
     "terminal.resumeSettings": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "window.manage",
       "lane": "requests",
       "result": "TerminalResumeState"
     },
     "terminal.setResumeSettings": {
       "params": "TerminalResumeSettings",
-      "grant": "credential.manage",
+      "grant": "window.manage",
       "lane": "requests",
       "result": "TerminalResumeState"
     },
     "terminal.forgetSaved": {
       "params": "TerminalForgetSavedParams",
-      "grant": "credential.manage",
+      "grant": "window.manage",
       "lane": "requests",
       "result": "TerminalResumeState"
     },
@@ -2035,19 +2035,19 @@
     },
     "org.link": {
       "params": "OrgLinkParams",
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "OrgLinkStatusResult"
     },
     "org.gatewayProof": {
       "params": "OrgGatewayProofParams",
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "OrgGatewayProofResult"
     },
     "org.unlink": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "OrgUnlinkResult"
     },
@@ -2059,25 +2059,25 @@
     },
     "enterprise.leave": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "EnterpriseLeaveResult"
     },
     "enterprise.inspectInvite": {
       "params": "EnterpriseTokenParams",
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "EnterpriseInspectInviteResult"
     },
     "enterprise.join": {
       "params": "EnterpriseTokenParams",
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "EnterpriseJoinResult"
     },
     "enterprise.repin": {
       "params": "EnterpriseTokenParams",
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "EnterpriseRevisionResult"
     },
@@ -2167,7 +2167,7 @@
     },
     "org.policy.set": {
       "params": "OrgPolicySetParams",
-      "grant": "org.policy.set",
+      "grant": "organization.manage",
       "lane": "requests",
       "result": "OrgPolicySetResult"
     },
@@ -2198,19 +2198,19 @@
     },
     "guest.key": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "sharing.manage",
       "lane": "requests",
       "result": "GuestKeyResult"
     },
     "guest.dial": {
       "params": "GuestDialParams",
-      "grant": "credential.manage",
+      "grant": "sharing.manage",
       "lane": "requests",
       "result": "GuestDialResult"
     },
     "guest.hangUp": {
       "params": "GuestHangUpParams",
-      "grant": "credential.manage",
+      "grant": "sharing.manage",
       "lane": "requests",
       "result": "EmptyResult"
     },
@@ -2222,54 +2222,54 @@
     },
     "budget.list": {
       "params": null,
-      "grant": "budget.manage",
+      "grant": "usage.manage",
       "right": "usage.read.everywhere",
       "lane": "requests",
       "result": "BudgetListResult"
     },
     "budget.set": {
       "params": "BudgetSetParams",
-      "grant": "budget.manage",
+      "grant": "usage.manage",
       "right": "usage.change.everywhere",
       "lane": "requests",
       "result": "BudgetChangeResult"
     },
     "budget.remove": {
       "params": "BudgetRemoveParams",
-      "grant": "budget.manage",
+      "grant": "usage.manage",
       "right": "usage.change.everywhere",
       "lane": "requests",
       "result": "BudgetChangeResult"
     },
     "modelUsage.list": {
       "params": "ModelUsageListParams",
-      "grant": "usage.read",
+      "grant": "usage.manage",
       "right": "usage.read.everywhere",
       "lane": "requests",
       "result": "ModelUsageListResult"
     },
     "usage.summary": {
       "params": "UsageSummaryParams",
-      "grant": "usage.read",
+      "grant": "usage.manage",
       "right": "usage.read.everywhere",
       "lane": "requests",
       "result": "UsageSummaryResult"
     },
     "modelAccount.get": {
       "params": "ModelAccountParams",
-      "grant": "credential.manage",
+      "grant": "account.manage",
       "lane": "requests",
       "result": "ModelAccountView"
     },
     "modelAccount.setKey": {
       "params": "ModelAccountSetKeyParams",
-      "grant": "credential.manage",
+      "grant": "account.manage",
       "lane": "requests",
       "result": "ModelAccountChangeResult"
     },
     "modelAccount.clearKey": {
       "params": "ModelAccountClearKeyParams",
-      "grant": "credential.manage",
+      "grant": "account.manage",
       "lane": "requests",
       "result": "ModelAccountChangeResult"
     },
@@ -2353,61 +2353,61 @@
     },
     "nessaCloud.status": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "cloud.manage",
       "lane": "requests",
       "result": "NessaCloudStatus"
     },
     "nessaCloud.signIn": {
       "params": "NessaCloudSignInParams",
-      "grant": "credential.manage",
+      "grant": "cloud.manage",
       "lane": "requests",
       "result": "NessaCloudStatus"
     },
     "nessaCloud.cancelSignIn": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "cloud.manage",
       "lane": "requests",
       "result": "NessaCloudStatus"
     },
     "nessaCloud.disconnect": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "cloud.manage",
       "lane": "requests",
       "result": "NessaCloudStatus"
     },
     "nessaCloudHooks.list": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "cloud.manage",
       "lane": "requests",
       "result": "NessaCloudHooksListResult"
     },
     "nessaCloudHooks.create": {
       "params": "NessaCloudHookCreateParams",
-      "grant": "credential.manage",
+      "grant": "cloud.manage",
       "lane": "requests",
       "result": "NessaCloudHookCreateResult"
     },
     "nessaCloudHooks.revoke": {
       "params": "NessaCloudHookRevokeParams",
-      "grant": "credential.manage",
+      "grant": "cloud.manage",
       "lane": "requests",
       "result": "NessaCloudHooksListResult"
     },
     "nessaCloudHooks.quota": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "cloud.manage",
       "lane": "requests",
       "result": "NessaCloudHooksQuotaResult"
     },
     "nessaCloudHooks.deadLetters": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "cloud.manage",
       "lane": "requests",
       "result": "NessaCloudDeadLettersResult"
     },
     "nessaCloudHooks.dismissDeadLetter": {
       "params": "NessaCloudDismissDeadLetterParams",
-      "grant": "credential.manage",
+      "grant": "cloud.manage",
       "lane": "requests",
       "result": "NessaCloudDeadLettersResult"
     },
@@ -2541,145 +2541,145 @@
     },
     "page.list": {
       "params": "PageListParams",
-      "grant": "page.read",
+      "grant": "pages.read",
       "lane": "requests",
       "result": "PageListResult"
     },
     "page.find": {
       "params": "PageFindParams",
-      "grant": "page.read",
+      "grant": "pages.read",
       "lane": "requests",
       "result": "PageFindResult"
     },
     "page.read": {
       "params": "PageReadParams",
-      "grant": "page.read",
+      "grant": "pages.read",
       "lane": "requests",
       "result": "PageResult"
     },
     "page.releases": {
       "params": "PageReleasesParams",
-      "grant": "page.read",
+      "grant": "pages.read",
       "lane": "requests",
       "result": "PageReleasesResult"
     },
     "page.saves": {
       "params": "PageSavesParams",
-      "grant": "page.read",
+      "grant": "pages.read",
       "lane": "requests",
       "result": "PageSavesResult"
     },
     "page.visits": {
       "params": "PageVisitsParams",
-      "grant": "page.read",
+      "grant": "pages.read",
       "lane": "requests",
       "result": "PageVisitsResult"
     },
     "page.publish": {
       "params": "PagePublishParams",
-      "grant": "page.publish",
+      "grant": "pages.publish",
       "lane": "requests",
       "result": "PageChangeResult"
     },
     "page.restore": {
       "params": "PageRestoreParams",
-      "grant": "page.publish",
+      "grant": "pages.publish",
       "lane": "requests",
       "result": "PageChangeResult"
     },
     "page.restoreSave": {
       "params": "PageRestoreSaveParams",
-      "grant": "page.publish",
+      "grant": "pages.publish",
       "lane": "requests",
       "result": "PageRestoreSaveResult"
     },
     "page.setAccess": {
       "params": "PageSetAccessParams",
-      "grant": "page.share",
+      "grant": "pages.share",
       "lane": "requests",
       "result": "PageChangeResult"
     },
     "page.setOptions": {
       "params": "PageSetOptionsParams",
-      "grant": "page.share",
+      "grant": "pages.share",
       "lane": "requests",
       "result": "PageChangeResult"
     },
     "page.setLive": {
       "params": "PageSetLiveParams",
-      "grant": "page.share",
+      "grant": "pages.share",
       "lane": "requests",
       "result": "PageChangeResult"
     },
     "page.setServerUnlock": {
       "params": "PageSetServerUnlockParams",
-      "grant": "page.share",
+      "grant": "pages.share",
       "lane": "requests",
       "result": "PageChangeResult"
     },
     "page.takeDown": {
       "params": "PageTakeDownParams",
-      "grant": "page.publish",
+      "grant": "pages.publish",
       "lane": "requests",
       "result": "PageChangeResult"
     },
     "page.delete": {
       "params": "PageDeleteParams",
-      "grant": "page.publish",
+      "grant": "pages.publish",
       "lane": "requests",
       "result": "PageDeleteResult"
     },
     "page.invite": {
       "params": "PageInviteParams",
-      "grant": "page.share",
+      "grant": "pages.share",
       "lane": "requests",
       "result": "PagePersonResult"
     },
     "page.setRole": {
       "params": "PageSetRoleParams",
-      "grant": "page.share",
+      "grant": "pages.share",
       "lane": "requests",
       "result": "PagePersonResult"
     },
     "page.removePerson": {
       "params": "PageRemovePersonParams",
-      "grant": "page.share",
+      "grant": "pages.share",
       "lane": "requests",
       "result": "PageRemovePersonResult"
     },
     "page.publishDraft": {
       "params": "PagePublishDraftParams",
-      "grant": "page.publish",
+      "grant": "pages.publish",
       "lane": "requests",
       "result": "PageChangeResult"
     },
     "page.closeDraft": {
       "params": "PageCloseDraftParams",
-      "grant": "page.publish",
+      "grant": "pages.publish",
       "lane": "requests",
       "result": "PageChangeResult"
     },
     "page.people": {
       "params": "PagePeopleParams",
-      "grant": "page.read",
+      "grant": "pages.read",
       "lane": "requests",
       "result": "PagePeopleResult"
     },
     "page.copy": {
       "params": "PageCopyParams",
-      "grant": "page.publish",
+      "grant": "pages.publish",
       "lane": "requests",
       "result": "PageArtifactResult"
     },
     "page.checkOut": {
       "params": "PageCheckOutParams",
-      "grant": "page.publish",
+      "grant": "pages.publish",
       "lane": "requests",
       "result": "PageArtifactResult"
     },
     "page.standing": {
       "params": "PageStandingParams",
-      "grant": "page.read",
+      "grant": "pages.read",
       "lane": "requests",
       "result": "PageStandingResult"
     },
@@ -2691,13 +2691,13 @@
     },
     "copies.set": {
       "params": "CopiesSetParams",
-      "grant": "copies.manage",
+      "grant": "copies.change",
       "lane": "requests",
       "result": "CopiesChangeResult"
     },
     "copies.setArtifact": {
       "params": "CopiesSetArtifactParams",
-      "grant": "copies.manage",
+      "grant": "copies.change",
       "lane": "requests",
       "result": "CopiesChangeResult"
     },
@@ -2733,25 +2733,25 @@
     },
     "accountKey.create": {
       "params": "AccountKeyRequestParams",
-      "grant": "accountKey.manage",
+      "grant": "accountKey.change",
       "lane": "requests",
       "result": "AccountKeyChangeResult"
     },
     "accountKey.requestApproval": {
       "params": "AccountKeyRequestParams",
-      "grant": "accountKey.manage",
+      "grant": "accountKey.change",
       "lane": "requests",
       "result": "AccountKeyChangeResult"
     },
     "accountKey.confirmRequest": {
       "params": "AccountKeyConfirmParams",
-      "grant": "accountKey.manage",
+      "grant": "accountKey.change",
       "lane": "requests",
       "result": "AccountKeyChangeResult"
     },
     "accountKey.cancelRequest": {
       "params": "AccountKeyRequestParams",
-      "grant": "accountKey.manage",
+      "grant": "accountKey.change",
       "lane": "requests",
       "result": "AccountKeyChangeResult"
     },
@@ -2763,19 +2763,19 @@
     },
     "accountKey.approve": {
       "params": "AccountKeyApproveParams",
-      "grant": "accountKey.manage",
+      "grant": "accountKey.change",
       "lane": "requests",
       "result": "AccountKeyChangeResult"
     },
     "accountKey.deny": {
       "params": "AccountKeyDenyParams",
-      "grant": "accountKey.manage",
+      "grant": "accountKey.change",
       "lane": "requests",
       "result": "AccountKeyChangeResult"
     },
     "accountKey.recover": {
       "params": "AccountKeyRecoverParams",
-      "grant": "accountKey.manage",
+      "grant": "accountKey.change",
       "lane": "requests",
       "result": "AccountKeyChangeResult"
     },
@@ -2787,25 +2787,25 @@
     },
     "accountKey.removeDevice": {
       "params": "AccountKeyRemoveDeviceParams",
-      "grant": "accountKey.manage",
+      "grant": "accountKey.change",
       "lane": "requests",
       "result": "AccountKeyChangeResult"
     },
     "accountKey.replaceCode": {
       "params": "AccountKeyReplaceCodeParams",
-      "grant": "accountKey.manage",
+      "grant": "accountKey.change",
       "lane": "requests",
       "result": "AccountKeyChangeResult"
     },
     "accountKey.acceptReplaced": {
       "params": "AccountKeyAcceptReplacedParams",
-      "grant": "accountKey.manage",
+      "grant": "accountKey.change",
       "lane": "requests",
       "result": "AccountKeyChangeResult"
     },
     "accountKey.setServerAccess": {
       "params": "AccountKeySetServerAccessParams",
-      "grant": "accountKey.manage",
+      "grant": "accountKey.change",
       "lane": "requests",
       "result": "AccountKeyChangeResult"
     },
@@ -2817,85 +2817,85 @@
     },
     "nessaCloud.usage": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "cloud.manage",
       "lane": "requests",
       "result": "CloudUsage"
     },
     "compute.accounts": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "ComputeAccounts"
     },
     "compute.connect": {
       "params": "ComputeConnectParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "ComputeAccounts"
     },
     "compute.disconnect": {
       "params": "ComputeDisconnectParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "ComputeAccounts"
     },
     "compute.offers": {
       "params": "ComputeCloudParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "ComputeOffers"
     },
     "compute.groups": {
       "params": "ComputeCloudParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "ComputeGroups"
     },
     "compute.group": {
       "params": "ComputeGroupParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "ComputeGroup"
     },
     "compute.start": {
       "params": "ComputeStartParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "ComputeGroup"
     },
     "compute.stop": {
       "params": "ComputeGroupParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "controls",
       "result": "ComputeStopResult"
     },
     "compute.addresses": {
       "params": "ComputeGroupParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "ComputeAddresses"
     },
     "compute.run": {
       "params": "ComputeRunParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "ComputeRunResult"
     },
     "compute.startJob": {
       "params": "ComputeStartJobParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "EmptyResult"
     },
     "compute.readJob": {
       "params": "ComputeReadJobParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "requests",
       "result": "ComputeJobRead"
     },
     "compute.stopJob": {
       "params": "ComputeJobParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "lane": "controls",
       "result": "EmptyResult"
     }

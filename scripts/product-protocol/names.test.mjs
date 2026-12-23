@@ -224,23 +224,20 @@ test("[NAMES-004|test|right-fits] a permission is about the thing and what is do
 test("[NAMES-004|test|no-wider-holder] a permission stands for one decision of today's policy", () => {
   finds(({ names }) => {
     names.methods["conversation.read"].permission = "sessions.history"
-  }, /conversation\.read: sessions.history comes with sessions\.history, the method with sessions\.read/)
-  finds(({ names }) => {
-    names.methods["accountKey.approve"].permission = "accountKey.read"
-  }, /accountKey.read has methods the policy decides in another way/)
-  finds(({ names }) => {
-    names.narrowed["conversation.send"] = "No reason."
-  }, /conversation\.send: .*narrowed must/)
+  }, /conversation\.read: sessions.history is not what the method asks for, sessions\.read/)
   finds(({ manifest }) => {
     manifest.methods["conversation.send"].grant = "issues.change"
-  }, /conversation\.send: sessions.change comes with sessions\.change, the method with issues\.change/)
-  finds(({ policy }) => delete policy["page.share"], /never permits page\.share/)
+  }, /conversation\.send: sessions.change is not what the method asks for, issues\.change/)
+  finds(({ policy }) => delete policy["pages.share"], /never permits pages\.share/)
   finds(({ names }) => {
     names.secondChecks["page_builds.rs"]["artifacts.change"] = "artifacts.burn"
   }, /secondChecks page_builds\.rs: artifacts.burn/)
   finds(({ secondChecks }) => {
     secondChecks["issues.rs"] = { "owner.surface": true }
   }, /second check issues\.rs owner\.surface has no row/)
+  finds(({ namedAgain }) => {
+    namedAgain["crates/nessa-gateway/src/nessa_cloud/publish/agent.rs"] = ["pages.read"]
+  }, /permission named in .*publish\/agent\.rs pages\.publish, which is gone/)
   finds(({ paired }) => paired.reads.delete("grants.page"), /paired read grants\.page/)
   finds(({ paired }) => paired.commands.add("issue.read"), /paired command issue\.read/)
   finds(({ names }) => {

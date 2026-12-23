@@ -19,7 +19,7 @@ in that area's feature file.
 | --- | --- | --- |
 | CLOUDAPP-001 | A declared method whose area is not built answers the area's own typed `not_available_yet`. It reads nothing and changes nothing. | `every_unbuilt_method_answers_not_available_yet` in `crates/nessa-gateway/tests/product/socket/not_available.rs`, one row per method |
 | CLOUDAPP-002 | It still refuses params that do not decode into its declared type, as `invalid_request`, so a client's field names and types are checked before the area exists. Patterns, bounds and rules between fields are the area's own to refuse when it is built. | `an_unbuilt_method_refuses_params_it_does_not_declare` in the same file |
-| CLOUDAPP-003 | `page.*`, `copies.*`, `accountKey.*` and `nessaCloud.usage` act with the gateway's one Nessa Cloud account. Only an active admin who holds `credential.manage` on this gateway may call them. Cedar decides, each area by its own action, before params are read. | `granted_rows` in `crates/nessa-auth/src/adapters/cedar/policy_table_tests.rs`, `only_an_active_admin_who_manages_credentials_uses_the_nessa_cloud_account` in `evaluator_tests.rs`, `an_unbuilt_method_is_refused_without_its_grant_before_its_params_are_read`; `cloud_usage_needs_an_admin_who_manages_credentials` for usage |
+| CLOUDAPP-003 | `page.*`, `copies.*`, `accountKey.*` and `nessaCloud.usage` act with the gateway's one Nessa Cloud account. Only an active admin who holds the area's permission on this gateway may call them. Cedar decides, each area by its own action, before params are read. | `granted_rows` in `crates/nessa-auth/src/adapters/cedar/policy_table_tests.rs`, `spec_authz_007_each_administration_permission_admits_only_an_active_admin_who_holds_it` in `evaluator_tests.rs`, `an_unbuilt_method_is_refused_without_its_grant_before_its_params_are_read`; `cloud_usage_needs_an_admin_who_manages_credentials` for usage |
 | CLOUDAPP-004 | The new `artifact.*` methods, `folder.*` and `doc.*` name an artifact or folder by its own id, never by a chat. A paired device or another gateway is refused `forbidden`, as for `artifact.library`: its grants name chats, and an artifact here may have none. | `a_paired_device_cannot_reach_the_library_or_live_docs` |
 | CLOUDAPP-005 | Publishing, sharing, turning copies on or off, reading another computer's copies and everything about the account key are not offered as CLI commands or MCP tools. An agent publishes only through its own tool, which asks the person first. | `protocol/product/surface-exclusions.json`, `scripts/product-protocol/surface-parity.test.mjs` |
 | CLOUDAPP-006 | Every list answers with a cursor for the rest, or names the cap that makes it whole. A paged answer names `x-pageBytes`, and a page ends early rather than pass it, so it always fits a frame. | `scripts/architecture/answer-lists.mjs`; `copies_find_takes_at_most_its_page_of_artifacts` for the one capped list |
@@ -54,7 +54,7 @@ in that area's feature file.
   move to `artifact.changed`, following an artifact in no chat, and an upload
   without a chat.
 - **Bringing a page here (G8).** `page.copy` and `page.checkOut` are admitted as
-  `page.publish` and also make an artifact, so their handler asks Cedar
+  `pages.publish` and also make an artifact, so their handler asks Cedar
   `artifacts.change` too.
 - **A private page's name (G1, G8).** Nessa's servers never learn it. The page
   has a random address, and the gateway adds the title after `#` in

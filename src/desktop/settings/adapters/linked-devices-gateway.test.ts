@@ -7,6 +7,7 @@ import {
   nessaRelay,
   ownerPhonePermissions,
   pairedReaderPermissions,
+  managePermissions,
   readPermissions,
   workPermissions,
   type ConnectionState,
@@ -161,7 +162,7 @@ describe("linkedDevicesGateway", () => {
     vi.mocked(current.credentials.list).mockResolvedValue({
       credentials: [
         credential("session-credential", [...pairedReaderPermissions]),
-        credential("owner", [...pairedReaderPermissions, "credential.manage"]),
+        credential("owner", [...pairedReaderPermissions, ...managePermissions]),
         credential("revoked", [...pairedReaderPermissions], 10),
         credential("device-1", [...pairedReaderPermissions]),
         credential("phone", [...ownerPhonePermissions]),

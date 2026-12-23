@@ -1,8 +1,3 @@
-//! The GitHub sign-in's wire commands: `github.status`, `github.connect`,
-//! `github.cancel` and `github.disconnect`, translated into
-//! [`GithubConnections`]. The socket has already asked Cedar for
-//! `credential.manage` before these are reached. Every answer is the
-//! sign-in as it stands, never its token.
 use super::{
     socket::{failure, success},
     state::ProductRouteState,

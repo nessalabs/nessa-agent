@@ -705,7 +705,7 @@ next start, and an entry under that name is never launched in its place
 (`a_stored_nessa_on_a_headless_gateway_is_the_managed_server_on_or_off`).
 
 `mcpServers.list`, `mcpServers.save` and `mcpServers.remove` all ask for
-`credential.manage`; a caller without it is refused `forbidden` before the
+`plugins.manage`; a caller without it is refused `forbidden` before the
 params are read.
 
 - `mcpServers.list` → `{revision, servers: [{kind: "stdio", name, command,
@@ -926,7 +926,7 @@ meet the stand-in and forwarded-result rows above.
 
 | # | State / event | Expected | Test |
 | --- | --- | --- | --- |
-| LS1 | Caller lacks `credential.manage` | `forbidden` before params are read; nothing audited, locked or written | `s1_mcp_servers_are_forbidden_without_credential_manage_before_params` |
+| LS1 | Caller lacks `plugins.manage` | `forbidden` before params are read; nothing audited, locked or written | `s1_mcp_servers_are_forbidden_without_plugins_manage_before_params` |
 | LS2 | `save` or `remove` with a stale revision | `revision_conflict` with the current revision; nothing written; `requested`, then `refused` | `s2_a_stale_revision_is_refused_with_the_current_one_and_nothing_is_written`, `mcp_servers_on_the_wire_carry_names_only_and_typed_refusals` |
 | LS3 | Two saves at one revision at once | The lock serialises them: with the first held between its re-read and its publish, or in its live set replacement, the second does not lock or read; the first wins, the second gets LS2 | `s3_two_saves_at_one_revision_are_serialised_and_the_second_conflicts`, `s3_two_saves_at_one_revision_over_the_real_lock_are_serialised`, `a_second_writer_waits_for_the_first_writers_live_replace` |
 | LS3a | The file edited outside the lock between a change's read and its re-read | `revision_conflict` with the revision now; nothing written; the live set kept. Between the re-read and the publish it is overwritten: narrowed, not closed | `a_change_made_outside_the_lock_after_the_read_is_a_conflict` |
@@ -1005,7 +1005,7 @@ dropped from the end until it fits (the product layer measures the frame
 it writes). The method may take the deadline plus its
 allowance, and the client waits a little longer.
 
-It asks for `credential.manage`, as the other methods do. It is audited in
+It asks for `plugins.manage`, as the other methods do. It is audited in
 `…/audit/mcp-servers` with `action: "inspect"`: it runs an executable the
 admin chose with the server's variables, credentials among them, and no
 conversation records it. `requested` (target, the revision the server was

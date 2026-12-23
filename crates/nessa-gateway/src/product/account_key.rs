@@ -111,7 +111,7 @@ async fn its_person(
 ) -> Result<(Arc<Holding>, Change), Refused<AccountKeyErrorCode>> {
     let signed_in = routes.keeper.signed_in();
     let Refusal { why, of } =
-        match admits_its_person(state, session, signed_in, "accountKey.manage").await {
+        match admits_its_person(state, session, signed_in, "accountKey.change").await {
             Ok(holding) => return Ok((holding, change)),
             Err(refusal) => refusal,
         };

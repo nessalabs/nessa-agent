@@ -45,7 +45,7 @@ fn webhook_issue_asks_cedar_before_registry_effects() {
         refused.push(command);
     }
     for action in nessa_types::permissions::work_and(&[
-        "credential.manage",
+        "organization.manage",
         "machines.read",
         "agents.read",
         "environment.serve",

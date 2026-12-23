@@ -1,10 +1,5 @@
 //! Owner pairing methods on the authenticated socket: parse, ask the gateway's
 //! enrollment runtime, and project the record it returns.
-//!
-//! The socket has already asked Cedar for `credential.manage`. The runtime asks
-//! Auth again for the exact consent intent (`AuthorizePairing`) and makes every
-//! enrollment decision; nothing here decides one. Design rows O1–O4, O7 and W1
-//! in `docs/design/auth/device-pairing.md` ("Owner routes and mounting").
 use super::pairing_waiting::WaitingRefusal;
 use super::{
     socket::{bounded_success, failure, served_relay, success},
@@ -283,10 +278,6 @@ pub(super) fn waiting_refusal(error: &PairingRuntimeError) -> WaitingRefusal {
     }
 }
 
-/// `pairing.setLinking`: answered whether or not native pairing runs now,
-/// because turning it on is how it comes to run. The socket has already asked
-/// Cedar for `credential.manage`; what to save and whether to start again is
-/// the `NativeLinking` port's.
 pub(super) async fn set_linking(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -337,10 +328,6 @@ fn wire_mode(mode: TunnelMode) -> PairingTunnelMode {
     }
 }
 
-/// `pairing.setTunnel`: like `pairing.setLinking`, answered whether or not
-/// a tunnel runs now. The socket has already asked Cedar for
-/// `credential.manage`. A hostname or token that is not one is refused
-/// here, before the port sees it.
 pub(super) async fn set_tunnel(
     state: &ProductRouteState,
     session: &AuthenticatedSession,

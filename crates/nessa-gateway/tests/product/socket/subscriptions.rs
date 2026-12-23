@@ -2685,7 +2685,7 @@ async fn share_refuses_what_the_owner_cannot_grant() {
     // must hold the read it is being shared (row I1).
     grants(
         &fixture.authority,
-        &nessa_types::permissions::person_and(&["credential.manage"]),
+        &nessa_types::permissions::owner(),
     );
     let share = |id: String, credential: &str| json!({"conversationId": id, "requestId": format!("share-{credential}"), "credentialId": credential, "capabilities": ["read"]});
     for credential in ["stranger", "gone", "nobody"] {
@@ -2783,7 +2783,7 @@ async fn a_peer_is_granted_comment_and_drive_and_the_journal_names_the_principal
         snapshot(MembershipRole::Admin, MembershipStatus::Active);
     grants(
         &fixture.authority,
-        &nessa_types::permissions::person_and(&["credential.manage"]),
+        &nessa_types::permissions::owner(),
     );
     {
         let mut targets = fixture.authority.target_principal.lock().unwrap();
@@ -2964,7 +2964,7 @@ async fn a_peer_comments_and_drives_under_its_grant() {
     .await
     .unwrap();
     let fixture = fixture
-        .signed_in_as_peer(&nessa_types::permissions::person_and(&["credential.manage"]))
+        .signed_in_as_peer(&nessa_types::permissions::owner())
         .await;
     let note = fixture
         .call(
@@ -3179,7 +3179,7 @@ async fn share_answers_its_revision_and_refuses_a_stale_expected_one() {
         snapshot(MembershipRole::Admin, MembershipStatus::Active);
     grants(
         &fixture.authority,
-        &nessa_types::permissions::person_and(&["credential.manage"]),
+        &nessa_types::permissions::owner(),
     );
     let id = fixture.id.to_string();
     let listed = || async {
@@ -3647,9 +3647,6 @@ async fn a_paired_party_the_policy_cannot_decide_is_told_temporarily_unavailable
     assert!(policy.asked() > 0);
 }
 
-/// A paired device holding `credential.manage` still shares, unshares and
-/// lists the shares of nothing: the policy refuses every one, on a
-/// conversation it was granted and on a missing id alike, `forbidden`.
 #[tokio::test]
 async fn a_paired_device_shares_nothing_whatever_id_it_names() {
     use crate::conversation::application::ShareGrantTransition;
@@ -3663,7 +3660,7 @@ async fn a_paired_device_shares_nothing_whatever_id_it_names() {
         snapshot(MembershipRole::Admin, MembershipStatus::Active);
     grants(
         &fixture.authority,
-        &nessa_types::permissions::person_and(&["credential.manage"]),
+        &nessa_types::permissions::owner(),
     );
     let missing = Uuid::new_v4().to_string();
     for id in [fixture.id.to_string(), missing] {
@@ -3713,7 +3710,7 @@ async fn a_share_the_policy_cannot_decide_is_unavailable() {
         snapshot(MembershipRole::Admin, MembershipStatus::Active);
     grants(
         &fixture.authority,
-        &nessa_types::permissions::person_and(&["credential.manage"]),
+        &nessa_types::permissions::owner(),
     );
     let answer = fixture
         .call(
@@ -4487,7 +4484,7 @@ async fn sharing_fixture() -> SubscriptionFixture {
         snapshot(MembershipRole::Admin, MembershipStatus::Active);
     grants(
         &fixture.authority,
-        &nessa_types::permissions::person_and(&["credential.manage"]),
+        &nessa_types::permissions::owner(),
     );
     fixture
 }
@@ -6089,7 +6086,7 @@ async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {
         ]));
     *fixture.authority.snapshot.lock().unwrap() =
         snapshot(MembershipRole::Admin, MembershipStatus::Active);
-    grants(&fixture.authority, &["machines.read", "agents.read", "credential.manage"]);
+    grants(&fixture.authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
     let store = TempDir::new().unwrap();
     std::fs::set_permissions(store.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let path = directory_grants_path(store.path());
