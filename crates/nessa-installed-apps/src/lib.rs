@@ -17,11 +17,9 @@
 //! only the owner's own window reaches here. The gateway is the one
 //! authority on what is installed: a window renders only what `apps.read`
 //! hands it, and installs only the bytes whose digest it showed the owner.
+#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 pub mod application;
-pub mod infrastructure;
 pub mod records;
 pub mod transfer;
 
-#[cfg(test)]
-#[path = "../../tests/installed_apps/mod.rs"]
-mod tests;
+pub use nessa_apps_core::{record, setup, source, update};

@@ -12039,7 +12039,7 @@
       "description": "Every installed app, in identity order (apps.installed). An empty list means none is installed.",
       "properties": {
         "apps": {
-          "x-whole": "crates/nessa-gateway/src/installed_apps/application.rs#MAX_INSTALLED_APPS",
+          "x-whole": "crates/nessa-installed-apps/src/application.rs#MAX_INSTALLED_APPS",
           "type": "array",
           "maxItems": 256,
           "items": { "$ref": "#/$defs/InstalledApp" },
@@ -12148,7 +12148,7 @@
       "description": "The versions the person could add or update to (apps.catalogue): those compiled into Nessa and those this gateway's admins approved, sorted by name then version, each version once (one both shipped and approved is Nessa's), none Cedar answers blocked, and none of an installed app but the shipped version it updates to, which names what it replaces. Empty means nothing to add or update.",
       "properties": {
         "entries": {
-          "x-whole": "crates/nessa-gateway/src/installed_apps/application.rs#MAX_CATALOGUE_ENTRIES",
+          "x-whole": "crates/nessa-installed-apps/src/application.rs#MAX_CATALOGUE_ENTRIES",
           "type": "array",
           "maxItems": 264,
           "items": { "$ref": "#/$defs/AppCatalogueEntry" },
@@ -12286,7 +12286,7 @@
         "ended": {
           "type": "array",
           "description": "The apps the request ended, over all its tries, in identity order.",
-          "x-whole": "crates/nessa-gateway/src/installed_apps/application.rs#MAX_INSTALLED_APPS",
+          "x-whole": "crates/nessa-installed-apps/src/application.rs#MAX_INSTALLED_APPS",
           "maxItems": 256,
           "items": {
             "type": "string",

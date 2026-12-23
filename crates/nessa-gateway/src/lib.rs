@@ -24,7 +24,6 @@ pub mod guest_bridge;
 pub mod health;
 pub mod host_client;
 pub mod host_install;
-pub mod installed_apps;
 pub mod leader_relay;
 pub mod limits;
 pub mod live_docs;
@@ -51,6 +50,10 @@ pub mod agents_test_support;
 
 #[cfg(any(test, feature = "test-support"))]
 pub use nessa_conversation::conversation_test_support;
+
+#[cfg(test)]
+#[path = "../tests/installed_apps/mod.rs"]
+mod installed_apps_tests;
 
 #[cfg(test)]
 pub(crate) mod told_facts;

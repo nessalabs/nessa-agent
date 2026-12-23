@@ -2196,7 +2196,7 @@ follow the same layers: `nessa-apps-core/src/record.rs` decides revisions, limit
 and cursors, `nessa-app-package/src/domain/record.rs` holds keys and values,
 `infrastructure/record_json.rs` checks that a value is JSON, and
 `infrastructure/record_store.rs` keeps them in the installed-app database.
-`nessa-gateway/src/installed_apps/records.rs` is the use case,
+`nessa-installed-apps/src/records.rs` is the use case,
 `product/app_records.rs` the page's methods, and
 `nessa-server/src/composition/record_tools.rs` the built-in `nessa-records` tools
 an agent in the app's chats uses. Packages built in other repositories and shipped

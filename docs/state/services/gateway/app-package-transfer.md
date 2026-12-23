@@ -11,8 +11,8 @@ summary: An app package or page larger than one socket frame goes to the gateway
   transfer instead of carrying the bytes; the install still verifies the package
   and installs it only when its digest is the one the owner reviewed.
 sources:
-  - crates/nessa-gateway/src/installed_apps/transfer.rs
-  - crates/nessa-gateway/src/installed_apps/application.rs
+  - crates/nessa-installed-apps/src/transfer.rs
+  - crates/nessa-installed-apps/src/application.rs
   - crates/nessa-gateway/src/product/installed_apps.rs
   - crates/nessa-app-package/src/infrastructure/inline.rs
   - packages/nessa-client/src/presentation/apps-api.ts

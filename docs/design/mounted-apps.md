@@ -6,7 +6,7 @@ Checkable rules live in [design/features/desktop/mounted-apps.md](../../design/f
 
 ## Problem
 
-Today, Nessa has one verified package format (`crates/nessa-app-package`) and one gateway-owned install store (`crates/nessa-gateway/src/installed_apps`), yet user- and agent-built UIs split across two disconnected paths:
+Today, Nessa has one verified package format (`crates/nessa-app-package`) and one gateway-owned install store (`crates/nessa-installed-apps`), yet user- and agent-built UIs split across two disconnected paths:
 
 1. **Installed Apps** (`src/desktop/installed-apps/`) launch only as detached OS windows (`nessa-app-host`) outside Nessa.
 2. **Widgets / MCP Apps** (`src/desktop/widgets/`) mount only inside a single chat message (`inline`) or that single chat's right panel (`panel`, keyed per `sessionId` in `panels[sessionId]`), disappearing when switching conversations.

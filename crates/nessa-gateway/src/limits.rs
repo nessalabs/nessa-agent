@@ -23,7 +23,6 @@ use crate::product::{OperationalLimits, SessionSettings, RECORD_LANE, RECORD_SLO
 use crate::providers::slot_pages::MAX_CONNECTION_PAGES;
 use crate::providers::slots::MAX_PAGE_BYTES;
 use nessa_app_package::MAX_PAGE_RECORDS;
-use nessa_apps_core::record::{MAX_RECORDS, MAX_RECORD_BYTES, MAX_SHELF_BYTES};
 use nessa_attachments::application::HeldReads;
 use nessa_attachments::domain::Attachment;
 use nessa_docs_core::admission::{
@@ -32,6 +31,7 @@ use nessa_docs_core::admission::{
 };
 use nessa_docs_core::edits::MAX_EDITS;
 use nessa_docs_core::version_timer::VERSION_AFTER_MS;
+use nessa_installed_apps::record::{MAX_RECORDS, MAX_RECORD_BYTES, MAX_SHELF_BYTES};
 use nessa_peer_gateways::application::DISCOVERY_WINDOW;
 use nessa_peer_gateways::infrastructure::{
     AUDIT_QUEUE, POLL_BACKOFF_CAP, POLL_INTERVAL, PREEMPT, READS_AT_ONCE, READ_BUDGET,
