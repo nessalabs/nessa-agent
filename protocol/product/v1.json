@@ -12995,7 +12995,7 @@
       "properties": {
         "applied": {
           "type": "boolean",
-          "description": "For mcpServers.save and mcpServers.remove: whether the change was published all the same; the live set may not have been replaced if the gateway is stopping. For mcpServers.inspect: whether the server was started — or its launch had begun, when the work failed unexpectedly after that."
+          "description": "For mcpServers.save and mcpServers.remove: whether the change was published all the same; the live set may not have been replaced if the gateway is stopping. For mcpServers.inspect: whether the server was started — or its launch had begun, when the work failed unexpectedly after that. For mcpServers.authorize: always false, because no consent began; the sign-in there was may have been given up."
         },
         "code": {
           "$ref": "#/$defs/McpServersErrorCode",

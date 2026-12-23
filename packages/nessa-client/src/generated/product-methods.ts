@@ -1020,10 +1020,34 @@ export interface ProductMethods {
     requestId: true
   }
   "tab.open": { params: TabOpenParams; result: TabOpenResult }
-  "record.list": { params: AppRecordListParams; result: AppRecordListResult }
-  "record.read": { params: AppRecordReadParams; result: AppRecordReadResult }
-  "record.write": { params: AppRecordWriteParams; result: AppRecordWriteResult }
-  "record.delete": { params: AppRecordDeleteParams; result: AppRecordDeleteResult }
+  "record.list": {
+    params: AppRecordListParams
+    result: AppRecordListResult
+    errors: "app_not_installed" | "apps_storage_unavailable"
+  }
+  "record.read": {
+    params: AppRecordReadParams
+    result: AppRecordReadResult
+    errors: "apps_storage_unavailable"
+  }
+  "record.write": {
+    params: AppRecordWriteParams
+    result: AppRecordWriteResult
+    errors:
+      | "app_not_installed"
+      | "app_record_conflict"
+      | "app_records_full"
+      | "apps_storage_unavailable"
+  }
+  "record.delete": {
+    params: AppRecordDeleteParams
+    result: AppRecordDeleteResult
+    errors:
+      | "app_not_installed"
+      | "app_record_conflict"
+      | "apps_audit_unavailable"
+      | "apps_storage_unavailable"
+  }
   "reference.open": { params: ReferenceOpenParams; result: ReferenceOpenResult }
   "artifact.comments": { params: ArtifactCommentsParams; result: ArtifactCommentsResult }
   "artifact.replies": { params: ArtifactRepliesParams; result: ArtifactRepliesResult }
@@ -1156,18 +1180,100 @@ export interface ProductMethods {
     result: ConversationMutationResult
     requestId: true
   }
-  "mcpServers.list": { params: Record<string, never>; result: McpServersListResult }
-  "mcpServers.save": { params: McpServersSaveParams; result: McpServersWriteResult }
-  "mcpServers.remove": { params: McpServersRemoveParams; result: McpServersWriteResult }
+  "mcpServers.list": {
+    params: Record<string, never>
+    result: McpServersListResult
+    errors:
+      | "mcp_servers_not_configured"
+      | "mcp_servers_config_invalid"
+      | "mcp_servers_config_too_large"
+      | "mcp_servers_storage_unavailable"
+  }
+  "mcpServers.save": {
+    params: McpServersSaveParams
+    result: McpServersWriteResult
+    errors:
+      | "mcp_servers_not_configured"
+      | "mcp_servers_invalid"
+      | "mcp_servers_reserved_name"
+      | "mcp_servers_not_found"
+      | "mcp_servers_revision_conflict"
+      | "mcp_servers_busy"
+      | "mcp_servers_config_invalid"
+      | "mcp_servers_config_too_large"
+      | "mcp_servers_storage_unavailable"
+      | "audit_unavailable"
+      | "mcp_servers_stopping"
+      | "mcp_servers_authorization_held"
+  }
+  "mcpServers.remove": {
+    params: McpServersRemoveParams
+    result: McpServersWriteResult
+    errors:
+      | "mcp_servers_not_configured"
+      | "mcp_servers_reserved_name"
+      | "mcp_servers_not_found"
+      | "mcp_servers_revision_conflict"
+      | "mcp_servers_busy"
+      | "mcp_servers_config_invalid"
+      | "mcp_servers_config_too_large"
+      | "mcp_servers_storage_unavailable"
+      | "audit_unavailable"
+      | "mcp_servers_stopping"
+      | "mcp_servers_authorization_held"
+  }
   "mcpServers.inspect": {
     params: McpServersInspectParams
     result: McpServersInspectResult
+    errors:
+      | "mcp_servers_not_configured"
+      | "mcp_servers_invalid"
+      | "mcp_servers_reserved_name"
+      | "mcp_servers_not_found"
+      | "mcp_servers_busy"
+      | "mcp_servers_config_invalid"
+      | "mcp_servers_config_too_large"
+      | "mcp_servers_storage_unavailable"
+      | "audit_unavailable"
+      | "mcp_servers_stopping"
+      | "mcp_server_start_failed"
+      | "mcp_server_timed_out"
+      | "mcp_server_gone"
+      | "mcp_server_malformed"
+      | "mcp_server_remote_error"
+      | "mcp_server_unreachable"
+      | "mcp_server_unauthorized"
+      | "mcp_server_insufficient_scope"
+      | "mcp_server_session_collision"
   }
   "mcpServers.authorize": {
     params: McpServersAuthorizeParams
     result: McpServersAuthorizeResult
+    errors:
+      | "mcp_servers_not_configured"
+      | "mcp_servers_not_found"
+      | "mcp_servers_revision_conflict"
+      | "mcp_servers_busy"
+      | "mcp_servers_config_invalid"
+      | "mcp_servers_config_too_large"
+      | "mcp_servers_storage_unavailable"
+      | "audit_unavailable"
+      | "mcp_servers_store_unavailable"
+      | "mcp_servers_registration_unsupported"
+      | "mcp_servers_discovery_failed"
+      | "mcp_servers_authorization_incomplete"
   }
-  "mcpServers.revoke": { params: McpServersRevokeParams; result: McpServersRevokeResult }
+  "mcpServers.revoke": {
+    params: McpServersRevokeParams
+    result: McpServersRevokeResult
+    errors:
+      | "mcp_servers_not_configured"
+      | "mcp_servers_not_found"
+      | "mcp_servers_revision_conflict"
+      | "mcp_servers_config_invalid"
+      | "mcp_servers_config_too_large"
+      | "mcp_servers_storage_unavailable"
+  }
   "apps.trusted": { params: Record<string, never>; result: AppsTrustedResult }
   "apps.untrust": {
     params: Omit<AppsUntrustParams, "requestId">
@@ -1255,26 +1361,106 @@ export interface ProductMethods {
   }
   "pairing.setTunnel": { params: PairingSetTunnelParams; result: PairingSetTunnelResult }
   "pairing.tunnel": { params: Record<string, never>; result: PairingTunnelResult }
-  "github.liveEvents": { params: GithubLiveEventsParams; result: GithubConnection }
-  "github.status": { params: Record<string, never>; result: GithubConnection }
-  "github.connect": { params: Record<string, never>; result: GithubConnection }
+  "github.liveEvents": {
+    params: GithubLiveEventsParams
+    result: GithubConnection
+    errors:
+      | "github_not_configured"
+      | "vault_locked"
+      | "github_live_unavailable"
+      | "github_live_capacity"
+  }
+  "github.status": {
+    params: Record<string, never>
+    result: GithubConnection
+    errors: "github_not_configured" | "vault_locked" | "github_live_unavailable"
+  }
+  "github.connect": {
+    params: Record<string, never>
+    result: GithubConnection
+    errors:
+      | "github_not_configured"
+      | "vault_locked"
+      | "github_unreachable"
+      | "github_rejected"
+      | "github_storage_unavailable"
+      | "github_audit_unavailable"
+      | "github_live_unavailable"
+  }
   "devices.list": { params: Record<string, never>; result: DevicesListResult }
-  "github.cancel": { params: Record<string, never>; result: GithubConnection }
-  "github.disconnect": { params: Record<string, never>; result: GithubConnection }
+  "github.cancel": {
+    params: Record<string, never>
+    result: GithubConnection
+    errors:
+      | "github_not_configured"
+      | "vault_locked"
+      | "github_storage_unavailable"
+      | "github_audit_unavailable"
+      | "github_live_unavailable"
+  }
+  "github.disconnect": {
+    params: Record<string, never>
+    result: GithubConnection
+    errors:
+      | "github_not_configured"
+      | "vault_locked"
+      | "github_storage_unavailable"
+      | "github_audit_unavailable"
+      | "github_live_unavailable"
+  }
   "github.repositories": {
     params: Record<string, never>
     result: GithubRepositoriesResult
+    errors:
+      | "github_not_configured"
+      | "vault_locked"
+      | "github_not_connected"
+      | "github_unreachable"
   }
-  "github.feed": { params: GithubFeedParams; result: GithubFeedResult }
-  "github.comments": { params: GithubCommentsParams; result: GithubCommentsResult }
-  "github.addComment": { params: GithubAddCommentParams; result: GithubAddCommentResult }
+  "github.feed": {
+    params: GithubFeedParams
+    result: GithubFeedResult
+    errors:
+      | "github_not_configured"
+      | "vault_locked"
+      | "github_not_connected"
+      | "github_unreachable"
+  }
+  "github.comments": {
+    params: GithubCommentsParams
+    result: GithubCommentsResult
+    errors:
+      | "github_not_configured"
+      | "vault_locked"
+      | "github_not_connected"
+      | "github_unreachable"
+  }
+  "github.addComment": {
+    params: GithubAddCommentParams
+    result: GithubAddCommentResult
+    errors:
+      | "github_not_configured"
+      | "vault_locked"
+      | "github_not_connected"
+      | "github_unreachable"
+  }
   "github.reactComment": {
     params: GithubReactCommentParams
     result: GithubReactCommentResult
+    errors:
+      | "github_not_configured"
+      | "vault_locked"
+      | "github_not_connected"
+      | "github_unreachable"
   }
   "github.unreactComment": {
     params: GithubUnreactCommentParams
     result: GithubUnreactCommentResult
+    errors:
+      | "github_not_configured"
+      | "vault_locked"
+      | "github_not_connected"
+      | "github_unreachable"
   }
   "peer.enroll": { params: PeerEnrollParams; result: PeerGateway }
   "peer.list": { params: Record<string, never>; result: PeerListResult }

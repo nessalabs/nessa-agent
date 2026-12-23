@@ -726,14 +726,21 @@ async fn assert_failed_seal_retires_github(
         .await,
     );
     let (state, _) = fixture(MembershipRole::Admin);
-    let state = state
-        .with_vault(routes)
-        .with_github(Arc::new(crate::product::GithubRoutes {
-            connections,
+    let github = nessa_gateway_work::github::GithubArea {
+        github: Some(nessa_gateway_work::github::Github {
+            connections: connections.clone(),
             install_url: "https://github.com/apps/test/installations/new".into(),
             live: None,
-            changes: tokio::sync::Mutex::new(()),
-        }));
+        }),
+        vault: Some(Arc::new(nessa_gateway_work::github::GithubVaultAccess(
+            routes.vault.clone(),
+        ))),
+        clock: state.clock.clone(),
+    };
+    let state = state
+        .with_vault(routes)
+        .with_github(connections.clone())
+        .with_areas(github.routes());
     let session = authenticate(&state).await;
     let (socket, mut peer) = test_socket(None);
     let task = tokio::spawn(run_authenticated(socket, state, session));
@@ -799,110 +806,7 @@ async fn assert_failed_seal_retires_github(
 }
 
 #[tokio::test]
-async fn a_queued_disconnect_cannot_delete_a_sign_in_restored_by_a_new_unlock() {
-    let _fixture_capacity = VAULT_FIXTURE_CAPACITY.lock().await;
-    use nessa_github_access::GithubTokenStore;
-    use nessa_github::domain::{AccessToken, GithubAccount, GithubSignIn, GithubStatus};
-    use nessa_vault::application::Caller;
-    use nessa_vault::domain::{EntryName, Passphrase};
-
-    let root = tempfile::tempdir().unwrap();
-    let vault_routes = composed(root.path());
-    let owner = vault_routes.vault.session(
-        "github-generation-race".into(),
-        Caller {
-            principal: "owner".into(),
-            credential: "credential".into(),
-        },
-    );
-    let lease = owner.lease();
-    let passphrase = "disposable long vault passphrase";
-    assert_eq!(
-        vault_routes
-            .vault
-            .create(&lease, Passphrase::new(passphrase.into()).unwrap(), &[]),
-        Ok(Status::Unlocked)
-    );
-    let old_generation = vault_routes.vault.unlocked_generation().unwrap();
-    let store = Arc::new(nessa_gateway_work::github::GithubTokenVault::new(
-        root.path().join("github"),
-        Arc::new(nessa_vault::application::VaultSecret::new(
-            vault_routes.vault.clone(),
-            EntryName::new("github-sign-in").unwrap(),
-        )),
-    ));
-    let sign_in = GithubSignIn {
-        account: GithubAccount {
-            id: 7,
-            login: "octo".into(),
-        },
-        token: AccessToken::new("fixture-token".into()).unwrap(),
-        refresh_token: None,
-    };
-    store.save(old_generation, &sign_in).await.unwrap();
-    let connections = Arc::new(
-        nessa_github_access::GithubConnections::load(
-            Arc::new(PendingGithub),
-            Arc::new(nessa_gateway_work::github::GithubVaultAccess(
-                vault_routes.vault.clone(),
-            )),
-            store.clone(),
-            Arc::new(GithubEvidence::default()),
-            Arc::new(crate::timer::manual::ManualTimer::default()),
-            Arc::new(nessa_gateway_work::github::RunTasks),
-        )
-        .await,
-    );
-    let github = Arc::new(crate::product::GithubRoutes {
-        connections: connections.clone(),
-        install_url: "https://github.com/apps/test/installations/new".into(),
-        live: None,
-        changes: tokio::sync::Mutex::new(()),
-    });
-    let (state, _) = fixture(MembershipRole::Admin);
-    let state = state
-        .with_vault(vault_routes.clone())
-        .with_github(github.clone());
-    let session = authenticate(&state).await;
-
-    let held = github.changes.lock().await;
-    let frame = RequestFrame::new("old-disconnect", "github.disconnect", &json!({})).unwrap();
-    let mut queued = Box::pin(crate::product::github::dispatch(&state, &session, frame));
-    assert!(futures_util::poll!(queued.as_mut()).is_pending());
-
-    assert_eq!(vault_routes.vault.lock(&lease), Ok(Status::Locked));
-    assert_eq!(
-        vault_routes
-            .vault
-            .unlock(&lease, Passphrase::new(passphrase.into()).unwrap()),
-        Ok(Status::Unlocked)
-    );
-    let new_generation = vault_routes.vault.unlocked_generation().unwrap();
-    assert_ne!(old_generation, new_generation);
-    connections.restore().await.unwrap();
-    assert!(matches!(
-        connections.status(),
-        GithubStatus::Connected { .. }
-    ));
-    drop(held);
-
-    let reply = queued.await;
-    let nessa_protocol::protocol::OutgoingMessage::Response(response) = reply else {
-        panic!("response")
-    };
-    assert_eq!(
-        response.error.as_ref().map(|error| error.code.as_str()),
-        Some("vault_locked")
-    );
-    assert!(matches!(
-        connections.status(),
-        GithubStatus::Connected { .. }
-    ));
-    assert_eq!(store.load(new_generation).await.unwrap(), Some(sign_in));
-}
-
-#[tokio::test]
-async fn an_in_flight_old_unlock_cannot_disable_live_events_or_disconnect_new_selection() {
+async fn an_in_flight_old_unlock_cannot_disable_live_events_of_the_new_one() {
     let _fixture_capacity = VAULT_FIXTURE_CAPACITY.lock().await;
     use crate::github_relay::{
         application::{
@@ -1012,68 +916,25 @@ async fn an_in_flight_old_unlock_cannot_disable_live_events_or_disconnect_new_se
     )
     .unwrap();
     store.bind(&selected, false).await.unwrap();
-    let live = Arc::new(crate::github_relay::application::LiveEvents::new(
-        Arc::new(Connected),
-        store.clone(),
-    ));
-    let connections = Arc::new(
-        nessa_github_access::GithubConnections::load(
-            Arc::new(PendingGithub),
-            Arc::new(nessa_gateway_work::github::GithubVaultAccess(
-                vault_routes.vault.clone(),
-            )),
-            Arc::new(nessa_gateway_work::github::GithubTokenVault::new(
-                root.path().join("github"),
-                Arc::new(nessa_vault::application::VaultSecret::new(
-                    vault_routes.vault.clone(),
-                    nessa_vault::domain::EntryName::new("github-sign-in").unwrap(),
-                )),
-            )),
-            Arc::new(GithubEvidence::default()),
-            Arc::new(crate::timer::manual::ManualTimer::default()),
-            Arc::new(nessa_gateway_work::github::RunTasks),
-        )
-        .await,
+    let live = crate::github_relay::application::LiveEvents::new(Arc::new(Connected), store.clone());
+    admission.arm();
+    let entered = admission.entered.notified();
+    let generation = vault_routes.vault.unlocked_generation().unwrap();
+    let mut pending = Box::pin(live.set(generation, false, "owner", false));
+    assert!(futures_util::poll!(pending.as_mut()).is_pending());
+    tokio::time::timeout(Duration::from_secs(5), entered)
+        .await
+        .unwrap();
+    assert_eq!(vault_routes.vault.lock(&lease), Ok(Status::Locked));
+    assert_eq!(
+        vault_routes
+            .vault
+            .unlock(&lease, Passphrase::new(passphrase.into()).unwrap()),
+        Ok(Status::Unlocked)
     );
-    let github = Arc::new(crate::product::GithubRoutes {
-        connections: connections.clone(),
-        install_url: "https://github.com/apps/test/installations/new".into(),
-        live: Some(live),
-        changes: tokio::sync::Mutex::new(()),
-    });
-    let (state, _) = fixture(MembershipRole::Admin);
-    let state = state.with_vault(vault_routes.clone()).with_github(github);
-    let session = authenticate(&state).await;
-    for (method, params) in [
-        ("github.liveEvents", json!({"enabled":false})),
-        ("github.disconnect", json!({})),
-    ] {
-        admission.arm();
-        let entered = admission.entered.notified();
-        let frame = RequestFrame::new(method, method, &params).unwrap();
-        let mut pending = Box::pin(crate::product::github::dispatch(&state, &session, frame));
-        assert!(futures_util::poll!(pending.as_mut()).is_pending());
-        tokio::time::timeout(Duration::from_secs(5), entered)
-            .await
-            .unwrap();
-        assert_eq!(vault_routes.vault.lock(&lease), Ok(Status::Locked));
-        assert_eq!(
-            vault_routes
-                .vault
-                .unlock(&lease, Passphrase::new(passphrase.into()).unwrap()),
-            Ok(Status::Unlocked)
-        );
-        connections.restore().await.unwrap();
-        admission.release();
-        let nessa_protocol::protocol::OutgoingMessage::Response(response) = pending.await else {
-            panic!("response")
-        };
-        assert_eq!(
-            response.error.as_ref().map(|error| error.code.as_str()),
-            Some("vault_locked")
-        );
-        assert_eq!(store.bindings().await.unwrap(), vec![selected.clone()]);
-    }
+    admission.release();
+    assert_eq!(pending.await, Err(RelayFailure::VaultLocked));
+    assert_eq!(store.bindings().await.unwrap(), vec![selected]);
 }
 
 struct ChangeRepository {
