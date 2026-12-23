@@ -484,8 +484,8 @@ impl WorkPermit {
         work.execution = None;
         work.stopped_before_handoff()
     }
-    /// The first stop that reached the turn, or else the first that the agent program was
-    /// asked for and did not refuse. No later stop finds the turn. Whether that stop ended
+    /// The first stop that reached the turn, or else the one that the agent program
+    /// accepted first, or else the first it has not answered. No later stop finds the turn. Whether that stop ended
     /// the turn is for the turn's outcome to say.
     pub(super) fn end_turn(&self) -> Option<InvocationCancellationEvent> {
         let mut state = self.owner.state.lock().expect("session lifecycle");

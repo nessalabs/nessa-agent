@@ -419,7 +419,7 @@ async fn spec_embed_023_a_turn_stopped_right_before_the_agent_takes_it_leaves_th
     within(meet(gate.clone())).await.unwrap();
     within(turn.stop()).await.unwrap();
     within(meet(gate)).await.unwrap();
-    within(turn.result()).await.unwrap();
+    cancelled(&turn).await;
     let asks = within(behind.next()).await;
     assert!(matches!(asks, Some(TurnEvent::Review(_))), "{asks:?}");
     within(agent.close(Close::Now)).await.unwrap();
