@@ -1,4 +1,5 @@
 import type { RpcRequester } from "../ports/session-port.js"
+import { longestWait } from "../domain/method-waits.js"
 import { checkedAnswer } from "../protocol/product-shape.js"
 
 /**
@@ -9,12 +10,14 @@ import { checkedAnswer } from "../protocol/product-shape.js"
  */
 export function checkedRequests(session: RpcRequester): RpcRequester {
   return {
-    request: async (method, params, deadline?) =>
-      checkedAnswer(
+    request: async (method, params, deadline?) => {
+      const atLeastMs = deadline?.atLeastMs ?? longestWait(method, params)
+      return checkedAnswer(
         method,
-        await (deadline === undefined
+        await (atLeastMs === undefined
           ? session.request(method, params)
-          : session.request(method, params, deadline)),
-      ),
+          : session.request(method, params, { atLeastMs })),
+      )
+    },
   }
 }
