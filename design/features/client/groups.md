@@ -1,0 +1,82 @@
+# The client's groups
+
+## User intent
+
+Saurav (2026-12-23, SDK build): the client API is what our own apps and
+plugins build on, so it has to be simple to read and hard to use wrongly, and a
+change must touch little.
+
+A person writing an app looks for the topic, then the action:
+`client.sessions.send({ ... })`. Every call has the same form, one object of
+parameters and then options, and they never have to learn a second way.
+
+Sources:
+
+- [Calls through the client](calls.md) owns what happens to a call after it is
+  made: repeats, time limits and errors.
+- [Names in the product API](../gateway/product-names.md) owns which group and
+  action a method has.
+- Issue: https://github.com/nessalabs/nessa-agent/issues/2634
+
+## Decisions
+
+- The groups are generated from `protocol/product/names.json` and the manifest.
+  Nobody writes 445 calls by hand, so none can be forgotten or misspelt.
+- Groups and actions have their new names now. Parameters, answers and error
+  codes keep the contract's names of today, because translating them at run time
+  would be a second contract. The rename changes those for everyone at once.
+- `connect(options)` answers with the groups and the connection's own state, and
+  nothing else. New code uses only that.
+- `NessaClient.connect` answers with today's class, which carries the same groups
+  at `calls`. They share one connection, so a screen can move by itself. The
+  class goes when the last screen has moved. Nothing new may use it.
+- Following a thing and signing the connection in are in no group. Following
+  gets its own form ([following](../gateway/following.md)), and the entrance
+  signs in.
+- How long a method may take is one table in `domain/method-waits.ts`. The class
+  of today and the groups both read it, and so does opening a subscription.
+- `conversation.send` is not in that table. Whether it has to start a workspace
+  is not in its parameters, so a caller who knows passes
+  `timeoutMs: conversationWorkspaceTimeoutMs`.
+- Sending a file's bytes and fetching an app's resource go over HTTP and are no
+  methods of the contract. They stay with today's class until its screens move.
+
+## Observations and assumptions
+
+- The gateway decides who may call what. A group that has a call says nothing
+  about whether this caller may use it.
+- A plugin may reach the methods whose manifest row names a right.
+- This piece holds no state. The state of a call is in
+  [its own model](../../../docs/state/services/client/call.md), so there is no new model here.
+
+## Requirements
+
+- **GROUPS-001**: Every method of the contract is one call of one group, or is listed as internal with what uses it. No two methods share a call.
+  Required scenarios: every-method-once, clash-refused, right-needs-a-group
+- **GROUPS-002**: A call sends its own method with exactly the parameters it was given, once, and passes the options on unread.
+  Required scenarios: sends-its-method, no-parameters, cannot-be-changed
+- **GROUPS-003**: A wrong group, action or field does not compile, and neither does a request ID where the contract has none.
+  Required scenarios: wrong-call
+- **GROUPS-004**: A call waits as long as its method may take, unless the caller names a time limit. The client's own configured time limit can raise that and never lower it.
+  Required scenarios: waits-for-the-method, caller-decides, configured-longer, same-as-before
+- **GROUPS-005**: `connect` and the class of today reach the gateway over one connection each, and closing ends the groups' calls too.
+  Required scenarios: groups-over-the-connection, class-and-groups-share, a-program-runs-a-chat
+
+## Plan
+
+- [x] `table` The generated table and its checks.
+- [x] `groups` The calls, their types and their waits.
+- [x] `connect` `connect` in both entrances, and `calls` on today's class.
+- [ ] `plugins` A plugin's page and its type get only the calls a plugin may
+  make. The Experiments app is built in another repository against today's page
+  client, so it has to be rebuilt in the same step.
+- [ ] `examples` The examples use only the groups.
+- [ ] `screens` (piece D) Our own screens move, and the class goes.
+
+## Verification
+
+- `node --test scripts/product-protocol/method-groups.test.mjs`
+- `node scripts/generate-product-protocol.mjs --check`
+- `pnpm client:typecheck`, for GROUPS-003
+- `pnpm client:test`
+- `pnpm eval --only GROUPS-005`

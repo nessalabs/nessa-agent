@@ -347,7 +347,9 @@ fn failure(failure: MachineFailure) -> Failure {
         }
         MachineFailure::ProvisioningUncertain => Failure::ProvisioningUncertain,
         MachineFailure::CleanupUncertain => Failure::CleanupUncertain,
-        MachineFailure::Provider => Failure::Provider,
+        MachineFailure::Unauthorized | MachineFailure::Funds | MachineFailure::Provider => {
+            Failure::Provider
+        }
     }
 }
 

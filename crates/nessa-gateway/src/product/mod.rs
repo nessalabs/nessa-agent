@@ -51,7 +51,6 @@ mod phone;
 mod phone_endpoint;
 mod read_access;
 pub mod record_read;
-mod refusal_causes;
 mod refusals;
 mod request_runs;
 mod session_journal;

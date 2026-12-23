@@ -1,11 +1,11 @@
 import type { NessaClientConnectOptions } from "../application/options.js"
-import { GatewayClient } from "../presentation/gateway-client.js"
 import type { GuestReachOptions as ReachOptions } from "../presentation/guest-reach.js"
+import { connectClient, SurfaceClient, type ConnectedClient } from "./connected-client.js"
 import { guestReachThrough } from "./guest-reach.js"
 import { defaultUrl, establishManagedSession } from "./session.js"
 
 /** The client for any host. It reads no local files: pass a URL and a credential, or a source for each. */
-export class NessaClient extends GatewayClient {
+export class NessaClient extends SurfaceClient {
   /** The development gateway's address, used when nothing names one. Other stages require a URL. */
   static readonly defaultUrl = defaultUrl
 
@@ -17,10 +17,17 @@ export class NessaClient extends GatewayClient {
    * @throws StageConfigError for invalid options, NessaProtocolCompatibilityError for
    * incompatible versions, or an RPC/transport error when setup fails. */
   static async connect(options: NessaClientConnectOptions): Promise<NessaClient> {
-    const { managed, ...host } = await establishManagedSession(options)
-    return new NessaClient(managed, host)
+    return new NessaClient(await establishManagedSession(options))
   }
 }
+
+/** Connect and authenticate, then answer with every call by topic.
+ * @param options - Caller metadata, credentials, and optional connection tuning.
+ * @returns The groups, such as `sessions` and `projects`, and the connection's state.
+ * @throws StageConfigError for invalid options, NessaProtocolCompatibilityError for
+ * incompatible versions, or an RPC/transport error when setup fails. */
+export const connect = (options: NessaClientConnectOptions): Promise<ConnectedClient> =>
+  connectClient(options)
 
 export type GuestReachOptions = ReachOptions<NessaClient>
 
